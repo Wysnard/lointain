@@ -4088,3 +4088,65 @@ ts	id	event	commit	hash	note	result
 2026-12-17T01:22:37Z	private-jars	run	712a8c4	93e05bbf2048200a	exit 2, 0 s	broken
 2026-12-17T01:22:51Z	private-jars	run	712a8c4	93e05bbf2048200a	exit 0, 12.5 s	holds
 2026-12-17T01:23:09Z	private-jars	sync	712a8c4	93e05bbf2048200a	Merge of main 9bd962c into feat/folder-grouping: replayed in hidden Chromium after bundling; folders' changes do not touch private jars	holds
+2026-12-18T13:12:25Z	toast-notifications	run	37fffc2	9da488d1614caa41	exit 0, 1.5 s	holds
+2026-12-18T13:12:27Z	toast-notifications	sync	37fffc2	9da488d1614caa41	Added ToastAction::OpenSettings for 15+ awake-tabs hint; full workspace tests pass	holds
+2026-12-18T13:12:45Z	rank-prefix	run	37fffc2	b5d27c6b52a0aaef	exit 0, 0.3 s	holds
+2026-12-18T13:12:45Z	rank-prefix	sync	37fffc2	b5d27c6b52a0aaef	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:45Z	seam-replay	run	37fffc2	a1a190086adc2313	exit 0, 0.4 s	holds
+2026-12-18T13:12:46Z	seam-replay	sync	37fffc2	a1a190086adc2313	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:46Z	seam-open-page	run	37fffc2	75d6c07a4ec8ed28	exit 0, 0.8 s	holds
+2026-12-18T13:12:47Z	seam-open-page	sync	37fffc2	75d6c07a4ec8ed28	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:47Z	seam-check	run	37fffc2	a1a190086adc2313	exit 0, 0.3 s	holds
+2026-12-18T13:12:47Z	seam-check	sync	37fffc2	a1a190086adc2313	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:47Z	seam-flows	run	37fffc2	1d441e18d87dc49a	exit 0, 0.2 s	holds
+2026-12-18T13:12:47Z	seam-flows	sync	37fffc2	1d441e18d87dc49a	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:48Z	seam-app-side	run	37fffc2	1b01332e149d99eb	exit 0, 0.3 s	holds
+2026-12-18T13:12:48Z	seam-app-side	sync	37fffc2	1b01332e149d99eb	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:48Z	seam-host	run	37fffc2	13586ab2f3453b59	exit 0, 0.2 s	holds
+2026-12-18T13:12:48Z	seam-host	sync	37fffc2	13586ab2f3453b59	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:48Z	seam-events	run	37fffc2	03fb93a34b6e4f1b	exit 0, 0.3 s	holds
+2026-12-18T13:12:49Z	seam-events	sync	37fffc2	03fb93a34b6e4f1b	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:49Z	seam-sweep	run	37fffc2	0a7f415669411bb5	exit 0, 1.4 s	holds
+2026-12-18T13:12:50Z	seam-sweep	sync	37fffc2	0a7f415669411bb5	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:50Z	seam-events-sweep	run	37fffc2	b4e7899cfc08584d	exit 0, 1.4 s	holds
+2026-12-18T13:12:52Z	seam-events-sweep	sync	37fffc2	b4e7899cfc08584d	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:52Z	ui-idle-no-work	run	37fffc2	a9cd87f1b5d95d29	exit 0, 0.5 s	holds
+2026-12-18T13:12:52Z	ui-idle-no-work	sync	37fffc2	a9cd87f1b5d95d29	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:52Z	split-flows	run	37fffc2	aada5c5e7940ea6c	exit 0, 0.3 s	holds
+2026-12-18T13:12:53Z	split-flows	sync	37fffc2	aada5c5e7940ea6c	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:53Z	drag-flows	run	37fffc2	650e969bd04e7771	exit 0, 0.6 s	holds
+2026-12-18T13:12:54Z	drag-flows	sync	37fffc2	650e969bd04e7771	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:54Z	private-no-leak	run	37fffc2	4bc66476557c3b3a	exit 0, 4.5 s	holds
+2026-12-18T13:12:58Z	private-no-leak	sync	37fffc2	4bc66476557c3b3a	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:58Z	private-flow	run	37fffc2	965ae3c660b2284b	exit 0, 0.3 s	holds
+2026-12-18T13:12:59Z	private-flow	sync	37fffc2	965ae3c660b2284b	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:12:59Z	private-jars	run	37fffc2	155ccb91d5c669a0	exit 0, 10.4 s	holds
+2026-12-18T13:13:09Z	private-jars	sync	37fffc2	155ccb91d5c669a0	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:09Z	appearance-controls	run	37fffc2	a7be0cf43ad5f7fd	exit 0, 1.2 s	holds
+2026-12-18T13:13:10Z	appearance-controls	sync	37fffc2	a7be0cf43ad5f7fd	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:11Z	bar-scope	run	37fffc2	2ed2fa6c945840c7	exit 0, 0.7 s	holds
+2026-12-18T13:13:11Z	bar-scope	sync	37fffc2	2ed2fa6c945840c7	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:11Z	settings-config-edit	run	37fffc2	1ebea92f4d7ece6e	exit 0, 0.9 s	holds
+2026-12-18T13:13:12Z	settings-config-edit	sync	37fffc2	1ebea92f4d7ece6e	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:12Z	minimal-icons	run	37fffc2	6c696c6543480543	exit 0, 0.2 s	holds
+2026-12-18T13:13:13Z	minimal-icons	sync	37fffc2	6c696c6543480543	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:13Z	settings-parity	run	37fffc2	2489a6794380742c	exit 0, 0.7 s	holds
+2026-12-18T13:13:14Z	settings-parity	sync	37fffc2	2489a6794380742c	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:14Z	extensions-tiles	run	37fffc2	6a13326017b00eb8	exit 0, 0.8 s	holds
+2026-12-18T13:13:15Z	extensions-tiles	sync	37fffc2	6a13326017b00eb8	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:15Z	score-early-reject	run	37fffc2	b5d27c6b52a0aaef	exit 0, 0.2 s	holds
+2026-12-18T13:13:15Z	score-early-reject	sync	37fffc2	b5d27c6b52a0aaef	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:15Z	tab-row-memo	run	37fffc2	3556b890661a52eb	exit 0, 0.2 s	holds
+2026-12-18T13:13:15Z	tab-row-memo	sync	37fffc2	3556b890661a52eb	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:15Z	extensions-dock	run	37fffc2	9886e6ebf8eeea02	exit 0, 0.8 s	holds
+2026-12-18T13:13:16Z	extensions-dock	sync	37fffc2	9886e6ebf8eeea02	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:16Z	rank-equivalence	run	37fffc2	b5d27c6b52a0aaef	exit 0, 0.3 s	holds
+2026-12-18T13:13:17Z	rank-equivalence	sync	37fffc2	b5d27c6b52a0aaef	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:17Z	space-jar-folders	run	37fffc2	20fdaebfa50af834	exit 0, 0.2 s	holds
+2026-12-18T13:13:17Z	space-jar-folders	sync	37fffc2	20fdaebfa50af834	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:17Z	jar-move-hint	run	37fffc2	2240e6b23054bc86	exit 0, 3.6 s	holds
+2026-12-18T13:13:21Z	jar-move-hint	sync	37fffc2	2240e6b23054bc86	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:21Z	folder-app-flows	run	37fffc2	c8a76c3b78a38ffc	exit 0, 0.8 s	holds
+2026-12-18T13:13:22Z	folder-app-flows	sync	37fffc2	c8a76c3b78a38ffc	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-18T13:13:22Z	agent-run-tokens	run	37fffc2	d9a286deac4f1550	exit 0, 4 s	holds
+2026-12-18T13:13:26Z	agent-run-tokens	sync	37fffc2	d9a286deac4f1550	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
