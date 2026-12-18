@@ -424,7 +424,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.bar_overlay_pending = false;
             overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar overlay window, which a headless run has none of
         } else {
-            tx.wake_after(Duration::from_millis(16));
+            tx.wake_after(Duration::from_millis(8));
         }
     }
     let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();

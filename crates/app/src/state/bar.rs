@@ -1013,6 +1013,16 @@ impl State {
         };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
+        } else if crate::ensure_overlay(self, crate::Overlay::Bar, tx) {
+            // Start creating the bar window on the same frame as ⌘T/⌘L (not the next poll) and
+            // show it immediately if its native window number is already ready.
+            self.bar_overlay_pending = true;
+            if let Some(w) = &self.bar_window
+                && w.window_number().is_some()
+            {
+                self.bar_overlay_pending = false;
+                crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
+            }
         }
         tx.animated();
     }
