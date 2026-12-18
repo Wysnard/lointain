@@ -27,7 +27,7 @@ The first build downloads the CEF binary distribution (~300 MB) into `/Users/Sha
 
 ### Homebrew (once `v0.1.0` is published)
 
-A Homebrew cask (`Casks/lointain.rb`) and EdDSA-verified Sparkle 2 updates are wired up for tagged releases. Once a `v*` release is published:
+A Homebrew cask (`Casks/lointain.rb`) and EdDSA-verified Sparkle 2 updates ship with tagged releases. Once `v0.1.0` lands:
 
 ```sh
 brew tap Wysnard/lointain https://github.com/Wysnard/lointain
@@ -48,7 +48,7 @@ Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, ke
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live search suggestions underneath (never fetched in private browsing). Typing the start of a visited host (`gi` → `github.com`) completes inline: press **→** to accept, or **Enter** to open it at once.
 - **Fast keyboard navigation.** Move through results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open its follow-up options. Pick another search engine (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo) or search directly in a **Split** or **Private** tab. You can also move tabs, preview Space colours and glass levels live, pick a split partner, or manage extensions without touching the mouse. **Esc** steps back one level or closes the bar.
-- **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves colour (rose) for destructive confirmations like *Delete space* and *End private*. **⌘K** stays untouched for web apps with their own palette.
+- **Quiet by default.** The bar keeps a calm ink wash for ordinary results. It reserves colour (rose) for destructive confirmations like *Delete space* and *End private*. **⌘K** stays free for web apps with their own palette.
 
 ### Spaces with their own logins
 
@@ -86,9 +86,9 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 ### Daily browsing tools
 
-- **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it on the left or right edge, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to select multiple tabs for bulk moves or folders.
-- **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
-- **Page controls and import.** Mute tabs or entire sites, inspect zoom and site permissions from the address bar, cycle tabs with **⌃Tab**, and import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
+- **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it on the left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
+- **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer. Preview web and local PDFs inside a tab with find, zoom, and print.
+- **Page controls and import.** Mute tabs or entire sites, and inspect zoom and site permissions from the address bar. Cycle tabs with **⌃Tab**, or import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
 
 ![Native History timeline in Lointain showing Folders and kept links in the sidebar](docs/images/history.png)
 
@@ -153,7 +153,7 @@ lointain folders keep "Flight research"                 # you decide: keep or re
 
 ## Performance
 
-The Rune UI shares the main thread with Chromium's browser work and input. The pre-commit hook runs headless replay tests and `perf_gate` on every commit touching `crates/`, and the pre-push hook reminds you to run the live scroll and video smoothness audit (`scripts/perf-audit.sh`, or blocks on it when `LOINTAIN_PUSH_AUDIT=1`):
+The Rune UI shares the main thread with Chromium's browser work and input. The pre-commit hook runs headless replay tests and `perf_gate` on every commit touching `crates/`. The pre-push hook reminds you to run the live scroll and video smoothness audit (`scripts/perf-audit.sh`), or blocks on it when `LOINTAIN_PUSH_AUDIT=1`:
 
 | Metric | Budget | What it guards |
 |---|---|---|
@@ -250,7 +250,7 @@ Each line maps a command name to one chord, a list of chords, or `""` to unbind 
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `cmd`, `ctrl`, or `alt` (function keys `f1`–`f20` can stand alone), so plain typing stays free. Chords match exact modifiers (`⇧⌘1` passes through to the page).
 
-Run `lointain keys list` to see every bindable command and its current key. Default shortcuts include `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `space.next`, `space.prev`, `space.new`, `private.open`, `split.new_tab`, `split.flip`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, `page.zoom_reset`, `sidebar.toggle`, `settings.open`, `history.open`, and `toast.dismiss`. Unbound actions include `extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, and `app.quit`.
+Run `lointain keys list` to see every bindable command and its current key. Default shortcuts cover the command bar (`bar.open`, `bar.edit`, `find.open`), tabs and splits (`tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `split.new_tab`, `split.flip`), spaces and chrome (`space.next`, `space.prev`, `space.new`, `private.open`, `sidebar.toggle`, `settings.open`, `history.open`, `toast.dismiss`), and page controls (`page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, `page.zoom_reset`). Unbound actions include `extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, and `app.quit`.
 
 </details>
 
