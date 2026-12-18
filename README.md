@@ -4,7 +4,7 @@
 
 [Website](https://lointain.pages.dev/) · [Install](#install) · [Why Lointain](#why-lointain) · [CLI & Agents](#cli-and-agent-runs) · [Shortcuts](#keyboard-shortcuts) · [Customize](#make-it-yours) · [Honest limits](#honest-limits)
 
-![Lointain Air start screen showing a tinted Space with its own logins and the Go anywhere command bar](docs/images/air-start.png)
+![Lointain Air showing the sidebar, a live page, and the open ⌘T command bar](docs/images/hero-command-bar.png)
 
 [Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar that replaces hunting through menus, and per-commit frame budgets so scrolling stays smooth.
 
@@ -12,22 +12,31 @@
 
 ## Install
 
-Requires **macOS Sonoma (14) or later on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
+Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
 
 ### Build and run from source (available today)
 
-Lointain has not cut its first GitHub Release yet. Build and launch it directly with the Rust toolchain pinned in `rust-toolchain.toml`:
+Lointain has not cut its first GitHub Release yet. Building from source needs the Rust toolchain pinned in `rust-toolchain.toml`, **CMake**, and **Ninja** (`brew install cmake ninja`). The first build also downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts).
+
+Clone the repo and launch an isolated dev build:
 
 ```sh
-scripts/run.sh            # build, bundle dist/Lointain.app, launch with isolated dev profile
-scripts/install.sh        # build release and install to /Applications/Lointain.app
+git clone https://github.com/Wysnard/lointain.git
+cd lointain
+scripts/run.sh
 ```
 
-The first build downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts). To put the `lointain` CLI on your `PATH`, run `/Applications/Lointain.app/Contents/MacOS/lointain install-cli` (links into `~/.local/bin` by default).
+Or build a release copy and install it to `/Applications/Lointain.app`:
+
+```sh
+scripts/install.sh
+```
+
+To put the `lointain` CLI on your `PATH`, run `/Applications/Lointain.app/Contents/MacOS/lointain install-cli` (links into `~/.local/bin` by default).
 
 ### Homebrew (once `v0.1.0` is published)
 
-A Homebrew cask (`Casks/lointain.rb`) and EdDSA-verified Sparkle 2 updates ship with tagged releases. Once `v0.1.0` lands:
+A Homebrew cask (`Casks/lointain.rb`, requires **macOS Sonoma 14 or later**) and EdDSA-verified Sparkle 2 updates ship with tagged releases. Once `v0.1.0` lands:
 
 ```sh
 brew tap Wysnard/lointain https://github.com/Wysnard/lointain
@@ -58,6 +67,13 @@ Every Space is its own Chromium profile with separate cookies, logins, site stor
 - **Reloads on move, asks if busy.** Moving a tab to another Space reloads it under that Space's logins. If the page is busy (in a call, playing media, downloading, or holding text you typed), Lointain asks before reloading. On a sign-in page, if another open Space already holds cookies for that site, a quiet note offers **Open there**.
 - **Rename, archive, or reset.** Rename Spaces inline, or archive finished projects out of sight while keeping their URLs, pins, kept links, and folders. You can also reset a Space to sign out of every site in one step.
 
+### Private Night (`⇧⌘N`)
+
+Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to enter Private Night. The window switches to a solid dark frame (`#0B0A10`) with a lavender Private badge so you always know where you are.
+
+- **Isolated in-memory session.** Private tabs share one throwaway cookie jar and never write to History, suggestions, or your saved session.
+- **One click to clear.** Close the last private tab, click **End**, or quit Lointain to discard every private cookie and tab.
+
 ![Lointain Private Night start screen with dark frame and isolated session](docs/images/private-night.png)
 
 ### Folders for your tasks, and for agents
@@ -84,13 +100,13 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 ![Native Settings in Lointain Air with live preview, Space colour swatches, and Extensions dock](docs/images/settings.png)
 
+![Native History timeline in Lointain showing Folders and kept links in the sidebar](docs/images/history.png)
+
 ### Daily browsing tools
 
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it on the left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer. Preview web and local PDFs inside a tab with find, zoom, and print.
 - **Page controls and import.** Mute tabs or entire sites, and inspect zoom and site permissions from the address bar. Cycle tabs with **⌃Tab**, or import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
-
-![Native History timeline in Lointain showing Folders and kept links in the sidebar](docs/images/history.png)
 
 ---
 
@@ -175,7 +191,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private Night |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
-| `⌘1`…`⌘9` | Jump to tab *n* (a split counts as one. Press again for its other side) |
+| `⌘1`…`⌘8`, `⌘9` | Jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
 | `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar) |
@@ -250,7 +266,7 @@ Each line maps a command name to one chord, a list of chords, or `""` to unbind 
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `cmd`, `ctrl`, or `alt` (function keys `f1`–`f20` can stand alone), so plain typing stays free. Chords match exact modifiers (`⇧⌘1` passes through to the page).
 
-Run `lointain keys list` to see every bindable command and its current key. Default shortcuts cover the command bar (`bar.open`, `bar.edit`, `find.open`), tabs and splits (`tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `split.new_tab`, `split.flip`), spaces and chrome (`space.next`, `space.prev`, `space.new`, `private.open`, `sidebar.toggle`, `settings.open`, `history.open`, `toast.dismiss`), and page controls (`page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, `page.zoom_reset`). Unbound actions include `extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, and `app.quit`.
+Run `lointain keys list` to see every bindable command and its current key. Default shortcuts cover the command bar (`bar.open`, `bar.edit`, `find.open`) and tabs or splits (`tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `split.new_tab`, `split.flip`). Space, chrome, and page defaults include `space.next`, `space.prev`, `space.new`, `private.open`, `sidebar.toggle`, `settings.open`, `history.open`, `toast.dismiss`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, and `page.zoom_reset`. Unbound actions include `extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, and `app.quit`.
 
 </details>
 
@@ -304,7 +320,7 @@ See `mods/examples.luau` in your config folder for working examples.
 
 Lointain is early software with deliberate trade-offs. Here is what does not work today:
 
-- **macOS Sonoma+ on Apple Silicon only.** Windows and Linux would need native window glue in `crates/engine`.
+- **macOS on Apple Silicon only.** Windows and Linux would need native window glue in `crates/engine`. The Homebrew cask targets macOS Sonoma (14) or later.
 - **Liquid Glass needs macOS 26.** Frame translucency uses `NSGlassEffectView` on macOS 26 and falls back to popover material on earlier macOS versions (unverified live there).
 - **No DRM or proprietary codecs.** Stock CEF builds omit Widevine DRM (Netflix, Disney+) and H.264/AAC (VP9 and AV1 play fine).
 - **Chrome Web Store extensions live in the first Space.** Unpacked extensions in `config.toml` run in every Space. Web Store extensions install into the first Space and appear in **Settings → Extensions**. Installing from the store while in another Space is not yet listed or docked there.
