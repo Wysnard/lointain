@@ -1,6 +1,6 @@
 # Memory footprint gate for scripts/mem-audit.sh (macOS ri_phys_footprint in MiB, 20-tab workload).
 # Fails if any median exceeds its ceiling (~8% headroom above 3-run median).
-# Baselines on 20-tab release build (LOINTAIN_MEM_AUDIT_PLANT=all, 10 samples/run):
+# Baselines on 20-tab release build (LOINTAIN_MEM_AUDIT_PLANT=all, 10 samples/run; conservative — later single runs measured 555-588 / 1743 MiB):
 #   1-tab:           497.6 MiB total (main 317.4, 3 renderers)
 #   20-tabs-alive:  1650.7 MiB total (main 407.9, 22 renderers)
 # Optimized release build (3-run median, 10 samples/run, idle overlays):

@@ -308,6 +308,15 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
         return;
     }
     let active = [
+        (
+            Overlay::Bar,
+            s.bar.open
+                || s.bar_overlay_pending
+                || s.tab_menu.is_some()
+                || s.page_menu.is_some()
+                || s.confirm.is_some()
+                || s.switcher.is_visible(),
+        ),
         (Overlay::Drag, s.drag.is_some() || s.drag_overlay_shown),
         (Overlay::Hover, s.hover_overlay_shown || s.hover_preview.is_visible()),
         (Overlay::Status, s.link_status.overlay_shown || s.link_status.is_visible()),
