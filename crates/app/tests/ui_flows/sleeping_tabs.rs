@@ -1079,22 +1079,21 @@ fn a_tab_shown_again_stays_awake_and_explicit_sleep_takes_a_snapshot_too() {
     assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [false, true, true]);
 }
 
-/// Working-set awake-tab cap (`[tabs] max_awake`, default 5, 30 s grace period):
-/// - Leaves tabs alone during the 30 s grace period (switching away for a few seconds never
-///   closes a page).
-/// - After 30 s, asks the oldest excess background tabs in LRU order; busy tabs stay awake,
-///   non-busy tabs sleep, and in-view tabs (active + split partner) are never asked.
-/// - Setting `tabs.max_awake = 0` or `tabs.sleep_after = 0` disables automatic cap eviction.
+/// Opt-in awake-tab cap (`[tabs] max_awake`, default 0 = no limit, 30 s grace period):
+/// - Leaves tabs alone during the 30 s grace period.
+/// - After 30 s, asks the oldest viewed, non-kept background tabs in LRU order; busy tabs,
+///   kept/pinned tabs, unread background tabs, tabs marked "Keep awake", and in-view tabs
+///   (active + split partner) are never evicted.
+/// - Works independently of `[tabs] sleep_after = 0` ("Never").
 #[test]
 fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
-    use lointain::sleep::{CAP_GRACE_SECS, effective_max_awake};
+    use lointain::sleep::{CAP_GRACE_SECS, effective_max_awake, status_line};
 
     assert_eq!(effective_max_awake(0), 0);
     assert_eq!(effective_max_awake(5), 5);
     assert_eq!(CAP_GRACE_SECS, 30.0);
 
-    // 7 open tabs (ids 3..=9, active = 9) with default max_awake = 5:
-    // 5 most recent (5, 6, 7, 8, 9) stay awake; 2 oldest (3, 4) are eligible after 30 s.
+    // 7 open tabs (ids 3..=9, active = 9), opt in to max_awake = 5.
     let urls = [
         "http://127.0.0.1:47183/1.html",
         "http://127.0.0.1:47183/2.html",
@@ -1105,6 +1104,8 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
         "http://127.0.0.1:47183/7.html",
     ];
     let (mut rt, replay) = awake(&urls);
+    rt.update(|s, _| s.config.tabs.max_awake = 5);
+    settle(&mut rt);
     let asks_since = |since: usize| -> Vec<(u64, u64)> {
         sent_since(&replay, since)
             .into_iter()
@@ -1126,37 +1127,44 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
     let asked_tabs: Vec<u64> = asked.iter().map(|(t, _)| *t).collect();
     assert_eq!(asked_tabs, vec![3, 4], "oldest background tabs asked first: {asked_tabs:?}");
 
-    // Tab 3 is busy (stays awake); tab 4 is not busy (sleeps).
+    // Tab 3 is busy (stays awake); tab 4 is not busy (sleeps with cap status line & toast).
     let before_close = mark(&replay);
     for (tab, req) in asked {
         deliver(&mut rt, &replay, Event::Busy { tab, req, busy: tab == 3 });
     }
     assert!(!asleep(&rt, 3), "busy tab stays awake");
     assert!(asleep(&rt, 4), "non-busy excess tab sleeps");
+    assert_eq!(status_line(&rt.state, TabId(4)).as_deref(), Some("Asleep · over awake tab limit"));
+    assert!(rt.state.visible_toast().is_some(), "first cap sleep shows a quiet notice toast");
     assert!(!asleep(&rt, 8) && !asleep(&rt, 9), "MRU background tab (8) and active tab (9) stay awake");
     let closed_sent = sent_since(&replay, before_close);
     assert!(closed_sent.contains(&Command::CloseTab(4)));
     assert!(!closed_sent.contains(&Command::CloseTab(3)));
 
-    // Split partner is NEVER evicted even when max_awake = 1.
+    // Kept tabs, per-tab "Keep awake", and split partner are NEVER evicted even when max_awake = 1.
+    let before_split_cap = mark(&replay);
     rt.update(|s, _| {
+        s.b.keep_tab(TabId(5)).unwrap();
+        s.sleep.toggle_keep_awake(TabId(6));
         s.config.tabs.max_awake = 1;
         s.b.split(TabId(9), TabId(8), Side::Right).unwrap();
     });
     settle(&mut rt);
-    let before_split_cap = mark(&replay);
     pass(&mut rt, CAP_GRACE_SECS + 1.0);
     for (tab, req) in asks_since(before_split_cap) {
-        assert!(tab != 8 && tab != 9, "in-view split pair must never be asked to sleep: tab={tab}");
+        assert!(!matches!(tab, 5 | 6 | 8 | 9), "kept, keep-awake, and split tabs must never be asked: tab={tab}");
         if tab != 3 {
             deliver(&mut rt, &replay, Event::Busy { tab, req, busy: false });
         }
     }
+    assert!(!asleep(&rt, 5), "kept tab stays awake");
+    assert!(!asleep(&rt, 6), "keep-awake tab stays awake");
     assert!(!asleep(&rt, 8) && !asleep(&rt, 9), "both tabs of the split pair stay awake");
+    assert!(asleep(&rt, 7), "ordinary excess tab 7 sleeps");
 }
 
 #[test]
-fn max_awake_zero_and_sleep_after_zero_disable_cap_eviction() {
+fn max_awake_zero_is_default_and_works_independently_of_sleep_after_never() {
     use lointain::sleep::CAP_GRACE_SECS;
     let urls = [
         "http://127.0.0.1:47183/1.html",
@@ -1168,23 +1176,27 @@ fn max_awake_zero_and_sleep_after_zero_disable_cap_eviction() {
         "http://127.0.0.1:47183/7.html",
     ];
     let (mut rt, replay) = awake(&urls);
-    rt.update(|s, _| s.config.tabs.max_awake = 0);
-    settle(&mut rt);
+    assert_eq!(rt.state.config.tabs.max_awake, 0, "default is No limit");
     let before = mark(&replay);
     pass(&mut rt, CAP_GRACE_SECS + 10.0);
     let asks = sent_since(&replay, before).into_iter().filter(|c| matches!(c, Command::AskBusy { .. })).count();
-    assert_eq!(asks, 0, "max_awake = 0 disables cap eviction");
+    assert_eq!(asks, 0, "default max_awake = 0 never evicts");
     assert_eq!(rt.state.created.len(), 7);
 
-    // Restoring max_awake = 5 while sleep_after = 0 still keeps cap eviction disabled.
+    // Setting sleep_after = 0 ("Never") with max_awake = 5 still enforces max_awake independently.
+    let before2 = mark(&replay);
     rt.update(|s, _| {
-        s.config.tabs.max_awake = 5;
         s.config.tabs.sleep_after = 0;
+        s.config.tabs.max_awake = 5;
     });
     settle(&mut rt);
-    let before2 = mark(&replay);
-    pass(&mut rt, CAP_GRACE_SECS + 10.0);
-    let asks2 = sent_since(&replay, before2).into_iter().filter(|c| matches!(c, Command::AskBusy { .. })).count();
-    assert_eq!(asks2, 0, "sleep_after = 0 disables automatic cap eviction too");
-    assert_eq!(rt.state.created.len(), 7);
+    pass(&mut rt, CAP_GRACE_SECS + 1.0);
+    let asks2: Vec<u64> = sent_since(&replay, before2)
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::AskBusy { tab, .. } => Some(tab),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asks2, vec![3, 4], "max_awake works independently of sleep_after = 0");
 }

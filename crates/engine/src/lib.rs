@@ -955,7 +955,7 @@ pub fn planted_memory_regression(kind: &str) -> bool {
     }
     v.split(',').any(|tok| {
         let t = tok.trim();
-        t == "all" || t == kind || (t == "no_cap" && matches!(kind, "no_cap" | "eager_overlays" | "no_engine_flags"))
+        t == "all" || t == kind
     })
 }
 

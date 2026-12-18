@@ -43,9 +43,9 @@ swipe_spaces = true
 # waking it loads the page again). A whole number; 0 = never. Private tabs and a page that is
 # playing, in a call, downloading, or has unsaved form edits never sleep.
 sleep_after = 120
-# Working set: maximum non-private tabs kept awake at once (oldest idle background tabs beyond
-# this limit sleep after 30 s). 0 = no limit.
-max_awake = 5
+# Tabs kept awake: past this many, the tab you left longest ago goes to sleep 30 s after you
+# leave it (kept, unread background, and private tabs do not count). 0 = no limit.
+max_awake = 0
 
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their

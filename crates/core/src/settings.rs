@@ -148,6 +148,9 @@ pub fn max_awake_label(count: u32) -> String {
     }
 }
 
+/// Maximum accepted value for `tabs.max_awake` (0 = no limit).
+pub const MAX_AWAKE_CEILING: u32 = 1000;
+
 /// Parses a human-friendly awake-tab cap ("0", "no limit", "unlimited", "5", "5 tabs").
 pub fn parse_max_awake(raw: &str) -> Option<u32> {
     let t = raw.trim().to_ascii_lowercase();
@@ -158,7 +161,7 @@ pub fn parse_max_awake(raw: &str) -> Option<u32> {
         return Some(0);
     }
     let num = t.strip_suffix("tabs").or_else(|| t.strip_suffix("tab")).unwrap_or(&t).trim();
-    num.parse::<u32>().ok()
+    num.parse::<u32>().ok().filter(|&n| n <= MAX_AWAKE_CEILING)
 }
 
 /// A count of minutes as people say it: "Never" for 0, "45 min", "2 h", "1 h 30 min". The
@@ -386,9 +389,9 @@ pub const SETTINGS: &[SettingSpec] = &[
         key: "tabs.max_awake",
         table: Some("tabs"),
         field: "max_awake",
-        title: "Keep awake tabs",
-        description: "Maximum non-private tabs kept awake at once before oldest idle tabs sleep (0 = no limit)",
-        keywords: "awake tabs limit memory ram working set sleep cap unlimited",
+        title: "Tabs kept awake",
+        description: "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
+        keywords: "awake tabs limit memory ram sleep cap unlimited",
         section: SettingSection::General,
         kind: SettingKind::Count(MAX_AWAKE_CHOICES),
     },
@@ -594,7 +597,7 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
             format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
         }),
         SettingKind::Count(_) => parse_max_awake(trimmed).map(TomlValue::Int).ok_or_else(|| {
-            format!("invalid value '{raw}' for '{}' (expected a whole number of tabs, such as 5, or 'no limit')", spec.key)
+            format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
         }),
     }
 }

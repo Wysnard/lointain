@@ -16,12 +16,20 @@
 #   - 20-tabs-workset: 20 realistic pages with the default 5-tab working set (`max_awake=5`)
 #                      after the real 30 s grace period — 5 live MRU tabs + 15 sleeping tabs
 #
-# Usage: scripts/mem-audit.sh [--runs N] [--tabs N] [--no-ledger] [--no-budget] [--quick]
-#   --quick  skip the 45 s 20-tabs-workset run (measure 1-tab + 20-tabs-alive only)
+# Usage: scripts/mem-audit.sh [--runs N] [--tabs N] [--no-ledger] [--no-budget] [--quick] [-h|--help]
+#   --runs N       number of full runs to median (default: 1)
+#   --tabs N       number of tabs in multi-tab workloads (default: 20)
+#   --quick        skip the 45 s opt-in workset run (measure 1-tab + 20-tabs-alive only)
+#   --no-ledger    do not append a row to verify/mem-ledger.tsv
+#   --no-budget    measure without checking verify/mem-budget.tsv
 #   LOINTAIN_MEM_LEDGER=FILE   write to another ledger file
 #   LOINTAIN_MEM_AUDIT_PLANT=all|no_cap|eager_overlays|no_engine_flags
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+usage() {
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+}
 
 bin=dist/Lointain.app/Contents/MacOS/lointain
 runs=1
@@ -32,12 +40,13 @@ quick=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --runs) runs=$2; shift 2 ;;
-    --tabs) tabs=$2; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --runs) [ $# -ge 2 ] || { echo "error: --runs requires a value" >&2; exit 2; }; runs=$2; shift 2 ;;
+    --tabs) [ $# -ge 2 ] || { echo "error: --tabs requires a value" >&2; exit 2; }; tabs=$2; shift 2 ;;
     --no-ledger) ledger=""; shift ;;
     --no-budget) check_budget=""; shift ;;
     --quick) quick=1; shift ;;
-    *) echo "unknown option $1" >&2; exit 2 ;;
+    *) echo "unknown option $1 (try --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -306,10 +315,9 @@ def run_workload(name, num_tabs, wait_after_open, extra_env=None):
 
 def fmt_row(label, d):
     return (
-        f"  {label:<16} total={d['total']:7.1f} MiB (peak {d['total_peak']:6.1f})  "
-        f"[main={d['main']:5.1f} (pk {d['main_peak']:5.1f})  gpu={d['gpu']:5.1f}  "
-        f"net={d['network']:4.1f}  util={d['utility']:4.1f}  "
-        f"renderers={d['renderer']:6.1f} ({int(d['renderers'])} proc)  procs={int(d['procs'])}]"
+        f"  {label:<16} {d['total']:6.1f} MiB (pk {d['total_peak']:6.1f}) | "
+        f"main {d['main']:5.1f}  gpu {d['gpu']:5.1f}  net {d['network']:4.1f}  "
+        f"util {d['utility']:4.1f}  rend {d['renderer']:5.1f} ({int(d['renderers'])}p)"
     )
 
 single_runs = []
@@ -317,13 +325,16 @@ alive_runs = []
 workset_runs = []
 
 for r in range(runs):
+    print(f"[run {r+1}/{runs}] measuring 1-tab...", flush=True)
     s_1 = run_workload(f"1tab-r{r+1}", 1, 6.0)
     single_runs.append(s_1)
+    print(f"[run {r+1}/{runs}] measuring {tabs}-tabs-alive (max_awake=0)...", flush=True)
     s_a = run_workload(f"{tabs}alive-r{r+1}", tabs, 4.0, extra_env={"LOINTAIN_MAX_AWAKE": "0"})
     alive_runs.append(s_a)
     if not quick:
+        print(f"[run {r+1}/{runs}] measuring {tabs}-tabs-workset (opt-in max_awake=5, 30s grace)...", flush=True)
         # Wait past the real 30 s grace period so excess tabs sleep legitimately.
-        s_w = run_workload(f"{tabs}workset-r{r+1}", tabs, 33.0)
+        s_w = run_workload(f"{tabs}workset-r{r+1}", tabs, 33.0, extra_env={"LOINTAIN_MAX_AWAKE": "5"})
         workset_runs.append(s_w)
     if runs > 1:
         print(f"run {r+1}/{runs}:")
@@ -370,13 +381,14 @@ verdict = "FAIL: over memory budget" if fails else "ok: within memory budget"
 if not (check_budget and os.path.exists(budget_path)):
     verdict = "measured (no verify/mem-budget.tsv yet)"
 
-print(f"{verdict}  ({build} build @ {build_sha}, median of {runs} run(s), 10 samples/run, {tabs} tabs, took_focus=false)")
+print(f"{verdict}  ({build} @ {build_sha}, median of {runs} run(s), 10 samples/run, {tabs} tabs, took_focus=false)")
 print(fmt_row("1-tab", s1))
 print(fmt_row(f"{tabs}-tabs-alive", sa))
 if sw is not None:
     print(fmt_row(f"{tabs}-tabs-workset", sw))
-    ratio = sa["total"] / sw["total"] if sw["total"] > 0 else 0.0
-    print(f"  working-set saving vs all-alive ({tabs} tabs): {sa['total']:.1f} -> {sw['total']:.1f} MiB ({ratio:.2f}x smaller)")
+    base_1, base_20 = 497.6, 1576.1
+    print(f"  vs baseline: 1-tab {base_1:.1f}->{s1['total']:.1f} MiB ({base_1/s1['total']:.2f}x); {tabs}-tab workset {base_20:.1f}->{sw['total']:.1f} MiB ({base_20/sw['total']:.2f}x)")
+print("  note: deterministic local *.localhost pages (not live web apps); Chromium's multi-process floor is ~250-300 MiB for 1 tab.")
 for k, val, lim in fails:
     print(f"  OVER  {k}: {val:.1f} > limit {lim:.1f}")
 

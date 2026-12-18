@@ -662,9 +662,9 @@ swipe_spaces = true
 # waking it loads the page again). A whole number; 0 = never. Private tabs and a page that is
 # playing, in a call, downloading, or has unsaved form edits never sleep.
 sleep_after = 120
-# Working set: maximum non-private tabs kept awake at once (oldest idle background tabs beyond
-# this limit sleep after 30 s). 0 = no limit.
-max_awake = 5
+# Tabs kept awake: past this many, the tab you left longest ago goes to sleep 30 s after you
+# leave it (kept, unread background, and private tabs do not count). 0 = no limit.
+max_awake = 0
 
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
@@ -738,7 +738,7 @@ stdout:
   },
   "tabs": {
     "sleep_after": 120,
-    "max_awake": 5
+    "max_awake": 0
   }
 }
 stderr:
@@ -765,7 +765,7 @@ downloads.preview_pdfs   On                       [bool (true|false)]
 restore_session          On                       [bool (true|false)]
 home                     None                     [string]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
-tabs.max_awake           5 tabs                   [tabs (whole number, 0 = no limit)]
+tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
 spaces                   Personal, Work           [list (1+ items)]
 ai.provider              None                     [none|openrouter|chatgpt|ollama]
 ai.model                 None                     [string]
@@ -951,13 +951,13 @@ stdout:
     "value": 120
   },
   {
-    "description": "Maximum non-private tabs kept awake at once before oldest idle tabs sleep (0 = no limit)",
-    "display": "5 tabs",
+    "description": "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
+    "display": "No limit",
     "key": "tabs.max_awake",
     "section": "GENERAL",
-    "title": "Keep awake tabs",
+    "title": "Tabs kept awake",
     "type": "tabs (whole number, 0 = no limit)",
-    "value": 5
+    "value": 0
   },
   {
     "description": "Spaces created on first run (at least one required)",
@@ -1111,7 +1111,7 @@ stdout:
       "Work"
     ],
     "tabs": {
-      "max_awake": 5,
+      "max_awake": 0,
       "sleep_after": 120
     },
     "transparency": "high"
@@ -1195,7 +1195,7 @@ stdout:
       "Work"
     ],
     "tabs": {
-      "max_awake": 5,
+      "max_awake": 0,
       "sleep_after": 120
     },
     "transparency": "medium"
@@ -1260,7 +1260,7 @@ stdout:
       "Work"
     ],
     "tabs": {
-      "max_awake": 5,
+      "max_awake": 0,
       "sleep_after": 120
     },
     "transparency": "medium"

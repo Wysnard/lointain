@@ -1826,7 +1826,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         }
         rows.push(block);
     }
-    if matches_query(query, "tabs keep awake tabs limit memory ram working set sleep cap unlimited general") {
+    if matches_query(query, "tabs kept awake limit memory ram sleep cap unlimited general") {
         let count = s.config.tabs.max_awake;
         let options: Vec<(&'static str, String)> = MAX_AWAKE_KEYS
             .iter()
@@ -1851,8 +1851,8 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
             s,
             l,
-            "Keep awake tabs",
-            "Maximum non-private tabs kept live at once. Oldest idle background tabs beyond this working set sleep after 30 s to save RAM; 0 keeps all tabs awake.",
+            "Tabs kept awake",
+            "Past this many, the tab you left longest ago goes to sleep 30 seconds after you leave it. Waking it loads the page again. Kept and private tabs do not count.",
             awake_seg,
             true,
         ));
@@ -1860,6 +1860,17 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             block = block.child(
                 text(format!("Now {}, set in config.toml.", lointain_core::settings::max_awake_label(count)))
                     .key("settings-max-awake-custom")
+                    .font(l.small())
+                    .color(muted_fg(l))
+                    .wrap(),
+            );
+        }
+        let asleep = crate::sleep::asleep_count(s);
+        if asleep > 0 {
+            let noun = if asleep == 1 { "tab" } else { "tabs" };
+            block = block.child(
+                text(format!("{asleep} {noun} asleep right now."))
+                    .key("settings-asleep-count")
                     .font(l.small())
                     .color(muted_fg(l))
                     .wrap(),

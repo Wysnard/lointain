@@ -49,7 +49,7 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 - **Split view.** Press **⌥⌘T** for a split tab, pair two tabs with **Split with…**, or drag a tab onto any page edge. Flip layouts with **⌥⌘\\**, adjust from the hover divider, and press the pair's **⌘1–8** number again to jump between sides.
 - **Link Preview.** **Shift-click** any link or click an outbound link from a pinned tab to read in a floating card without adding sidebar clutter. Links opened from other macOS apps land in a standalone lightweight window.
-- **Sleeping tabs.** Inactive tabs sleep after two hours (configurable), freeing Chromium memory while keeping their row and last snapshot. Active tabs, splits, media, calls, downloads, private tabs, running agent folders, and typed forms never sleep.
+- **Sleeping tabs.** Inactive tabs sleep after two hours (configurable), freeing Chromium memory while keeping their row and last snapshot. An optional `[tabs] max_awake` limit (off by default) can also sleep the oldest idle background tabs beyond a chosen count after 30 s. Active tabs, splits, kept/pinned tabs (for `max_awake`), unread background links, tabs marked **Keep awake**, media, calls, downloads, private tabs, running agent folders, and typed forms never sleep.
 
 ![Lointain floating Link Preview card over the browser window](docs/images/link-preview.png)
 
@@ -226,7 +226,8 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[sidebar] extension_open` | `"popover"` | Open extensions in a floating `"popover"` or a full `"tab"`. |
 | `[sidebar] popup` | `"right"` | Corner for extension popups: `"right"` or `"left"`. |
 | `[sidebar] pinned_extensions` | `[]` | Extension IDs kept in the dock, in order (empty shows all with a page). |
-| `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` disables sleeping). |
+| `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
+| `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
 | `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
 | `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Air light). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
@@ -316,7 +317,7 @@ Lointain is early software with deliberate trade-offs. Here is what does not wor
 - **Ad-hoc signing and Keychain.** Release and ad-hoc builds use Chromium's mock keychain (a fixed key, so data at rest is not protected by your login Keychain) so macOS does not prompt on every rebuild. Signing with your own Apple Development certificate (`scripts/bundle.sh`) uses your login Keychain instead. Touch ID passkeys stored on this Mac do not work yet because Chromium requires a signed keychain access group. Passwords and hardware security keys work normally.
 - **Favicons** come from `/favicon.ico` because Chrome-style CEF does not expose page `<link rel="icon">` tags. Sites without one show a clean letter mark.
 - **Downloads** save straight to your configured folder with no save dialog (`name (1).ext` on collision). Lointain closes Chromium's own download bubble by its English title, so it may still show on non-English macOS.
-- **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields. They cannot see cross-origin iframe players, Web Audio, shadow-root players, or rich contenteditable editors (text in rich editors is lost on sleep). Set `[tabs] sleep_after = 0` to turn sleeping off.
+- **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields (inputs, textareas, checkboxes, radios, selects, and `contenteditable` composers, including open shadow roots). They cannot see cross-origin iframe players, Web Audio, closed shadow roots, or in-flight background requests. Right-click a tab and choose **Keep awake** to exempt it for the session, or set `[tabs] sleep_after = 0` and `[tabs] max_awake = 0` (the default) to turn automatic sleeping off.
 - **Sign-in popups** open in their own small window when a page calls `window.open` with a size. Real Google or GitHub sign-in flows remain untried.
 - **Tab dragging and Spaces.** You cannot tear a tab out into a new window, drag tabs while the sidebar is hidden, or drag Spaces yet. Custom engines for the bar's search picker are not configurable in `config.toml` yet.
 - **No sync, no in-bar AI agent, and no mod store yet.**

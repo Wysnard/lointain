@@ -543,11 +543,11 @@ pub fn set_sleep_after(s: &mut State, minutes: u32) {
     persist_config(s, Some("tabs"), "sleep_after", &TomlValue::Int(minutes), &format!("Sleep tabs after: {label}"));
 }
 
-/// "Keep awake tabs": maximum non-private tabs kept awake at once (0 = no limit).
+/// "Tabs kept awake": maximum viewed, non-kept tabs kept awake at once (0 = no limit).
 pub fn set_max_awake(s: &mut State, count: u32) {
     s.config.tabs.max_awake = count;
     let label = lointain_core::settings::max_awake_label(count);
-    persist_config(s, Some("tabs"), "max_awake", &TomlValue::Int(count), &format!("Keep awake tabs: {label}"));
+    persist_config(s, Some("tabs"), "max_awake", &TomlValue::Int(count), &format!("Tabs kept awake: {label}"));
 }
 
 /// The "Sleep tabs after" choices as the segmented control keys them: the minutes, as text.

@@ -267,23 +267,31 @@ pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLoc
 
 /// What the page is asked: `'playing'` when a `video` or `audio` element is playing (not paused,
 /// not ended), or `'typing'` when the user has unsaved form edits (text inputs, textareas,
-/// `contenteditable` composers, toggled checkboxes/radios, or changed `<select>` choices), in
-/// the page or any same-origin frame. Cross-origin frames cannot be read and count as not busy.
+/// `contenteditable` composers, toggled checkboxes/radios, or changed `<select>` choices,
+/// including inside open shadow roots), in the page or any same-origin frame. Cross-origin
+/// frames and closed shadow roots cannot be read and count as not busy.
 pub(crate) const PLAYING_JS: &str = r#"(() => {
-  const frames = (doc) => [doc].concat([...doc.querySelectorAll('iframe, frame')].flatMap((f) => {
-    try { return f.contentDocument ? frames(f.contentDocument) : []; } catch (e) { return []; }
-  }));
-  const docs = frames(document);
-  const playing = docs.some((doc) => [...doc.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
+  const roots = (root) => {
+    const out = [root];
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) out.push(...roots(el.shadowRoot));
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+        try { if (el.contentDocument) out.push(...roots(el.contentDocument)); } catch (e) {}
+      }
+    }
+    return out;
+  };
+  const all = roots(document);
+  const playing = all.some((r) => [...r.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
   if (playing) return 'playing';
-  const typed = docs.some((doc) => {
-    if ([...doc.querySelectorAll('input, textarea')].some((e) => {
+  const typed = all.some((r) => {
+    if ([...r.querySelectorAll('input, textarea')].some((e) => {
       if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked;
       if (['hidden', 'submit', 'button', 'file', 'image', 'reset'].includes(e.type)) return false;
       return e.value !== e.defaultValue;
     })) return true;
-    if ([...doc.querySelectorAll('select')].some((s) => [...s.options].some((o) => o.selected !== o.defaultSelected))) return true;
-    if ([...doc.querySelectorAll('[contenteditable]')].some((e) => e.isContentEditable && (e.innerText || '').trim().length > 0)) return true;
+    if ([...r.querySelectorAll('select')].some((s) => [...s.options].some((o) => o.selected !== o.defaultSelected))) return true;
+    if ([...r.querySelectorAll('[contenteditable]')].some((e) => e.isContentEditable && (e.innerText || '').trim().length > 0)) return true;
     return false;
   });
   return typed ? 'typing' : false;

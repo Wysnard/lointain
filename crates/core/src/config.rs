@@ -45,7 +45,7 @@ pub struct Tabs {
 
 impl Default for Tabs {
     fn default() -> Self {
-        Tabs { sleep_after: 120, max_awake: 5 }
+        Tabs { sleep_after: 120, max_awake: 0 }
     }
 }
 

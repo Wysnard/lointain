@@ -100,8 +100,17 @@ pub struct Sleep {
     retry: HashMap<TabId, f64>,
     /// The question a tab's page has not answered yet, by its request number.
     asked: HashMap<TabId, u64>,
-    /// Tabs currently asked for sleep due to the `[tabs] max_awake` working-set cap.
+    /// Tabs currently asked for sleep due to the `[tabs] max_awake` cap.
     cap_asked: std::collections::HashSet<TabId>,
+    /// Tabs the person has viewed at least once this session (unread background links are never
+    /// evicted by `[tabs] max_awake` before the person looks at them).
+    seen: std::collections::HashSet<TabId>,
+    /// Tabs explicitly marked "Keep awake" for this session (never automatically slept).
+    pinned_awake: std::collections::HashSet<TabId>,
+    /// Tabs that were put to sleep by `[tabs] max_awake` (so their hover card says why).
+    slept_by_cap: std::collections::HashSet<TabId>,
+    /// Whether the one-time notice toast was already shown when `[tabs] max_awake` slept a tab.
+    cap_toast_shown: bool,
     req: u64,
     /// The earliest time a tab falls due; infinite when none can.
     next: f64,
@@ -131,6 +140,10 @@ impl Default for Sleep {
             retry: HashMap::new(),
             asked: HashMap::new(),
             cap_asked: std::collections::HashSet::new(),
+            seen: std::collections::HashSet::new(),
+            pinned_awake: std::collections::HashSet::new(),
+            slept_by_cap: std::collections::HashSet::new(),
+            cap_toast_shown: false,
             req: 0,
             next: f64::INFINITY,
             armed: f64::INFINITY,
@@ -148,7 +161,24 @@ impl Sleep {
     pub fn woke(&mut self, id: TabId) {
         self.last_seen.remove(&id);
         self.cap_asked.remove(&id);
+        self.slept_by_cap.remove(&id);
         self.stale = true;
+    }
+
+    /// True when the person explicitly asked to keep `id` awake for this session.
+    pub fn is_kept_awake(&self, id: TabId) -> bool {
+        self.pinned_awake.contains(&id)
+    }
+
+    /// Toggles "Keep awake" for `id` for this session. Returns the new state.
+    pub fn toggle_keep_awake(&mut self, id: TabId) -> bool {
+        self.stale = true;
+        if self.pinned_awake.remove(&id) {
+            false
+        } else {
+            self.pinned_awake.insert(id);
+            true
+        }
     }
 
     /// Marks sleep rules stale so the next poll re-evaluates deadlines and the awake-tab cap
@@ -163,6 +193,9 @@ impl Sleep {
         self.retry.remove(&id);
         self.asked.remove(&id);
         self.cap_asked.remove(&id);
+        self.seen.remove(&id);
+        self.pinned_awake.remove(&id);
+        self.slept_by_cap.remove(&id);
         self.last_seen.remove(&id);
         self.closing.remove(&id);
         self.snapping.remove(&id);
@@ -248,11 +281,20 @@ pub fn others(s: &State) -> Vec<TabId> {
     s.b.current().ordered().filter(|id| can_sleep(s, *id)).collect()
 }
 
-/// What the Snapshot preview says of a sleeping tab: "Asleep · last seen 2 h ago", or just
-/// "Asleep" for a tab not seen this session (restored asleep). `None` for a tab that is awake.
+/// Number of open web tabs currently asleep across all non-private spaces.
+pub fn asleep_count(s: &State) -> usize {
+    s.b.tabs.keys().filter(|&&id| is_asleep(s, id)).count()
+}
+
+/// What the Snapshot preview says of a sleeping tab: "Asleep · over awake tab limit",
+/// "Asleep · last seen 2 h ago", or just "Asleep" for a tab not seen this session (restored
+/// asleep). `None` for a tab that is awake.
 pub fn status_line(s: &State, id: TabId) -> Option<String> {
     if !is_asleep(s, id) {
         return None;
+    }
+    if s.sleep.slept_by_cap.contains(&id) {
+        return Some("Asleep · over awake tab limit".into());
     }
     Some(match s.sleep.last_seen.get(&id) {
         Some(at) => format!("Asleep · last seen {}", ago(s.sleep.now - at)),
@@ -422,6 +464,11 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     z.minutes = minutes;
     z.max_awake = max_awake_cfg;
 
+    // Remember every tab that has been in view so unread background links are never evicted
+    // by `[tabs] max_awake` before the person looks at them.
+    for id in view.into_iter().flatten() {
+        z.seen.insert(id);
+    }
     // A tab with a page counts from the moment it is out of view; one in view counts nothing.
     let created = &s.created;
     z.away.retain(|id, _| created.contains(id) && !view.contains(&Some(*id)));
@@ -435,49 +482,70 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     z.asked.retain(|id, _| away.contains_key(id));
     z.cap_asked.retain(|id| away.contains_key(id));
 
-    if minutes == 0 {
-        z.next = f64::INFINITY;
-        return slept;
-    }
-    let interval = minutes as f64 * 60.0;
-    let recheck = recheck_secs(minutes);
+    let recheck = if minutes > 0 { recheck_secs(minutes) } else { RECHECK_SECS };
     let mut next = f64::INFINITY;
-    let mut due: Vec<TabId> = vec![];
-    for (&id, &since) in &z.away {
-        let at = z.retry.get(&id).map_or(since + interval, |r| r.max(since + interval));
-        if at <= clock + SLACK_SECS {
-            due.push(id);
-        } else {
-            next = next.min(at);
+    if minutes > 0 {
+        let interval = minutes as f64 * 60.0;
+        let mut due: Vec<TabId> = vec![];
+        for (&id, &since) in &z.away {
+            if z.pinned_awake.contains(&id) {
+                continue;
+            }
+            let at = z.retry.get(&id).map_or(since + interval, |r| r.max(since + interval));
+            if at <= clock + SLACK_SECS {
+                due.push(id);
+            } else {
+                next = next.min(at);
+            }
+        }
+        // In tab order, so the same state always asks in the same order.
+        due.sort();
+        for id in due {
+            // Whatever comes of it, the tab is looked at again after `recheck`: a busy page, a page
+            // that never answers and a page still loading all stay awake until then.
+            z.retry.insert(id, clock + recheck);
+            next = next.min(clock + recheck);
+            if s.b.tab(id).is_none_or(|t| t.loading) || s.pending.contains_key(&id) {
+                continue;
+            }
+            z.req += 1;
+            z.asked.insert(id, z.req);
+            s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
         }
     }
-    // In tab order, so the same state always asks in the same order.
-    due.sort();
-    for id in due {
-        // Whatever comes of it, the tab is looked at again after `recheck`: a busy page, a page
-        // that never answers and a page still loading all stay awake until then.
-        z.retry.insert(id, clock + recheck);
-        next = next.min(clock + recheck);
-        if s.b.tab(id).is_none_or(|t| t.loading) || s.pending.contains_key(&id) {
-            continue;
-        }
-        z.req += 1;
-        z.asked.insert(id, z.req);
-        s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
-    }
-    // Working-set awake-tab cap: keep at most `[tabs] max_awake` non-private pages live at once,
-    // asking the least-recently-used eligible background tabs (past `cap_grace_secs()`) whether
-    // they are busy.
+    // Awake-tab limit (`[tabs] max_awake`, independent of `sleep_after`): keep at most
+    // `max_awake` viewed, non-kept, non-private pages live at once, asking the least-recently-used
+    // eligible background tabs (past `cap_grace_secs()`) whether they are busy.
     let max_awake = effective_max_awake(max_awake_cfg);
     if max_awake > 0 {
         let grace = cap_grace_secs();
-        let awake_total = s.created.iter().filter(|&&id| !s.b.is_private(id) && !z.snapping.contains_key(&id)).count();
+        let is_kept_tab = |id: TabId| {
+            s.b.tab(id)
+                .and_then(|t| s.b.space(t.space))
+                .is_some_and(|sp| sp.is_preserved(id))
+        };
+        let awake_countable = s
+            .created
+            .iter()
+            .filter(|&&id| {
+                !s.b.is_private(id)
+                    && !z.snapping.contains_key(&id)
+                    && !z.pinned_awake.contains(&id)
+                    && !is_kept_tab(id)
+                    && (view.contains(&Some(id)) || z.seen.contains(&id))
+            })
+            .count();
         let in_flight = z.cap_asked.len();
-        let excess = awake_total.saturating_sub(max_awake + in_flight);
+        let excess = awake_countable.saturating_sub(max_awake + in_flight);
         if excess > 0 {
             let mut lru: Vec<(f64, TabId)> = Vec::new();
             for (&id, &since) in &z.away {
-                if z.asked.contains_key(&id) || z.snapping.contains_key(&id) {
+                if z.asked.contains_key(&id)
+                    || z.snapping.contains_key(&id)
+                    || z.pinned_awake.contains(&id)
+                    || !z.seen.contains(&id)
+                    || is_kept_tab(id)
+                {
                     continue;
                 }
                 if z.retry.get(&id).is_some_and(|&r| r > clock + SLACK_SECS) {
@@ -531,14 +599,41 @@ pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> 
     let minutes = s.config.tabs.sleep_after;
     let time_due = minutes != 0 && s.sleep.away.get(&id).is_some_and(|since| since + minutes as f64 * 60.0 <= clock + SLACK_SECS);
     let max_awake = effective_max_awake(s.config.tabs.max_awake);
+    let is_kept = s.b.tab(id).and_then(|t| s.b.space(t.space)).is_some_and(|sp| sp.is_preserved(id));
+    let view = in_view(s);
+    let awake_countable = s
+        .created
+        .iter()
+        .filter(|&&tid| {
+            !s.b.is_private(tid)
+                && !s.sleep.snapping.contains_key(&tid)
+                && !s.sleep.pinned_awake.contains(&tid)
+                && !s.b.tab(tid).and_then(|t| s.b.space(t.space)).is_some_and(|sp| sp.is_preserved(tid))
+                && (view.contains(&Some(tid)) || s.sleep.seen.contains(&tid))
+        })
+        .count();
     let cap_due = from_cap
-        && minutes != 0
         && max_awake > 0
-        && s.created.iter().filter(|&&tid| !s.b.is_private(tid) && !s.sleep.snapping.contains_key(&tid)).count() > max_awake;
-    if busy || !(time_due || cap_due) || !can_sleep(s, id) || s.b.tab(id).is_none_or(|t| t.loading) {
+        && !is_kept
+        && s.sleep.seen.contains(&id)
+        && awake_countable > max_awake;
+    if busy
+        || s.sleep.pinned_awake.contains(&id)
+        || !(time_due || cap_due)
+        || !can_sleep(s, id)
+        || s.b.tab(id).is_none_or(|t| t.loading)
+    {
         return false;
     }
-    send_to_sleep(s, id, clock) == Sent::Asleep
+    let sent = send_to_sleep(s, id, clock);
+    if sent != Sent::No && cap_due && !time_due {
+        s.sleep.slept_by_cap.insert(id);
+        if !s.sleep.cap_toast_shown {
+            s.sleep.cap_toast_shown = true;
+            s.notify(format!("Put an idle tab to sleep to stay under {max_awake} awake tabs"));
+        }
+    }
+    sent == Sent::Asleep
 }
 
 /// Chromium says `id`'s page closed. True when that is a page the app closed to put the tab

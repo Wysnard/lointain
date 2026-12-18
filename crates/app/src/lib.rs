@@ -261,7 +261,7 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
 
 /// How long a lazily-opened secondary overlay stays allocated while hidden before closing its
 /// native window and releasing its Metal swapchain back to macOS.
-const OVERLAY_IDLE_CLOSE_SECS: f64 = 15.0;
+const OVERLAY_IDLE_CLOSE_SECS: f64 = 60.0;
 
 /// Lazily opens overlay `o` on demand in live runs (`HAS_OVERLAY_WINDOWS` true, `!s.bar_inline`).
 /// Keeps unused Metal swapchains and native NSWindows unallocated until an overlay is actually used.
