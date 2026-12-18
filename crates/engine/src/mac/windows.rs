@@ -78,9 +78,11 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         }
         // Keep the child out of Mission Control, the Window menu and window cycling.
         let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        keep_out_of_full_screen(child);
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
     page_follows_main(child);
+    keep_page_out_of_full_screen(child);
 }
 
 /// Detaches `child` from whatever parent window currently owns it without destroying it.
@@ -686,6 +688,70 @@ pub fn frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
     Some([f.origin.x, ph - f.origin.y - f.size.height, f.size.width, f.size.height])
 }
 
+/// The full usable display frame of the screen holding `w`, as a top-left rect in screen points.
+/// Subtracts the camera-housing safe-area inset on notched MacBooks so the bottom of a windowed
+/// HTML5 fullscreen video is never pushed off-screen when AppKit constrains `y` below the notch.
+pub fn screen_frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
+    let mtm = MainThreadMarker::new()?;
+    let screen = w.screen().or_else(|| objc2_app_kit::NSScreen::mainScreen(mtm))?;
+    let f = screen.frame();
+    let ph = primary_height()?;
+    let top_inset: f64 = unsafe {
+        let responds: Bool = msg_send![&*screen, respondsToSelector: objc2::sel!(safeAreaInsets)];
+        if responds.as_bool() {
+            #[repr(C)]
+            #[derive(Clone, Copy)]
+            struct NSEdgeInsets {
+                top: f64,
+                left: f64,
+                bottom: f64,
+                right: f64,
+            }
+            unsafe impl objc2::encode::Encode for NSEdgeInsets {
+                const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
+                    "NSEdgeInsets",
+                    &[f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING],
+                );
+            }
+            let insets: NSEdgeInsets = msg_send![&*screen, safeAreaInsets];
+            insets.top.max(0.0)
+        } else {
+            0.0
+        }
+    };
+    let y = ph - f.origin.y - f.size.height + top_inset;
+    let h = (f.size.height - top_inset).max(1.0);
+    Some([f.origin.x, y, f.size.width, h])
+}
+
+/// Hides or restores the macOS menu bar and Dock for borderless HTML5 fullscreen when the parent
+/// browser window is windowed (never called while the parent is already in native macOS Full
+/// Screen, where clearing `NSApplicationPresentationFullScreen` would raise an AppKit exception).
+pub fn set_fullscreen_chrome_hidden(hidden: bool) {
+    use objc2_app_kit::NSApplicationPresentationOptions as P;
+    thread_local! {
+        static SAVED_OPTIONS: Cell<Option<P>> = const { Cell::new(None) };
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApp(mtm);
+    if hidden {
+        let cur = app.presentationOptions();
+        if cur.contains(P::FullScreen) {
+            return;
+        }
+        SAVED_OPTIONS.with(|s| {
+            if s.get().is_none() {
+                s.set(Some(cur));
+            }
+        });
+        app.setPresentationOptions(cur | P::AutoHideMenuBar | P::AutoHideDock);
+    } else if let Some(prev) = SAVED_OPTIONS.with(|s| s.take()) {
+        if !app.presentationOptions().contains(P::FullScreen) {
+            app.setPresentationOptions(prev);
+        }
+    }
+}
+
 pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
     let Some(ph) = primary_height() else { return };
     w.setFrame_display(NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)), true);
@@ -712,6 +778,18 @@ pub fn is_full_screen_or_minimized(w: &NSWindow) -> bool {
 /// Whether `w` is full screen, in a Space of its own.
 pub fn is_full_screen(w: &NSWindow) -> bool {
     w.styleMask().contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
+}
+
+/// Whether each of the three standard top-left traffic light buttons (Close, Minimize, Zoom)
+/// exists, is not hidden, and has a non-empty frame.
+pub fn traffic_lights_visible(w: &NSWindow) -> [bool; 3] {
+    use objc2_app_kit::NSWindowButton as B;
+    [B::CloseButton, B::MiniaturizeButton, B::ZoomButton].map(|btn| {
+        w.standardWindowButton(btn).is_some_and(|v| {
+            let f = v.frame();
+            !v.isHidden() && f.size.width > 0.0 && f.size.height > 0.0
+        })
+    })
 }
 
 /// Keeps `w` from ever getting a full-screen Space of its own: it may only show inside one that

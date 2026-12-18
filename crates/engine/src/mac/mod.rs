@@ -207,6 +207,9 @@ define_class!(
                 if page_shortcut_key(event) {
                     return;
                 }
+                if fullscreen_escape_key(event) {
+                    return;
+                }
                 if event.r#type() == T::FlagsChanged {
                     if crate::switcher_active()
                         && !event.modifierFlags().contains(objc2_app_kit::NSEventModifierFlags::Control)
@@ -462,6 +465,151 @@ fn page_follows_main(child: &NSWindow) {
     let Some(original) = replace(cls, sel!(isMainWindow), is_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool) else { return };
     DONE.with(|d| d.set(Some((cls, original))));
     CAN_MAIN.with(|c| c.set(replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool)));
+}
+
+thread_local! {
+    /// Tab `CefNSWindow` numbers currently in virtual HTML5 fullscreen (see `keep_page_out_of_full_screen`).
+    static VIRTUAL_FS: std::cell::RefCell<std::collections::HashSet<isize>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+    static PENDING_FS_NOTES: std::cell::RefCell<Vec<(isize, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keeps tab `CefNSWindow`s from entering native macOS Full Screen Spaces on their own.
+///
+/// With CEF's Chrome runtime, HTML5 `Element.requestFullscreen()` (e.g. YouTube) and `Escape`
+/// automatically call `-[CefNSWindow toggleFullScreen:]` on the tab's frameless child window.
+/// Calling `toggleFullScreen:` on a child window while Lointain's parent window is in macOS Full
+/// Screen drags the parent window out of full screen on `Escape` and leaves its top-left traffic
+/// light buttons missing. Instead, tab windows stay `FullScreenAuxiliary`, ignore
+/// `toggleFullScreen:`, and Lointain sizes them to full screen via
+/// `DisplayHandler::on_fullscreen_mode_change`. Standalone `POPUP` windows keep their normal
+/// behaviour.
+fn keep_page_out_of_full_screen(child: &NSWindow) {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    static ORIG_TOGGLE: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    static ORIG_BEHAVIOR: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    if ORIG_TOGGLE.get().is_some() {
+        return;
+    }
+    let mut cls: &'static AnyClass = child.class();
+    while cls.name().to_bytes().starts_with(b"NSKVONotifying_") {
+        let Some(up) = cls.superclass() else { return };
+        cls = up;
+    }
+    if cls.name().to_bytes() != b"CefNSWindow" {
+        return;
+    }
+    // 1. Swizzle `toggleFullScreen:` on `CefNSWindow` so tab windows never start a native macOS
+    //    Space transition (Lointain handles HTML5 fullscreen in-place). We asynchronously notify
+    //    the window's delegate (`ViewsNSWindowDelegate`) on the next run-loop turn so Chromium's
+    //    `NativeWidgetNSWindowFullscreenController` completes its state transition cleanly without
+    //    re-entering `EnterFullscreen()` on the stack, allowing repeated `requestFullscreen()` /
+    //    `Escape` cycles.
+    let toggle_sel = sel!(toggleFullScreen:);
+    if let Some(m) = cls.instance_method(toggle_sel) {
+        let _ = ORIG_TOGGLE.set(m.implementation());
+        extern "C" fn deliver_fs_notes(_: *mut c_void) {
+            let items = PENDING_FS_NOTES.with(|q| std::mem::take(&mut *q.borrow_mut()));
+            for (win_num, entering) in items {
+                let Some(w) = window_numbered(win_num) else { continue };
+                let delegate: *mut AnyObject = unsafe { msg_send![&*w, delegate] };
+                if delegate.is_null() {
+                    continue;
+                }
+                let (will_sel, did_sel, will_name, did_name) = if entering {
+                    (
+                        sel!(windowWillEnterFullScreen:),
+                        sel!(windowDidEnterFullScreen:),
+                        "NSWindowWillEnterFullScreenNotification",
+                        "NSWindowDidEnterFullScreenNotification",
+                    )
+                } else {
+                    (
+                        sel!(windowWillExitFullScreen:),
+                        sel!(windowDidExitFullScreen:),
+                        "NSWindowWillExitFullScreenNotification",
+                        "NSWindowDidExitFullScreenNotification",
+                    )
+                };
+                let responds_will: Bool = unsafe { msg_send![delegate, respondsToSelector: will_sel] };
+                if responds_will.as_bool() {
+                    let name = objc2_foundation::NSString::from_str(will_name);
+                    let note: Retained<AnyObject> = unsafe {
+                        msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: &*w]
+                    };
+                    if entering {
+                        let _: () = unsafe { msg_send![delegate, windowWillEnterFullScreen: &*note] };
+                    } else {
+                        let _: () = unsafe { msg_send![delegate, windowWillExitFullScreen: &*note] };
+                    }
+                }
+                let responds_did: Bool = unsafe { msg_send![delegate, respondsToSelector: did_sel] };
+                if responds_did.as_bool() {
+                    let name = objc2_foundation::NSString::from_str(did_name);
+                    let note: Retained<AnyObject> = unsafe {
+                        msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: &*w]
+                    };
+                    if entering {
+                        let _: () = unsafe { msg_send![delegate, windowDidEnterFullScreen: &*note] };
+                    } else {
+                        let _: () = unsafe { msg_send![delegate, windowDidExitFullScreen: &*note] };
+                    }
+                }
+            }
+        }
+        unsafe extern "C-unwind" fn toggle_fs(this: *mut AnyObject, cmd: Sel, sender: *mut AnyObject) {
+            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+            let win_num = w.windowNumber();
+            if crate::is_tab_window(win_num) {
+                let entering = VIRTUAL_FS.with(|s| {
+                    let mut set = s.borrow_mut();
+                    if set.contains(&win_num) {
+                        set.remove(&win_num);
+                        false
+                    } else {
+                        set.insert(win_num);
+                        true
+                    }
+                });
+                PENDING_FS_NOTES.with(|q| q.borrow_mut().push((win_num, entering)));
+                on_main_after(0, deliver_fs_notes);
+                return;
+            }
+            if let Some(imp) = ORIG_TOGGLE.get() {
+                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = unsafe { std::mem::transmute(*imp) };
+                unsafe { f(this, cmd, sender) };
+            }
+        }
+        let ours: Imp = unsafe { std::mem::transmute(toggle_fs as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject)) };
+        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, toggle_sel, ours, c"v@:@".as_ptr()) };
+        if !added.as_bool() {
+            unsafe { m.set_implementation(ours) };
+        }
+    }
+    // 2. Swizzle `setCollectionBehavior:` on `CefNSWindow` so Chromium's `SetNSWindowCanFullscreen`
+    //    cannot re-add `FullScreenPrimary` to a tab window.
+    let beh_sel = sel!(setCollectionBehavior:);
+    if let Some(m) = cls.instance_method(beh_sel) {
+        let _ = ORIG_BEHAVIOR.set(m.implementation());
+        unsafe extern "C-unwind" fn set_beh(this: *mut AnyObject, cmd: Sel, mut b: usize) {
+            use objc2_app_kit::NSWindowCollectionBehavior as B;
+            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+            if crate::is_tab_window(w.windowNumber()) {
+                b = (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0;
+            }
+            if let Some(imp) = ORIG_BEHAVIOR.get() {
+                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize) = unsafe { std::mem::transmute(*imp) };
+                unsafe { f(this, cmd, b) };
+            }
+        }
+        let ours: Imp = unsafe { std::mem::transmute(set_beh as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize)) };
+        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, beh_sel, ours, c"v@:Q".as_ptr()) };
+        if !added.as_bool() {
+            unsafe { m.set_implementation(ours) };
+        }
+    }
 }
 
 /// Puts `ours` as `cls`'s `sel` (a `BOOL` getter): added on `cls` when it only inherits it (the
@@ -781,9 +929,12 @@ fn listen_for_app_resign_active(app: &NSApplication) {
     }
 }
 
-/// Clears modifier tracking when a page window is closing.
+/// Clears modifier and virtual-fullscreen tracking when a page window is closing.
 pub(crate) fn drop_page_modifiers_for_window(window_number: isize) {
     with_modifier_ledger(|m| m.drop_window(window_number));
+    VIRTUAL_FS.with(|s| {
+        s.borrow_mut().remove(&window_number);
+    });
 }
 
 fn quit_key(event: &NSEvent) -> bool {
@@ -828,6 +979,26 @@ fn page_shortcut_key(event: &NSEvent) -> bool {
         guard.record_down(event.keyCode());
         g.set(guard);
     });
+    true
+}
+
+/// If a tab is in HTML5 fullscreen and plain Escape lands on a non-page window (e.g. the parent
+/// browser window somehow regained focus), exit HTML5 fullscreen on that tab instead of dropping
+/// the key or letting AppKit act on the parent window.
+fn fullscreen_escape_key(event: &NSEvent) -> bool {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    const MAC_VK_ESCAPE: u16 = 53;
+    if event.r#type() != T::KeyDown || event.keyCode() != MAC_VK_ESCAPE {
+        return false;
+    }
+    let f = event.modifierFlags();
+    if f.intersects(M::Command | M::Control | M::Option) {
+        return false;
+    }
+    if crate::fullscreen_tab().is_none() || crate::is_page_window(event.windowNumber()) {
+        return false;
+    }
+    crate::exit_html_fullscreen();
     true
 }
 

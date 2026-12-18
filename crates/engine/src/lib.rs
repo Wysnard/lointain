@@ -1173,9 +1173,10 @@ pub fn set_corner_radius(r: f64) {
         }
     });
     TABS.with(|t| {
-        for tab in t.borrow().values() {
+        let fs_key = fullscreen_tab();
+        for (&k, tab) in t.borrow().iter() {
             if let Some(ns) = &tab.ns {
-                mac::set_radius(ns, r);
+                mac::set_radius(ns, if fs_key == Some(k) { 0.0 } else { r });
             }
         }
     });
@@ -1663,6 +1664,22 @@ pub(crate) fn is_page_window(window_number: isize) -> bool {
     })
 }
 
+/// True when `window_number` belongs to any Lointain tab `CefNSWindow` (visible or not, excluding
+/// standalone `POPUP` windows). Used by macOS fullscreen guards so tab windows never start a
+/// native macOS Full Screen Space transition on their own.
+#[cfg(target_os = "macos")]
+pub(crate) fn is_tab_window(window_number: isize) -> bool {
+    TABS.with(|t| {
+        t.try_borrow()
+            .map(|t| {
+                t.iter().any(|(&k, w)| {
+                    k != POPUP && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == window_number)
+                })
+            })
+            .unwrap_or(false)
+    })
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn page_window_by_number(window_number: isize) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     TABS.with(|t| {
@@ -1782,6 +1799,14 @@ pub fn close_tab(key: TabKey) {
             h.close_browser(1);
         }
     }
+    if HTML_FULLSCREEN.with(|f| f.get().is_some_and(|fs| fs.key == key)) {
+        if let Some(fs) = HTML_FULLSCREEN.with(|f| f.take()) {
+            #[cfg(target_os = "macos")]
+            if !fs.parent_was_fullscreen {
+                mac::set_fullscreen_chrome_hidden(false);
+            }
+        }
+    }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
     MEDIA_ACCESS.lock().unwrap().remove(&key);
@@ -1832,6 +1857,31 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         }
         // A native recovery card still occupies the page slot while CEF is parked offscreen.
         SHOWN.with(|s| s.set(Some((key, rect))));
+        SHOWN_PARTNER.with(|s| s.set(partner));
+        if let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) {
+            if key == Some(fs.key) {
+                place_html_fullscreen(&p, fs);
+                return;
+            }
+            // Switched away from the fullscreen tab (another tab, empty space, or welcome):
+            // exit HTML5 fullscreen cleanly before showing the new tab.
+            let _ = HTML_FULLSCREEN.with(|f| f.take());
+            if !fs.parent_was_fullscreen {
+                mac::set_fullscreen_chrome_hidden(false);
+            }
+            with_browser(fs.key, |b| {
+                if let Some(h) = b.host() {
+                    h.exit_fullscreen(1);
+                }
+            });
+            TABS.with(|t| {
+                if let Some(tab) = t.borrow().get(&fs.key)
+                    && let Some(ns) = tab.ns.as_ref()
+                {
+                    mac::set_radius(ns, *RADIUS.lock().unwrap());
+                }
+            });
+        }
         ANCHOR_WIN.with(|a| {
             if let Some(a) = a.borrow_mut().take()
                 && let Some(h) = a.browser.host()
@@ -1988,9 +2038,164 @@ thread_local! {
     static TAB_BY_SHADOW: RefCell<HashMap<i32, TabKey>> = RefCell::new(HashMap::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
     static SHOWN: std::cell::Cell<Option<(Option<TabKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    /// The split partner on screen and its rect, from the last [`show`].
+    static SHOWN_PARTNER: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    /// Active HTML5 fullscreen tab (e.g. a YouTube video), managed in-place so the tab's
+    /// `CefNSWindow` never triggers a conflicting native macOS Space transition.
+    static HTML_FULLSCREEN: std::cell::Cell<Option<HtmlFullscreen>> = const { std::cell::Cell::new(None) };
     /// Visible page windows are click-through while the browser UI drags a tab from the sidebar.
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HtmlFullscreen {
+    key: TabKey,
+    parent_was_fullscreen: bool,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn fullscreen_tab() -> Option<TabKey> {
+    HTML_FULLSCREEN.with(|f| f.get().map(|fs| fs.key))
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn exit_html_fullscreen() {
+    let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) else { return };
+    with_browser(fs.key, |b| {
+        if let Some(h) = b.host() {
+            h.exit_fullscreen(1);
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
+    let bounds = if fs.parent_was_fullscreen { mac::frame_top_left(p) } else { mac::screen_frame_top_left(p) };
+    TABS.with(|t| {
+        for (&k, tab) in t.borrow_mut().iter_mut() {
+            if is_preview_key(k) {
+                continue;
+            }
+            let Some(ns) = tab.ns.clone() else { continue };
+            if k == fs.key {
+                mac::set_radius(&ns, 0.0);
+                if fs.parent_was_fullscreen {
+                    if ns.parentWindow().is_none() {
+                        mac::adopt(p, &ns, 0.0);
+                    }
+                } else {
+                    mac::detach_child(&ns);
+                }
+                if let Some([x, y, w, h]) = bounds {
+                    let r = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
+                    let now = tab.window.bounds();
+                    if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                        tab.window.set_bounds(Some(&r));
+                    }
+                }
+                if !tab.visible {
+                    mac::set_visible(&ns, true);
+                    if let Some(b) = tab.view.browser()
+                        && let Some(h) = b.host()
+                    {
+                        h.was_hidden(0);
+                    }
+                    tab.visible = true;
+                }
+                if fs.parent_was_fullscreen {
+                    mac::focus(&ns);
+                } else {
+                    ns.makeKeyAndOrderFront(None);
+                }
+                if let Some(b) = tab.view.browser()
+                    && let Some(h) = b.host()
+                {
+                    h.set_focus(1);
+                }
+            } else if tab.visible {
+                let b = tab.window.bounds();
+                tab.window.set_bounds(Some(&Rect { x: -30000, ..b }));
+                mac::set_visible(&ns, false);
+                if let Some(b) = tab.view.browser()
+                    && let Some(h) = b.host()
+                {
+                    h.was_hidden(1);
+                }
+                tab.visible = false;
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn set_tab_html_fullscreen(key: TabKey, on: bool) {
+    if HIDDEN.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(p) = parent() else { return };
+    if debug() {
+        eprintln!("[fullscreen] tab={key} on={on} parent_fs={}", mac::is_full_screen(&p));
+    }
+    if on {
+        let parent_was_fullscreen = mac::is_full_screen(&p);
+        let fs = HtmlFullscreen { key, parent_was_fullscreen };
+        if let Some(prev) = HTML_FULLSCREEN.with(|f| f.replace(Some(fs)))
+            && prev.key != key
+            && !prev.parent_was_fullscreen
+        {
+            mac::set_fullscreen_chrome_hidden(false);
+        }
+        if !parent_was_fullscreen {
+            mac::set_fullscreen_chrome_hidden(true);
+        }
+        place_html_fullscreen(&p, fs);
+    } else {
+        let Some(fs) = HTML_FULLSCREEN.with(|f| {
+            let cur = f.get()?;
+            (cur.key == key).then(|| {
+                f.set(None);
+                cur
+            })
+        }) else {
+            return;
+        };
+        if !fs.parent_was_fullscreen {
+            mac::set_fullscreen_chrome_hidden(false);
+        }
+        let radius = *RADIUS.lock().unwrap();
+        TABS.with(|t| {
+            if let Some(tab) = t.borrow().get(&key)
+                && let Some(ns) = tab.ns.as_ref()
+            {
+                mac::set_radius(ns, radius);
+                if ns.parentWindow().is_none() {
+                    mac::adopt(&p, ns, radius);
+                }
+            }
+        });
+        if let Some((shown_key, rect)) = SHOWN.with(|s| s.get()) {
+            let partner = SHOWN_PARTNER.with(|s| s.get());
+            show(shown_key, rect, partner);
+        }
+        // Keep keyboard focus on the page after exiting HTML5 fullscreen.
+        TABS.with(|t| {
+            if let Some(tab) = t.borrow().get(&key)
+                && tab.visible
+                && let Some(ns) = tab.ns.as_ref()
+            {
+                mac::focus(ns);
+                if let Some(b) = tab.view.browser()
+                    && let Some(h) = b.host()
+                {
+                    h.set_focus(1);
+                }
+            }
+        });
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn set_tab_html_fullscreen(_key: TabKey, _on: bool) {}
 
 fn take_pending_shadow(url: &str, jar: u64) -> Option<(Browser, String)> {
     PENDING_SHADOWS.with(|q| {

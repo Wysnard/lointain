@@ -8,6 +8,8 @@
 #   3. split view: a click in the other page gives it the keys
 #   4. swiping between Spaces on the sidebar keeps working while pages take the keys (it moves
 #      the cursor over the sidebar once)
+#   5. HTML5 video fullscreen + Escape keeps Lointain in macOS Full Screen and preserves all three
+#      top-left traffic light buttons (both fullscreen and windowed)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
 set -uo pipefail
@@ -74,6 +76,20 @@ LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=about:blank,3.8:point-real,4:po
 expect "the page had the keys when the swipe landed on it" 'space Personal dx=0 key_page=true'
 if [ "$(grep -c '\[poke\] space Work' "$log")" -eq 2 ] && [ "$(grep -c '\[poke\] space Personal' "$log")" -eq 2 ]; then ok "every swipe switched (Work, Personal, Work, Personal)"
 else bad "every swipe switched (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
+quit
+
+echo "run 5: HTML5 fullscreen + Escape keeps Lointain in macOS Full Screen and preserves all three traffic lights"
+rm -rf "$home"
+fs_url="file://$PWD/crates/app/tests/pages/fullscreen.html"
+LOINTAIN_EXTENSIONS="" launch 22 "1:front,3.5:toggle-fs,5.5:fs?,6:click-page,7.5:fs?,8:press=esc,9.5:fs?,10:click-page,11.5:fs?,12:press=esc,13.5:fs?,14:toggle-fs,16:fs?,16.5:click-page,18:fs?,18.5:press=esc,20:fs?" "$fs_url"
+if [ "$(grep -c '\[poke\] fs parent_fs=true html_fs=Some(3) ' "$log")" -eq 2 ]; then ok "HTML5 fullscreen entered twice while Lointain stayed in macOS Full Screen"
+else bad "HTML5 fullscreen enter in fullscreen parent (got $(grep -c '\[poke\] fs parent_fs=true html_fs=Some(3) ' "$log"))"; fi
+if [ "$(grep -c '\[poke\] fs parent_fs=true html_fs=None lights=\[true, true, true\] ' "$log")" -eq 3 ]; then ok "Escape exited only HTML5 fullscreen while Lointain stayed in macOS Full Screen"
+else bad "Escape in fullscreen parent"; fi
+if [ "$(grep -c '\[poke\] fs parent_fs=false html_fs=Some(3) lights=\[true, true, true\] ' "$log")" -eq 1 ]; then ok "HTML5 fullscreen entered while Lointain was windowed"
+else bad "HTML5 fullscreen enter in windowed parent"; fi
+if [ "$(grep -c '\[poke\] fs parent_fs=false html_fs=None lights=\[true, true, true\] ' "$log")" -eq 2 ]; then ok "all three traffic light buttons stayed visible after exiting both fullscreens"
+else bad "traffic light buttons after fullscreen exit"; fi
 quit
 
 echo

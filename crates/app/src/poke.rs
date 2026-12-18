@@ -110,19 +110,28 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             },
             Err(e) => eprintln!("[poke] key {arg}: {e}"),
         },
-        // A real key event into the page, through AppKit: "press=cmd+s". Letters only.
-        "press" => match lointain_core::keys::Chord::parse(arg) {
-            Ok(c) => {
-                let lointain_core::keys::Key::Char(ch) = c.key else { return };
-                const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
-                let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
+        // A real key event into the page, through AppKit: "press=cmd+s" or "press=esc".
+        "press" => {
+            if arg.eq_ignore_ascii_case("esc") || arg.eq_ignore_ascii_case("escape") {
                 if let Some(t) = s.b.current().active {
-                    eprintln!("[poke] press {} into the page", c.text());
-                    engine::send_key(t.0, mac, ch, c.flags());
+                    eprintln!("[poke] press esc into the page");
+                    engine::send_key(t.0, 53, '\x1b', 0);
+                }
+            } else {
+                match lointain_core::keys::Chord::parse(arg) {
+                    Ok(c) => {
+                        let lointain_core::keys::Key::Char(ch) = c.key else { return };
+                        const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
+                        let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
+                        if let Some(t) = s.b.current().active {
+                            eprintln!("[poke] press {} into the page", c.text());
+                            engine::send_key(t.0, mac, ch, c.flags());
+                        }
+                    }
+                    Err(e) => eprintln!("[poke] press {arg}: {e}"),
                 }
             }
-            Err(e) => eprintln!("[poke] press {arg}: {e}"),
-        },
+        }
         // Real typing into the page, through AppKit: "type-page=hello" (lower-case letters).
         "type-page" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
@@ -175,6 +184,13 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         "focus?" => {
             let t = s.b.current().active.map(|t| t.0);
             eprintln!("[poke] focus tab={t:?} page_is_key={}", t.is_some_and(engine::page_is_key));
+        }
+        // Toggles macOS native Full Screen on Lointain's main browser window (live check only).
+        "toggle-fs" => engine::toggle_parent_fullscreen(),
+        // Prints parent/HTML5 fullscreen state and traffic-light button visibility.
+        "fs?" => {
+            let t = s.b.current().active.map(|t| t.0);
+            eprintln!("[poke] fs {}", engine::fullscreen_diagnostics(t));
         }
         "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
