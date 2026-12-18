@@ -1200,3 +1200,63 @@ fn max_awake_zero_is_default_and_works_independently_of_sleep_after_never() {
         .collect();
     assert_eq!(asks2, vec![3, 4], "max_awake works independently of sleep_after = 0");
 }
+
+#[test]
+fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
+    use lointain::sleep::CAP_GRACE_SECS;
+    use lointain_core::toast::ToastAction;
+
+    // 15 awake tabs with default max_awake = 0 triggers the one-time discovery toast with an
+    // "Open Settings" action button, and activating it opens Settings.
+    let urls: Vec<String> = (1..=15).map(|i| format!("http://127.0.0.1:47183/t{i}.html")).collect();
+    let url_refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
+    let (mut rt, replay) = awake(&url_refs);
+    assert_eq!(rt.state.config.tabs.max_awake, 0);
+    let toast = rt.state.visible_toast().expect("15+ awake tabs shows discovery toast");
+    assert!(toast.message.contains("15+ tabs awake"), "unexpected toast: {}", toast.message);
+    assert_eq!(toast.action, Some(ToastAction::OpenSettings));
+    assert!(
+        toast.remaining_ms.unwrap_or(0) > lointain_core::toast::PLAIN_MS,
+        "action toast stays visible longer than plain 4 s toast (remaining_ms={:?})",
+        toast.remaining_ms
+    );
+
+    rt.update(|s, tx| {
+        s.run_toast_action(&ToastAction::OpenSettings, tx);
+    });
+    settle(&mut rt);
+    assert!(rt.state.visible_toast().is_none(), "action dismissed the discovery toast");
+    assert!(
+        rt.state.b.active_tab().is_some_and(|t| t.url == lointain_core::url::SETTINGS_URL),
+        "OpenSettings action opened Settings"
+    );
+
+    // Discovery toast must not repeat once shown.
+    pass(&mut rt, 2.0);
+    assert!(rt.state.visible_toast().is_none(), "discovery toast fires at most once");
+
+    // Enabling max_awake = 5 sleeps excess idle tabs and fires the cap toast once.
+    let before = mark(&replay);
+    rt.update(|s, _| {
+        s.config.tabs.max_awake = 5;
+    });
+    settle(&mut rt);
+    pass(&mut rt, CAP_GRACE_SECS + 1.0);
+    let asks: Vec<(u64, u64)> = sent_since(&replay, before)
+        .into_iter()
+        .filter_map(|c| match c {
+            Command::AskBusy { tab, req } => Some((tab, req)),
+            _ => None,
+        })
+        .collect();
+    assert!(!asks.is_empty(), "cap asks idle excess tabs");
+    for (tab, req) in asks {
+        deliver(&mut rt, &replay, Event::Busy { tab, req, busy: false });
+    }
+    let cap_toast = rt.state.visible_toast().expect("first cap sleep shows toast");
+    assert!(
+        cap_toast.message.contains("Put an idle tab to sleep to stay under 5 awake tabs"),
+        "unexpected cap toast: {}",
+        cap_toast.message
+    );
+}

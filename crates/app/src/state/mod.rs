@@ -907,6 +907,10 @@ impl State {
                 self.dismiss_toast();
                 self.run(Action::OpenConfig, tx);
             }
+            lointain_core::toast::ToastAction::OpenSettings => {
+                self.dismiss_toast();
+                self.run(Action::Settings, tx);
+            }
             lointain_core::toast::ToastAction::OpenInSpace { space, url } => {
                 self.dismiss_toast();
                 self.open_in_space(lointain_core::SpaceId(*space), url, tx);

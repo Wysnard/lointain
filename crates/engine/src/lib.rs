@@ -949,7 +949,13 @@ pub fn shutdown() {
 /// modes for `scripts/mem-audit.sh`: `"all"`, `"no_cap"`, `"eager_overlays"`, `"no_engine_flags"`).
 pub fn planted_memory_regression(kind: &str) -> bool {
     static PLANT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    let v = PLANT.get_or_init(|| std::env::var("LOINTAIN_MEM_AUDIT_PLANT").unwrap_or_default());
+    let v = PLANT.get_or_init(|| {
+        let val = std::env::var("LOINTAIN_MEM_AUDIT_PLANT").unwrap_or_default();
+        if !val.is_empty() {
+            eprintln!("[mem-audit] LOINTAIN_MEM_AUDIT_PLANT={val} active (test-only regression mode)");
+        }
+        val
+    });
     if v.is_empty() {
         return false;
     }

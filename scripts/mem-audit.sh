@@ -382,18 +382,18 @@ if not (check_budget and os.path.exists(budget_path)):
     verdict = "measured (no verify/mem-budget.tsv yet)"
 
 print(f"{verdict}  ({build} @ {build_sha}, median of {runs} run(s), 10 samples/run, {tabs} tabs, took_focus=false)")
-print(fmt_row("1-tab", s1))
+print(fmt_row("1-tab (idle)", s1))
 print(fmt_row(f"{tabs}-tabs-alive", sa))
 base_1, base_20 = 497.6, 1650.7
 if sw is not None:
     print(fmt_row(f"{tabs}-tabs-workset", sw))
-    print(f"  vs baseline ({base_1:.1f} 1-tab / {base_20:.1f} {tabs}-tab): 1-tab {base_1/s1['total']:.2f}x | {tabs}-tab default {base_20/sa['total']:.2f}x | opt-in max_awake=5 {base_20/sw['total']:.2f}x")
+    print(f"  vs baseline ({base_1:.1f} 1-tab / {base_20:.1f} {tabs}-tab): 1-tab idle {base_1/s1['total']:.2f}x | {tabs}-tab default {base_20/sa['total']:.2f}x | opt-in max_awake=5 {base_20/sw['total']:.2f}x")
     target_5x = base_20 / 5.0
     met = "MET" if sw["total"] <= target_5x else "NOT MET"
-    print(f"  5x target (<= {target_5x:.1f} MiB on {tabs} tabs): {met} (GPU holds ~360 MiB in Chromium Dawn/Metal pool; 1-tab floor ~280-300 MiB)")
+    print(f"  5x target (<= {target_5x:.1f} MiB on {tabs} tabs): {met} (GPU memory depends on the page: this benchmark's heavy 120-card+canvas pages hold ~360 MiB; lighter pages hold ~70 MiB; 1-tab idle floor ~280-300 MiB)")
 else:
-    print(f"  vs baseline ({base_1:.1f} 1-tab / {base_20:.1f} {tabs}-tab): 1-tab {base_1/s1['total']:.2f}x | {tabs}-tab default {base_20/sa['total']:.2f}x")
-print("  note: deterministic local *.localhost pages (not live web apps; real 100-300 MiB SPAs save more per slept tab and less from main/GPU).")
+    print(f"  vs baseline ({base_1:.1f} 1-tab / {base_20:.1f} {tabs}-tab): 1-tab idle {base_1/s1['total']:.2f}x | {tabs}-tab default {base_20/sa['total']:.2f}x")
+print("  note: idle main-process numbers; showing an overlay window (toast/hover/bar) briefly adds ~200 MiB until reclaimed after 60 s idle. Deterministic local *.localhost pages (real 100-300 MiB SPAs save more per slept tab and less from main/GPU).")
 for k, val, lim in fails:
     print(f"  OVER  {k}: {val:.1f} > limit {lim:.1f}")
 

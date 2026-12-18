@@ -813,6 +813,7 @@ impl State {
                 lointain_core::toast::ToastAction::RevealDownload(_) => format!("Show in Finder: {}", t.message.trim_start_matches("Downloaded ")),
                 lointain_core::toast::ToastAction::ReloadPage(_) => "Reload crashed page".into(),
                 lointain_core::toast::ToastAction::OpenConfig => "Open config folder".into(),
+                lointain_core::toast::ToastAction::OpenSettings => "Open Settings".into(),
                 lointain_core::toast::ToastAction::OpenInSpace { .. } => t.message.clone(),
             };
             for it in &mut items {

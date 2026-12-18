@@ -524,7 +524,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         let awake_web = s.created.iter().filter(|&&id| !s.b.is_private(id)).count();
         if awake_web >= 15 {
             z.many_awake_hint_shown = true;
-            s.notify("15+ tabs awake — set Tabs kept awake in Settings to save RAM");
+            let toast = lointain_core::toast::Toast::info("15+ tabs awake — set Tabs kept awake in Settings to save RAM")
+                .with_action(lointain_core::toast::ToastAction::OpenSettings);
+            s.push_toast(toast);
             // Re-borrow `z` below is not needed since `max_awake == 0`.
             s.sleep.next = next;
             if next.is_finite() && s.sleep.armed != next {

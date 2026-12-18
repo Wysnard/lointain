@@ -1852,7 +1852,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             s,
             l,
             "Tabs kept awake",
-            "Past this many, the tab you left longest ago goes to sleep 30 seconds after you leave it. Waking it loads the page again. Kept and private tabs do not count.",
+            "Past this many, the tab you left longest ago goes to sleep 30 seconds after you leave it. Waking it loads the page again (you lose your scroll position). Kept and private tabs do not count.",
             awake_seg,
             true,
         ));

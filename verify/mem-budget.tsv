@@ -3,12 +3,13 @@
 # Baselines on 20-tab release build (LOINTAIN_MEM_AUDIT_PLANT=all, 10 samples/run):
 #   1-tab:           497.6 MiB total (main 317.4, 3 renderers)
 #   20-tabs-alive:  1650.7 MiB total (main 407.9, 22 renderers)
-# Optimized release build (3-run median, 10 samples/run):
-#   1-tab:           ~300 MiB total (main ~133, 2 renderers) — ~1.66x smaller (~2.4x smaller main)
+# Optimized release build (3-run median, 10 samples/run, idle overlays):
+#   1-tab (idle):    ~300 MiB total (main ~133, 2 renderers) — ~1.66x smaller (~2.4x smaller idle main; showing an overlay briefly adds ~200 MiB until 60 s idle reclaim)
 #   20-tabs-alive:  ~1458 MiB total (main ~223, 21 renderers) — ~1.13x (~193 MiB saved with zero tabs closed)
 #   20-tabs-workset: ~845 MiB total (main ~213,  6 renderers) — ~1.95x vs 1650.7 baseline (opt-in max_awake=5)
-# Note: 5x target (<= 330 MiB on 20 tabs) is NOT MET; Chromium's GPU process holds ~360 MiB in its
-# Dawn/Metal allocator pool after 15 tabs close, and 1-tab multi-process floor is ~280-300 MiB.
+# Note: 5x target (<= 330 MiB on 20 tabs) is NOT MET; GPU memory depends on the page (this
+# benchmark's heavy 120-card+canvas pages hold ~360 MiB; lighter pages hold ~70 MiB), and the
+# 1-tab idle multi-process floor is ~280-300 MiB.
 # key	limit	notes
 single_total_mib	325	1-tab total process tree physical footprint (MiB); catches eager_overlays (463 MiB) and all (498 MiB)
 single_main_mib	150	1-tab main Rune/CEF browser process physical footprint (MiB); catches eager_overlays (170-312 MiB)
