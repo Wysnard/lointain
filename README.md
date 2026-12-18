@@ -4,34 +4,39 @@
 
 [Website](https://lointain.pages.dev/) · [Install](#install) · [Why Lointain](#why-lointain) · [CLI & Agents](#cli-and-agent-runs) · [Shortcuts](#keyboard-shortcuts) · [Customize](#make-it-yours) · [Honest limits](#honest-limits)
 
-![Lointain Air with the command bar open](docs/images/command-bar.png)
+![Lointain Air start screen showing a tinted Space with its own logins and the Go anywhere command bar](docs/images/air-start.png)
 
-Rune draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar that replaces hunting through menus, and per-commit frame budgets so scrolling stays smooth.
+[Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar that replaces hunting through menus, and per-commit frame budgets so scrolling stays smooth.
 
 ---
 
 ## Install
 
-Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
+Requires **macOS Sonoma (14) or later on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
 
-### Homebrew (recommended)
+### Build and run from source (available today)
+
+Lointain has not cut its first GitHub Release yet. Build and launch it directly with the Rust toolchain pinned in `rust-toolchain.toml`:
+
+```sh
+scripts/run.sh            # build, bundle dist/Lointain.app, launch with isolated dev profile
+scripts/install.sh        # build release and install to /Applications/Lointain.app
+```
+
+The first build downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts). To put the `lointain` CLI on your `PATH`, run `/Applications/Lointain.app/Contents/MacOS/lointain install-cli` (links into `~/.local/bin` by default).
+
+### Homebrew (once `v0.1.0` is published)
+
+A Homebrew cask (`Casks/lointain.rb`) and EdDSA-verified Sparkle 2 updates are wired up for tagged releases. Once a `v*` release is published:
 
 ```sh
 brew tap Wysnard/lointain https://github.com/Wysnard/lointain
 brew install --cask lointain
 ```
 
-Update later with `brew upgrade --cask lointain`, or in-app through Sparkle (**⌘T → Check for updates**, or **Settings → General → Updates**). Release builds are ad-hoc signed with EdDSA-verified Sparkle updates, and the cask clears macOS quarantine on install.
+The cask strips macOS quarantine and links the `lointain` CLI automatically. Update later with `brew upgrade --cask lointain` or in-app via **⌘T → Check for updates**.
 
-To add the `lointain` CLI to your `PATH` after installing:
-
-```sh
-/Applications/Lointain.app/Contents/MacOS/lointain install-cli
-```
-
-**Switching from Arc, Chrome, Brave, Safari, or Firefox?** Lointain's welcome flow and **Settings → General** import your bookmarks and recent history in one click, without locking your other browser.
-
-Want to hack on Lointain? See [Build from source](#build-from-source).
+**Switching from Arc, Chrome, Brave, Safari, or Firefox?** Lointain's welcome flow and **Settings → General** import your bookmarks and recent history in one click.
 
 ---
 
@@ -42,16 +47,18 @@ Want to hack on Lointain? See [Build from source](#build-from-source).
 Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **65 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live search suggestions underneath (never fetched in private browsing). Typing the start of a visited host (`gi` → `github.com`) completes inline: press **→** to accept, or **Enter** to open it at once.
-- **Fast keyboard navigation.** Move through results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open its follow-up options. From there you can pick another search engine (Google, Kagi, Wikipedia, GitHub, DuckDuckGo, Split, or Private), move a tab, preview Space colours and glass levels live, pick a split partner, or manage extensions. **Esc** steps back one level or closes the bar.
-- **Semantic tones at a glance.** Search queries take a calm Air Blue accent. Commands shift to Air Lilac (amber-gold in Private Night, rose for destructive actions). **⌘K** is left untouched for web apps with their own palette.
+- **Fast keyboard navigation.** Move through results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open its follow-up options. Pick another search engine (Google, Kagi, Wikipedia, GitHub, or DuckDuckGo) or search directly in a **Split** or **Private** tab. You can also move tabs, preview Space colours and glass levels live, pick a split partner, or manage extensions without touching the mouse. **Esc** steps back one level or closes the bar.
+- **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves colour (rose) for destructive confirmations like *Delete space* and *End private*. **⌘K** stays untouched for web apps with their own palette.
 
 ### Spaces with their own logins
 
 Every Space is its own Chromium profile with separate cookies, logins, site storage, saved passwords, autofill, and site permissions. Sign into GitHub in **Work** while **Personal** stays signed out, or signed into another account.
 
-- **Move between Spaces fluidly.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom.
-- **Safe tab moves and quiet hints.** Moving a tab to another Space reloads it under that Space's logins. If the page is busy (in a call, playing media, downloading, or holding text you typed), Lointain asks before reloading. On a sign-in page, if another open Space already has cookies for that site, a quiet note offers **Open there**.
+- **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom.
+- **Reloads on move, asks if busy.** Moving a tab to another Space reloads it under that Space's logins. If the page is busy (in a call, playing media, downloading, or holding text you typed), Lointain asks before reloading. On a sign-in page, if another open Space already holds cookies for that site, a quiet note offers **Open there**.
 - **Rename, archive, or reset.** Rename Spaces inline, or archive finished projects out of sight while keeping their URLs, pins, kept links, and folders. You can also reset a Space to sign out of every site in one step.
+
+![Lointain Private Night start screen with dark frame and isolated session](docs/images/private-night.png)
 
 ### Folders for your tasks, and for agents
 
@@ -63,13 +70,9 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 ### Split view, Link Preview, and Sleeping tabs
 
-- **Split view (`⌥⌘T`).** Open a new tab beside the current page, pair two tabs with **Split with…**, or drag a sidebar tab onto any page edge. Flip between side-by-side and stacked with **⌥⌘\\**, and adjust the split from the hover controls beside the divider. A split pair counts as one slot in **⌘1–9**: press the same number again to jump to the other side.
+- **Split view (`⌥⌘T`).** Open a new tab beside the current page, pair two tabs with **Split with…**, or drag a tab onto any page edge. Flip between side-by-side and stacked with **⌥⌘\\**, and adjust the split from the hover controls beside the divider. A split pair counts as one slot in **⌘1–9**: press the same number again to jump to the other side.
 - **Link Preview.** **Shift-click** any link, click an outbound link from a pinned tab, or choose **Preview link** to read in a floating card over your tab. Links opened from other macOS apps land in a standalone lightweight window so they stay out of your workspace until you promote them.
 - **Sleeping tabs.** Tabs left out of view for two hours (configurable in Settings or `config.toml`) release their Chromium page while keeping their row and last snapshot. Active tabs, split partners, media, calls, downloads, private tabs, running agent folders, and forms with text you typed never sleep.
-
-| Floating Link Preview over Air | Private Night (`⇧⌘N`) |
-|---|---|
-| ![Lointain floating Link Preview](docs/images/link-preview.png) | ![Lointain Private Night command bar](docs/images/private-night.png) |
 
 ### Native settings, history, and extensions
 
@@ -78,10 +81,16 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 - **Native Settings (`⌘,`).** Opens as a regular tab (and works in split view) without spawning a Chromium page. Edits `config.toml` and `keys.toml` in place while keeping your comments, formatting, and dotfiles symlinks intact.
 - **Native History (`⌘Y`).** A searchable timeline grouped by date or website. Filter by range, click to open, or drag any visit straight onto a Space dot or kept folder.
 - **One extension manager.** **Settings → Extensions** is the sole place to manage extensions (`chrome://extensions` and `chrome://extensions/shortcuts` route directly there). Toggle extensions, adjust per-site access, inspect shortcuts, load unpacked folders with no restart, or install from the Chrome Web Store ("Add to Lointain"). Pin extensions to the sidebar dock and open them as floating popups over the page or as full tabs.
-- **Sidebar & tab tools.** Hide the sidebar with **⌘S** and pause at the window edge to peek, move it to the left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs for bulk moves or folders.
-- **Downloads, media & import.** Drag finished files straight out of the Downloads drawer, preview PDFs in-tab, mute tabs or sites, adjust zoom and site permissions from the address bar, cycle tabs with **⌃Tab**, and import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
 
-![Native Settings in Lointain Air](docs/images/settings.png)
+![Native Settings in Lointain Air with live preview, Space colour swatches, and Extensions dock](docs/images/settings.png)
+
+### Daily browsing tools
+
+- **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it on the left or right edge, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to select multiple tabs for bulk moves or folders.
+- **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
+- **Page controls and import.** Mute tabs or entire sites, inspect zoom and site permissions from the address bar, cycle tabs with **⌃Tab**, and import bookmarks and history from **Chrome, Arc, Brave, Safari, and Firefox**.
+
+![Native History timeline in Lointain showing Folders and kept links in the sidebar](docs/images/history.png)
 
 ---
 
@@ -99,7 +108,7 @@ lointain config set tabs.sleep_after 240
 
 # Automate a page (live tab, or add --headless / --session work)
 lointain snapshot --interactive
-lointain click "Sign in"
+lointain click @e3
 lointain type "input[name=q]" "rust rune" --submit
 lointain eval "document.title"
 lointain screenshot --out page.png
@@ -130,10 +139,10 @@ lointain folders keep "Flight research"                 # you decide: keep or re
 
 | Group | Commands |
 |---|---|
-| **Tabs & navigation** | `status`, `tabs [--all \| --space NAME]`, `open <url> [--space NAME] [--private] [--background]`, `focus <id>`, `close [id]`, `action [id \| --list]` |
-| **Page automation** | `goto <url>`, `snapshot [--interactive]`, `click <target>`, `type <target> <text> [--clear] [--submit]`, `press <key>`, `scroll <dir>`, `eval <js>`, `text [selector]`, `screenshot [--out FILE] [--full-page]`, `wait ...` |
+| **Tabs & navigation** | `launch [urls]`, `status`, `tabs [--all \| --space NAME]`, `open <url> [--space NAME] [--private] [--background]`, `focus <id>`, `close [id]`, `action [id \| --list]` |
+| **Page automation** | `goto <url>`, `snapshot [--interactive]`, `click <@ref\|css>`, `type <@ref\|css> <text> [--clear] [--submit]`, `press <key>`, `scroll <dir>`, `eval <js>`, `text [selector]`, `screenshot [--out FILE] [--full-page]`, `wait ...` |
 | **Spaces & jars** | `spaces list`, `new <name>`, `switch <name>`, `delete <name> --yes`, `reset <name> --yes`, `jars`, `jars forget <id> --yes` |
-| **Folders & agents** | `folders list`, `new <name> [--agent NAME] [--kept]`, `open <url>`, `tabs`, `done`, `stop`, `keep`, `release`, `archive`, `restore`, `color` |
+| **Folders & agents** | `folders list`, `new <name> [--agent NAME] [--kept]`, `open <url>`, `tabs`, `done`, `stop`, `keep`, `release`, `close`, `let-go`, `duplicate`, `split`, `archive`, `archived`, `restore`, `forget`, `color` |
 | **Config & themes** | `config path\|show\|list\|get\|set\|reset`, `keys path\|list\|get\|set\|unbind\|reset`, `theme show\|transparency\|scheme\|private-look\|space-color` |
 | **Extensions & mods** | `extensions list\|add\|remove\|pin\|unpin\|info\|enable\|disable\|access\|shortcuts\|reload\|update\|uninstall --yes`, `mods list\|path\|enable\|disable` |
 | **Headless sessions** | Add `--headless` for one-shot runs or `--session <name>` for a persistent background daemon (`session list\|stop\|stop-all`) |
@@ -144,13 +153,13 @@ lointain folders keep "Flight research"                 # you decide: keep or re
 
 ## Performance
 
-The Rune UI shares the main thread with Chromium's browser work and input. Git hooks gate every commit touching `crates/` against headless frame budgets, alongside a live scroll and video smoothness audit (`scripts/perf-audit.sh`):
+The Rune UI shares the main thread with Chromium's browser work and input. The pre-commit hook runs headless replay tests and `perf_gate` on every commit touching `crates/`, and the pre-push hook reminds you to run the live scroll and video smoothness audit (`scripts/perf-audit.sh`, or blocks on it when `LOINTAIN_PUSH_AUDIT=1`):
 
 | Metric | Budget | What it guards |
 |---|---|---|
 | Idle redraws | **0** | Zero UI redraws or Chromium calls while you only read |
 | Frame `poll` | **< 0.5 ms** | UI share of a 16.6 ms (60 fps) frame on average |
-| 200-tab redraw | **< 3 ms** | Redrawing the full interface with 200 tabs open |
+| 200-tab redraw | **< 1.3 ms** | Full view and layout redraw with 200 tabs open |
 
 ---
 
@@ -166,7 +175,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private Night |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
-| `⌘1`…`⌘9` | Jump to tab *n* (a split counts as one — press again for its other side) |
+| `⌘1`…`⌘9` | Jump to tab *n* (a split counts as one. Press again for its other side) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
 | `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar) |
@@ -241,7 +250,7 @@ Each line maps a command name to one chord, a list of chords, or `""` to unbind 
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `cmd`, `ctrl`, or `alt` (function keys `f1`–`f20` can stand alone), so plain typing stays free. Chords match exact modifiers (`⇧⌘1` passes through to the page).
 
-Run `lointain keys list` to see every bindable command and its current key. That list covers every default shortcut (`bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `space.next`, `space.prev`, `space.new`, `private.open`, `split.new_tab`, `split.flip`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, `page.zoom_reset`, `sidebar.toggle`, `settings.open`, `history.open`, `toast.dismiss`) plus unbound actions (`extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, `app.quit`, and all other command bar actions).
+Run `lointain keys list` to see every bindable command and its current key. Default shortcuts include `bar.open`, `bar.edit`, `find.open`, `tab.close`, `tab.reopen`, `tab.next`, `tab.prev`, `tab.move_up`, `tab.move_down`, `tab.1`…`tab.9`, `space.next`, `space.prev`, `space.new`, `private.open`, `split.new_tab`, `split.flip`, `page.reload`, `page.back`, `page.forward`, `page.copy_url`, `page.zoom_in`, `page.zoom_out`, `page.zoom_reset`, `sidebar.toggle`, `settings.open`, `history.open`, and `toast.dismiss`. Unbound actions include `extension.popup`, `keys.open`, `page.print`, `page.dev_tools`, `tab.pin`, `space.delete`, `private.end`, `appearance.open`, `config.open`, `downloads.open`, `extensions.manage`, `extensions.load`, `chromium.settings`, `split.focus_other`, and `app.quit`.
 
 </details>
 
@@ -278,16 +287,14 @@ See `mods/examples.luau` in your config folder for working examples.
 - Resetting a Space: **Reset…** (Space panel, Settings → General → Logins per Space, **⌘T → Reset this space**, or `lointain spaces reset <name> --yes`) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
 - Archiving vs. deleting: Archiving keeps a Space's logins until you restore it. Deleting a Space or archive removes its logins.
 - Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space**, **⌘T → Forget unused logins…**, or `lointain spaces jars forget <jar> --yes`.
-- **Upgrading:** Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
-- **Private browsing (`⇧⌘N`):** Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.
+- Upgrading: Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
+- Private browsing (`⇧⌘N`): Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.
 
 </details>
 
 ---
 
-## Where it's going (Next)
-
-Not built yet:
+## Roadmap (not built yet)
 
 - **An agent in the bar.** Reach an AI agent straight from **⌘T** using your linked provider (OpenRouter, ChatGPT, or local Ollama). Ask it to open tabs, read pages, and act in a browser you can watch and take back at any moment.
 
@@ -297,10 +304,10 @@ Not built yet:
 
 Lointain is early software with deliberate trade-offs. Here is what does not work today:
 
-- **macOS on Apple Silicon only.** Windows and Linux would need native window glue in `crates/engine`.
+- **macOS Sonoma+ on Apple Silicon only.** Windows and Linux would need native window glue in `crates/engine`.
 - **Liquid Glass needs macOS 26.** Frame translucency uses `NSGlassEffectView` on macOS 26 and falls back to popover material on earlier macOS versions (unverified live there).
 - **No DRM or proprietary codecs.** Stock CEF builds omit Widevine DRM (Netflix, Disney+) and H.264/AAC (VP9 and AV1 play fine).
-- **Chrome Web Store extensions live in the first Space.** Unpacked extensions in `config.toml` run in every Space. Web Store extensions install into the first Space (managed in **Settings → Extensions**), and installing from the store while in another Space is not yet listed or docked there.
+- **Chrome Web Store extensions live in the first Space.** Unpacked extensions in `config.toml` run in every Space. Web Store extensions install into the first Space and appear in **Settings → Extensions**. Installing from the store while in another Space is not yet listed or docked there.
 - **Extension popups use Lointain's panel.** Lointain loads popups in its own floating window anchored to the page and routes `chrome.tabs.query` to the page underneath. Extensions relying strictly on Chrome's `activeTab` grant (without host permissions), `chrome.action.openPopup()`, badge text, or background-only click handlers (with no popup/side panel/options page) have limited support. Extensions do not run in Private Night.
 - **Ad-hoc signing and Keychain.** Release and ad-hoc builds use Chromium's mock keychain so macOS does not prompt for Keychain access on every rebuild. Signing with your own Apple Development certificate (`scripts/bundle.sh`) uses your login Keychain instead. Touch ID passkeys stored on this Mac do not work yet because Chromium requires a signed keychain access group. Passwords and hardware security keys work normally.
 - **Favicons** come from `/favicon.ico` because Chrome-style CEF does not expose page `<link rel="icon">` tags. Sites without one show a clean letter mark.
@@ -311,15 +318,7 @@ Lointain is early software with deliberate trade-offs. Here is what does not wor
 
 ---
 
-## Build from source
-
-Requires **macOS on Apple Silicon** and the Rust toolchain pinned in `rust-toolchain.toml`. The first build downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts).
-
-```sh
-scripts/run.sh            # build, bundle dist/Lointain.app, launch with isolated dev profile
-scripts/run.sh --release  # optimized build
-scripts/install.sh        # install release build to /Applications/Lointain.app
-```
+## Development
 
 Debug builds use bundle ID `app.lointain.browser.dev` (`Lointain Dev`), skip Sparkle, and store data in `~/Library/Application Support/Lointain-Dev`. You can run a dev build side by side with an installed release, or override the profile with `LOINTAIN_HOME=...`.
 
@@ -328,6 +327,7 @@ Debug builds use bundle ID `app.lointain.browser.dev` (`Lointain Dev`), skip Spa
 
 | Script | What it does |
 |---|---|
+| `scripts/run.sh [--release]` | Builds, bundles `dist/Lointain.app`, and launches with an isolated dev profile |
 | `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` without launching it |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home` |
 | `scripts/check-traces.sh` | Replays recorded Chromium traces against real, hidden Chromium (no focus) |
