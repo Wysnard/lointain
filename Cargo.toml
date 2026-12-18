@@ -14,25 +14,18 @@ lointain-core = { path = "crates/core" }
 lointain-engine = { path = "crates/engine" }
 lointain-ui = { path = "crates/ui" }
 
-# Rune is pre-release: one exact `dev` rev for every Rune line and every [patch.crates-io] line.
-rune = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312", default-features = false }
+# Rune is pre-release: one exact `dev` rev for every Rune line across the workspace.
+rune = { git = "https://github.com/anomalyco/rune", rev = "c3359302e4486ce09e56eacdddd09483bd7616ca" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "c3359302e4486ce09e56eacdddd09483bd7616ca", default-features = false }
 
-cef = { version = "=158.1.0", default-features = false, features = ["sandbox", "build-util"] }
-objc2 = "0.6.3"
+cef = { version = "=158.1.1", default-features = false, features = ["sandbox", "build-util"] }
+objc2 = "0.6.5"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
+toml = "1.2"
 proptest = "1"
-
-[patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "9b1febe0d602e54c768a1b045b1507443051e312" }
 
 [profile.dev]
 debug = "line-tables-only"
