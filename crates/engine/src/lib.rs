@@ -3343,6 +3343,21 @@ pub fn screen_areas() -> Vec<[f64; 4]> {
     vec![]
 }
 
+/// Starts Sparkle's background update checker when running inside a configured macOS app bundle.
+pub fn start_updater() {
+    #[cfg(target_os = "macos")]
+    mac::updater::start();
+}
+
+/// Triggers an explicit Sparkle "Check for Updates" check, or returns a user-facing reason when
+/// running outside a Sparkle-enabled bundle.
+pub fn check_for_updates() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return mac::updater::check_for_updates();
+    #[cfg(not(target_os = "macos"))]
+    Err("Updates are only supported on macOS.".into())
+}
+
 // ---- Zoom & nav-history tests -------------------------------------------------------------------
 
 #[cfg(test)]

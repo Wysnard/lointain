@@ -91,11 +91,12 @@ pub enum Action {
     SleepOthers,
     DismissToast,
     ToastAction,
+    CheckForUpdates,
     Quit,
 }
 
 impl Action {
-    pub const ALL: [Action; 64] = [
+    pub const ALL: [Action; 65] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -159,6 +160,7 @@ impl Action {
         Action::SleepOthers,
         Action::DismissToast,
         Action::ToastAction,
+        Action::CheckForUpdates,
         Action::Quit,
     ];
     pub fn id(self) -> &'static str {
@@ -226,6 +228,7 @@ impl Action {
             Action::SleepOthers => "tabs.sleep_others",
             Action::DismissToast => "toast.dismiss",
             Action::ToastAction => "toast.action",
+            Action::CheckForUpdates => "app.check_updates",
             Action::Quit => "app.quit",
         }
     }
@@ -297,6 +300,7 @@ impl Action {
             Action::SleepOthers => "Sleep other tabs",
             Action::DismissToast => "Dismiss notification",
             Action::ToastAction => "Run notification action",
+            Action::CheckForUpdates => "Check for updates",
             Action::Quit => "Quit Lointain",
         }
     }
@@ -362,6 +366,7 @@ impl Action {
             Action::SleepOthers => "asleep put to sleep unload discard suspend memory background tabs",
             Action::DismissToast => "toast notice close clear hide",
             Action::ToastAction => "toast notice undo retry open reload show",
+            Action::CheckForUpdates => "update upgrade release version sparkle new",
             Action::Quit => "exit app",
         }
     }

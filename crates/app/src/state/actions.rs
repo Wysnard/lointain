@@ -262,6 +262,15 @@ impl State {
                 let _ = std::process::Command::new("open").arg(&self.dir).spawn();
                 self.notify_success("Opened the config folder. Edits apply as you save.");
             }
+            Action::CheckForUpdates => {
+                if !self.engine_live {
+                    self.notify("Updates are only available in the packaged Lointain.app bundle.");
+                    return;
+                }
+                if let Err(msg) = lointain_engine::check_for_updates() {
+                    self.notify(msg);
+                }
+            }
             // Load unpacked sits behind Developer mode in Settings (its folder picker is the
             // Mac's, which a command must not open behind the person's back).
             // The person asked for it: macOS's folder picker, then Chromium loads it at once

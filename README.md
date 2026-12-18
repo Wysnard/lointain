@@ -25,7 +25,20 @@ None of this is in the app yet:
 
 Press ⌘T for the bar, ⌘L to edit the address. Installed extensions appear in a dock above the Spaces bar and as first-class commands in ⌘T (type `ext` or the extension's name): clicking one opens an Arc-style floating popup window over the active page by default (`[sidebar] extension_open = "popover"`), or its full extension page in a reused tab when set to `"tab"`. PDFs preview inside a tab — web PDFs, downloaded PDFs from the sidebar card, local paths typed in the bar, or files opened from Finder — with find, zoom, and print. Downloads show up in the sidebar, the window opens where you left it, and tabs live in spaces you switch with ⌥⌘← and ⌥⌘→.
 
-## Run it
+## Install & update
+
+### Homebrew (recommended for releases)
+
+```sh
+brew tap Wysnard/lointain https://github.com/Wysnard/lointain
+brew install --cask lointain
+```
+
+To update later, run `brew upgrade --cask lointain` — or let Lointain update itself in-app via Sparkle (**⌘T → Check for updates**, or **Settings → General → Updates**). Release builds are ad-hoc signed with EdDSA-verified Sparkle updates; the cask strips macOS quarantine automatically on install.
+
+To cut a new release, merge the auto-maintained **Release PR** that `release-please` opens on `main` (from conventional commits like `feat:` / `fix:`). Merging that PR bumps `Cargo.toml`, updates `CHANGELOG.md`, tags `vX.Y.Z`, and runs `.github/workflows/release.yml` to build an Apple Silicon `Lointain.app`, sign `appcast.xml` with `SPARKLE_PRIVATE_KEY`, publish the GitHub Release, and update `Casks/lointain.rb`. Manual `v*` tags and **Actions → Release → Run workflow** also work.
+
+## Run from source
 
 ```sh
 scripts/run.sh            # build, bundle into dist/Lointain.app, launch
@@ -347,9 +360,10 @@ The live checks launch the real bundled app, muted, with a scratch profile. They
 - **Passkeys stored on this Mac (Touch ID) don't work**: Chromium needs a keychain access group the build is not signed with. Passwords and security keys are unaffected; a phone's passkey is untried.
 - No sync, no agent bridge, no mod store yet.
 
-## Chromium updates and what it talks to
+## Updates and what Chromium talks to
 
-- **Updates come with a rebuild.** Chromium is pinned by the `cef` crate version in the workspace `Cargo.toml` (`=158.1.0` now). To take a security update, raise that pin to the newer `cef` release and run `scripts/install.sh` again. Lointain does not update itself.
+- **App updates:** Packaged releases (`Lointain.app`) include Sparkle 2 and check GitHub Releases (`appcast.xml`, Ed25519-verified) automatically, or on demand via **⌘T → Check for updates** / **Settings → General → Updates**. You can also update via `brew upgrade --cask lointain`, or from source with `git pull && scripts/install.sh`.
+- **Chromium updates:** Chromium is pinned by the `cef` crate version in the workspace `Cargo.toml` (`=158.1.0` now). To take a Chromium security update, raise that pin to the newer `cef` release and cut a new release (or run `scripts/install.sh`).
 - **Chromium's stock services stay on**, as in Chrome: Safe Browsing checks, component updates (certificate revocation lists, Safe Browsing lists and similar data files), field-trial settings ("Variations") and optimization hints. These talk to Google's servers. Google sign-in and sync are off: the build has no Google API keys.
 - No remote debugging port is opened.
 

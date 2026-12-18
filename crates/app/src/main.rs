@@ -249,6 +249,9 @@ fn main() {
     if open_welcome {
         state.open_welcome();
     }
+    if !automated {
+        engine::start_updater();
+    }
     if let Ok(u) = std::env::var("LOINTAIN_OPEN")
         && !u.is_empty()
     {

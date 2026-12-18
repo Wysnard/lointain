@@ -2,6 +2,7 @@
 //! child-window plumbing that keeps each tab's window glued to the page slot.
 #![allow(unsafe_code)]
 
+pub mod updater;
 mod windows;
 pub use windows::*;
 use std::cell::Cell;

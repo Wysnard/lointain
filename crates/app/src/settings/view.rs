@@ -1286,6 +1286,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     privacy_card(s, l, query, compact, narrow, &mut out);
     logins_card(s, l, query, compact, narrow, &mut out);
     ai_card(s, l, query, compact, narrow, &mut out);
+    updates_card(s, l, query, compact, narrow, &mut out);
     reset_card(s, l, query, compact, narrow, &mut out);
     out
 }
@@ -2298,6 +2299,46 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
     }
 }
 
+
+/// 6. Updates (Sparkle in-app check + current version)
+fn updates_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    let r = s.theme.radius.control;
+    if matches_query(query, "updates update upgrade release version sparkle check general") {
+        let check_btn = action_button(l, r, "Check for updates", false, |s, tx| {
+            s.run(Action::CheckForUpdates, tx);
+        });
+        let subtitle = format!("Lointain {} · Checks automatically for new releases.", env!("CARGO_PKG_VERSION"));
+        let body = if compact || narrow {
+            col()
+                .w_full()
+                .min_w(0.0)
+                .gap(10.0)
+                .child(text("Updates").font(l.font(13.5, 650.0)).color(l.ink))
+                .child(check_btn)
+        } else {
+            row()
+                .w_full()
+                .min_w(0.0)
+                .gap(16.0)
+                .center_y()
+                .child(text("Updates").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                .child(check_btn)
+        };
+        out.push(
+            col()
+                .key("settings-card-updates")
+                .w_full()
+                .min_w(0.0)
+                .gap(8.0)
+                .padding(if compact { 14.0 } else { 20.0 })
+                .radius(r + 4.0)
+                .fill(if l.dark { l.surface } else { l.page })
+                .border(1.0, card_border(l))
+                .child(body)
+                .child(text(subtitle).font(l.small()).color(muted_fg(l)).wrap()),
+        );
+    }
+}
 
 // ---- General cards, toggle rows & dividers ------------------------------------------------------
 

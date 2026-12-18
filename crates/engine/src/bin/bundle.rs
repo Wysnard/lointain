@@ -8,7 +8,10 @@ fn main() {
     let target = PathBuf::from(a.next().expect("target dir"));
     let out = PathBuf::from(a.next().expect("output dir"));
     std::fs::create_dir_all(&out).unwrap();
-    let info = BundleInfo::new("lointain", "app.lointain.browser", "Lointain", "English", semver::Version::new(0, 1, 0));
+    let raw_version = std::env::var("LOINTAIN_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
+    let version = semver::Version::parse(raw_version.trim_start_matches('v'))
+        .unwrap_or_else(|_| semver::Version::new(0, 1, 0));
+    let info = BundleInfo::new("lointain", "app.lointain.browser", "Lointain", "English", version);
     let app = bundle(&out, &target, "lointain", "lointain_helper", None, info).expect("bundle");
     println!("{}", app.display());
 }
