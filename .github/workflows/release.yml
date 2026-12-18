@@ -1,9 +1,11 @@
 name: Release
 
-# Merge-piloted releases via release-please:
-# - Every push to `main` updates a single open "Release vX.Y.Z" PR (bumping Cargo.toml and CHANGELOG.md).
-# - Merging that Release PR creates the `vX.Y.Z` tag and GitHub Release, then immediately runs
-#   `release-macos` to build Lointain.app, sign Sparkle's appcast.xml, attach assets, and update Casks/lointain.rb.
+# Automated releases via release-please:
+# - Every push to `main` with releasable conventional commits (e.g. `feat:`, `fix:`)
+#   creates/updates the release-please PR, auto-merges it to bump Cargo.toml and
+#   CHANGELOG.md, tags `vX.Y.Z` and creates the GitHub Release, then immediately runs
+#   `release-macos` to build Lointain.app, sign Sparkle's appcast.xml, attach assets,
+#   and update Casks/lointain.rb.
 # - Manual `v*` tag pushes and `workflow_dispatch` also still work.
 #
 # Required repository secret for in-app Sparkle updates:
@@ -35,15 +37,40 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      release_created: ${{ steps.rp.outputs.release_created }}
-      tag_name: ${{ steps.rp.outputs.tag_name }}
-      version: ${{ steps.rp.outputs.version }}
+      release_created: ${{ steps.rp.outputs.release_created == 'true' || steps.rp-tag.outputs.release_created == 'true' }}
+      tag_name: ${{ steps.rp.outputs.tag_name || steps.rp-tag.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version || steps.rp-tag.outputs.version }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: rp
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      - name: Auto-merge Release PR
+        id: merge-pr
+        if: steps.rp.outputs.release_created != 'true' && steps.rp.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ fromJSON(steps.rp.outputs.pr).number }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Failed to merge release PR #${PR_NUMBER}" >&2
+          exit 1
+
+      - name: Tag and create GitHub Release
+        uses: googleapis/release-please-action@v4
+        id: rp-tag
+        if: steps.merge-pr.outcome == 'success'
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
 
   release-macos:
     needs: [release-please]
