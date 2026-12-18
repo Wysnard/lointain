@@ -1,7 +1,2 @@
 # date	sha	build	tabs	single_total	single_main	alive_total	workset_total	workset_main	workset_renderers	note
-2026-12-18 10:57	beb16a8	release	20	232.8	80.4	1455.6	663.6	172.3	6	clean
-2026-12-18 10:59	beb16a8	release	20	497.6	317.4	1650.7	1576.1	406.0	21	plant=all
-2026-12-18 10:59	beb16a8	release	20	463.2	312.3	1600.2	-	-	-	plant=eager_overlays
-2026-12-18 11:00	beb16a8	release	20	271.1	89.6	1411.0	-	-	-	plant=no_engine_flags
-2026-12-18 11:05	e1d9ca1	release	20	297.2	130.8	1457.9	850.2	210.5	6	clean
-2026-12-18 11:08	d2d8ba0	release	20	297.7	132.8	1457.8	835.8	210.0	6	clean
+2026-12-18 11:29	9fdf398	release	20	300.4	134.6	1453.8	838.7	215.2	6	clean
