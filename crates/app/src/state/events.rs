@@ -190,6 +190,8 @@ impl State {
                 if !loading {
                     // The load ended without taking the typed address (a download, say).
                     self.pending.remove(&id);
+                    // A background tab that finished loading can now be evaluated by the awake-tab cap.
+                    self.sleep.mark_stale();
                     let menu_on_tab = self.nav_history.open.as_ref().is_some_and(|m| m.tab == id)
                         || self.nav_history.pending_open.as_ref().is_some_and(|p| p.tab == id);
                     if menu_on_tab {

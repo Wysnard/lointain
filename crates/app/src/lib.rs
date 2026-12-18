@@ -259,12 +259,85 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
     }
 }
 
+/// How long a lazily-opened secondary overlay stays allocated while hidden before closing its
+/// native window and releasing its Metal swapchain back to macOS.
+const OVERLAY_IDLE_CLOSE_SECS: f64 = 15.0;
+
+/// Lazily opens overlay `o` on demand in live runs (`HAS_OVERLAY_WINDOWS` true, `!s.bar_inline`).
+/// Keeps unused Metal swapchains and native NSWindows unallocated until an overlay is actually used.
+pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        return false;
+    }
+    s.overlay_idle_since[o as usize] = f64::INFINITY;
+    let (slot, excluded) = o.slot(s);
+    if slot.is_some() {
+        return true;
+    }
+    *slot = Some(tx.open_shared_window(o.spec()));
+    if let Some(done) = excluded {
+        *done = false;
+    }
+    tx.wake_after(Duration::from_millis(16));
+    true
+}
+
+/// Closes lazily-opened secondary overlay windows that have been hidden for
+/// [`OVERLAY_IDLE_CLOSE_SECS`], freeing their Metal swapchains during long sessions.
+fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        return;
+    }
+    let active = [
+        (Overlay::Drag, s.drag.is_some() || s.drag_overlay_shown),
+        (Overlay::Hover, s.hover_overlay_shown || s.hover_preview.is_visible()),
+        (Overlay::Status, s.link_status.overlay_shown || s.link_status.is_visible()),
+        (Overlay::Toast, s.toast_overlay_rect.is_some() || s.visible_toast().is_some()),
+        (Overlay::Peek, s.peek.overlay_rect.is_some() || s.peek.is_visible()),
+        (Overlay::Preview, s.preview_overlay_rect.is_some() || s.link_preview.is_some()),
+        (Overlay::Quick, s.quick_window_rect.is_some() || s.quick_preview.is_some()),
+        (Overlay::NavHistory, s.nav_history.overlay_rect.is_some() || s.nav_history.is_visible()),
+    ];
+    let mut earliest = f64::INFINITY;
+    for (o, is_active) in active {
+        let idx = o as usize;
+        if is_active {
+            s.overlay_idle_since[idx] = f64::INFINITY;
+            continue;
+        }
+        let has_win = o.slot(s).0.is_some();
+        if !has_win {
+            s.overlay_idle_since[idx] = f64::INFINITY;
+            continue;
+        }
+        let since = s.overlay_idle_since[idx];
+        if !since.is_finite() {
+            s.overlay_idle_since[idx] = clock;
+            earliest = earliest.min(clock + OVERLAY_IDLE_CLOSE_SECS);
+        } else if clock >= since + OVERLAY_IDLE_CLOSE_SECS {
+            let (slot, excluded) = o.slot(s);
+            if let Some(w) = slot.take() {
+                w.close();
+            }
+            if let Some(done) = excluded {
+                *done = false;
+            }
+            s.overlay_idle_since[idx] = f64::INFINITY;
+        } else {
+            earliest = earliest.min(since + OVERLAY_IDLE_CLOSE_SECS);
+        }
+    }
+    if earliest.is_finite() {
+        tx.wake_at(earliest);
+    }
+}
+
 /// Takes the overlay windows `main` made into `State` and keeps them out of the page's window
 /// group once each has a window number (some get one only after they first show).
 fn attach_overlay_windows(s: &mut State) {
     for o in Overlay::ALL {
         let (win, excluded) = o.slot(s);
-        let taken = win.is_none();
+        let taken = win.is_none() && OVERLAY_WINDOWS.with(|w| w.borrow()[o as usize].is_some());
         if taken {
             *win = OVERLAY_WINDOWS.with(|w| w.borrow_mut()[o as usize].take());
         }
@@ -306,6 +379,25 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         && spaces_footer::step_reorder_edge_scroll(s, clock, tx)
     {
         changed = true;
+    }
+    if s.drag.is_some() {
+        ensure_overlay(s, Overlay::Drag, tx);
+    }
+    let want_bar_overlay = s.bar.open || s.tab_menu.is_some() || s.page_menu.is_some() || s.confirm.is_some() || s.switcher.is_visible();
+    if want_bar_overlay && s.bar_window.is_none() && ensure_overlay(s, Overlay::Bar, tx) {
+        s.bar_overlay_pending = true;
+    }
+    if s.bar_overlay_pending {
+        if !want_bar_overlay {
+            s.bar_overlay_pending = false;
+        } else if let Some(w) = &s.bar_window
+            && w.window_number().is_some()
+        {
+            s.bar_overlay_pending = false;
+            overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar overlay window, which a headless run has none of
+        } else {
+            tx.wake_after(Duration::from_millis(16));
+        }
     }
     let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
     if want_drag_overlay != s.drag_overlay_shown {
@@ -430,13 +522,14 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     keep_window_place(s, tx);
     sync_pinned_tabs(s);
     place_page(s);
-    place_link_preview(s);
-    place_quick_preview(s);
+    place_link_preview(s, tx);
+    place_quick_preview(s, tx);
     sidebar_peek::place_overlay(s, clock, tx);
-    place_nav_history_overlay(s);
-    place_hover_overlay(s);
-    link_status::place_overlay(s);
+    place_nav_history_overlay(s, tx);
+    place_hover_overlay(s, tx);
+    link_status::place_overlay(s, tx);
     place_toast(s, clock, tx);
+    reclaim_idle_overlays(s, clock, tx);
     s.save_session();
     if changed {
         tx.animated();
@@ -683,7 +776,7 @@ fn sync_pinned_tabs(s: &mut State) {
     s.engine.host(Host::PinnedTabs(next));
 }
 
-fn place_link_preview(s: &mut State) {
+fn place_link_preview(s: &mut State, tx: &mut Tx) {
     if s.bar_inline {
         return;
     }
@@ -697,9 +790,13 @@ fn place_link_preview(s: &mut State) {
     });
     match want_overlay {
         Some((key, area, cef)) => {
+            ensure_overlay(s, Overlay::Preview, tx);
             let win_num = if s.preview_overlay_rect != Some(area) {
-                s.preview_overlay_rect = Some(area);
-                s.preview_window.as_ref().and_then(|w| overlay::show_preview_overlay(s.engine.as_mut(), w, Some(area)))
+                let n = s.preview_window.as_ref().and_then(|w| overlay::show_preview_overlay(s.engine.as_mut(), w, Some(area)));
+                if n.is_some() {
+                    s.preview_overlay_rect = Some(area);
+                }
+                n
             } else {
                 s.preview_window.as_ref().and_then(|w| w.window_number())
             };
@@ -736,16 +833,20 @@ fn place_link_preview(s: &mut State) {
     }
 }
 
-fn place_quick_preview(s: &mut State) {
+fn place_quick_preview(s: &mut State, tx: &mut Tx) {
     if s.bar_inline {
         return;
     }
     let want = s.quick_preview.as_ref().map(|q| (q.key, q.frame, link_preview::quick_cef_rect(q.frame)));
     match want {
         Some((key, frame, cef)) => {
+            ensure_overlay(s, Overlay::Quick, tx);
             let win_num = if s.quick_window_rect != Some(frame) {
-                s.quick_window_rect = Some(frame);
-                s.quick_window.as_ref().and_then(|w| overlay::show_quick_window(s.engine.as_mut(), w, Some(frame)))
+                let n = s.quick_window.as_ref().and_then(|w| overlay::show_quick_window(s.engine.as_mut(), w, Some(frame)));
+                if n.is_some() {
+                    s.quick_window_rect = Some(frame);
+                }
+                n
             } else {
                 s.quick_window.as_ref().and_then(|w| w.window_number())
             };
@@ -814,6 +915,9 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
             }
         }
     };
+    if want.is_some() {
+        ensure_overlay(s, Overlay::Toast, tx);
+    }
     let need_attach = want.is_some() && !s.toast_overlay_attached;
     if want != s.toast_overlay_rect || need_attach {
         let attached = if let Some(w) = &s.toast_window {
@@ -900,7 +1004,7 @@ fn place_page(s: &mut State) {
 }
 
 // These two popovers are mutually exclusive and share one non-activating panel above CEF.
-fn place_nav_history_overlay(s: &mut State) {
+fn place_nav_history_overlay(s: &mut State, tx: &mut Tx) {
     if s.split_hover.visible() && split::controls_rect(s).is_none() {
         s.split_hover = Default::default();
     }
@@ -914,6 +1018,9 @@ fn place_nav_history_overlay(s: &mut State) {
     } else {
         None
     };
+    if want_rect.is_some() {
+        ensure_overlay(s, Overlay::NavHistory, tx);
+    }
     if want_rect != s.nav_history.overlay_rect || (want_rect.is_some() && !s.nav_history.overlay_attached) {
         s.nav_history.overlay_rect = want_rect;
         s.nav_history.overlay_attached = false;
@@ -924,8 +1031,11 @@ fn place_nav_history_overlay(s: &mut State) {
     }
 }
 
-fn place_hover_overlay(s: &mut State) {
+fn place_hover_overlay(s: &mut State, tx: &mut Tx) {
     let want = s.hover_preview.is_visible() && hover_preview::can_show_previews(s) && !s.bar_inline;
+    if want {
+        ensure_overlay(s, Overlay::Hover, tx);
+    }
     if want != s.hover_overlay_shown {
         s.hover_overlay_shown = want;
         s.hover_overlay_attached = false;

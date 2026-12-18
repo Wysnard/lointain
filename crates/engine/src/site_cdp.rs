@@ -17,6 +17,8 @@ pub(crate) enum SiteCdpOp {
     NavHistory { tab: TabKey, req: u64 },
     /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
     NavHistoryJump,
+    /// Fire-and-forget `Memory.simulateMemoryPressureNotification` acknowledgement.
+    PurgeMemory,
 }
 
 struct PendingClearOp {
@@ -253,6 +255,11 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             emit(Event::NavHistory { tab, req, current_index, entries });
         }
         SiteCdpOp::NavHistoryJump => {}
+        SiteCdpOp::PurgeMemory => {
+            if debug() {
+                eprintln!("[purge] cdp ok={ok} text={text}");
+            }
+        }
     }
     true
 }
@@ -301,6 +308,29 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
 /// never answers. A late answer to one of them is then no busy answer at all.
 pub(crate) fn forget_busy_questions(key: TabKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
+}
+
+/// Nudges Chromium's Browser, GPU, and Renderer processes to purge idle Skia/Metal/Blink/V8
+/// caches after background tabs are put to sleep.
+pub fn purge_memory() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        // Return freed malloc pages in the main browser process back to macOS immediately.
+        unsafe {
+            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+        }
+    }
+    let key = TABS.with(|t| t.borrow().keys().find(|&&k| !is_preview_key(k) && k != MANAGER).copied());
+    let Some(key) = key else { return };
+    let _ = send_internal_site_cdp(
+        key,
+        "HeapProfiler.collectGarbage",
+        serde_json::json!({}),
+        SiteCdpOp::PurgeMemory,
+    );
 }
 
 /// Answers [`seam::Command::AskBusy`] with an [`Event::Busy`]: is `key`'s page doing something

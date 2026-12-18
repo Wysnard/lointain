@@ -264,7 +264,7 @@ fn current_card_rect(s: &State) -> Option<[f32; 4]> {
 
 /// Updates the live click-through status overlay window and bottom-left dodge zone via the engine
 /// host seam. Sends zero host calls on idle frames.
-pub fn place_overlay(s: &mut State) {
+pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
     let active_pane = s.link_status.active.as_ref().and_then(|a| {
         if !can_show(s) {
             return None;
@@ -281,6 +281,9 @@ pub fn place_overlay(s: &mut State) {
     }
 
     let want_overlay = active_pane.is_some() && !s.bar_inline;
+    if want_overlay {
+        crate::ensure_overlay(s, crate::Overlay::Status, tx);
+    }
     if want_overlay != s.link_status.overlay_shown {
         s.link_status.overlay_shown = want_overlay;
         s.link_status.overlay_attached = false;

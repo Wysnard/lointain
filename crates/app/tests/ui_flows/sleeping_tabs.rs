@@ -1078,3 +1078,117 @@ fn a_tab_shown_again_stays_awake_and_explicit_sleep_takes_a_snapshot_too() {
     }
     assert_eq!([3, 4, 5].map(|t| asleep(&rt, t)), [false, true, true]);
 }
+
+/// Adaptive memory-aware awake-tab cap:
+/// - 4..=7 open tabs: caps awake tabs to 2 (active + 1 MRU warm background tab) in LRU order,
+///   skipping fresh snapshots and sending `CloseTab` + delayed `PurgeMemory` after `Event::Closed`.
+/// - 8+ open tabs: converges to 1 awake tab (in-view only) once non-busy background tabs answer.
+/// - In-view tabs (active + split partner), private tabs, busy tabs, and `sleep_after = 0` are
+///   never evicted by the cap.
+#[test]
+fn adaptive_awake_tab_cap_evicts_lru_background_tabs_and_protects_in_view_and_busy() {
+    use lointain::sleep::{CAP_GRACE_SECS, effective_max_awake};
+
+    assert_eq!(effective_max_awake(1), 0);
+    assert_eq!(effective_max_awake(3), 0);
+    assert_eq!(effective_max_awake(4), 2);
+    assert_eq!(effective_max_awake(7), 2);
+    assert_eq!(effective_max_awake(8), 1);
+    assert_eq!(effective_max_awake(20), 1);
+
+    // 5 open tabs (ids 3..=7, active = 7): cap is 2 (7 + MRU 6 stay awake; 3, 4, 5 evicted in LRU order).
+    let urls = [
+        "http://127.0.0.1:47183/1.html",
+        "http://127.0.0.1:47183/2.html",
+        "http://127.0.0.1:47183/3.html",
+        "http://127.0.0.1:47183/4.html",
+        "http://127.0.0.1:47183/5.html",
+    ];
+    let (mut rt, replay) = awake(&urls);
+    let asks_since = |since: usize| -> Vec<(u64, u64)> {
+        sent_since(&replay, since)
+            .into_iter()
+            .filter_map(|c| match c {
+                Command::AskBusy { tab, req } => Some((tab, req)),
+                _ => None,
+            })
+            .collect()
+    };
+    // Before CAP_GRACE_SECS elapses, no cap eviction fires.
+    let before = mark(&replay);
+    pass(&mut rt, 0.2);
+    assert!(asks_since(before).is_empty(), "grace period protects rapid switching");
+
+    // Once CAP_GRACE_SECS elapses, the 3 oldest background tabs (3, 4, 5) are asked in LRU order.
+    pass(&mut rt, CAP_GRACE_SECS);
+    let asked = asks_since(before);
+    let asked_tabs: Vec<u64> = asked.iter().map(|(t, _)| *t).collect();
+    assert_eq!(asked_tabs, vec![3, 4, 5], "oldest background tabs asked first: {asked_tabs:?}");
+
+    // Tab 3 is busy (stays awake); tabs 4 and 5 are not busy (put to sleep at once without snapshot).
+    let before_close = mark(&replay);
+    for (tab, req) in asked {
+        deliver(&mut rt, &replay, Event::Busy { tab, req, busy: tab == 3 });
+    }
+    assert!(!asleep(&rt, 3), "busy tab stays awake");
+    assert!(asleep(&rt, 4) && asleep(&rt, 5), "non-busy excess tabs sleep");
+    assert!(!asleep(&rt, 6) && !asleep(&rt, 7), "MRU background tab (6) and active tab (7) stay awake");
+    let closed_sent = sent_since(&replay, before_close);
+    assert!(closed_sent.contains(&Command::CloseTab(4)) && closed_sent.contains(&Command::CloseTab(5)));
+    assert!(!closed_sent.contains(&Command::CloseTab(3)));
+
+    // Chromium confirms Closed -> delayed PurgeMemory fires after 0.8s.
+    let before_purge = mark(&replay);
+    deliver(&mut rt, &replay, Event::Closed(4));
+    deliver(&mut rt, &replay, Event::Closed(5));
+    pass(&mut rt, 1.0);
+    assert!(sent_since(&replay, before_purge).contains(&Command::PurgeMemory), "PurgeMemory fires after cap-evicted Closed");
+
+    // Split partner is NEVER evicted even when 8+ tabs are open (cap = 1, but both in-view tabs stay awake).
+    rt.update(|s, _| {
+        let sp = s.b.active_space;
+        for i in 6..=10 {
+            let id = s.b.new_tab(sp, &format!("http://127.0.0.1:47183/{i}.html")).unwrap();
+            s.select(id);
+        }
+        // Split active tab (12) with tab 11.
+        s.b.split(TabId(12), TabId(11), Side::Right).unwrap();
+    });
+    settle(&mut rt);
+    for id in 8..=12 {
+        loaded(&mut rt, &replay, id);
+    }
+    pass(&mut rt, CAP_GRACE_SECS + 0.5);
+    // Answer every AskBusy issued since the first batch (including tab 6 if asked after tab 3 was busy).
+    for (tab, req) in asks_since(before_close) {
+        assert!(tab != 11 && tab != 12, "in-view split pair must never be asked to sleep: tab={tab}");
+        if tab != 3 {
+            deliver(&mut rt, &replay, Event::Busy { tab, req, busy: false });
+        }
+    }
+    assert!(!asleep(&rt, 11) && !asleep(&rt, 12), "both tabs of the split pair stay awake");
+    // All non-busy background tabs outside the split pair (except busy tab 3) converged to asleep.
+    for id in [4, 5, 6, 7, 8, 9, 10] {
+        assert!(asleep(&rt, id), "background tab {id} should have converged to asleep");
+    }
+}
+
+#[test]
+fn sleep_after_zero_disables_adaptive_awake_tab_cap() {
+    use lointain::sleep::CAP_GRACE_SECS;
+    let urls = [
+        "http://127.0.0.1:47183/1.html",
+        "http://127.0.0.1:47183/2.html",
+        "http://127.0.0.1:47183/3.html",
+        "http://127.0.0.1:47183/4.html",
+        "http://127.0.0.1:47183/5.html",
+    ];
+    let (mut rt, replay) = awake(&urls);
+    rt.update(|s, _| s.config.tabs.sleep_after = 0);
+    settle(&mut rt);
+    let before = mark(&replay);
+    pass(&mut rt, CAP_GRACE_SECS + 10.0);
+    let asks = sent_since(&replay, before).into_iter().filter(|c| matches!(c, Command::AskBusy { .. })).count();
+    assert_eq!(asks, 0, "sleep_after = 0 disables cap eviction too");
+    assert_eq!(rt.state.created.len(), 5);
+}

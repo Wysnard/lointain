@@ -965,6 +965,19 @@ wrap_app! {
             cl.append_switch(Some(&CefString::from("disable-session-crashed-bubble")));
             cl.append_switch(Some(&CefString::from("no-default-browser-check")));
             cl.append_switch(Some(&CefString::from("no-first-run")));
+            // Memory-footprint tuning (never use --disable-features here: CEF crashes at startup).
+            if !std::env::var("LOINTAIN_MEM_AUDIT_PLANT").is_ok_and(|v| v == "no_cap") {
+                cl.append_switch(Some(&CefString::from("enable-low-end-device-mode")));
+                cl.append_switch(Some(&CefString::from("disable-component-extensions-with-background-pages")));
+                cl.append_switch(Some(&CefString::from("disable-default-apps")));
+                cl.append_switch(Some(&CefString::from("disable-sync")));
+                cl.append_switch_with_value(Some(&CefString::from("js-flags")), Some(&CefString::from("--optimize-for-size")));
+                cl.append_switch_with_value(Some(&CefString::from("renderer-process-limit")), Some(&CefString::from("2")));
+                cl.append_switch_with_value(Some(&CefString::from("num-raster-threads")), Some(&CefString::from("1")));
+                cl.append_switch_with_value(Some(&CefString::from("gpu-program-cache-size-kb")), Some(&CefString::from("2048")));
+                cl.append_switch_with_value(Some(&CefString::from("disk-cache-size")), Some(&CefString::from("33554432")));
+                cl.append_switch_with_value(Some(&CefString::from("media-cache-size")), Some(&CefString::from("16777216")));
+            }
             if opts.bench || opts.background {
                 // The window sits behind the person's windows: keep it drawing at full rate.
                 cl.append_switch(Some(&CefString::from("disable-backgrounding-occluded-windows")));

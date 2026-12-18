@@ -459,11 +459,17 @@ pub fn save_icon(dir: &Path, host: &str, w: u32, h: u32, rgba: &[u8]) {
     let _ = std::fs::write(d.join(format!("{host}.rgba")), bytes);
 }
 
-/// Every kept site icon, by host.
+/// Maximum number of host favicons preloaded into memory at startup.
+const MAX_PRELOADED_HOST_ICONS: usize = 128;
+
+/// Every kept site icon, by host (bounded so years of browsing history do not bloat startup RAM).
 pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
     let mut out = std::collections::HashMap::new();
     let Ok(entries) = std::fs::read_dir(dir.join("favicons")) else { return out };
     for e in entries.flatten() {
+        if out.len() >= MAX_PRELOADED_HOST_ICONS {
+            break;
+        }
         let p = e.path();
         let (Some(host), Ok(b)) = (p.file_stem().and_then(|s| s.to_str()).map(str::to_string), std::fs::read(&p)) else { continue };
         if b.len() < 8 {
@@ -471,7 +477,7 @@ pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels>
         }
         let w = u32::from_le_bytes(b[0..4].try_into().unwrap());
         let h = u32::from_le_bytes(b[4..8].try_into().unwrap());
-        if w == 0 || h == 0 || w > 512 || h > 512 || b.len() != 8 + (w * h * 4) as usize {
+        if w == 0 || h == 0 || w > 128 || h > 128 || b.len() != 8 + (w * h * 4) as usize {
             continue;
         }
         out.insert(host, rune::Pixels::from_rgba(w, h, b[8..].to_vec()));

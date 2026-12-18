@@ -274,9 +274,15 @@ fn main() {
         // become active.
         app = app.open_inactive();
     }
-    for o in lointain::Overlay::ALL {
-        let w = app.shared_window(o.spec());
-        lointain::OVERLAY_WINDOWS.with(|slots| slots.borrow_mut()[o as usize] = Some(w));
+    // All 9 overlay windows (Bar, Drag, Hover, Status, Toast, Peek, Preview, Quick, NavHistory)
+    // are opened lazily on first use via `tx.open_shared_window` so startup and browsing allocate
+    // zero unused Metal swapchains and IOSurfaces. Under `LOINTAIN_MEM_AUDIT_PLANT=no_cap`
+    // (planted regression test), eagerly allocate all 9 as before.
+    if std::env::var("LOINTAIN_MEM_AUDIT_PLANT").is_ok_and(|v| v == "no_cap") {
+        for o in lointain::Overlay::ALL {
+            let w = app.shared_window(o.spec());
+            lointain::OVERLAY_WINDOWS.with(|slots| slots.borrow_mut()[o as usize] = Some(w));
+        }
     }
     lointain::HAS_OVERLAY_WINDOWS.store(true, std::sync::atomic::Ordering::Release);
     let h = app.handle();

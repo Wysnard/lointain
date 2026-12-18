@@ -49,6 +49,41 @@ const SLACK_SECS: f64 = 0.05;
 /// one over in this time (it is hung, or Chromium draws nothing for it) sleeps without.
 pub const SNAPSHOT_WAIT_SECS: f64 = 2.0;
 
+/// Grace period (seconds) a background tab stays awake before memory-cap eviction considers it,
+/// so rapid tab-switching bursts never trigger premature eviction.
+pub const CAP_GRACE_SECS: f64 = 1.5;
+
+/// Adaptive awake-tab cap based on how many non-private open tabs exist:
+/// - 1..=3 open tabs: unlimited (0, governed by `[tabs] sleep_after`) so small sessions stay warm
+/// - 4..=7 open tabs: at most 2 awake tabs (active + 1 warm MRU, or a split pair)
+/// - 8+ open tabs: at most 1 awake tab (in-view tab(s) only: active or split pair)
+///
+/// Respects `LOINTAIN_MEM_AUDIT_PLANT=no_cap` (0 = unlimited, for the planted regression test)
+/// and `LOINTAIN_MAX_AWAKE=N` (0 = unlimited).
+pub fn effective_max_awake(open_non_private: usize) -> usize {
+    if std::env::var("LOINTAIN_MEM_AUDIT_PLANT").is_ok_and(|v| v == "no_cap") {
+        return 0;
+    }
+    if let Ok(v) = std::env::var("LOINTAIN_MAX_AWAKE")
+        && let Ok(n) = v.trim().parse::<usize>()
+    {
+        return n;
+    }
+    match open_non_private {
+        0..=3 => 0,
+        4..=7 => 2,
+        _ => 1,
+    }
+}
+
+/// Counts open, non-private, non-native web tabs across all spaces.
+fn open_web_tab_count(s: &State) -> usize {
+    s.b.tabs
+        .values()
+        .filter(|t| t.open && !url::is_native(&t.url) && !s.b.is_private(t.id))
+        .count()
+}
+
 /// The tabs on screen: the current space's active tab and its split partner.
 pub type View = [Option<TabId>; 2];
 
@@ -71,6 +106,12 @@ pub struct Sleep {
     retry: HashMap<TabId, f64>,
     /// The question a tab's page has not answered yet, by its request number.
     asked: HashMap<TabId, u64>,
+    /// Tabs currently asked for sleep due to the awake-tab memory cap (skip snapshot on eviction).
+    cap_asked: std::collections::HashSet<TabId>,
+    /// Tabs put to sleep by the memory cap whose `Event::Closed` has not arrived yet.
+    cap_closing: std::collections::HashSet<TabId>,
+    /// Clock deadline to send `Command::PurgeMemory` after cap-evicted tabs finish closing.
+    purge_at: f64,
     req: u64,
     /// The earliest time a tab falls due; infinite when none can.
     next: f64,
@@ -98,6 +139,9 @@ impl Default for Sleep {
             away: HashMap::new(),
             retry: HashMap::new(),
             asked: HashMap::new(),
+            cap_asked: std::collections::HashSet::new(),
+            cap_closing: std::collections::HashSet::new(),
+            purge_at: f64::INFINITY,
             req: 0,
             next: f64::INFINITY,
             armed: f64::INFINITY,
@@ -114,6 +158,13 @@ impl Sleep {
     /// run at the next poll so a page made out of view starts counting.
     pub fn woke(&mut self, id: TabId) {
         self.last_seen.remove(&id);
+        self.cap_asked.remove(&id);
+        self.stale = true;
+    }
+
+    /// Marks sleep rules stale so the next poll re-evaluates deadlines and the awake-tab cap
+    /// (for example when a background tab finishes loading).
+    pub fn mark_stale(&mut self) {
         self.stale = true;
     }
 
@@ -122,6 +173,8 @@ impl Sleep {
         self.away.remove(&id);
         self.retry.remove(&id);
         self.asked.remove(&id);
+        self.cap_asked.remove(&id);
+        self.cap_closing.remove(&id);
         self.last_seen.remove(&id);
         self.closing.remove(&id);
         self.snapping.remove(&id);
@@ -253,6 +306,7 @@ fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
     z.last_seen.insert(id, seen);
     z.retry.remove(&id);
     z.asked.remove(&id);
+    z.cap_asked.remove(&id);
     z.now = clock;
     // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
     z.stale = true;
@@ -359,7 +413,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let view = in_view(s);
     let minutes = s.config.tabs.sleep_after;
     s.sleep.now = clock;
-    if !s.sleep.stale && view == s.sleep.view && minutes == s.sleep.minutes && clock + SLACK_SECS < s.sleep.next {
+    // Fire delayed memory purge after cap-evicted tabs have finished closing in Chromium.
+    if s.sleep.purge_at <= clock + SLACK_SECS {
+        s.sleep.purge_at = f64::INFINITY;
+        s.engine.send(Command::PurgeMemory);
+    }
+    let next_wake = s.sleep.next.min(s.sleep.purge_at);
+    if !s.sleep.stale && view == s.sleep.view && minutes == s.sleep.minutes && clock + SLACK_SECS < next_wake {
         return slept;
     }
     let z = &mut s.sleep;
@@ -367,6 +427,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // A new interval: every tab is judged afresh, a busy one included.
         z.retry.clear();
         z.asked.clear();
+        z.cap_asked.clear();
     }
     z.stale = false;
     z.view = view;
@@ -383,6 +444,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let away = &z.away;
     z.retry.retain(|id, _| away.contains_key(id));
     z.asked.retain(|id, _| away.contains_key(id));
+    z.cap_asked.retain(|id| away.contains_key(id));
 
     if minutes == 0 {
         z.next = f64::INFINITY;
@@ -414,6 +476,54 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         z.asked.insert(id, z.req);
         s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
     }
+    // Memory-aware awake-tab cap: keep at most `max_awake` non-private pages live at once,
+    // asking the least-recently-used eligible background tabs (past `CAP_GRACE_SECS`) whether
+    // they are busy.
+    let open_count = s.b.tabs.values().filter(|t| t.open && !url::is_native(&t.url) && !s.b.is_private(t.id)).count();
+    let max_awake = effective_max_awake(open_count);
+    if max_awake > 0 {
+        let awake_total = s.created.iter().filter(|&&id| !s.b.is_private(id) && !z.snapping.contains_key(&id)).count();
+        let in_flight = z.cap_asked.len();
+        let excess = awake_total.saturating_sub(max_awake + in_flight);
+        if excess > 0 {
+            let mut lru: Vec<(f64, TabId)> = Vec::new();
+            for (&id, &since) in &z.away {
+                if z.asked.contains_key(&id) || z.snapping.contains_key(&id) {
+                    continue;
+                }
+                if z.retry.get(&id).is_some_and(|&r| r > clock + SLACK_SECS) {
+                    continue;
+                }
+                if s.b.tab(id).is_none_or(|t| t.loading) || s.pending.contains_key(&id) {
+                    continue;
+                }
+                if !s.created.contains(&id) || s.b.is_private(id) || view.contains(&Some(id)) {
+                    continue;
+                }
+                if s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running()) {
+                    continue;
+                }
+                let ready_at = since + CAP_GRACE_SECS;
+                if ready_at > clock + SLACK_SECS {
+                    next = next.min(ready_at);
+                    continue;
+                }
+                lru.push((since, id));
+            }
+            lru.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+            for (_, id) in lru.into_iter().take(excess) {
+                z.retry.insert(id, clock + recheck);
+                next = next.min(clock + recheck);
+                z.req += 1;
+                z.asked.insert(id, z.req);
+                z.cap_asked.insert(id);
+                s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
+            }
+        }
+    }
+    if z.purge_at.is_finite() {
+        next = next.min(z.purge_at);
+    }
     z.next = next;
     if next.is_finite() && z.armed != next {
         z.armed = next;
@@ -431,12 +541,27 @@ pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> 
         return false;
     }
     s.sleep.asked.remove(&id);
+    let from_cap = s.sleep.cap_asked.remove(&id);
     let minutes = s.config.tabs.sleep_after;
-    let due = minutes != 0 && s.sleep.away.get(&id).is_some_and(|since| since + minutes as f64 * 60.0 <= clock + SLACK_SECS);
-    if busy || !due || !can_sleep(s, id) || s.b.tab(id).is_none_or(|t| t.loading) {
+    let time_due = minutes != 0 && s.sleep.away.get(&id).is_some_and(|since| since + minutes as f64 * 60.0 <= clock + SLACK_SECS);
+    let max_awake = effective_max_awake(open_web_tab_count(s));
+    let cap_due = from_cap
+        && minutes != 0
+        && max_awake > 0
+        && s.created.iter().filter(|&&tid| !s.b.is_private(tid) && !s.sleep.snapping.contains_key(&tid)).count() > max_awake;
+    if busy || !(time_due || cap_due) || !can_sleep(s, id) || s.b.tab(id).is_none_or(|t| t.loading) {
         return false;
     }
-    send_to_sleep(s, id, clock) == Sent::Asleep
+    if cap_due && !time_due {
+        // Memory-cap eviction skips taking a fresh CDP screenshot to avoid extra GPU/RGBA allocation.
+        let slept = put_to_sleep(s, id, clock);
+        if slept {
+            s.sleep.cap_closing.insert(id);
+        }
+        slept
+    } else {
+        send_to_sleep(s, id, clock) == Sent::Asleep
+    }
 }
 
 /// Chromium says `id`'s page closed. True when that is a page the app closed to put the tab
@@ -446,6 +571,12 @@ pub fn took_closed(s: &mut State, id: TabId) -> bool {
     *n -= 1;
     if *n == 0 {
         s.sleep.closing.remove(&id);
+    }
+    if s.sleep.cap_closing.remove(&id) {
+        // Arm a short post-close purge so Chromium's GPU/Browser processes reclaim the closed
+        // tab's surfaces once teardown completes.
+        s.sleep.purge_at = s.sleep.now + 0.8;
+        s.sleep.stale = true;
     }
     true
 }

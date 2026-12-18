@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+# The memory audit: measures Lointain's real macOS physical RAM footprint (`ri_phys_footprint`,
+# matching Activity Monitor's Memory column) across the entire `Lointain` process tree (Main
+# browser/Rune process + Chromium GPU, Network, Utility, and Renderer helper processes).
+#
+# Runs the bundled app in the background (LOINTAIN_BACKGROUND=1: never becomes the active app,
+# takes no focus, muted, scratch profile) against deterministic local web pages served over
+# `*.localhost` with `Origin-Agent-Cluster: ?1` so each tab exercises a real isolated renderer
+# (DOM, canvas, image, realistic JS state), just like real multi-site browsing.
+#
+# Measures two workloads:
+#   - 1-tab:    single realistic page loaded and settled
+#   - 20-tabs:  20 realistic pages opened in sequence and settled
+#
+# Usage: scripts/mem-audit.sh [--runs N] [--tabs N] [--no-ledger] [--no-budget]
+#   LOINTAIN_MEM_LEDGER=FILE   write to another ledger file
+#   LOINTAIN_MEM_AUDIT_PLANT=no_cap  planted regression mode (must fail budget)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+bin=dist/Lointain.app/Contents/MacOS/lointain
+runs=1
+tabs=25
+ledger=1
+check_budget=1
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --runs) runs=$2; shift 2 ;;
+    --tabs) tabs=$2; shift 2 ;;
+    --no-ledger) ledger=""; shift ;;
+    --no-budget) check_budget=""; shift ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+
+[ -x "$bin" ] || { echo "build first: scripts/bundle.sh (or --release)" >&2; exit 2; }
+if [ -n "$(find crates Cargo.toml Cargo.lock -newer "$bin" -type f -not -path '*/tests/*' -print -quit)" ]; then
+  echo "not measured: crates/ or Cargo.toml/lock has changes newer than the bundle. Run scripts/bundle.sh first." >&2
+  exit 2
+fi
+if python3 -I scripts/screen-locked.py; then
+  echo "not measured: the screen is locked. Unlock and run again." >&2
+  exit 2
+fi
+
+mkdir -p target/mem-audit
+build=$(cat dist/build-profile 2>/dev/null || echo unknown)
+
+python3 -I - "$bin" "$runs" "$tabs" "$ledger" "$check_budget" "$build" <<'PY'
+import ctypes, datetime, http.server, json, os, shutil, socketserver, statistics, subprocess, sys, tempfile, threading, time
+
+bin_path, runs_s, tabs_s, ledger_s, budget_s, build = sys.argv[1:7]
+runs = int(runs_s)
+tabs = int(tabs_s)
+write_ledger = bool(ledger_s)
+check_budget = bool(budget_s)
+
+# ---- macOS proc_pid_rusage (RUSAGE_INFO_V4) for exact ri_phys_footprint ----
+lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+
+class rusage_info_v4(ctypes.Structure):
+    _fields_ = [
+        ("ri_uuid", ctypes.c_uint8 * 16),
+        ("ri_user_time", ctypes.c_uint64),
+        ("ri_system_time", ctypes.c_uint64),
+        ("ri_pkg_idle_wkups", ctypes.c_uint64),
+        ("ri_interrupt_wkups", ctypes.c_uint64),
+        ("ri_pageins", ctypes.c_uint64),
+        ("ri_wired_size", ctypes.c_uint64),
+        ("ri_resident_size", ctypes.c_uint64),
+        ("ri_phys_footprint", ctypes.c_uint64),
+        ("ri_proc_start_abstime", ctypes.c_uint64),
+        ("ri_proc_exit_abstime", ctypes.c_uint64),
+        ("ri_child_user_time", ctypes.c_uint64),
+        ("ri_child_system_time", ctypes.c_uint64),
+        ("ri_child_pkg_idle_wkups", ctypes.c_uint64),
+        ("ri_child_interrupt_wkups", ctypes.c_uint64),
+        ("ri_child_pageins", ctypes.c_uint64),
+        ("ri_child_elapsed_abstime", ctypes.c_uint64),
+        ("ri_diskio_bytesread", ctypes.c_uint64),
+        ("ri_diskio_byteswritten", ctypes.c_uint64),
+        ("ri_cpu_time_qos_default", ctypes.c_uint64),
+        ("ri_cpu_time_qos_maintenance", ctypes.c_uint64),
+        ("ri_cpu_time_qos_background", ctypes.c_uint64),
+        ("ri_cpu_time_qos_utility", ctypes.c_uint64),
+        ("ri_cpu_time_qos_legacy", ctypes.c_uint64),
+        ("ri_cpu_time_qos_user_initiated", ctypes.c_uint64),
+        ("ri_cpu_time_qos_user_interactive", ctypes.c_uint64),
+        ("ri_billed_system_time", ctypes.c_uint64),
+        ("ri_serviced_system_time", ctypes.c_uint64),
+        ("ri_logical_writes", ctypes.c_uint64),
+        ("ri_lifetime_max_phys_footprint", ctypes.c_uint64),
+        ("ri_instructions", ctypes.c_uint64),
+        ("ri_cycles", ctypes.c_uint64),
+        ("ri_billed_energy", ctypes.c_uint64),
+        ("ri_serviced_energy", ctypes.c_uint64),
+        ("ri_interval_max_phys_footprint", ctypes.c_uint64),
+        ("ri_runnable_time", ctypes.c_uint64),
+    ]
+
+def phys_footprint_mib(pid):
+    info = rusage_info_v4()
+    if lib.proc_pid_rusage(int(pid), 4, ctypes.byref(info)) != 0:
+        return None
+    return info.ri_phys_footprint / (1024.0 * 1024.0)
+
+def descendant_pids(root_pid):
+    seen = []
+    queue = [root_pid]
+    visited = {root_pid}
+    while queue:
+        p = queue.pop(0)
+        seen.append(p)
+        try:
+            out = subprocess.check_output(["pgrep", "-P", str(p)], stderr=subprocess.DEVNULL, text=True)
+            for line in out.splitlines():
+                c = int(line.strip())
+                if c not in visited:
+                    visited.add(c)
+                    queue.append(c)
+        except subprocess.CalledProcessError:
+            pass
+    return seen
+
+def classify_pid(pid, root_pid):
+    if pid == root_pid:
+        return "main"
+    try:
+        cmd = subprocess.check_output(["ps", "-p", str(pid), "-o", "command="], stderr=subprocess.DEVNULL, text=True)
+    except subprocess.CalledProcessError:
+        return "other"
+    if "--type=renderer" in cmd:
+        return "renderer"
+    if "--type=gpu-process" in cmd:
+        return "gpu"
+    if "--utility-sub-type=network.mojom.NetworkService" in cmd:
+        return "network"
+    if "--type=utility" in cmd:
+        return "utility"
+    return "other"
+
+def sample_tree(root_pid):
+    pids = descendant_pids(root_pid)
+    cats = {"main": 0.0, "gpu": 0.0, "network": 0.0, "utility": 0.0, "renderer": 0.0, "other": 0.0}
+    counts = {"main": 0, "gpu": 0, "network": 0, "utility": 0, "renderer": 0, "other": 0}
+    for p in pids:
+        mib = phys_footprint_mib(p)
+        if mib is None:
+            continue
+        c = classify_pid(p, root_pid)
+        cats[c] += mib
+        counts[c] += 1
+    cats["total"] = sum(cats.values())
+    cats["procs"] = sum(counts.values())
+    cats["renderers"] = counts["renderer"]
+    return cats
+
+# ---- Deterministic local multi-origin test server ----
+PAGE_HTML = """<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Site {idx} — Realistic Tab</title>
+<style>
+  body {{ font-family: -apple-system, sans-serif; margin: 24px; background: #f8f9fb; color: #1a1d24; }}
+  .grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }}
+  .card {{ background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
+  canvas {{ width: 100%; height: 140px; border-radius: 8px; display: block; }}
+</style>
+</head>
+<body>
+  <h1>Site {idx} Dashboard</h1>
+  <canvas id="c" width="960" height="280"></canvas>
+  <div class="grid" id="grid"></div>
+  <script>
+    // Realistic SPA payload: DOM cards + canvas bitmap + ~4 MiB JS heap objects
+    const grid = document.getElementById('grid');
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < 120; i++) {{
+      const d = document.createElement('div');
+      d.className = 'card';
+      d.textContent = 'Item ' + i + ' on site {idx} — ' + 'lorem ipsum dolor sit amet '.repeat(4);
+      frag.appendChild(d);
+    }}
+    grid.appendChild(frag);
+    const ctx = document.getElementById('c').getContext('2d');
+    ctx.fillStyle = 'hsl(' + (({idx} * 37) % 360) + ', 55%, 55%)';
+    ctx.fillRect(0, 0, 960, 280);
+    for (let i = 0; i < 200; i++) {{
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect((i * 19) % 900, (i * 11) % 240, 48, 32);
+    }}
+    window.__appState = Array.from({{length: 2048}}, (_, i) => ({{
+      id: i,
+      site: {idx},
+      buf: new Uint8Array(2048).fill((i + {idx}) & 255),
+      text: 'state-' + i + '-' + 'x'.repeat(256)
+    }}));
+    document.title = 'LOADED:{idx}';
+  </script>
+</body>
+</html>
+"""
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        host = self.headers.get("Host", "site1.localhost")
+        idx = 1
+        if host.startswith("site"):
+            try:
+                idx = int(host.split(".")[0][4:])
+            except ValueError:
+                idx = 1
+        body = PAGE_HTML.format(idx=idx).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Origin-Agent-Cluster", "?1")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, fmt, *args):
+        pass
+
+class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+server = ThreadedHTTPServer(("127.0.0.1", 0), Handler)
+port = server.server_address[1]
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+def run_workload(name, num_tabs):
+    home = os.path.realpath(tempfile.mkdtemp(prefix=f"mem-{name}-", dir="target/mem-audit"))
+    log_path = os.path.join("target/mem-audit", f"{name}.log")
+    steps = []
+    # Open remaining tabs spaced 0.45s apart so each actually starts and renders
+    t = 2.0
+    for i in range(2, num_tabs + 1):
+        steps.append(f"{t:.2f}:open=http://site{i}.localhost:{port}/")
+        t += 0.45
+    settle_t = max(6.0, t + 4.5)
+    quit_t = settle_t + 2.5
+    steps.append(f"{settle_t - 0.5:.2f}:dump")
+    steps.append(f"{quit_t:.2f}:quit")
+
+    env = os.environ.copy()
+    env.update({
+        "LOINTAIN_HOME": home,
+        "LOINTAIN_MUTE": "1",
+        "LOINTAIN_MOCK_KEYCHAIN": "1",
+        "LOINTAIN_BACKGROUND": "1",
+        "LOINTAIN_OPEN": f"http://site1.localhost:{port}/",
+        "LOINTAIN_POKE": ",".join(steps),
+    })
+
+    with open(log_path, "wb") as lf:
+        proc = subprocess.Popen([bin_path], env=env, stdout=lf, stderr=subprocess.STDOUT)
+
+    snap = None
+    start = time.monotonic()
+    try:
+        while proc.poll() is None:
+            elapsed = time.monotonic() - start
+            if snap is None and elapsed >= settle_t:
+                snap = sample_tree(proc.pid)
+            if elapsed > quit_t + 20.0:
+                proc.terminate()
+                time.sleep(1.0)
+                if proc.poll() is None:
+                    proc.kill()
+                raise RuntimeError(f"{name}: app did not quit in time (log: {log_path})")
+            time.sleep(0.15)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        shutil.rmtree(home, ignore_errors=True)
+
+    log_txt = open(log_path, errors="replace").read()
+    if "background: took_focus=false" not in log_txt:
+        raise RuntimeError(f"{name}: missing background: took_focus=false in {log_path}")
+    if snap is None:
+        raise RuntimeError(f"{name}: app exited before sample point {settle_t:.1f}s (log: {log_path})")
+    return snap
+
+single_runs = []
+multi_runs = []
+for r in range(runs):
+    single_runs.append(run_workload(f"1tab-r{r+1}", 1))
+    multi_runs.append(run_workload(f"{tabs}tabs-r{r+1}", tabs))
+
+server.shutdown()
+
+def med_dict(rows):
+    keys = ["total", "main", "gpu", "network", "utility", "renderer", "other", "procs", "renderers"]
+    return {k: statistics.median(r[k] for r in rows) for k in keys}
+
+s1 = med_dict(single_runs)
+sm = med_dict(multi_runs)
+
+def fmt_row(label, d):
+    return (
+        f"  {label:<10} total={d['total']:7.1f} MiB  "
+        f"(main={d['main']:5.1f}  gpu={d['gpu']:5.1f}  net={d['network']:4.1f}  "
+        f"util={d['utility']:4.1f}  renderers={d['renderer']:6.1f} [{int(d['renderers'])} proc]  "
+        f"other={d['other']:4.1f}  procs={int(d['procs'])})"
+    )
+
+budget_path = "verify/mem-budget.tsv"
+fails = []
+if check_budget and os.path.exists(budget_path):
+    budget = {}
+    for line in open(budget_path):
+        if line.startswith("#") or not line.strip():
+            continue
+        k, limit, *_ = line.rstrip("\n").split("\t")
+        budget[k] = float(limit)
+    checks = [
+        ("multi_total_mib", sm["total"]),
+        ("multi_main_mib", sm["main"]),
+        ("single_total_mib", s1["total"]),
+        ("single_main_mib", s1["main"]),
+        ("multi_renderers_max", sm["renderers"]),
+    ]
+    for k, val in checks:
+        if k in budget and val > budget[k]:
+            fails.append((k, val, budget[k]))
+
+verdict = "FAIL: over memory budget" if fails else "ok: within memory budget"
+if not (check_budget and os.path.exists(budget_path)):
+    verdict = "measured (no verify/mem-budget.tsv yet)"
+
+print(f"{verdict}  ({build} build, median of {runs} run(s), {tabs} tabs, took_focus=false)")
+print(fmt_row("1-tab", s1))
+print(fmt_row(f"{tabs}-tabs", sm))
+for k, val, lim in fails:
+    print(f"  OVER  {k}: {val:.1f} > limit {lim:.1f}")
+
+if write_ledger:
+    ledger_path = os.environ.get("LOINTAIN_MEM_LEDGER", "verify/mem-ledger.tsv")
+    os.makedirs(os.path.dirname(ledger_path), exist_ok=True)
+    new_file = not os.path.exists(ledger_path)
+    sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    with open(ledger_path, "a") as f:
+        if new_file:
+            f.write("# date\tsha\tbuild\ttabs\tsingle_total\tsingle_main\tmulti_total\tmulti_main\tmulti_gpu\tmulti_renderers_mib\tmulti_renderer_procs\tnote\n")
+        plant = os.environ.get("LOINTAIN_MEM_AUDIT_PLANT", "")
+        note = f"plant={plant}" if plant else "clean"
+        f.write(
+            f"{now}\t{sha}\t{build}\t{tabs}\t"
+            f"{s1['total']:.1f}\t{s1['main']:.1f}\t"
+            f"{sm['total']:.1f}\t{sm['main']:.1f}\t{sm['gpu']:.1f}\t"
+            f"{sm['renderer']:.1f}\t{int(sm['renderers'])}\t{note}\n"
+        )
+
+sys.exit(1 if fails else 0)
+PY

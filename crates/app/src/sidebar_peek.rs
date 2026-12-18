@@ -518,6 +518,9 @@ pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
         }
     };
 
+    if want.is_some() {
+        crate::ensure_overlay(s, crate::Overlay::Peek, tx);
+    }
     let need_attach = want.is_some() && !s.peek.overlay_attached;
     if want != s.peek.overlay_rect || need_attach {
         let attached = if let Some(w) = &s.peek_window {
