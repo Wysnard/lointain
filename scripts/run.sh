@@ -12,4 +12,8 @@ if codesign -dv "$app" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]'; then
 else
   export LOINTAIN_MOCK_KEYCHAIN=${LOINTAIN_MOCK_KEYCHAIN:-1}
 fi
+# Default to a separate dev profile so local runs can coexist with /Applications/Lointain.app
+# without colliding on Chromium's profile lock or mutating your daily-driver session.
+# Set LOINTAIN_HOME explicitly to target another folder.
+export LOINTAIN_HOME="${LOINTAIN_HOME:-$HOME/Library/Application Support/Lointain-Dev}"
 exec "$app/Contents/MacOS/lointain" "${@:2}"

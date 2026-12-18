@@ -12,8 +12,8 @@ secs=${1:-6}
 query=${2:-}
 port=47184
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh" >&2; exit 2; }
-if pgrep -f "Lointain.app/Contents/MacOS/lointain$" >/dev/null; then
-  echo "not measured: a Lointain is running (maybe yours); quit it first, this check would close it" >&2; exit 2
+if pgrep -f "^$PWD/dist/Lointain.app/Contents/MacOS/lointain$" >/dev/null; then
+  echo "not measured: a dev Lointain from this checkout is running; quit it first, this check would close it" >&2; exit 2
 fi
 if python3 -I scripts/screen-locked.py; then
   echo "not measured: the screen is locked; unlock it and run again" >&2; exit 2
