@@ -19,7 +19,7 @@
   },
   {
     "file": "crates/app/src/jars.rs",
-    "find": "if !self.queued_moves.is_empty()\n                && !matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }))\n            {\n                self.next_queued_move(tx);\n                return true;\n            }",
+    "find": "if !self.queued_moves.is_empty()\n                && !self.bar.open\n                && self.confirm.is_none()\n                && !self.switcher.is_active()\n                && self.tab_menu.is_none()\n                && self.page_menu.is_none()\n                && self.link_preview.is_none()\n                && self.site_info.is_none()\n            {\n                self.next_queued_move(tx);\n                return true;\n            }",
     "replace": "if false { self.next_queued_move(tx); }",
     "why": "Reintroduce stranded queued_moves after quiet confirm dismissal"
   }

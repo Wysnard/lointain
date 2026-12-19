@@ -4313,3 +4313,9 @@ ts	id	event	commit	hash	note	result
 2026-12-19T22:57:31Z	jar-move-hint	sync	93abefb	670acb7d7b8632d3	Verified green after Round 2 poll_pending_move overlay guard and UI render assertions	holds
 2026-12-19T22:57:37Z	seam-sweep	run	93abefb	650e16d4c4cd2c5a	exit 0, 2.2 s	holds
 2026-12-19T22:57:39Z	seam-sweep	sync	93abefb	650e16d4c4cd2c5a	Verified green after Round 2 poll_pending_move overlay guard	holds
+2026-12-19T23:04:51Z	seam-sweep	run	8c8a480	7e7e3a4b74bb04d0	exit 0, 4 s	holds
+2026-12-19T23:04:55Z	seam-sweep	sync	8c8a480	7e7e3a4b74bb04d0	Verified green after Round 3 F1 bar/overlay guard	holds
+2026-12-19T23:04:55Z	jar-move-hint	run	8c8a480	5e427d3f46cdb227	exit 0, 6.2 s	holds
+2026-12-19T23:05:01Z	jar-move-hint	sync	8c8a480	5e427d3f46cdb227	Verified green after Round 3 F1 bar/overlay guard	holds
+2026-12-19T23:05:01Z	browser-break-scenarios	run	8c8a480	c49adcae575e3272	exit 0, 0.8 s	holds
+2026-12-19T23:05:02Z	browser-break-scenarios	sync	8c8a480	c49adcae575e3272	Verified green after Round 3 F1 bar/overlay guard	holds

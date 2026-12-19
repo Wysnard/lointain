@@ -640,6 +640,23 @@ fn scenario_10_multi_overlay_teardown_race() {
         rt2.frame(1.0 / 60.0);
     }
     assert_eq!(redraws(), r_before, "idle frames with an unrelated confirm + queued_moves must not spin redraws");
+
+    // Verify pressing Cmd+T and typing while a queued move is pending does NOT hijack the Command Bar
+    rt2.state.dismiss_confirm_quiet();
+    send_key(&mut rt2, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt2, "git");
+    for _ in 0..5 {
+        rt2.frame(1.0 / 60.0);
+    }
+    assert!(rt2.state.bar.open, "queued_moves must not close or hijack an open Command Bar");
+    assert_eq!(rt2.state.bar.query.text, "git", "typed Command Bar query must remain intact");
+    assert!(rt2.state.confirm.is_none(), "MoveBusy must not pop over an open Command Bar");
+    press(&mut rt2, Key::Escape);
+    for _ in 0..4 {
+        rt2.frame(1.0 / 60.0);
+    }
+    assert!(rt2.state.queued_moves.is_empty(), "queued_moves must drain once Command Bar closes");
+    assert_state_invariants(&rt2.state, "scenario_10 cmd+t bar not hijacked");
 }
 
 /// Scenario 11: Split View stress — rapid flip, close active half, and narrow viewport resize.
