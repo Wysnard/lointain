@@ -51,6 +51,9 @@ pub struct Found {
 pub struct Find {
     pub searched: String,
     pub found: Option<Found>,
+    /// The tab that currently has active Chromium find highlights, so switching tabs still clears
+    /// the original tab rather than sending `StopFinding` to the newly selected tab.
+    pub tab: Option<lointain_core::TabId>,
 }
 
 pub fn open(s: &mut State, tx: &mut Tx) {
@@ -86,24 +89,38 @@ pub fn step(s: &mut State, forward: bool) {
     }
 }
 
+/// Stops Chromium's active find highlights on whichever tab started them.
+pub fn stop_active(s: &mut State) {
+    let target = s.find.tab.take().or_else(|| s.find.found.and_then(|_| s.b.current().active));
+    if let Some(t) = target {
+        s.engine.send(Command::StopFinding(t.0));
+    }
+    s.find.found = None;
+}
+
 /// Starts a new search when the field changed.
 pub fn poll(s: &mut State) -> bool {
     let finding = s.bar.open && s.bar.mode == BarMode::Find;
-    if !finding && s.find.found.is_some() {
+    if !finding && (s.find.found.is_some() || s.find.tab.is_some()) {
         // Closed some other way (a click outside, the window losing focus): clear the
-        // highlights, keep the words for next time.
-        if let Some(t) = s.b.current().active {
-            s.engine.send(Command::StopFinding(t.0));
-        }
-        s.find.found = None;
+        // highlights on the tab that had them, keep the words for next time.
+        stop_active(s);
         return true;
     }
-    if !finding || s.bar.query.text == s.find.searched {
+    if !finding {
+        return false;
+    }
+    let active = s.b.current().active;
+    if s.find.tab.is_some() && s.find.tab != active {
+        stop_active(s);
+    }
+    if s.bar.query.text == s.find.searched {
         return false;
     }
     s.find.searched = s.bar.query.text.clone();
     s.find.found = None;
-    if let Some(t) = s.b.current().active {
+    if let Some(t) = active {
+        s.find.tab = Some(t);
         s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });
     }
     true
@@ -120,7 +137,8 @@ pub fn on_found(s: &mut State, tab: u64, count: u32, active: u32, last: bool) {
     }
 }
 
-/// Enter / ⌘G: next match; ⇧Enter / ⇧⌘G: previous match; Esc / ⌘F: close and clear highlights.
+/// Enter / ⌘G: next match; ⇧Enter / ⇧⌘G: previous match; Esc / ⌘F: close and clear highlights;
+/// ⌘T / ⌘L: close Find and open the command bar.
 pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Enter => {
@@ -139,12 +157,37 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             close(s, tx);
             true
         }
-        _ => false,
+        _ => {
+            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) {
+                match id.as_str() {
+                    "find.open" => {
+                        close(s, tx);
+                        return true;
+                    }
+                    "bar.open" => {
+                        if !tx.key_repeat() {
+                            stop_active(s);
+                            s.open_bar(BarMode::NewTab, tx);
+                        }
+                        return true;
+                    }
+                    "bar.edit" => {
+                        if !tx.key_repeat() {
+                            stop_active(s);
+                            s.open_bar(BarMode::Edit, tx);
+                        }
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            false
+        }
     }
 }
 
 pub fn close(s: &mut State, tx: &mut Tx) {
-    if let Some(t) = s.b.current().active {
+    if let Some(t) = s.find.tab.take().or(s.b.current().active) {
         s.engine.send(Command::StopFinding(t.0));
     }
     s.find.found = None;

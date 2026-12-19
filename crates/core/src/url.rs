@@ -91,7 +91,7 @@ pub fn is_pdf_url(url: &str) -> bool {
 /// True when a local path or file name ends with `.pdf` (case-insensitive) and has a non-empty stem.
 pub fn is_pdf_path(path: &str) -> bool {
     let name = path.trim().rsplit('/').next().unwrap_or("");
-    name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".pdf")
+    name.len() > 4 && name.as_bytes()[name.len() - 4..].eq_ignore_ascii_case(b".pdf")
 }
 
 /// Appends `#navpanes=0` to a PDF URL that has no fragment yet, so Chromium's dark thumbnail

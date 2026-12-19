@@ -556,9 +556,12 @@ pub(crate) fn quit_key(code: i32, mods: u32) -> bool {
 
 /// A page key Lointain takes before Chromium (`mac::page_shortcut_key`): runs the keys.toml
 /// binding for `code` (Windows key code) and `mods` (Lointain's modifier bits), if there is one.
-/// True when there was.
-pub(crate) fn page_shortcut(code: i32, mods: u32) -> bool {
+/// True when there was. Key-repeats of `bar.open` are consumed without re-toggling the bar.
+pub(crate) fn page_shortcut(code: i32, mods: u32, repeat: bool) -> bool {
     let Some(id) = shortcut_for(code, mods) else { return false };
+    if repeat && id == "bar.open" {
+        return true;
+    }
     if debug() {
         eprintln!("[key] page shortcut {id}, taken before Chromium");
     }
@@ -3059,11 +3062,17 @@ mod tests {
     #[test]
     fn bound_page_keys_are_taken_before_chromium() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        set_page_keys(vec![(0x27, CMD | ALT, "space.next".into()), (0x25, CMD | ALT, "space.prev".into())]);
+        set_page_keys(vec![
+            (0x27, CMD | ALT, "space.next".into()),
+            (0x25, CMD | ALT, "space.prev".into()),
+            ('T' as i32, CMD, "bar.open".into()),
+        ]);
         let _ = take_events();
-        assert!(page_shortcut(0x25, CMD | ALT));
-        assert!(page_shortcut(0x27, CMD | ALT));
-        assert!(!page_shortcut(0x25, CMD), "⌘← alone is the page's (start of the line in a field)");
+        assert!(page_shortcut(0x25, CMD | ALT, false));
+        assert!(page_shortcut(0x27, CMD | ALT, false));
+        assert!(!page_shortcut(0x25, CMD, false), "⌘← alone is the page's (start of the line in a field)");
+        // Key-repeat of bar.open is consumed without emitting another shortcut event.
+        assert!(page_shortcut('T' as i32, CMD, true));
         let got: Vec<_> = take_events().into_iter().filter_map(|e| if let Event::Shortcut(id) = e { Some(id) } else { None }).collect();
         assert_eq!(got, ["space.prev", "space.next"]);
         set_page_keys(vec![]);
@@ -3232,6 +3241,20 @@ pub fn overlay(window_number: u32, visible: bool) {
     {
         let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
         mac::overlay(&p, &w, visible);
+    }
+}
+
+/// Whether the bar overlay window `window_number` is currently visible and attached above pages.
+pub fn overlay_visible(window_number: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return false };
+        mac::overlay_visible(&p, &w)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window_number;
+        true
     }
 }
 

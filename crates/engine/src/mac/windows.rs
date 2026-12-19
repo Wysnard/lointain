@@ -259,9 +259,19 @@ pub fn overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
         let r = content.convertRect_toView(content.bounds(), None);
         overlay.setFrame_display(parent.convertRectToScreen(r), false);
     }
+    overlay.setIgnoresMouseEvents(false);
     overlay.setAlphaValue(1.0);
     unsafe { parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above) };
     overlay.makeKeyAndOrderFront(None);
+}
+
+/// Whether the command-bar overlay window is currently visible, opaque, accepting mouse events,
+/// and attached as a child of `parent` (detects a late async `Panel::hide` clobbering a reopen).
+pub fn overlay_visible(parent: &NSWindow, overlay: &NSWindow) -> bool {
+    overlay.isVisible()
+        && overlay.alphaValue() > 0.0
+        && !overlay.ignoresMouseEvents()
+        && overlay.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber())
 }
 
 /// Hosts Chromium's confirmation for the hidden extension manager page `w` (see

@@ -1769,10 +1769,37 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         _ => {
-            // The bar's own key (⌘T, or whatever keys.toml gives it) closes it again.
-            if crate::chord_of(ev).is_some_and(|c| s.keymap.lookup(&c) == Some("bar.open")) {
-                s.close_bar(tx);
-                return true;
+            if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) {
+                match id.as_str() {
+                    // The bar's own key (⌘T, or whatever keys.toml gives it) closes it again;
+                    // ignore key-repeat so holding ⌘T does not flicker open/closed.
+                    "bar.open" => {
+                        if !tx.key_repeat() {
+                            s.close_bar(tx);
+                        }
+                        return true;
+                    }
+                    "bar.edit" => {
+                        if !tx.key_repeat() {
+                            if s.bar.mode == BarMode::Edit {
+                                let len = s.bar.query.text.len();
+                                s.bar.query.set_selection(0, len);
+                                tx.instant();
+                            } else {
+                                s.open_bar(BarMode::Edit, tx);
+                            }
+                        }
+                        return true;
+                    }
+                    "find.open" => {
+                        if !tx.key_repeat() {
+                            s.close_bar(tx);
+                            s.shortcut("find.open", tx);
+                        }
+                        return true;
+                    }
+                    _ => {}
+                }
             }
             return false;
         }
@@ -1804,6 +1831,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if !s.bar.open && s.page_menu.is_some() {
         return crate::page_menu::on_key(s, ev, tx);
+    }
+    if !s.bar.open {
+        return crate::on_key(s, ev, tx);
     }
     if s.bar.mode == BarMode::Find {
         return crate::find::field_key(s, ev, tx);
@@ -1861,9 +1891,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         eprintln!("[bar] settle app_active={active} -> {}", if active { "refocus" } else { "close" });
     }
     if active {
-        if let Some(w) = &s.bar_window {
-            crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
-        }
+        crate::sync_bar_overlay(s, Some(clock), true, tx);
     } else {
         s.close_bar(tx);
     }

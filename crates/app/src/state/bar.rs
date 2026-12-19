@@ -967,9 +967,13 @@ impl State {
     }
 
     pub fn open_bar(&mut self, mode: BarMode, tx: &mut Tx) {
+        if self.bar.open && self.bar.mode == BarMode::Find && mode != BarMode::Find {
+            crate::find::stop_active(self);
+        }
         self.close_link_preview_quiet();
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();
+        self.confirm = None;
         self.dismiss_tab_menu_quiet();
         self.dismiss_page_menu_quiet();
         crate::switcher::dismiss_quiet(self);
@@ -1013,20 +1017,7 @@ impl State {
             card_rect: None,
             sent_card_rect: self.bar.sent_card_rect,
         };
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
-        } else if crate::ensure_overlay(self, crate::Overlay::Bar, tx) {
-            // Start creating the bar window on the same frame as ⌘T/⌘L (not the next poll) and
-            // show it immediately if its native window number is already ready.
-            self.bar_overlay_pending = true;
-            if let Some(w) = &self.bar_window
-                && let Some(n) = w.window_number()
-            {
-                self.bar_overlay_pending = false;
-                self.engine.host(lointain_engine::seam::Host::ExcludeFromParent(n)); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
-                crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
-            }
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
     }
 
@@ -1051,9 +1042,7 @@ impl State {
             self.sidebar = false;
             self.sidebar_anim = None;
         }
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         if let Some(t) = self.b.current().active
             && !self.is_native_tab(t)
         {

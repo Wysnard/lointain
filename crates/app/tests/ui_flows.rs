@@ -7,6 +7,8 @@ mod common;
 mod archived_spaces;
 #[path = "ui_flows/audio_tabs.rs"]
 mod audio_tabs;
+#[path = "ui_flows/battle_test.rs"]
+mod battle_test;
 #[path = "ui_flows/bookmark_import.rs"]
 mod bookmark_import;
 #[path = "ui_flows/close_and_undo.rs"]

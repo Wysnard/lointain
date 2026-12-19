@@ -833,13 +833,21 @@ impl State {
         match id {
             "page.copy_url" => self.copy_active_url(true, tx),
             "bar.open" => {
-                if self.bar.open {
-                    self.close_bar(tx)
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::stop_active(self);
+                    self.open_bar(BarMode::NewTab, tx);
+                } else if self.bar.open {
+                    self.close_bar(tx);
                 } else {
-                    self.open_bar(BarMode::NewTab, tx)
+                    self.open_bar(BarMode::NewTab, tx);
                 }
             }
-            "bar.edit" => self.open_bar(BarMode::Edit, tx),
+            "bar.edit" => {
+                if self.bar.open && self.bar.mode == BarMode::Find {
+                    crate::find::stop_active(self);
+                }
+                self.open_bar(BarMode::Edit, tx);
+            }
             "find.open" => {
                 if self.settings_active() {
                     tx.focus("settings-search", false);
