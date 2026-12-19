@@ -61,7 +61,7 @@ pub struct ParsedWebUrl {
 /// hosts, and malformed ports.
 pub fn parse_web_url(raw: &str) -> Option<ParsedWebUrl> {
     let s = raw.trim();
-    if s.is_empty() || s.bytes().any(|b| b < 0x20 || b == 0x7F) {
+    if s.is_empty() || s.bytes().any(|b| b < 0x20 || b == 0x7F) || s.chars().any(crate::url::is_bidi_control) {
         return None;
     }
     let (scheme_raw, rest) = s.split_once("://")?;

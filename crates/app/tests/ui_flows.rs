@@ -11,6 +11,8 @@ mod audio_tabs;
 mod battle_test;
 #[path = "ui_flows/bookmark_import.rs"]
 mod bookmark_import;
+#[path = "ui_flows/break_scenarios.rs"]
+mod break_scenarios;
 #[path = "ui_flows/close_and_undo.rs"]
 mod close_and_undo;
 #[path = "ui_flows/copy_hint.rs"]
