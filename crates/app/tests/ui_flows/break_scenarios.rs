@@ -408,6 +408,21 @@ fn scenario_06_url_and_origin_spoofing() {
     assert_eq!(ls_bs.host, "evil.com");
     let ls_rlo = core_ls::format_link_url(rlo_url).expect("valid link");
     assert!(!ls_rlo.full_text().contains('\u{202E}'));
+
+    // Rendered UI check: open an IPv6 URL in a headless runtime and verify the address pill
+    // actually renders "[::1]" (not "[").
+    let (s, _replay) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt, "http://[::1]:8080/x");
+    press(&mut rt, Key::Enter);
+    rt.frame(1.0 / 60.0);
+    let rendered = all_texts(&rt);
+    assert!(
+        rendered.iter().any(|t| t == "[::1]"),
+        "rendered address pill must show [::1] for IPv6 URL, got: {rendered:?}"
+    );
+    assert_state_invariants(&rt.state, "scenario_06 rendered ipv6");
 }
 
 /// Scenario 7: Untrusted web page navigation to internal `lointain://` or `chrome://extensions`
@@ -584,14 +599,20 @@ fn scenario_10_multi_overlay_teardown_race() {
     });
     rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
 
-    // Trigger real Ctrl+Tab switcher from page focus (calls dismiss_confirm_quiet()) ->
-    // poll_pending_move must drain queued_moves so tab_b is never stranded!
+    // Trigger real Ctrl+Tab switcher from page focus (calls dismiss_confirm_quiet()):
+    // 1) While switcher is held active, poll_pending_move must NOT interrupt it with a new modal.
+    // 2) Once switcher closes (Escape), poll_pending_move must drain queued_moves so tab_b moves.
     r2.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
     for _ in 0..15 {
         rt2.frame(0.02);
     }
     assert!(rt2.state.confirm.is_none(), "Ctrl+Tab switcher dismissed MoveBusy confirm");
-    assert!(rt2.state.queued_moves.is_empty(), "poll_pending_move must drain queued_moves after quiet dismiss");
+    assert!(rt2.state.switcher.is_active(), "queued_moves must not interrupt an active Ctrl+Tab switcher");
+    press(&mut rt2, Key::Escape);
+    for _ in 0..4 {
+        rt2.frame(1.0 / 60.0);
+    }
+    assert!(rt2.state.queued_moves.is_empty(), "poll_pending_move must drain queued_moves once switcher closes");
     // Answer AskBusy for tab_b if asked, and confirm tab_b moves to sp2
     let tab_b_req = {
         r2.borrow().sent.iter().rev().find_map(|c| match c {
@@ -605,8 +626,20 @@ fn scenario_10_multi_overlay_teardown_race() {
             rt2.frame(1.0 / 60.0);
         }
     }
-    assert_eq!(rt2.state.b.tab(tab_b).unwrap().space, sp2, "queued tab_b move must complete after Ctrl+Tab quiet dismiss");
+    assert_eq!(rt2.state.b.tab(tab_b).unwrap().space, sp2, "queued tab_b move must complete after Ctrl+Tab closes");
     assert_state_invariants(&rt2.state, "scenario_10 ctrl+tab queued_moves drained");
+
+    // Verify another active confirmation (e.g. Archive) while queued_moves is non-empty does not spin idle frames
+    let mut tx2 = Tx::default();
+    let sp1 = rt2.state.b.spaces[0].id;
+    assert!(rt2.state.open_archive_space_popup(sp1, None, &mut tx2));
+    rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_a, sp2));
+    rt2.frame(1.0 / 60.0);
+    let r_before = redraws();
+    for _ in 0..10 {
+        rt2.frame(1.0 / 60.0);
+    }
+    assert_eq!(redraws(), r_before, "idle frames with an unrelated confirm + queued_moves must not spin redraws");
 }
 
 /// Scenario 11: Split View stress — rapid flip, close active half, and narrow viewport resize.
@@ -633,16 +666,16 @@ fn scenario_11_split_view_flip_close_and_narrow_resize() {
     assert!(rt.state.b.current().splits.is_empty(), "closing one split half must dissolve the split");
     assert_state_invariants(&rt.state, "scenario_11 after close");
 
-    // Recreate split and render in a very narrow viewport (320x480) -> must not panic
+    // Recreate split and render at minimum window size (720x480) -> must not panic
     let mut narrow = main_runtime(|s| {
         let sp = s.b.active_space;
         let a = s.b.new_tab(sp, "https://narrow-a.example/").unwrap();
         let b = s.b.new_tab(sp, "https://narrow-b.example/").unwrap();
         let _ = s.b.select_tab(a);
         let _ = s.b.split(a, b, Side::Right);
-    }, (320.0, 480.0));
+    }, (720.0, 480.0));
     narrow.frame(1.0 / 60.0);
-    assert_state_invariants(&narrow.state, "scenario_11 narrow");
+    assert_state_invariants(&narrow.state, "scenario_11 min window");
 }
 
 /// Scenario 12: Two-finger Space swipe colliding with multi-tab selection and coasting momentum.
@@ -1010,7 +1043,8 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
 
     for step in 0..500 {
         let created_before = rt.state.created.len();
-        match next() % 18 {
+        let op = next() % 18;
+        match op {
             0 => send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
             1 => send_key(&mut rt, Key::Command('l'), Mods { cmd: true, ..Mods::default() }),
             2 => send_key(&mut rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() }),
@@ -1112,7 +1146,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
         if !rt.state.b.current().splits.is_empty() {
             splits_seen += 1;
         }
-        if rt.state.created.len() < created_before && !rt.state.b.in_private() {
+        if op == 16 && rt.state.created.len() < created_before && !rt.state.b.in_private() {
             tabs_slept += created_before - rt.state.created.len();
         }
         assert!(

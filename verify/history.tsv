@@ -4307,3 +4307,9 @@ ts	id	event	commit	hash	note	result
 2026-12-19T22:47:57Z	agent-run-tokens	sync	454d461	410a1e40a831a45c	Verified green after Round 1 review fixes	holds
 2026-12-19T22:47:57Z	cmd-t-bar-overlay-and-battle-invariants	run	454d461	5275f3ee60e09a83	exit 0, 1.5 s	holds
 2026-12-19T22:47:58Z	cmd-t-bar-overlay-and-battle-invariants	sync	454d461	5275f3ee60e09a83	Verified green after Round 1 review fixes	holds
+2026-12-19T22:57:22Z	browser-break-scenarios	run	93abefb	ead4087795f0737f	exit 0, 0.9 s	holds
+2026-12-19T22:57:23Z	browser-break-scenarios	sync	93abefb	ead4087795f0737f	Verified green after Round 2 poll_pending_move overlay guard and UI render assertions	holds
+2026-12-19T22:57:23Z	jar-move-hint	run	93abefb	670acb7d7b8632d3	exit 0, 8.1 s	holds
+2026-12-19T22:57:31Z	jar-move-hint	sync	93abefb	670acb7d7b8632d3	Verified green after Round 2 poll_pending_move overlay guard and UI render assertions	holds
+2026-12-19T22:57:37Z	seam-sweep	run	93abefb	650e16d4c4cd2c5a	exit 0, 2.2 s	holds
+2026-12-19T22:57:39Z	seam-sweep	sync	93abefb	650e16d4c4cd2c5a	Verified green after Round 2 poll_pending_move overlay guard	holds

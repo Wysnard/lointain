@@ -146,9 +146,13 @@ impl State {
     pub(crate) fn poll_pending_move(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(p) = self.pending_move.as_mut() else {
             // If a MoveBusy confirmation was dismissed quietly (Ctrl+Tab, context menu, space
-            // switch, etc.), drain any moves that were waiting behind it so the queue never stalls.
+            // switch, etc.), drain waiting moves once no modal/switcher/menu is active so we
+            // neither strand the queue nor interrupt an active switcher or spin idle frames.
             if !self.queued_moves.is_empty()
-                && !matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }))
+                && self.confirm.is_none()
+                && !self.switcher.is_active()
+                && self.tab_menu.is_none()
+                && self.page_menu.is_none()
             {
                 self.next_queued_move(tx);
                 return true;
