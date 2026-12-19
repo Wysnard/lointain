@@ -4169,3 +4169,5 @@ ts	id	event	commit	hash	note	result
 2026-12-19T05:43:49Z	horizon-tour	sync	4708659	a15555fe4b1c2929	Cached height refreshed on configure. Rechecked nearest chapter and playback.	holds
 2026-12-19T05:59:49Z	horizon-tour	run	d580010	7517a7bdbc888eea	exit 0, 0 s	holds
 2026-12-19T05:59:49Z	horizon-tour	sync	d580010	7517a7bdbc888eea	Scroll position directly sets travel in viewport units. Property and real CSS boundary tests.	holds
+2026-12-19T08:06:20Z	horizon-tour	amend	a9c4a69	5e8dfb049c05a5c0	was {"property":"The nearest chapter alone is selected, motion preferences are respected and uninterrupted playback reaches Private","covers":"site/horizon/tour.js","command":"node site/check-tour.cjs","level":"bounded"} evidence: Owner requested removal of playback and bottom navigation	unchecked
+2026-12-19T08:06:20Z	horizon-tour	run	a9c4a69	5e8dfb049c05a5c0	exit 0, 0 s	holds
