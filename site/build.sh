@@ -2,7 +2,8 @@
 # Builds Lointain's web page into a static, deployable folder (default target/site/):
 #   app.js + app_bg.wasm (+ snippets/, Inter faces)  from Rune's scripts/web-build.sh, at the rev this
 #                                                    workspace pins (the same checkout cargo builds)
-#   index.html                                       the app's own --html export in site/index.html
+#   index.html + horizon/                            static browser tour
+#   demo.html                                        Rune's HTML export and interactive demo
 #   robots.txt, sitemap.xml
 # Env: SITE_URL (canonical, default https://lointain.app/), OUT (default target/site).
 # Flags: --opt runs wasm-opt -Oz (needs binaryen), --full builds Rune with its default features
