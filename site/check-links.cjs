@@ -26,10 +26,19 @@ const { pathToFileURL } = require('node:url');
       page.setDefaultTimeout(3000);
       for (const index of [4, 3, 2, 1, 0]) {
         const link = page.locator('nav div a').nth(index);
+        if (index === 4 && height >= 540) {
+          await page.evaluate(() => {
+            window.steps = [];
+            addEventListener('scroll', () => steps.push(scrollY), { passive: true });
+          });
+        }
         await link.click();
         await page.waitForFunction(id => Math.abs(document.getElementById(id).getBoundingClientRect().top) < 1,
           (await link.getAttribute('href')).slice(1));
         await page.waitForFunction(i => document.querySelectorAll('nav div a')[i].hasAttribute('aria-current'), index);
+        if (index === 4 && height >= 540) {
+          assert.ok(await page.evaluate(() => steps.some(y => y > 0 && y < innerHeight * 4)));
+        }
         const scene = page.locator('section').nth(index);
         const copy = await scene.locator('.copy').boundingBox();
         const frame = await scene.locator('figure').boundingBox();
