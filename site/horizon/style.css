@@ -57,7 +57,8 @@ section::after { background: linear-gradient(var(--veil), transparent 54%, #0a11
 .private { --pos: 100% 100%; --crop: 100% 81%; --veil: transparent; background: #151730 }
 .private, .night header { color: white }
 .copy { position: relative; z-index: 1; top: 13% }
-.tour section[inert] .copy, .tour section[inert] figure { visibility: hidden }
+.tour .copy { opacity: var(--copy, 1) }
+.tour header { transition: color .25s }
 h1, h2 {
   margin: 0;
   font: 400 clamp(34px, min(7.2vw, 9vh), 110px)/1.08 Georgia, serif;
@@ -121,7 +122,19 @@ header a, nav a, nav button:not([hidden]), footer a {
   nav { bottom: 9svh }
 }
 @media (min-height: 540px) {
-  .tour section { position: sticky; top: 0; opacity: var(--alpha, 1) }
+  /* Keep every panel at the same physical origin. The links target the
+     scroll track independently, even when navigating backwards. */
+  .tour main { display: grid; grid-template-rows: 500svh }
+  .tour main > * { grid-area: 1 / 1; align-self: start }
+  .tour main > nav { align-self: end }
+  .tour section { position: sticky; top: 0 }
+  .tour #command { margin-top: 100svh }
+  .tour #spaces { margin-top: 200svh }
+  .tour #split { margin-top: 300svh }
+  .tour #private { margin-top: 400svh }
+}
+@media (min-height: 540px) and (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
 }
 @media (max-width: 700px) {
   .brand { font-size: 22px }

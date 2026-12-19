@@ -13,6 +13,8 @@ const { pathToFileURL } = require('node:url');
       for (const index of [4, 3, 2, 1, 0]) {
         const link = page.locator('nav div a').nth(index);
         await link.click();
+        await page.waitForFunction(id => Math.abs(document.getElementById(id).getBoundingClientRect().top) < 1,
+          (await link.getAttribute('href')).slice(1));
         await page.waitForFunction(i => document.querySelectorAll('nav div a')[i].hasAttribute('aria-current'), index);
         const scene = page.locator('section').nth(index);
         const copy = await scene.locator('.copy').boundingBox();
@@ -20,13 +22,34 @@ const { pathToFileURL } = require('node:url');
         assert.ok(copy.y + copy.height <= frame.y, width + 'px chapter ' + index);
       }
       if (height >= 540) {
-        for (const fraction of [.3, .5, .7]) {
-          await page.evaluate(f => scrollTo(0, innerHeight * f), fraction);
-          await page.waitForTimeout(80);
-          assert.equal(await page.locator('.copy:visible').count(), 1);
+        for (let chapter = 0; chapter < 4; chapter++) {
+          const samples = await page.evaluate(async index => {
+            const rows = [];
+            for (const offset of [-1, 0, 1, 0, -1]) {
+              scrollTo({ top: innerHeight * (index + .5) + offset, behavior: 'instant' });
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              rows.push([...document.querySelectorAll('section')].map(section => ({
+                top: section.getBoundingClientRect().top,
+                alpha: Number(getComputedStyle(section).opacity),
+                copy: Number(getComputedStyle(section.querySelector('.copy')).opacity),
+                frame: getComputedStyle(section.querySelector('figure')).visibility
+              })));
+            }
+            return rows;
+          }, chapter);
+          for (const row of samples) {
+            assert.ok(row.filter(scene => scene.copy > 0).length <= 1);
+            for (const scene of row.slice(chapter, chapter + 2)) {
+              assert.equal(scene.top, 0);
+              assert.equal(scene.frame, 'visible');
+            }
+            assert.ok(Math.abs(row[chapter + 1].alpha - .5) < .01);
+          }
+          assert.deepEqual(samples[0], samples[4]);
         }
       }
       await page.locator('nav > a').click();
+      await page.waitForFunction(() => innerHeight + scrollY >= document.body.scrollHeight - 1);
       const nav = await page.locator('nav > a').boundingBox();
       const title = await page.locator('footer strong').boundingBox();
       assert.ok(nav.y + nav.height < title.y);

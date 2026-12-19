@@ -17,10 +17,15 @@ function render() {
     scene.inert = motion.matches && !active;
     if (active) links[index].setAttribute('aria-current', 'step');
     else links[index].removeAttribute('aria-current');
-    scene.style.opacity = motion.matches ? Math.min(1, Math.max(0, (0.72 - delta) / 0.44)) : '';
-    scene.style.transform = motion.matches && delta > 0 && delta < 1
-      ? 'translateY(' + (-delta * 100) + '%)' : '';
-    scene.style.setProperty('--zoom', motion.matches ? 1.035 - Math.max(-1, Math.min(1, delta)) * .035 : 1);
+    // Crossfade the complete browser and painting. Fade the outgoing
+    // headline out first so different words never share the same pixels.
+    const t = Math.min(1, Math.max(0, (0.8 - delta) / 0.6));
+    scene.style.opacity = motion.matches ? t * t * (3 - 2 * t) : '';
+    const copy = Math.min(1, Math.max(0, (0.5 - Math.abs(delta)) / 0.18));
+    scene.style.setProperty('--copy', motion.matches ? copy : 1);
+    // The first two chapters share a painting. Move it as one layer.
+    const distance = index === 1 ? progress : -delta;
+    scene.style.setProperty('--zoom', motion.matches ? 1.035 + Math.max(-1, Math.min(1, distance)) * .035 : 1);
   });
 }
 
@@ -44,7 +49,7 @@ play.onclick = () => {
   const then = performance.now();
   function advance(now) {
     const next = Math.min(end, start + (now - then) * chapters[0].offsetHeight / 5200);
-    scrollTo(0, next);
+    scrollTo({ top: next, behavior: 'instant' });
     if (next < end) frame = requestAnimationFrame(advance);
     else pause();
   }

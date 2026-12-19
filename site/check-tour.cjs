@@ -28,7 +28,7 @@ for (const matches of [false, true]) {
     cancelAnimationFrame() { pending = undefined; },
     matchMedia: () => motion,
     addEventListener(name, handler) { events[name] = handler; },
-    scrollTo(_, y) { context.scrollY = y; events.scroll(); }
+    scrollTo(options, y) { context.scrollY = options?.top ?? y; events.scroll(); }
   };
   vm.runInNewContext(source, context);
   assert.equal(play.hidden, !matches);
