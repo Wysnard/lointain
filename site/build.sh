@@ -99,7 +99,17 @@ s = s.replace("__WASM_LOADER__", loader)
 open(sys.argv[2], "w").write(s)' site/index.html "$template"
 
 # The static first frame: the app laid out at each width, written into the template.
-cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040,1200,1440 --html-template "$template"
+cargo run -q -p lointain-site -- --html "$out/demo.html" --html-widths 280,320,360,760,1040,1200,1440 --html-template "$template"
+
+# Keep the interactive Rune page available without booting WebGPU on the tour.
+mkdir -p "$out/horizon"
+cp site/horizon/* "$out/horizon/"
+python3 - "$template" "$out/index.html" <<'PY'
+from pathlib import Path
+import sys
+head = Path(sys.argv[1]).read_text().split("<!-- rune:css -->")[0]
+Path(sys.argv[2]).write_text(head + Path("site/tour.html").read_text())
+PY
 
 # Every in-page link must land on an element of the export.
 python3 -c '

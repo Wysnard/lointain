@@ -31,11 +31,11 @@ for p in ["og:type", "og:title", "og:description", "og:url", "og:site_name"]:
 
 body = page[page.find("<body"):]
 h1 = text_of("h1")
-check(len(h1) == 1 and h1[0].startswith("Type where you want to go."), f"one h1 with the claim: {h1}")
+check(h1 == ["A little further away."], f"one Horizon heading: {h1}")
 h2 = text_of("h2")
-check(len(h2) == 3, f"three h2s, one per feature: {h2}")
+check(len(h2) == 4, f"four tour chapters: {h2}")
 paras = text_of("p")
-check(len([p for p in paras if len(p) > 80]) >= 4, f"lede and three feature paragraphs as <p>: {len(paras)} paragraphs")
+check(len(paras) >= 6 and "A calmer browser for macOS." in paras, "intro, four features and preview")
 for tag in ["header", "nav", "main", "footer"]:
     check(f"<{tag}" in body, f"<{tag}> landmark")
 ids = set(re.findall(r'\bid="([^"]+)"', body))
