@@ -1228,6 +1228,8 @@ thread_local! {
     static PEEK_ZONE: std::cell::Cell<Option<PeekZone>> = const { std::cell::Cell::new(None) };
     static PEEK_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
     static NAV_HISTORY_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
+    static BAR_OVERLAY_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
+    static BAR_CARD_RECT: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
     static PEEK_REGION: std::cell::Cell<pointer::PeekRegion> = const { std::cell::Cell::new(pointer::PeekRegion::Outside) };
     static LAST_LINK_STATUS: RefCell<HashMap<TabKey, String>> = RefCell::new(HashMap::new());
     static STATUS_DODGE_ZONE: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
@@ -1259,6 +1261,18 @@ pub(crate) fn peek_window_number() -> Option<isize> {
 
 pub(crate) fn nav_history_window_number() -> Option<isize> {
     NAV_HISTORY_WINDOW.with(|w| w.get())
+}
+
+pub(crate) fn bar_overlay_window() -> Option<isize> {
+    BAR_OVERLAY_WINDOW.with(|w| w.get())
+}
+
+pub(crate) fn bar_card_rect() -> Option<[f64; 4]> {
+    BAR_CARD_RECT.with(|r| r.get())
+}
+
+pub fn set_bar_card_rect(rect: Option<[f64; 4]>) {
+    BAR_CARD_RECT.with(|r| r.set(rect));
 }
 
 pub(crate) fn peek_card_visible() -> bool {
@@ -3213,6 +3227,7 @@ mod tests {
 /// Shows (or hides) a UI window, by its window number, over the whole browser window and above
 /// every page: the command bar.
 pub fn overlay(window_number: u32, visible: bool) {
+    BAR_OVERLAY_WINDOW.with(|w| w.set(visible.then_some(window_number as isize)));
     #[cfg(target_os = "macos")]
     {
         let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };

@@ -15,6 +15,8 @@ use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_meth
 use objc2_app_kit::{NSApp, NSApplication, NSColor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
+// ---- URL & document Apple events ---------------------------------------------------------------
+
 define_class!(
     /// Takes the "open this link" Apple event (a link clicked in Mail, Slack, the terminal's
     /// `open https://…`) and hands the address to the app as a new tab.
@@ -168,6 +170,9 @@ define_class!(
                 }
                 if event.r#type() == T::ScrollWheel {
                     note_scroll(event);
+                    if forward_overlay_scroll(event) {
+                        return;
+                    }
                 }
                 if event.r#type() == T::ScrollWheel && swipe_trace() {
                     let key = MainThreadMarker::new().and_then(|m| NSApp(m).keyWindow()).map(|w| w.windowNumber());
@@ -275,6 +280,8 @@ fn with_modifier_ledger<R>(f: impl FnOnce(&mut crate::ModifierLedger) -> R) -> R
         out
     })
 }
+
+// ---- Pointer, cursor & fullscreen routing ------------------------------------------------------
 
 /// Pointer moves the browser window received while the pointer was over the page (dropped).
 pub static MOVES_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -683,6 +690,8 @@ impl LointainApplication {
     }
 }
 
+// ---- Keyboard, switcher & modifier ledger ------------------------------------------------------
+
 /// Creates the shared application as a [`LointainApplication`]. Call before anything else
 /// touches `NSApp` (before Rune starts).
 /// A ⌘Q key-down, handed to [`crate::quit_key`] before any window (Chromium's page or the menu)
@@ -1014,6 +1023,8 @@ pub fn install_application() {
         panic!("failed to install file_drag_guard: {e}");
     }
 }
+
+// ---- Floating overlays, app lifecycle & scroll routing -----------------------------------------
 
 fn event_screen_point(event: &NSEvent) -> NSPoint {
     match window_numbered(event.windowNumber()) {
@@ -1488,4 +1499,55 @@ fn note_scroll(event: &NSEvent) {
     if event.phase().intersects(P::MayBegin | P::Began) {
         TOUCHDOWNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+/// Forwards a `ScrollWheel` event aimed at the full-window command-bar/Find overlay to the
+/// Chromium page underneath whenever the pointer is outside the floating bar card, so the page
+/// keeps scrolling smoothly while the bar stays open.
+fn forward_overlay_scroll(event: &NSEvent) -> bool {
+    use crate::pointer::{BarScrollLatch, ScrollPhase};
+    use objc2_app_kit::NSEventPhase as P;
+    thread_local! {
+        static LATCH: Cell<BarScrollLatch> = const { Cell::new(BarScrollLatch::new()) };
+    }
+    let Some(bar_win) = crate::bar_overlay_window() else {
+        LATCH.with(|l| l.set(BarScrollLatch::new()));
+        return false;
+    };
+    if event.windowNumber() != bar_win {
+        return false;
+    }
+    let Some(card) = crate::bar_card_rect() else {
+        LATCH.with(|l| l.set(BarScrollLatch::new()));
+        return false;
+    };
+    let Some(parent) = crate::parent_window() else { return false };
+    let at = event_screen_point(event);
+    let Some(local) = screen_to_parent_top_left(&parent, at) else { return false };
+    let phase = event.phase();
+    let momentum = event.momentumPhase();
+    let scroll_phase = if phase.is_empty() && momentum.is_empty() {
+        ScrollPhase::Discrete
+    } else if phase.intersects(P::MayBegin | P::Began) {
+        ScrollPhase::Began
+    } else if momentum.intersects(P::Ended | P::Cancelled) || phase.intersects(P::Cancelled) {
+        ScrollPhase::Ended
+    } else {
+        ScrollPhase::Active
+    };
+    let page = page_at(at);
+    let forward = LATCH.with(|l| {
+        let mut state = l.get();
+        let yes = state.should_forward(local, card, page.is_some(), scroll_phase);
+        l.set(state);
+        yes
+    });
+    if !forward {
+        return false;
+    }
+    if let Some(page) = page {
+        forward_scroll(event, &page, at);
+        return true;
+    }
+    false
 }

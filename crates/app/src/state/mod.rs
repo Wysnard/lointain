@@ -82,6 +82,11 @@ pub struct Bar {
     /// Last window-space pointer position seen over the bar list, so a motionless resting pointer
     /// never steals selection when a new list opens underneath it.
     pub last_pointer: Option<[f32; 2]>,
+    /// Last laid-out `[x, y, w, h]` of the open command bar card or Find pill (in browser-window
+    /// top-left content coordinates), so scroll events outside it pass through to Chromium.
+    pub card_rect: Option<[f32; 4]>,
+    /// Last `Host::BarCardRect` sent to the engine (avoids idle host calls).
+    pub sent_card_rect: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -513,6 +518,8 @@ impl State {
                 archived_filter: String::new(),
                 pop_swallow_repeat: false,
                 last_pointer: None,
+                card_rect: None,
+                sent_card_rect: None,
             },
             hovered: None,
             hovered_folder: None,

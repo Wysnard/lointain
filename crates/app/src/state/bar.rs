@@ -1010,6 +1010,8 @@ impl State {
             archived_filter: String::new(),
             pop_swallow_repeat: false,
             last_pointer: self.bar.last_pointer,
+            card_rect: None,
+            sent_card_rect: self.bar.sent_card_rect,
         };
         if let Some(w) = &self.bar_window {
             crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of; check-live-focus.sh run 2 opens the bar over the page
@@ -1033,6 +1035,8 @@ impl State {
             return;
         }
         self.bar.open = false;
+        self.bar.card_rect = None;
+        crate::bar::sync_card_rect(self);
         self.bar.scope = None;
         self.colour_folder = None;
         self.bar.saved_query.clear();

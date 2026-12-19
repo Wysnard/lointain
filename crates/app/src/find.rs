@@ -359,6 +359,9 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .shade(primary_shadow)
         .box_shadow(contact_shadow(6.0, if l.dark { Color::BLACK.alpha(0.32) } else { AIR_FIND_CONTACT }))
         .on_press(|_s: &mut State| {})
+        .on_layout(|s: &mut State, r: [f32; 4]| {
+            s.bar.card_rect = Some(r);
+        })
         // A modal, so its `autofocus` field takes the keys as soon as it opens.
         .modal_tx(true, |s: &mut State, tx| close(s, tx)) // sweep: allow, one of a pair with the backdrop's close below; a_click_outside_closes_find checks the pair
         .child(glass_layer);
