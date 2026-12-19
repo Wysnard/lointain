@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/Wysnard/lointain/compare/v0.2.1...v0.2.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **macos:** forward scroll events outside command bar card to Chromium ([#93](https://github.com/Wysnard/lointain/issues/93)) ([fd84489](https://github.com/Wysnard/lointain/commit/fd844892689b244633e25784bf2944d2aa4562fa))
+
 ## [0.2.1](https://github.com/Wysnard/lointain/compare/v0.2.0...v0.2.1) (2026-12-19)
 
 
