@@ -262,12 +262,11 @@ extern "C" fn send_pending_key(_: *mut c_void) {
             h.close_browser(1);
         }
     });
-    TABS.with(|t| {
-        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
-            ns.makeKeyWindow();
-            mac::post_key(&ns, code, ch, mods);
-        }
-    });
+    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
+    if let Some(ns) = ns {
+        ns.makeKeyWindow();
+        mac::post_key(&ns, code, ch, mods);
+    }
 }
 
 thread_local! {
@@ -430,10 +429,38 @@ pub fn click_page(key: TabKey) {
             h.close_browser(1);
         }
     });
-    TABS.with(|t| {
-        if let Some(ns) = t.borrow().get(&key).and_then(|w| w.ns.clone()) {
-            let f = ns.frame();
-            mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
-        }
-    });
+    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
+    if let Some(ns) = ns {
+        let f = ns.frame();
+        mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
+    }
+}
+
+/// Toggles native macOS Full Screen on Lointain's main browser window (live check only).
+pub fn toggle_parent_fullscreen() {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        p.toggleFullScreen(None);
+    }
+}
+
+/// Snapshot of fullscreen and traffic-light state for live checks (`LOINTAIN_POKE=…:fs?`).
+pub fn fullscreen_diagnostics(key: Option<TabKey>) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let p = parent();
+        let parent_fs = p.as_ref().is_some_and(|w| mac::is_full_screen(w));
+        let lights = p.as_ref().map(|w| mac::traffic_lights_visible(w)).unwrap_or([false; 3]);
+        let parent_frame = p.as_ref().and_then(|w| mac::frame_top_left(w)).map(|r| r.map(f64::round));
+        let page_frame = key.and_then(|k| {
+            TABS.with(|t| t.borrow().get(&k).and_then(|w| w.ns.as_ref()).and_then(|ns| mac::frame_top_left(ns)))
+        }).map(|r| r.map(f64::round));
+        let html_fs = fullscreen_tab();
+        format!("parent_fs={parent_fs} html_fs={html_fs:?} lights={lights:?} page_frame={page_frame:?} parent_frame={parent_frame:?}")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = key;
+        String::new()
+    }
 }

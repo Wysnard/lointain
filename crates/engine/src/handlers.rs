@@ -456,6 +456,13 @@ wrap_display_handler! {
                 tabs.remove(&key);
             }
         }
+        fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
+            let key = key_of(&self.key);
+            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) {
+                return;
+            }
+            set_tab_html_fullscreen(key, fullscreen != 0);
+        }
         fn on_auto_resize(&self, _browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
             if key_of(&self.key) != POPOVER {
                 return 0;

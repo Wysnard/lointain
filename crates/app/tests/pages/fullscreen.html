@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>FS:off</title>
+<!-- A fixed page for HTML5 video fullscreen checks: clicking anywhere enters fullscreen on the
+     player box (as YouTube's fullscreen button does), and fullscreenchange updates the title. -->
+<style>
+  html, body, #player { margin: 0; width: 100%; height: 100%; background: #111; color: #fff; }
+</style>
+<div id="player">click for fullscreen</div>
+<script>
+  const player = document.getElementById('player');
+  document.addEventListener('fullscreenchange', () => {
+    document.title = document.fullscreenElement ? 'FS:on' : 'FS:off';
+  });
+  player.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      player.requestFullscreen();
+    } else {
+      document.exitFullscreen();
+    }
+  });
+</script>
