@@ -144,7 +144,17 @@ impl State {
     /// The frame loop's part: a page that has not answered in [`MOVE_ANSWER_SECS`] counts as
     /// busy ("not answering"). One check when no move waits.
     pub(crate) fn poll_pending_move(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        let Some(p) = self.pending_move.as_mut() else { return false };
+        let Some(p) = self.pending_move.as_mut() else {
+            // If a MoveBusy confirmation was dismissed quietly (Ctrl+Tab, context menu, space
+            // switch, etc.), drain any moves that were waiting behind it so the queue never stalls.
+            if !self.queued_moves.is_empty()
+                && !matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }))
+            {
+                self.next_queued_move(tx);
+                return true;
+            }
+            return false;
+        };
         let since = match p.since {
             Some(since) => since,
             None => {

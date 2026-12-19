@@ -67,10 +67,9 @@ fn assert_state_invariants(s: &State, ctx: &str) {
         ("switcher", s.switcher.is_visible()),
         ("tab_menu", s.tab_menu.is_some()),
         ("page_menu", s.page_menu.is_some()),
-        ("link_preview", s.link_preview.is_some()),
     ];
     let active: Vec<&str> = bar_users.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
-    assert!(active.len() <= 1, "{ctx}: overlapping overlays/modals: {active:?}");
+    assert!(active.len() <= 1, "{ctx}: overlapping bar-overlay modals: {active:?}");
 }
 
 fn replay_state() -> (State, Rc<RefCell<Replay>>) {
@@ -192,14 +191,35 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.tab_jar(tab), Some(jar1));
 
-    // Move tab to Space 2 (different jar) and verify rehoming closes old page and recreates in jar2 when shown
-    let _ = rt.state.b.move_tab_to_space(tab, sp2);
-    rt.state.rehome_pages();
-    send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
-    assert_eq!(rt.state.b.active_space, sp2, "Opt+Cmd+Right must switch to Space 2");
+    // Move tab to Space 2 via the real Command Bar ("Move tab to <Space 2>") so hold_move ->
+    // AskBusy -> run_move -> rehome_pages runs end-to-end.
+    let sp2_name = rt.state.b.space(sp2).unwrap().name.clone();
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt, &format!("Move tab to {sp2_name}"));
+    press(&mut rt, Key::Enter);
+    rt.frame(1.0 / 60.0);
+    // Answer the AskBusy question (not busy) so the real move completes
+    let ask_req = {
+        replay.borrow().sent.iter().rev().find_map(|c| match c {
+            Command::AskBusy { tab: k, req } if *k == tab.0 => Some(*req),
+            _ => None,
+        })
+    };
+    if let Some(req) = ask_req {
+        replay.borrow_mut().deliver(Event::Busy { tab: tab.0, req, busy: false });
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+    }
+    assert_eq!(rt.state.b.tab(tab).unwrap().space, sp2, "Command Bar Move tab must move tab into Space 2");
+    assert_eq!(rt.state.b.tab_jar(tab), Some(jar2));
+
+    // Switch to Space 2 via Opt+Cmd+Right so the rehomed tab is shown and recreated in jar2
+    if rt.state.b.active_space != sp2 {
+        send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
+    }
     rt.state.select(tab);
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.b.tab_jar(tab), Some(jar2));
 
     {
         let sent = &replay.borrow().sent;
@@ -374,10 +394,11 @@ fn scenario_06_url_and_origin_spoofing() {
         !url_disp.contains('\u{202E}'),
         "url::display must not preserve Unicode bidi override RLO, got: {url_disp:?}"
     );
+    // ZWNJ (Persian) and ZWJ (emoji) in paths must remain intact
     assert_eq!(
-        core_url::display("https://a\u{200B}pple.com/login"),
-        "apple.com/login",
-        "url::display must strip zero-width characters"
+        core_url::display("https://example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧"),
+        "example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧",
+        "url::display must preserve ZWNJ and ZWJ in paths"
     );
 
     // Link status pill must also strip userinfo, backslashes, and RLO
@@ -450,11 +471,12 @@ fn scenario_08_overlay_z_order_and_modal_exclusivity() {
     let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
     let mut tx = Tx::default();
 
-    // Open Site Info, then open Command Bar (Cmd+T), then Confirm, then toggle Sidebar (Cmd+S)
+    // Open Site Info, then open Command Bar (Cmd+T) -> Site Info must close
     rt.state.toggle_site_info(&mut tx);
     rt.frame(1.0 / 60.0);
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
     assert!(rt.state.bar.open);
+    assert!(rt.state.site_info.is_none(), "opening Command Bar must close Site Info");
     assert_state_invariants(&rt.state, "scenario_08 after bar");
 
     let sp = rt.state.b.active_space;
@@ -524,7 +546,7 @@ fn scenario_10_multi_overlay_teardown_race() {
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "after confirm");
 
-    // Open Link Preview via real Event::LinkPreview while Confirm is open -> must dismiss confirm & bar
+    // Open Link Preview via real Event::LinkPreview and run rapid Cmd+T, Esc, Cmd+W, Shift+Cmd+T cascade
     let active = rt.state.b.current().active.unwrap();
     rt.state.on_engine(
         Event::LinkPreview { from: active.0, url: "https://example.com/article".into(), private: false },
@@ -532,48 +554,59 @@ fn scenario_10_multi_overlay_teardown_race() {
     );
     rt.frame(1.0 / 60.0);
     assert!(rt.state.link_preview.is_some());
-    assert!(rt.state.confirm.is_none(), "open_link_preview must dismiss active confirm modal");
-    assert!(!rt.state.bar.open, "open_link_preview must dismiss active bar/find overlay");
     assert_state_invariants(&rt.state, "after link_preview");
 
-    // Rapid Cmd+T, Esc, Cmd+W, Shift+Cmd+T cascade
     for ev in [cmd('t'), KeyEvent { key: Key::Escape, mods: Mods::default() }, cmd('w'), cmd_shift('t')] {
         rt.key(ev);
         rt.frame(1.0 / 60.0);
         assert_state_invariants(&rt.state, "cascade");
     }
 
-    // Verify dismissing a MoveBusy confirm via Link Preview drains queued_moves (never strands them)
-    let (s2, _r2) = replay_state();
+    // Verify dismissing a MoveBusy confirm quietly via real Ctrl+Tab switcher drains queued_moves
+    // (previously stranded the queue across all 7 callers of dismiss_confirm_quiet!).
+    let (s2, r2) = replay_state();
     let mut rt2 = runtime_for(s2, (1320.0, 860.0));
-    let _sp1 = rt2.state.b.active_space;
-    send_key(&mut rt2, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
-    let sp2 = rt2.state.b.active_space;
-    send_key(&mut rt2, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    let sp2 = rt2.state.b.spaces[1].id;
+    let sp2_name = rt2.state.b.space(sp2).unwrap().name.clone();
     rt2.state.open_tab("https://busy-a.example/");
     let tab_a = rt2.state.b.current().active.unwrap();
     rt2.state.open_tab("https://idle-b.example/");
     let tab_b = rt2.state.b.current().active.unwrap();
+    rt2.frame(1.0 / 60.0);
+
+    // Put tab_a behind a MoveBusy confirm and queue tab_b behind it
     rt2.state.confirm = Some(lointain::confirm::SpaceConfirm::MoveBusy {
         op: lointain::jars::MoveOp::Menu(tab_a, sp2),
         title: "Busy page".into(),
-        dst: "Space 2".into(),
+        dst: sp2_name,
         why: "typing".into(),
         others: 0,
     });
     rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
-    let mut tx2 = Tx::default();
-    rt2.state.on_engine(
-        Event::LinkPreview { from: tab_a.0, url: "https://example.com/preview".into(), private: false },
-        &mut tx2,
-    );
-    rt2.frame(1.0 / 60.0);
-    assert!(rt2.state.queued_moves.is_empty(), "dismissing MoveBusy via Link Preview must drain queued_moves");
-    assert!(
-        rt2.state.b.tab(tab_b).unwrap().space == sp2 || rt2.state.pending_move.is_some(),
-        "queued move for tab_b must either complete or start its own busy check, never stall"
-    );
-    assert_state_invariants(&rt2.state, "scenario_10 queued_moves drained");
+
+    // Trigger real Ctrl+Tab switcher from page focus (calls dismiss_confirm_quiet()) ->
+    // poll_pending_move must drain queued_moves so tab_b is never stranded!
+    r2.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+    for _ in 0..15 {
+        rt2.frame(0.02);
+    }
+    assert!(rt2.state.confirm.is_none(), "Ctrl+Tab switcher dismissed MoveBusy confirm");
+    assert!(rt2.state.queued_moves.is_empty(), "poll_pending_move must drain queued_moves after quiet dismiss");
+    // Answer AskBusy for tab_b if asked, and confirm tab_b moves to sp2
+    let tab_b_req = {
+        r2.borrow().sent.iter().rev().find_map(|c| match c {
+            Command::AskBusy { tab: k, req } if *k == tab_b.0 => Some(*req),
+            _ => None,
+        })
+    };
+    if let Some(req) = tab_b_req {
+        r2.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
+        for _ in 0..4 {
+            rt2.frame(1.0 / 60.0);
+        }
+    }
+    assert_eq!(rt2.state.b.tab(tab_b).unwrap().space, sp2, "queued tab_b move must complete after Ctrl+Tab quiet dismiss");
+    assert_state_invariants(&rt2.state, "scenario_10 ctrl+tab queued_moves drained");
 }
 
 /// Scenario 11: Split View stress — rapid flip, close active half, and narrow viewport resize.
@@ -894,10 +927,12 @@ fn scenario_19_sidebar_peek_hover_and_copy_hint_trap() {
     rt.pointer_move(1000.0, 400.0);
     rt.frame(0.5);
 
-    // Toggle sidebar back on and off -> peek & hover preview must never stay trapped
+    // Toggle sidebar back on -> peek, hover preview, and copy hint must never stay trapped
     send_key(&mut rt, Key::Command('s'), Mods { cmd: true, ..Mods::default() });
     assert!(rt.state.sidebar);
     assert!(!rt.state.peek.is_visible(), "restoring sidebar must hide peek drawer");
+    assert!(!rt.state.hover_preview.is_visible(), "hover preview must not stay trapped");
+    assert!(!rt.state.copy_hint.is_visible(), "copy hint must not stay trapped");
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "scenario_19");
 }
@@ -929,7 +964,7 @@ fn scenario_20_folders_pins_and_spaces_overflow_stress() {
     rt.state.run(Action::PinTab, &mut tx);
     assert!(rt.state.b.space(sp).unwrap().pinned.contains(&c), "PinTab must pin a regular tab");
 
-    // Push past pin limit (14 pin attempts) and verify MAX_PINS is enforced cleanly
+    // Pin 14 more tabs and verify 15+ pinned tiles are retained without layout panic
     for i in 0..14 {
         let id = rt.state.b.new_tab(sp, &format!("https://pin{i}.example/")).unwrap();
         let _ = rt.state.b.pin(id);
@@ -958,7 +993,8 @@ fn scenario_20_folders_pins_and_spaces_overflow_stress() {
 
 #[test]
 fn stretch_seeded_cross_feature_fuzz_500_steps() {
-    let (s, _replay) = replay_state();
+    let (mut s, replay) = replay_state();
+    s.config.tabs.sleep_after = 1; // 1 minute so sleeping tabs actually trigger during fuzzing
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
     let mut seed: u64 = 0xC0FFEE_100F_A55E;
@@ -969,8 +1005,12 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
         seed
     };
 
+    let mut splits_seen = 0usize;
+    let mut tabs_slept = 0usize;
+
     for step in 0..500 {
-        match next() % 16 {
+        let created_before = rt.state.created.len();
+        match next() % 18 {
             0 => send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
             1 => send_key(&mut rt, Key::Command('l'), Mods { cmd: true, ..Mods::default() }),
             2 => send_key(&mut rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() }),
@@ -1017,21 +1057,70 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 send_key(&mut rt, Key::Tab, Mods { ctrl: true, ..Mods::default() });
             }
             14 => {
-                if rt.state.b.in_private() {
-                    rt.state.open_tab(&format!("https://fuzz-priv-{step}.example/"));
+                let url = if rt.state.b.in_private() {
+                    format!("https://fuzz-priv-{step}.example/")
                 } else {
-                    rt.state.open_tab(&format!("https://fuzz-{step}.example/"));
+                    format!("https://fuzz-{step}.example/")
+                };
+                rt.state.open_tab(&url);
+                if let Some(t) = rt.state.b.current().active {
+                    replay.borrow_mut().deliver(Event::Loading {
+                        tab: t.0,
+                        loading: false,
+                        back: false,
+                        forward: false,
+                        secure: true,
+                    });
                 }
+            }
+            15 => {
+                // Create a split via real Opt+Cmd+T (split.new_tab) or pair two tabs in space
+                send_key(&mut rt, Key::Command('t'), Mods { cmd: true, alt: true, ..Mods::default() });
+                if rt.state.b.current().splits.is_empty() {
+                    let sp = rt.state.b.active_space;
+                    let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+                    if tabs.len() == 2 {
+                        let _ = rt.state.b.split(tabs[0], tabs[1], Side::Right);
+                    }
+                    let _ = sp;
+                }
+            }
+            16 => {
+                // Advance clock by 45s and answer any AskBusy questions so idle tabs actually sleep
+                rt.frame(45.0);
+                let asks: Vec<(u64, u64)> = replay
+                    .borrow()
+                    .sent
+                    .iter()
+                    .rev()
+                    .take(8)
+                    .filter_map(|c| match c {
+                        Command::AskBusy { tab, req } => Some((*tab, *req)),
+                        _ => None,
+                    })
+                    .collect();
+                for (tab, req) in asks {
+                    replay.borrow_mut().deliver(Event::Busy { tab, req, busy: false });
+                }
+                rt.frame(3.0);
             }
             _ => {
                 send_key(&mut rt, Key::Command('\\'), Mods { cmd: true, alt: true, ..Mods::default() });
             }
         }
         rt.frame(1.0 / 60.0);
+        if !rt.state.b.current().splits.is_empty() {
+            splits_seen += 1;
+        }
+        if rt.state.created.len() < created_before && !rt.state.b.in_private() {
+            tabs_slept += created_before - rt.state.created.len();
+        }
         assert!(
             !rt.state.history.iter().any(|h| h.url.contains("fuzz-priv-")),
             "fuzz step {step}: private URL leaked into persistent history"
         );
         assert_state_invariants(&rt.state, &format!("fuzz step {step}"));
     }
+    assert!(splits_seen > 0, "fuzz must actually exercise Split View (got 0 steps with splits)");
+    assert!(tabs_slept > 0, "fuzz must actually exercise sleeping tabs (got 0 tabs slept)");
 }

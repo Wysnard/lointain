@@ -13,14 +13,14 @@
   },
   {
     "file": "crates/app/src/state/events.rs",
-    "find": "if p.url != u && !url::is_internal(&u) && lointain_core::link_preview::is_web_url(&u) {",
+    "find": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
     "replace": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
     "why": "Reintroduce Link Preview adopting internal lointain:// URLs on navigation"
   },
   {
-    "file": "crates/app/src/state/actions.rs",
-    "find": "if was_move_busy {\n            self.next_queued_move(tx);\n        }",
-    "replace": "let _ = was_move_busy;",
-    "why": "Reintroduce stranded queued_moves when Link Preview dismisses MoveBusy confirm"
+    "file": "crates/app/src/jars.rs",
+    "find": "if !self.queued_moves.is_empty()\n                && !matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }))\n            {\n                self.next_queued_move(tx);\n                return true;\n            }",
+    "replace": "if false { self.next_queued_move(tx); }",
+    "why": "Reintroduce stranded queued_moves after quiet confirm dismissal"
   }
 ]

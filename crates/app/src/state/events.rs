@@ -29,7 +29,7 @@ impl State {
                 if let Some(p) = &mut self.link_preview
                     && p.key == k
                 {
-                    if p.url != u && !url::is_internal(&u) && lointain_core::link_preview::is_web_url(&u) {
+                    if p.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
                         p.url = u;
                         p.failed = false;
                         return true;
@@ -39,7 +39,7 @@ impl State {
                 if let Some(q) = &mut self.quick_preview
                     && q.key == k
                 {
-                    if q.url != u && !url::is_internal(&u) && lointain_core::link_preview::is_web_url(&u) {
+                    if q.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
                         q.url = u;
                         q.failed = false;
                         return true;

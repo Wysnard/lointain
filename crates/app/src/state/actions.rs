@@ -580,18 +580,6 @@ impl State {
         self.close_link_preview_quiet();
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();
-        let was_move_busy = matches!(self.confirm, Some(crate::confirm::SpaceConfirm::MoveBusy { .. }));
-        self.dismiss_confirm_quiet();
-        if was_move_busy {
-            self.next_queued_move(tx);
-        }
-        if self.bar.open {
-            if self.bar.mode == BarMode::Find {
-                crate::find::close(self, tx);
-            } else {
-                self.close_bar(tx);
-            }
-        }
         self.dismiss_tab_menu_quiet();
         self.dismiss_page_menu_quiet();
         crate::switcher::dismiss_quiet(self);

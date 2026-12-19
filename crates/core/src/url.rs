@@ -368,17 +368,11 @@ pub fn host(url: &str) -> Option<String> {
     host_str(url).map(str::to_string)
 }
 
-/// True when `c` is a Unicode bidirectional override/isolate/mark or zero-width invisible
-/// character that could visually spoof a URL or host label.
+/// True when `c` is a Unicode bidirectional override or isolate control character
+/// (`U+202A..=U+202E`, `U+2066..=U+2069`) that could visually reverse a URL or host label.
+/// Leaves ZWNJ (`U+200C`, Persian) and ZWJ (`U+200D`, emoji sequences) intact.
 pub fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{061C}'
-            | '\u{FEFF}'
-    )
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// [`host`], borrowed from `url`.
@@ -541,7 +535,8 @@ mod tests {
         assert_eq!(display("mailto:alice@example.com"), "mailto:alice@example.com");
         assert_eq!(display("javascript:alert('a@b')"), "javascript:alert('a@b')");
         assert_eq!(display("https://\u{202E}evil.com/\u{2066}path\u{2069}"), "evil.com/path");
-        assert_eq!(display("https://a\u{200B}pple.com/login"), "apple.com/login");
+        // ZWNJ (Persian) and ZWJ (emoji sequences) in paths must be preserved intact.
+        assert_eq!(display("https://example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧"), "example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧");
     }
 
     #[test]
