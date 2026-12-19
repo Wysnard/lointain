@@ -367,6 +367,7 @@ fn scenario_07_internal_scheme_boundary() {
     assert!(rt.state.link_preview.is_none(), "Link Preview must reject file://");
 
     // Even if a live Link Preview tries to redirect to lointain://settings, E::Url must not adopt it
+    // and promoting it must stay on the original web URL.
     rt.state.open_link_preview(Some(tab), "https://untrusted.example/start", false, &mut tx);
     let lp_key = rt.state.link_preview.as_ref().unwrap().key;
     rt.state.on_engine(Event::Url(lp_key, "lointain://settings".into()), &mut tx);
@@ -374,6 +375,8 @@ fn scenario_07_internal_scheme_boundary() {
         !core_url::is_internal(&rt.state.link_preview.as_ref().unwrap().url),
         "Link Preview must not adopt internal lointain:// URL on navigation"
     );
+    let promoted_lp = rt.state.promote_link_preview(&mut tx).expect("web preview promotes");
+    assert_eq!(rt.state.b.tab(promoted_lp).unwrap().url, "https://untrusted.example/start");
 
     // Same for QuickPreview
     rt.state.open_quick_preview("https://untrusted.example/start", &mut tx);
@@ -383,6 +386,8 @@ fn scenario_07_internal_scheme_boundary() {
         !core_url::is_internal(&rt.state.quick_preview.as_ref().unwrap().url),
         "QuickPreview must not adopt internal lointain:// URL on navigation"
     );
+    let promoted_qp = rt.state.promote_quick_preview(&mut tx).expect("web quick preview promotes");
+    assert_eq!(rt.state.b.tab(promoted_qp).unwrap().url, "https://untrusted.example/start");
     assert_state_invariants(&rt.state, "scenario_07");
 }
 

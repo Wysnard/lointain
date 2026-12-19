@@ -516,6 +516,11 @@ mod tests {
         assert_eq!(host("https://www.example.com:8080/a?b").as_deref(), Some("example.com"));
         assert_eq!(search_url("https://duckduckgo.com/?q={}", "a b&c"), "https://duckduckgo.com/?q=a+b%26c");
         assert_eq!(display("https://www.example.com/"), "example.com");
+        // Backslash authority confusion, userinfo spoofing, and Unicode bidi overrides.
+        assert_eq!(host_str("https://evil.com\\@apple.com/login"), Some("evil.com"));
+        assert!(!is_sign_in_page("https://evil.com\\@accounts.google.com/"));
+        assert_eq!(display("https://apple.com@evil.com/login"), "evil.com/login");
+        assert_eq!(display("https://\u{202E}evil.com/\u{2066}path\u{2069}"), "evil.com/path");
     }
 
     #[test]
