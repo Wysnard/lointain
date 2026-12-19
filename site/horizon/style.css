@@ -57,7 +57,9 @@ section::after { background: linear-gradient(var(--veil), transparent 54%, #0a11
 .private { --pos: 100% 100%; --crop: 100% 81%; --veil: transparent; background: #151730 }
 .private, .night header { color: white }
 .copy { position: relative; z-index: 1; top: 13% }
-.tour .copy { opacity: var(--copy, 1) }
+.tour section { transition: opacity .46s ease-in-out }
+.tour .copy { transition: opacity .2s ease-out .16s }
+.tour section[inert] .copy { opacity: 0; transition: opacity .14s ease-in }
 .tour header { transition: color .25s }
 h1, h2 {
   margin: 0;
@@ -153,4 +155,9 @@ header a, nav a, nav button:not([hidden]), footer a {
   figure { width: min(94vw, 424px); top: 57% }
   nav { flex-wrap: nowrap; bottom: 9svh; transform: none }
   nav div { width: auto }
+}
+@media (max-width: 360px) {
+  footer { padding: 34px 5% }
+  footer strong { font-size: 28px }
+  footer a { margin: 3px 8px }
 }

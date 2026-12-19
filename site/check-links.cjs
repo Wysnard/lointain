@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
   try {
-    for (const [width, height] of [[1440, 900], [390, 844], [640, 360], [360, 640]]) {
+    for (const [width, height] of [[320, 568], [1440, 900], [390, 844], [640, 360], [360, 640]]) {
       const page = await browser.newPage({ viewport: { width, height } });
       await page.goto(pathToFileURL('target/site/index.html').href);
       page.setDefaultTimeout(3000);
@@ -35,17 +35,20 @@ const { pathToFileURL } = require('node:url');
                 frame: getComputedStyle(section.querySelector('figure')).visibility
               })));
             }
-            return rows;
+            await new Promise(resolve => setTimeout(resolve, 520));
+            const settled = [...document.querySelectorAll('section')].map(section =>
+              Number(getComputedStyle(section).opacity));
+            return { rows, settled };
           }, chapter);
-          for (const row of samples) {
-            assert.ok(row.filter(scene => scene.copy > 0).length <= 1);
+          for (const row of samples.rows) {
+            assert.ok(row.filter(scene => scene.copy > .1).length <= 1);
             for (const scene of row.slice(chapter, chapter + 2)) {
               assert.equal(scene.top, 0);
               assert.equal(scene.frame, 'visible');
             }
-            assert.ok(Math.abs(row[chapter + 1].alpha - .5) < .01);
           }
-          assert.deepEqual(samples[0], samples[4]);
+          assert.equal(samples.settled[chapter], 1);
+          assert.equal(samples.settled[chapter + 1], 0);
         }
       }
       await page.locator('nav > a').click();

@@ -5,28 +5,30 @@ const links = [...document.querySelectorAll('nav div a')];
 const play = document.querySelector('nav button');
 const motion = matchMedia('(min-height: 540px) and (prefers-reduced-motion: no-preference)');
 let frame;
+let selected = -1;
+let height;
 
 function render() {
-  const height = chapters[0].offsetHeight;
   const progress = Math.max(0, scrollY / height);
   const current = Math.min(chapters.length - 1, Math.round(progress));
-  document.body.classList.toggle('night', current === chapters.length - 1);
+  if (selected !== current) document.body.classList.toggle('night', current === chapters.length - 1);
   chapters.forEach((scene, index) => {
     const delta = index - progress;
     const active = index === current;
-    scene.inert = motion.matches && !active;
-    if (active) links[index].setAttribute('aria-current', 'step');
-    else links[index].removeAttribute('aria-current');
-    // Crossfade the complete browser and painting. Fade the outgoing
-    // headline out first so different words never share the same pixels.
-    const t = Math.min(1, Math.max(0, (0.8 - delta) / 0.6));
-    scene.style.opacity = motion.matches ? t * t * (3 - 2 * t) : '';
-    const copy = Math.min(1, Math.max(0, (0.5 - Math.abs(delta)) / 0.18));
-    scene.style.setProperty('--copy', motion.matches ? copy : 1);
+    if (selected !== current) {
+      scene.inert = motion.matches && !active;
+      if (active) links[index].setAttribute('aria-current', 'step');
+      else links[index].removeAttribute('aria-current');
+      // Let the compositor finish each fade even if scrolling stops halfway.
+      // Earlier panels remain opaque underneath, including during reversals.
+      scene.style.opacity = motion.matches && index > current ? 0 : 1;
+    }
+    if (selected === current && Math.abs(delta) > 1) return;
     // The first two chapters share a painting. Move it as one layer.
     const distance = index === 1 ? progress : -delta;
     scene.style.setProperty('--zoom', motion.matches ? 1.035 + Math.max(-1, Math.min(1, distance)) * .035 : 1);
   });
+  selected = current;
 }
 
 function pause() {
@@ -38,7 +40,9 @@ function pause() {
 function configure() {
   pause();
   play.hidden = !motion.matches;
+  selected = -1;
   document.body.classList.toggle('tour', motion.matches);
+  height = chapters[0].offsetHeight;
   render();
 }
 
@@ -48,7 +52,7 @@ play.onclick = () => {
   const start = scrollY >= end - 1 ? 0 : scrollY;
   const then = performance.now();
   function advance(now) {
-    const next = Math.min(end, start + (now - then) * chapters[0].offsetHeight / 5200);
+    const next = Math.min(end, start + (now - then) * height / 5200);
     scrollTo({ top: next, behavior: 'instant' });
     if (next < end) frame = requestAnimationFrame(advance);
     else pause();

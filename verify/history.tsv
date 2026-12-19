@@ -4163,3 +4163,7 @@ ts	id	event	commit	hash	note	result
 2026-12-19T05:35:46Z	horizon-tour	run	a40cf68	0c6a4243a0167503	exit 0, 0 s	holds
 2026-12-19T05:36:24Z	horizon-tour	run	a40cf68	33e007c6303defaf	exit 0, 0 s	holds
 2026-12-19T05:36:25Z	horizon-tour	sync	a40cf68	33e007c6303defaf	Scroll-driven opacity, native sticky layout and instant playback offsets checked by node site/check-tour.cjs and browser boundary tests	holds
+2026-12-19T05:42:55Z	horizon-tour	run	4708659	ad717104f4725dd8	exit 0, 0 s	holds
+2026-12-19T05:42:55Z	horizon-tour	sync	4708659	ad717104f4725dd8	Nearest chapter now selects compositor fade endpoint. Browser test checks settling on reversal.	holds
+2026-12-19T05:43:49Z	horizon-tour	run	4708659	a15555fe4b1c2929	exit 0, 0 s	holds
+2026-12-19T05:43:49Z	horizon-tour	sync	4708659	a15555fe4b1c2929	Cached height refreshed on configure. Rechecked nearest chapter and playback.	holds
