@@ -530,6 +530,12 @@ unsafe impl objc2::encode::RefEncode for CGEvent {
     const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
 }
 
+/// Extracts the backing `CGEventRef` from an `NSEvent` with the exact Objective-C type encoding
+/// (`^{__CGEvent=}`) that `objc2` verifies in debug builds.
+unsafe fn event_cg_event(event: &NSEvent) -> *const CGEvent {
+    unsafe { msg_send![event, CGEvent] }
+}
+
 /// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the
 /// view under the pointer, preserving native trackpad phase, momentum, and precise deltas.
 pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {
@@ -537,11 +543,11 @@ pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {
     let local = page.convertPointFromScreen(at);
     let target = view.hitTest(local).unwrap_or(view);
     unsafe {
-        let cg: *const c_void = msg_send![event, CGEvent];
+        let cg = event_cg_event(event);
         if !cg.is_null()
             && let Some(ph) = primary_height()
         {
-            let copy = CGEventCreateCopy(cg);
+            let copy = CGEventCreateCopy(cg.cast());
             if !copy.is_null() {
                 CGEventSetLocation(copy, NSPoint::new(local.x, ph - local.y));
                 let ev: Option<Retained<NSEvent>> =
@@ -980,4 +986,26 @@ pub fn hide_download_bubbles() -> bool {
         }
     }
     hid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_cg_event_matches_objc_encoding_on_scroll_event() {
+        unsafe {
+            let raw = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 1, -10, 0, 0);
+            assert!(!raw.is_null(), "CGEventCreateScrollWheelEvent2 returned null");
+            let ev: Option<Retained<NSEvent>> =
+                msg_send![objc2::class!(NSEvent), eventWithCGEvent: raw as *const CGEvent];
+            CFRelease(raw);
+            let ev = ev.expect("NSEvent::eventWithCGEvent: returned nil");
+            let extracted = event_cg_event(&ev);
+            assert!(!extracted.is_null(), "-[NSEvent CGEvent] must return non-null CGEventRef without encoding panic");
+            let copy = CGEventCreateCopy(extracted.cast());
+            assert!(!copy.is_null(), "CGEventCreateCopy on extracted CGEventRef must succeed");
+            CFRelease(copy);
+        }
+    }
 }
