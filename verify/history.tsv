@@ -4159,3 +4159,4 @@ ts	id	event	commit	hash	note	result
 2026-12-19T05:10:26Z	waived-site-check-tour-cjs	waive	c577862		Regression harness for horizon-tour	waived
 2026-12-19T05:10:27Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
 2026-12-19T05:12:12Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
+2026-12-19T05:16:03Z	waived-site-check-links-cjs	waive	bd0ff64		Browser integration test for the five tour links, scroll and footer layout	waived

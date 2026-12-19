@@ -108,7 +108,16 @@ cp site/horizon/* "$out/horizon/"
 python3 - "$template" "$out/index.html" <<'PY'
 from pathlib import Path
 import sys
-head = Path(sys.argv[1]).read_text().split("<!-- rune:css -->")[0]
+head, marker, _ = Path(sys.argv[1]).read_text().partition("<!-- rune:css -->")
+if not marker:
+    sys.exit("Missing Rune CSS marker in site/index.html")
+demo = Path(sys.argv[2]).with_name("demo.html")
+page = demo.read_text().replace("<title>", "<title>Command bar demo · ", 1)
+for prefix in ('rel="canonical" href="', 'property="og:url" content="'):
+    start = page.index(prefix) + len(prefix)
+    end = page.index('"', start)
+    page = page[:end] + "demo.html" + page[end:]
+demo.write_text(page)
 Path(sys.argv[2]).write_text(head + Path("site/tour.html").read_text())
 PY
 

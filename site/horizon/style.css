@@ -57,6 +57,7 @@ section::after { background: linear-gradient(var(--veil), transparent 54%, #0a11
 .private { --pos: 100% 100%; --crop: 100% 81%; --veil: transparent; background: #151730 }
 .private, .night header { color: white }
 .copy { position: relative; z-index: 1; top: 13% }
+.tour section[inert] .copy, .tour section[inert] figure { visibility: hidden }
 h1, h2 {
   margin: 0;
   font: 400 clamp(34px, min(7.2vw, 9vh), 110px)/1.08 Georgia, serif;
@@ -125,11 +126,18 @@ header a, nav a, nav button:not([hidden]), footer a {
 @media (max-width: 700px) {
   .brand { font-size: 22px }
   .source, nav > *, nav div a { font-size: 12px; padding: 9px 10px }
-  nav { justify-content: center; gap: 6px; flex-wrap: wrap; bottom: max(12svh, 112px) }
+  nav { justify-content: center; gap: 6px; flex-wrap: wrap; bottom: 0; transform: translateY(-112px) }
   nav div { order: -1; width: 100%; padding: 3px; justify-content: space-between }
   nav div a { padding-inline: 1vw }
   .copy { top: 18% }
-  figure { width: 96vw; top: 55% }
-  h1, h2 { font-size: 9vw }
+  figure { width: min(96vw, 65svh); top: 55% }
+  h1, h2 { font-size: min(9vw, 6svh) }
   p { max-width: 420px }
+}
+@media (max-height: 539px) {
+  .copy { top: 12% }
+  h1, h2 { font-size: 34px }
+  figure { width: min(94vw, 424px); top: 57% }
+  nav { flex-wrap: nowrap; bottom: 9svh; transform: none }
+  nav div { width: auto }
 }

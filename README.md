@@ -13,7 +13,7 @@
 git clone https://github.com/Wysnard/lointain.git && cd lointain && scripts/install.sh
 ```
 
-Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-limits)). Homebrew install arrives once `v0.1.0` is published (see [Install](#install)).
+Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-limits)). See [Install](#install) for Homebrew and source builds.
 
 ## Why Lointain
 
@@ -82,7 +82,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
 
-Lointain has not cut its first GitHub Release yet. Building from source needs Rust via `rustup` (uses `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`), and takes a few minutes on the first build:
+[Download the latest release](https://github.com/Wysnard/lointain/releases/latest) or build from source. Building requires Rust via `rustup` (uses `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`), and takes a few minutes on the first build:
 
 ```sh
 git clone https://github.com/Wysnard/lointain.git
@@ -92,7 +92,7 @@ scripts/install.sh
 
 `scripts/install.sh` builds a release copy into `/Applications/Lointain.app` (matching every CLI and config path below). Update later with `git pull && scripts/install.sh`. Add the CLI to your `PATH` with `/Applications/Lointain.app/Contents/MacOS/lointain install-cli`. Pick Lointain in **System Settings → Desktop & Dock → Default web browser** to open links from other apps in Lointain. To try an isolated dev build without touching `/Applications`, run `scripts/run.sh` instead (see [Development](#development)).
 
-Once `v0.1.0` is published, Homebrew (requires **macOS Sonoma 14+**) will install the app, strip quarantine, and link the `lointain` CLI:
+Homebrew (requires **macOS Sonoma 14+**) installs the app, strips quarantine, and links the `lointain` CLI:
 
 ```sh
 brew tap Wysnard/lointain https://github.com/Wysnard/lointain
