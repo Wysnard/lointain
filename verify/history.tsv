@@ -4171,3 +4171,73 @@ ts	id	event	commit	hash	note	result
 2026-12-19T05:59:49Z	horizon-tour	sync	d580010	7517a7bdbc888eea	Scroll position directly sets travel in viewport units. Property and real CSS boundary tests.	holds
 2026-12-19T08:06:20Z	horizon-tour	amend	a9c4a69	5e8dfb049c05a5c0	was {"property":"The nearest chapter alone is selected, motion preferences are respected and uninterrupted playback reaches Private","covers":"site/horizon/tour.js","command":"node site/check-tour.cjs","level":"bounded"} evidence: Owner requested removal of playback and bottom navigation	unchecked
 2026-12-19T08:06:20Z	horizon-tour	run	a9c4a69	5e8dfb049c05a5c0	exit 0, 0 s	holds
+2026-12-19T18:13:01Z	cmd-t-bar-overlay-and-battle-invariants	add	fd84489	ae2680bec833a127	Rapid Cmd+T spam never races async w.hide() against sync Host::Overlay, re-arms pending_show when window_number is None, self-heals late Panel::hide clobbers, ignores key-repeat on bar.open, never swallows Cmd+T on bar_window while closed, enforces bar-overlay modal exclusivity across bar/find/confirm/switcher/tab_menu/page_menu with clean Find and PageMenuCancel teardown, and handles non-ASCII URLs without UTF-8 slicing panics	unchecked
+2026-12-19T18:13:13Z	cmd-t-bar-overlay-and-battle-invariants	run	fd84489	ae2680bec833a127	exit 0, 8.8 s	holds
+2026-12-19T18:13:22Z	seam-replay	run	fd84489	d5c71a1b81114110	exit 0, 0.3 s	holds
+2026-12-19T18:13:22Z	seam-replay	sync	fd84489	d5c71a1b81114110	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:22Z	seam-open-page	run	fd84489	2bf227448225e2e9	exit 0, 3.7 s	holds
+2026-12-19T18:13:26Z	seam-open-page	sync	fd84489	2bf227448225e2e9	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:26Z	seam-check	run	fd84489	d5c71a1b81114110	exit 0, 0.3 s	holds
+2026-12-19T18:13:26Z	seam-check	sync	fd84489	d5c71a1b81114110	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:26Z	seam-find	run	fd84489	fb9efdd1aed9d0d3	exit 0, 0.2 s	holds
+2026-12-19T18:13:27Z	seam-find	sync	fd84489	fb9efdd1aed9d0d3	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:27Z	seam-flows	run	fd84489	99891a78868cd130	exit 0, 0.3 s	holds
+2026-12-19T18:13:27Z	seam-flows	sync	fd84489	99891a78868cd130	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:27Z	seam-app-side	run	fd84489	f333ee5716d26657	exit 0, 0.3 s	holds
+2026-12-19T18:13:28Z	seam-app-side	sync	fd84489	f333ee5716d26657	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:28Z	seam-host	run	fd84489	1fd75fe4e61f5969	exit 0, 0.3 s	holds
+2026-12-19T18:13:28Z	seam-host	sync	fd84489	1fd75fe4e61f5969	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:28Z	seam-events	run	fd84489	54cec59ee740267f	exit 0, 0.3 s	holds
+2026-12-19T18:13:28Z	seam-events	sync	fd84489	54cec59ee740267f	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:28Z	seam-sweep	run	fd84489	4d0adbb97bfbb38f	exit 0, 2.3 s	holds
+2026-12-19T18:13:31Z	seam-sweep	sync	fd84489	4d0adbb97bfbb38f	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:31Z	seam-events-sweep	run	fd84489	2d13cbd4475d30f8	exit 0, 2.3 s	holds
+2026-12-19T18:13:33Z	seam-events-sweep	sync	fd84489	2d13cbd4475d30f8	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:33Z	ui-idle-no-work	run	fd84489	df3e543bde9a761b	exit 0, 2.4 s	holds
+2026-12-19T18:13:36Z	ui-idle-no-work	sync	fd84489	df3e543bde9a761b	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:36Z	pointer-owner	run	fd84489	19a403f3fc3a633a	exit 0, 0.2 s	holds
+2026-12-19T18:13:36Z	pointer-owner	sync	fd84489	19a403f3fc3a633a	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:36Z	split-pointer-pick	run	fd84489	19a403f3fc3a633a	exit 0, 0.2 s	holds
+2026-12-19T18:13:37Z	split-pointer-pick	sync	fd84489	19a403f3fc3a633a	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:37Z	split-flows	run	fd84489	9f6f9531c3209652	exit 0, 0.3 s	holds
+2026-12-19T18:13:37Z	split-flows	sync	fd84489	9f6f9531c3209652	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:37Z	private-no-leak	run	fd84489	c845ae86815d9669	exit 0, 3.9 s	holds
+2026-12-19T18:13:41Z	private-no-leak	sync	fd84489	c845ae86815d9669	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:41Z	private-flow	run	fd84489	d070291cd89e88c7	exit 0, 0.3 s	holds
+2026-12-19T18:13:41Z	private-flow	sync	fd84489	d070291cd89e88c7	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:42Z	private-jars	run	fd84489	47a2417c67b36be9	exit 2, 0.3 s	broken
+2026-12-19T18:13:42Z	bar-scope	run	fd84489	e6ed8f5a55bc5f5c	exit 0, 6.2 s	holds
+2026-12-19T18:13:48Z	bar-scope	sync	fd84489	e6ed8f5a55bc5f5c	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:48Z	pdf-preview	run	fd84489	7c6a78775829bbd8	exit 0, 0.6 s	holds
+2026-12-19T18:13:49Z	pdf-preview	sync	fd84489	7c6a78775829bbd8	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:49Z	jar-move-hint	run	fd84489	a71dedede60a3ea7	exit 0, 3.7 s	holds
+2026-12-19T18:13:53Z	jar-move-hint	sync	fd84489	a71dedede60a3ea7	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:13:53Z	folder-app-flows	run	fd84489	4afc8ae71614e072	exit 0, 0.8 s	holds
+2026-12-19T18:13:54Z	folder-app-flows	sync	fd84489	4afc8ae71614e072	Verified after Cmd+T bar overlay sync, modal exclusivity, Find teardown, and UTF-8 URL fixes	holds
+2026-12-19T18:14:03Z	cmd-t-bar-overlay-and-battle-invariants	run	fd84489	ae2680bec833a127	exit 0, 1.6 s	holds
+2026-12-19T18:14:18Z	private-jars	run	fd84489	47a2417c67b36be9	exit 0, 12.6 s	holds
+2026-12-19T18:14:31Z	private-jars	sync	fd84489	47a2417c67b36be9	Verified against bundled Chromium	holds
+2026-12-19T18:20:28Z	seam-find	run	0faf07a	44a7b5aa0d96a62a	exit 0, 0.3 s	holds
+2026-12-19T18:20:29Z	seam-find	sync	0faf07a	44a7b5aa0d96a62a	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:29Z	seam-app-side	run	0faf07a	f7c79a2f28d5a3a4	exit 0, 0.3 s	holds
+2026-12-19T18:20:29Z	seam-app-side	sync	0faf07a	f7c79a2f28d5a3a4	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:29Z	seam-host	run	0faf07a	8e9cdc0980f66c56	exit 0, 0.3 s	holds
+2026-12-19T18:20:29Z	seam-host	sync	0faf07a	8e9cdc0980f66c56	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:29Z	seam-events	run	0faf07a	5bdd20ec04919c0d	exit 0, 0.3 s	holds
+2026-12-19T18:20:30Z	seam-events	sync	0faf07a	5bdd20ec04919c0d	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:30Z	seam-sweep	run	0faf07a	babe54266c253184	exit 0, 2.3 s	holds
+2026-12-19T18:20:32Z	seam-sweep	sync	0faf07a	babe54266c253184	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:32Z	seam-events-sweep	run	0faf07a	77900245e3c9a6a8	exit 0, 2.3 s	holds
+2026-12-19T18:20:35Z	seam-events-sweep	sync	0faf07a	77900245e3c9a6a8	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:35Z	ui-idle-no-work	run	0faf07a	21dca5c3e16bfaf5	exit 0, 0.5 s	holds
+2026-12-19T18:20:35Z	ui-idle-no-work	sync	0faf07a	21dca5c3e16bfaf5	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:35Z	split-flows	run	0faf07a	38d85dde4632433b	exit 0, 0.3 s	holds
+2026-12-19T18:20:36Z	split-flows	sync	0faf07a	38d85dde4632433b	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:36Z	private-flow	run	0faf07a	3481a2c124978da7	exit 0, 0.3 s	holds
+2026-12-19T18:20:36Z	private-flow	sync	0faf07a	3481a2c124978da7	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:36Z	bar-scope	run	0faf07a	af7085e329adfd17	exit 0, 4.3 s	holds
+2026-12-19T18:20:41Z	bar-scope	sync	0faf07a	af7085e329adfd17	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:41Z	folder-app-flows	run	0faf07a	ec85f1eea89e514b	exit 0, 2.5 s	holds
+2026-12-19T18:20:43Z	folder-app-flows	sync	0faf07a	ec85f1eea89e514b	Re-verified after code review edge-case fixes	holds
+2026-12-19T18:20:43Z	cmd-t-bar-overlay-and-battle-invariants	run	0faf07a	681b8db48ec3e190	exit 0, 1.5 s	holds
+2026-12-19T18:20:45Z	cmd-t-bar-overlay-and-battle-invariants	sync	0faf07a	681b8db48ec3e190	Re-verified after code review edge-case fixes	holds

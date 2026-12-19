@@ -160,7 +160,11 @@ fn start(s: &mut State, reverse: bool, tx: &mut Tx) {
     }
     // Dismiss competing transient overlays cleanly before arming the switcher.
     s.hover_preview.dismiss_hard();
+    s.close_link_preview_quiet();
+    s.peek.hide_now();
+    s.dismiss_confirm_quiet();
     s.dismiss_tab_menu_quiet();
+    s.dismiss_page_menu_quiet();
     s.close_zoom_popover();
     s.close_nav_history();
     s.close_site_info();
@@ -188,11 +192,7 @@ fn reveal(s: &mut State, tx: &mut Tx) {
         return;
     }
     s.switcher.phase = Phase::Visible { blurred: None };
-    if !s.bar_inline
-        && let Some(w) = &s.bar_window
-    {
-        crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-    }
+    crate::sync_bar_overlay(s, None, false, tx);
     tx.animated();
 }
 
@@ -269,11 +269,8 @@ pub fn dismiss_quiet(s: &mut State) {
 fn reset_overlay(s: &mut State, was_visible: bool) {
     s.switcher = Switcher::default();
     s.engine.host(Host::SwitcherActive(false));
-    if was_visible
-        && !s.bar_inline
-        && let Some(w) = &s.bar_window
-    {
-        crate::overlay::show(s.engine.as_mut(), w, false); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
+    if was_visible {
+        crate::sync_bar_overlay_no_tx(s);
     }
 }
 
@@ -422,11 +419,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
             s.switcher.phase = Phase::Visible { blurred: None };
             if s.engine.app_active() {
-                if !s.bar_inline
-                    && let Some(w) = &s.bar_window
-                {
-                    crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-                }
+                crate::sync_bar_overlay(s, Some(clock), true, tx);
                 false
             } else {
                 cancel(s, tx);

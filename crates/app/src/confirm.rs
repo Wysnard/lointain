@@ -366,7 +366,11 @@ impl State {
         if self.bar.open {
             self.close_bar(tx);
         }
+        self.close_link_preview_quiet();
+        self.peek.hide_now();
         self.dismiss_tab_menu_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
         self.hover_preview.dismiss_hard();
         self.close_appearance();
         self.close_site_info();
@@ -378,9 +382,7 @@ impl State {
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {
         self.engine.send(lointain_engine::Command::FocusUi);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         // Safe default: focus Cancel first so an accidental Enter never archives or deletes.
         tx.focus_when_shown("confirm-cancel", false);
         tx.animated();
@@ -389,9 +391,7 @@ impl State {
     /// Safely cancels the active confirmation popup without mutating any Space or archive.
     pub fn cancel_confirm(&mut self, tx: &mut Tx) -> bool {
         let Some(c) = self.confirm.take() else { return false };
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         match c {
             SpaceConfirm::DeleteArchived { return_archived_filter: Some(filter), .. } if !self.b.in_private() => {
                 self.open_archived_spaces_picker(tx);
@@ -426,21 +426,15 @@ impl State {
 
     /// Quietly drops any open confirmation popup (e.g. on Private end or Space switch).
     pub fn dismiss_confirm_quiet(&mut self) {
-        if self.confirm.take().is_some()
-            && !self.bar.open
-            && self.tab_menu.is_none()
-            && let Some(w) = &self.bar_window
-        {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
+        if self.confirm.take().is_some() {
+            crate::sync_bar_overlay_no_tx(self);
         }
     }
 
     /// Executes the confirmed Space action via Lointain's existing dispatch paths.
     pub fn accept_confirm(&mut self, tx: &mut Tx) -> bool {
         let Some(c) = self.confirm.take() else { return false };
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         match c {
             SpaceConfirm::Archive { space, .. } => {
                 self.archive_space(space);

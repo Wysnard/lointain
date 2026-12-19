@@ -248,6 +248,10 @@ pub trait Engine {
     fn app_active(&self) -> bool;
     /// This tab's page window has the keyboard.
     fn page_is_key(&self, tab: TabKey) -> bool;
+    /// Whether the bar overlay window is currently visible and attached above pages.
+    fn overlay_visible(&self, _window_number: u32) -> bool {
+        true
+    }
     /// How many times fingers have touched down on the trackpad to scroll (a scroll's own phase
     /// beginning, never its coasting), or None where the platform does not say. Rune drops
     /// macOS's momentum phase, so the sidebar swipe tells the trackpad's coasting after a swipe
@@ -389,6 +393,9 @@ impl Engine for Cef {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         crate::page_is_key(tab)
+    }
+    fn overlay_visible(&self, window_number: u32) -> bool {
+        crate::overlay_visible(window_number)
     }
 
     fn finger_touchdowns(&self) -> Option<u64> {

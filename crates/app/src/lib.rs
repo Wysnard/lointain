@@ -301,6 +301,92 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     }
 }
 
+/// Whether any modal sharing `bar_window` currently wants the overlay visible.
+pub(crate) fn want_bar_overlay(s: &State) -> bool {
+    s.bar.open
+        || s.tab_menu.is_some()
+        || s.page_menu.is_some()
+        || s.confirm.is_some()
+        || s.switcher.is_visible()
+}
+
+/// Reconciles `bar_window` visibility/focus against [`want_bar_overlay`].
+pub(crate) fn sync_bar_overlay(s: &mut State, clock: Option<f64>, force_refocus: bool, tx: &mut Tx) {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        return;
+    }
+    let want = want_bar_overlay(s);
+    let mut has_window = s.bar_window.is_some();
+    let mut win_num = s.bar_window.as_ref().and_then(|w| w.window_number());
+    let native_visible = match (want && s.bar_overlay.shown_native, win_num) {
+        (true, Some(n)) => s.engine.overlay_visible(n),
+        _ => true,
+    };
+    let mut fx = overlay::step_bar_overlay(&mut s.bar_overlay, want, has_window, win_num, clock, native_visible, force_refocus);
+    if fx.ensure_window && ensure_overlay(s, Overlay::Bar, tx) {
+        has_window = s.bar_window.is_some();
+        win_num = s.bar_window.as_ref().and_then(|w| w.window_number());
+        fx = overlay::step_bar_overlay(&mut s.bar_overlay, want, has_window, win_num, clock, true, force_refocus);
+    }
+    if fx.rune_show
+        && let Some(w) = &s.bar_window
+    {
+        w.show();
+    }
+    if let Some(n) = fx.exclude_from_parent {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
+    }
+    if let Some((n, visible)) = fx.host_overlay {
+        s.engine.host(Host::Overlay(n, visible)); // sweep: allow, needs the bar overlay window, which a headless run has none of
+    }
+    if fx.rune_focus
+        && let Some(w) = &s.bar_window
+    {
+        w.focus();
+    }
+    if fx.rune_hide
+        && let Some(w) = &s.bar_window
+    {
+        w.hide();
+    }
+    if let Some(d) = fx.wake_after {
+        tx.wake_after(d);
+    }
+}
+
+/// Immediate hide/show sync for paths without `&mut Tx` (e.g. `dismiss_*_quiet`); any deferred
+/// `w.hide()` is stamped and completed on the next `poll`.
+pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+        return;
+    }
+    let want = want_bar_overlay(s);
+    let has_window = s.bar_window.is_some();
+    let win_num = s.bar_window.as_ref().and_then(|w| w.window_number());
+    let fx = overlay::step_bar_overlay(&mut s.bar_overlay, want, has_window, win_num, None, true, false);
+    if fx.rune_show
+        && let Some(w) = &s.bar_window
+    {
+        w.show();
+    }
+    if let Some(n) = fx.exclude_from_parent {
+        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
+    }
+    if let Some((n, visible)) = fx.host_overlay {
+        s.engine.host(Host::Overlay(n, visible)); // sweep: allow, needs the bar overlay window, which a headless run has none of
+    }
+    if fx.rune_focus
+        && let Some(w) = &s.bar_window
+    {
+        w.focus();
+    }
+    if fx.rune_hide
+        && let Some(w) = &s.bar_window
+    {
+        w.hide();
+    }
+}
+
 /// Closes lazily-opened secondary overlay windows that have been hidden for
 /// [`OVERLAY_IDLE_CLOSE_SECS`], freeing their Metal swapchains during long sessions.
 fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
@@ -310,12 +396,7 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
     let active = [
         (
             Overlay::Bar,
-            s.bar.open
-                || s.bar_overlay_pending
-                || s.tab_menu.is_some()
-                || s.page_menu.is_some()
-                || s.confirm.is_some()
-                || s.switcher.is_visible(),
+            want_bar_overlay(s) || s.bar_overlay.pending_show || s.bar_overlay.rune_shown,
         ),
         (Overlay::Drag, s.drag.is_some() || s.drag_overlay_shown),
         (Overlay::Hover, s.hover_overlay_shown || s.hover_preview.is_visible()),
@@ -349,6 +430,9 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
             }
             if let Some(done) = excluded {
                 *done = false;
+            }
+            if o == Overlay::Bar {
+                s.bar_overlay = overlay::BarOverlayState::default();
             }
             s.overlay_idle_since[idx] = f64::INFINITY;
         } else {
@@ -420,23 +504,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if s.drag.is_some() {
         ensure_overlay(s, Overlay::Drag, tx);
     }
-    let want_bar_overlay = s.bar.open || s.tab_menu.is_some() || s.page_menu.is_some() || s.confirm.is_some() || s.switcher.is_visible();
-    if want_bar_overlay && s.bar_window.is_none() && ensure_overlay(s, Overlay::Bar, tx) {
-        s.bar_overlay_pending = true;
-    }
-    if s.bar_overlay_pending {
-        if !want_bar_overlay {
-            s.bar_overlay_pending = false;
-        } else if let Some(w) = &s.bar_window
-            && let Some(n) = w.window_number()
-        {
-            s.bar_overlay_pending = false;
-            s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
-            overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the bar overlay window, which a headless run has none of
-        } else {
-            tx.wake_after(Duration::from_millis(8));
-        }
-    }
+    sync_bar_overlay(s, Some(clock), false, tx);
     let want_drag_overlay = s.drag.is_some_and(|d| view::lifted_crosses_sidebar(s, d)) && s.drop_preview.is_none();
     if want_drag_overlay != s.drag_overlay_shown {
         s.drag_overlay_shown = want_drag_overlay;
@@ -1278,6 +1346,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
+    if matches!(id.as_str(), "bar.open" | "find.open") && tx.key_repeat() {
+        return true;
+    }
     s.shortcut(&id, tx);
     true
 }

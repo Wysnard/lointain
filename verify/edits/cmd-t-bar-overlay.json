@@ -1,0 +1,26 @@
+[
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "pub const BAR_HIDE_GRACE_SECS: f64 = 0.20;",
+    "replace": "pub const BAR_HIDE_GRACE_SECS: f64 = 0.0;",
+    "why": "Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen"
+  },
+  {
+    "file": "crates/app/src/bar.rs",
+    "find": "    if !s.bar.open {\n        return crate::on_key(s, ev, tx);\n    }",
+    "replace": "    if false && !s.bar.open {\n        return crate::on_key(s, ev, tx);\n    }",
+    "why": "Reintroduce bar::on_key swallowing Cmd+T when bar is closed"
+  },
+  {
+    "file": "crates/app/src/state/bar.rs",
+    "find": "        self.confirm = None;\n        self.dismiss_tab_menu_quiet();",
+    "replace": "        self.dismiss_tab_menu_quiet();",
+    "why": "Reintroduce open_bar leaving active confirm modal open"
+  },
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "name.len() > 4 && name.as_bytes()[name.len() - 4..].eq_ignore_ascii_case(b\".pdf\")",
+    "replace": "name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(\".pdf\")",
+    "why": "Reintroduce UTF-8 byte-boundary panic in url::is_pdf_path"
+  }
+]

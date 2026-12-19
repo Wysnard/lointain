@@ -747,8 +747,16 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.cancel_drag();
+        self.dismiss_confirm_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
         if self.bar.open {
+            if self.bar.mode == crate::state::BarMode::Find {
+                crate::find::stop_active(self);
+            }
             self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
             self.bar.scope = None;
             self.bar.saved_query.clear();
             self.bar.pop_swallow_repeat = false;
@@ -782,9 +790,7 @@ impl State {
         let list = entries(self, &l, &menu);
         menu.sel = first_enabled(&list);
         self.tab_menu = Some(menu);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
     }
 
@@ -820,6 +826,21 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.cancel_drag();
+        self.dismiss_confirm_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        if self.bar.open {
+            if self.bar.mode == crate::state::BarMode::Find {
+                crate::find::stop_active(self);
+            }
+            self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
+            self.bar.scope = None;
+            self.bar.saved_query.clear();
+            self.bar.pop_swallow_repeat = false;
+            crate::suggest::clear(self);
+        }
         let mut menu = TabMenu {
             target: MenuTarget::Selection,
             tab: TabId(0),
@@ -840,9 +861,7 @@ impl State {
         }
         menu.sel = first_enabled(&list);
         self.tab_menu = Some(menu);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
     }
 
@@ -876,12 +895,25 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.cancel_drag();
+        self.dismiss_confirm_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        if self.bar.open {
+            if self.bar.mode == crate::state::BarMode::Find {
+                crate::find::stop_active(self);
+            }
+            self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
+            self.bar.scope = None;
+            self.bar.saved_query.clear();
+            self.bar.pop_swallow_repeat = false;
+            crate::suggest::clear(self);
+        }
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
         self.open_folder_menu_at(fid, Section::Root, anchor, return_key, false);
         if self.tab_menu.is_some() {
-            if let Some(w) = &self.bar_window {
-                crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-            }
+            crate::sync_bar_overlay(self, None, false, tx);
             tx.animated();
         }
     }
@@ -895,8 +927,16 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.cancel_drag();
+        self.dismiss_confirm_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
         if self.bar.open {
+            if self.bar.mode == crate::state::BarMode::Find {
+                crate::find::stop_active(self);
+            }
             self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
             self.bar.scope = None;
             self.bar.saved_query.clear();
             self.bar.pop_swallow_repeat = false;
@@ -920,9 +960,7 @@ impl State {
         let list = entries(self, &l, &menu);
         menu.sel = first_enabled(&list);
         self.tab_menu = Some(menu);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
     }
 
@@ -1017,9 +1055,7 @@ impl State {
         let Some(menu) = self.tab_menu.take() else { return };
         let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
         self.hover_preview.on_menu_closed(menu_tab, self.hovered);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         let can_restore = match menu.target {
             MenuTarget::Tab(id) => self.b.tab(id).is_some() && self.b.current().contains(id),
             MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
@@ -1050,9 +1086,7 @@ impl State {
         if let Some(menu) = self.tab_menu.take() {
             let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
             self.hover_preview.on_menu_closed(menu_tab, self.hovered);
-            if let Some(w) = &self.bar_window {
-                crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-            }
+            crate::sync_bar_overlay_no_tx(self);
         }
     }
 
@@ -1633,17 +1667,11 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         m.blurred = None;
     }
     if s.engine.app_active() {
-        if let Some(w) = &self_bar_window(s) {
-            crate::overlay::show(s.engine.as_mut(), w, true); // sweep: allow, needs the overlay window (bar_window), which a headless run has none of
-        }
+        crate::sync_bar_overlay(s, Some(clock), true, tx);
     } else {
         s.close_tab_menu(tx, false);
     }
     true
-}
-
-fn self_bar_window(s: &State) -> Option<rune::WindowHandle> {
-    s.bar_window.clone()
 }
 
 // ---- Palette & view -----------------------------------------------------------------------------

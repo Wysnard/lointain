@@ -1102,11 +1102,15 @@ impl State {
         if let Some(prev) = self.page_menu.take() {
             self.engine.send(Command::PageMenuCancel { req: prev.ctx.req });
         }
-        // Close competing transient overlays (bar, sidebar tab menu, zoom, nav history, hover).
+        // Close competing transient overlays (bar, confirm, switcher, sidebar tab menu, zoom, nav history, hover).
         if self.bar.open {
             self.close_bar(tx);
         }
+        self.close_link_preview_quiet();
+        self.peek.hide_now();
+        self.dismiss_confirm_quiet();
         self.dismiss_tab_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
         self.close_zoom_popover();
         self.close_nav_history();
         self.hover_preview.dismiss_hard();
@@ -1135,9 +1139,7 @@ impl State {
         let list = entries(self, &menu);
         menu.sel = first_enabled(&list);
         self.page_menu = Some(menu);
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, true); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
         true
     }
@@ -1147,9 +1149,7 @@ impl State {
     pub fn close_page_menu(&mut self, tx: &mut Tx) {
         let Some(menu) = self.page_menu.take() else { return };
         self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         if !self.bar_inline {
             self.focus_page_menu_target(menu.tab);
         }
@@ -1162,9 +1162,7 @@ impl State {
     pub fn dismiss_page_menu_quiet(&mut self) {
         if let Some(menu) = self.page_menu.take() {
             self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });
-            if let Some(w) = &self.bar_window && !self.bar.open && self.tab_menu.is_none() {
-                crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-            }
+            crate::sync_bar_overlay_no_tx(self);
         }
     }
 
@@ -1174,9 +1172,7 @@ impl State {
             return false;
         }
         self.page_menu = None;
-        if let Some(w) = &self.bar_window && !self.bar.open && self.tab_menu.is_none() {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
         true
     }
@@ -1264,9 +1260,7 @@ impl State {
         let req = menu.ctx.req;
         let private = menu.ctx.private || self.b.is_private(tab);
 
-        if let Some(w) = &self.bar_window {
-            crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(self, None, false, tx);
 
         match action {
             Action::NativeCommand(command_id) => {
@@ -1570,9 +1564,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         m.blurred = None;
     }
     if s.engine.app_active() {
-        if let Some(w) = s.bar_window.clone() {
-            crate::overlay::show(s.engine.as_mut(), &w, true); // sweep: allow, live overlay window absent in headless runs
-        }
+        crate::sync_bar_overlay(s, Some(clock), true, tx);
     } else {
         s.close_page_menu(tx);
     }

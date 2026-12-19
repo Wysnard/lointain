@@ -979,7 +979,7 @@ fn page_shortcut_key(event: &NSEvent) -> bool {
     let flags = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
     let chars = event.charactersIgnoringModifiers().map(|s| s.to_string()).unwrap_or_default();
     let Some(chord) = lointain_core::keys::Chord::from_mac(event.keyCode(), &chars, flags) else { return false };
-    if !crate::is_page_window(event.windowNumber()) || !crate::page_shortcut(chord.key.vk(), chord.flags()) {
+    if !crate::is_page_window(event.windowNumber()) || !crate::page_shortcut(chord.key.vk(), chord.flags(), event.isARepeat()) {
         return false;
     }
     // Its release would reach the page alone, a keyup with no keydown: drop it too.

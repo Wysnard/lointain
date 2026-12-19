@@ -270,8 +270,8 @@ pub struct State {
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
     pub engine: Box<dyn engine::Engine>,
     pub bar_window: Option<rune::WindowHandle>,
-    /// True after `Overlay::Bar` was lazily requested and is waiting for its `window_number()` to show.
-    pub bar_overlay_pending: bool,
+    /// Visibility/lifecycle state machine for the shared `bar_window` overlay (`overlay.rs`).
+    pub bar_overlay: crate::overlay::BarOverlayState,
     /// Rune clock timestamp when each lazily-opened overlay became hidden (`INFINITY` when visible
     /// or not allocated), so idle overlays release their Metal swapchains after a quiet period.
     pub overlay_idle_since: [f64; crate::Overlay::ALL.len()],
@@ -578,7 +578,7 @@ impl State {
             engine_live: false,
             engine,
             bar_window: None,
-            bar_overlay_pending: false,
+            bar_overlay: crate::overlay::BarOverlayState::default(),
             overlay_idle_since: [f64::INFINITY; crate::Overlay::ALL.len()],
             overlay_open_started: [None; crate::Overlay::ALL.len()],
             drag_window: None,
