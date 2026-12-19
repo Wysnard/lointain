@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/Wysnard/lointain/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **macos:** keep Lointain fullscreen and traffic lights intact on video Escape ([#91](https://github.com/Wysnard/lointain/issues/91)) ([e9e56f8](https://github.com/Wysnard/lointain/commit/e9e56f830b18bdac6402f8c7f1423e6362329d91))
+
+
+### Performance Improvements
+
+* reduce Lointain RAM footprint with safe tab sleeping ([#89](https://github.com/Wysnard/lointain/issues/89)) ([156aa29](https://github.com/Wysnard/lointain/commit/156aa2906f0b4d25deede38c0556667d1111a681))
+
 ## [0.2.0](https://github.com/Wysnard/lointain/compare/v0.1.0...v0.2.0) (2026-12-18)
 
 
