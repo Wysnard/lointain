@@ -368,10 +368,17 @@ pub fn host(url: &str) -> Option<String> {
     host_str(url).map(str::to_string)
 }
 
-/// True when `c` is a Unicode bidirectional override/isolate/mark control character that could
-/// visually spoof a URL or host label.
+/// True when `c` is a Unicode bidirectional override/isolate/mark or zero-width invisible
+/// character that could visually spoof a URL or host label.
 pub fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}')
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{061C}'
+            | '\u{FEFF}'
+    )
 }
 
 /// [`host`], borrowed from `url`.
@@ -534,6 +541,7 @@ mod tests {
         assert_eq!(display("mailto:alice@example.com"), "mailto:alice@example.com");
         assert_eq!(display("javascript:alert('a@b')"), "javascript:alert('a@b')");
         assert_eq!(display("https://\u{202E}evil.com/\u{2066}path\u{2069}"), "evil.com/path");
+        assert_eq!(display("https://a\u{200B}pple.com/login"), "apple.com/login");
     }
 
     #[test]

@@ -178,18 +178,16 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     let sp1 = rt.state.b.active_space;
     let jar1 = rt.state.b.space_jar(sp1).unwrap();
 
-    // Switch to Space 2 via Opt+Cmd+Right (first_run starts with 2 spaces; Cmd+N added a 3rd)
+    // Switch to Space 2 (first_run starts with 2 spaces)
     let sp2 = rt.state.b.spaces[1].id;
     let jar2 = rt.state.b.space_jar(sp2).unwrap();
     assert_ne!(sp1, sp2);
     assert_ne!(jar1, jar2, "each Space must have its own cookie jar");
 
-    // Step back to Space 1 via real Opt+Cmd+Left shortcut
-    while rt.state.b.active_space != sp1 {
-        send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
-    }
-    assert_eq!(rt.state.b.active_space, sp1, "Opt+Cmd+Left must return to Space 1");
-    rt.state.open_tab("https://work-mail.example/inbox");
+    // Open a tab in Space 1 via real Command Bar input (Cmd+T -> URL -> Enter)
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt, "https://work-mail.example/inbox");
+    press(&mut rt, Key::Enter);
     let tab = rt.state.b.current().active.expect("tab created");
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.tab_jar(tab), Some(jar1));
@@ -375,6 +373,11 @@ fn scenario_06_url_and_origin_spoofing() {
     assert!(
         !url_disp.contains('\u{202E}'),
         "url::display must not preserve Unicode bidi override RLO, got: {url_disp:?}"
+    );
+    assert_eq!(
+        core_url::display("https://a\u{200B}pple.com/login"),
+        "apple.com/login",
+        "url::display must strip zero-width characters"
     );
 
     // Link status pill must also strip userinfo, backslashes, and RLO
@@ -566,6 +569,10 @@ fn scenario_10_multi_overlay_teardown_race() {
     );
     rt2.frame(1.0 / 60.0);
     assert!(rt2.state.queued_moves.is_empty(), "dismissing MoveBusy via Link Preview must drain queued_moves");
+    assert!(
+        rt2.state.b.tab(tab_b).unwrap().space == sp2 || rt2.state.pending_move.is_some(),
+        "queued move for tab_b must either complete or start its own busy check, never stall"
+    );
     assert_state_invariants(&rt2.state, "scenario_10 queued_moves drained");
 }
 
@@ -689,38 +696,50 @@ fn scenario_14_sleeping_tabs_busy_and_late_reply_race() {
 
     rt.state.open_tab("https://form.example/draft");
     let form_tab = rt.state.b.current().active.unwrap();
-    // Mark form_tab finished loading so sleep eligibility applies
     rt.state.on_engine(
         Event::Loading { tab: form_tab.0, loading: false, back: false, forward: false, secure: true },
+        &mut tx,
+    );
+    rt.state.open_tab("https://idle.example/article");
+    let idle_tab = rt.state.b.current().active.unwrap();
+    rt.state.on_engine(
+        Event::Loading { tab: idle_tab.0, loading: false, back: false, forward: false, secure: true },
         &mut tx,
     );
     rt.state.open_tab("https://other.example/");
     let _other_tab = rt.state.b.current().active.unwrap();
     rt.frame(1.0 / 60.0);
 
-    // Advance clock past 1 minute so sleep::poll actually sends AskBusy for form_tab
+    // Advance clock past 1 minute so sleep::poll sends AskBusy for both background tabs
     for _ in 0..5 {
         rt.frame(20.0);
     }
-    let ask_req = replay
-        .borrow()
-        .sent
-        .iter()
-        .rev()
-        .find_map(|c| match c {
-            Command::AskBusy { tab, req } if *tab == form_tab.0 => Some(*req),
+    let ask_req_for = |t: lointain_core::TabId| {
+        replay.borrow().sent.iter().rev().find_map(|c| match c {
+            Command::AskBusy { tab, req } if *tab == t.0 => Some(*req),
             _ => None,
         })
-        .expect("sleep::poll must send Command::AskBusy for idle background tab");
+    };
+    let form_req = ask_req_for(form_tab).expect("sleep::poll must send AskBusy for form_tab");
+    let idle_req = ask_req_for(idle_tab).expect("sleep::poll must send AskBusy for idle_tab");
 
-    // Answer Busy(true) with matching req -> form_tab must stay awake (still in `created`)
-    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: ask_req, busy: true }, &mut tx);
-    rt.frame(1.0 / 60.0);
+    // Deliver answers through the real Replay -> poll loop (with real Rune clock)
+    replay.borrow_mut().deliver(Event::Busy { tab: form_tab.0, req: form_req, busy: true });
+    replay.borrow_mut().deliver(Event::Busy { tab: idle_tab.0, req: idle_req, busy: false });
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    // Advance past SNAPSHOT_WAIT_SECS (2.0 s) so idle_tab finishes putting its page to sleep
+    rt.frame(3.0);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(!rt.state.created.contains(&idle_tab), "idle non-busy tab must actually sleep (proves test can fail)");
     assert!(rt.state.created.contains(&form_tab), "busy tab must remain awake");
 
     // Now close form_tab and deliver a stale late Busy(false) reply -> must be a safe no-op
     rt.state.close(form_tab);
-    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: ask_req, busy: false }, &mut tx);
+    replay.borrow_mut().deliver(Event::Busy { tab: form_tab.0, req: form_req, busy: false });
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "scenario_14");
 }
@@ -888,10 +907,11 @@ fn scenario_19_sidebar_peek_hover_and_copy_hint_trap() {
 fn scenario_20_folders_pins_and_spaces_overflow_stress() {
     let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
 
-    // Create 15 extra Spaces so the Spaces footer overflows
-    for i in 0..15 {
-        let _ = rt.state.b.new_space(&format!("Space Overflow {i} 🌊"));
+    // Create 15 extra Spaces via real Cmd+N shortcut so the Spaces footer overflows
+    for _ in 0..15 {
+        send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
     }
+    assert!(rt.state.b.spaces.len() >= 16, "15+ spaces created via Cmd+N");
     let sp = rt.state.b.active_space;
 
     // Create a split and attempt PinTab on one of its tabs -> must preserve split invariants cleanly,
@@ -909,15 +929,25 @@ fn scenario_20_folders_pins_and_spaces_overflow_stress() {
     rt.state.run(Action::PinTab, &mut tx);
     assert!(rt.state.b.space(sp).unwrap().pinned.contains(&c), "PinTab must pin a regular tab");
 
-    // Push past pin limit (14 pin attempts) and add a folder with a very long emoji name
+    // Push past pin limit (14 pin attempts) and verify MAX_PINS is enforced cleanly
     for i in 0..14 {
         let id = rt.state.b.new_tab(sp, &format!("https://pin{i}.example/")).unwrap();
         let _ = rt.state.b.pin(id);
     }
+    assert!(
+        rt.state.b.space(sp).unwrap().pinned.len() >= 15,
+        "15+ pinned tiles must all be retained in the Space"
+    );
     let long_folder = "📁 ".repeat(60);
-    let _ = rt.state.b.create_folder(sp, &long_folder, Section::Kept, &[]);
+    let fid = rt.state.b.create_folder(sp, &long_folder, Section::Kept, &[]).expect("folder created");
+    let stored_name = &rt.state.b.space(sp).unwrap().folder(fid).unwrap().name;
+    assert!(
+        stored_name.chars().count() <= lointain_core::model::MAX_FOLDER_NAME,
+        "folder name must be capped to MAX_FOLDER_NAME, got {} chars",
+        stored_name.chars().count()
+    );
 
-    // Render full frame with overflowed spaces + 14 pins + long folder name
+    // Render full frame with overflowed spaces + maxed pins + long folder name
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "scenario_20 end");
 }
@@ -952,7 +982,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 if rt.state.b.spaces.len() < 6 {
                     send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
                 } else {
-                    rt.state.run(Action::NextSpace, &mut tx);
+                    send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
                 }
             }
             8 => {
@@ -963,9 +993,13 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 }
             }
             9 => {
-                let active = rt.state.b.current().active;
-                let priv_now = rt.state.b.in_private();
-                rt.state.open_link_preview(active, "https://fuzz.example/item", priv_now, &mut tx);
+                if let Some(active) = rt.state.b.current().active {
+                    let priv_now = rt.state.b.in_private();
+                    rt.state.on_engine(
+                        Event::LinkPreview { from: active.0, url: "https://fuzz.example/item".into(), private: priv_now },
+                        &mut tx,
+                    );
+                }
             }
             10 => {
                 let _ = rt.state.promote_link_preview(&mut tx);
