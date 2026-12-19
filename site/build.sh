@@ -2,7 +2,8 @@
 # Builds Lointain's web page into a static, deployable folder (default target/site/):
 #   app.js + app_bg.wasm (+ snippets/, Inter faces)  from Rune's scripts/web-build.sh, at the rev this
 #                                                    workspace pins (the same checkout cargo builds)
-#   index.html                                       the app's own --html export in site/index.html
+#   index.html + horizon/                            static browser tour
+#   demo.html                                        Rune's HTML export and interactive demo
 #   robots.txt, sitemap.xml
 # Env: SITE_URL (canonical, default https://lointain.app/), OUT (default target/site).
 # Flags: --opt runs wasm-opt -Oz (needs binaryen), --full builds Rune with its default features
@@ -99,7 +100,29 @@ s = s.replace("__WASM_LOADER__", loader)
 open(sys.argv[2], "w").write(s)' site/index.html "$template"
 
 # The static first frame: the app laid out at each width, written into the template.
-cargo run -q -p lointain-site -- --html "$out/index.html" --html-widths 280,320,360,760,1040,1200,1440 --html-template "$template"
+cargo run -q -p lointain-site -- --html "$out/demo.html" --html-widths 280,320,360,760,1040,1200,1440 --html-template "$template"
+
+# Keep the interactive Rune page available without booting WebGPU on the tour.
+mkdir -p "$out/horizon"
+cp site/horizon/* "$out/horizon/"
+python3 - "$template" "$out/index.html" <<'PY'
+from pathlib import Path
+import sys
+head, marker, _ = Path(sys.argv[1]).read_text().partition("<!-- rune:css -->")
+if not marker:
+    sys.exit("Missing Rune CSS marker in site/index.html")
+demo = Path(sys.argv[2]).with_name("demo.html")
+page = demo.read_text().replace("<title>", "<title>Command bar demo · ", 1)
+for prefix in ('rel="canonical" href="', 'property="og:url" content="'):
+    start = page.index(prefix) + len(prefix)
+    end = page.index('"', start)
+    page = page[:end] + "demo.html" + page[end:]
+demo.write_text(page)
+prefix = 'name="theme-color" content="'
+start = head.index(prefix) + len(prefix)
+head = head[:start] + "#f7ddc7" + head[head.index('"', start):]
+Path(sys.argv[2]).write_text(head + Path("site/tour.html").read_text())
+PY
 
 # Every in-page link must land on an element of the export.
 python3 -c '

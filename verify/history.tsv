@@ -4150,3 +4150,24 @@ ts	id	event	commit	hash	note	result
 2026-12-18T13:13:22Z	folder-app-flows	sync	37fffc2	c8a76c3b78a38ffc	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
 2026-12-18T13:13:22Z	agent-run-tokens	run	37fffc2	d9a286deac4f1550	exit 0, 4 s	holds
 2026-12-18T13:13:26Z	agent-run-tokens	sync	37fffc2	d9a286deac4f1550	Verified on perf/reduce-memory-footprint @ 37fffc2; memory changes preserve invariant	holds
+2026-12-19T05:07:16Z	waived-site-build-sh	waive	c577862		Static asset copying and template wiring only	waived
+2026-12-19T05:08:17Z	waived-site-tour-html	waive	c577862		Static copy and links	waived
+2026-12-19T05:08:18Z	waived-site-horizon-style-css	waive	c577862		Responsive layout	waived
+2026-12-19T05:10:05Z	horizon-tour	add	c577862	8d2773e0076af007	The nearest chapter alone is selected, motion preferences are respected and uninterrupted playback reaches Private	unchecked
+2026-12-19T05:10:05Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
+2026-12-19T05:10:11Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
+2026-12-19T05:10:26Z	waived-site-check-tour-cjs	waive	c577862		Regression harness for horizon-tour	waived
+2026-12-19T05:10:27Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
+2026-12-19T05:12:12Z	horizon-tour	run	c577862	8d2773e0076af007	exit 0, 0 s	holds
+2026-12-19T05:16:03Z	waived-site-check-links-cjs	waive	bd0ff64		Browser integration test for the five tour links, scroll and footer layout	waived
+2026-12-19T05:35:46Z	horizon-tour	run	a40cf68	0c6a4243a0167503	exit 0, 0 s	holds
+2026-12-19T05:36:24Z	horizon-tour	run	a40cf68	33e007c6303defaf	exit 0, 0 s	holds
+2026-12-19T05:36:25Z	horizon-tour	sync	a40cf68	33e007c6303defaf	Scroll-driven opacity, native sticky layout and instant playback offsets checked by node site/check-tour.cjs and browser boundary tests	holds
+2026-12-19T05:42:55Z	horizon-tour	run	4708659	ad717104f4725dd8	exit 0, 0 s	holds
+2026-12-19T05:42:55Z	horizon-tour	sync	4708659	ad717104f4725dd8	Nearest chapter now selects compositor fade endpoint. Browser test checks settling on reversal.	holds
+2026-12-19T05:43:49Z	horizon-tour	run	4708659	a15555fe4b1c2929	exit 0, 0 s	holds
+2026-12-19T05:43:49Z	horizon-tour	sync	4708659	a15555fe4b1c2929	Cached height refreshed on configure. Rechecked nearest chapter and playback.	holds
+2026-12-19T05:59:49Z	horizon-tour	run	d580010	7517a7bdbc888eea	exit 0, 0 s	holds
+2026-12-19T05:59:49Z	horizon-tour	sync	d580010	7517a7bdbc888eea	Scroll position directly sets travel in viewport units. Property and real CSS boundary tests.	holds
+2026-12-19T08:06:20Z	horizon-tour	amend	a9c4a69	5e8dfb049c05a5c0	was {"property":"The nearest chapter alone is selected, motion preferences are respected and uninterrupted playback reaches Private","covers":"site/horizon/tour.js","command":"node site/check-tour.cjs","level":"bounded"} evidence: Owner requested removal of playback and bottom navigation	unchecked
+2026-12-19T08:06:20Z	horizon-tour	run	a9c4a69	5e8dfb049c05a5c0	exit 0, 0 s	holds
