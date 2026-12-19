@@ -67,9 +67,10 @@ fn assert_state_invariants(s: &State, ctx: &str) {
         ("switcher", s.switcher.is_visible()),
         ("tab_menu", s.tab_menu.is_some()),
         ("page_menu", s.page_menu.is_some()),
+        ("link_preview", s.link_preview.is_some()),
     ];
     let active: Vec<&str> = bar_users.iter().filter(|(_, on)| *on).map(|(n, _)| *n).collect();
-    assert!(active.len() <= 1, "{ctx}: overlapping bar-overlay modals: {active:?}");
+    assert!(active.len() <= 1, "{ctx}: overlapping overlays/modals: {active:?}");
 }
 
 fn replay_state() -> (State, Rc<RefCell<Replay>>) {
@@ -177,15 +178,17 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     let sp1 = rt.state.b.active_space;
     let jar1 = rt.state.b.space_jar(sp1).unwrap();
 
-    // Create Space 2 via Cmd+N
-    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
-    let sp2 = rt.state.b.active_space;
+    // Switch to Space 2 via Opt+Cmd+Right (first_run starts with 2 spaces; Cmd+N added a 3rd)
+    let sp2 = rt.state.b.spaces[1].id;
     let jar2 = rt.state.b.space_jar(sp2).unwrap();
     assert_ne!(sp1, sp2);
     assert_ne!(jar1, jar2, "each Space must have its own cookie jar");
 
-    // Switch back to Space 1 and open a tab
-    let _ = rt.state.b.switch_space(sp1);
+    // Step back to Space 1 via real Opt+Cmd+Left shortcut
+    while rt.state.b.active_space != sp1 {
+        send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    }
+    assert_eq!(rt.state.b.active_space, sp1, "Opt+Cmd+Left must return to Space 1");
     rt.state.open_tab("https://work-mail.example/inbox");
     let tab = rt.state.b.current().active.expect("tab created");
     rt.frame(1.0 / 60.0);
@@ -194,7 +197,8 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     // Move tab to Space 2 (different jar) and verify rehoming closes old page and recreates in jar2 when shown
     let _ = rt.state.b.move_tab_to_space(tab, sp2);
     rt.state.rehome_pages();
-    let _ = rt.state.b.switch_space(sp2);
+    send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
+    assert_eq!(rt.state.b.active_space, sp2, "Opt+Cmd+Right must switch to Space 2");
     rt.state.select(tab);
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.tab_jar(tab), Some(jar2));
@@ -209,11 +213,30 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
         );
     }
 
-    // Close the moved tab in Space 2, switch to Space 1, reopen with Shift+Cmd+T
+    // Close the moved tab in Space 2, switch to Space 1 via Opt+Cmd+Left, reopen with Shift+Cmd+T
     send_key(&mut rt, Key::Command('w'), Mods { cmd: true, ..Mods::default() });
-    let _ = rt.state.b.switch_space(sp1);
+    send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    assert_eq!(rt.state.b.active_space, sp1);
+    let sent_before_reopen = replay.borrow().sent.len();
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, shift: true, ..Mods::default() });
     rt.frame(1.0 / 60.0);
+    let reopened = rt.state.b.current().active.expect("reopened tab exists");
+    let reopened_space = rt.state.b.tab(reopened).unwrap().space;
+    let expected_jar = rt.state.b.space_jar(reopened_space).unwrap();
+    assert_eq!(
+        rt.state.b.tab_jar(reopened),
+        Some(expected_jar),
+        "reopened tab must always match its containing Space's jar"
+    );
+    {
+        let new_cmds = &replay.borrow().sent[sent_before_reopen..];
+        assert!(
+            new_cmds.iter().any(|c| matches!(c, Command::CreateTab { tab: k, jar, .. } if *k == reopened.0 && *jar == expected_jar.0)),
+            "reopened tab must be created in its Space's jar ({:?}), got: {:?}",
+            expected_jar,
+            new_cmds
+        );
+    }
     assert_state_invariants(&rt.state, "scenario_03");
 }
 
@@ -283,9 +306,24 @@ fn scenario_05_downloads_drawer_and_file_url_safety() {
         }),
         &mut tx,
     );
-    rt.state.run(Action::Downloads, &mut tx);
-    rt.frame(1.0 / 60.0);
+    // Open Downloads drawer via real Command Bar (Cmd+T -> "Downloads" -> Enter)
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt, "Downloads");
+    press(&mut rt, Key::Enter);
+    for _ in 0..20 {
+        rt.frame(1.0 / 30.0);
+    }
+    assert!(rt.state.downloads_drawer.open, "Downloads drawer must be open");
     assert!(rt.state.downloads.iter().any(|d| d.id == 77 && d.state == DownloadState::Done));
+    let drawer_texts = all_texts(&rt);
+    assert!(
+        drawer_texts.iter().any(|t| t.contains("cafe\u{0301} #1.pdf")),
+        "Downloads drawer must render the filename, got: {drawer_texts:?}"
+    );
+    assert!(
+        !drawer_texts.iter().any(|t| t.contains("/tmp/lointain-nonexistent")),
+        "Downloads drawer must not leak raw local filesystem paths into UI text"
+    );
     assert_state_invariants(&rt.state, "scenario_05");
 }
 
@@ -297,31 +335,42 @@ fn scenario_05_downloads_drawer_and_file_url_safety() {
 /// `url::is_sign_in_page`, `link_preview::display_host`, and `link_status::format_link_url`.
 #[test]
 fn scenario_06_url_and_origin_spoofing() {
-    // Backslash authority confusion (WHATWG treats `\` as authority terminator)
+    // Backslash authority confusion (WHATWG treats `\` as authority terminator) & IPv6 literals
     assert_eq!(
         core_url::host_str("https://evil.com\\@apple.com/login"),
         Some("evil.com"),
         "url::host_str must treat backslash as authority terminator, not report apple.com"
+    );
+    assert_eq!(
+        core_url::host_str("http://[::1]:8080/x"),
+        Some("[::1]"),
+        "url::host_str must preserve bracketed IPv6 hosts"
     );
     assert!(
         !core_url::is_sign_in_page("https://evil.com\\@accounts.google.com/"),
         "url::is_sign_in_page must not mistake backslash path for accounts.google.com"
     );
 
-    // Embedded userinfo spoofing must never display fake host ahead of real host
+    // Embedded userinfo spoofing must never display fake host ahead of real host, while
+    // non-authority schemes (mailto:, javascript:) remain intact.
     let disp = core_url::display("https://apple.com@evil.com/login");
     assert!(
         !disp.contains("apple.com@"),
         "url::display must strip userinfo credentials, got: {disp:?}"
     );
+    assert_eq!(core_url::display("mailto:alice@example.com"), "mailto:alice@example.com");
+    assert_eq!(core_url::display("javascript:alert('a@b')"), "javascript:alert('a@b')");
 
-    // Unicode bidi override (U+202E RLO) must be stripped from Link Preview display_host & url::display
+    // Unicode bidi override (U+202E RLO) & zero-width chars in host must be rejected/stripped,
+    // while a bidi char in the path still parses as a web URL with a clean host.
     let rlo_url = "https://\u{202E}moc.elppa.evil.com/login";
     let lp_host = core_lp::display_host(rlo_url);
     assert!(
         !lp_host.contains('\u{202E}'),
         "link_preview::display_host must not preserve Unicode bidi override RLO, got: {lp_host:?}"
     );
+    assert!(core_lp::parse_web_url("https://ev\u{200B}il.com/").is_none(), "zero-width char in host must be rejected");
+    assert!(core_lp::is_web_url("https://example.com/\u{202E}file"), "bidi char in path must not break valid web URL");
     let url_disp = core_url::display(rlo_url);
     assert!(
         !url_disp.contains('\u{202E}'),
@@ -472,9 +521,12 @@ fn scenario_10_multi_overlay_teardown_race() {
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "after confirm");
 
-    // Open Link Preview while Confirm is open -> must not leave overlapping modals
-    let active = rt.state.b.current().active;
-    rt.state.open_link_preview(active, "https://example.com/article", false, &mut tx);
+    // Open Link Preview via real Event::LinkPreview while Confirm is open -> must dismiss confirm & bar
+    let active = rt.state.b.current().active.unwrap();
+    rt.state.on_engine(
+        Event::LinkPreview { from: active.0, url: "https://example.com/article".into(), private: false },
+        &mut tx,
+    );
     rt.frame(1.0 / 60.0);
     assert!(rt.state.link_preview.is_some());
     assert!(rt.state.confirm.is_none(), "open_link_preview must dismiss active confirm modal");
@@ -487,6 +539,34 @@ fn scenario_10_multi_overlay_teardown_race() {
         rt.frame(1.0 / 60.0);
         assert_state_invariants(&rt.state, "cascade");
     }
+
+    // Verify dismissing a MoveBusy confirm via Link Preview drains queued_moves (never strands them)
+    let (s2, _r2) = replay_state();
+    let mut rt2 = runtime_for(s2, (1320.0, 860.0));
+    let _sp1 = rt2.state.b.active_space;
+    send_key(&mut rt2, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
+    let sp2 = rt2.state.b.active_space;
+    send_key(&mut rt2, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    rt2.state.open_tab("https://busy-a.example/");
+    let tab_a = rt2.state.b.current().active.unwrap();
+    rt2.state.open_tab("https://idle-b.example/");
+    let tab_b = rt2.state.b.current().active.unwrap();
+    rt2.state.confirm = Some(lointain::confirm::SpaceConfirm::MoveBusy {
+        op: lointain::jars::MoveOp::Menu(tab_a, sp2),
+        title: "Busy page".into(),
+        dst: "Space 2".into(),
+        why: "typing".into(),
+        others: 0,
+    });
+    rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
+    let mut tx2 = Tx::default();
+    rt2.state.on_engine(
+        Event::LinkPreview { from: tab_a.0, url: "https://example.com/preview".into(), private: false },
+        &mut tx2,
+    );
+    rt2.frame(1.0 / 60.0);
+    assert!(rt2.state.queued_moves.is_empty(), "dismissing MoveBusy via Link Preview must drain queued_moves");
+    assert_state_invariants(&rt2.state, "scenario_10 queued_moves drained");
 }
 
 /// Scenario 11: Split View stress — rapid flip, close active half, and narrow viewport resize.
@@ -500,10 +580,9 @@ fn scenario_11_split_view_flip_close_and_narrow_resize() {
     rt.state.b.split(t1, t2, Side::Right).expect("split created");
     rt.frame(1.0 / 60.0);
 
-    // Rapidly flip split 20 times via Opt+Cmd+\
+    // Rapidly flip split 20 times via real Opt+Cmd+\ shortcut
     for i in 0..20 {
-        rt.state.flip_split();
-        rt.frame(1.0 / 60.0);
+        send_key(&mut rt, Key::Command('\\'), Mods { cmd: true, alt: true, ..Mods::default() });
         assert_state_invariants(&rt.state, &format!("split flip {i}"));
     }
 
@@ -534,38 +613,39 @@ fn scenario_12_space_swipe_and_multiselection_collision() {
     send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
     send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
     let first_sp = rt.state.b.spaces[0].id;
-    let _ = rt.state.b.switch_space(first_sp);
+    while rt.state.b.active_space != first_sp {
+        send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    }
     rt.frame(1.0 / 60.0);
 
-    // Multi-select a tab in Space 0 via real Cmd-click on its sidebar row
-    if let Some(t) = rt.state.b.current().active
-        && let Some(r) = rect_of(&rt, &format!("tab-{}", t.0))
-    {
-        rt.physical_input(PhysicalInput::Modifiers(Mods { cmd: true, ..Mods::default() }));
-        rt.frame(0.0);
-        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
-        rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
-        rt.frame(0.0);
-    }
+    // Multi-select a regular tab row in Space 0 via real Cmd-click (must find & select it!)
+    let t = rt.state.b.current().tabs[0];
+    let r = rect_of(&rt, &format!("tab-{}", t.0)).expect("regular tab row must be visible in sidebar");
+    rt.physical_input(PhysicalInput::Modifiers(Mods { cmd: true, ..Mods::default() }));
+    rt.frame(0.0);
+    click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
+    rt.frame(0.0);
+    assert!(rt.state.is_tab_selected(t), "Cmd-click must select the tab row");
 
-    // Fire a sideways trackpad swipe followed immediately by momentum coasting events
+    // Fire a sideways trackpad swipe over the sidebar followed immediately by momentum coasting
     let swipe_events = [
-        WheelEvent::new(-30.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Began),
-        WheelEvent::new(-90.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Moved),
+        WheelEvent::new(-40.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Began),
+        WheelEvent::new(-120.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Moved),
         WheelEvent::new(-10.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Ended),
         // Late momentum coasting must NOT trigger a second Space switch
-        WheelEvent::new(-80.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Moved),
-        WheelEvent::new(-80.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Ended),
+        WheelEvent::new(-100.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Moved),
+        WheelEvent::new(-100.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Ended),
     ];
     for ev in swipe_events {
         rt.wheel_event(ev);
         rt.frame(1.0 / 60.0);
     }
-    // Should advance at most one Space (to spaces[1]), never skip to spaces[2]
-    assert_ne!(
+    // Must advance to spaces[1] (proving swipe worked) and NEVER skip to spaces[2]
+    assert_eq!(
         rt.state.b.active_space,
-        rt.state.b.spaces[2].id,
-        "one trackpad swipe with coasting must never skip two Spaces"
+        rt.state.b.spaces[1].id,
+        "one trackpad swipe with coasting must advance exactly one Space (to spaces[1])"
     );
     assert_state_invariants(&rt.state, "scenario_12");
 }
@@ -602,30 +682,45 @@ fn scenario_13_ctrl_tab_switcher_tab_close_and_cancel() {
 /// while `AskBusy` is in flight must not panic when `Event::Busy` arrives late.
 #[test]
 fn scenario_14_sleeping_tabs_busy_and_late_reply_race() {
-    let (mut s, _replay) = replay_state();
+    let (mut s, replay) = replay_state();
     s.config.tabs.sleep_after = 1; // 1 minute
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
 
     rt.state.open_tab("https://form.example/draft");
     let form_tab = rt.state.b.current().active.unwrap();
+    // Mark form_tab finished loading so sleep eligibility applies
+    rt.state.on_engine(
+        Event::Loading { tab: form_tab.0, loading: false, back: false, forward: false, secure: true },
+        &mut tx,
+    );
     rt.state.open_tab("https://other.example/");
     let _other_tab = rt.state.b.current().active.unwrap();
     rt.frame(1.0 / 60.0);
 
-    // Advance clock past 1 minute so sleep::poll asks form_tab if it is busy
+    // Advance clock past 1 minute so sleep::poll actually sends AskBusy for form_tab
     for _ in 0..5 {
         rt.frame(20.0);
     }
+    let ask_req = replay
+        .borrow()
+        .sent
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::AskBusy { tab, req } if *tab == form_tab.0 => Some(*req),
+            _ => None,
+        })
+        .expect("sleep::poll must send Command::AskBusy for idle background tab");
 
-    // Answer Busy(true) -> form_tab must stay awake (still in `created`)
-    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: 1, busy: true }, &mut tx);
+    // Answer Busy(true) with matching req -> form_tab must stay awake (still in `created`)
+    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: ask_req, busy: true }, &mut tx);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.created.contains(&form_tab), "busy tab must remain awake");
 
     // Now close form_tab and deliver a stale late Busy(false) reply -> must be a safe no-op
     rt.state.close(form_tab);
-    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: 2, busy: false }, &mut tx);
+    rt.state.on_engine(Event::Busy { tab: form_tab.0, req: ask_req, busy: false }, &mut tx);
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "scenario_14");
 }
@@ -653,11 +748,18 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.is_recovery_tab(tab), "Crashed must stay in recovery state");
 
-    // Adjust zoom and trigger Reload (Cmd+R) repeatedly -> must not panic and must retry
+    // Adjust zoom and trigger Reload (Cmd+R) repeatedly -> must actually emit a reload/retry command
+    let sent_before_reload = replay.borrow().sent.len();
     send_key(&mut rt, Key::Command('='), Mods { cmd: true, ..Mods::default() });
     send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
     send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
     rt.frame(1.0 / 60.0);
+    assert!(
+        replay.borrow().sent[sent_before_reload..]
+            .iter()
+            .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.0)),
+        "Cmd+R on recovery tab must trigger a reload/retry command"
+    );
 
     // Subsequent successful navigation clears recovery
     rt.state.on_engine(Event::Url(tab.0, "https://stable.example/".into()), &mut tx);
@@ -748,6 +850,11 @@ fn scenario_18_live_config_and_keys_reload_resilience() {
     .expect("valid override keymap");
     let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
     rt.state.set_keymap(km);
+    // Verify custom keymap took effect: Cmd+T now closes the active tab instead of opening bar
+    let tabs_before = rt.state.b.tabs.len();
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    assert!(!rt.state.bar.open, "unbound bar.open must not open Command Bar on Cmd+T");
+    assert_eq!(rt.state.b.tabs.len(), tabs_before - 1, "rebound tab.close on Cmd+T must close the active tab");
     // Open Settings while applying keymap updates
     send_key(&mut rt, Key::Command(','), Mods { cmd: true, ..Mods::default() });
     rt.frame(1.0 / 60.0);
@@ -787,23 +894,28 @@ fn scenario_20_folders_pins_and_spaces_overflow_stress() {
     }
     let sp = rt.state.b.active_space;
 
-    // Add 14 pinned tabs and a folder with a very long emoji name
-    for i in 0..14 {
-        let id = rt.state.b.new_tab(sp, &format!("https://pin{i}.example/")).unwrap();
-        let _ = rt.state.b.pin(id);
-    }
-    let long_folder = "📁 ".repeat(60);
-    let _ = rt.state.b.create_folder(sp, &long_folder, Section::Kept, &[]);
-
-    // Create a split and pin/unpin one of its tabs -> invariants must still hold
+    // Create a split and attempt PinTab on one of its tabs -> must preserve split invariants cleanly,
+    // and pinning a regular tab in the same space must succeed.
     let a = rt.state.b.new_tab(sp, "https://split-a.example/").unwrap();
     let b = rt.state.b.new_tab(sp, "https://split-b.example/").unwrap();
+    let c = rt.state.b.new_tab(sp, "https://regular-pin.example/").unwrap();
     let _ = rt.state.b.select_tab(a);
     let _ = rt.state.b.split(a, b, Side::Right);
     let mut tx = Tx::default();
     rt.state.run(Action::PinTab, &mut tx);
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "scenario_20 after pin in split");
+    let _ = rt.state.b.select_tab(c);
+    rt.state.run(Action::PinTab, &mut tx);
+    assert!(rt.state.b.space(sp).unwrap().pinned.contains(&c), "PinTab must pin a regular tab");
+
+    // Push past pin limit (14 pin attempts) and add a folder with a very long emoji name
+    for i in 0..14 {
+        let id = rt.state.b.new_tab(sp, &format!("https://pin{i}.example/")).unwrap();
+        let _ = rt.state.b.pin(id);
+    }
+    let long_folder = "📁 ".repeat(60);
+    let _ = rt.state.b.create_folder(sp, &long_folder, Section::Kept, &[]);
 
     // Render full frame with overflowed spaces + 14 pins + long folder name
     rt.frame(1.0 / 60.0);
@@ -871,13 +983,21 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 send_key(&mut rt, Key::Tab, Mods { ctrl: true, ..Mods::default() });
             }
             14 => {
-                rt.state.open_tab(&format!("https://fuzz-{step}.example/"));
+                if rt.state.b.in_private() {
+                    rt.state.open_tab(&format!("https://fuzz-priv-{step}.example/"));
+                } else {
+                    rt.state.open_tab(&format!("https://fuzz-{step}.example/"));
+                }
             }
             _ => {
-                rt.state.flip_split();
+                send_key(&mut rt, Key::Command('\\'), Mods { cmd: true, alt: true, ..Mods::default() });
             }
         }
         rt.frame(1.0 / 60.0);
+        assert!(
+            !rt.state.history.iter().any(|h| h.url.contains("fuzz-priv-")),
+            "fuzz step {step}: private URL leaked into persistent history"
+        );
         assert_state_invariants(&rt.state, &format!("fuzz step {step}"));
     }
 }

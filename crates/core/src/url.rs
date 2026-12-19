@@ -378,8 +378,14 @@ pub fn is_bidi_control(c: char) -> bool {
 pub fn host_str(url: &str) -> Option<&str> {
     let rest = url.split_once("://").map(|(_, r)| r)?;
     // WHATWG URL: '/', '\\', '?', and '#' all terminate the authority component.
-    let host = rest.split(['/', '\\', '?', '#']).next()?;
-    let host = host.rsplit('@').next()?.split(':').next()?;
+    let auth = rest.split(['/', '\\', '?', '#']).next()?;
+    let hostport = auth.rsplit('@').next()?;
+    let host = if hostport.starts_with('[') {
+        let close = hostport.find(']')?;
+        &hostport[..=close]
+    } else {
+        hostport.split(':').next()?
+    };
     if host.is_empty() {
         return None;
     }
@@ -413,13 +419,17 @@ pub fn is_sign_in_page(url: &str) -> bool {
 
 /// [`display`], borrowed from `url`.
 pub fn display_str(url: &str) -> &str {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    // Strip embedded userinfo (`user:pass@host`) from the authority so credentials or fake
-    // domain prefixes never display ahead of the real host.
-    let auth_end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
-    let rest = match rest[..auth_end].rfind('@') {
-        Some(at) => &rest[at + 1..],
-        None => rest,
+    // Only strip embedded userinfo (`user:pass@host`) when the URL has a `://` authority so
+    // non-authority schemes like `mailto:alice@example.com` and `javascript:alert('a@b')` stay whole.
+    let rest = match url.split_once("://") {
+        Some((_, r)) => {
+            let auth_end = r.find(['/', '\\', '?', '#']).unwrap_or(r.len());
+            match r[..auth_end].rfind('@') {
+                Some(at) => &r[at + 1..],
+                None => r,
+            }
+        }
+        None => url,
     };
     rest.trim_start_matches("www.").trim_end_matches('/')
 }
@@ -516,10 +526,13 @@ mod tests {
         assert_eq!(host("https://www.example.com:8080/a?b").as_deref(), Some("example.com"));
         assert_eq!(search_url("https://duckduckgo.com/?q={}", "a b&c"), "https://duckduckgo.com/?q=a+b%26c");
         assert_eq!(display("https://www.example.com/"), "example.com");
-        // Backslash authority confusion, userinfo spoofing, and Unicode bidi overrides.
+        // Backslash authority confusion, userinfo spoofing, IPv6, non-authority schemes, and bidi overrides.
         assert_eq!(host_str("https://evil.com\\@apple.com/login"), Some("evil.com"));
+        assert_eq!(host_str("http://[::1]:8080/x"), Some("[::1]"));
         assert!(!is_sign_in_page("https://evil.com\\@accounts.google.com/"));
         assert_eq!(display("https://apple.com@evil.com/login"), "evil.com/login");
+        assert_eq!(display("mailto:alice@example.com"), "mailto:alice@example.com");
+        assert_eq!(display("javascript:alert('a@b')"), "javascript:alert('a@b')");
         assert_eq!(display("https://\u{202E}evil.com/\u{2066}path\u{2069}"), "evil.com/path");
     }
 
