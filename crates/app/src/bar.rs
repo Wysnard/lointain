@@ -799,6 +799,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .radius(r)
         .shade(l.shadow_bar)
         .on_press(|_s: &mut State| {})
+        .on_layout(|s: &mut State, r: [f32; 4]| {
+            s.bar.card_rect = Some(r);
+        })
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
         .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the scrim's close below, both on a click outside: either alone still closes; a_click_outside_closes_the_bar checks the pair
@@ -1867,6 +1870,19 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     true
 }
 
+/// Keeps `Host::BarCardRect` in sync with the open command bar card or Find pill (zero host calls
+/// on idle frames), so scroll events outside the card pass through to Chromium.
+pub fn sync_card_rect(s: &mut State) {
+    if s.bar_window.is_none() {
+        return;
+    }
+    let want = s.bar.open.then(|| s.bar.card_rect.map(|r| r.map(f64::from))).flatten();
+    if want != s.bar.sent_card_rect {
+        s.bar.sent_card_rect = want;
+        s.engine.host(lointain_engine::seam::Host::BarCardRect(want)); // sweep: allow, needs the bar's own window (bar_window), which a headless run has none of
+    }
+}
+
 // ---- Tests --------------------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -2521,6 +2537,37 @@ mod tests {
             assert!(wcag(blend(meta_idle, l.surface), l.surface) >= 4.5, "{name}: metadata on surface < 4.5");
             assert!(wcag(blend(meta_sel, sel_bg), sel_bg) >= 4.5, "{name}: metadata on selected row < 4.5");
         }
+    }
+
+    #[test]
+    fn command_bar_and_find_track_laid_out_card_rect_and_clear_on_close() {
+        let mut rt = Runtime::new(State::demo(), view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        assert_eq!(rt.state.bar.card_rect, None);
+
+        // Command bar records its laid-out panel rect for scroll pass-through outside the card.
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0);
+        let bar_r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("bar")).unwrap().rect;
+        assert_eq!(rt.state.bar.card_rect, Some(bar_r));
+        assert!(bar_r[2] > 300.0 && bar_r[3] > 100.0);
+
+        rt.update(|s, tx| s.close_bar(tx));
+        rt.frame(1.5);
+        assert_eq!(rt.state.bar.card_rect, None);
+
+        // Find in page records its laid-out pill rect and clears it on close.
+        rt.update(|s, tx| s.open_bar(BarMode::Find, tx));
+        rt.frame(1.6);
+        rt.frame(2.5);
+        let find_r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("find")).unwrap().rect;
+        assert_eq!(rt.state.bar.card_rect, Some(find_r));
+        assert!(find_r[2] >= crate::find::PILL_MIN_WIDTH && find_r[3] >= crate::find::PILL_HEIGHT - 1.0);
+
+        rt.update(|s, tx| s.close_bar(tx));
+        rt.frame(3.0);
+        assert_eq!(rt.state.bar.card_rect, None);
     }
 }
 

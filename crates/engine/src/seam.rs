@@ -147,6 +147,10 @@ pub enum Host {
     Show(Option<TabKey>, [f64; 4], Option<(TabKey, [f64; 4])>),
     /// The command bar's window over (`true`) or off the browser window.
     Overlay(u32, bool),
+    /// Laid-out rect (`[x, y, w, h]` in browser-window top-left content points) of the open
+    /// command bar or Find pill (`None` when closed), so scroll events outside the card pass
+    /// through the full-window overlay to the Chromium page underneath.
+    BarCardRect(Option<[f64; 4]>),
     /// Click-through drag overlay above every page window (no focus taken).
     DragOverlay(u32, bool),
     /// Click-through hover preview overlay above every page window (no focus taken).
@@ -332,6 +336,7 @@ impl Engine for Cef {
         match call {
             Host::Show(tab, rect, partner) => crate::show(tab, rect, partner),
             Host::Overlay(n, visible) => crate::overlay(n, visible),
+            Host::BarCardRect(rect) => crate::set_bar_card_rect(rect),
             Host::DragOverlay(n, visible) => crate::drag_overlay(n, visible),
             Host::HoverOverlay(n, visible) => crate::hover_overlay(n, visible),
             Host::StatusOverlay(n, visible) => crate::status_overlay(n, visible),

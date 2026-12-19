@@ -469,6 +469,7 @@ pub fn order_back(w: &NSWindow) {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventCreateScrollWheelEvent2(source: *const c_void, units: u32, wheel_count: u32, wheel1: i32, wheel2: i32, wheel3: i32) -> *mut c_void;
+    fn CGEventCreateCopy(event: *const c_void) -> *mut c_void;
     fn CGEventSetLocation(event: *mut c_void, at: NSPoint);
     fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
     fn CFRelease(cf: *const c_void);
@@ -517,6 +518,33 @@ pub struct CGEvent {
 }
 unsafe impl objc2::encode::RefEncode for CGEvent {
     const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
+}
+
+/// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the
+/// view under the pointer, preserving native trackpad phase, momentum, and precise deltas.
+pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {
+    let Some(view) = page.contentView() else { return };
+    let local = page.convertPointFromScreen(at);
+    let target = view.hitTest(local).unwrap_or(view);
+    unsafe {
+        let cg: *const c_void = msg_send![event, CGEvent];
+        if !cg.is_null()
+            && let Some(ph) = primary_height()
+        {
+            let copy = CGEventCreateCopy(cg);
+            if !copy.is_null() {
+                CGEventSetLocation(copy, NSPoint::new(local.x, ph - local.y));
+                let ev: Option<Retained<NSEvent>> =
+                    msg_send![objc2::class!(NSEvent), eventWithCGEvent: copy as *const CGEvent];
+                CFRelease(copy);
+                if let Some(ev) = ev {
+                    let _: () = msg_send![&*target, scrollWheel: &*ev];
+                    return;
+                }
+            }
+        }
+        let _: () = msg_send![&*target, scrollWheel: event];
+    }
 }
 
 /// Scrolls the view under `at` (points from `w`'s content top-left) by `dy` points, as a

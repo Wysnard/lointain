@@ -606,6 +606,8 @@ impl State {
         self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
             if let Some(w) = &self.bar_window {
                 crate::overlay::show(self.engine.as_mut(), w, false); // sweep: allow, needs the bar's own window, which a headless run has none of
             }

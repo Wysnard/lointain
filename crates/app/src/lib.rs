@@ -467,6 +467,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     follow_theme_appearance(s, tx);
     changed |= bar::settle_focus(s, clock, tx);
+    bar::sync_card_rect(s);
     changed |= switcher::poll(s, clock, tx);
     changed |= tab_menu::settle_focus(s, clock, tx);
     changed |= page_menu::settle_focus(s, clock, tx);

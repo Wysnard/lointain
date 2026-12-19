@@ -103,6 +103,62 @@ pub fn peek_transition(prev: PeekRegion, next: PeekRegion) -> (Option<crate::Pee
     (leave, enter)
 }
 
+/// Lifecycle phase of a macOS scroll event, distilled for [`BarScrollLatch`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollPhase {
+    /// Discrete mouse wheel (no trackpad gesture or momentum phase).
+    Discrete,
+    /// Trackpad fingers touched down / gesture started (`MayBegin` or `Began`).
+    Began,
+    /// In-flight gesture or momentum (`Changed`, `Ended` before momentum, `Momentum::Began/Changed`).
+    Active,
+    /// Gesture cancelled or momentum finished (`Cancelled` or `Momentum::Ended/Cancelled`).
+    Ended,
+}
+
+/// Decides whether a `ScrollWheel` event on the full-window command-bar/Find overlay should be
+/// forwarded to the Chromium page underneath (`true`) or kept by the overlay (`false`).
+///
+/// Trackpad gestures that begin inside the floating bar card stay latched to the bar until the
+/// gesture/momentum finishes, so scrolling the command bar's result list never bleeds into the
+/// page underneath. Scrolls outside the bar card over a page are forwarded to Chromium.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BarScrollLatch {
+    latched_to_bar: bool,
+}
+
+impl BarScrollLatch {
+    pub const fn new() -> Self {
+        Self { latched_to_bar: false }
+    }
+
+    pub fn reset(&mut self) {
+        self.latched_to_bar = false;
+    }
+
+    /// Returns `true` when the scroll event should be forwarded to the Chromium page under `at`.
+    pub fn should_forward(&mut self, at: (f64, f64), card: [f64; 4], over_page: bool, phase: ScrollPhase) -> bool {
+        let in_card = inside(at, card);
+        let keep_in_bar = match phase {
+            ScrollPhase::Discrete => {
+                self.latched_to_bar = false;
+                in_card
+            }
+            ScrollPhase::Began => {
+                self.latched_to_bar = in_card;
+                in_card
+            }
+            ScrollPhase::Active => self.latched_to_bar || in_card,
+            ScrollPhase::Ended => {
+                let was = self.latched_to_bar;
+                self.latched_to_bar = false;
+                was || in_card
+            }
+        };
+        !keep_in_bar && over_page
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +235,31 @@ mod tests {
         assert_eq!(peek_transition(PeekRegion::Edge, PeekRegion::Card), (Some(S::EdgeLeave), Some(S::CardEnter)));
         assert_eq!(peek_transition(PeekRegion::Card, PeekRegion::Outside), (Some(S::CardLeave), None));
         assert_eq!(peek_transition(PeekRegion::Card, PeekRegion::Toggle), (Some(S::CardLeave), Some(S::ToggleEnter)));
+    }
+
+    #[test]
+    fn bar_scroll_latch_forwards_outside_card_and_latches_bar_gestures() {
+        let card = [340.0, 90.0, 600.0, 420.0];
+        let mut latch = BarScrollLatch::new();
+
+        // Trackpad scroll starting outside the card over a page forwards through its full lifecycle.
+        assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Began));
+        assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Active));
+        assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Ended));
+
+        // Outside the card but not over a Chromium page (e.g. over the sidebar) never forwards.
+        assert!(!latch.should_forward((120.0, 300.0), card, false, ScrollPhase::Began));
+
+        // Trackpad scroll starting inside the bar card stays latched to the bar even if pointer drifts out.
+        assert!(!latch.should_forward((500.0, 200.0), card, true, ScrollPhase::Began));
+        assert!(!latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Active));
+        assert!(!latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Ended));
+        // Once ended, a fresh gesture outside the card forwards again.
+        assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Began));
+
+        // Discrete mouse wheel evaluates inside/outside per tick without sticking.
+        assert!(!latch.should_forward((500.0, 200.0), card, true, ScrollPhase::Discrete));
+        assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Discrete));
+        assert!(!latch.should_forward((120.0, 300.0), card, false, ScrollPhase::Discrete));
     }
 }
