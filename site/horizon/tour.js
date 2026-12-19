@@ -2,6 +2,7 @@
 // back/forward and the unenhanced page on the same coordinates.
 const chapters = [...document.querySelectorAll('main section')];
 const links = [...document.querySelectorAll('nav div a')];
+const paintings = [...document.querySelectorAll('.paintings > div')];
 const play = document.querySelector('nav button');
 const motion = matchMedia('(min-height: 540px) and (prefers-reduced-motion: no-preference)');
 let frame;
@@ -9,7 +10,7 @@ let selected = -1;
 let height;
 
 function render() {
-  const progress = Math.max(0, scrollY / height);
+  const progress = Math.min(chapters.length - 1, Math.max(0, scrollY / height));
   const current = Math.min(chapters.length - 1, Math.round(progress));
   if (selected !== current) document.body.classList.toggle('night', current === chapters.length - 1);
   chapters.forEach((scene, index) => {
@@ -19,14 +20,18 @@ function render() {
       scene.inert = motion.matches && !active;
       if (active) links[index].setAttribute('aria-current', 'step');
       else links[index].removeAttribute('aria-current');
-      // Let the compositor finish each fade even if scrolling stops halfway.
-      // Earlier panels remain opaque underneath, including during reversals.
-      scene.style.opacity = motion.matches && index > current ? 0 : 1;
     }
-    if (selected === current && Math.abs(delta) > 1) return;
+    // Slide opaque pages through one viewport. No animation clock or
+    // queued transitions: the same scroll offset always draws the same frame.
+    const x = Math.min(1, Math.abs(delta));
+    const shift = Math.sign(delta) * x * x * (3 - 2 * x);
+    scene.style.setProperty('--slide', shift * 100 + 'vw');
+    scene.style.setProperty('--caption', Math.max(0, 1 - x * 2));
+    paintings[index].style.setProperty('--sky', 1 - Math.max(0, shift));
+    scene.style.visibility = motion.matches && x >= 1 ? 'hidden' : '';
     // The first two chapters share a painting. Move it as one layer.
     const distance = index === 1 ? progress : -delta;
-    scene.style.setProperty('--zoom', motion.matches ? 1.035 + Math.max(-1, Math.min(1, distance)) * .035 : 1);
+    paintings[index].style.setProperty('--zoom', 1.035 + Math.max(-1, Math.min(1, distance)) * .035);
   });
   selected = current;
 }
@@ -41,9 +46,9 @@ function configure() {
   pause();
   play.hidden = !motion.matches;
   selected = -1;
-  document.body.classList.toggle('tour', motion.matches);
   height = chapters[0].offsetHeight;
   render();
+  document.body.classList.toggle('tour', motion.matches);
 }
 
 play.onclick = () => {

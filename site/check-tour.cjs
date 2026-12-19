@@ -17,7 +17,7 @@ for (const matches of [false, true]) {
   let pending;
   const context = {
     document: {
-      querySelectorAll: selector => selector === 'main section' ? chapters : links,
+      querySelectorAll: selector => selector === 'nav div a' ? links : chapters,
       querySelector: selector => selector === 'nav button' ? play : { addEventListener() {} },
       getElementById: id => { assert.equal(id, 'private'); return { offsetTop: 3200 }; },
       body: { classList: { toggle() {} } }
@@ -37,7 +37,7 @@ for (const matches of [false, true]) {
     const active = Math.min(4, Math.round(y / 800));
     assert.deepEqual(links.map(link => link.active), links.map((_, i) => i === active));
     assert.equal(chapters[active].inert, false);
-    if (matches) assert.ok(chapters[active].style.opacity >= .49);
+    if (matches) assert.notEqual(chapters[active].style.visibility, 'hidden');
     else assert.ok(chapters.every(c => !c.inert));
   }
   if (matches) {

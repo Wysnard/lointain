@@ -6,9 +6,23 @@ const { pathToFileURL } = require('node:url');
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
   try {
-    for (const [width, height] of [[320, 568], [1440, 900], [390, 844], [640, 360], [360, 640]]) {
+    for (const [width, height] of [[320, 568], [1440, 900], [390, 844], [844, 390], [640, 360], [360, 640]]) {
       const page = await browser.newPage({ viewport: { width, height } });
+      await page.addInitScript(() => {
+        window.flashes = [];
+        function inspect() {
+          if (document.body?.classList.contains('tour')) {
+            const visible = [...document.querySelectorAll('figure')].filter(el =>
+              getComputedStyle(el).visibility === 'visible');
+            if (visible.length !== 1 || !visible[0].closest('.home')) flashes.push(performance.now());
+          }
+          if (performance.now() < 700) requestAnimationFrame(inspect);
+        }
+        requestAnimationFrame(inspect);
+      });
       await page.goto(pathToFileURL('target/site/index.html').href);
+      await page.waitForTimeout(720);
+      assert.deepEqual(await page.evaluate(() => flashes), []);
       page.setDefaultTimeout(3000);
       for (const index of [4, 3, 2, 1, 0]) {
         const link = page.locator('nav div a').nth(index);
@@ -30,14 +44,13 @@ const { pathToFileURL } = require('node:url');
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               rows.push([...document.querySelectorAll('section')].map(section => ({
                 top: section.getBoundingClientRect().top,
-                alpha: Number(getComputedStyle(section).opacity),
+                x: section.querySelector('figure').getBoundingClientRect().x,
                 copy: Number(getComputedStyle(section.querySelector('.copy')).opacity),
                 frame: getComputedStyle(section.querySelector('figure')).visibility
               })));
             }
             await new Promise(resolve => setTimeout(resolve, 520));
-            const settled = [...document.querySelectorAll('section')].map(section =>
-              Number(getComputedStyle(section).opacity));
+            const settled = [...document.querySelectorAll('figure')].map(el => el.getBoundingClientRect().x);
             return { rows, settled };
           }, chapter);
           for (const row of samples.rows) {
@@ -47,8 +60,8 @@ const { pathToFileURL } = require('node:url');
               assert.equal(scene.frame, 'visible');
             }
           }
-          assert.equal(samples.settled[chapter], 1);
-          assert.equal(samples.settled[chapter + 1], 0);
+          assert.ok(samples.rows[0][chapter].x > samples.rows[2][chapter].x);
+          assert.equal(samples.rows[0][chapter].x, samples.settled[chapter]);
         }
       }
       await page.locator('nav > a').click();

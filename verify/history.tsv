@@ -4167,3 +4167,5 @@ ts	id	event	commit	hash	note	result
 2026-12-19T05:42:55Z	horizon-tour	sync	4708659	ad717104f4725dd8	Nearest chapter now selects compositor fade endpoint. Browser test checks settling on reversal.	holds
 2026-12-19T05:43:49Z	horizon-tour	run	4708659	a15555fe4b1c2929	exit 0, 0 s	holds
 2026-12-19T05:43:49Z	horizon-tour	sync	4708659	a15555fe4b1c2929	Cached height refreshed on configure. Rechecked nearest chapter and playback.	holds
+2026-12-19T05:59:49Z	horizon-tour	run	d580010	7517a7bdbc888eea	exit 0, 0 s	holds
+2026-12-19T05:59:49Z	horizon-tour	sync	d580010	7517a7bdbc888eea	Scroll position directly sets travel in viewport units. Property and real CSS boundary tests.	holds

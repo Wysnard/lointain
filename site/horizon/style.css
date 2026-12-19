@@ -1,4 +1,5 @@
 * { box-sizing: border-box }
+html:root { background: #f7ddc7 }
 body { background: #101324 }
 a { color: inherit; text-decoration: none }
 main { color: #212638; position: relative; isolation: isolate }
@@ -57,9 +58,21 @@ section::after { background: linear-gradient(var(--veil), transparent 54%, #0a11
 .private { --pos: 100% 100%; --crop: 100% 81%; --veil: transparent; background: #151730 }
 .private, .night header { color: white }
 .copy { position: relative; z-index: 1; top: 13% }
-.tour section { transition: opacity .46s ease-in-out }
-.tour .copy { transition: opacity .2s ease-out .16s }
-.tour section[inert] .copy { opacity: 0; transition: opacity .14s ease-in }
+.tour section { background: transparent }
+.paintings, .tour section::before, .tour section::after { display: none }
+.tour .paintings { display: block; position: sticky; top: 0; height: 100svh; overflow: hidden }
+.paintings > div {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--veil, #fff4df99), transparent 54%, #0a112955),
+    url(landscapes.webp) var(--pos, 0% 0%) / 202% 202%;
+  transform: scale(var(--zoom, 1));
+  opacity: var(--sky, 0);
+}
+.tour .copy { opacity: var(--caption) }
+.tour figure { transform: translate(calc(-50% + var(--slide)), -50%) }
+.tour section { clip-path: inset(0) }
+.tour header a { background: #fff9; color: #212638; border-radius: 40px; padding-inline: 14px }
 .tour header { transition: color .25s }
 h1, h2 {
   margin: 0;
@@ -136,7 +149,7 @@ header a, nav a, nav button:not([hidden]), footer a {
   .tour #private { margin-top: 400svh }
 }
 @media (min-height: 540px) and (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth }
+  html:focus-within { scroll-behavior: smooth }
 }
 @media (max-width: 700px) {
   .brand { font-size: 22px }
@@ -145,6 +158,7 @@ header a, nav a, nav button:not([hidden]), footer a {
   nav div { order: -1; width: 100%; padding: 3px; justify-content: space-between }
   nav div a { padding-inline: 1vw }
   .copy { top: 18% }
+  .command img { transform: scale(1.43); transform-origin: 50% 31% }
   figure { width: min(96vw, 65svh); top: 55% }
   h1, h2 { font-size: min(9vw, 6svh) }
   p { max-width: 420px }
@@ -153,7 +167,7 @@ header a, nav a, nav button:not([hidden]), footer a {
   .copy { top: 12% }
   h1, h2 { font-size: 34px }
   figure { width: min(94vw, 424px); top: 57% }
-  nav { flex-wrap: nowrap; bottom: 9svh; transform: none }
+  nav { flex-wrap: nowrap; bottom: 9svh; transform: none; position: relative; top: -45px }
   nav div { width: auto }
 }
 @media (max-width: 360px) {

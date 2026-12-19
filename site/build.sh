@@ -118,6 +118,9 @@ for prefix in ('rel="canonical" href="', 'property="og:url" content="'):
     end = page.index('"', start)
     page = page[:end] + "demo.html" + page[end:]
 demo.write_text(page)
+prefix = 'name="theme-color" content="'
+start = head.index(prefix) + len(prefix)
+head = head[:start] + "#f7ddc7" + head[head.index('"', start):]
 Path(sys.argv[2]).write_text(head + Path("site/tour.html").read_text())
 PY
 
