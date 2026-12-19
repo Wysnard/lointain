@@ -150,9 +150,13 @@ fn find_clears_highlights_on_original_tab_when_switching_tabs() {
         "Find started on t1"
     );
 
-    // Switch to t2 while Find is open, then close Find (or close bar).
+    // Switch to t2 while Find is open -> must stop Find on t1 AND immediately search t2.
     rt.state.select(t2);
     rt.frame(1.0 / 60.0);
+    assert!(
+        replay.borrow().sent.iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == t2.0 && text == "hello")),
+        "switching to t2 while Find is open must re-run Find on t2 instead of sticking on Searching"
+    );
     send_key(&mut rt, Key::Escape, Mods::default());
     rt.frame(1.0 / 60.0);
 

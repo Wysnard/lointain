@@ -1793,8 +1793,12 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                     "find.open" => {
                         if !tx.key_repeat() {
-                            s.close_bar(tx);
-                            s.shortcut("find.open", tx);
+                            if s.settings_active() || s.history_active() {
+                                s.close_bar(tx);
+                                s.shortcut("find.open", tx);
+                            } else {
+                                crate::find::open(s, tx);
+                            }
                         }
                         return true;
                     }

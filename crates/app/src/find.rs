@@ -113,6 +113,9 @@ pub fn poll(s: &mut State) -> bool {
     let active = s.b.current().active;
     if s.find.tab.is_some() && s.find.tab != active {
         stop_active(s);
+        if active.is_some() {
+            s.find.searched.clear();
+        }
     }
     if s.bar.query.text == s.find.searched {
         return false;
@@ -154,14 +157,18 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         _ if ev.is_command('f') => {
-            close(s, tx);
+            if !tx.key_repeat() {
+                close(s, tx);
+            }
             true
         }
         _ => {
             if let Some(id) = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) {
                 match id.as_str() {
                     "find.open" => {
-                        close(s, tx);
+                        if !tx.key_repeat() {
+                            close(s, tx);
+                        }
                         return true;
                     }
                     "bar.open" => {

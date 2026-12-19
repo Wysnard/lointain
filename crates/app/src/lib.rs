@@ -1346,7 +1346,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
-    if id == "bar.open" && tx.key_repeat() {
+    if matches!(id.as_str(), "bar.open" | "find.open") && tx.key_repeat() {
         return true;
     }
     s.shortcut(&id, tx);

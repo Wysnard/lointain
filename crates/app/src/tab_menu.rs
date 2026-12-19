@@ -895,6 +895,21 @@ impl State {
         self.renaming = None;
         self.clear_new_space();
         self.cancel_drag();
+        self.dismiss_confirm_quiet();
+        self.dismiss_page_menu_quiet();
+        crate::switcher::dismiss_quiet(self);
+        if self.bar.open {
+            if self.bar.mode == crate::state::BarMode::Find {
+                crate::find::stop_active(self);
+            }
+            self.bar.open = false;
+            self.bar.card_rect = None;
+            crate::bar::sync_card_rect(self);
+            self.bar.scope = None;
+            self.bar.saved_query.clear();
+            self.bar.pop_swallow_repeat = false;
+            crate::suggest::clear(self);
+        }
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
         self.open_folder_menu_at(fid, Section::Root, anchor, return_key, false);
         if self.tab_menu.is_some() {
