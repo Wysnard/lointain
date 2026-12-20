@@ -361,7 +361,10 @@ wrap_download_handler! {
                 DOWNLOAD_TABS.lock().unwrap().insert(id, key_of(&self.key));
             } else {
                 DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
-                DOWNLOAD_TABS.lock().unwrap().remove(&id);
+                let tab = DOWNLOAD_TABS.lock().unwrap().remove(&id);
+                if let Some(tab) = tab {
+                    crate::let_lingering_page_go_later(tab);
+                }
             }
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());

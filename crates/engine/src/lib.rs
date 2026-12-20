@@ -1845,12 +1845,67 @@ pub fn close_tab(key: TabKey) {
             mac::set_visible(ns, false);
             mac::close(ns);
         }
-        if let Some(b) = tab.view.browser()
-            && let Some(h) = b.host()
-        {
-            h.close_browser(1);
+        // A download belongs to the page that started it: closing that page now would stop the
+        // download (it froze, said "Going" forever and kept no file). The page stays, hidden and
+        // out of every list, until its last download ends (`let_lingering_page_go`), as in Chrome
+        // a download outlives its tab.
+        if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
+            if debug() {
+                eprintln!("[download] tab {key} closed while downloading: its page stays until the download ends");
+            }
+            LINGERING.with(|l| l.borrow_mut().insert(key, tab));
+            return;
         }
-        tab.window.close();
+        destroy_page(tab);
+    }
+}
+
+thread_local! {
+    /// Pages of closed tabs kept until their downloads end (see `close_tab`), by tab key.
+    static LINGERING: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
+}
+
+fn destroy_page(tab: TabWin) {
+    if let Some(b) = tab.view.browser()
+        && let Some(h) = b.host()
+    {
+        h.close_browser(1);
+    }
+    tab.window.close();
+}
+
+thread_local! {
+    static LINGERING_DUE: RefCell<Vec<TabKey>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `let_lingering_page_go` on the next turn of the main loop: never from inside the download
+/// callback of the very page it may close.
+pub(crate) fn let_lingering_page_go_later(key: TabKey) {
+    if !LINGERING.with(|l| l.borrow().contains_key(&key)) {
+        return;
+    }
+    LINGERING_DUE.with(|d| d.borrow_mut().push(key));
+    extern "C" fn due(_: *mut c_void) {
+        for key in LINGERING_DUE.with(|d| std::mem::take(&mut *d.borrow_mut())) {
+            let_lingering_page_go(key);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(0, due);
+    #[cfg(not(target_os = "macos"))]
+    due(std::ptr::null_mut());
+}
+
+/// A download of `key`'s page ended: a closed tab's page kept for its downloads goes once none runs.
+pub(crate) fn let_lingering_page_go(key: TabKey) {
+    if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
+        return;
+    }
+    if let Some(tab) = LINGERING.with(|l| l.borrow_mut().remove(&key)) {
+        if debug() {
+            eprintln!("[download] tab {key}'s last download ended: its page goes");
+        }
+        destroy_page(tab);
     }
 }
 

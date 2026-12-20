@@ -33,7 +33,7 @@ export PAGES="http://127.0.0.1:$port" DLS="http://127.0.0.1:$dport"
 launch() {
   local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} kill_at=${6:-} hook=${7:-} log="$1/run-$2.log" pid hpid=""
   LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
-    LOINTAIN_EXTENSIONS="${EXTENSIONS:-}" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$dir/shots" \
+    LOINTAIN_EXTENSIONS="${EXTENSIONS:-}" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$dir/shots" LOINTAIN_DOWNLOADS="$dir/downloads" \
     LOINTAIN_POKE="$poke,$secs:quit" LOINTAIN_OPEN="$url" "$bin" >"$log" 2>&1 &
   pid=$!
   [ -n "$hook" ] && { HOME_DIR="$dir/home" bash -c "$hook" >>"$dir/hook-$k.log" 2>&1 & hpid=$!; }
@@ -69,7 +69,7 @@ run_one() {
   # shellcheck disable=SC1090
   . scripts/break-live/_lib.sh; . "$f"
   local dir="$out/$NAME"
-  rm -rf "$dir"; mkdir -p "$dir/home"; : >"$dir/verdict"
+  rm -rf "$dir"; mkdir -p "$dir/home" "$dir/downloads"; : >"$dir/verdict"
   # CONFIG: "section.key = value" lines, set in a copy of the default config.toml.
   if [ -n "$CONFIG" ]; then CONFIG="$CONFIG" python3 -I -c '
 import os, re, sys
