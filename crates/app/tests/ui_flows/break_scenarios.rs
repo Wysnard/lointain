@@ -17,10 +17,13 @@
 //! z-ordering and Chromium C++ memory corruption remain outside headless scope.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
+use lointain_core::agent_run::{self, Runs as AgentRuns};
 use lointain_core::bookmark_import as core_bm;
 use lointain_core::commands::Action;
 use lointain_core::config::Config;
@@ -72,13 +75,22 @@ fn assert_state_invariants(s: &State, ctx: &str) {
     assert!(active.len() <= 1, "{ctx}: overlapping bar-overlay modals: {active:?}");
 }
 
-fn replay_state() -> (State, Rc<RefCell<Replay>>) {
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn replay_state() -> (State, Rc<RefCell<Replay>>, TempDirGuard) {
     let (engine, replay) = Replay::shared(vec![]);
     let dir = std::env::temp_dir().join(format!(
         "lointain-break-{}",
         std::thread::current().name().unwrap_or("test").replace("::", "-")
     ));
     let _ = std::fs::remove_dir_all(&dir);
+    let guard = TempDirGuard(dir.clone());
     let cfg = Config::default();
     let mut s = State::with(
         dir,
@@ -94,7 +106,7 @@ fn replay_state() -> (State, Rc<RefCell<Replay>>) {
     // Simulate Chromium finished booting so page creation & jar commands fire normally.
     let mut tx = Tx::default();
     s.on_engine(Event::Ready, &mut tx);
-    (s, replay)
+    (s, replay, guard)
 }
 
 // =================================================================================================
@@ -105,7 +117,7 @@ fn replay_state() -> (State, Rc<RefCell<Replay>>) {
 /// URLs into history, recents, or a normal Space's RequestContext.
 #[test]
 fn scenario_01_private_night_link_preview_isolation() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
 
     // Open Private Night via Shift+Cmd+N
@@ -141,7 +153,7 @@ fn scenario_01_private_night_link_preview_isolation() {
 /// in a normal Space's cookie jar and never promote into Private Night.
 #[test]
 fn scenario_02_external_url_handoff_while_private_active() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let normal_sp = rt.state.b.active_space;
     let normal_jar = rt.state.b.space_jar(normal_sp).unwrap();
@@ -172,7 +184,7 @@ fn scenario_02_external_url_handoff_while_private_active() {
 /// Scenario 3: Space Cookie Jar cross-contamination during mid-load moves and undo close.
 #[test]
 fn scenario_03_space_cookie_jar_move_and_undo() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let sp1 = rt.state.b.active_space;
     let jar1 = rt.state.b.space_jar(sp1).unwrap();
@@ -262,7 +274,7 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
 /// name gets a fresh jar and never inherits the deleted Space's logins.
 #[test]
 fn scenario_04_space_delete_retires_jar_and_never_reuses() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
 
@@ -411,7 +423,7 @@ fn scenario_06_url_and_origin_spoofing() {
 
     // Rendered UI check: open an IPv6 URL in a headless runtime and verify the address pill
     // actually renders "[::1]" (not "[").
-    let (s, _replay) = replay_state();
+    let (s, _replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
     type_text(&mut rt, "http://[::1]:8080/x");
@@ -429,7 +441,7 @@ fn scenario_06_url_and_origin_spoofing() {
 /// must be blocked or safely redirected without exposing raw Chromium extension internals.
 #[test]
 fn scenario_07_internal_scheme_boundary() {
-    let (s, _replay) = replay_state();
+    let (s, _replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
     rt.state.open_tab("https://untrusted.example/");
@@ -511,7 +523,7 @@ fn scenario_08_overlay_z_order_and_modal_exclusivity() {
 /// Scenario 9: Extension bridge (`ext_bridge`) crash & queue recovery when manager page dies mid-flight.
 #[test]
 fn scenario_09_extension_bridge_crash_and_recovery() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
 
@@ -579,7 +591,7 @@ fn scenario_10_multi_overlay_teardown_race() {
 
     // Verify dismissing a MoveBusy confirm quietly via real Ctrl+Tab switcher drains queued_moves
     // (previously stranded the queue across all 7 callers of dismiss_confirm_quiet!).
-    let (s2, r2) = replay_state();
+    let (s2, r2, _guard2) = replay_state();
     let mut rt2 = runtime_for(s2, (1320.0, 860.0));
     let sp2 = rt2.state.b.spaces[1].id;
     let sp2_name = rt2.state.b.space(sp2).unwrap().name.clone();
@@ -683,15 +695,24 @@ fn scenario_11_split_view_flip_close_and_narrow_resize() {
     assert!(rt.state.b.current().splits.is_empty(), "closing one split half must dissolve the split");
     assert_state_invariants(&rt.state, "scenario_11 after close");
 
-    // Recreate split and render at minimum window size (720x480) -> must not panic
-    let mut narrow = main_runtime(|s| {
-        let sp = s.b.active_space;
-        let a = s.b.new_tab(sp, "https://narrow-a.example/").unwrap();
-        let b = s.b.new_tab(sp, "https://narrow-b.example/").unwrap();
-        let _ = s.b.select_tab(a);
-        let _ = s.b.split(a, b, Side::Right);
-    }, (720.0, 480.0));
+    // Recreate split with live engine at minimum window size (720x480) -> both split panes must get real positive rects
+    let (mut ns, _nr, _ng) = replay_state();
+    ns.sidebar = false;
+    let mut narrow = runtime_for(ns, (720.0, 480.0));
+    narrow.state.open_tab("https://narrow-a.example/");
+    let a = narrow.state.b.current().active.unwrap();
+    narrow.state.open_tab("https://narrow-b.example/");
+    let b = narrow.state.b.current().active.unwrap();
+    narrow.state.b.split(a, b, Side::Right).expect("split created");
     narrow.frame(1.0 / 60.0);
+    let (primary, left_rect, secondary) = lointain::split::place(&narrow.state, [0.0, 0.0, 720.0, 480.0]);
+    let (_, right_rect) = secondary.expect("split must place a second pane at 720x480");
+    assert!(primary.is_some());
+    assert!(left_rect[2] >= 200.0 && right_rect[2] >= 200.0, "both split panes must have positive usable widths: left={left_rect:?}, right={right_rect:?}");
+    assert!(
+        (left_rect[0] + left_rect[2] <= right_rect[0] + 1.0) || (right_rect[0] + right_rect[2] <= left_rect[0] + 1.0),
+        "split panes must not overlap: left={left_rect:?}, right={right_rect:?}"
+    );
     assert_state_invariants(&narrow.state, "scenario_11 min window");
 }
 
@@ -772,7 +793,7 @@ fn scenario_13_ctrl_tab_switcher_tab_close_and_cancel() {
 /// while `AskBusy` is in flight must not panic when `Event::Busy` arrives late.
 #[test]
 fn scenario_14_sleeping_tabs_busy_and_late_reply_race() {
-    let (mut s, replay) = replay_state();
+    let (mut s, replay, _guard) = replay_state();
     s.config.tabs.sleep_after = 1; // 1 minute
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
@@ -830,7 +851,7 @@ fn scenario_14_sleeping_tabs_busy_and_late_reply_race() {
 /// Scenario 15: Renderer crash & load-error recovery + Reload + Zoom + Space switch.
 #[test]
 fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
-    let (s, replay) = replay_state();
+    let (s, replay, _guard) = replay_state();
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
 
@@ -850,18 +871,24 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
     rt.frame(1.0 / 60.0);
     assert!(rt.state.is_recovery_tab(tab), "Crashed must stay in recovery state");
 
-    // Adjust zoom and trigger Reload (Cmd+R) repeatedly -> must actually emit a reload/retry command
+    // Adjust zoom and trigger Reload (Cmd+R) repeatedly -> must emit both Zoom and Reload/Retry commands
     let sent_before_reload = replay.borrow().sent.len();
     send_key(&mut rt, Key::Command('='), Mods { cmd: true, ..Mods::default() });
     send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
     send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
     rt.frame(1.0 / 60.0);
-    assert!(
-        replay.borrow().sent[sent_before_reload..]
-            .iter()
-            .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.0)),
-        "Cmd+R on recovery tab must trigger a reload/retry command"
-    );
+    {
+        let cmds = &replay.borrow().sent[sent_before_reload..];
+        assert!(
+            cmds.iter().any(|c| matches!(c, Command::Zoom { tab: k, .. } if *k == tab.0)),
+            "Cmd+= must emit Command::Zoom, got: {cmds:?}"
+        );
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.0)),
+            "Cmd+R on recovery tab must trigger a reload/retry command"
+        );
+    }
 
     // Subsequent successful navigation clears recovery
     rt.state.on_engine(Event::Url(tab.0, "https://stable.example/".into()), &mut tx);
@@ -1043,7 +1070,7 @@ fn scenario_20_folders_pins_and_spaces_overflow_stress() {
 
 #[test]
 fn stretch_seeded_cross_feature_fuzz_500_steps() {
-    let (mut s, replay) = replay_state();
+    let (mut s, replay, _guard) = replay_state();
     s.config.tabs.sleep_after = 1; // 1 minute so sleeping tabs actually trigger during fuzzing
     let mut rt = runtime_for(s, (1320.0, 860.0));
     let mut tx = Tx::default();
@@ -1057,10 +1084,15 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
 
     let mut splits_seen = 0usize;
     let mut tabs_slept = 0usize;
+    let mut recent_ops: VecDeque<(usize, u64)> = VecDeque::with_capacity(10);
 
     for step in 0..500 {
         let created_before = rt.state.created.len();
         let op = next() % 18;
+        if recent_ops.len() == 10 {
+            recent_ops.pop_front();
+        }
+        recent_ops.push_back((step, op));
         match op {
             0 => send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() }),
             1 => send_key(&mut rt, Key::Command('l'), Mods { cmd: true, ..Mods::default() }),
@@ -1168,10 +1200,158 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
         }
         assert!(
             !rt.state.history.iter().any(|h| h.url.contains("fuzz-priv-")),
-            "fuzz step {step}: private URL leaked into persistent history"
+            "fuzz step {step} (recent={recent_ops:?}): private URL leaked into persistent history"
         );
-        assert_state_invariants(&rt.state, &format!("fuzz step {step}"));
+        assert_state_invariants(&rt.state, &format!("fuzz step {step} (recent={recent_ops:?})"));
     }
     assert!(splits_seen > 0, "fuzz must actually exercise Split View (got 0 steps with splits)");
     assert!(tabs_slept > 0, "fuzz must actually exercise sleeping tabs (got 0 tabs slept)");
+}
+
+// =================================================================================================
+// V. New High-Risk Security & Isolation Scenarios (#21 - #23)
+// =================================================================================================
+
+/// Scenario 21: Agent Run Token isolation — an agent run token must never reach a user-dragged
+/// tab in the same folder, another folder, Private Night, or non-web URLs, and loses all access
+/// once altered or ended.
+#[test]
+fn scenario_21_agent_run_token_isolation() {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    let sp = rt.state.b.active_space;
+    let agent_folder = rt.state.b.create_agent_folder(sp, "Agent Work", "claude").unwrap();
+    let other_folder = rt.state.b.create_folder(sp, "Personal", Section::Kept, &[]).unwrap();
+
+    // Start an agent run with a 32-byte secret
+    let mut runs = AgentRuns::default();
+    let secret = [0xA5u8; 32];
+    let token = runs.start(agent_folder, &secret);
+    assert!(runs.folder(&token, &rt.state.b) == Some(agent_folder));
+
+    // Tab opened BY the agent is reachable; tab opened by the person and placed into the same
+    // folder is NOT reachable by the agent token.
+    let agent_tab = rt.state.b.new_tab_in_folder(sp, agent_folder, "https://docs.rs/").unwrap();
+    runs.opened(agent_folder, agent_tab);
+    let user_tab = rt.state.b.new_tab_in_folder(sp, agent_folder, "https://bank.example/").unwrap();
+    let other_tab = rt.state.b.new_tab_in_folder(sp, other_folder, "https://mail.example/").unwrap();
+
+    assert!(runs.reaches_tab(&token, agent_tab, &rt.state.b), "agent token must reach its own tab");
+    assert!(!runs.reaches_tab(&token, user_tab, &rt.state.b), "agent token must NEVER reach a person's tab in the same folder");
+    assert!(!runs.reaches_tab(&token, other_tab, &rt.state.b), "agent token must NEVER reach another folder's tab");
+
+    // Agent run must refuse non-web schemes
+    assert!(agent_run::may_visit("https://example.com/"));
+    assert!(!agent_run::may_visit("file:///etc/passwd"));
+    assert!(!agent_run::may_visit("lointain://settings"));
+    assert!(!agent_run::may_visit("chrome://extensions"));
+    assert!(!agent_run::may_visit("javascript:alert(1)"));
+
+    // Altered token or ended run reaches nothing
+    let mut bad_token = token.clone();
+    bad_token.push('0');
+    assert_eq!(runs.folder(&bad_token, &rt.state.b), None);
+    assert!(!runs.reaches_tab(&bad_token, agent_tab, &rt.state.b));
+    runs.end(agent_folder);
+    assert_eq!(runs.folder(&token, &rt.state.b), None);
+    assert!(!runs.reaches_tab(&token, agent_tab, &rt.state.b));
+}
+
+/// Scenario 22: Luau Mods (`mods.rs`) sandbox escape, infinite loop DoS, and tab-bomb DoS.
+#[test]
+fn scenario_22_luau_mods_sandbox_and_tab_bomb_dos() {
+    let dir = std::env::temp_dir().join(format!(
+        "lointain-break-mods-{}",
+        std::thread::current().name().unwrap_or("test").replace("::", "-")
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let _guard = TempDirGuard(dir.clone());
+
+    // 1. Sandbox escape attempts (os.execute / io.open)
+    std::fs::write(
+        dir.join("escape.luau"),
+        r#"lointain.command({ id = "esc", title = "Escape" }, function() os.execute("id") end)"#,
+    )
+    .unwrap();
+    // 2. Infinite loop DoS
+    std::fs::write(
+        dir.join("hang.luau"),
+        r#"lointain.command({ id = "hang", title = "Hang" }, function() while true do end end)"#,
+    )
+    .unwrap();
+    // 3. Tab-bomb DoS (5,000 lointain.open calls in 1 run -> must be capped at MAX_EFFECTS)
+    std::fs::write(
+        dir.join("tabbomb.luau"),
+        r#"lointain.command({ id = "bomb", title = "Bomb" }, function() for i = 1, 5000 do lointain.open("https://example.com/" .. i) end end)"#,
+    )
+    .unwrap();
+    // 4. Syntax error mod -> must be recorded in problems, not panic
+    std::fs::write(dir.join("broken.luau"), "function ((( broken").unwrap();
+
+    let mods = lointain::mods::Mods::load(&dir);
+    assert!(mods.problems.iter().any(|p| p.contains("broken.luau")), "broken mod must be reported in problems");
+
+    assert!(mods.run("escape:esc", lointain::mods::Snapshot::default()).is_err(), "os.execute must fail in sandbox");
+    let hang_err = mods.run("hang:hang", lointain::mods::Snapshot::default()).unwrap_err();
+    assert!(hang_err.contains("250 ms"), "infinite loop must be interrupted at 250 ms, got: {hang_err}");
+
+    let bomb_err = mods.run("tabbomb:bomb", lointain::mods::Snapshot::default()).unwrap_err();
+    assert!(
+        bomb_err.contains(&lointain::mods::MAX_EFFECTS.to_string()),
+        "5000-tab bomb must be stopped by MAX_EFFECTS cap, got: {bomb_err}"
+    );
+}
+
+/// Scenario 23: Lookalike host & site-boundary spoofing checks (Chrome Web Store lookalikes,
+/// subdomain confusion, userinfo, and backslash authority boundaries).
+#[test]
+fn scenario_23_lookalike_host_and_site_script_boundaries() {
+    let lookalikes = [
+        ("https://chromewebstore.google.com.evil.example/", "chromewebstore.google.com.evil.example"),
+        ("https://chromewebstore.google.com@evil.example/", "evil.example"),
+        ("https://evil.example\\@chromewebstore.google.com/", "evil.example"),
+        ("https://accounts.google.com.evil.example/login", "accounts.google.com.evil.example"),
+    ];
+    for (url, expected_host) in lookalikes {
+        assert_eq!(core_url::host_str(url), Some(expected_host), "host_str({url})");
+        assert!(
+            !core_lp::same_site(url, "https://chromewebstore.google.com/"),
+            "lookalike {url} must not match same_site with chromewebstore.google.com"
+        );
+    }
+    assert!(
+        !core_url::is_sign_in_page("https://evil.example\\@accounts.google.com/"),
+        "backslash lookalike must not trigger sign-in hint"
+    );
+}
+
+// =================================================================================================
+// VI. Named Bug-Regression Tests (each failed before its fix in this run)
+// =================================================================================================
+
+#[test]
+fn bug_01_ipv6_address_pill_shows_bracketed_host_not_open_bracket() {
+    assert_eq!(core_url::host_str("http://[::1]:8080/x"), Some("[::1]"));
+}
+
+#[test]
+fn bug_02_userinfo_stripped_while_preserving_mailto_and_javascript() {
+    assert_eq!(core_url::display("https://apple.com@evil.com/login"), "evil.com/login");
+    assert_eq!(core_url::display("mailto:alice@example.com"), "mailto:alice@example.com");
+    assert_eq!(core_url::display("javascript:alert('a@b')"), "javascript:alert('a@b')");
+}
+
+#[test]
+fn bug_03_luau_mod_tab_bomb_capped_at_max_effects() {
+    let dir = std::env::temp_dir().join("lointain-break-bug03-tabbomb");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let _guard = TempDirGuard(dir.clone());
+    std::fs::write(
+        dir.join("bomb.luau"),
+        r#"lointain.command({ id = "go", title = "Go" }, function() for i = 1, 100 do lointain.open("https://example.com/" .. i) end end)"#,
+    )
+    .unwrap();
+    let mods = lointain::mods::Mods::load(&dir);
+    assert!(mods.run("bomb:go", lointain::mods::Snapshot::default()).is_err());
 }

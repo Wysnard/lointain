@@ -4319,3 +4319,5 @@ ts	id	event	commit	hash	note	result
 2026-12-19T23:05:01Z	jar-move-hint	sync	8c8a480	5e427d3f46cdb227	Verified green after Round 3 F1 bar/overlay guard	holds
 2026-12-19T23:05:01Z	browser-break-scenarios	run	8c8a480	c49adcae575e3272	exit 0, 0.8 s	holds
 2026-12-19T23:05:02Z	browser-break-scenarios	sync	8c8a480	c49adcae575e3272	Verified green after Round 3 F1 bar/overlay guard	holds
+2026-12-20T00:22:34Z	seam-sweep	run	4859800	7981cd8dc25067de	exit 0, 4.1 s	holds
+2026-12-20T00:22:39Z	seam-sweep	sync	4859800	7981cd8dc25067de	Verified green after mods MAX_EFFECTS cap and site_scripts backslash guard	holds
