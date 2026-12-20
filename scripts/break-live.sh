@@ -70,7 +70,22 @@ run_one() {
   . scripts/break-live/_lib.sh; . "$f"
   local dir="$out/$NAME"
   rm -rf "$dir"; mkdir -p "$dir/home"; : >"$dir/verdict"
-  if [ -n "$CONFIG" ]; then { cat defaults/config.toml; printf '\n%s\n' "$CONFIG"; } >"$dir/home/config.toml"; fi
+  # CONFIG: "section.key = value" lines, set in a copy of the default config.toml.
+  if [ -n "$CONFIG" ]; then CONFIG="$CONFIG" python3 -I -c '
+import os, re, sys
+text = open(sys.argv[1]).read()
+for line in os.environ["CONFIG"].splitlines():
+    if not line.strip(): continue
+    key, val = (x.strip() for x in line.split("=", 1))
+    sec, name = key.rsplit(".", 1)
+    m = re.search(r"(?m)^\[" + re.escape(sec) + r"\]\s*$", text)
+    if not m: text += "\n[%s]\n%s = %s\n" % (sec, name, val); continue
+    end = re.search(r"(?m)^\[", text[m.end():]); end = m.end() + (end.start() if end else len(text) - m.end())
+    body = text[m.end():end]
+    if re.search(r"(?m)^" + re.escape(name) + r"\s*=", body): body = re.sub(r"(?m)^" + re.escape(name) + r"\s*=.*$", name + " = " + val, body)
+    else: body = "\n" + name + " = " + val + body
+    text = text[:m.end()] + body + text[end:]
+open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"; fi
   launch "$dir" 1 "$SECS" "$POKE" "$URL" "$KILL_AT" "$HOOK"
   [ -n "$RELAUNCH" ] && launch "$dir" 2 "${RELAUNCH_SECS:-10}" "$RELAUNCH" "" "" "$HOOK2"
   cat "$dir"/run-*.log >"$dir/all.log"

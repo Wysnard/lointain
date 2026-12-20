@@ -243,17 +243,18 @@ pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32) {
     focus_page(key);
     // Chromium gives its view the keys a moment after the focus call; a key sent at once can
     // reach the bare window instead and be lost.
-    PENDING_KEY.with(|p| p.set(Some((key, mac, ch, mods))));
+    // Queued in order (a word typed at once keeps every letter), each 150 ms after its focus call.
+    PENDING_KEY.with(|p| p.borrow_mut().push_back((key, mac, ch, mods)));
     #[cfg(target_os = "macos")]
     mac::on_main_after(150, send_pending_key);
 }
 
 thread_local! {
-    static PENDING_KEY: std::cell::Cell<Option<(TabKey, u16, char, u32)>> = const { std::cell::Cell::new(None) };
+    static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<(TabKey, u16, char, u32)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
 extern "C" fn send_pending_key(_: *mut c_void) {
-    let Some((key, code, ch, mods)) = PENDING_KEY.with(|p| p.take()) else { return };
+    let Some((key, code, ch, mods)) = PENDING_KEY.with(|p| p.borrow_mut().pop_front()) else { return };
     #[cfg(target_os = "macos")]
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -338,6 +339,29 @@ pub fn move_real_pointer_to(at: (f64, f64)) {
     if let Some(p) = parent() {
         mac::post_real_move(&p, at);
     }
+}
+
+/// Clicks a button of the newest visible untitled window that is neither the browser window nor a
+/// page (a Chromium dialog such as "Leave site?"), at `at` points from its top-left (live break
+/// checks). Returns the window's number, or `None` when no such window shows.
+pub fn click_dialog(at: (f64, f64)) -> Option<isize> {
+    #[cfg(target_os = "macos")]
+    {
+        let mtm = objc2::MainThreadMarker::new()?;
+        let p = parent().map(|p| p.windowNumber());
+        let pages: Vec<isize> = TABS.with(|t| t.borrow().values().filter_map(|w| w.ns.as_ref().map(|n| n.windowNumber())).collect());
+        let w = objc2_app_kit::NSApp(mtm)
+            .windows()
+            .iter()
+            .filter(|w| w.isVisible() && w.alphaValue() > 0.01 && !w.title().to_string().starts_with("Lointain"))
+            .filter(|w| Some(w.windowNumber()) != p && !pages.contains(&w.windowNumber()))
+            .max_by_key(|w| w.windowNumber())?;
+        let h = w.frame().size.height;
+        mac::post_click(&w, objc2_foundation::NSPoint::new(at.0, h - at.1));
+        Some(w.windowNumber())
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
 }
 
 /// Mouse input into the browser window's own UI (sidebar, bar, menus) at window points, through

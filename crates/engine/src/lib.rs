@@ -3549,6 +3549,26 @@ pub fn window_numbers() -> (Option<isize>, Vec<(TabKey, isize)>) {
     (None, vec![])
 }
 
+/// Every visible window of the app: (window-server number, title, frame), for live break checks
+/// that capture dialogs and overlays as well as the browser window and its pages.
+pub fn visible_windows() -> Vec<(isize, String, [f64; 4])> {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return vec![] };
+        objc2_app_kit::NSApp(mtm)
+            .windows()
+            .iter()
+            .filter(|w| w.isVisible() && w.alphaValue() > 0.01)
+            .map(|w| {
+                let f = w.frame();
+                (w.windowNumber(), w.title().to_string(), [f.origin.x, f.origin.y, f.size.width, f.size.height])
+            })
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    vec![]
+}
+
 pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
     #[cfg(target_os = "macos")]
     {

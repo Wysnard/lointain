@@ -459,12 +459,29 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let (ui, pages) = engine::window_numbers();
             let mut all: Vec<(String, isize)> = ui.map(|n| (format!("{arg}-ui"), n)).into_iter().collect();
             all.extend(pages.into_iter().map(|(k, n)| (format!("{arg}-page-{k}"), n)));
+            for (n, title, f) in engine::visible_windows() {
+                if !all.iter().any(|(_, m)| *m == n) {
+                    eprintln!("[poke] shot window #{n} {title:?} frame={:?}", f.map(f64::round));
+                    all.push((format!("{arg}-win-{n}"), n));
+                }
+            }
             for (file, n) in all {
                 let path = format!("{dir}/{file}.png");
                 eprintln!("[poke] shot {path}");
                 // sweep: allow, a test-only screenshot that draws nothing
                 let _ = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-o", "-l", &n.to_string(), &path]).spawn();
             }
+        }
+        // Answers Chromium's "Leave site?" dialog (260x226 points): "cancel" or "leave".
+        "click-dialog" => {
+            // Or "x;y": any point of the newest dialog window (a JavaScript alert or confirm).
+            let xy: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+            let at = match (arg, xy.as_slice()) {
+                (_, [x, y]) => (*x, *y),
+                ("leave", _) => (189.0, 196.0),
+                _ => (71.0, 196.0),
+            };
+            eprintln!("[poke] click-dialog {arg} -> window {:?}", engine::click_dialog(at));
         }
         "windows" => engine::dump_windows(arg),
         "keep-bar" => {
