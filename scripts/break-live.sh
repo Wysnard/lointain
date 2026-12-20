@@ -58,16 +58,22 @@ launch() {
   grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
   grep -q 'background: took_focus=' "$log" || echo "NO-END: the run ended without its background line" >>"$dir/verdict"
   grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
-  # The last planned step (before quit) must have run.
-  local last=${poke##*,}; last=${last#*:}
-  grep -qF "[poke] $last" "$log" || echo "SHORT: the last step ($last) never ran" >>"$dir/verdict"
+  # The plan's last step is the quit the harness adds, and only it says "[poke] quit": a run
+  # that never got there was cut short. Every planned step must also have logged its line.
+  grep -qF "[poke] quit" "$log" || echo "SHORT: the plan never reached its quit" >>"$dir/verdict"
+  local planned ran; planned=$(printf '%s' "$poke,$secs:quit" | tr ',' '\n' | grep -c ':')
+  ran=$(grep -cE '^\[poke\] ([^ ]*|[a-z?-]+=.*)$' "$log")
+  [ "$ran" -ge "$planned" ] || echo "SHORT: $ran of $planned planned steps logged" >>"$dir/verdict"
 }
 
 run_one() {
   local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT REJECT EXTENSIONS KILL_AT HOOK HOOK2
   NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""
+  [ -f "$f" ] || { echo "FAIL  no scenario $f"; printf '%s\tFAIL\tno such scenario\n' "$f" >>"$out/summary.tsv"; return 1; }
   # shellcheck disable=SC1090
   . scripts/break-live/_lib.sh; . "$f"
+  # An empty name would make the folder below target/break-live itself, and wipe every log.
+  [ -n "$NAME" ] || { echo "FAIL  $f sets no NAME"; printf '%s\tFAIL\tno NAME\n' "$f" >>"$out/summary.tsv"; return 1; }
   local dir="$out/$NAME"
   rm -rf "$dir"; mkdir -p "$dir/home" "$dir/downloads"; : >"$dir/verdict"
   # CONFIG: "section.key = value" lines, set in a copy of the default config.toml.
@@ -88,7 +94,7 @@ for line in os.environ["CONFIG"].splitlines():
 open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"; fi
   launch "$dir" 1 "$SECS" "$POKE" "$URL" "$KILL_AT" "$HOOK"
   [ -n "$RELAUNCH" ] && launch "$dir" 2 "${RELAUNCH_SECS:-10}" "$RELAUNCH" "" "" "$HOOK2"
-  cat "$dir"/run-*.log >"$dir/all.log"
+  cat "$dir"/run-*.log "$dir"/hook-*.log >"$dir/all.log" 2>/dev/null
   local e
   for e in ${EXPECT[@]+"${EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/verdict"; done
   for e in ${REJECT[@]+"${REJECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" && echo "UNWANTED: $e" >>"$dir/verdict"; done

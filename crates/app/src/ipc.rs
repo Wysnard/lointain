@@ -1023,16 +1023,15 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             None => (IpcResponse::err(format!("space '{target}' not found")), false),
         },
         IpcRequest::SpaceNew { name } => {
-            let trimmed = name.trim();
-            if trimmed.is_empty() {
+            // The model's rule, as the bar and rename use it: trimmed, never empty, at most
+            // MAX_SPACE_NAME characters; the reply says when the name was cut.
+            let Ok(clean) = lointain_core::Browser::normalize_space_name(&name) else {
                 return (IpcResponse::err("space name cannot be empty"), false);
-            }
-            // The bar's own rule (`new_space_followups`): at most MAX_SPACE_NAME characters.
-            let capped: String = trimmed.chars().take(lointain_core::model::MAX_SPACE_NAME).collect();
-            let name = capped.trim_end();
-            let sid = s.b.new_space(name);
+            };
+            let trimmed = clean.chars().count() < name.trim().chars().count();
+            let sid = s.b.new_space(&clean);
             s.dirty = true;
-            (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": name })), true)
+            (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": clean, "trimmed": trimmed })), true)
         }
         IpcRequest::JarForget { jar } => {
             if s.forget_jars(&[jar]) == 1 {

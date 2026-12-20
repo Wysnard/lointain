@@ -346,6 +346,7 @@ fn live_ipc_handlers_control_tabs_spaces_actions_and_color() {
     let long = "Long".repeat(150);
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceNew { name: long.clone() });
     assert!(resp.ok);
+    assert_eq!(resp.data.as_ref().and_then(|d| d["trimmed"].as_bool()), Some(true), "the reply says the name was cut");
     let capped: String = long.chars().take(lointain_core::model::MAX_SPACE_NAME).collect();
     assert_eq!(rt.state.b.current().name, capped, "the CLI caps a Space name as the bar does");
     let (resp, _) = ipc::handle_sync_request(&mut rt.state, &mut tx, IpcRequest::SpaceDelete { target: capped });

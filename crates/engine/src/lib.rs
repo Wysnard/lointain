@@ -1854,19 +1854,34 @@ pub fn close_tab(key: TabKey) {
         // download (it froze, said "Going" forever and kept no file). The page stays, hidden and
         // out of every list, until its last download ends (`let_lingering_page_go`), as in Chrome
         // a download outlives its tab.
+        // The kept page takes a key of its own, from a range no tab uses: the tab's key may
+        // get a new page at once (a move to another Space's jar makes one under the same key),
+        // whose own close must not overwrite this one, and the kept page's title, address and
+        // sound must not land on that tab's row. Its running downloads follow it to the new key.
         if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
-            if debug() {
-                eprintln!("[download] tab {key} closed while downloading: its page stays until the download ends");
+            let kept = NEXT_LINGERING.fetch_add(1, Ordering::Relaxed);
+            tab.shared_key.store(kept, Ordering::Relaxed);
+            DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == key).for_each(|k| *k = kept);
+            if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
+                h.set_audio_muted(1);
             }
-            LINGERING.with(|l| l.borrow_mut().insert(key, tab));
+            if debug() {
+                eprintln!("[download] tab {key} closed while downloading: its page stays (as {kept}) until the download ends");
+            }
+            LINGERING.with(|l| l.borrow_mut().insert(kept, tab));
             return;
         }
         destroy_page(tab);
     }
 }
 
+/// Keys for closed tabs' pages kept for their downloads (`close_tab`): below the previews' range,
+/// far above any tab's id.
+const LINGERING_BASE: TabKey = 1 << 60;
+static NEXT_LINGERING: AtomicU64 = AtomicU64::new(LINGERING_BASE);
+
 thread_local! {
-    /// Pages of closed tabs kept until their downloads end (see `close_tab`), by tab key.
+    /// Pages of closed tabs kept until their downloads end (see `close_tab`), by their own key.
     static LINGERING: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
 }
 
@@ -1908,7 +1923,7 @@ pub(crate) fn let_lingering_page_go(key: TabKey) {
     }
     if let Some(tab) = LINGERING.with(|l| l.borrow_mut().remove(&key)) {
         if debug() {
-            eprintln!("[download] tab {key}'s last download ended: its page goes");
+            eprintln!("[download] kept page {key}'s last download ended: it goes");
         }
         destroy_page(tab);
     }
@@ -3592,8 +3607,6 @@ pub fn stray_page(key: TabKey) {
     });
 }
 
-/// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window
-/// is really on screen, its x on screen, and whether it is a child of the browser window.
 /// The window-server numbers of the browser window and of each page window on screen (live
 /// break checks: `screencapture -l` takes each one even while the window is behind others).
 pub fn window_numbers() -> (Option<isize>, Vec<(TabKey, isize)>) {
@@ -3629,6 +3642,8 @@ pub fn visible_windows() -> Vec<(isize, String, [f64; 4])> {
     vec![]
 }
 
+/// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window
+/// is really on screen, its x on screen, and whether it is a child of the browser window.
 pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
     #[cfg(target_os = "macos")]
     {

@@ -336,7 +336,11 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 SpaceCmd::Switch(target) => {
                     println!("switched to space {}", data.get("name").and_then(|v| v.as_str()).unwrap_or(target));
                 }
-                SpaceCmd::New(name) => println!("created space {name}"),
+                SpaceCmd::New(name) => {
+                    let made = data.get("name").and_then(|v| v.as_str()).unwrap_or(name);
+                    let cut = data.get("trimmed").and_then(|v| v.as_bool()).unwrap_or(false);
+                    println!("created space {made}{}", if cut { format!(" (trimmed to {} characters)", lointain_core::model::MAX_SPACE_NAME) } else { String::new() });
+                }
                 SpaceCmd::Delete(target) => println!("deleted space {target}"),
                 SpaceCmd::SignOut(target) => println!("reset space {target}: signed out of every site, its saved passwords, autofill, site permissions and its own extensions removed (other spaces keep theirs)"),
                 SpaceCmd::Jars | SpaceCmd::ForgetJar(_) => {}
