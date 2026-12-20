@@ -1,0 +1,3 @@
+# The Ctrl-Tab switcher pressed through every tab and past the end, mixed with ⌘W and ⌘1..9, in a Space with a split.
+NAME=20-switcher; SECS=18; URL="$PAGES/home.html"
+POKE="3:open=$PAGES/next.html,3.3:open=$PAGES/form.html,3.6:split-open=$PAGES/login.html,5:check?,$(seq_steps 5.5 0.03 $(rep 15 key=ctrl+tab)),6.5:check?,$(seq_steps 7 0.03 $(rep 15 key=ctrl+shift+tab)),8:check?,8.5:key=ctrl+tab,8.6:key=cmd+w,8.8:key=ctrl+tab,9:check?,$(seq_steps 9.5 0.05 key=cmd+1 key=cmd+2 key=cmd+3 key=cmd+4 key=cmd+5 key=cmd+9 key=cmd+3 key=cmd+3),10.5:check?,10.7:split?,$(seq_steps 11 0.05 $(rep 8 key=cmd+alt+down) $(rep 8 key=cmd+alt+up)),12.5:check?,$(seq_steps 13 0.05 $(rep 6 key=cmd+alt+shift+down) $(rep 9 key=cmd+alt+shift+up)),14.5:check?,14.7:state?,15:shot=end"

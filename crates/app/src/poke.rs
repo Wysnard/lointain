@@ -388,8 +388,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         }
         // The live oracle: the model's own invariants (`Browser::check`), at most one overlay
         // modal open, and no page on screen but the active tab and its split partner.
-        "check?" => {
+        // A page out of place is judged again half a second later (`check?again`): the frame
+        // that makes a new tab active places its page a moment after, so only a page that stays
+        // out of place is a fault.
+        "check?" | "check?again" => {
             let mut bad = s.b.check();
+            let mut stray = Vec::new();
             let modals = [
                 ("bar", s.bar.open),
                 ("confirm", s.confirm.is_some()),
@@ -407,19 +411,42 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let shown = engine::visible_pages();
             for k in &shown {
                 if !want.contains(k) {
-                    bad.push(format!("page {k} on screen but not the active tab or its partner {want:?}"));
+                    stray.push(format!("page {k} on screen but not the active tab or its partner {want:?}"));
                 }
             }
             for (k, flag, on_screen, _, _) in engine::page_windows() {
                 if on_screen && !flag {
-                    bad.push(format!("page {k} window on screen behind the engine's back"));
+                    stray.push(format!("page {k} window on screen behind the engine's back"));
                 }
                 if on_screen && !want.contains(&k) {
-                    bad.push(format!("page {k} window on screen, wanted {want:?}"));
+                    stray.push(format!("page {k} window on screen, wanted {want:?}"));
+                }
+            }
+            if !stray.is_empty() {
+                if name == "check?" {
+                    eprintln!("[poke] check pending {stray:?}");
+                    PLAN.with(|p| {
+                        if let Some(plan) = p.borrow_mut().as_mut() {
+                            let at = plan.start.elapsed().as_secs_f64() + 0.5;
+                            let i = plan.steps.iter().position(|(t, _)| *t < at).unwrap_or(plan.steps.len());
+                            plan.steps.insert(i, (at, "check?again".into()));
+                        }
+                    });
+                } else {
+                    bad.extend(stray);
                 }
             }
             if bad.is_empty() {
-                eprintln!("[poke] check ok tabs={} spaces={} space={:?} active={:?} shown={shown:?} modal={open:?}", s.b.tabs.len(), s.b.spaces.len(), s.b.current().name, active.map(|t| t.0));
+                let order: Vec<u64> = s.b.current().ordered().map(|t| t.0).collect();
+                let pinned: Vec<u64> = s.b.current().pinned.iter().map(|t| t.0).collect();
+                eprintln!(
+                    "[poke] check ok tabs={} spaces={} space={:?} active={:?} shown={shown:?} modal={open:?} order={order:?} pinned={pinned:?} spaces={:?}",
+                    s.b.tabs.len(),
+                    s.b.spaces.len(),
+                    s.b.current().name,
+                    active.map(|t| t.0),
+                    s.b.spaces.iter().map(|sp| sp.name.as_str()).collect::<Vec<_>>()
+                );
             } else {
                 eprintln!("[poke] check BAD {bad:?}");
             }

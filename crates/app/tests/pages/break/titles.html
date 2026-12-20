@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>t0</title>
+<!-- Rewrites its title and favicon every 2 ms for 6 s (a redraw storm for the sidebar). -->
+<link id="fav" rel="icon" href="data:,">
+<script>
+let i = 0; const end = Date.now() + 6000;
+const tick = () => { i++; document.title = 't' + i + ' ' + 'x'.repeat(i % 300); document.getElementById('fav').href = 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22><text y=%2216%22>' + (i % 10) + '</text></svg>'; if (Date.now() < end) setTimeout(tick, 2); else document.title = 'titles done ' + i; };
+tick();
+</script>

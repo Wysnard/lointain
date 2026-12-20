@@ -1,0 +1,3 @@
+# Split view, then flip it eight times, close the active side, split again, close the other side, jump with ⌘1/⌘2 past the end.
+NAME=04-split-close-flip; SECS=22; URL="$PAGES/home.html"
+POKE="3:split-open=$PAGES/next.html,5:split?,5.2:check?,$(seq_steps 5.5 0.05 $(rep 8 key=cmd+alt+backslash)),6.5:split?,6.7:shot=flipped,7:key=cmd+w,8:split?,8.2:check?,9:split-open=$PAGES/form.html,11:split?,11.5:key=cmd+1,11.7:key=cmd+1,11.9:key=cmd+2,12.1:key=cmd+9,12.3:key=cmd+5,12.6:split?,12.8:check?,13:click-partner,13.5:split?,14:select=3,14.2:key=cmd+w,15:split?,15.2:check?,16:key=cmd+shift+t,18:split?,18.2:check?,18.4:shot=end,19:state?"

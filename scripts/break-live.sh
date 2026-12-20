@@ -21,16 +21,30 @@ mkdir -p "$out"
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
 srv=$!
-trap 'kill $srv 2>/dev/null' EXIT
-export PAGES="http://127.0.0.1:$port"
+dport=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+python3 -I "$PWD/scripts/download-server.py" "$dport" >/dev/null 2>&1 &
+dsrv=$!
+trap 'kill $srv $dsrv 2>/dev/null' EXIT
+export PAGES="http://127.0.0.1:$port" DLS="http://127.0.0.1:$dport"
 
-# launch DIR K SECS POKE [URL]: one background run, quit by its plan at SECS.
+# launch DIR K SECS POKE [URL] [KILL_AT] [HOOK]: one background run, quit by its plan at SECS, or
+# killed with SIGKILL at KILL_AT seconds (a crash, as the person sees it). HOOK is shell run beside
+# the app (with $HOME_DIR set to its profile), for what happens outside it: a config file edited.
 launch() {
-  local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} log="$1/run-$2.log" pid
+  local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} kill_at=${6:-} hook=${7:-} log="$1/run-$2.log" pid hpid=""
   LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
     LOINTAIN_EXTENSIONS="${EXTENSIONS:-}" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$dir/shots" \
     LOINTAIN_POKE="$poke,$secs:quit" LOINTAIN_OPEN="$url" "$bin" >"$log" 2>&1 &
   pid=$!
+  [ -n "$hook" ] && { HOME_DIR="$dir/home" bash -c "$hook" >>"$dir/hook-$k.log" 2>&1 & hpid=$!; }
+  if [ -n "$kill_at" ]; then
+    sleep "$kill_at"; kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    [ -n "$hpid" ] && kill "$hpid" 2>/dev/null
+    grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
+    grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
+    grep -q 'background: Lointain became the active app' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
+    return
+  fi
   for _ in $(seq 1 $(((secs + 25) * 2))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
   if kill -0 "$pid" 2>/dev/null; then
     sample "$pid" 2 -file "$dir/stuck-$k.txt" >/dev/null 2>&1
@@ -38,6 +52,7 @@ launch() {
     echo "HUNG: did not quit by its plan (stack: stuck-$k.txt)" >>"$dir/verdict"
   fi
   wait "$pid" 2>/dev/null; local st=$?
+  [ -n "$hpid" ] && kill "$hpid" 2>/dev/null
   [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
   grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
   grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
@@ -49,15 +64,15 @@ launch() {
 }
 
 run_one() {
-  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH EXPECT REJECT EXTENSIONS
-  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; EXPECT=(); REJECT=(); EXTENSIONS=""
+  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT REJECT EXTENSIONS KILL_AT HOOK HOOK2
+  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""
   # shellcheck disable=SC1090
-  . "$f"
+  . scripts/break-live/_lib.sh; . "$f"
   local dir="$out/$NAME"
   rm -rf "$dir"; mkdir -p "$dir/home"; : >"$dir/verdict"
   if [ -n "$CONFIG" ]; then { cat defaults/config.toml; printf '\n%s\n' "$CONFIG"; } >"$dir/home/config.toml"; fi
-  launch "$dir" 1 "$SECS" "$POKE" "$URL"
-  [ -n "$RELAUNCH" ] && launch "$dir" 2 "${RELAUNCH_SECS:-10}" "$RELAUNCH"
+  launch "$dir" 1 "$SECS" "$POKE" "$URL" "$KILL_AT" "$HOOK"
+  [ -n "$RELAUNCH" ] && launch "$dir" 2 "${RELAUNCH_SECS:-10}" "$RELAUNCH" "" "" "$HOOK2"
   cat "$dir"/run-*.log >"$dir/all.log"
   local e
   for e in ${EXPECT[@]+"${EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/verdict"; done
@@ -73,11 +88,11 @@ run_one() {
 : >"$out/summary.tsv"
 files=()
 if [ $# -gt 0 ]; then for n in "$@"; do files+=("scripts/break-live/$n.sh"); done
-else files=(scripts/break-live/*.sh); fi
+else files=(scripts/break-live/[0-9]*.sh); fi
 jobs=${LOINTAIN_CHECK_JOBS:-3}
 for f in "${files[@]}"; do
-  while [ "$(jobs -rp | wc -l)" -gt "$jobs" ]; do sleep 0.3; done
+  while [ "$(jobs -rp | wc -l)" -gt "$((jobs + 1))" ]; do sleep 0.3; done
   run_one "$f" &
 done
-wait $(jobs -rp | grep -vx "$srv")
+wait $(jobs -rp | grep -vx "$srv" | grep -vx "$dsrv")
 echo; echo "$(grep -c $'\tFAIL\t' "$out/summary.tsv") of $(wc -l <"$out/summary.tsv" | tr -d ' ') scenarios failed (logs: target/break-live/<name>/)"

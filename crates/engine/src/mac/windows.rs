@@ -983,18 +983,39 @@ pub fn post_ui_mouse(w: &NSWindow, from: (f64, f64), to: (f64, f64), button: u8,
             }
         }
     }
-    let app = NSApp(mtm);
+    let _ = mtm;
     let mut n = 0isize;
+    let mut queued = Vec::new();
+    // Real timestamps, a frame apart, as the ticks below post them.
+    let t0 = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+    let mut i = 0.0;
     for (ty, p) in evs {
         if matches!(ty, T::LeftMouseDown) {
             n += 1;
         }
         let cc = if matches!(ty, T::MouseMoved | T::LeftMouseDragged) { 0 } else { n.clamp(1, clicks.max(1)) };
         let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-            ty, p, m, 0.0, w.windowNumber(), None, 0, cc, if matches!(ty, T::MouseMoved) { 0.0 } else { 1.0 },
+            ty, p, m, t0 + i * 0.016, w.windowNumber(), None, 0, cc, if matches!(ty, T::MouseMoved) { 0.0 } else { 1.0 },
         );
-        if let Some(e) = e {
-            app.postEvent_atStart(&e, false);
+        i += 1.0;
+        queued.extend(e);
+    }
+    // One event a frame (16 ms), as a hand's input arrives: the UI sees the press, each move of
+    // a drag and the release on frames of their own, so its drag threshold and hover both run.
+    UI_EVENTS.with(|q| q.borrow_mut().extend(queued));
+    on_main_after(0, ui_event_tick);
+}
+
+thread_local! {
+    static UI_EVENTS: std::cell::RefCell<std::collections::VecDeque<Retained<NSEvent>>> = Default::default();
+}
+
+extern "C" fn ui_event_tick(_: *mut c_void) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    if let Some(e) = UI_EVENTS.with(|q| q.borrow_mut().pop_front()) {
+        NSApp(mtm).postEvent_atStart(&e, false);
+        if UI_EVENTS.with(|q| !q.borrow().is_empty()) {
+            on_main_after(16, ui_event_tick);
         }
     }
 }

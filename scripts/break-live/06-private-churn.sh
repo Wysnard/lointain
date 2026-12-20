@@ -1,0 +1,3 @@
+# Private browsing opened, used, left by Space keys, re-entered, all its tabs closed, ended twice, reopened.
+NAME=06-private-churn; SECS=22; URL="$PAGES/home.html"
+POKE="3:key=cmd+shift+n,3.5:check?,4:open=$PAGES/next.html,5:open=$PAGES/form.html,6:check?,6.2:state?,6.5:shot=private,7:key=cmd+alt+right,7.5:check?,8:key=cmd+alt+left,8.5:check?,9:key=cmd+shift+n,9.5:check?,10:state?,$(seq_steps 10.5 0.1 $(rep 5 key=cmd+w)),11.5:check?,11.7:state?,12:key=cmd+t,12.2:type=End private,12.4:dump,12.6:enter,13:check?,13.2:state?,13.4:key=cmd+t,13.6:type=End private,13.8:dump,14:enter,14.5:check?,15:key=cmd+shift+n,15.5:open=$PAGES/home.html?again,17:key=cmd+shift+t,18:state?,18.5:check?,19:shot=end"
