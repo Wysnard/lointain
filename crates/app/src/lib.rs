@@ -312,7 +312,9 @@ pub(crate) fn want_bar_overlay(s: &State) -> bool {
 
 /// Reconciles `bar_window` visibility/focus against [`want_bar_overlay`].
 pub(crate) fn sync_bar_overlay(s: &mut State, clock: Option<f64>, force_refocus: bool, tx: &mut Tx) {
-    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+    // A background run (live checks) must never become the active app, and the bar's launcher
+    // panel takes the keys whenever it shows: there the bar and its menus run without a window.
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
         return;
     }
     let want = want_bar_overlay(s);
@@ -357,7 +359,9 @@ pub(crate) fn sync_bar_overlay(s: &mut State, clock: Option<f64>, force_refocus:
 /// Immediate hide/show sync for paths without `&mut Tx` (e.g. `dismiss_*_quiet`); any deferred
 /// `w.hide()` is stamped and completed on the next `poll`.
 pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
-    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
+    // A background run (live checks) must never become the active app, and the bar's launcher
+    // panel takes the keys whenever it shows: there the bar and its menus run without a window.
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
         return;
     }
     let want = want_bar_overlay(s);

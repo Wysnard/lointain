@@ -852,6 +852,11 @@ fn background_tick() {
     }
 }
 
+/// Whether this is a background run (`Options::background`): it must never become the active app.
+pub fn is_background() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 /// For a background run (`Options::background`), the line its check reads at quit: whether the
 /// app ever became the active app. `None` otherwise.
 pub fn background_line() -> Option<String> {
@@ -3529,6 +3534,21 @@ pub fn stray_page(key: TabKey) {
 
 /// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window
 /// is really on screen, its x on screen, and whether it is a child of the browser window.
+/// The window-server numbers of the browser window and of each page window on screen (live
+/// break checks: `screencapture -l` takes each one even while the window is behind others).
+pub fn window_numbers() -> (Option<isize>, Vec<(TabKey, isize)>) {
+    #[cfg(target_os = "macos")]
+    {
+        let p = parent().map(|p| p.windowNumber());
+        let mut v: Vec<_> =
+            TABS.with(|t| t.borrow().iter().filter_map(|(k, w)| w.ns.as_ref().filter(|ns| ns.isVisible()).map(|ns| (*k, ns.windowNumber()))).collect());
+        v.sort_unstable();
+        (p, v)
+    }
+    #[cfg(not(target_os = "macos"))]
+    (None, vec![])
+}
+
 pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
     #[cfg(target_os = "macos")]
     {

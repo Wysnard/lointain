@@ -948,6 +948,57 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
     }
 }
 
+/// Sends mouse input to the browser window `w` at `from` and, for a drag, on to `to` (window
+/// points from the top-left), queued as a real hand's input arrives (live break checks only).
+/// `button` 0 is a left click, 1 a right click, 2 a left press dragged to `to`; `cmd`/`shift`
+/// hold those modifiers; `clicks` is the click count (2 for a double click).
+pub fn post_ui_mouse(w: &NSWindow, from: (f64, f64), to: (f64, f64), button: u8, cmd: bool, shift: bool, clicks: isize) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(view) = w.contentView() else { return };
+    let h = view.frame().size.height;
+    let pt = |a: (f64, f64)| NSPoint::new(a.0, h - a.1);
+    let mut m = M::empty();
+    if cmd {
+        m |= M::Command;
+    }
+    if shift {
+        m |= M::Shift;
+    }
+    let mut evs: Vec<(T, NSPoint)> = vec![(T::MouseMoved, pt(from))];
+    match button {
+        1 => evs.extend([(T::RightMouseDown, pt(from)), (T::RightMouseUp, pt(from))]),
+        2 => {
+            evs.push((T::LeftMouseDown, pt(from)));
+            for i in 1..=12 {
+                let f = i as f64 / 12.0;
+                evs.push((T::LeftMouseDragged, pt((from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f))));
+            }
+            evs.push((T::LeftMouseUp, pt(to)));
+        }
+        _ => {
+            for c in 1..=clicks.max(1) {
+                let _ = c;
+                evs.extend([(T::LeftMouseDown, pt(from)), (T::LeftMouseUp, pt(from))]);
+            }
+        }
+    }
+    let app = NSApp(mtm);
+    let mut n = 0isize;
+    for (ty, p) in evs {
+        if matches!(ty, T::LeftMouseDown) {
+            n += 1;
+        }
+        let cc = if matches!(ty, T::MouseMoved | T::LeftMouseDragged) { 0 } else { n.clamp(1, clicks.max(1)) };
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            ty, p, m, 0.0, w.windowNumber(), None, 0, cc, if matches!(ty, T::MouseMoved) { 0.0 } else { 1.0 },
+        );
+        if let Some(e) = e {
+            app.postEvent_atStart(&e, false);
+        }
+    }
+}
+
 /// Sends a left click (down and up) at `p` (points from `w`'s bottom-left) through AppKit.
 /// Test runs only.
 pub fn post_click(w: &NSWindow, p: NSPoint) {

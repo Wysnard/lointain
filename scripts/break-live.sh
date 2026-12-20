@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Live break hunt: runs the bundled app in the background (LOINTAIN_BACKGROUND=1: never the
+# active app, no focus taken, muted, scratch profile) through user-shaped scenarios driven by
+# LOINTAIN_POKE steps (shortcuts through the page's key table, the command bar, real AppKit mouse
+# input into the browser UI, real keys and clicks into pages), and judges each run from its log:
+#   FAIL when the app panicked, crashed, hung (did not quit by its plan), took focus, never ran
+#        its last step, or a `check?` step found a broken invariant (`Browser::check`, overlapping
+#        modals, a page on screen that is not the active tab or its split partner).
+# Scenarios live in scripts/break-live/*.sh: each file sets NAME, SECS, POKE and optionally URL,
+# CONFIG (config.toml lines appended to the defaults), RELAUNCH (a second POKE on the same
+# profile) and EXPECT / REJECT (fixed strings that must, or must not, be in the log).
+# Usage: scripts/bundle.sh && scripts/break-live.sh [scenario-name ...]
+# Outputs: target/break-live/<name>/{run-K.log,shots/}, summary in target/break-live/summary.tsv.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+bin=dist/Lointain.app/Contents/MacOS/lointain
+out="$PWD/target/break-live"
+[ -x "$bin" ] || { echo "build first: scripts/bundle.sh"; exit 2; }
+if python3 -I scripts/screen-locked.py; then echo "screen locked: pages draw no frames" >&2; exit 2; fi
+mkdir -p "$out"
+port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+srv=$!
+trap 'kill $srv 2>/dev/null' EXIT
+export PAGES="http://127.0.0.1:$port"
+
+# launch DIR K SECS POKE [URL]: one background run, quit by its plan at SECS.
+launch() {
+  local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} log="$1/run-$2.log" pid
+  LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
+    LOINTAIN_EXTENSIONS="${EXTENSIONS:-}" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$dir/shots" \
+    LOINTAIN_POKE="$poke,$secs:quit" LOINTAIN_OPEN="$url" "$bin" >"$log" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 $(((secs + 25) * 2))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$pid" 2>/dev/null; then
+    sample "$pid" 2 -file "$dir/stuck-$k.txt" >/dev/null 2>&1
+    kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null
+    echo "HUNG: did not quit by its plan (stack: stuck-$k.txt)" >>"$dir/verdict"
+  fi
+  wait "$pid" 2>/dev/null; local st=$?
+  [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
+  grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
+  grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
+  grep -q 'background: took_focus=' "$log" || echo "NO-END: the run ended without its background line" >>"$dir/verdict"
+  grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
+  # The last planned step (before quit) must have run.
+  local last=${poke##*,}; last=${last#*:}
+  grep -qF "[poke] $last" "$log" || echo "SHORT: the last step ($last) never ran" >>"$dir/verdict"
+}
+
+run_one() {
+  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH EXPECT REJECT EXTENSIONS
+  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; EXPECT=(); REJECT=(); EXTENSIONS=""
+  # shellcheck disable=SC1090
+  . "$f"
+  local dir="$out/$NAME"
+  rm -rf "$dir"; mkdir -p "$dir/home"; : >"$dir/verdict"
+  if [ -n "$CONFIG" ]; then { cat defaults/config.toml; printf '\n%s\n' "$CONFIG"; } >"$dir/home/config.toml"; fi
+  launch "$dir" 1 "$SECS" "$POKE" "$URL"
+  [ -n "$RELAUNCH" ] && launch "$dir" 2 "${RELAUNCH_SECS:-10}" "$RELAUNCH"
+  cat "$dir"/run-*.log >"$dir/all.log"
+  local e
+  for e in ${EXPECT[@]+"${EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/verdict"; done
+  for e in ${REJECT[@]+"${REJECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" && echo "UNWANTED: $e" >>"$dir/verdict"; done
+  if [ -s "$dir/verdict" ]; then
+    printf '%s\tFAIL\t%s\n' "$NAME" "$(head -1 "$dir/verdict")" >>"$out/summary.tsv"
+    echo "FAIL  $NAME"; sed 's/^/        /' "$dir/verdict"
+  else
+    printf '%s\tok\t\n' "$NAME" >>"$out/summary.tsv"; echo "ok    $NAME"
+  fi
+}
+
+: >"$out/summary.tsv"
+files=()
+if [ $# -gt 0 ]; then for n in "$@"; do files+=("scripts/break-live/$n.sh"); done
+else files=(scripts/break-live/*.sh); fi
+jobs=${LOINTAIN_CHECK_JOBS:-3}
+for f in "${files[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -gt "$jobs" ]; do sleep 0.3; done
+  run_one "$f" &
+done
+wait $(jobs -rp | grep -vx "$srv")
+echo; echo "$(grep -c $'\tFAIL\t' "$out/summary.tsv") of $(wc -l <"$out/summary.tsv" | tr -d ' ') scenarios failed (logs: target/break-live/<name>/)"

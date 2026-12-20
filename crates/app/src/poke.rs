@@ -362,6 +362,83 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke] page-rect {:?}", engine::page_rect(t.0).map(|r| r.map(f64::round)));
             }
         }
+        // Real mouse input into the browser window's own UI at window points "x;y" (the sidebar,
+        // the Spaces footer, menus), through AppKit, as a hand gives it: a click, a right click,
+        // a ⌘-click, a ⇧-click, a double click, and a press dragged on to "x;y;x2;y2".
+        "click-ui" | "rclick-ui" | "cmd-click-ui" | "shift-click-ui" | "dclick-ui" | "drag-ui" => {
+            let v: Vec<f64> = arg.split(';').filter_map(|n| n.trim().parse().ok()).collect();
+            let from = match v.as_slice() {
+                [x, y, ..] => (*x, *y),
+                _ => return eprintln!("[poke] {name}: want x;y"),
+            };
+            let to = match v.as_slice() {
+                [_, _, x2, y2] => (*x2, *y2),
+                _ => from,
+            };
+            let (button, cmd, shift, clicks) = match name {
+                "rclick-ui" => (1, false, false, 1),
+                "cmd-click-ui" => (0, true, false, 1),
+                "shift-click-ui" => (0, false, true, 1),
+                "dclick-ui" => (0, false, false, 2),
+                "drag-ui" => (2, false, false, 1),
+                _ => (0, false, false, 1),
+            };
+            engine::ui_mouse(from, to, button, cmd, shift, clicks);
+            tx.animated();
+        }
+        // The live oracle: the model's own invariants (`Browser::check`), at most one overlay
+        // modal open, and no page on screen but the active tab and its split partner.
+        "check?" => {
+            let mut bad = s.b.check();
+            let modals = [
+                ("bar", s.bar.open),
+                ("confirm", s.confirm.is_some()),
+                ("switcher", s.switcher.is_visible()),
+                ("tab_menu", s.tab_menu.is_some()),
+                ("page_menu", s.page_menu.is_some()),
+            ];
+            let open: Vec<&str> = modals.iter().filter(|m| m.1).map(|m| m.0).collect();
+            if open.len() > 1 {
+                bad.push(format!("modals overlap {open:?}"));
+            }
+            let active = s.b.current().active;
+            let partner = s.b.active_split().zip(active).and_then(|(sp, a)| sp.partner(a));
+            let want: Vec<u64> = active.into_iter().chain(partner).map(|t| t.0).collect();
+            let shown = engine::visible_pages();
+            for k in &shown {
+                if !want.contains(k) {
+                    bad.push(format!("page {k} on screen but not the active tab or its partner {want:?}"));
+                }
+            }
+            for (k, flag, on_screen, _, _) in engine::page_windows() {
+                if on_screen && !flag {
+                    bad.push(format!("page {k} window on screen behind the engine's back"));
+                }
+                if on_screen && !want.contains(&k) {
+                    bad.push(format!("page {k} window on screen, wanted {want:?}"));
+                }
+            }
+            if bad.is_empty() {
+                eprintln!("[poke] check ok tabs={} spaces={} space={:?} active={:?} shown={shown:?} modal={open:?}", s.b.tabs.len(), s.b.spaces.len(), s.b.current().name, active.map(|t| t.0));
+            } else {
+                eprintln!("[poke] check BAD {bad:?}");
+            }
+        }
+        // Screenshots of the browser window and each page window on screen into
+        // $LOINTAIN_SHOTS/NAME-ui.png and NAME-page-K.png (window-server captures, no focus).
+        "shot" => {
+            let dir = std::env::var("LOINTAIN_SHOTS").unwrap_or_else(|_| "target/break-live/shots".into());
+            let _ = std::fs::create_dir_all(&dir);
+            let (ui, pages) = engine::window_numbers();
+            let mut all: Vec<(String, isize)> = ui.map(|n| (format!("{arg}-ui"), n)).into_iter().collect();
+            all.extend(pages.into_iter().map(|(k, n)| (format!("{arg}-page-{k}"), n)));
+            for (file, n) in all {
+                let path = format!("{dir}/{file}.png");
+                eprintln!("[poke] shot {path}");
+                // sweep: allow, a test-only screenshot that draws nothing
+                let _ = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-o", "-l", &n.to_string(), &path]).spawn();
+            }
+        }
         "windows" => engine::dump_windows(arg),
         "keep-bar" => {
             KEEP_BAR.with(|k| k.set(true));

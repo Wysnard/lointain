@@ -340,6 +340,15 @@ pub fn move_real_pointer_to(at: (f64, f64)) {
     }
 }
 
+/// Mouse input into the browser window's own UI (sidebar, bar, menus) at window points, through
+/// AppKit (live break checks): see `mac::post_ui_mouse`.
+pub fn ui_mouse(from: (f64, f64), to: (f64, f64), button: u8, cmd: bool, shift: bool, clicks: isize) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent() {
+        mac::post_ui_mouse(&p, from, to, button, cmd, shift, clicks);
+    }
+}
+
 /// Moves the pointer to `at` over the browser window, as far as it knows (live checks).
 pub fn move_pointer_to(at: (f64, f64)) {
     #[cfg(target_os = "macos")]
