@@ -1,0 +1,14 @@
+# seeded by hand: the cap removed in IpcRequest::SpaceNew (crates/app/src/ipc.rs)
+assertion `left == right` failed: the CLI caps a Space name as the bar does
+  left: "LongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong"
+ right: "LongLongLongLongLongLongLongLongLongLong"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p lointain --test whole_app`
+FAIL  cli-space-name-cap: the check failed on the seeded defect (exit 101)

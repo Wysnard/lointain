@@ -4321,3 +4321,11 @@ ts	id	event	commit	hash	note	result
 2026-12-19T23:05:02Z	browser-break-scenarios	sync	8c8a480	c49adcae575e3272	Verified green after Round 3 F1 bar/overlay guard	holds
 2026-12-20T00:22:34Z	seam-sweep	run	4859800	7981cd8dc25067de	exit 0, 4.1 s	holds
 2026-12-20T00:22:39Z	seam-sweep	sync	4859800	7981cd8dc25067de	Verified green after mods MAX_EFFECTS cap and site_scripts backslash guard	holds
+2026-12-20T01:49:41Z	leave-site-dialogs	add	2663888	d7f926a0653e4322	Cancel on Chromium's Leave-site dialog never ends the process (the app class answers every selector Chromium sends NSApp: cancelTerminate:, isHandlingSendEvent, setHandlingSendEvent:), and a Leave-site dialog is answered Leave without asking only for an ordinary tab whose page Lointain already closed or slept; an open tab, a preview window or the extension popup keep Chromium's dialog	unchecked
+2026-12-20T01:49:41Z	cli-space-name-cap	add	2663888	055da6009fe736a3	A Space created through the CLI gets at most MAX_SPACE_NAME characters, as from the bar	unchecked
+2026-12-20T01:49:44Z	leave-site-dialogs	run	2663888	d7f926a0653e4322	exit 0, 0.3 s	holds
+2026-12-20T01:49:45Z	cli-space-name-cap	run	2663888	055da6009fe736a3	exit 0, 2.9 s	holds
+2026-12-20T01:50:02Z	leave-site-dialogs	run	2663888	d7f926a0653e4322	exit 0, 1.9 s	holds
+2026-12-20T01:50:04Z	cli-space-name-cap	run	2663888	055da6009fe736a3	exit 0, 3.3 s	holds
+2026-12-20T01:50:10Z	leave-site-dialogs	run	2663888	d7f926a0653e4322	exit 0, 0.3 s	holds
+2026-12-20T01:50:11Z	cli-space-name-cap	run	2663888	055da6009fe736a3	exit 0, 0.2 s	holds

@@ -1,0 +1,14 @@
+# seeded by hand: cancelTerminate: renamed to cancelTerminateX: in crates/engine/src/mac/mod.rs
+
+thread 'mac::tests::the_app_class_answers_every_selector_chromium_sends_to_nsapp' (1666692) panicked at crates/engine/src/mac/mod.rs:1586:13:
+LointainApplication does not answer cancelTerminate:
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mac::tests::the_app_class_answers_every_selector_chromium_sends_to_nsapp
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.17s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`
+FAIL  leave-site-dialogs: the check failed on the seeded defect (exit 101)
