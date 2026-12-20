@@ -7,9 +7,10 @@
 #        short (its `quit` step never logged, or fewer step lines than planned steps), missed an
 #        EXPECT or hit a REJECT line, or a `check?` step found a broken invariant (`Browser::check`,
 #        overlapping modals, a page on screen that is not the active tab or its split partner).
-#   KNOWN when a scenario that sets KNOWN="#N what" (an open finding of the report) still shows
-#        the bug: its EXPECT/REJECT state the right behaviour, so it stays KNOWN until fixed, then
-#        reads "ok (KNOWN #N passes now: fixed?)".
+#   KNOWN when a scenario that sets KNOWN="#N" (an open finding of the report) still shows the
+#        bug: its KNOWN_EXPECT / KNOWN_EXPECT2 / KNOWN_REJECT state the right behaviour, so it stays
+#        KNOWN until fixed, then reads "ok (KNOWN #N passes now: fixed?)". Anything else wrong in it
+#        is still a FAIL.
 # Exit status: 1 when any scenario FAILs (or a named one does not exist), else 0. A full run writes
 # target/break-live/summary.tsv; a run of named scenarios writes summary-partial.tsv.
 # Scenarios live in scripts/break-live/*.sh: each file sets NAME, SECS, POKE and optionally URL,
@@ -38,14 +39,18 @@ export PAGES="http://127.0.0.1:$port" DLS="http://127.0.0.1:$dport"
 # killed with SIGKILL at KILL_AT seconds (a crash, as the person sees it). HOOK is shell run beside
 # the app (with $HOME_DIR set to its profile), for what happens outside it: a config file edited.
 launch() {
-  local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} kill_at=${6:-} hook=${7:-} log="$1/run-$2.log" pid hpid=""
-  LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
+  local dir=$1 k=$2 secs=$3 poke=$4 url=${5:-} kill_at=${6:-} hook=${7:-} log="$1/run-$2.log" pid hpid="" app
+  # The app runs inside a subshell that writes its exit status: the shell's own line about a
+  # process killed by a signal (with the whole environment) then goes to shell-K.log, not here.
+  ( LOINTAIN_HOME="$dir/home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 \
     LOINTAIN_EXTENSIONS="${EXTENSIONS:-}" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$dir/shots" LOINTAIN_DOWNLOADS="$dir/downloads" \
-    LOINTAIN_POKE="$poke,$secs:quit" LOINTAIN_OPEN="$url" "$bin" >"$log" 2>&1 &
+    LOINTAIN_POKE="$poke,$secs:quit" LOINTAIN_OPEN="$url" "$bin" >"$log" 2>&1; echo $? >"$dir/status-$k" ) 2>>"$dir/shell-$k.log" &
   pid=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do app=$(pgrep -P "$pid" | head -1); [ -n "$app" ] && break; sleep 0.1; done
+  app=${app:-$pid}
   [ -n "$hook" ] && { HOME_DIR="$dir/home" bash -c "$hook" >>"$dir/hook-$k.log" 2>&1 & hpid=$!; }
   if [ -n "$kill_at" ]; then
-    sleep "$kill_at"; kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    sleep "$kill_at"; kill -9 "$app" 2>/dev/null; wait "$pid" 2>/dev/null
     [ -n "$hpid" ] && { kill "$hpid"; wait "$hpid"; } 2>/dev/null
     grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
     grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
@@ -54,11 +59,11 @@ launch() {
   fi
   for _ in $(seq 1 $(((secs + 25) * 2))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
   if kill -0 "$pid" 2>/dev/null; then
-    sample "$pid" 2 -file "$dir/stuck-$k.txt" >/dev/null 2>&1
-    kill "$pid" 2>/dev/null; sleep 1; kill -9 "$pid" 2>/dev/null
+    sample "$app" 2 -file "$dir/stuck-$k.txt" >/dev/null 2>&1
+    kill "$app" 2>/dev/null; sleep 1; kill -9 "$app" 2>/dev/null
     echo "HUNG: did not quit by its plan (stack: stuck-$k.txt)" >>"$dir/verdict"
   fi
-  wait "$pid" 2>/dev/null; local st=$?
+  wait "$pid" 2>/dev/null; local st; st=$(cat "$dir/status-$k" 2>/dev/null || echo 0)
   [ -n "$hpid" ] && { kill "$hpid"; wait "$hpid"; } 2>/dev/null
   [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
   grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
@@ -68,14 +73,24 @@ launch() {
   # The plan's last step is the quit the harness adds, and only it says "[poke] quit": a run
   # that never got there was cut short. Every planned step must also have logged its line.
   grep -qF "[poke] quit" "$log" || echo "SHORT: the plan never reached its quit" >>"$dir/verdict"
-  local planned ran; planned=$(printf '%s' "$poke,$secs:quit" | tr ',' '\n' | grep -c ':')
-  ran=$(grep -cE '^\[poke\] ([^ ]*|[a-z?-]+=.*)$' "$log")
-  [ "$ran" -ge "$planned" ] || echo "SHORT: $ran of $planned planned steps logged" >>"$dir/verdict"
+  # Each planned step logs "[poke] <step>" as it runs: one missing was cut short or never ran,
+  # and a step poke does not know is a fault of the scenario, not a pass.
+  POKE_PLAN="$poke,$secs:quit" python3 -I - "$log" >>"$dir/verdict" <<'PY'
+import os, sys, collections
+plan = [p.split(":", 1)[1].strip() for p in os.environ["POKE_PLAN"].split(",") if ":" in p]
+logged = collections.Counter(l[len("[poke] "):].rstrip("\n") for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] "))
+missing = collections.Counter(plan) - logged
+if missing:
+    print("SHORT: %d planned step(s) never logged: %s" % (sum(missing.values()), ", ".join(list(missing)[:4])))
+unknown = [l.strip() for l in open(sys.argv[1], errors="replace") if l.startswith("[poke] unknown step")]
+if unknown:
+    print("UNKNOWN-STEP: " + unknown[0])
+PY
 }
 
 run_one() {
-  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT REJECT EXTENSIONS KILL_AT HOOK HOOK2 KNOWN
-  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""; KNOWN=""
+  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT EXPECT2 REJECT EXTENSIONS KILL_AT HOOK HOOK2 KNOWN KNOWN_EXPECT KNOWN_EXPECT2 KNOWN_REJECT
+  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); EXPECT2=(); REJECT=(); KNOWN_EXPECT=(); KNOWN_EXPECT2=(); KNOWN_REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""; KNOWN=""
   [ -f "$f" ] || { echo "FAIL  no scenario $f"; printf '%s\tFAIL\tno such scenario\n' "$f" >>"$summary"; return 1; }
   # shellcheck disable=SC1090
   . scripts/break-live/_lib.sh; . "$f"
@@ -104,15 +119,20 @@ open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"
   cat "$dir"/run-*.log "$dir"/hook-*.log >"$dir/all.log" 2>/dev/null
   local e
   for e in ${EXPECT[@]+"${EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/verdict"; done
+  : >"$dir/known"
+  for e in ${KNOWN_EXPECT[@]+"${KNOWN_EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/known"; done
+  for e in ${KNOWN_EXPECT2[@]+"${KNOWN_EXPECT2[@]}"}; do grep -qF -- "$e" "$dir/run-2.log" 2>/dev/null || echo "MISSING after relaunch: $e" >>"$dir/known"; done
+  for e in ${KNOWN_REJECT[@]+"${KNOWN_REJECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" && echo "UNWANTED: $e" >>"$dir/known"; done
+  for e in ${EXPECT2[@]+"${EXPECT2[@]}"}; do grep -qF -- "$e" "$dir/run-2.log" 2>/dev/null || echo "MISSING after relaunch: $e" >>"$dir/verdict"; done
   for e in ${REJECT[@]+"${REJECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" && echo "UNWANTED: $e" >>"$dir/verdict"; done
-  # A crash, a hang, focus taken or a short run is a FAIL even in a KNOWN scenario: only its
-  # EXPECT/REJECT lines may carry the open bug.
-  if [ -n "$KNOWN" ] && [ -s "$dir/verdict" ] && ! grep -qEv '^(MISSING|UNWANTED): ' "$dir/verdict"; then
-    printf '%s\tKNOWN\t%s: %s\n' "$NAME" "$KNOWN" "$(head -1 "$dir/verdict")" >>"$summary"
-    echo "KNOWN $NAME  (open finding $KNOWN still reproduces)"; sed 's/^/        /' "$dir/verdict"
-  elif [ -s "$dir/verdict" ]; then
+  # KNOWN_EXPECT/KNOWN_REJECT carry a scenario's open bug; anything else that goes wrong (a crash,
+  # a hang, focus taken, a short run, a plain EXPECT or REJECT) is a FAIL even in a KNOWN scenario.
+  if [ -s "$dir/verdict" ]; then
     printf '%s\tFAIL\t%s\n' "$NAME" "$(head -1 "$dir/verdict")" >>"$summary"
     echo "FAIL  $NAME"; sed 's/^/        /' "$dir/verdict"
+  elif [ -s "$dir/known" ]; then
+    printf '%s\tKNOWN\t%s: %s\n' "$NAME" "$KNOWN" "$(head -1 "$dir/known")" >>"$summary"
+    echo "KNOWN $NAME  (open finding $KNOWN still reproduces)"; sed 's/^/        /' "$dir/known"
   elif [ -n "$KNOWN" ]; then
     printf '%s\tok\tKNOWN %s passes now\n' "$NAME" "$KNOWN" >>"$summary"; echo "ok    $NAME  (KNOWN $KNOWN passes now: fixed?)"
   else

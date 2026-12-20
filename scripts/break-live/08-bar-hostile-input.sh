@@ -5,3 +5,6 @@ inputs=("javascript:document.title='PWNED'" "file:///etc/passwd" "chrome://setti
 st=(); for x in "${inputs[@]}"; do st+=("key=cmd+t" "type=$x" "dump" "enter" "check?"); done
 POKE="$(seq_steps 3 0.35 "${st[@]}"),29:state?"
 REJECT=('title="PWNED"')
+# Open finding #13: a view-source: tab should keep view-source: in its address (a restore would load the plain page).
+KNOWN="#13"
+KNOWN_EXPECT=('home.html" url=view-source:')

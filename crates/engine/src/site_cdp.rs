@@ -294,10 +294,19 @@ pub(crate) const PLAYING_JS: &str = r#"(() => {
     if ([...r.querySelectorAll('[contenteditable]')].some((e) => e.isContentEditable && (e.innerText || '').trim().length > 0)) return true;
     return false;
   });
-  return typed ? 'typing' : false;
+  if (typed) return 'typing';
+  // A page that asks "Leave site?" before it goes (a beforeunload guard, once the person has
+  // used the page: Chromium's own rule for showing that dialog) holds work it means to keep.
+  // `getEventListeners` exists because the question is asked with the console's API.
+  try {
+    const listeners = typeof getEventListeners === 'function' ? (getEventListeners(window).beforeunload || []).length : 0;
+    const used = navigator.userActivation ? navigator.userActivation.hasBeenActive : true;
+    if ((listeners > 0 || typeof window.onbeforeunload === 'function') && used) return 'guarded';
+  } catch (e) {}
+  return false;
 })()"#;
 
-/// The page's answer to [`PLAYING_JS`] with its reason: `Some(Some("playing" | "typing"))`
+/// The page's answer to [`PLAYING_JS`] with its reason: `Some(Some("playing" | "typing" | "guarded"))`
 /// busy, `Some(None)` not busy, `None` when the page gave no answer. A plain `true` (an older
 /// script) reads as playing.
 pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>> {
@@ -309,6 +318,7 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
         serde_json::Value::Bool(false) => Some(None),
         serde_json::Value::Bool(true) => Some(Some("playing")),
         serde_json::Value::String(s) if s == "typing" => Some(Some("typing")),
+        serde_json::Value::String(s) if s == "guarded" => Some(Some("guarded")),
         serde_json::Value::String(s) if s == "playing" => Some(Some("playing")),
         _ => None,
     }
@@ -354,7 +364,7 @@ pub fn ask_busy(key: TabKey, req: u64) {
     let asked = send_internal_site_cdp(
         key,
         "Runtime.evaluate",
-        serde_json::json!({ "expression": PLAYING_JS, "returnByValue": true }),
+        serde_json::json!({ "expression": PLAYING_JS, "returnByValue": true, "includeCommandLineAPI": true }),
         SiteCdpOp::Busy { tab: key, req },
     );
     if !asked {

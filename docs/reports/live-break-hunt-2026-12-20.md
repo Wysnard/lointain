@@ -29,13 +29,18 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
   a tab that no longer existed. **Cancel** kept that page running with no tab until quit (its timers
   and network: 13 s of pings measured). Another tab's own dialog queued behind it. A guarded page
   going to sleep showed the same dialog for a page nobody could see.
-- **Fix:** `crates/engine/src/handlers.rs`: a page whose tab Lointain already closed or slept is
+- **Fix, part 1:** `crates/engine/src/site_cdp.rs`: a page with a `beforeunload` guard that the
+  person has used counts as busy (`guarded`), as typed text does. It never goes to sleep, and a Space
+  move asks first ("It's asking to keep unsaved changes"). (The third review round caught that the
+  first version of this fix let such a page sleep and answered its dialog "Leave".)
+- **Fix, part 2:** `crates/engine/src/handlers.rs`: a page whose tab Lointain already closed is
   answered "Leave" at once. Every other dialog stays Chromium's.
 - **Reproduce:** `scripts/break-live.sh 33-orphan-dialog 39-ghost-page 48-sleep-leave-site` → all
-  `ok`; each log has `its "Leave site?" answered Leave`, and 39's has no `GHOST` ping.
-  With the handler switched off all three FAIL (no `answered Leave`, `GHOST` pings, the dialog window).
-- **Guards:** those three scenarios (run by hand). The unit test
-  `only_a_closed_tab_s_leave_site_is_answered_without_asking` only pins which pages qualify.
+  `ok`. 33 and 39 log `its "Leave site?" answered Leave`, and 39 has no `GHOST` ping (with the
+  handler switched off both FAIL). 48 logs `"value":"guarded"` and the page is never put to sleep.
+- **Guards:** those three scenarios (run by hand). The unit tests
+  `only_a_closed_tab_s_leave_site_is_answered_without_asking` and `page_busy_reason`'s only pin
+  which pages qualify.
 - **Side effect:** see open finding 6.
 
 ### 3. High — closing the tab that started a download killed the download, which still said "Going"
@@ -73,14 +78,17 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
   www.gnu.org (`open-page.jsonl`, `open-page-live.jsonl`, live run 5). gnu.org did not answer at the
   time (curl timed out; Wikipedia answered). Run them again when it does.
 
-## Open findings (6, 7, 8 and 10 are KNOWN scenarios: red until fixed)
+## Open findings (all but 9 are KNOWN scenarios: they read KNOWN until fixed)
 
 ### 6. High — ⌘W throws away typed text without asking
 - Lointain knows a page is busy (`busy=typing`): sleep refuses it, Space moves ask first. Closing
   does not. Undo reopens the address, not the text.
-- Fix 2 made this silent: before it, the late dialog asked, but either answer lost the page anyway.
-- **Reproduce:** `scripts/break-live.sh 51-close-busy-tab` → `KNOWN … MISSING: confirm=Some(`; its
-  log shows `PAGE:draft` typed, then the tab gone with no confirm.
+- The same for a page guarding unsaved changes (`beforeunload`): Chrome, Safari and Arc ask; ⌘W here
+  closes it. Fix 2 made this silent: before it, the late dialog asked, but either answer lost the
+  page anyway.
+- **Reproduce:** `scripts/break-live.sh 51-close-busy-tab 32-beforeunload-close` → both
+  `KNOWN … MISSING: confirm=Some(`; 51's log shows `PAGE:draft` typed, then the tab gone with no
+  confirm.
 - **Suggestion:** ask before closing a busy tab (the `MoveBusy` confirm), or keep the page alive
   behind the Undo toast for its few seconds.
 
@@ -109,16 +117,18 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 
 ### 11. Low — a download cut off by quitting disappears
 - After relaunch the list is empty and no partial file is kept; nothing says it failed.
-- **Reproduce:** `scripts/break-live.sh 26-download-interrupt`; `run-2.log` has `[poke] downloads`
-  and no download line after it.
+- **Reproduce:** `scripts/break-live.sh 26-download-interrupt` → `KNOWN … MISSING after relaunch:
+  [poke] download "Quarterly report (1).zip"`.
 
 ### 12. Low — ending private browsing hides a running private download, whose file still lands
-- **Reproduce:** `scripts/break-live.sh 45-download-private-end`: no download line after
-  `[private] ended`, yet `downloads/Quarterly report.zip` is 6 MB. Maybe intended for privacy.
+- **Reproduce:** `scripts/break-live.sh 45-download-private-end` → `KNOWN … MISSING: Downloaded
+  Quarterly report.zip` (no toast), yet `downloads/Quarterly report.zip` is 6 MB. Maybe intended for
+  privacy.
 
-### 13. Low, unverified — `view-source:` loses its prefix in the tab's address
-- `08-bar-hostile-input` shows `title="view-source:…" url=http://…`; a restore would load the plain
-  page. Not checked further.
+### 13. Low — `view-source:` loses its prefix in the tab's address
+- **Reproduce:** `scripts/break-live.sh 08-bar-hostile-input` → `KNOWN`; its log has
+  `active title="view-source:…/home.html" url=http://…/home.html`. Whether a restore then loads the
+  plain page was not checked.
 
 ## What held up
 - Tab churn, closing while loading, 30 Space flips in 1.5 s (no stray page), 80 tabs.
@@ -126,21 +136,27 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 - Private browsing: no private page comes back after it ends.
 - The bar: `javascript:` is searched, never run; internal pages, 4000 characters, RTL text.
 - A renderer crash in a split and its recovery; `alert`, `confirm`, `prompt`; a popup storm (the
-  blocker holds).
-- A kill -9 mid-session: tabs, their order, the active tab and the split all came back.
+  blocker holds: one popup per click, asserted: 16).
+- A kill -9 mid-session: the five tabs, the pinned one and the split came back (asserted: 24).
 - Hostile pages: a 12 s hang, a reload every 60 ms, a title storm, a self-closing page.
-- Sleeping tabs keep typed text. Config and keys files garbled live: shown as toasts.
+- Sleeping tabs keep typed text: a page with typed text never sleeps (asserted: 28). Config and keys
+  files garbled live: shown as toasts.
 - An extension's popup closes with its tab and on a Space switch.
-- The CLI under 40 parallel opens and bad ids. An agent's token is refused everywhere outside its
-  folder.
+- The CLI under 40 parallel opens and bad ids. An agent's token works in its folder and is refused
+  everywhere outside it (asserted: 43).
+- The other held-up items were read from their logs once; those scenarios assert only no crash, no
+  hang, no focus taken and no broken invariant.
 
 ## How it was driven, and its limits
 - Input: shortcuts through the page's key table, the bar (⌘T, typed text, Enter), real AppKit
   clicks into the sidebar and footer, real keys and clicks into pages, clicks on Chromium's dialogs,
   the CLI, config files edited live.
 - Some steps are direct state calls: `open=` (a tab at an address, what ⌘T + Enter does; used to set
-  the stage), `go=`, `select=`, `space=`, `move=`, `split-open=`, `accept`/`cancel`, `stray`.
-- A run FAILs on a panic, a crash, a hang, focus taken, a plan cut short, a broken invariant from
+  the stage), `go=`, `select=`, `space=`, `move=`, `split-open=`, `accept`/`cancel`, `stray`, and in
+  the bar `type=` (sets its text) and `enter` (chooses the selected row; it works even with the bar
+  closed). ⌘T itself is a real shortcut.
+- A run FAILs on a panic, a crash, a hang, focus taken, a planned step that never logged (or one
+  poke does not know), a broken invariant from
   `check?` (model invariants, two overlays at once, a page on screen that is not the active tab or
   its partner), or an EXPECT/REJECT line.
 - Limits: a background run shows no bar window (checked by state); synthetic drags and right-clicks

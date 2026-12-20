@@ -4,4 +4,4 @@ KNOWN="#10"
 HOOK='sleep 3; cp "$HOME_DIR/config.toml" "$HOME_DIR/config.bak" 2>/dev/null; printf "\n[tabs]\nmax_awake = 3\n" >>"$HOME_DIR/config.toml"'
 POKE="6:state?,7:check?"
 EXPECT=('duplicate key')
-REJECT=('("config.toml: duplicate key", ')
+KNOWN_REJECT=('("config.toml: duplicate key", ')

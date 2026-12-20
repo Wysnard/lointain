@@ -3167,6 +3167,7 @@ mod tests {
         // The page's own words: playing media, or a form holding typed text.
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"playing"}}"#), Some(Some("playing")));
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"typing"}}"#), Some(Some("typing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"guarded"}}"#), Some(Some("guarded")));
         assert_eq!(page_busy_reason(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
         assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"false"}}"#), None);
