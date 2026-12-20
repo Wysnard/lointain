@@ -4329,3 +4329,24 @@ ts	id	event	commit	hash	note	result
 2026-12-20T01:50:04Z	cli-space-name-cap	run	2663888	055da6009fe736a3	exit 0, 3.3 s	holds
 2026-12-20T01:50:10Z	leave-site-dialogs	run	2663888	d7f926a0653e4322	exit 0, 0.3 s	holds
 2026-12-20T01:50:11Z	cli-space-name-cap	run	2663888	055da6009fe736a3	exit 0, 0.2 s	holds
+2026-12-20T01:50:22Z	seam-host	run	ce39b06	84434a85af6c1c3b	exit 0, 1.9 s	holds
+2026-12-20T01:50:24Z	seam-sweep	run	ce39b06	7712acd70295c6a5	exit 0, 4.1 s	holds
+2026-12-20T01:50:28Z	ui-idle-no-work	run	ce39b06	9e7ce8473c1687da	exit 0, 1.9 s	holds
+2026-12-20T01:50:30Z	split-flows	run	ce39b06	a1240a48d45dbbef	exit 0, 0.3 s	holds
+2026-12-20T01:50:30Z	private-jars	run	ce39b06	324e1f785a6222d7	exit 0, 10.5 s	holds
+2026-12-20T01:50:41Z	folder-app-flows	run	ce39b06	fae7b38a7e8c2948	exit 0, 0.8 s	holds
+2026-12-20T01:50:42Z	agent-run-tokens	run	ce39b06	668b4e9d16229a55	exit 0, 24.3 s	holds
+2026-12-20T01:51:10Z	seam-host	sync	ce39b06	84434a85af6c1c3b	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	seam-sweep	sync	ce39b06	7712acd70295c6a5	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	ui-idle-no-work	sync	ce39b06	9e7ce8473c1687da	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	split-flows	sync	ce39b06	a1240a48d45dbbef	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	private-jars	sync	ce39b06	324e1f785a6222d7	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	folder-app-flows	sync	ce39b06	fae7b38a7e8c2948	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	agent-run-tokens	sync	ce39b06	668b4e9d16229a55	read the diff 2cbcc4b..HEAD in the covered files: poke test steps (click-ui, check?, shot, click-dialog, crash-plant), bar overlay skipped in background runs, LointainApplication cancelTerminate:/reportException:, JS dialog handler for closed tabs, close_tab keeps a downloading page until its downloads end, CLI Space name cap; none changes what this row promises	holds
+2026-12-20T01:51:10Z	seam-host	run	ce39b06	84434a85af6c1c3b	exit 0, 0.3 s	holds
+2026-12-20T01:51:10Z	seam-sweep	run	ce39b06	7712acd70295c6a5	exit 0, 2.4 s	holds
+2026-12-20T01:51:13Z	ui-idle-no-work	run	ce39b06	9e7ce8473c1687da	exit 0, 0.5 s	holds
+2026-12-20T01:51:13Z	split-flows	run	ce39b06	a1240a48d45dbbef	exit 0, 0.3 s	holds
+2026-12-20T01:51:14Z	private-jars	run	ce39b06	324e1f785a6222d7	exit 0, 7.5 s	holds
+2026-12-20T01:51:21Z	folder-app-flows	run	ce39b06	fae7b38a7e8c2948	exit 0, 0.8 s	holds
+2026-12-20T01:51:22Z	agent-run-tokens	run	ce39b06	668b4e9d16229a55	exit 0, 4.2 s	holds
