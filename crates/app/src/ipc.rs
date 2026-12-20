@@ -1027,9 +1027,12 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             if trimmed.is_empty() {
                 return (IpcResponse::err("space name cannot be empty"), false);
             }
-            let sid = s.b.new_space(trimmed);
+            // The bar's own rule (`new_space_followups`): at most MAX_SPACE_NAME characters.
+            let capped: String = trimmed.chars().take(lointain_core::model::MAX_SPACE_NAME).collect();
+            let name = capped.trim_end();
+            let sid = s.b.new_space(name);
             s.dirty = true;
-            (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": trimmed })), true)
+            (IpcResponse::ok(serde_json::json!({ "space_id": sid.0, "name": name })), true)
         }
         IpcRequest::JarForget { jar } => {
             if s.forget_jars(&[jar]) == 1 {
