@@ -939,6 +939,11 @@ pub fn shutdown() {
             }
         }
     });
+    // Closed tabs' pages kept for a running download (`close_tab`) go too: quitting ends the
+    // download, as it does for an open tab's.
+    for tab in LINGERING.with(|l| l.borrow_mut().drain().map(|(_, t)| t).collect::<Vec<_>>()) {
+        destroy_page(tab);
+    }
     for _ in 0..30 {
         do_message_loop_work();
         std::thread::sleep(std::time::Duration::from_millis(5));
