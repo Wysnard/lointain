@@ -3,12 +3,19 @@
 # active app, no focus taken, muted, scratch profile) through user-shaped scenarios driven by
 # LOINTAIN_POKE steps (shortcuts through the page's key table, the command bar, real AppKit mouse
 # input into the browser UI, real keys and clicks into pages), and judges each run from its log:
-#   FAIL when the app panicked, crashed, hung (did not quit by its plan), took focus, never ran
-#        its last step, or a `check?` step found a broken invariant (`Browser::check`, overlapping
-#        modals, a page on screen that is not the active tab or its split partner).
+#   FAIL when the app panicked, crashed, hung (did not quit by its plan), took focus, was cut
+#        short (its `quit` step never logged, or fewer step lines than planned steps), missed an
+#        EXPECT or hit a REJECT line, or a `check?` step found a broken invariant (`Browser::check`,
+#        overlapping modals, a page on screen that is not the active tab or its split partner).
+#   KNOWN when a scenario that sets KNOWN="#N what" (an open finding of the report) still shows
+#        the bug: its EXPECT/REJECT state the right behaviour, so it stays KNOWN until fixed, then
+#        reads "ok (KNOWN #N passes now: fixed?)".
+# Exit status: 1 when any scenario FAILs (or a named one does not exist), else 0. A full run writes
+# target/break-live/summary.tsv; a run of named scenarios writes summary-partial.tsv.
 # Scenarios live in scripts/break-live/*.sh: each file sets NAME, SECS, POKE and optionally URL,
-# CONFIG (config.toml lines appended to the defaults), RELAUNCH (a second POKE on the same
-# profile) and EXPECT / REJECT (fixed strings that must, or must not, be in the log).
+# CONFIG ("section.key = value" lines set in the default config.toml), HOOK, KILL_AT, RELAUNCH (a
+# second POKE on the same profile), KNOWN and EXPECT / REJECT (fixed strings that must, or must not,
+# be in the logs, hook output included).
 # Usage: scripts/bundle.sh && scripts/break-live.sh [scenario-name ...]
 # Outputs: target/break-live/<name>/{run-K.log,shots/}, summary in target/break-live/summary.tsv.
 set -uo pipefail
@@ -39,7 +46,7 @@ launch() {
   [ -n "$hook" ] && { HOME_DIR="$dir/home" bash -c "$hook" >>"$dir/hook-$k.log" 2>&1 & hpid=$!; }
   if [ -n "$kill_at" ]; then
     sleep "$kill_at"; kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-    [ -n "$hpid" ] && kill "$hpid" 2>/dev/null
+    [ -n "$hpid" ] && { kill "$hpid"; wait "$hpid"; } 2>/dev/null
     grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
     grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
     grep -q 'background: Lointain became the active app' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
@@ -52,7 +59,7 @@ launch() {
     echo "HUNG: did not quit by its plan (stack: stuck-$k.txt)" >>"$dir/verdict"
   fi
   wait "$pid" 2>/dev/null; local st=$?
-  [ -n "$hpid" ] && kill "$hpid" 2>/dev/null
+  [ -n "$hpid" ] && { kill "$hpid"; wait "$hpid"; } 2>/dev/null
   [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
   grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
   grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
@@ -67,13 +74,13 @@ launch() {
 }
 
 run_one() {
-  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT REJECT EXTENSIONS KILL_AT HOOK HOOK2
-  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""
-  [ -f "$f" ] || { echo "FAIL  no scenario $f"; printf '%s\tFAIL\tno such scenario\n' "$f" >>"$out/summary.tsv"; return 1; }
+  local f=$1 NAME SECS POKE URL CONFIG RELAUNCH RELAUNCH_SECS EXPECT REJECT EXTENSIONS KILL_AT HOOK HOOK2 KNOWN
+  NAME=""; SECS=10; POKE=""; URL=""; CONFIG=""; RELAUNCH=""; RELAUNCH_SECS=10; EXPECT=(); REJECT=(); EXTENSIONS=""; KILL_AT=""; HOOK=""; HOOK2=""; KNOWN=""
+  [ -f "$f" ] || { echo "FAIL  no scenario $f"; printf '%s\tFAIL\tno such scenario\n' "$f" >>"$summary"; return 1; }
   # shellcheck disable=SC1090
   . scripts/break-live/_lib.sh; . "$f"
   # An empty name would make the folder below target/break-live itself, and wipe every log.
-  [ -n "$NAME" ] || { echo "FAIL  $f sets no NAME"; printf '%s\tFAIL\tno NAME\n' "$f" >>"$out/summary.tsv"; return 1; }
+  [ -n "$NAME" ] || { echo "FAIL  $f sets no NAME"; printf '%s\tFAIL\tno NAME\n' "$f" >>"$summary"; return 1; }
   local dir="$out/$NAME"
   rm -rf "$dir"; mkdir -p "$dir/home" "$dir/downloads"; : >"$dir/verdict"
   # CONFIG: "section.key = value" lines, set in a copy of the default config.toml.
@@ -98,16 +105,24 @@ open(sys.argv[2], "w").write(text)' defaults/config.toml "$dir/home/config.toml"
   local e
   for e in ${EXPECT[@]+"${EXPECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" || echo "MISSING: $e" >>"$dir/verdict"; done
   for e in ${REJECT[@]+"${REJECT[@]}"}; do grep -qF -- "$e" "$dir/all.log" && echo "UNWANTED: $e" >>"$dir/verdict"; done
-  if [ -s "$dir/verdict" ]; then
-    printf '%s\tFAIL\t%s\n' "$NAME" "$(head -1 "$dir/verdict")" >>"$out/summary.tsv"
+  # A crash, a hang, focus taken or a short run is a FAIL even in a KNOWN scenario: only its
+  # EXPECT/REJECT lines may carry the open bug.
+  if [ -n "$KNOWN" ] && [ -s "$dir/verdict" ] && ! grep -qEv '^(MISSING|UNWANTED): ' "$dir/verdict"; then
+    printf '%s\tKNOWN\t%s: %s\n' "$NAME" "$KNOWN" "$(head -1 "$dir/verdict")" >>"$summary"
+    echo "KNOWN $NAME  (open finding $KNOWN still reproduces)"; sed 's/^/        /' "$dir/verdict"
+  elif [ -s "$dir/verdict" ]; then
+    printf '%s\tFAIL\t%s\n' "$NAME" "$(head -1 "$dir/verdict")" >>"$summary"
     echo "FAIL  $NAME"; sed 's/^/        /' "$dir/verdict"
+  elif [ -n "$KNOWN" ]; then
+    printf '%s\tok\tKNOWN %s passes now\n' "$NAME" "$KNOWN" >>"$summary"; echo "ok    $NAME  (KNOWN $KNOWN passes now: fixed?)"
   else
-    printf '%s\tok\t\n' "$NAME" >>"$out/summary.tsv"; echo "ok    $NAME"
+    printf '%s\tok\t\n' "$NAME" >>"$summary"; echo "ok    $NAME"
   fi
 }
 
-: >"$out/summary.tsv"
 files=()
+if [ $# -gt 0 ]; then summary="$out/summary-partial.tsv"; else summary="$out/summary.tsv"; fi
+: >"$summary"
 if [ $# -gt 0 ]; then for n in "$@"; do files+=("scripts/break-live/$n.sh"); done
 else files=(scripts/break-live/[0-9]*.sh); fi
 jobs=${LOINTAIN_CHECK_JOBS:-3}
@@ -116,4 +131,8 @@ for f in "${files[@]}"; do
   run_one "$f" &
 done
 wait $(jobs -rp | grep -vx "$srv" | grep -vx "$dsrv")
-echo; echo "$(grep -c $'\tFAIL\t' "$out/summary.tsv") of $(wc -l <"$out/summary.tsv" | tr -d ' ') scenarios failed (logs: target/break-live/<name>/)"
+total=$(wc -l <"$summary" | tr -d ' ')
+fails=$(grep -c $'\tFAIL\t' "$summary")
+known=$(grep -c $'\tKNOWN\t' "$summary")
+echo; echo "$((total - fails - known)) ok, $known KNOWN (open findings still reproduce), $fails FAIL of $total scenarios (logs: target/break-live/<name>/, summary: ${summary#$PWD/})"
+[ "$fails" -eq 0 ]

@@ -489,6 +489,17 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         // Planted failure for the break-live harness's own check (scripts/break-live/planted/):
         // the process ends as a crash does.
         "crash-plant" => std::process::abort(),
+        // Windows on screen that are neither the browser window, a page, nor one of the app's own
+        // overlays: a picker or dialog left behind (break-live REJECTs "extra windows [(").
+        "extra-windows?" => {
+            let (ui, pages) = engine::window_numbers();
+            let extra: Vec<(isize, String, [f64; 4])> = engine::visible_windows()
+                .into_iter()
+                .filter(|(n, title, _)| Some(*n) != ui && !pages.iter().any(|(_, m)| m == n) && !title.starts_with("Lointain"))
+                .map(|(n, t, f)| (n, t, f.map(f64::round)))
+                .collect();
+            eprintln!("[poke] extra windows {extra:?}");
+        }
         "windows" => engine::dump_windows(arg),
         "keep-bar" => {
             KEEP_BAR.with(|k| k.set(true));
