@@ -72,7 +72,7 @@ fn program(script: &SiteScript) -> String {
 /// The host (lower case, no `:443`, no user name) and path (no query) of an https address.
 fn https_host_and_path(url: &str) -> Option<(String, &str)> {
     let rest = url.strip_prefix("https://")?;
-    let (authority, after) = rest.split_once(['/', '?', '#']).map_or((rest, ""), |(a, _)| (a, &rest[a.len()..]));
+    let (authority, after) = rest.split_once(['/', '\\', '?', '#']).map_or((rest, ""), |(a, _)| (a, &rest[a.len()..]));
     let path = if after.starts_with('/') { after.split(['?', '#']).next().unwrap_or("") } else { "" };
     let host = authority.rsplit('@').next().unwrap_or(authority);
     let host = host.strip_suffix(":443").unwrap_or(host).to_ascii_lowercase();
@@ -110,6 +110,7 @@ mod tests {
             "https://evil.example/chromewebstore.google.com/",
             "https://evil.example/?u=https://chromewebstore.google.com/",
             "https://chromewebstore.google.com@evil.example/",
+            "https://evil.example\\@chromewebstore.google.com/",
             "https://notchromewebstore.google.com/",
             "https://chrome.google.com/",
             "https://chrome.google.com/webstorefront",

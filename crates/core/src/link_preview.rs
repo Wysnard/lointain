@@ -71,7 +71,7 @@ pub fn parse_web_url(raw: &str) -> Option<ParsedWebUrl> {
     }
     // WHATWG URL: '/', '?', '#', or '\\' terminate the authority component.
     let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
-    if authority.is_empty() {
+    if authority.is_empty() || authority.chars().any(|c| crate::url::is_bidi_control(c) || matches!(c, '\u{200B}'..='\u{200D}' | '\u{FEFF}')) {
         return None;
     }
     // Strip optional userinfo (`user:pass@host`).

@@ -1,0 +1,23 @@
+FAIL  planted backslash authority defect in crates/core/src/url.rs (test_result: FAILED)
+
+
+running 5 tests
+.... 4/5
+url::tests::hosts_and_search --- FAILED
+
+failures:
+
+---- url::tests::hosts_and_search stdout ----
+
+thread 'url::tests::hosts_and_search' (883868) panicked at crates/core/src/url.rs:537:9:
+assertion `left == right` failed
+  left: Some("apple.com")
+ right: Some("evil.com")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    url::tests::hosts_and_search
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 221 filtered out; finished in 0.00s
+

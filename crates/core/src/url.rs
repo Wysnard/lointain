@@ -368,11 +368,25 @@ pub fn host(url: &str) -> Option<String> {
     host_str(url).map(str::to_string)
 }
 
+/// True when `c` is a Unicode bidirectional override or isolate control character
+/// (`U+202A..=U+202E`, `U+2066..=U+2069`) that could visually reverse a URL or host label.
+/// Leaves ZWNJ (`U+200C`, Persian) and ZWJ (`U+200D`, emoji sequences) intact.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// [`host`], borrowed from `url`.
 pub fn host_str(url: &str) -> Option<&str> {
     let rest = url.split_once("://").map(|(_, r)| r)?;
-    let host = rest.split(['/', '?', '#']).next()?;
-    let host = host.rsplit('@').next()?.split(':').next()?;
+    // WHATWG URL: '/', '\\', '?', and '#' all terminate the authority component.
+    let auth = rest.split(['/', '\\', '?', '#']).next()?;
+    let hostport = auth.rsplit('@').next()?;
+    let host = if hostport.starts_with('[') {
+        let close = hostport.find(']')?;
+        &hostport[..=close]
+    } else {
+        hostport.split(':').next()?
+    };
     if host.is_empty() {
         return None;
     }
@@ -386,8 +400,11 @@ pub fn host_str(url: &str) -> Option<&str> {
 pub fn is_sign_in_page(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else { return false };
     let lower = rest.to_ascii_lowercase();
-    let (host, path) = lower.split_once('/').map(|(h, p)| (h, p)).unwrap_or((lower.as_str(), ""));
-    let host = host.rsplit('@').next().unwrap_or(host).split(':').next().unwrap_or(host);
+    let auth_end = lower.find(['/', '\\', '?', '#']).unwrap_or(lower.len());
+    let auth = &lower[..auth_end];
+    let tail = &lower[auth_end..];
+    let path = tail.strip_prefix('/').or_else(|| tail.strip_prefix('\\')).unwrap_or("");
+    let host = auth.rsplit('@').next().unwrap_or(auth).split(':').next().unwrap_or(auth);
     if ["accounts.", "login.", "signin.", "auth.", "sso.", "id.", "idp."].iter().any(|p| host.starts_with(p)) {
         return true;
     }
@@ -403,13 +420,28 @@ pub fn is_sign_in_page(url: &str) -> bool {
 
 /// [`display`], borrowed from `url`.
 pub fn display_str(url: &str) -> &str {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    // Only strip embedded userinfo (`user:pass@host`) when the URL has a `://` authority so
+    // non-authority schemes like `mailto:alice@example.com` and `javascript:alert('a@b')` stay whole.
+    let rest = match url.split_once("://") {
+        Some((_, r)) => {
+            let auth_end = r.find(['/', '\\', '?', '#']).unwrap_or(r.len());
+            match r[..auth_end].rfind('@') {
+                Some(at) => &r[at + 1..],
+                None => r,
+            }
+        }
+        None => url,
+    };
     rest.trim_start_matches("www.").trim_end_matches('/')
 }
 
-/// A short form for display: host plus path, no scheme, no trailing slash.
+/// A short form for display: host plus path, no scheme, no trailing slash, with userinfo,
+/// ASCII control characters, and Unicode bidi overrides stripped.
 pub fn display(url: &str) -> String {
-    display_str(url).to_string()
+    display_str(url)
+        .chars()
+        .filter(|&c| !c.is_control() && !is_bidi_control(c))
+        .collect()
 }
 
 #[cfg(test)]
@@ -495,6 +527,16 @@ mod tests {
         assert_eq!(host("https://www.example.com:8080/a?b").as_deref(), Some("example.com"));
         assert_eq!(search_url("https://duckduckgo.com/?q={}", "a b&c"), "https://duckduckgo.com/?q=a+b%26c");
         assert_eq!(display("https://www.example.com/"), "example.com");
+        // Backslash authority confusion, userinfo spoofing, IPv6, non-authority schemes, and bidi overrides.
+        assert_eq!(host_str("https://evil.com\\@apple.com/login"), Some("evil.com"));
+        assert_eq!(host_str("http://[::1]:8080/x"), Some("[::1]"));
+        assert!(!is_sign_in_page("https://evil.com\\@accounts.google.com/"));
+        assert_eq!(display("https://apple.com@evil.com/login"), "evil.com/login");
+        assert_eq!(display("mailto:alice@example.com"), "mailto:alice@example.com");
+        assert_eq!(display("javascript:alert('a@b')"), "javascript:alert('a@b')");
+        assert_eq!(display("https://\u{202E}evil.com/\u{2066}path\u{2069}"), "evil.com/path");
+        // ZWNJ (Persian) and ZWJ (emoji sequences) in paths must be preserved intact.
+        assert_eq!(display("https://example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧"), "example.com/\u{200C}persian/👨\u{200D}👩\u{200D}👧");
     }
 
     #[test]

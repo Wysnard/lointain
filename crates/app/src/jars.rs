@@ -144,7 +144,24 @@ impl State {
     /// The frame loop's part: a page that has not answered in [`MOVE_ANSWER_SECS`] counts as
     /// busy ("not answering"). One check when no move waits.
     pub(crate) fn poll_pending_move(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        let Some(p) = self.pending_move.as_mut() else { return false };
+        let Some(p) = self.pending_move.as_mut() else {
+            // If a MoveBusy confirmation was dismissed quietly (Ctrl+Tab, context menu, space
+            // switch, etc.), drain waiting moves once no modal/switcher/menu is active so we
+            // neither strand the queue nor interrupt an active switcher or spin idle frames.
+            if !self.queued_moves.is_empty()
+                && !self.bar.open
+                && self.confirm.is_none()
+                && !self.switcher.is_active()
+                && self.tab_menu.is_none()
+                && self.page_menu.is_none()
+                && self.link_preview.is_none()
+                && self.site_info.is_none()
+            {
+                self.next_queued_move(tx);
+                return true;
+            }
+            return false;
+        };
         let since = match p.since {
             Some(since) => since,
             None => {

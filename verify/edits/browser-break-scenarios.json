@@ -1,0 +1,26 @@
+[
+  {
+    "file": "crates/core/src/url.rs",
+    "find": "let auth = rest.split(['/', '\\\\', '?', '#']).next()?;",
+    "replace": "let auth = rest.split(['/', '?', '#']).next()?;",
+    "why": "Reintroduce backslash authority confusion in url::host_str"
+  },
+  {
+    "file": "crates/core/src/link_preview.rs",
+    "find": "if authority.is_empty() || authority.chars().any(|c| crate::url::is_bidi_control(c) || matches!(c, '\\u{200B}'..='\\u{200D}' | '\\u{FEFF}')) {",
+    "replace": "if authority.is_empty() {",
+    "why": "Reintroduce Unicode bidi/zero-width spoofing in link_preview::parse_web_url"
+  },
+  {
+    "file": "crates/app/src/state/events.rs",
+    "find": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "why": "Reintroduce Link Preview adopting internal lointain:// URLs on navigation"
+  },
+  {
+    "file": "crates/app/src/jars.rs",
+    "find": "if !self.queued_moves.is_empty()\n                && !self.bar.open\n                && self.confirm.is_none()\n                && !self.switcher.is_active()\n                && self.tab_menu.is_none()\n                && self.page_menu.is_none()\n                && self.link_preview.is_none()\n                && self.site_info.is_none()\n            {\n                self.next_queued_move(tx);\n                return true;\n            }",
+    "replace": "if false { self.next_queued_move(tx); }",
+    "why": "Reintroduce stranded queued_moves after quiet confirm dismissal"
+  }
+]

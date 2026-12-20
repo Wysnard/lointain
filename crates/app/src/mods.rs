@@ -27,6 +27,8 @@ pub const EXAMPLES: [(&str, &str); 1] = [("examples.luau", include_str!("../../.
 
 const MEMORY: usize = 16 * 1024 * 1024;
 const TIME: Duration = Duration::from_millis(250);
+/// Maximum browser effects a single mod invocation may queue, preventing tab-bomb DoS.
+pub const MAX_EFFECTS: usize = 32;
 
 /// What a mod asked the browser to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,7 +148,11 @@ fn load_one(name: &str, src: &str) -> Result<Mod, String> {
         api.set(
             key,
             lua.create_function(move |_, s: String| {
-                fx.borrow_mut().push(make(s));
+                let mut list = fx.borrow_mut();
+                if list.len() >= MAX_EFFECTS {
+                    return Err(mlua::Error::runtime(format!("a mod may queue at most {MAX_EFFECTS} actions per run")));
+                }
+                list.push(make(s));
                 Ok(())
             })
             .map_err(|e| e.to_string())?,
