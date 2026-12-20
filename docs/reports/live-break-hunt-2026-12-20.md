@@ -2,6 +2,30 @@
 
 **4 browser bugs fixed (1 crash), 1 test-harness bug fixed, 8 open findings, 4 harness limits.**
 
+## Read this first
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| 1 | Critical | Cancel on "Leave site?" ended the whole browser | Fixed; unit test + live scenario |
+| 2 | High | A closed tab's "Leave site?" floated over the window; Cancel left a ghost page | Fixed; live scenarios only |
+| 3 | High | Closing a tab killed its download, which said "Going" forever | Fixed; live scenarios only |
+| 6 | High | ⌘W throws away typed text and pages guarding unsaved work, without asking | Open: your decision |
+| 7 | Medium-low | A colour/date picker floats over another Space until the next click | Open |
+| 8 | Medium-low | ⌘W with tabs selected closes the unselected active tab | Open: your decision |
+| 4, 5 | Low | CLI Space-name cap; background test runs stealing focus | Fixed |
+| 9–13 | Low | ⌘, vs ⌘Y, config toast, interrupted and private downloads, `view-source:` | Open (9 and 12 your decision) |
+
+- **The branch** (`test/live-ui-break-hunt`, 16+ commits, not pushed) carries all five fixes and the
+  harness; it merges as a whole.
+- **Its trade-off:** fix 2 answers a closed tab's "Leave site?" with Leave, so ⌘W on such a page is
+  now silent — that is finding 6. Before, the dialog came too late to save anything either way.
+  Pages with unsaved work are no longer slept (fix 2, part 1).
+- **Your decisions:** 6 (ask before closing a busy tab, or keep its page behind Undo), 8 (what ⌘W
+  does with a selection), 9 (should ⌘, and ⌘Y toggle), 12 (tell about a private download landing).
+- **"Live scenarios only"** means `scripts/break-live.sh` runs by hand; nothing runs it on commit.
+
+## How to run it
+
 The real bundled app (real Chromium, real AppKit windows) ran 61 hostile scenarios in the background
 (`LOINTAIN_BACKGROUND=1`: it never became the active app, never took your focus).
 
@@ -12,6 +36,9 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 ## Fixed
 
 ### 1. Critical — Cancel on "Leave site?" crashed the whole browser
+
+![The "Leave site?" dialog over a live Lointain window (scenario 34). Before the fix, Cancel ended the browser.](live-break-hunt-2026-12-20/leave-site-dialog.png)
+
 - **When:** any page with unsaved changes (a draft, a form, a doc) asks "Leave site?" as you navigate
   away or reload. Choosing **Cancel** ended Lointain at once.
 - **Cause:** Chromium sends `cancelTerminate:` to `NSApp` on Cancel; `LointainApplication` lacked it.
@@ -62,7 +89,7 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 - **Reproduce:** `scripts/break-live.sh 44-cli-long-space-name` → its `hook-1.log` shows that line.
 - **Guard:** `tests/whole_app/cli_ipc.rs` (fails without the fix).
 
-### Harness bug (agents only, no browser user meets it): background runs stole focus
+### 5. Harness bug (agents only, no browser user meets it): background runs stole focus
 - Opening the command bar in a `LOINTAIN_BACKGROUND=1` run made Lointain the active app: Rune's
   launcher panel takes the keys whatever the activation policy. Any agent check doing so stole your
   keyboard.
@@ -71,8 +98,8 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 
 ### Checks on the final code
 - `cargo test -p lointain-engine`: 76 pass. The pre-commit hook passed on every commit.
-- Full run: every scenario without an open finding `ok`, the five KNOWN ones KNOWN, 0 FAIL; both
-  planted failures FAIL as they must
+- Full run on the final code: `52 ok, 9 KNOWN (open findings still reproduce), 0 FAIL of 61`, exit 0.
+  Both planted failures FAIL as they must (`scripts/break-live.sh planted/p1-stray-page planted/p2-crash`).
   (`scripts/break-live.sh planted/p1-stray-page planted/p2-crash`).
 - `scripts/check-traces.sh` and `scripts/check-live.sh`: all pass except the three that start on
   www.gnu.org (`open-page.jsonl`, `open-page-live.jsonl`, live run 5). gnu.org did not answer at the
@@ -93,6 +120,9 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
   behind the Undo toast for its few seconds.
 
 ### 7. Medium-low — a colour or date picker stays on screen in another Space and after its tab closes
+
+![Work is the active Space, yet the colour picker opened by a Personal page floats over Work's page (scenario 38, composited from the window server's captures at their real positions).](live-break-hunt-2026-12-20/picker-over-work.png)
+
 - It floats over the other Space's page, and after ⌘W remains as a blank white 234×252 box, until
   the next click anywhere in the window.
 - **Reproduce:** `scripts/break-live.sh 38-picker-color-space 38-picker-date-space` → `KNOWN`; the
@@ -101,6 +131,9 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 - **Suggestion:** close Chromium's popup widgets when a tab is hidden or closed.
 
 ### 8. Medium-low — ⌘W with tabs selected closes the active tab, which is not selected
+
+![Two tabs selected (form, Sign in), Home active and not selected: ⌘W closes Home (scenario 11).](live-break-hunt-2026-12-20/multi-select.png)
+
 - **Reproduce:** `scripts/break-live.sh 11-multi-select` → `KNOWN … MISSING: order=[3, 4, 7]`.
   Shot `selected-ui.png` shows "2 selected" (form, Sign in) with Home active; after ⌘W the order is
   `[4, 5, 6, 7]`: Home went, the selection stayed.
