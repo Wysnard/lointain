@@ -15,7 +15,11 @@
 | 4, 5 | Low | CLI Space-name cap; background test runs stealing focus | Fixed |
 | 9–13 | Low | ⌘, vs ⌘Y, config toast, interrupted and private downloads, `view-source:` | Open (9 and 12 your decision) |
 
-- **The branch** (`test/live-ui-break-hunt`, 16+ commits, not pushed) carries all five fixes and the
+![Chromium's "Leave site?" dialog over a live Lointain window](live-break-hunt-2026-12-20/leave-site-dialog.png)
+
+*Fix 1, as the live run captured it (scenario 34): before the fix, pressing Cancel here ended the whole browser.*
+
+- **The branch** (`test/live-ui-break-hunt`, 18 commits, not pushed) carries all five fixes and the
   harness; it merges as a whole.
 - **Its trade-off:** fix 2 answers a closed tab's "Leave site?" with Leave, so ⌘W on such a page is
   now silent — that is finding 6. Before, the dialog came too late to save anything either way.
@@ -36,8 +40,6 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 ## Fixed
 
 ### 1. Critical — Cancel on "Leave site?" crashed the whole browser
-
-![The "Leave site?" dialog over a live Lointain window (scenario 34). Before the fix, Cancel ended the browser.](live-break-hunt-2026-12-20/leave-site-dialog.png)
 
 - **When:** any page with unsaved changes (a draft, a form, a doc) asks "Leave site?" as you navigate
   away or reload. Choosing **Cancel** ended Lointain at once.
@@ -100,12 +102,13 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 - `cargo test -p lointain-engine`: 76 pass. The pre-commit hook passed on every commit.
 - Full run on the final code: `52 ok, 9 KNOWN (open findings still reproduce), 0 FAIL of 61`, exit 0.
   Both planted failures FAIL as they must (`scripts/break-live.sh planted/p1-stray-page planted/p2-crash`).
-  (`scripts/break-live.sh planted/p1-stray-page planted/p2-crash`).
-- `scripts/check-traces.sh` and `scripts/check-live.sh`: all pass except the three that start on
-  www.gnu.org (`open-page.jsonl`, `open-page-live.jsonl`, live run 5). gnu.org did not answer at the
-  time (curl timed out; Wikipedia answered). Run them again when it does.
+- `scripts/check-traces.sh` on the final code: every trace passes (gnu.org answered then).
+- `scripts/check-live.sh` on the final code: every check passes except those that visit www.gnu.org
+  (runs 1, 5 and, in the second try, 8). Their logs show `handshake failed … net_error -101` on
+  gnu.org, and curl from this machine got no answer from it in 10 s at the same time. The same 12
+  checks all passed earlier tonight after fixes 1 and 2. Run them again when gnu.org answers.
 
-## Open findings (all but 9 are KNOWN scenarios: they read KNOWN until fixed)
+## Open findings (each has a KNOWN scenario except finding 9; it reads KNOWN until fixed)
 
 ### 6. High — ⌘W throws away typed text without asking
 - Lointain knows a page is busy (`busy=typing`): sleep refuses it, Space moves ask first. Closing
@@ -121,7 +124,10 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 
 ### 7. Medium-low — a colour or date picker stays on screen in another Space and after its tab closes
 
-![Work is the active Space, yet the colour picker opened by a Personal page floats over Work's page (scenario 38, composited from the window server's captures at their real positions).](live-break-hunt-2026-12-20/picker-over-work.png)
+![The colour picker open on a Personal page](live-break-hunt-2026-12-20/picker-in-personal.png)
+![The same picker still on screen after switching to Work](live-break-hunt-2026-12-20/picker-over-work.png)
+
+*Scenario 38: top, the picker opened by the Personal tab "picker color"; bottom, after ⌥⌘→ the Space is Work (its pink wash, its one tab) and the picker is still there, now over Work's page. Each picture is the browser window's capture with the picker's own window drawn at the position the app logged (its shadow is not captured).*
 
 - It floats over the other Space's page, and after ⌘W remains as a blank white 234×252 box, until
   the next click anywhere in the window.
@@ -132,7 +138,9 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 
 ### 8. Medium-low — ⌘W with tabs selected closes the active tab, which is not selected
 
-![Two tabs selected (form, Sign in), Home active and not selected: ⌘W closes Home (scenario 11).](live-break-hunt-2026-12-20/multi-select.png)
+![Two tabs selected, Home active](live-break-hunt-2026-12-20/multi-select.png)
+
+*Scenario 11, just before ⌘W: "2 selected" (form, Sign in), Home active and not selected. The log after ⌘W shows the order `[3, 4, 5, 6, 7]` become `[4, 5, 6, 7]`: Home (3) closed, the two selected tabs still there.*
 
 - **Reproduce:** `scripts/break-live.sh 11-multi-select` → `KNOWN … MISSING: order=[3, 4, 7]`.
   Shot `selected-ui.png` shows "2 selected" (form, Sign in) with Home active; after ⌘W the order is
