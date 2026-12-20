@@ -432,6 +432,9 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                             plan.steps.insert(i, (at, "check?again".into()));
                         }
                     });
+                    if bad.is_empty() {
+                        return;
+                    }
                 } else {
                     bad.extend(stray);
                 }
@@ -483,6 +486,9 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             };
             eprintln!("[poke] click-dialog {arg} -> window {:?}", engine::click_dialog(at));
         }
+        // Planted failure for the break-live harness's own check (scripts/break-live/planted/):
+        // the process ends as a crash does.
+        "crash-plant" => std::process::abort(),
         "windows" => engine::dump_windows(arg),
         "keep-bar" => {
             KEEP_BAR.with(|k| k.set(true));
