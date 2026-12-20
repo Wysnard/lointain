@@ -31,9 +31,12 @@ guard below was seen to fail on the code without its fix.
 | 4 | Medium (tests/agents) | A background live run **took focus from the person** as soon as the command bar opened: Rune's launcher panel takes the keys on show whatever the activation policy. Any agent check opening the bar stole the owner's keyboard. | `00-probe` (`took_focus=true` before) | `crates/app/src/lib.rs`: in a background run the bar's overlay window is never shown (its state still runs, as headless). Guard: every break-live run fails on `took_focus=true`. |
 | 5 | Low (parity) | The CLI made Spaces with **any name length** (600 characters accepted); the bar caps names at 40. | `44-cli-long-space-name` | `crates/app/src/ipc.rs` uses the model's `Browser::normalize_space_name`, and the CLI prints the name made and "(trimmed to 40 characters)". Guard: `tests/whole_app/cli_ipc.rs` (fails before). |
 
-After the fixes: `cargo test -p lointain-engine` (76 pass), `scripts/check-traces.sh` (all traces
-still answer as recorded) and `scripts/check-live.sh` (12 checks, no focus taken) pass; the
-pre-commit hook (replay tests, UI flows, perf gate) passed on every commit.
+After the fixes: `cargo test -p lointain-engine` (76 pass), and the pre-commit hook (replay tests, UI
+flows, perf gate) passed on every commit. `scripts/check-traces.sh` and `scripts/check-live.sh` all
+passed after fixes 1–2 (12 of 12 live checks, no focus taken). On the final code (b321fa3) every trace
+and live check passed except the three that start on www.gnu.org (`open-page.jsonl`,
+`open-page-live.jsonl`, live run 5): gnu.org did not answer from this machine at the time (curl timed
+out after 10 s while Wikipedia answered), as both scripts noted. Run them again when it answers.
 
 ## Open findings (not fixed: each needs your call or more time)
 
