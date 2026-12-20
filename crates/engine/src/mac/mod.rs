@@ -237,6 +237,26 @@ define_class!(
                 file_drag_guard::disarm_file_drag();
             }
         }
+
+        /// Chromium calls `[NSApp cancelTerminate:]` when a page's "Leave site?" dialog is
+        /// answered Cancel (Chrome's own application class stops a pending quit there). Lointain
+        /// quits through its own path, so there is nothing to stop; without this method the
+        /// selector is unrecognized and the whole browser crashes on that Cancel.
+        #[unsafe(method(cancelTerminate:))]
+        unsafe fn cancel_terminate(&self, _sender: Option<&objc2::runtime::AnyObject>) {}
+
+        /// AppKit's last stop for an Objective-C exception thrown while it dispatched an event:
+        /// its own handler ends the process with no word of why, so the name and the reason go
+        /// to the log first.
+        #[unsafe(method(reportException:))]
+        unsafe fn report_exception(&self, exception: &objc2_foundation::NSException) {
+            eprintln!(
+                "lointain: uncaught Objective-C exception {} : {}",
+                exception.name(),
+                exception.reason().map(|r| r.to_string()).unwrap_or_default()
+            );
+            let _: () = unsafe { msg_send![super(self), reportException: exception] };
+        }
     }
 
     unsafe impl CrAppControlProtocol for LointainApplication {
@@ -1550,4 +1570,20 @@ fn forward_overlay_scroll(event: &NSEvent) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chromium sends these to `NSApp` and does not check first: one the class lacks is an
+    /// unrecognized selector, and AppKit ends the process (Cancel on "Leave site?" did, 2026-12-20).
+    #[test]
+    fn the_app_class_answers_every_selector_chromium_sends_to_nsapp() {
+        let cls = LointainApplication::class();
+        for name in ["cancelTerminate:", "isHandlingSendEvent", "setHandlingSendEvent:", "sendEvent:", "reportException:"] {
+            let sel = objc2::runtime::Sel::register(&std::ffi::CString::new(name).unwrap());
+            assert!(cls.instance_method(sel).is_some(), "LointainApplication does not answer {name}");
+        }
+    }
 }

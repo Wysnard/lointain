@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>confirm</title>
+<!-- A click asks confirm(); the title says the answer. -->
+<style>html,body{margin:0;height:100%}</style>
+<body><script>
+document.body.addEventListener('click', () => { const r = confirm('Delete everything?'); document.title = 'confirm said ' + r; });
+</script>

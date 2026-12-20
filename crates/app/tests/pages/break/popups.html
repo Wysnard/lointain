@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>popups</title>
+<!-- A click anywhere opens 12 popups and 12 _blank tabs at once (a popup storm). -->
+<style>html,body{margin:0;height:100%}</style>
+<body><script>
+document.body.addEventListener('click', e => { if (!e.isTrusted) return;
+  let n = 0;
+  for (let i = 0; i < 12; i++) { if (window.open('../next.html?p=' + i, 'w' + i, 'width=300,height=200')) n++; }
+  for (let i = 0; i < 12; i++) { const a = document.createElement('a'); a.href = '../home.html?t=' + i; a.target = '_blank'; document.body.appendChild(a); a.click(); }
+  document.title = 'popups opened ' + n;
+});
+</script>

@@ -62,6 +62,7 @@ fn busy_words(why: Option<&str>) -> &'static str {
         Some("downloading") => "downloading a file",
         Some("playing") => "playing media",
         Some("typing") => "holding text you typed",
+        Some("guarded") => "asking to keep unsaved changes",
         Some("not answering") => "not answering",
         _ => "busy",
     }

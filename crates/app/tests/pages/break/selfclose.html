@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>self close</title>
+<!-- Opens a window that closes itself, then tries to close itself too. -->
+<script>
+const w = window.open('about:blank', 'sc', 'width=200,height=200');
+if (w) { w.document.write('<script>setTimeout(()=>window.close(),300)<\/script>'); }
+setTimeout(() => { window.close(); document.title = 'still here'; }, 800);
+</script>

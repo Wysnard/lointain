@@ -362,6 +362,144 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke] page-rect {:?}", engine::page_rect(t.0).map(|r| r.map(f64::round)));
             }
         }
+        // Real mouse input into the browser window's own UI at window points "x;y" (the sidebar,
+        // the Spaces footer, menus), through AppKit, as a hand gives it: a click, a right click,
+        // a ⌘-click, a ⇧-click, a double click, and a press dragged on to "x;y;x2;y2".
+        "click-ui" | "rclick-ui" | "cmd-click-ui" | "shift-click-ui" | "dclick-ui" | "drag-ui" => {
+            let v: Vec<f64> = arg.split(';').filter_map(|n| n.trim().parse().ok()).collect();
+            let from = match v.as_slice() {
+                [x, y, ..] => (*x, *y),
+                _ => return eprintln!("[poke] {name}: want x;y"),
+            };
+            let to = match v.as_slice() {
+                [_, _, x2, y2] => (*x2, *y2),
+                _ => from,
+            };
+            let (button, cmd, shift, clicks) = match name {
+                "rclick-ui" => (1, false, false, 1),
+                "cmd-click-ui" => (0, true, false, 1),
+                "shift-click-ui" => (0, false, true, 1),
+                "dclick-ui" => (0, false, false, 2),
+                "drag-ui" => (2, false, false, 1),
+                _ => (0, false, false, 1),
+            };
+            engine::ui_mouse(from, to, button, cmd, shift, clicks);
+            tx.animated();
+        }
+        // The live oracle: the model's own invariants (`Browser::check`), at most one overlay
+        // modal open, and no page on screen but the active tab and its split partner.
+        // A page out of place is judged again half a second later (`check?again`): the frame
+        // that makes a new tab active places its page a moment after, so only a page that stays
+        // out of place is a fault.
+        "check?" | "check?again" => {
+            let mut bad = s.b.check();
+            let mut stray = Vec::new();
+            let modals = [
+                ("bar", s.bar.open),
+                ("confirm", s.confirm.is_some()),
+                ("switcher", s.switcher.is_visible()),
+                ("tab_menu", s.tab_menu.is_some()),
+                ("page_menu", s.page_menu.is_some()),
+            ];
+            let open: Vec<&str> = modals.iter().filter(|m| m.1).map(|m| m.0).collect();
+            if open.len() > 1 {
+                bad.push(format!("modals overlap {open:?}"));
+            }
+            let active = s.b.current().active;
+            let partner = s.b.active_split().zip(active).and_then(|(sp, a)| sp.partner(a));
+            let want: Vec<u64> = active.into_iter().chain(partner).map(|t| t.0).collect();
+            let shown = engine::visible_pages();
+            for k in &shown {
+                if !want.contains(k) {
+                    stray.push(format!("page {k} on screen but not the active tab or its partner {want:?}"));
+                }
+            }
+            for (k, flag, on_screen, _, _) in engine::page_windows() {
+                if on_screen && !flag {
+                    stray.push(format!("page {k} window on screen behind the engine's back"));
+                }
+                if on_screen && !want.contains(&k) {
+                    stray.push(format!("page {k} window on screen, wanted {want:?}"));
+                }
+            }
+            if !stray.is_empty() {
+                if name == "check?" {
+                    eprintln!("[poke] check pending {stray:?}");
+                    PLAN.with(|p| {
+                        if let Some(plan) = p.borrow_mut().as_mut() {
+                            let at = plan.start.elapsed().as_secs_f64() + 0.5;
+                            let i = plan.steps.iter().position(|(t, _)| *t < at).unwrap_or(plan.steps.len());
+                            plan.steps.insert(i, (at, "check?again".into()));
+                        }
+                    });
+                    if bad.is_empty() {
+                        return;
+                    }
+                } else {
+                    bad.extend(stray);
+                }
+            }
+            if bad.is_empty() {
+                let order: Vec<u64> = s.b.current().ordered().map(|t| t.0).collect();
+                let pinned: Vec<u64> = s.b.current().pinned.iter().map(|t| t.0).collect();
+                eprintln!(
+                    "[poke] check ok tabs={} spaces={} space={:?} active={:?} shown={shown:?} modal={open:?} order={order:?} pinned={pinned:?} spaces={:?}",
+                    s.b.tabs.len(),
+                    s.b.spaces.len(),
+                    s.b.current().name,
+                    active.map(|t| t.0),
+                    s.b.spaces.iter().map(|sp| sp.name.as_str()).collect::<Vec<_>>()
+                );
+            } else {
+                eprintln!("[poke] check BAD {bad:?}");
+            }
+        }
+        // Screenshots of the browser window and each page window on screen into
+        // $LOINTAIN_SHOTS/NAME-ui.png and NAME-page-K.png (window-server captures, no focus).
+        "shot" => {
+            let dir = std::env::var("LOINTAIN_SHOTS").unwrap_or_else(|_| "target/break-live/shots".into());
+            let _ = std::fs::create_dir_all(&dir);
+            let (ui, pages) = engine::window_numbers();
+            let mut all: Vec<(String, isize)> = ui.map(|n| (format!("{arg}-ui"), n)).into_iter().collect();
+            all.extend(pages.into_iter().map(|(k, n)| (format!("{arg}-page-{k}"), n)));
+            for (n, title, f) in engine::visible_windows() {
+                if !all.iter().any(|(_, m)| *m == n) {
+                    eprintln!("[poke] shot window #{n} {title:?} frame={:?}", f.map(f64::round));
+                    all.push((format!("{arg}-win-{n}"), n));
+                }
+            }
+            for (file, n) in all {
+                let path = format!("{dir}/{file}.png");
+                eprintln!("[poke] shot {path}");
+                // sweep: allow, a test-only screenshot that draws nothing
+                let _ = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-o", "-l", &n.to_string(), &path]).spawn();
+            }
+        }
+        // Answers Chromium's "Leave site?" dialog (260x226 points): "cancel" or "leave".
+        "click-dialog" => {
+            // Or "x;y": any point of the newest dialog window (a JavaScript alert or confirm).
+            let xy: Vec<f64> = arg.split(';').filter_map(|n| n.parse().ok()).collect();
+            let at = match (arg, xy.as_slice()) {
+                (_, [x, y]) => (*x, *y),
+                ("leave", _) => (189.0, 196.0),
+                _ => (71.0, 196.0),
+            };
+            eprintln!("[poke] click-dialog {arg} -> window {:?}", engine::click_dialog(at));
+        }
+        // Planted failure for the break-live harness's own check (scripts/break-live/planted/):
+        // the process ends as a crash does.
+        "crash-plant" => std::process::abort(),
+        // Windows on screen that are neither the browser window, a page, nor one of the app's own
+        // overlays: a picker or dialog left behind (break-live REJECTs "extra windows [(").
+        "extra-windows?" => {
+            let (ui, pages) = engine::window_numbers();
+            let extra: Vec<(isize, String, [f64; 4])> = engine::visible_windows()
+                .into_iter()
+                .filter(|(n, title, _)| Some(*n) != ui && !pages.iter().any(|(_, m)| m == n) && !title.starts_with("Lointain"))
+                .map(|(n, t, f)| (n, t, f.map(f64::round)))
+                .collect();
+            eprintln!("[poke] extra windows {extra:?}");
+        }
         "windows" => engine::dump_windows(arg),
         "keep-bar" => {
             KEEP_BAR.with(|k| k.set(true));

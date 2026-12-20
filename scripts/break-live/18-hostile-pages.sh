@@ -1,0 +1,3 @@
+# Pages that hang their renderer, reload every 60 ms, storm their title and icon, carry a 4000-character RTL title, close themselves.
+NAME=18-hostile-pages; SECS=26; URL="$PAGES/break/titles.html"
+POKE="3:open=$PAGES/break/reload.html,3.5:open=$PAGES/break/longtitle.html,4:open=$PAGES/break/selfclose.html,4.5:open=$PAGES/break/hang.html,6:shot=hang,7:key=cmd+w,7.5:check?,8:select=3,8.3:shot=titles,9:dump,$(seq_steps 10 0.08 $(rep 20 key=ctrl+tab)),12:check?,12.5:state?,13:select=4,13.5:key=cmd+r,14:key=cmd+r,15:dump,15.5:check?,16:open=$PAGES/break/hang.html?2,18:key=cmd+r,19:go=$PAGES/home.html,21:dump,21.5:check?,22:shot=end,23:state?"

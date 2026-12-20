@@ -36,6 +36,9 @@ wrap_client! {
             // Only the hidden extension manager page: pages keep Chromium's own file picker.
             (key_of(&self.key) == MANAGER).then(LointainManagerDialogs::new)
         }
+        fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
+            Some(LointainJsDialogs::new(self.key.clone()))
+        }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             let k = key_of(&self.key);
             if k == POPOVER || k == POPUP || k == STRAY {
@@ -44,6 +47,57 @@ wrap_client! {
                 Some(LointainContextMenu::new(self.key.clone()))
             }
         }
+    }
+}
+
+// JavaScript dialogs keep Chromium's own, with one exception. Chromium runs a page's
+// `beforeunload` even when Lointain closes its tab or puts it to sleep (a forced close in a
+// Chrome-style browser still asks), so its "Leave site?" came up after the tab was gone: over the
+// window, for a page nobody could see, and Cancel left that page running with no tab (a ghost
+// that kept its network, timers and sound until quit). The person already chose to close it:
+// such a page is let go at once.
+wrap_jsdialog_handler! {
+    pub(crate) struct LointainJsDialogs {
+        key: SharedKey,
+    }
+    impl JsdialogHandler {
+        fn on_before_unload_dialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _message_text: Option<&CefString>,
+            _is_reload: ::std::os::raw::c_int,
+            callback: Option<&mut JsdialogCallback>,
+        ) -> ::std::os::raw::c_int {
+            let key = key_of(&self.key);
+            if !leaving_page(key, TABS.with(|t| t.borrow().contains_key(&key))) {
+                return 0;
+            }
+            let Some(cb) = callback else { return 0 };
+            if debug() {
+                eprintln!("[unload] tab {key} is closed: its \"Leave site?\" answered Leave");
+            }
+            cb.cont(1, None);
+            1
+        }
+    }
+}
+
+/// Whether a page's "Leave site?" is to be answered Leave without asking: its tab is an ordinary
+/// one (not a preview, popup or other window of the app's own) whose page Lointain already let go.
+fn leaving_page(key: TabKey, page_kept: bool) -> bool {
+    key < LINK_PREVIEW_BASE && !page_kept
+}
+
+#[cfg(test)]
+mod unload_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_closed_tab_s_leave_site_is_answered_without_asking() {
+        assert!(leaving_page(7, false), "a closed tab's page is let go");
+        assert!(!leaving_page(7, true), "an open tab's page asks the person");
+        assert!(!leaving_page(LINK_PREVIEW_BASE + 1, false), "a preview window keeps Chromium's dialog");
+        assert!(!leaving_page(POPOVER, false), "the extension popup keeps Chromium's dialog");
     }
 }
 
@@ -307,7 +361,10 @@ wrap_download_handler! {
                 DOWNLOAD_TABS.lock().unwrap().insert(id, key_of(&self.key));
             } else {
                 DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
-                DOWNLOAD_TABS.lock().unwrap().remove(&id);
+                let tab = DOWNLOAD_TABS.lock().unwrap().remove(&id);
+                if let Some(tab) = tab {
+                    crate::let_lingering_page_go_later(tab);
+                }
             }
             let path = CefString::from(&item.full_path()).to_string();
             let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| CefString::from(&item.suggested_file_name()).to_string());

@@ -948,6 +948,78 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
     }
 }
 
+/// Sends mouse input to the browser window `w` at `from` and, for a drag, on to `to` (window
+/// points from the top-left), queued as a real hand's input arrives (live break checks only).
+/// `button` 0 is a left click, 1 a right click, 2 a left press dragged to `to`; `cmd`/`shift`
+/// hold those modifiers; `clicks` is the click count (2 for a double click).
+pub fn post_ui_mouse(w: &NSWindow, from: (f64, f64), to: (f64, f64), button: u8, cmd: bool, shift: bool, clicks: isize) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(view) = w.contentView() else { return };
+    let h = view.frame().size.height;
+    let pt = |a: (f64, f64)| NSPoint::new(a.0, h - a.1);
+    let mut m = M::empty();
+    if cmd {
+        m |= M::Command;
+    }
+    if shift {
+        m |= M::Shift;
+    }
+    let mut evs: Vec<(T, NSPoint)> = vec![(T::MouseMoved, pt(from))];
+    match button {
+        1 => evs.extend([(T::RightMouseDown, pt(from)), (T::RightMouseUp, pt(from))]),
+        2 => {
+            evs.push((T::LeftMouseDown, pt(from)));
+            for i in 1..=12 {
+                let f = i as f64 / 12.0;
+                evs.push((T::LeftMouseDragged, pt((from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f))));
+            }
+            evs.push((T::LeftMouseUp, pt(to)));
+        }
+        _ => {
+            for c in 1..=clicks.max(1) {
+                let _ = c;
+                evs.extend([(T::LeftMouseDown, pt(from)), (T::LeftMouseUp, pt(from))]);
+            }
+        }
+    }
+    let _ = mtm;
+    let mut n = 0isize;
+    let mut queued = Vec::new();
+    // Real timestamps, a frame apart, as the ticks below post them.
+    let t0 = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+    let mut i = 0.0;
+    for (ty, p) in evs {
+        if matches!(ty, T::LeftMouseDown) {
+            n += 1;
+        }
+        let cc = if matches!(ty, T::MouseMoved | T::LeftMouseDragged) { 0 } else { n.clamp(1, clicks.max(1)) };
+        let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            ty, p, m, t0 + i * 0.016, w.windowNumber(), None, 0, cc, if matches!(ty, T::MouseMoved) { 0.0 } else { 1.0 },
+        );
+        i += 1.0;
+        queued.extend(e);
+    }
+    // One event a frame (16 ms), as a hand's input arrives: the UI sees the press, each move of
+    // a drag and the release on frames of their own, so its drag threshold and hover both run.
+    UI_EVENTS.with(|q| q.borrow_mut().extend(queued));
+    on_main_after(0, ui_event_tick);
+}
+
+thread_local! {
+    static UI_EVENTS: std::cell::RefCell<std::collections::VecDeque<Retained<NSEvent>>> = Default::default();
+}
+
+extern "C" fn ui_event_tick(_: *mut c_void) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    if let Some(e) = UI_EVENTS.with(|q| q.borrow_mut().pop_front()) {
+        NSApp(mtm).postEvent_atStart(&e, false);
+        if UI_EVENTS.with(|q| !q.borrow().is_empty()) {
+            on_main_after(16, ui_event_tick);
+        }
+    }
+}
+
 /// Sends a left click (down and up) at `p` (points from `w`'s bottom-left) through AppKit.
 /// Test runs only.
 pub fn post_click(w: &NSWindow, p: NSPoint) {

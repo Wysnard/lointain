@@ -1,0 +1,3 @@
+# Pages loading in two Spaces while the Spaces are flipped 30 times, 50 ms apart: no page from the other Space may stay on screen.
+NAME=03-space-flip-storm; SECS=20; URL="$PAGES/home.html"
+POKE="3:open=$PAGES/next.html,4:key=cmd+alt+right,4.2:open=$PAGES/form.html,4.4:open=https://en.wikipedia.org/wiki/Moon,$(seq_steps 4.5 0.05 $(for i in $(seq 1 15); do echo key=cmd+alt+right; echo key=cmd+alt+left; done)),7:check?,8:check?,8.5:space?,9:pages?,$(seq_steps 10 0.03 $(rep 25 key=cmd+alt+right)),12:check?,12.5:space?,13:pages?,13.5:shot=end,$(seq_steps 14 0.05 $(rep 9 key=cmd+alt+left)),16:check?,16.5:pages?"

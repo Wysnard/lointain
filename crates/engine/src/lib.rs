@@ -852,6 +852,11 @@ fn background_tick() {
     }
 }
 
+/// Whether this is a background run (`Options::background`): it must never become the active app.
+pub fn is_background() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
 /// For a background run (`Options::background`), the line its check reads at quit: whether the
 /// app ever became the active app. `None` otherwise.
 pub fn background_line() -> Option<String> {
@@ -934,6 +939,11 @@ pub fn shutdown() {
             }
         }
     });
+    // Closed tabs' pages kept for a running download (`close_tab`) go too: quitting ends the
+    // download, as it does for an open tab's.
+    for tab in LINGERING.with(|l| l.borrow_mut().drain().map(|(_, t)| t).collect::<Vec<_>>()) {
+        destroy_page(tab);
+    }
     for _ in 0..30 {
         do_message_loop_work();
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -1840,12 +1850,82 @@ pub fn close_tab(key: TabKey) {
             mac::set_visible(ns, false);
             mac::close(ns);
         }
-        if let Some(b) = tab.view.browser()
-            && let Some(h) = b.host()
-        {
-            h.close_browser(1);
+        // A download belongs to the page that started it: closing that page now would stop the
+        // download (it froze, said "Going" forever and kept no file). The page stays, hidden and
+        // out of every list, until its last download ends (`let_lingering_page_go`), as in Chrome
+        // a download outlives its tab.
+        // The kept page takes a key of its own, from a range no tab uses: the tab's key may
+        // get a new page at once (a move to another Space's jar makes one under the same key),
+        // whose own close must not overwrite this one, and the kept page's title, address and
+        // sound must not land on that tab's row. Its running downloads follow it to the new key.
+        if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
+            let kept = NEXT_LINGERING.fetch_add(1, Ordering::Relaxed);
+            tab.shared_key.store(kept, Ordering::Relaxed);
+            DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == key).for_each(|k| *k = kept);
+            if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
+                h.set_audio_muted(1);
+            }
+            if debug() {
+                eprintln!("[download] tab {key} closed while downloading: its page stays (as {kept}) until the download ends");
+            }
+            LINGERING.with(|l| l.borrow_mut().insert(kept, tab));
+            return;
         }
-        tab.window.close();
+        destroy_page(tab);
+    }
+}
+
+/// Keys for closed tabs' pages kept for their downloads (`close_tab`): below the previews' range,
+/// far above any tab's id.
+const LINGERING_BASE: TabKey = 1 << 60;
+static NEXT_LINGERING: AtomicU64 = AtomicU64::new(LINGERING_BASE);
+
+thread_local! {
+    /// Pages of closed tabs kept until their downloads end (see `close_tab`), by their own key.
+    static LINGERING: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
+}
+
+fn destroy_page(tab: TabWin) {
+    if let Some(b) = tab.view.browser()
+        && let Some(h) = b.host()
+    {
+        h.close_browser(1);
+    }
+    tab.window.close();
+}
+
+thread_local! {
+    static LINGERING_DUE: RefCell<Vec<TabKey>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `let_lingering_page_go` on the next turn of the main loop: never from inside the download
+/// callback of the very page it may close.
+pub(crate) fn let_lingering_page_go_later(key: TabKey) {
+    if !LINGERING.with(|l| l.borrow().contains_key(&key)) {
+        return;
+    }
+    LINGERING_DUE.with(|d| d.borrow_mut().push(key));
+    extern "C" fn due(_: *mut c_void) {
+        for key in LINGERING_DUE.with(|d| std::mem::take(&mut *d.borrow_mut())) {
+            let_lingering_page_go(key);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(0, due);
+    #[cfg(not(target_os = "macos"))]
+    due(std::ptr::null_mut());
+}
+
+/// A download of `key`'s page ended: a closed tab's page kept for its downloads goes once none runs.
+pub(crate) fn let_lingering_page_go(key: TabKey) {
+    if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
+        return;
+    }
+    if let Some(tab) = LINGERING.with(|l| l.borrow_mut().remove(&key)) {
+        if debug() {
+            eprintln!("[download] kept page {key}'s last download ended: it goes");
+        }
+        destroy_page(tab);
     }
 }
 
@@ -3087,6 +3167,7 @@ mod tests {
         // The page's own words: playing media, or a form holding typed text.
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"playing"}}"#), Some(Some("playing")));
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"typing"}}"#), Some(Some("typing")));
+        assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"guarded"}}"#), Some(Some("guarded")));
         assert_eq!(page_busy_reason(r#"{"result":{"type":"object","subtype":"error"},"exceptionDetails":{"text":"Uncaught"}}"#), None);
         assert_eq!(page_busy_reason(r#"{"result":{"type":"boolean","value":false},"exceptionDetails":{}}"#), None);
         assert_eq!(page_busy_reason(r#"{"result":{"type":"string","value":"false"}}"#), None);
@@ -3525,6 +3606,41 @@ pub fn stray_page(key: TabKey) {
             mac::set_visible(&ns, true);
         }
     });
+}
+
+/// The window-server numbers of the browser window and of each page window on screen (live
+/// break checks: `screencapture -l` takes each one even while the window is behind others).
+pub fn window_numbers() -> (Option<isize>, Vec<(TabKey, isize)>) {
+    #[cfg(target_os = "macos")]
+    {
+        let p = parent().map(|p| p.windowNumber());
+        let mut v: Vec<_> =
+            TABS.with(|t| t.borrow().iter().filter_map(|(k, w)| w.ns.as_ref().filter(|ns| ns.isVisible()).map(|ns| (*k, ns.windowNumber()))).collect());
+        v.sort_unstable();
+        (p, v)
+    }
+    #[cfg(not(target_os = "macos"))]
+    (None, vec![])
+}
+
+/// Every visible window of the app: (window-server number, title, frame), for live break checks
+/// that capture dialogs and overlays as well as the browser window and its pages.
+pub fn visible_windows() -> Vec<(isize, String, [f64; 4])> {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(mtm) = objc2::MainThreadMarker::new() else { return vec![] };
+        objc2_app_kit::NSApp(mtm)
+            .windows()
+            .iter()
+            .filter(|w| w.isVisible() && w.alphaValue() > 0.01)
+            .map(|w| {
+                let f = w.frame();
+                (w.windowNumber(), w.title().to_string(), [f.origin.x, f.origin.y, f.size.width, f.size.height])
+            })
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    vec![]
 }
 
 /// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window

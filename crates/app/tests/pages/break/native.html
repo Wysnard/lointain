@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>native</title>
+<!-- A real click opens the native UI named by ?w=: file, select, color, date, print, prompt, notify, geo. -->
+<style>html,body{margin:0;height:100%}select,input{position:absolute;left:40px;top:40px}</style>
+<body><select id=select><option>one</option><option>two</option><option>three</option></select>
+<input id=file type=file><input id=color type=color><input id=date type=date>
+<script>
+const w = new URLSearchParams(location.search).get('w');
+document.body.addEventListener('click', async () => {
+  try {
+    if (w === 'print') window.print();
+    else if (w === 'prompt') document.title = 'prompt said ' + prompt('Name?', 'x');
+    else if (w === 'notify') document.title = 'notify ' + await Notification.requestPermission();
+    else if (w === 'geo') navigator.geolocation.getCurrentPosition(p => document.title = 'geo ok', e => document.title = 'geo err ' + e.code);
+    else { document.getElementById(w).showPicker(); document.title = 'picker ' + w; }
+  } catch (e) { document.title = 'error ' + e.name; }
+});
+</script>

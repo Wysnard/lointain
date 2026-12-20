@@ -1,0 +1,3 @@
+# A tab's context menu opened by a real right click, then ⌘W, ⌘T, Ctrl-Tab, a Space switch and another right click while it is open.
+NAME=19-tab-menu-collisions; SECS=20; URL="$PAGES/home.html"
+POKE="3:open=$PAGES/next.html,3.5:open=$PAGES/form.html,5:rclick-ui=120;214,5.3:check?,5.5:key=cmd+w,6:check?,6.2:state?,7:rclick-ui=120;214,7.3:key=cmd+t,7.6:check?,8:esc,8.3:rclick-ui=120;250,8.6:key=ctrl+tab,9:check?,9.5:rclick-ui=120;214,9.8:key=cmd+alt+right,10.2:check?,10.5:key=cmd+alt+left,11:rclick-ui=120;214,11.2:rclick-ui=120;250,11.4:rclick-ui=120;214,11.7:check?,12:click-ui=800;400,12.4:check?,13:rclick-ui=60;834,13.5:check?,14:rclick-ui=120;65,14.5:check?,15:click-ui=800;400,15.5:check?,16:state?,16.5:shot=end"

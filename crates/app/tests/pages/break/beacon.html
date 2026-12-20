@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>beacon</title>
+<!-- Pings ?to= every 500 ms (an image request), and asks "Leave site?" on unload once clicked: shows whether a page whose tab is gone still runs. -->
+<style>html,body{margin:0;height:100%}</style>
+<body><script>
+const to = new URLSearchParams(location.search).get('to'); let n = 0;
+setInterval(() => { new Image().src = to + '/ping?n=' + (n++) + '&t=' + Date.now(); }, 500);
+window.addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = 'x'; });
+document.body.addEventListener('click', () => { document.title = 'beacon armed'; });
+</script>

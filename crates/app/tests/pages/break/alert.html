@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>alert</title>
+<!-- An alert, then a confirm, then a prompt, as soon as it loads. -->
+<script>
+setTimeout(() => { alert('one'); const c = confirm('two'); const p = prompt('three', 'x'); document.title = 'dialogs done ' + c + ' ' + p; }, 300);
+</script>

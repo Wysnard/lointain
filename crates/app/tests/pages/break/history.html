@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>history</title>
+<!-- Pushes 400 history entries and rewrites the hash 400 times. -->
+<script>
+for (let i = 0; i < 400; i++) history.pushState({i}, '', '?step=' + i);
+for (let i = 0; i < 400; i++) location.hash = 'h' + i;
+document.title = 'history pushed ' + history.length;
+</script>

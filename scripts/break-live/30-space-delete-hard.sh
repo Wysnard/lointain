@@ -1,0 +1,4 @@
+# The active Space deleted while it holds a split, a Settings tab and a loading page; the last Space deleted; Spaces renamed to clash.
+NAME=30-space-delete-hard; SECS=26; URL="$PAGES/home.html"
+cmd() { printf 'key=cmd+t\ntype=%s\ndump\nenter\n' "$1"; }
+POKE="3:space=Work,3.3:open=$PAGES/next.html,3.6:split-open=$PAGES/form.html,4.5:key=cmd+comma,5:open=https://en.wikipedia.org/wiki/Moon,5.2:check?,$(IFS=$'\n'; seq_steps 5.5 0.25 $(cmd 'Delete this space')),7:state?,7.3:accept,8:check?,8.2:state?,9:shot=after-delete,$(IFS=$'\n'; seq_steps 10 0.25 $(cmd 'Delete this space')),11.5:accept,12:check?,12.2:state?,$(IFS=$'\n'; seq_steps 13 0.25 $(cmd 'Delete this space')),14.5:accept,15:check?,15.2:state?,16:key=cmd+n,16.5:check?,$(IFS=$'\n'; seq_steps 17 0.25 $(cmd 'Rename space') ),18.2:type=Personal,18.4:enter,19:check?,19.5:dump,20:key=cmd+alt+right,20.5:check?,21:shot=end,21.5:state?"
