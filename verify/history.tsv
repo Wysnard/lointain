@@ -4350,3 +4350,29 @@ ts	id	event	commit	hash	note	result
 2026-12-20T01:51:14Z	private-jars	run	ce39b06	324e1f785a6222d7	exit 0, 7.5 s	holds
 2026-12-20T01:51:21Z	folder-app-flows	run	ce39b06	fae7b38a7e8c2948	exit 0, 0.8 s	holds
 2026-12-20T01:51:22Z	agent-run-tokens	run	ce39b06	668b4e9d16229a55	exit 0, 4.2 s	holds
+2026-12-20T02:40:07Z	seam-sweep	run	2d65072	6453c04d0c0483a5	exit 0, 2.5 s	holds
+2026-12-20T02:40:09Z	private-jars	run	2d65072	d5b86465d718cd8c	exit 0, 3.2 s	holds
+2026-12-20T02:40:13Z	settings-parity	run	2d65072	dc2517d345792eb0	exit 0, 9.1 s	holds
+2026-12-20T02:40:22Z	jar-move-hint	run	2d65072	5e6a4e8e9a834050	exit 0, 3.6 s	holds
+2026-12-20T02:40:26Z	folder-app-flows	run	2d65072	ed38bf9852667eb1	exit 0, 2.9 s	holds
+2026-12-20T02:40:29Z	agent-run-tokens	run	2d65072	c973e6625b6d757d	exit 0, 4.3 s	holds
+2026-12-20T02:40:33Z	browser-break-scenarios	run	2d65072	4a1436d836981717	exit 0, 0.9 s	holds
+2026-12-20T02:40:34Z	cli-space-name-cap	run	2d65072	c633d40ccefba396	exit 0, 0.2 s	holds
+2026-12-20T02:40:34Z	leave-site-dialogs	sync	2d65072	d7f926a0653e4322	read the diff since the last sync: busy check adds 'guarded' (beforeunload guard with user activation) and its words in jars.rs; CLI Space names via Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps; none changes what this row promises	holds
+2026-12-20T02:40:35Z	leave-site-dialogs	run	2d65072	d7f926a0653e4322	exit 0, 0.3 s	holds
+2026-12-20T02:40:37Z	seam-sweep	sync	2d65072	6453c04d0c0483a5	read the diff	holds
+2026-12-20T02:40:41Z	private-jars	sync	2d65072	d5b86465d718cd8c	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	settings-parity	sync	2d65072	dc2517d345792eb0	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	jar-move-hint	sync	2d65072	5e6a4e8e9a834050	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	folder-app-flows	sync	2d65072	ed38bf9852667eb1	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	agent-run-tokens	sync	2d65072	c973e6625b6d757d	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	browser-break-scenarios	sync	2d65072	4a1436d836981717	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:41Z	cli-space-name-cap	sync	2d65072	c633d40ccefba396	read the diff since the last sync: the busy check adds guarded (a beforeunload guard after user activation) and its words in jars.rs; CLI Space names go through Browser::normalize_space_name with a trimmed flag; close_tab keeps downloading pages under their own key; poke test steps. None changes what this row promises	holds
+2026-12-20T02:40:42Z	seam-sweep	run	2d65072	6453c04d0c0483a5	exit 0, 2.4 s	holds
+2026-12-20T02:40:44Z	private-jars	run	2d65072	d5b86465d718cd8c	exit 0, 3.8 s	holds
+2026-12-20T02:40:48Z	settings-parity	run	2d65072	dc2517d345792eb0	exit 0, 0.7 s	holds
+2026-12-20T02:40:49Z	jar-move-hint	run	2d65072	5e6a4e8e9a834050	exit 0, 3.6 s	holds
+2026-12-20T02:40:52Z	folder-app-flows	run	2d65072	ed38bf9852667eb1	exit 0, 0.8 s	holds
+2026-12-20T02:40:53Z	agent-run-tokens	run	2d65072	c973e6625b6d757d	exit 0, 4.7 s	holds
+2026-12-20T02:40:58Z	browser-break-scenarios	run	2d65072	4a1436d836981717	exit 0, 0.9 s	holds
+2026-12-20T02:40:59Z	cli-space-name-cap	run	2d65072	c633d40ccefba396	exit 0, 0.2 s	holds
