@@ -1,6 +1,41 @@
 //! Who owns the pointer: the browser window (Rune) or the page window over it. Pure, tested;
 //! `mac::pointer_moved` applies it.
 
+/// Which window an AppKit pointer or crossing event was aimed at while a page is on screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowRole {
+    /// The page window currently under the pointer.
+    TargetPage,
+    /// The main browser window (Rune chrome) behind the page.
+    Browser,
+    /// Another tab page window (e.g. the key sibling pane in a split view).
+    OtherPage,
+    /// A click-through overlay above the page (link status pill, hover preview, drag card).
+    ClickThroughOverlay,
+    /// An interactive overlay or popup above the page (command bar, toast, peek, menu, dialog).
+    InteractiveOverlay,
+}
+
+/// Whether a move or crossing aimed at `role` must be dropped while the pointer is over a page.
+///
+/// The browser window underneath, a sibling split pane that happens to be key, and click-through
+/// overlays above the page (whose `WinitView` still carries a tracking rect) must not handle moves
+/// or cursor updates over the target page — otherwise AppKit resets the cursor to an arrow over
+/// the page's pointing hand. Interactive overlays keep their own events.
+pub fn should_drop_over_page(role: WindowRole) -> bool {
+    matches!(role, WindowRole::Browser | WindowRole::OtherPage | WindowRole::ClickThroughOverlay)
+}
+
+/// Whether the browser window may enable or invalidate its cursor rects.
+///
+/// While the pointer is over a page (`over_page == true`), Rune's `CursorLeft` handling sees
+/// `areCursorRectsEnabled == false` and tries to re-enable cursor rects and force the default
+/// arrow cursor. Blocking that while over the page prevents the browser window's cursor rects
+/// from coming back and fighting the page's cursor.
+pub fn allow_parent_cursor_rects(over_page: bool) -> bool {
+    !over_page
+}
+
 /// What to do with one pointer move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -9,7 +44,8 @@ pub struct Step {
     /// It just went onto the page (`Some(true)`: turn the browser window's cursor rects off and
     /// tell Rune the pointer left) or off it (`Some(false)`: turn them back on, tell Rune it came back).
     pub crossed: Option<bool>,
-    /// Drop the move: it is aimed at the browser window while the pointer is over the page.
+    /// Drop the move: it is aimed at the browser window, another page, or a click-through overlay
+    /// while the pointer is over the page.
     pub drop: bool,
 }
 
@@ -19,18 +55,31 @@ pub fn inside(p: (f64, f64), r: [f64; 4]) -> bool {
 }
 
 /// One move at `at` (screen points), with the page on screen at `page`, `was_over` from the last
+/// move, and the [`WindowRole`] of the window the move was aimed at.
+pub fn step_for(was_over: bool, at: (f64, f64), page: [f64; 4], role: WindowRole) -> Step {
+    let over = inside(at, page);
+    Step { over, crossed: (over != was_over).then_some(over), drop: over && should_drop_over_page(role) }
+}
+
+/// One move at `at` (screen points), with the page on screen at `page`, `was_over` from the last
 /// move, and whether the move is aimed at the browser window.
 pub fn step(was_over: bool, at: (f64, f64), page: [f64; 4], aimed_at_browser: bool) -> Step {
-    let over = inside(at, page);
-    Step { over, crossed: (over != was_over).then_some(over), drop: over && aimed_at_browser }
+    let role = if aimed_at_browser { WindowRole::Browser } else { WindowRole::TargetPage };
+    step_for(was_over, at, page, role)
 }
 
 /// An enter, exit or cursor-update event (a tracking area's) at `at`: dropped when it is aimed
-/// at the browser window while the pointer is over the page. AppKit answers each exit from one of
-/// the browser window's tracking areas by setting the arrow, over the page's own cursor: the
-/// hand over a link flickered back to an arrow on every one.
+/// at the browser window, another page, or a click-through overlay while the pointer is over the
+/// page. AppKit answers each exit from one of those tracking areas by setting the arrow, over the
+/// page's own cursor: the hand over a link flickered back to an arrow on every one.
+pub fn drop_crossing_for(at: (f64, f64), page: [f64; 4], role: WindowRole) -> bool {
+    should_drop_over_page(role) && inside(at, page)
+}
+
+/// Compatibility wrapper for [`drop_crossing_for`] with `Browser` vs `TargetPage`.
 pub fn drop_crossing(at: (f64, f64), page: [f64; 4], aimed_at_browser: bool) -> bool {
-    aimed_at_browser && inside(at, page)
+    let role = if aimed_at_browser { WindowRole::Browser } else { WindowRole::TargetPage };
+    drop_crossing_for(at, page, role)
 }
 
 /// Which of the pages on screen (a split shows two) is under `at`: the one a move, a cursor or a
@@ -261,5 +310,57 @@ mod tests {
         assert!(!latch.should_forward((500.0, 200.0), card, true, ScrollPhase::Discrete));
         assert!(latch.should_forward((120.0, 300.0), card, true, ScrollPhase::Discrete));
         assert!(!latch.should_forward((120.0, 300.0), card, false, ScrollPhase::Discrete));
+    }
+
+    #[test]
+    fn click_through_overlays_and_sibling_split_panes_never_steal_cursor_over_page() {
+        // Click-through overlays (link status pill, hover preview, drag card) sit above the page
+        // with a WinitView tracking rect; their moves and CursorUpdate/MouseExited events over the
+        // page must be dropped so they never reset the page's pointing-hand cursor back to an arrow.
+        assert_eq!(
+            step_for(true, (500.0, 300.0), PAGE, WindowRole::ClickThroughOverlay),
+            Step { over: true, crossed: None, drop: true }
+        );
+        assert!(drop_crossing_for((500.0, 300.0), PAGE, WindowRole::ClickThroughOverlay));
+
+        // In split view, when the sibling pane is key and the pointer moves over the other pane,
+        // moves/crossings aimed at the sibling pane must be dropped (and forwarded to TargetPage).
+        assert_eq!(
+            step_for(true, (500.0, 300.0), PAGE, WindowRole::OtherPage),
+            Step { over: true, crossed: None, drop: true }
+        );
+        assert!(drop_crossing_for((500.0, 300.0), PAGE, WindowRole::OtherPage));
+
+        // Interactive overlays above the page (command bar, toast, peek, nav history, menus)
+        // must keep their own moves and cursor updates.
+        assert_eq!(
+            step_for(true, (500.0, 300.0), PAGE, WindowRole::InteractiveOverlay),
+            Step { over: true, crossed: None, drop: false }
+        );
+        assert!(!drop_crossing_for((500.0, 300.0), PAGE, WindowRole::InteractiveOverlay));
+    }
+
+    #[test]
+    fn parent_cursor_rects_stay_blocked_while_pointer_is_over_page() {
+        // Simulates moving from sidebar onto a link on the page:
+        // 1. Entering page disables parent cursor rects.
+        let enter = step_for(false, (500.0, 300.0), PAGE, WindowRole::Browser);
+        assert_eq!(enter, Step { over: true, crossed: Some(true), drop: true });
+        assert!(
+            !allow_parent_cursor_rects(enter.over),
+            "Rune's CursorLeft must not re-enable parent cursor rects over the page"
+        );
+
+        // 2. Subsequent hover moves and click-through status-pill crossings stay over the page
+        //    with parent cursor rects blocked.
+        let hover = step_for(enter.over, (505.0, 302.0), PAGE, WindowRole::TargetPage);
+        assert_eq!(hover, Step { over: true, crossed: None, drop: false });
+        assert!(!allow_parent_cursor_rects(hover.over));
+        assert!(drop_crossing_for((505.0, 302.0), PAGE, WindowRole::ClickThroughOverlay));
+
+        // 3. Leaving the page re-allows parent cursor rects.
+        let leave = step_for(hover.over, (50.0, 300.0), PAGE, WindowRole::Browser);
+        assert_eq!(leave, Step { over: false, crossed: Some(false), drop: false });
+        assert!(allow_parent_cursor_rects(leave.over));
     }
 }

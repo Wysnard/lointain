@@ -733,3 +733,37 @@ fn sidebar_scroll_dismisses_preview_and_late_events_after_close_are_rejected() {
         assert!(rt.state.hover_preview.cache.is_empty(), "late CdpResult for closed tab must never cache");
     }
 }
+
+#[test]
+fn hovering_sidebar_tabs_keeps_pointer_cursor_without_flickering_to_default() {
+    let (mut rt, _replay) = runtime_with((1280.0, 1024.0), |_| {});
+    let active = rt.state.b.current().active.unwrap();
+    let bg = rt.state.b.current().tabs.iter().copied().find(|&id| id != active).unwrap();
+
+    for tab in [bg, active] {
+        let key = format!("tab-{}", tab.0);
+        let r = rect_of(&rt, &key);
+        let y = r[1] + r[3] * 0.5;
+        // Sweep across the entire row width (mark button, favicon, title, close button)
+        // so any child/gap that accidentally resets the cursor to Default is caught.
+        for step in 0..=20 {
+            let x = r[0] + 4.0 + (r[2] - 8.0) * (step as f32 / 20.0);
+            rt.pointer_move(x, y);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(
+                rt.cursor(),
+                rune::Cursor::Pointer,
+                "cursor flickered off Pointer at step {step} (x={x:.1}, y={y:.1}) on {key}"
+            );
+        }
+        // Hold hover past the 380ms hover-preview reveal and across several frames.
+        for frame in 0..10 {
+            rt.frame(0.05);
+            assert_eq!(
+                rt.cursor(),
+                rune::Cursor::Pointer,
+                "cursor flickered off Pointer on frame {frame} while hovering {key}"
+            );
+        }
+    }
+}

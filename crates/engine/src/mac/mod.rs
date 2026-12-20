@@ -301,17 +301,118 @@ fn with_modifier_ledger<R>(f: impl FnOnce(&mut crate::ModifierLedger) -> R) -> R
     })
 }
 
-// ---- Pointer, cursor & fullscreen routing ------------------------------------------------------
+// ---- Pointer & cursor routing ------------------------------------------------------------------
 
 /// Pointer moves the browser window received while the pointer was over the page (dropped).
 pub static MOVES_DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Classifies the window receiving an AppKit pointer/crossing event relative to `page` and
+/// `parent`.
+fn classify_window(win_num: isize, page: &NSWindow, parent: &NSWindow) -> crate::pointer::WindowRole {
+    use crate::pointer::WindowRole as R;
+    if win_num == page.windowNumber() {
+        return R::TargetPage;
+    }
+    if win_num == parent.windowNumber() {
+        return R::Browser;
+    }
+    if crate::is_page_window(win_num) {
+        return R::OtherPage;
+    }
+    if window_numbered(win_num).is_some_and(|w| w.ignoresMouseEvents()) {
+        return R::ClickThroughOverlay;
+    }
+    R::InteractiveOverlay
+}
+
+/// Keeps Rune's `CursorLeft` cursor-reset path (`window_cursor`) from re-enabling or invalidating
+/// `parent`'s cursor rects while the pointer is over a Chromium page.
+///
+/// When `pointer_moved` disables `parent`'s cursor rects and sends `mouseExited:` to Rune's
+/// content view, Rune sees `areCursorRectsEnabled == false` on the next frame (mistaking it for
+/// its own `Cursor::Image` mode), calls `enableCursorRects` + `invalidateCursorRectsForView:` +
+/// `[NSCursor arrowCursor] set`, and leaves `parent`'s cursor rects enabled for the rest of the
+/// time the pointer stays on the page. Guarding `enableCursorRects` and
+/// `invalidateCursorRectsForView:` on `parent`'s `WinitWindow` class suppresses that re-enable
+/// while `OVER_PAGE` is true and immediately restores the page's cursor on the next run-loop turn.
+fn install_parent_cursor_guard(parent: &NSWindow) {
+    use objc2::runtime::{AnyClass, Imp, Sel};
+    use objc2::sel;
+    static ORIG_ENABLE: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    static ORIG_INVALIDATE: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    if ORIG_ENABLE.get().is_some() {
+        return;
+    }
+    let mut cls: &'static AnyClass = parent.class();
+    while cls.name().to_bytes().starts_with(b"NSKVONotifying_") {
+        let Some(up) = cls.superclass() else { return };
+        cls = up;
+    }
+    // Never mutate base NSWindow itself; winit creates a dedicated subclass (`WinitWindow`).
+    if cls.name().to_bytes() == b"NSWindow" {
+        return;
+    }
+    extern "C" fn restore_page_cursor(_: *mut c_void) {
+        force_apply_page_cursor();
+    }
+    let enable_sel = sel!(enableCursorRects);
+    if let Some(m) = cls.instance_method(enable_sel) {
+        let _ = ORIG_ENABLE.set(m.implementation());
+        unsafe extern "C-unwind" fn guarded_enable(this: *mut AnyObject, cmd: Sel) {
+            if !LEGACY_POINTER.with(|l| *l)
+                && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
+                && crate::parent_window().is_some_and(|p| {
+                    let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                    p.windowNumber() == w.windowNumber()
+                })
+            {
+                on_main_after(0, restore_page_cursor);
+                return;
+            }
+            if let Some(imp) = ORIG_ENABLE.get() {
+                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(*imp) };
+                unsafe { f(this, cmd) };
+            }
+        }
+        let ours: Imp = unsafe { std::mem::transmute(guarded_enable as unsafe extern "C-unwind" fn(*mut AnyObject, Sel)) };
+        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, enable_sel, ours, c"v@:".as_ptr()) };
+        if !added.as_bool() {
+            unsafe { m.set_implementation(ours) };
+        }
+    }
+    let inv_sel = sel!(invalidateCursorRectsForView:);
+    if let Some(m) = cls.instance_method(inv_sel) {
+        let _ = ORIG_INVALIDATE.set(m.implementation());
+        unsafe extern "C-unwind" fn guarded_invalidate(this: *mut AnyObject, cmd: Sel, view: *mut AnyObject) {
+            if !LEGACY_POINTER.with(|l| *l)
+                && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
+                && crate::parent_window().is_some_and(|p| {
+                    let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                    p.windowNumber() == w.windowNumber()
+                })
+            {
+                return;
+            }
+            if let Some(imp) = ORIG_INVALIDATE.get() {
+                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = unsafe { std::mem::transmute(*imp) };
+                unsafe { f(this, cmd, view) };
+            }
+        }
+        let ours: Imp = unsafe { std::mem::transmute(guarded_invalidate as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject)) };
+        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, inv_sel, ours, c"v@:@".as_ptr()) };
+        if !added.as_bool() {
+            unsafe { m.set_implementation(ours) };
+        }
+    }
+}
 
 /// The pointer moved. The page is a child window over the browser window, and AppKit hands
 /// the browser window moves (and applies its cursor rects) as if the page were not there: Rune
 /// then hit-tests and redraws for a pointer that is on the page, and its cursor fights the
 /// page's (the hand over a link flickers back to an arrow, or stays a hand off a link). So while
 /// the pointer is over the page, the browser window's cursor rects are off, it is told the
-/// pointer left, and moves aimed at it are dropped. True when this move is dropped.
+/// pointer left, and moves aimed at it (or at another split pane / click-through overlay) are
+/// dropped. True when this move is dropped.
 fn pointer_moved(event: &NSEvent) -> bool {
     if crate::pages_ignore_mouse() {
         return false;
@@ -330,8 +431,10 @@ fn pointer_moved(event: &NSEvent) -> bool {
     };
     let f = page.frame();
     let Some(parent) = page.parentWindow() else { return false };
+    install_parent_cursor_guard(&parent);
+    let role = classify_window(event.windowNumber(), &page, &parent);
     let was = OVER_PAGE.with(|o| o.get());
-    let step = crate::pointer::step(was, (at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber());
+    let step = crate::pointer::step_for(was, (at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], role);
     OVER_PAGE.with(|o| o.set(step.over));
     if step.over
         && crate::status_dodge_zone().is_some()
@@ -346,6 +449,7 @@ fn pointer_moved(event: &NSEvent) -> bool {
             if over {
                 parent.disableCursorRects();
             } else {
+                PAGE_CURSOR.with(|c| *c.borrow_mut() = None);
                 parent.enableCursorRects();
             }
             if let Some(v) = &view {
@@ -357,11 +461,14 @@ fn pointer_moved(event: &NSEvent) -> bool {
                 }
             }
         }
+    } else if step.over && parent.areCursorRectsEnabled() {
+        parent.disableCursorRects();
     }
     if step.drop {
         MOVES_DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        // AppKit aims moves at the key window: while the browser UI is key the page would get
-        // none, and show no hover. Hand it the move, in its own window's coordinates.
+        // AppKit aims moves at the key window: while the browser UI (or the other split pane) is
+        // key the target page would get none, and show no hover. Hand it the move, in its own
+        // window's coordinates.
         if !page.isKeyWindow() {
             forward_move(event, &page, at);
         }
@@ -397,6 +504,19 @@ fn apply_page_cursor() {
     });
 }
 
+/// Restores the active page's cursor even when the page is key (used after suppressing a parent
+/// cursor-rect re-enable where Rune's `window_cursor` may have just forced `arrowCursor`).
+fn force_apply_page_cursor() {
+    if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
+        return;
+    }
+    PAGE_CURSOR.with(|c| {
+        if let Some(cursor) = &*c.borrow() {
+            let _: () = unsafe { msg_send![&**cursor, set] };
+        }
+    });
+}
+
 /// The same pointer move, rebuilt for `page` (at `at`, screen points) and sent to it.
 fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
     let local = page.convertPointFromScreen(at);
@@ -417,8 +537,9 @@ fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
     apply_page_cursor();
 }
 
-/// An enter, exit or cursor update aimed at the browser window while the pointer is over the
-/// page: true when it is dropped (see [`crate::pointer::drop_crossing`]).
+/// An enter, exit or cursor update aimed at the browser window, another split pane, or a
+/// click-through overlay while the pointer is over the page: true when it is dropped (see
+/// [`crate::pointer::drop_crossing_for`]).
 fn crossing_over_page(event: &NSEvent) -> bool {
     if crate::pages_ignore_mouse() {
         return false;
@@ -430,7 +551,8 @@ fn crossing_over_page(event: &NSEvent) -> bool {
     let Some(page) = page_at(at) else { return false };
     let Some(parent) = page.parentWindow() else { return false };
     let f = page.frame();
-    crate::pointer::drop_crossing((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], event.windowNumber() == parent.windowNumber())
+    let role = classify_window(event.windowNumber(), &page, &parent);
+    crate::pointer::drop_crossing_for((at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], role)
 }
 
 /// The page window on screen under `at` (screen points): one of a split's two, or the only one.
@@ -493,6 +615,8 @@ fn page_follows_main(child: &NSWindow) {
     DONE.with(|d| d.set(Some((cls, original))));
     CAN_MAIN.with(|c| c.set(replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool)));
 }
+
+// ---- Fullscreen & page window hooks ------------------------------------------------------------
 
 thread_local! {
     /// Tab `CefNSWindow` numbers currently in virtual HTML5 fullscreen (see `keep_page_out_of_full_screen`).
@@ -694,6 +818,7 @@ pub fn keep_chrome_windows_out_of_full_screen() {
 /// over the page, the browser window gets its cursor rects back, or its cursors stay off.
 pub fn page_left_screen(parent: &NSWindow) {
     if OVER_PAGE.with(|o| o.replace(false)) {
+        PAGE_CURSOR.with(|c| *c.borrow_mut() = None);
         crate::pointer_over_page(false);
         parent.enableCursorRects();
         if let Some(v) = parent.contentView() {

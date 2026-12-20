@@ -318,6 +318,7 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     }
     overlay.setHasShadow(false);
     overlay.setIgnoresMouseEvents(true);
+    overlay.disableCursorRects();
     overlay.setAlphaValue(1.0);
     unsafe {
         let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
