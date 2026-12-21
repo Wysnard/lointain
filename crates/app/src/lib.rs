@@ -1050,9 +1050,45 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     }
 }
 
+fn mark_overlays_unattached(s: &mut State) {
+    if s.toast_overlay_rect.is_some() {
+        s.toast_overlay_attached = false;
+    }
+    if s.hover_overlay_shown {
+        s.hover_overlay_attached = false;
+    }
+    if s.link_status.overlay_shown {
+        s.link_status.overlay_attached = false;
+    }
+    if s.peek.overlay_rect.is_some() {
+        s.peek.overlay_attached = false;
+    }
+    if s.nav_history.overlay_rect.is_some() {
+        s.nav_history.overlay_attached = false;
+    }
+    if s.drag_overlay_shown {
+        s.drag_overlay_attached = false;
+    }
+    if s.preview_overlay_rect.is_some() {
+        s.preview_overlay_rect = None;
+    }
+}
+
 fn place_page(s: &mut State) {
     if !s.engine_live {
         return;
+    }
+    if lointain_engine::take_overlays_need_resync() {
+        mark_overlays_unattached(s);
+        if !s.bar_inline
+            && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
+            && !lointain_engine::is_background()
+            && want_bar_overlay(s)
+            && let Some(w) = &s.bar_window
+            && let Some(n) = w.window_number()
+        {
+            s.engine.host(Host::Overlay(n, true));
+        }
     }
     if s.welcome.open {
         let hidden = (None, [0.0, 0.0, 1.0, 1.0], None);
@@ -1097,21 +1133,9 @@ fn place_page(s: &mut State) {
         s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
         s.shown = Some(target);
         // Switching to a different page window re-adopts it above sibling child windows; mark the
-        // toast panel for re-raising on the same frame (without re-parenting on sidebar slide).
-        if switched_page && s.toast_overlay_rect.is_some() {
-            s.toast_overlay_attached = false;
-        }
-        if switched_page && s.hover_overlay_shown {
-            s.hover_overlay_attached = false;
-        }
-        if switched_page && s.link_status.overlay_shown {
-            s.link_status.overlay_attached = false;
-        }
-        if switched_page && s.peek.overlay_rect.is_some() {
-            s.peek.overlay_attached = false;
-        }
-        if switched_page && s.nav_history.overlay_rect.is_some() {
-            s.nav_history.overlay_attached = false;
+        // floating overlays for re-raising on the same frame (without re-parenting on sidebar slide).
+        if switched_page {
+            mark_overlays_unattached(s);
         }
     }
 }

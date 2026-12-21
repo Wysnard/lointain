@@ -4376,3 +4376,64 @@ ts	id	event	commit	hash	note	result
 2026-12-20T02:40:53Z	agent-run-tokens	run	2d65072	c973e6625b6d757d	exit 0, 4.7 s	holds
 2026-12-20T02:40:58Z	browser-break-scenarios	run	2d65072	4a1436d836981717	exit 0, 0.9 s	holds
 2026-12-20T02:40:59Z	cli-space-name-cap	run	2d65072	c633d40ccefba396	exit 0, 0.2 s	holds
+2026-12-21T09:30:51Z	display-sync-resync	add	a28bbba	58b8a544c5388cbd	DisplaySyncState never touches hidden tabs, ignores unrelated Space switches and duplicate idle notifications, coalesces same-display fullscreen transition bursts, defers nudges while occluded or off-Space until return, and always triggers a full resync (reposition, z-order, compositor nudge, bounded settle) on screen, backing-scale, fullscreen completion, or occlusion/Space return	unchecked
+2026-12-21T09:30:51Z	display-sync-resync	run	a28bbba	58b8a544c5388cbd	exit 0, 0.2 s	holds
+2026-12-21T09:31:23Z	display-sync-resync	run	a28bbba	58b8a544c5388cbd	exit 0, 9.9 s	holds
+2026-12-21T09:32:21Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 9.9 s	holds
+2026-12-21T09:32:39Z	display-sync-resync	sync	6cb8a4a	7effb1c7641c6cfa	Added same_screen_scale_change_on_move_forces_full_resync; 7/7 mutants killed, 0 survived	holds
+2026-12-21T09:32:39Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 0.2 s	holds
+2026-12-21T09:33:18Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 0.2 s	holds
+2026-12-21T09:33:19Z	leave-site-dialogs	run	6cb8a4a	2727dc89e1a74679	exit 0, 0.2 s	holds
+2026-12-21T09:33:19Z	leave-site-dialogs	sync	6cb8a4a	2727dc89e1a74679	Added ParentDisplayObserver alongside AppLifecycleObserver; all NSApp selectors and unload tests still pass	holds
+2026-12-21T09:43:21Z	display-sync-resync	run	214900b	974643972d9ed26e	exit 0, 9.5 s	holds
+2026-12-21T09:43:30Z	display-sync-resync	sync	214900b	974643972d9ed26e	Updated DisplaySyncState for F5/F6/F8; 8/8 mutants killed, 0 survived	holds
+2026-12-21T09:58:28Z	display-sync-resync	run	a4d4045	9a937ee6f625b8e2	exit 0, 9.9 s	holds
+2026-12-21T09:58:38Z	display-sync-resync	sync	a4d4045	9a937ee6f625b8e2	Updated DisplaySyncState for Round 2 F2/F4/F5; 8/8 mutants killed, 0 survived	holds
+2026-12-21T10:06:09Z	display-sync-resync	amend	a659483	9a937ee6f625b8e2	was {"property":"DisplaySyncState never touches hidden tabs, ignores unrelated Space switches and duplicate idle notifications, coalesces same-display fullscreen transition bursts, defers nudges while occluded or off-Space until return, and always triggers a full resync (reposition, z-order, compositor nudge, bounded settle) on screen, backing-scale, fullscreen completion, or occlusion/Space return","covers":"crates/engine/src/display_sync.rs","command":"cargo test -q -p lointain-engine --lib display_sync","level":"bounded"} evidence: commit a4d4045 (Round 2 F4/F5: light occlusion return + occluded geometry snap)	unchecked
+2026-12-21T10:06:09Z	display-sync-resync	run	a659483	9a937ee6f625b8e2	exit 0, 2.9 s	holds
+2026-12-21T10:06:53Z	seam-open-page	run	5e386ad	14d07b129e131e53	exit 0, 4.1 s	holds
+2026-12-21T10:06:57Z	seam-open-page	sync	5e386ad	14d07b129e131e53	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:06:57Z	seam-flows	run	5e386ad	691448e358865180	exit 0, 0.3 s	holds
+2026-12-21T10:06:58Z	seam-flows	sync	5e386ad	691448e358865180	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:06:58Z	seam-app-side	run	5e386ad	e88a526998918158	exit 0, 0.3 s	holds
+2026-12-21T10:06:58Z	seam-app-side	sync	5e386ad	e88a526998918158	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:06:58Z	seam-host	run	5e386ad	2e6a84079f7968d4	exit 0, 0.3 s	holds
+2026-12-21T10:06:58Z	seam-host	sync	5e386ad	2e6a84079f7968d4	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:06:58Z	seam-events	run	5e386ad	561e12316bb7c742	exit 0, 0.3 s	holds
+2026-12-21T10:06:59Z	seam-events	sync	5e386ad	561e12316bb7c742	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:06:59Z	seam-sweep	run	5e386ad	ad162a4036bad1e0	exit 0, 5.2 s	holds
+2026-12-21T10:07:04Z	seam-sweep	sync	5e386ad	ad162a4036bad1e0	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:04Z	seam-events-sweep	run	5e386ad	9cbf6cc43895de31	exit 0, 2.3 s	holds
+2026-12-21T10:07:07Z	seam-events-sweep	sync	5e386ad	9cbf6cc43895de31	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:07Z	ui-idle-no-work	run	5e386ad	9436608fa494f5ba	exit 0, 2 s	holds
+2026-12-21T10:07:09Z	ui-idle-no-work	sync	5e386ad	9436608fa494f5ba	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:09Z	pointer-owner	run	5e386ad	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-21T10:07:09Z	pointer-owner	sync	5e386ad	6671cd43d98bd281	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:09Z	split-pointer-pick	run	5e386ad	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-21T10:07:09Z	split-pointer-pick	sync	5e386ad	6671cd43d98bd281	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:10Z	split-flows	run	5e386ad	312adbdbea6e0945	exit 0, 0.3 s	holds
+2026-12-21T10:07:10Z	split-flows	sync	5e386ad	312adbdbea6e0945	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:10Z	drag-flows	run	5e386ad	3219808bc485338a	exit 0, 0.6 s	holds
+2026-12-21T10:07:11Z	drag-flows	sync	5e386ad	3219808bc485338a	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:11Z	private-no-leak	run	5e386ad	6d70e5048f881b2e	exit 0, 3.9 s	holds
+2026-12-21T10:07:15Z	private-no-leak	sync	5e386ad	6d70e5048f881b2e	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:15Z	private-flow	run	5e386ad	dc2526a1fd449a1d	exit 0, 0.3 s	holds
+2026-12-21T10:07:15Z	private-flow	sync	5e386ad	dc2526a1fd449a1d	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:15Z	private-jars	run	5e386ad	f96234ab2e9d392d	exit 0, 3.5 s	holds
+2026-12-21T10:07:19Z	private-jars	sync	5e386ad	f96234ab2e9d392d	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:19Z	bar-scope	run	5e386ad	8bb4b5906d60fd15	exit 0, 0.8 s	holds
+2026-12-21T10:07:20Z	bar-scope	sync	5e386ad	8bb4b5906d60fd15	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:20Z	minimal-icons	run	5e386ad	a57ca50ea4c06415	exit 0, 0.3 s	holds
+2026-12-21T10:07:20Z	minimal-icons	sync	5e386ad	a57ca50ea4c06415	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:20Z	extensions-tiles	run	5e386ad	1d2761a72ff78196	exit 0, 0.9 s	holds
+2026-12-21T10:07:21Z	extensions-tiles	sync	5e386ad	1d2761a72ff78196	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:21Z	tab-row-memo	run	5e386ad	d70586f83d23bff5	exit 0, 0.3 s	holds
+2026-12-21T10:07:22Z	tab-row-memo	sync	5e386ad	d70586f83d23bff5	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:22Z	extensions-dock	run	5e386ad	0ef0ddf50555d3a9	exit 0, 0.8 s	holds
+2026-12-21T10:07:22Z	extensions-dock	sync	5e386ad	0ef0ddf50555d3a9	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:23Z	jar-move-hint	run	5e386ad	219a556e7e9e64ed	exit 0, 3.7 s	holds
+2026-12-21T10:07:26Z	jar-move-hint	sync	5e386ad	219a556e7e9e64ed	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:26Z	folder-app-flows	run	5e386ad	d53ef9b42e169c5f	exit 0, 0.8 s	holds
+2026-12-21T10:07:27Z	folder-app-flows	sync	5e386ad	d53ef9b42e169c5f	Re-ran check after display_sync changes; passes with zero regressions	holds
+2026-12-21T10:07:27Z	cmd-t-bar-overlay-and-battle-invariants	run	5e386ad	9e538ba0cb7b7354	exit 0, 1.5 s	holds
+2026-12-21T10:07:29Z	cmd-t-bar-overlay-and-battle-invariants	sync	5e386ad	9e538ba0cb7b7354	Re-ran check after display_sync changes; passes with zero regressions	holds

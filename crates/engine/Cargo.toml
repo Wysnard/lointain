@@ -30,7 +30,7 @@ serde_json = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { workspace = true }
-objc2-foundation = { workspace = true, features = ["NSAppleEventManager", "NSAppleEventDescriptor", "NSBundle", "NSData", "NSGeometry", "NSNotification", "NSThread", "NSURL", "objc2-core-services"] }
-objc2-app-kit = { workspace = true, features = ["NSAnimation", "NSAnimationContext", "NSApplication", "NSCursor", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSColor", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSRunningApplication", "block2", "objc2-core-graphics", "objc2-quartz-core"] }
+objc2-foundation = { workspace = true, features = ["NSAppleEventManager", "NSAppleEventDescriptor", "NSBundle", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSThread", "NSURL", "NSValue", "objc2-core-services"] }
+objc2-app-kit = { workspace = true, features = ["NSAnimation", "NSAnimationContext", "NSApplication", "NSCursor", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSColor", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "NSRunningApplication", "block2", "objc2-core-graphics", "objc2-quartz-core"] }
 objc2-core-graphics = { workspace = true, default-features = false, features = ["CGColor", "CGEvent"] }
 objc2-quartz-core = { workspace = true, default-features = false, features = ["CALayer", "objc2-core-foundation", "objc2-core-graphics"] }

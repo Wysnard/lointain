@@ -1,0 +1,50 @@
+[
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        if !self.has_shown_page {\n            return ResyncPlan::NONE;\n        }",
+    "replace": "        if false && !self.has_shown_page {\n            return ResyncPlan::NONE;\n        }",
+    "why": "hidden tabs would trigger display resync work"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        let screen_changed = prev.is_some_and(|p| p.screen_id != snap.screen_id);",
+    "replace": "        let screen_changed = false;",
+    "why": "same-size monitor switch would fail to force a full resync"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        let scale_changed = prev.is_some_and(|p| p.scale_milli != snap.scale_milli);",
+    "replace": "        let scale_changed = false;",
+    "why": "backing scale change (Retina to 1x) would skip compositor nudge"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        if snap.occluded || !snap.on_active_space {",
+    "replace": "        if false && (snap.occluded || !snap.on_active_space) {",
+    "why": "occluded or off-Space window would not defer compositor nudge until return"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        if self.in_fullscreen_transition && !screen_changed && !scale_changed {",
+    "replace": "        if false && self.in_fullscreen_transition && !screen_changed && !scale_changed {",
+    "why": "mid-animation fullscreen events on the same display would spam compositor nudges"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        } else {\n            ResyncPlan::NONE\n        };",
+    "replace": "        } else {\n            ResyncPlan::full()\n        };",
+    "why": "unrelated monitor Space switch or idle occlusion notification would run unnecessary full resync"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        if returned_to_view && self.in_fullscreen_transition {",
+    "replace": "        if false && returned_to_view && self.in_fullscreen_transition {",
+    "why": "failed fullscreen transition would leave in_fullscreen_transition stuck and suppress Space recovery"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        .any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 0.5)",
+    "replace": "        .any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 5000.0)",
+    "why": "monitor-offset frame drift would go undetected"
+  }
+]

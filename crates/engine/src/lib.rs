@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod display_sync;
 pub mod pointer;
 pub mod pump;
 pub mod seam;
@@ -1227,6 +1228,7 @@ fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     if let Some(ref w) = found {
         PARENT_WINDOW_NUMBER.with(|n| n.set(Some(w.windowNumber())));
         let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut slot| slot.replace(w.clone())));
+        mac::observe_parent_display(w);
     }
     found
 }
@@ -1861,6 +1863,17 @@ pub fn close_tab(key: TabKey) {
         }
     }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
+    if SHOWN.with(|s| s.get().is_some_and(|(k, _)| k == Some(key))) {
+        SHOWN.with(|s| {
+            if let Some((_, rect)) = s.get() {
+                s.set(Some((None, rect)));
+            }
+        });
+    }
+    if SHOWN_PARTNER.with(|s| s.get().is_some_and(|(k, _)| k == key)) {
+        SHOWN_PARTNER.with(|s| s.set(None));
+    }
+    sync_has_shown_page();
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
     MEDIA_ACCESS.lock().unwrap().remove(&key);
     forget_busy_questions(key);
@@ -1981,6 +1994,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         // A native recovery card still occupies the page slot while CEF is parked offscreen.
         SHOWN.with(|s| s.set(Some((key, rect))));
         SHOWN_PARTNER.with(|s| s.set(partner));
+        sync_has_shown_page();
         if let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) {
             if key == Some(fs.key) {
                 place_html_fullscreen(&p, fs);
@@ -2030,6 +2044,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         for ns in &hiding_windows {
             mac::flush_page_modifiers_on_window(ns);
         }
+        let mut frame_syncs: Vec<(objc2::rc::Retained<objc2_app_kit::NSWindow>, [f64; 4])> = Vec::new();
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 // Ephemeral preview tabs are owned by `show_preview` (either the in-app Link
@@ -2070,6 +2085,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                             );
                         }
                     }
+                    frame_syncs.push((ns.clone(), [x, y, w, h]));
                 }
                 if want != tab.visible {
                     if !want {
@@ -2105,6 +2121,9 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 }
             }
         });
+        for (ns, rect) in frame_syncs {
+            mac::sync_frame_top_left(&ns, rect);
+        }
         if key.is_none() || !TABS.with(|t| t.borrow().values().any(|w| w.visible)) {
             mac::page_left_screen(&p);
         }
@@ -2168,6 +2187,230 @@ thread_local! {
     static HTML_FULLSCREEN: std::cell::Cell<Option<HtmlFullscreen>> = const { std::cell::Cell::new(None) };
     /// Visible page windows are click-through while the browser UI drags a tab from the sidebar.
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Pure display/Space/fullscreen resync state machine for macOS parent notifications.
+    static DISPLAY_SYNC: RefCell<display_sync::DisplaySyncState> = const { RefCell::new(display_sync::DisplaySyncState::new()) };
+}
+
+/// Coalesces the single bounded post-transition settle pass scheduled after a display/Space switch.
+static DISPLAY_SETTLE_PENDING: AtomicBool = AtomicBool::new(false);
+/// Set when the parent window moved or changed screen/Space so floating overlays re-sync on the
+/// next app frame.
+static OVERLAYS_NEED_RESYNC: AtomicBool = AtomicBool::new(false);
+
+/// Returns `true` once if the parent window moved or changed monitor/Space since the last check.
+pub fn take_overlays_need_resync() -> bool {
+    OVERLAYS_NEED_RESYNC.swap(false, Ordering::AcqRel)
+}
+
+/// Single source of truth for whether any Chromium page (normal, split, or HTML5 fullscreen)
+/// is currently shown, keeping `DISPLAY_SYNC` consistent across `show`, `close_tab`, and
+/// `set_tab_html_fullscreen`.
+fn sync_has_shown_page() {
+    let has_page = HTML_FULLSCREEN.with(|f| f.get().is_some())
+        || SHOWN.with(|s| s.get().is_some_and(|(k, _)| k.is_some()))
+        || SHOWN_PARTNER.with(|s| s.get().is_some());
+    let _ = DISPLAY_SYNC.with(|d| d.try_borrow_mut().ok().map(|mut s| s.set_has_shown_page(has_page)));
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn settle_display_resync(_: *mut c_void) {
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        DISPLAY_SETTLE_PENDING.store(false, Ordering::Release);
+        if HIDDEN.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(p) = parent() else { return };
+        let snap = mac::parent_snapshot(&p);
+        let has_page = DISPLAY_SYNC.with(|d| d.try_borrow().ok().is_some_and(|s| s.has_shown_page()));
+        if !has_page {
+            return;
+        }
+        // Even while occluded/off-Space, settle geometry so any frame drift is corrected
+        // immediately; defer only the Chromium screen/occlusion refresh until visible.
+        let plan = if snap.occluded || !snap.on_active_space {
+            display_sync::ResyncPlan::geometry_only()
+        } else {
+            display_sync::ResyncPlan {
+                reposition: true,
+                ensure_z_order: true,
+                refresh_screen: true,
+                refresh_occlusion: true,
+                schedule_settle: false,
+                reposition_popover: true,
+                mark_overlays_dirty: true,
+            }
+        };
+        resync_shown_pages(&p, plan);
+    })) {
+        mac::log_hook_panic("settle_display_resync", payload);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
+    if HIDDEN.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(p) = parent() else { return };
+    let snap = mac::parent_snapshot(&p);
+    let plan = DISPLAY_SYNC.with(|d| {
+        let Ok(mut s) = d.try_borrow_mut() else {
+            return display_sync::ResyncPlan::NONE;
+        };
+        let p = s.on_trigger(trigger, snap);
+        let _ = s.take_pending();
+        p
+    });
+    if plan.is_empty() {
+        return;
+    }
+    if debug() {
+        eprintln!(
+            "[display-sync] trigger={trigger:?} screen={} scale={} fs={} occluded={} active_space={} plan={plan:?}",
+            snap.screen_id, snap.scale_milli, snap.full_screen, snap.occluded, snap.on_active_space
+        );
+    }
+    resync_shown_pages(&p, plan);
+}
+
+#[cfg(target_os = "macos")]
+fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPlan) {
+    let mut reordered_any = false;
+    if let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) {
+        // Geometry/compositor resync only: never steal keyboard focus (e.g. from the command bar
+        // or a confirm dialog) and never hold a `TABS` borrow across AppKit calls.
+        let target = TABS.with(|t| {
+            t.try_borrow().ok().and_then(|t| {
+                let tab = t.get(&fs.key)?;
+                Some((tab.window.clone(), tab.ns.clone()?))
+            })
+        });
+        if let Some((window, ns)) = target {
+            if plan.ensure_z_order && fs.parent_was_fullscreen {
+                reordered_any |= mac::ensure_child_above(p, &ns, 0.0);
+            }
+            if plan.reposition {
+                let bounds = if fs.parent_was_fullscreen {
+                    mac::frame_top_left(p)
+                } else {
+                    mac::screen_frame_top_left(p)
+                };
+                if let Some([x, y, w, h]) = bounds {
+                    let r = Rect {
+                        x: x.round() as i32,
+                        y: y.round() as i32,
+                        width: w.round() as i32,
+                        height: h.round() as i32,
+                    };
+                    let now = window.bounds();
+                    if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                        window.set_bounds(Some(&r));
+                    }
+                    mac::sync_frame_top_left(&ns, [x, y, w, h]);
+                }
+            }
+            if plan.needs_refresh() {
+                mac::refresh_page_window(&ns, plan.refresh_screen, plan.refresh_occlusion);
+            }
+        }
+        if reordered_any && plan.mark_overlays_dirty {
+            OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
+        }
+        if plan.needs_refresh() {
+            pump();
+        }
+        if plan.schedule_settle
+            && DISPLAY_SETTLE_PENDING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            mac::on_main_after(50, settle_display_resync);
+        }
+        return;
+    }
+
+    let shown = SHOWN.with(|s| s.get());
+    let partner = SHOWN_PARTNER.with(|s| s.get());
+    let mut want_keys: Vec<(TabKey, [f64; 4])> = Vec::with_capacity(2);
+    if let Some((Some(k), rect)) = shown {
+        want_keys.push((k, rect));
+    }
+    if let Some((pk, pr)) = partner
+        && !want_keys.iter().any(|(k, _)| *k == pk)
+    {
+        want_keys.push((pk, pr));
+    }
+    if want_keys.is_empty() {
+        return;
+    }
+
+    // Collect clones outside any `TABS` borrow so AppKit and CEF calls can never hit a
+    // re-entrant `RefCell` borrow panic.
+    let targets: Vec<_> = TABS.with(|t| {
+        let Ok(tabs) = t.try_borrow() else {
+            return Vec::new();
+        };
+        want_keys
+            .iter()
+            .filter_map(|&(k, rect)| {
+                let tab = tabs.get(&k)?;
+                if !tab.visible || is_preview_key(k) {
+                    return None;
+                }
+                let ns = tab.ns.clone()?;
+                Some((rect, tab.window.clone(), ns))
+            })
+            .collect()
+    });
+    if targets.is_empty() {
+        return;
+    }
+
+    let radius = *RADIUS.lock().unwrap();
+    let ignore_mouse = pages_ignore_mouse();
+    for (rect, window, ns) in &targets {
+        if plan.ensure_z_order {
+            reordered_any |= mac::ensure_child_above(p, ns, radius);
+            if ignore_mouse {
+                mac::set_ignores_mouse(ns, true);
+            }
+        }
+        if plan.reposition
+            && let Some([x, y, w, h]) = mac::screen_rect(p, *rect)
+        {
+            let r = Rect {
+                x: x.round() as i32,
+                y: y.round() as i32,
+                width: w.round() as i32,
+                height: h.round() as i32,
+            };
+            let now = window.bounds();
+            if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                window.set_bounds(Some(&r));
+            }
+            mac::sync_frame_top_left(ns, [x, y, w, h]);
+        }
+        if plan.needs_refresh() {
+            mac::refresh_page_window(ns, plan.refresh_screen, plan.refresh_occlusion);
+        }
+    }
+
+    if plan.reposition_popover {
+        place_popover();
+    }
+    if reordered_any && plan.mark_overlays_dirty {
+        OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
+    }
+    if plan.needs_refresh() {
+        pump();
+    }
+    if plan.schedule_settle
+        && DISPLAY_SETTLE_PENDING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        mac::on_main_after(50, settle_display_resync);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2203,9 +2446,7 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
             if k == fs.key {
                 mac::set_radius(&ns, 0.0);
                 if fs.parent_was_fullscreen {
-                    if ns.parentWindow().is_none() {
-                        mac::adopt(p, &ns, 0.0);
-                    }
+                    let _ = mac::ensure_child_above(p, &ns, 0.0);
                 } else {
                     mac::detach_child(&ns);
                 }
@@ -2215,6 +2456,7 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
                     if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
                         tab.window.set_bounds(Some(&r));
                     }
+                    mac::sync_frame_top_left(&ns, [x, y, w, h]);
                 }
                 if !tab.visible {
                     mac::set_visible(&ns, true);
@@ -2271,6 +2513,7 @@ pub(crate) fn set_tab_html_fullscreen(key: TabKey, on: bool) {
         if !parent_was_fullscreen {
             mac::set_fullscreen_chrome_hidden(true);
         }
+        sync_has_shown_page();
         place_html_fullscreen(&p, fs);
     } else {
         let Some(fs) = HTML_FULLSCREEN.with(|f| {
