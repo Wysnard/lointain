@@ -4385,3 +4385,5 @@ ts	id	event	commit	hash	note	result
 2026-12-21T09:33:18Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 0.2 s	holds
 2026-12-21T09:33:19Z	leave-site-dialogs	run	6cb8a4a	2727dc89e1a74679	exit 0, 0.2 s	holds
 2026-12-21T09:33:19Z	leave-site-dialogs	sync	6cb8a4a	2727dc89e1a74679	Added ParentDisplayObserver alongside AppLifecycleObserver; all NSApp selectors and unload tests still pass	holds
+2026-12-21T09:43:21Z	display-sync-resync	run	214900b	974643972d9ed26e	exit 0, 9.5 s	holds
+2026-12-21T09:43:30Z	display-sync-resync	sync	214900b	974643972d9ed26e	Updated DisplaySyncState for F5/F6/F8; 8/8 mutants killed, 0 survived	holds
