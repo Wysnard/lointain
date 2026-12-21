@@ -773,6 +773,64 @@ pub fn set_frame_top_left(w: &NSWindow, [x, y, width, height]: [f64; 4]) {
     w.setFrame_display(NSRect::new(NSPoint::new(x, ph - y - height), NSSize::new(width, height)), true);
 }
 
+/// Updates `w`'s AppKit frame to `want` (top-left screen points) whenever its actual frame drifted
+/// by more than half a point from `want`.
+pub fn sync_frame_top_left(w: &NSWindow, want: [f64; 4]) {
+    let drifted = frame_top_left(w).is_none_or(|actual| crate::display_sync::frame_drifted(actual, want));
+    if drifted {
+        set_frame_top_left(w, want);
+    }
+}
+
+/// Ensures a visible page child window is attached to `parent`, opaque, and ordered directly above
+/// `parent` on `parent`'s current monitor/Space.
+pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) {
+    let attached = child.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
+    if !attached {
+        adopt(parent, child, radius);
+    }
+    child.setAlphaValue(1.0);
+    unsafe {
+        parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
+    }
+    child.orderWindow_relativeTo(NSWindowOrderingMode::Above, parent.windowNumber());
+}
+
+/// Marks `w`'s content view dirty and flushes any pending AppKit display pass immediately.
+pub fn mark_needs_display(w: &NSWindow) {
+    if let Some(view) = w.contentView() {
+        view.setNeedsDisplay(true);
+    }
+    w.displayIfNeeded();
+}
+
+/// Captures the parent browser window's current display ID, top-left screen frame, backing scale,
+/// fullscreen state, and occlusion state for [`crate::display_sync::DisplaySyncState`].
+pub fn parent_snapshot(parent: &NSWindow) -> crate::display_sync::ParentSnapshot {
+    let screen_id = parent
+        .screen()
+        .and_then(|screen| {
+            let desc = screen.deviceDescription();
+            let key = objc2_foundation::NSString::from_str("NSScreenNumber");
+            let val = desc.objectForKey(&key)?;
+            val.downcast::<objc2_foundation::NSNumber>().ok().map(|n| n.unsignedIntValue())
+        })
+        .unwrap_or(0);
+    let frame = frame_top_left(parent)
+        .map(|[x, y, w, h]| [x.round() as i32, y.round() as i32, w.round() as i32, h.round() as i32])
+        .unwrap_or([0, 0, 0, 0]);
+    let scale_milli = (parent.backingScaleFactor() * 1000.0).round().clamp(500.0, 8000.0) as u32;
+    let full_screen = is_full_screen(parent);
+    let occluded = !parent.occlusionState().contains(objc2_app_kit::NSWindowOcclusionState::Visible);
+    crate::display_sync::ParentSnapshot {
+        screen_id,
+        frame,
+        scale_milli,
+        full_screen,
+        occluded,
+    }
+}
+
 /// Every screen's visible area (no menu bar, no Dock), top-left rects in screen points.
 pub fn screen_areas() -> Vec<[f64; 4]> {
     let (Some(mtm), Some(ph)) = (MainThreadMarker::new(), primary_height()) else { return vec![] };

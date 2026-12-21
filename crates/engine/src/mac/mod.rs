@@ -1162,6 +1162,167 @@ fn listen_for_app_resign_active(app: &NSApplication) {
     }
 }
 
+define_class!(
+    /// Observes display, backing-scale, geometry, fullscreen, occlusion, and active-Space
+    /// notifications on the parent browser window so visible Chromium child windows resync
+    /// immediately when moving between monitors or Spaces.
+    #[unsafe(super(objc2_foundation::NSObject))]
+    #[name = "LointainParentDisplayObserver"]
+    struct ParentDisplayObserver;
+
+    impl ParentDisplayObserver {
+        #[unsafe(method(windowDidChangeScreen:))]
+        fn window_did_change_screen(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger("windowDidChangeScreen:", crate::display_sync::DisplayTrigger::ScreenChanged);
+        }
+
+        #[unsafe(method(windowDidChangeBackingProperties:))]
+        fn window_did_change_backing_properties(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowDidChangeBackingProperties:",
+                crate::display_sync::DisplayTrigger::BackingPropertiesChanged,
+            );
+        }
+
+        #[unsafe(method(windowDidMove:))]
+        fn window_did_move(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger("windowDidMove:", crate::display_sync::DisplayTrigger::MovedOrResized);
+        }
+
+        #[unsafe(method(windowDidResize:))]
+        fn window_did_resize(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger("windowDidResize:", crate::display_sync::DisplayTrigger::MovedOrResized);
+        }
+
+        #[unsafe(method(windowWillEnterFullScreen:))]
+        fn window_will_enter_full_screen(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowWillEnterFullScreen:",
+                crate::display_sync::DisplayTrigger::WillEnterFullScreen,
+            );
+        }
+
+        #[unsafe(method(windowDidEnterFullScreen:))]
+        fn window_did_enter_full_screen(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowDidEnterFullScreen:",
+                crate::display_sync::DisplayTrigger::DidEnterFullScreen,
+            );
+        }
+
+        #[unsafe(method(windowWillExitFullScreen:))]
+        fn window_will_exit_full_screen(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowWillExitFullScreen:",
+                crate::display_sync::DisplayTrigger::WillExitFullScreen,
+            );
+        }
+
+        #[unsafe(method(windowDidExitFullScreen:))]
+        fn window_did_exit_full_screen(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowDidExitFullScreen:",
+                crate::display_sync::DisplayTrigger::DidExitFullScreen,
+            );
+        }
+
+        #[unsafe(method(windowDidChangeOcclusionState:))]
+        fn window_did_change_occlusion_state(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "windowDidChangeOcclusionState:",
+                crate::display_sync::DisplayTrigger::OcclusionChanged,
+            );
+        }
+
+        #[unsafe(method(activeSpaceDidChange:))]
+        fn active_space_did_change(&self, _note: *mut AnyObject) {
+            dispatch_display_trigger(
+                "activeSpaceDidChange:",
+                crate::display_sync::DisplayTrigger::ActiveSpaceChanged,
+            );
+        }
+    }
+);
+
+fn dispatch_display_trigger(hook: &str, trigger: crate::display_sync::DisplayTrigger) {
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::on_parent_display_trigger(trigger);
+    })) {
+        log_hook_panic(hook, payload);
+    }
+}
+
+/// Registers display, Space, backing-scale, fullscreen, geometry, and occlusion observers for
+/// `parent`. Idempotent for the same window number.
+pub fn observe_parent_display(parent: &NSWindow) {
+    use std::sync::OnceLock;
+    struct Keep(Retained<ParentDisplayObserver>);
+    unsafe impl Send for Keep {}
+    unsafe impl Sync for Keep {}
+    static OBSERVER: OnceLock<Keep> = OnceLock::new();
+    thread_local! {
+        static OBSERVED_PARENT: Cell<Option<isize>> = const { Cell::new(None) };
+        static SPACE_OBSERVED: Cell<bool> = const { Cell::new(false) };
+    }
+    let num = parent.windowNumber();
+    if OBSERVED_PARENT.with(|o| o.get()) == Some(num) {
+        return;
+    }
+    let obs = OBSERVER.get_or_init(|| {
+        Keep(unsafe { msg_send![<ParentDisplayObserver as objc2::AllocAnyThread>::alloc(), init] })
+    });
+    let obs_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&obs.0) as *const AnyObject) };
+    let parent_obj: &AnyObject = unsafe { &*(parent as *const NSWindow as *const AnyObject) };
+    unsafe {
+        let nc = objc2_foundation::NSNotificationCenter::defaultCenter();
+        if OBSERVED_PARENT.with(|o| o.get().is_some()) {
+            nc.removeObserver(obs_obj);
+        }
+        let notes: [(objc2::runtime::Sel, &objc2_foundation::NSNotificationName); 9] = [
+            (objc2::sel!(windowDidChangeScreen:), objc2_app_kit::NSWindowDidChangeScreenNotification),
+            (
+                objc2::sel!(windowDidChangeBackingProperties:),
+                objc2_app_kit::NSWindowDidChangeBackingPropertiesNotification,
+            ),
+            (objc2::sel!(windowDidMove:), objc2_app_kit::NSWindowDidMoveNotification),
+            (objc2::sel!(windowDidResize:), objc2_app_kit::NSWindowDidResizeNotification),
+            (
+                objc2::sel!(windowWillEnterFullScreen:),
+                objc2_app_kit::NSWindowWillEnterFullScreenNotification,
+            ),
+            (
+                objc2::sel!(windowDidEnterFullScreen:),
+                objc2_app_kit::NSWindowDidEnterFullScreenNotification,
+            ),
+            (
+                objc2::sel!(windowWillExitFullScreen:),
+                objc2_app_kit::NSWindowWillExitFullScreenNotification,
+            ),
+            (
+                objc2::sel!(windowDidExitFullScreen:),
+                objc2_app_kit::NSWindowDidExitFullScreenNotification,
+            ),
+            (
+                objc2::sel!(windowDidChangeOcclusionState:),
+                objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,
+            ),
+        ];
+        for (sel, name) in notes {
+            nc.addObserver_selector_name_object(obs_obj, sel, Some(name), Some(parent_obj));
+        }
+        if !SPACE_OBSERVED.with(|s| s.replace(true)) {
+            let ws_nc = objc2_app_kit::NSWorkspace::sharedWorkspace().notificationCenter();
+            ws_nc.addObserver_selector_name_object(
+                obs_obj,
+                objc2::sel!(activeSpaceDidChange:),
+                Some(objc2_app_kit::NSWorkspaceActiveSpaceDidChangeNotification),
+                None,
+            );
+        }
+    }
+    OBSERVED_PARENT.with(|o| o.set(Some(num)));
+}
+
 /// Clears modifier and virtual-fullscreen tracking when a page window is closing.
 pub(crate) fn drop_page_modifiers_for_window(window_number: isize) {
     with_modifier_ledger(|m| m.drop_window(window_number));
@@ -1796,6 +1957,28 @@ mod tests {
         let observer: Retained<AppLifecycleObserver> =
             unsafe { msg_send![<AppLifecycleObserver as objc2::AllocAnyThread>::alloc(), init] };
         assert!(observer.isKindOfClass(AppLifecycleObserver::class()));
+
+        let display_observer: Retained<ParentDisplayObserver> =
+            unsafe { msg_send![<ParentDisplayObserver as objc2::AllocAnyThread>::alloc(), init] };
+        assert!(display_observer.isKindOfClass(ParentDisplayObserver::class()));
+        for name in [
+            "windowDidChangeScreen:",
+            "windowDidChangeBackingProperties:",
+            "windowDidMove:",
+            "windowDidResize:",
+            "windowWillEnterFullScreen:",
+            "windowDidEnterFullScreen:",
+            "windowWillExitFullScreen:",
+            "windowDidExitFullScreen:",
+            "windowDidChangeOcclusionState:",
+            "activeSpaceDidChange:",
+        ] {
+            let sel = objc2::runtime::Sel::register(&std::ffi::CString::new(name).unwrap());
+            assert!(
+                ParentDisplayObserver::class().instance_method(sel).is_some(),
+                "ParentDisplayObserver does not answer {name}"
+            );
+        }
 
         let name = objc2_foundation::NSString::from_str("LointainTestNotification");
         let note = unsafe { NSNotification::notificationWithName_object(&name, Some(&*handler)) };
