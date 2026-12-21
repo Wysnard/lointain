@@ -118,6 +118,23 @@ pub fn frame_drifted(actual: [f64; 4], want: [f64; 4]) -> bool {
         .any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 0.5)
 }
 
+/// Returns `true` when the bounded post-transition settle pass finds that WindowServer/AppKit
+/// left a visible page detached, hidden, faded, or off-frame, so Chromium needs one more
+/// compositor nudge. Returns `false` when the immediate pass already left the page aligned.
+pub fn settle_needs_nudge(
+    attached: bool,
+    visible: bool,
+    alpha: f64,
+    actual: Option<[f64; 4]>,
+    want: [f64; 4],
+) -> bool {
+    !attached
+        || !visible
+        || !alpha.is_finite()
+        || alpha < 0.99
+        || actual.is_none_or(|a| frame_drifted(a, want))
+}
+
 /// Pure state machine tracking parent display/Space/fullscreen transitions and deciding
 /// when visible Chromium page windows must be resynchronized.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -402,5 +419,54 @@ mod tests {
         assert!(!frame_drifted([100.0, 200.0, 800.0, 600.0], [100.4, 199.6, 800.0, 600.0]));
         assert!(frame_drifted([0.0, 0.0, 1728.0, 1117.0], [1728.0, 0.0, 1728.0, 1117.0]));
         assert!(frame_drifted([f64::NAN, 0.0, 100.0, 100.0], [0.0, 0.0, 100.0, 100.0]));
+    }
+
+    #[test]
+    fn fullscreen_enter_exit_animation_avoids_mid_animation_compositor_spam() {
+        let mut s = DisplaySyncState::new();
+        s.set_has_shown_page(true);
+        let windowed = ParentSnapshot {
+            screen_id: 1,
+            frame: [100, 100, 1280, 800],
+            scale_milli: 2000,
+            full_screen: false,
+            occluded: false,
+        };
+        let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed);
+        let _ = s.take_pending();
+
+        let will = s.on_trigger(DisplayTrigger::WillEnterFullScreen, windowed);
+        assert!(s.in_fullscreen_transition());
+        assert_eq!(will, ResyncPlan::geometry_only());
+
+        // Mid-animation resize frames on the same display reposition without compositor spam.
+        let mid = ParentSnapshot { frame: [40, 40, 1500, 960], ..windowed };
+        let mid_plan = s.on_trigger(DisplayTrigger::MovedOrResized, mid);
+        assert_eq!(mid_plan, ResyncPlan::geometry_only());
+        assert!(!mid_plan.nudge_compositor);
+
+        // Fullscreen completes -> full resync + settle.
+        let did = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_A);
+        assert!(!s.in_fullscreen_transition());
+        assert_eq!(did, ResyncPlan::full());
+
+        // Exit fullscreen -> tracks transition and full resync on DidExitFullScreen.
+        let _ = s.take_pending();
+        let _ = s.on_trigger(DisplayTrigger::WillExitFullScreen, MONITOR_A);
+        assert!(s.in_fullscreen_transition());
+        let exit_plan = s.on_trigger(DisplayTrigger::DidExitFullScreen, windowed);
+        assert!(!s.in_fullscreen_transition());
+        assert_eq!(exit_plan, ResyncPlan::full());
+    }
+
+    #[test]
+    fn settle_needs_nudge_only_when_window_drifted_or_detached() {
+        let want = [1728.0, 0.0, 1728.0, 1117.0];
+        assert!(!settle_needs_nudge(true, true, 1.0, Some(want), want));
+        assert!(settle_needs_nudge(false, true, 1.0, Some(want), want));
+        assert!(settle_needs_nudge(true, false, 1.0, Some(want), want));
+        assert!(settle_needs_nudge(true, true, 0.0, Some(want), want));
+        assert!(settle_needs_nudge(true, true, 1.0, Some([0.0, 0.0, 1728.0, 1117.0]), want));
+        assert!(settle_needs_nudge(true, true, 1.0, None, want));
     }
 }

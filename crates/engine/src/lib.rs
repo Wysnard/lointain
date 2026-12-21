@@ -1863,6 +1863,9 @@ pub fn close_tab(key: TabKey) {
         }
     }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
+    let any_visible = TABS.with(|t| t.borrow().values().any(|w| w.visible))
+        || HTML_FULLSCREEN.with(|f| f.get().is_some());
+    let _ = DISPLAY_SYNC.with(|d| d.try_borrow_mut().ok().map(|mut s| s.set_has_shown_page(any_visible)));
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
     MEDIA_ACCESS.lock().unwrap().remove(&key);
     forget_busy_questions(key);
@@ -2219,12 +2222,12 @@ extern "C" fn settle_display_resync(_: *mut c_void) {
     let plan = display_sync::ResyncPlan {
         reposition: true,
         ensure_z_order: true,
-        nudge_compositor: true,
+        nudge_compositor: false,
         schedule_settle: false,
         reposition_popover: true,
         mark_overlays_dirty: true,
     };
-    resync_shown_pages(&p, plan);
+    resync_shown_pages(&p, plan, true);
 }
 
 #[cfg(target_os = "macos")]
@@ -2252,28 +2255,47 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
             snap.screen_id, snap.scale_milli, snap.full_screen, snap.occluded
         );
     }
-    resync_shown_pages(&p, plan);
+    resync_shown_pages(&p, plan, false);
 }
 
 #[cfg(target_os = "macos")]
-fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPlan) {
+fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPlan, is_settle: bool) {
     if let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) {
-        place_html_fullscreen(p, fs);
-        if plan.nudge_compositor {
-            let target = TABS.with(|t| {
-                t.try_borrow().ok().and_then(|t| {
-                    let tab = t.get(&fs.key)?;
-                    Some((tab.view.clone(), tab.ns.clone()?))
+        let want_bounds = if fs.parent_was_fullscreen {
+            mac::frame_top_left(p)
+        } else {
+            mac::screen_frame_top_left(p)
+        };
+        let target = TABS.with(|t| {
+            t.try_borrow().ok().and_then(|t| {
+                let tab = t.get(&fs.key)?;
+                Some((tab.view.clone(), tab.ns.clone()?))
+            })
+        });
+        let needs_settle_nudge = is_settle
+            && target.as_ref().is_some_and(|(_, ns)| {
+                let attached = !fs.parent_was_fullscreen
+                    || ns.parentWindow().is_some_and(|pw| pw.windowNumber() == p.windowNumber());
+                want_bounds.is_some_and(|want| {
+                    display_sync::settle_needs_nudge(
+                        attached,
+                        ns.isVisible(),
+                        ns.alphaValue(),
+                        mac::frame_top_left(ns),
+                        want,
+                    )
                 })
             });
-            if let Some((view, ns)) = target {
-                nudge_browser_compositor(&view, &ns);
-            }
+        place_html_fullscreen(p, fs);
+        if (plan.nudge_compositor || needs_settle_nudge)
+            && let Some((view, ns)) = target
+        {
+            nudge_browser_compositor(&view, &ns);
         }
         if plan.mark_overlays_dirty {
             OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
         }
-        if plan.nudge_compositor || plan.reposition {
+        if plan.nudge_compositor || needs_settle_nudge || plan.reposition {
             pump();
         }
         if plan.schedule_settle
@@ -2325,7 +2347,21 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
 
     let radius = *RADIUS.lock().unwrap();
     let ignore_mouse = pages_ignore_mouse();
+    let mut nudged_any = false;
     for (rect, window, view, ns) in &targets {
+        let screen_rect = mac::screen_rect(p, *rect);
+        let settle_nudge = is_settle
+            && screen_rect.is_some_and(|want| {
+                let attached = ns.parentWindow().is_some_and(|pw| pw.windowNumber() == p.windowNumber());
+                display_sync::settle_needs_nudge(
+                    attached,
+                    ns.isVisible(),
+                    ns.alphaValue(),
+                    mac::frame_top_left(ns),
+                    want,
+                )
+            });
+        let do_nudge = plan.nudge_compositor || settle_nudge;
         if plan.ensure_z_order {
             mac::ensure_child_above(p, ns, radius);
             if ignore_mouse {
@@ -2333,7 +2369,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
             }
         }
         if plan.reposition
-            && let Some([x, y, w, h]) = mac::screen_rect(p, *rect)
+            && let Some([x, y, w, h]) = screen_rect
         {
             let r = Rect {
                 x: x.round() as i32,
@@ -2342,13 +2378,14 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
                 height: h.round() as i32,
             };
             let now = window.bounds();
-            if plan.nudge_compositor || (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+            if do_nudge || (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
                 window.set_bounds(Some(&r));
             }
             mac::sync_frame_top_left(ns, [x, y, w, h]);
         }
-        if plan.nudge_compositor {
+        if do_nudge {
             nudge_browser_compositor(view, ns);
+            nudged_any = true;
         }
     }
 
@@ -2358,7 +2395,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
     if plan.mark_overlays_dirty {
         OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
     }
-    if plan.nudge_compositor || plan.reposition {
+    if nudged_any || plan.reposition {
         pump();
     }
     if plan.schedule_settle
