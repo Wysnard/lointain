@@ -44,19 +44,22 @@ pub enum DisplayTrigger {
 /// Concrete resync actions the macOS engine should execute immediately for visible pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResyncPlan {
-    /// Recompute screen rects from parent and sync both CEF bounds and AppKit frame.
+    /// Recompute screen rects from parent and sync CEF bounds + AppKit frame when drifted.
     pub reposition: bool,
-    /// Ensure child-window attachment (`adopt`) and ordering directly above `parent`.
+    /// Ensure child-window attachment (`adopt`) and visibility if detached or hidden.
     pub ensure_z_order: bool,
-    /// Nudge Chromium (`was_hidden(0)`, `notify_screen_info_changed`, `was_resized`,
-    /// `invalidate(VIEW)`, and immediate pump) so the page paints on frame one.
-    pub nudge_compositor: bool,
+    /// Post synthetic `NSWindowDidChangeScreenNotification` on the page window (only on real
+    /// display, backing-scale, or fullscreen transitions, never on everyday app switches).
+    pub refresh_screen: bool,
+    /// Post synthetic `NSWindowDidChangeOcclusionStateNotification`, mark view hierarchy dirty,
+    /// and pump CEF so Chromium repaints on frame one.
+    pub refresh_occlusion: bool,
     /// Schedule one bounded post-transition settle pass (coalesced) in case WindowServer
-    /// finishes moving child layers a frame after the Space/display notification.
+    /// finishes moving child layers a frame after a Space/display/fullscreen transition.
     pub schedule_settle: bool,
     /// Reposition the extension popover if open.
     pub reposition_popover: bool,
-    /// Mark floating overlays dirty so the app re-syncs their positions on the next frame.
+    /// Mark floating overlays dirty if a page had to be re-ordered above sibling children.
     pub mark_overlays_dirty: bool,
 }
 
@@ -64,38 +67,63 @@ impl ResyncPlan {
     pub const NONE: Self = Self {
         reposition: false,
         ensure_z_order: false,
-        nudge_compositor: false,
+        refresh_screen: false,
+        refresh_occlusion: false,
         schedule_settle: false,
         reposition_popover: false,
         mark_overlays_dirty: false,
     };
 
+    /// Full display/scale/fullscreen-completion resync: geometry, attachment, screen + occlusion
+    /// refresh, and one bounded 50 ms settle pass.
     pub const fn full() -> Self {
         Self {
             reposition: true,
             ensure_z_order: true,
-            nudge_compositor: true,
+            refresh_screen: true,
+            refresh_occlusion: true,
             schedule_settle: true,
             reposition_popover: true,
             mark_overlays_dirty: true,
         }
     }
 
-    pub const fn geometry_only() -> Self {
+    /// Same-screen occlusion/Space return: geometry, attachment, and occlusion refresh only
+    /// (no synthetic screen-change notification and no 50 ms settle pass on everyday app switches).
+    pub const fn occlusion_return() -> Self {
         Self {
             reposition: true,
-            ensure_z_order: false,
-            nudge_compositor: false,
+            ensure_z_order: true,
+            refresh_screen: false,
+            refresh_occlusion: true,
             schedule_settle: false,
             reposition_popover: true,
             mark_overlays_dirty: true,
         }
     }
 
+    /// Cheap geometry-only sync (no compositor refresh, no settle pass, no z-order churn).
+    pub const fn geometry_only() -> Self {
+        Self {
+            reposition: true,
+            ensure_z_order: false,
+            refresh_screen: false,
+            refresh_occlusion: false,
+            schedule_settle: false,
+            reposition_popover: true,
+            mark_overlays_dirty: false,
+        }
+    }
+
+    pub const fn needs_refresh(self) -> bool {
+        self.refresh_screen || self.refresh_occlusion
+    }
+
     pub const fn is_empty(self) -> bool {
         !(self.reposition
             || self.ensure_z_order
-            || self.nudge_compositor
+            || self.refresh_screen
+            || self.refresh_occlusion
             || self.schedule_settle
             || self.reposition_popover
             || self.mark_overlays_dirty)
@@ -104,7 +132,8 @@ impl ResyncPlan {
     pub fn merge(&mut self, other: Self) {
         self.reposition |= other.reposition;
         self.ensure_z_order |= other.ensure_z_order;
-        self.nudge_compositor |= other.nudge_compositor;
+        self.refresh_screen |= other.refresh_screen;
+        self.refresh_occlusion |= other.refresh_occlusion;
         self.schedule_settle |= other.schedule_settle;
         self.reposition_popover |= other.reposition_popover;
         self.mark_overlays_dirty |= other.mark_overlays_dirty;
@@ -128,7 +157,7 @@ pub struct DisplaySyncState {
     space_gen: u64,
     has_shown_page: bool,
     in_fullscreen_transition: bool,
-    deferred_compositor_nudge: bool,
+    deferred_screen_refresh: bool,
     pending: ResyncPlan,
 }
 
@@ -139,7 +168,7 @@ impl DisplaySyncState {
             space_gen: 0,
             has_shown_page: false,
             in_fullscreen_transition: false,
-            deferred_compositor_nudge: false,
+            deferred_screen_refresh: false,
             pending: ResyncPlan::NONE,
         }
     }
@@ -170,7 +199,7 @@ impl DisplaySyncState {
         self.has_shown_page = shown;
         if !shown {
             self.pending = ResyncPlan::NONE;
-            self.deferred_compositor_nudge = false;
+            self.deferred_screen_refresh = false;
         }
     }
 
@@ -216,16 +245,25 @@ impl DisplaySyncState {
             DisplayTrigger::DidEnterFullScreen | DisplayTrigger::DidExitFullScreen
         );
 
-        let returned_to_view = was_occluded || was_off_space || self.deferred_compositor_nudge;
+        let returned_to_view = was_occluded || was_off_space || self.deferred_screen_refresh;
 
         // While the parent window is occluded or off the active Space (e.g. mid-Mission Control
-        // or on another Space), defer the compositor nudge until it becomes visible again.
+        // drag to another monitor), snap geometry right away when display/frame changed so the
+        // page is already aligned before WindowServer finishes the Space animation, and defer
+        // only the Chromium screen/occlusion refresh until the window becomes visible again.
         if snap.occluded || !snap.on_active_space {
-            if display_or_scale_changed || fullscreen_completed || fullscreen_changed || frame_changed
-            {
-                self.deferred_compositor_nudge = true;
+            if display_or_scale_changed || fullscreen_completed || fullscreen_changed {
+                self.deferred_screen_refresh = true;
             }
-            return ResyncPlan::NONE;
+            let plan = if display_or_scale_changed || frame_changed {
+                ResyncPlan::geometry_only()
+            } else {
+                ResyncPlan::NONE
+            };
+            if !plan.is_empty() {
+                self.pending.merge(plan);
+            }
+            return plan;
         }
 
         // If the window just returned from occlusion or another Space while a fullscreen
@@ -237,7 +275,7 @@ impl DisplaySyncState {
 
         // During an in-progress native macOS Full Screen zoom animation (`Will*` .. `Did*`),
         // AppKit fires a burst of Moved/Occlusion/Space/Screen notifications on the same display.
-        // Reposition smoothly on resizes without spamming full compositor nudges until
+        // Reposition smoothly on resizes without spamming compositor refreshes until
         // `Did*FullScreen` completes (unless the window crossed to another display or scale).
         if self.in_fullscreen_transition && !screen_changed && !scale_changed {
             let plan = if size_changed
@@ -258,18 +296,22 @@ impl DisplaySyncState {
         let plan = if display_or_scale_changed
             || fullscreen_completed
             || fullscreen_changed
-            || returned_to_view
+            || self.deferred_screen_refresh
         {
-            self.deferred_compositor_nudge = false;
+            self.deferred_screen_refresh = false;
             ResyncPlan::full()
+        } else if returned_to_view {
+            // Same-screen occlusion/Space return: light occlusion refresh only, no synthetic
+            // screen-change notification and no 50 ms settle pass.
+            ResyncPlan::occlusion_return()
         } else if matches!(
             trigger,
             DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen
         ) {
             ResyncPlan::geometry_only()
-        } else if trigger == DisplayTrigger::MovedOrResized && (size_changed || prev.is_none()) {
-            // Same-screen, same-size drags are moved automatically by AppKit child-window
-            // attachment; only resizes or initial sightings need a geometry resync.
+        } else if trigger == DisplayTrigger::MovedOrResized && (frame_changed || prev.is_none()) {
+            // Cheap frame-drift check on every move/resize (zero pump, zero compositor refresh,
+            // zero z-order churn; only touches AppKit if the child window actually drifted).
             ResyncPlan::geometry_only()
         } else {
             ResyncPlan::NONE
@@ -367,7 +409,8 @@ mod tests {
 
         let plan = s.on_trigger(DisplayTrigger::BackingPropertiesChanged, MONITOR_C_1X);
         assert_eq!(plan, ResyncPlan::full());
-        assert!(plan.nudge_compositor);
+        assert!(plan.refresh_screen);
+        assert!(plan.refresh_occlusion);
         assert!(plan.ensure_z_order);
         assert!(plan.schedule_settle);
     }
@@ -395,8 +438,10 @@ mod tests {
         let occluded_a = ParentSnapshot { occluded: true, ..MONITOR_A };
         assert!(s.on_trigger(DisplayTrigger::OcclusionChanged, occluded_a).is_empty());
 
+        // ScreenChanged while occluded repositions immediately (geometry_only) and defers the
+        // screen + occlusion refresh until Monitor B becomes visible.
         let occluded_b = ParentSnapshot { occluded: true, ..MONITOR_B_SAME_SIZE };
-        assert!(s.on_trigger(DisplayTrigger::ScreenChanged, occluded_b).is_empty());
+        assert_eq!(s.on_trigger(DisplayTrigger::ScreenChanged, occluded_b), ResyncPlan::geometry_only());
         assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, occluded_b).is_empty());
 
         // The instant Monitor B shows the Space, occlusion clears -> full resync!
@@ -418,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn same_screen_resize_repositions_while_same_size_drag_is_noop() {
+    fn same_screen_move_and_resize_sync_geometry_without_compositor_refresh() {
         let mut s = DisplaySyncState::new();
         s.set_has_shown_page(true);
         let windowed = ParentSnapshot {
@@ -429,15 +474,17 @@ mod tests {
         let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed);
         let _ = s.take_pending();
 
-        // Same-screen, same-size drag: AppKit moves attached child windows automatically -> no-op.
+        // Same-screen, same-size move: checks/fixes frame drift cheaply without refresh or pump.
         let dragged = ParentSnapshot { frame: [220, 140, 1280, 800], ..windowed };
-        assert!(s.on_trigger(DisplayTrigger::MovedOrResized, dragged).is_empty());
+        let drag_plan = s.on_trigger(DisplayTrigger::MovedOrResized, dragged);
+        assert_eq!(drag_plan, ResyncPlan::geometry_only());
+        assert!(!drag_plan.needs_refresh());
 
-        // Same-screen resize: repositions without compositor nudge.
+        // Same-screen resize: repositions without compositor refresh.
         let resized = ParentSnapshot { frame: [220, 140, 1400, 900], ..windowed };
         let plan = s.on_trigger(DisplayTrigger::MovedOrResized, resized);
         assert_eq!(plan, ResyncPlan::geometry_only());
-        assert!(!plan.nudge_compositor);
+        assert!(!plan.needs_refresh());
     }
 
     #[test]
@@ -451,11 +498,11 @@ mod tests {
         let _ = s.on_trigger(DisplayTrigger::WillExitFullScreen, MONITOR_A);
         assert!(s.in_fullscreen_transition());
 
-        // User switches away to another Space and returns -> must still trigger full resync.
+        // User switches away to another Space and returns -> must still trigger occlusion recovery.
         let off_space = ParentSnapshot { on_active_space: false, ..MONITOR_A };
         assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, off_space).is_empty());
         let back = s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A);
-        assert_eq!(back, ResyncPlan::full());
+        assert_eq!(back, ResyncPlan::occlusion_return());
         assert!(!s.in_fullscreen_transition());
     }
 
@@ -496,11 +543,11 @@ mod tests {
         assert!(s.in_fullscreen_transition());
         assert_eq!(will, ResyncPlan::geometry_only());
 
-        // Mid-animation burst on the same display does not spam compositor nudges.
+        // Mid-animation burst on the same display does not spam compositor refreshes.
         let mid = ParentSnapshot { frame: [40, 40, 1500, 960], full_screen: true, ..windowed };
         let mid_plan = s.on_trigger(DisplayTrigger::MovedOrResized, mid);
         assert_eq!(mid_plan, ResyncPlan::geometry_only());
-        assert!(!mid_plan.nudge_compositor);
+        assert!(!mid_plan.needs_refresh());
         assert!(s.on_trigger(DisplayTrigger::OcclusionChanged, mid).is_empty());
         assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, mid).is_empty());
         assert!(s.on_trigger(DisplayTrigger::ScreenChanged, mid).is_empty());
@@ -529,11 +576,15 @@ mod tests {
         // Space switched on another monitor: parent stays on active Space and unchanged -> no-op.
         assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A).is_empty());
 
-        // Parent leaves active Space, then returns -> full resync on return.
+        // Parent leaves active Space, then returns on the same screen -> light occlusion return
+        // (no synthetic screen-change notification or 50 ms settle pass).
         let off_space = ParentSnapshot { on_active_space: false, ..MONITOR_A };
         assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, off_space).is_empty());
         let back = s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A);
-        assert_eq!(back, ResyncPlan::full());
+        assert_eq!(back, ResyncPlan::occlusion_return());
+        assert!(!back.refresh_screen);
+        assert!(back.refresh_occlusion);
+        assert!(!back.schedule_settle);
     }
 
     #[test]

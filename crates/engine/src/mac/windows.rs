@@ -803,20 +803,25 @@ pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) -> b
 }
 
 /// Nudges a windowed Chromium `CefNSWindow` through AppKit's real notification path (not CEF's
-/// windowless OSR APIs): notifies `NativeWidgetNSWindowBridge` / `RenderWidgetHostViewCocoa` of
-/// screen and occlusion state on the new display and marks its view hierarchy dirty for display.
-pub fn refresh_page_window(w: &NSWindow) {
+/// windowless OSR APIs): posts `NSWindowDidChangeScreenNotification` only when `screen` is true
+/// (real display/scale/fullscreen transitions) and `NSWindowDidChangeOcclusionStateNotification`
+/// when `occlusion` is true, then marks its view hierarchy dirty for display.
+pub fn refresh_page_window(w: &NSWindow, screen: bool, occlusion: bool) {
     let w_obj: &AnyObject = unsafe { &*(w as *const NSWindow as *const AnyObject) };
     let nc = objc2_foundation::NSNotificationCenter::defaultCenter();
     unsafe {
-        nc.postNotificationName_object(
-            objc2_app_kit::NSWindowDidChangeScreenNotification,
-            Some(w_obj),
-        );
-        nc.postNotificationName_object(
-            objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,
-            Some(w_obj),
-        );
+        if screen {
+            nc.postNotificationName_object(
+                objc2_app_kit::NSWindowDidChangeScreenNotification,
+                Some(w_obj),
+            );
+        }
+        if occlusion {
+            nc.postNotificationName_object(
+                objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,
+                Some(w_obj),
+            );
+        }
     }
     if let Some(view) = w.contentView() {
         view.setNeedsDisplay(true);

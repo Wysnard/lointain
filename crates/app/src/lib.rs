@@ -1072,6 +1072,12 @@ fn mark_overlays_unattached(s: &mut State) {
     if s.preview_overlay_rect.is_some() {
         s.preview_overlay_rect = None;
     }
+    if want_bar_overlay(s)
+        && let Some(w) = &s.bar_window
+        && let Some(n) = w.window_number()
+    {
+        s.engine.host(Host::Overlay(n, true));
+    }
 }
 
 fn place_page(s: &mut State) {

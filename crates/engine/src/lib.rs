@@ -2217,20 +2217,24 @@ extern "C" fn settle_display_resync(_: *mut c_void) {
         }
         let Some(p) = parent() else { return };
         let snap = mac::parent_snapshot(&p);
-        if snap.occluded || !snap.on_active_space {
-            return;
-        }
         let has_page = DISPLAY_SYNC.with(|d| d.try_borrow().ok().is_some_and(|s| s.has_shown_page()));
         if !has_page {
             return;
         }
-        let plan = display_sync::ResyncPlan {
-            reposition: true,
-            ensure_z_order: true,
-            nudge_compositor: true,
-            schedule_settle: false,
-            reposition_popover: true,
-            mark_overlays_dirty: true,
+        // Even while occluded/off-Space, settle geometry so any frame drift is corrected
+        // immediately; defer only the Chromium screen/occlusion refresh until visible.
+        let plan = if snap.occluded || !snap.on_active_space {
+            display_sync::ResyncPlan::geometry_only()
+        } else {
+            display_sync::ResyncPlan {
+                reposition: true,
+                ensure_z_order: true,
+                refresh_screen: true,
+                refresh_occlusion: true,
+                schedule_settle: false,
+                reposition_popover: true,
+                mark_overlays_dirty: true,
+            }
         };
         resync_shown_pages(&p, plan);
     })) {
@@ -2301,14 +2305,14 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
                     mac::sync_frame_top_left(&ns, [x, y, w, h]);
                 }
             }
-            if plan.nudge_compositor {
-                mac::refresh_page_window(&ns);
+            if plan.needs_refresh() {
+                mac::refresh_page_window(&ns, plan.refresh_screen, plan.refresh_occlusion);
             }
         }
         if reordered_any && plan.mark_overlays_dirty {
             OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
         }
-        if plan.nudge_compositor {
+        if plan.needs_refresh() {
             pump();
         }
         if plan.schedule_settle
@@ -2382,8 +2386,8 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
             }
             mac::sync_frame_top_left(ns, [x, y, w, h]);
         }
-        if plan.nudge_compositor {
-            mac::refresh_page_window(ns);
+        if plan.needs_refresh() {
+            mac::refresh_page_window(ns, plan.refresh_screen, plan.refresh_occlusion);
         }
     }
 
@@ -2393,7 +2397,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
     if reordered_any && plan.mark_overlays_dirty {
         OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
     }
-    if plan.nudge_compositor {
+    if plan.needs_refresh() {
         pump();
     }
     if plan.schedule_settle
