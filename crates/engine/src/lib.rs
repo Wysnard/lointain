@@ -1169,6 +1169,10 @@ thread_local! {
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
     static PARENT: RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>> = const { RefCell::new(None) };
+    /// Cached `windowNumber` of `PARENT`, kept in a `Cell` so swizzled AppKit hooks
+    /// (`guarded_enable` / `guarded_invalidate`) can identify the parent window without borrowing
+    /// `PARENT` or `TABS`.
+    static PARENT_WINDOW_NUMBER: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
     static CREATED: RefCell<Option<(TabKey, Window)>> = const { RefCell::new(None) };
 }
 
@@ -1196,24 +1200,41 @@ pub fn set_corner_radius(r: f64) {
 }
 
 fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
-    PARENT.with(|p| {
-        let mut p = p.borrow_mut();
-        if p.is_none() {
-            let mut ours: Vec<_> = TABS.with(|t| t.borrow().values().filter_map(|w| w.ns.as_ref().map(|n| mac::ptr(n))).collect());
-            for n in NOT_PARENT.lock().unwrap().iter() {
-                if let Some(w) = mac::window_numbered(*n) {
-                    ours.push(mac::ptr(&w));
-                }
-            }
-            *p = mac::main_window(&ours);
+    // Fast path: already cached (or currently mutably borrowed re-entrantly -> None).
+    match PARENT.with(|p| p.try_borrow().ok().map(|p| p.clone())) {
+        Some(Some(win)) => return Some(win),
+        None => return None,
+        Some(None) => {}
+    }
+    // Discover the browser window without holding `PARENT`, `TABS`, or `NOT_PARENT` across AppKit
+    // calls. If `TABS` is mutably borrowed right now (e.g. a re-entrant AppKit hook during tab
+    // creation), return `None` without caching so we never mistake a tab window for the parent.
+    let mut ours: Vec<_> = match TABS.with(|t| {
+        t.try_borrow()
+            .ok()
+            .map(|t| t.values().filter_map(|w| w.ns.as_ref().map(|n| mac::ptr(n))).collect())
+    }) {
+        Some(v) => v,
+        None => return None,
+    };
+    let excluded: Vec<isize> = NOT_PARENT.lock().unwrap().clone();
+    for n in excluded {
+        if let Some(w) = mac::window_numbered(n) {
+            ours.push(mac::ptr(&w));
         }
-        p.clone()
-    })
+    }
+    let found = mac::main_window(&ours);
+    if let Some(ref w) = found {
+        PARENT_WINDOW_NUMBER.with(|n| n.set(Some(w.windowNumber())));
+        let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut slot| slot.replace(w.clone())));
+    }
+    found
 }
 
 /// Uses `window` (the Rune window) as the parent of every tab window.
 pub fn set_parent_from_key_window() {
-    PARENT.with(|p| *p.borrow_mut() = None);
+    PARENT_WINDOW_NUMBER.with(|n| n.set(None));
+    let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut p| p.take()));
     let _ = parent();
 }
 
@@ -1309,6 +1330,11 @@ pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWin
     return parent();
     #[cfg(not(target_os = "macos"))]
     None
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn parent_window_number() -> Option<isize> {
+    PARENT_WINDOW_NUMBER.with(|n| n.get())
 }
 
 // ---- Creating, private & pinned tabs ------------------------------------------------------------
@@ -3796,5 +3822,36 @@ mod zoom_tests {
             serde_json::from_str::<Event>(&serde_json::to_string(&Event::NavHistoryDismiss).unwrap()).unwrap(),
             Event::NavHistoryDismiss
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn parent_window_is_reentrant_safe_while_parent_or_tabs_borrowed() {
+        use super::{PARENT, PARENT_WINDOW_NUMBER, TABS, parent_window, parent_window_number};
+
+        // 1. Holding a mutable borrow on PARENT must not panic on re-entrant `parent_window()`.
+        PARENT.with(|p| {
+            let _guard = p.borrow_mut();
+            assert!(parent_window().is_none());
+        });
+
+        // 2. Holding a mutable borrow on TABS while PARENT is None must not panic on `parent_window()`.
+        PARENT_WINDOW_NUMBER.with(|n| n.set(None));
+        let _old = PARENT.with(|p| p.borrow_mut().take());
+        TABS.with(|t| {
+            let _guard = t.borrow_mut();
+            assert!(parent_window().is_none());
+        });
+
+        // 3. `parent_window_number()` reads the Cell without touching `PARENT` or `TABS`.
+        PARENT_WINDOW_NUMBER.with(|n| n.set(Some(42)));
+        PARENT.with(|p| {
+            let _p_guard = p.borrow_mut();
+            TABS.with(|t| {
+                let _t_guard = t.borrow_mut();
+                assert_eq!(parent_window_number(), Some(42));
+            });
+        });
+        PARENT_WINDOW_NUMBER.with(|n| n.set(None));
     }
 }

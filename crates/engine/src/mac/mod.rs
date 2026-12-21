@@ -361,9 +361,9 @@ fn install_parent_cursor_guard(parent: &NSWindow) {
         unsafe extern "C-unwind" fn guarded_enable(this: *mut AnyObject, cmd: Sel) {
             if !LEGACY_POINTER.with(|l| *l)
                 && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                && crate::parent_window().is_some_and(|p| {
+                && crate::parent_window_number().is_some_and(|num| {
                     let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                    p.windowNumber() == w.windowNumber()
+                    num == w.windowNumber()
                 })
             {
                 on_main_after(0, restore_page_cursor);
@@ -386,9 +386,9 @@ fn install_parent_cursor_guard(parent: &NSWindow) {
         unsafe extern "C-unwind" fn guarded_invalidate(this: *mut AnyObject, cmd: Sel, view: *mut AnyObject) {
             if !LEGACY_POINTER.with(|l| *l)
                 && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                && crate::parent_window().is_some_and(|p| {
+                && crate::parent_window_number().is_some_and(|num| {
                     let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                    p.windowNumber() == w.windowNumber()
+                    num == w.windowNumber()
                 })
             {
                 return;
@@ -449,7 +449,7 @@ fn pointer_moved(event: &NSEvent) -> bool {
             if over {
                 parent.disableCursorRects();
             } else {
-                PAGE_CURSOR.with(|c| *c.borrow_mut() = None);
+                let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.take()));
                 parent.enableCursorRects();
             }
             if let Some(v) = &view {
@@ -486,7 +486,7 @@ thread_local! {
 /// sidebar) and the pointer is over the page, the app sets it, so a link still shows the hand.
 pub fn page_cursor(cursor: *mut AnyObject) {
     let Some(cursor) = (unsafe { Retained::retain(cursor) }) else { return };
-    PAGE_CURSOR.with(|c| *c.borrow_mut() = Some(cursor));
+    let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.replace(cursor)));
     apply_page_cursor();
 }
 
@@ -497,11 +497,10 @@ fn apply_page_cursor() {
     if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
         return;
     }
-    PAGE_CURSOR.with(|c| {
-        if let Some(cursor) = &*c.borrow() {
-            let _: () = unsafe { msg_send![&**cursor, set] };
-        }
-    });
+    let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
+    if let Some(cursor) = cursor {
+        let _: () = unsafe { msg_send![&*cursor, set] };
+    }
 }
 
 /// Restores the active page's cursor even when the page is key (used after suppressing a parent
@@ -510,11 +509,10 @@ fn force_apply_page_cursor() {
     if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
         return;
     }
-    PAGE_CURSOR.with(|c| {
-        if let Some(cursor) = &*c.borrow() {
-            let _: () = unsafe { msg_send![&**cursor, set] };
-        }
-    });
+    let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
+    if let Some(cursor) = cursor {
+        let _: () = unsafe { msg_send![&*cursor, set] };
+    }
 }
 
 /// The same pointer move, rebuilt for `page` (at `at`, screen points) and sent to it.
@@ -818,7 +816,7 @@ pub fn keep_chrome_windows_out_of_full_screen() {
 /// over the page, the browser window gets its cursor rects back, or its cursors stay off.
 pub fn page_left_screen(parent: &NSWindow) {
     if OVER_PAGE.with(|o| o.replace(false)) {
-        PAGE_CURSOR.with(|c| *c.borrow_mut() = None);
+        let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.take()));
         crate::pointer_over_page(false);
         parent.enableCursorRects();
         if let Some(v) = parent.contentView() {
@@ -1710,5 +1708,58 @@ mod tests {
             let sel = objc2::runtime::Sel::register(&std::ffi::CString::new(name).unwrap());
             assert!(cls.instance_method(sel).is_some(), "LointainApplication does not answer {name}");
         }
+    }
+
+    #[test]
+    fn page_cursor_apply_allows_reentrant_mutation_during_set() {
+        thread_local! {
+            static SET_CALLS: Cell<usize> = const { Cell::new(0) };
+        }
+
+        define_class!(
+            #[unsafe(super(objc2_foundation::NSObject))]
+            #[name = "LointainTestReentrantCursor"]
+            struct ReentrantCursor;
+
+            impl ReentrantCursor {
+                #[unsafe(method(set))]
+                fn set_cursor(&self) {
+                    let n = SET_CALLS.with(|c| {
+                        let next = c.get() + 1;
+                        c.set(next);
+                        next
+                    });
+                    if n == 1 {
+                        // Re-entrantly clear and replace `PAGE_CURSOR` while `[cursor set]` is on
+                        // the stack. Holding `PAGE_CURSOR.borrow()` across `msg_send![cursor, set]`
+                        // would panic here with `BorrowMutError`.
+                        let _ = PAGE_CURSOR.with(|c| c.borrow_mut().take());
+                        let replacement: Retained<ReentrantCursor> =
+                            unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
+                        page_cursor(Retained::as_ptr(&replacement) as *mut AnyObject);
+                    }
+                }
+            }
+        );
+
+        SET_CALLS.with(|c| c.set(0));
+        OVER_PAGE.with(|o| o.set(true));
+        let cursor: Retained<ReentrantCursor> =
+            unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
+        let _ = PAGE_CURSOR.with(|c| c.borrow_mut().replace(Retained::into_super(cursor).into()));
+
+        force_apply_page_cursor();
+        assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected -[ReentrantCursor set] to run");
+
+        // Also test `apply_page_cursor()` directly with a fresh re-entrant cursor.
+        SET_CALLS.with(|c| c.set(0));
+        let cursor2: Retained<ReentrantCursor> =
+            unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
+        page_cursor(Retained::as_ptr(&cursor2) as *mut AnyObject);
+        assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected apply_page_cursor to invoke set without panic");
+
+        // Clean up thread-local state.
+        OVER_PAGE.with(|o| o.set(false));
+        let _ = PAGE_CURSOR.with(|c| c.borrow_mut().take());
     }
 }
