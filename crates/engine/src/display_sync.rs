@@ -118,23 +118,6 @@ pub fn frame_drifted(actual: [f64; 4], want: [f64; 4]) -> bool {
         .any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 0.5)
 }
 
-/// Returns `true` when the bounded post-transition settle pass finds that WindowServer/AppKit
-/// left a visible page detached, hidden, faded, or off-frame, so Chromium needs one more
-/// compositor nudge. Returns `false` when the immediate pass already left the page aligned.
-pub fn settle_needs_nudge(
-    attached: bool,
-    visible: bool,
-    alpha: f64,
-    actual: Option<[f64; 4]>,
-    want: [f64; 4],
-) -> bool {
-    !attached
-        || !visible
-        || !alpha.is_finite()
-        || alpha < 0.99
-        || actual.is_none_or(|a| frame_drifted(a, want))
-}
-
 /// Pure state machine tracking parent display/Space/fullscreen transitions and deciding
 /// when visible Chromium page windows must be resynchronized.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -460,13 +443,29 @@ mod tests {
     }
 
     #[test]
-    fn settle_needs_nudge_only_when_window_drifted_or_detached() {
-        let want = [1728.0, 0.0, 1728.0, 1117.0];
-        assert!(!settle_needs_nudge(true, true, 1.0, Some(want), want));
-        assert!(settle_needs_nudge(false, true, 1.0, Some(want), want));
-        assert!(settle_needs_nudge(true, false, 1.0, Some(want), want));
-        assert!(settle_needs_nudge(true, true, 0.0, Some(want), want));
-        assert!(settle_needs_nudge(true, true, 1.0, Some([0.0, 0.0, 1728.0, 1117.0]), want));
-        assert!(settle_needs_nudge(true, true, 1.0, None, want));
+    fn mid_animation_monitor_switch_forces_immediate_full_resync() {
+        let mut s = DisplaySyncState::new();
+        s.set_has_shown_page(true);
+        let windowed_a = ParentSnapshot {
+            screen_id: 1,
+            frame: [100, 100, 1280, 800],
+            scale_milli: 2000,
+            full_screen: false,
+            occluded: false,
+        };
+        let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed_a);
+        let _ = s.take_pending();
+
+        let _ = s.on_trigger(DisplayTrigger::WillEnterFullScreen, windowed_a);
+        assert!(s.in_fullscreen_transition());
+
+        // Mid-animation display + backing-scale change (Retina laptop -> 1x/4K external).
+        let mid_c = ParentSnapshot { full_screen: false, ..MONITOR_C_1X };
+        let plan = s.on_trigger(DisplayTrigger::MovedOrResized, mid_c);
+        assert_eq!(plan, ResyncPlan::full());
+
+        let did = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_C_1X);
+        assert!(!s.in_fullscreen_transition());
+        assert_eq!(did, ResyncPlan::full());
     }
 }

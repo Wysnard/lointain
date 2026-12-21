@@ -1978,6 +1978,9 @@ mod tests {
                 ParentDisplayObserver::class().instance_method(sel).is_some(),
                 "ParentDisplayObserver does not answer {name}"
             );
+            // Invoke each selector with a null notification to confirm panic-safe dispatch when
+            // no parent window is attached.
+            let _: *mut AnyObject = unsafe { msg_send![&*display_observer, performSelector: sel, withObject: std::ptr::null::<AnyObject>()] };
         }
 
         let name = objc2_foundation::NSString::from_str("LointainTestNotification");
