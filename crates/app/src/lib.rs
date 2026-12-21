@@ -1072,12 +1072,6 @@ fn mark_overlays_unattached(s: &mut State) {
     if s.preview_overlay_rect.is_some() {
         s.preview_overlay_rect = None;
     }
-    if want_bar_overlay(s)
-        && let Some(w) = &s.bar_window
-        && let Some(n) = w.window_number()
-    {
-        s.engine.host(Host::Overlay(n, true));
-    }
 }
 
 fn place_page(s: &mut State) {
@@ -1086,6 +1080,15 @@ fn place_page(s: &mut State) {
     }
     if lointain_engine::take_overlays_need_resync() {
         mark_overlays_unattached(s);
+        if !s.bar_inline
+            && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
+            && !lointain_engine::is_background()
+            && want_bar_overlay(s)
+            && let Some(w) = &s.bar_window
+            && let Some(n) = w.window_number()
+        {
+            s.engine.host(Host::Overlay(n, true));
+        }
     }
     if s.welcome.open {
         let hidden = (None, [0.0, 0.0, 1.0, 1.0], None);

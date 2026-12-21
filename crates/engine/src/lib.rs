@@ -2044,6 +2044,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         for ns in &hiding_windows {
             mac::flush_page_modifiers_on_window(ns);
         }
+        let mut frame_syncs: Vec<(objc2::rc::Retained<objc2_app_kit::NSWindow>, [f64; 4])> = Vec::new();
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 // Ephemeral preview tabs are owned by `show_preview` (either the in-app Link
@@ -2084,7 +2085,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                             );
                         }
                     }
-                    mac::sync_frame_top_left(&ns, [x, y, w, h]);
+                    frame_syncs.push((ns.clone(), [x, y, w, h]));
                 }
                 if want != tab.visible {
                     if !want {
@@ -2120,6 +2121,9 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
                 }
             }
         });
+        for (ns, rect) in frame_syncs {
+            mac::sync_frame_top_left(&ns, rect);
+        }
         if key.is_none() || !TABS.with(|t| t.borrow().values().any(|w| w.visible)) {
             mac::page_left_screen(&p);
         }
