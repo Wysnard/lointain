@@ -525,6 +525,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let list_gap = if scoped.is_some() { 1.0 } else { 2.0 };
     let mut list = col().w_full().px(8.0).py(list_py).gap(list_gap).role("listbox").label("Results");
     let mut extra_h: f32 = list_py * 2.0;
+    let mut selected_destination = None;
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last_group: Option<&'static str> = None;
@@ -586,11 +587,24 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         };
         let mut last_section: Option<Cow<'static, str>> = None;
         for (i, item) in items.iter().enumerate() {
+            let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
+            let destination = match (s.bar.mode, &item.target) {
+                (BarMode::NewTab | BarMode::Edit, Target::Tab(_)) if is_dup => Some("Switch to tab"),
+                (BarMode::NewTab | BarMode::Edit, Target::Open(url))
+                    if !dup_tabs.is_empty() && !lointain_core::url::is_pdf_url(url) && !lointain_core::url::is_file(url) =>
+                {
+                    Some(if s.bar.mode == BarMode::Edit { "Open here" } else { "Open new tab" })
+                }
+                (_, Target::Space(id)) if *id != s.b.active_space && item.title.eq_ignore_ascii_case(s.bar.query.text.trim()) => Some("Switch to Space"),
+                _ => None,
+            };
+            if i == sel {
+                selected_destination = destination;
+            }
             if top_hit && i == 0 {
-                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
+                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination));
                 continue;
             }
-            let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
             let label: Cow<'static, str> = if is_dup {
                 Cow::Borrowed("Already open")
             } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
@@ -619,7 +633,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 extra_h += SECTION;
                 last_section = Some(Cow::Owned(label.to_string()));
             }
-            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w));
+            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination));
         }
         if items.is_empty() {
             list = list.child(row().key("empty-results").h(ROW).px(12.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
@@ -639,6 +653,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         it.action_label
     } else if splitting {
         "Open beside"
+    } else if let Some(destination) = selected_destination {
+        destination
     } else if appearance_sel {
         "Apply"
     } else {
@@ -705,7 +721,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             list_scrolls,
             count > 0,
             enter_verb,
-            scoped.is_some(),
+            (scoped.is_some(), s.bar.from_space_header),
             scoped_site_private,
             scoped_archived_delete,
             show_unscoped_alt,
@@ -733,10 +749,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if scoped_archived_delete {
                     f = f.child(hint(&l, "⌘⌫", "Delete"));
                 }
-                f = f.child(el().grow(1.0)).child(hint(&l, "⌫ / esc", "Back"));
+                f = f.child(el().grow(1.0)).child(if s.bar.from_space_header { hint(&l, "esc", "Close") } else { hint(&l, "⌫ / esc", "Back") });
             } else {
                 if show_unscoped_alt {
-                    f = f.child(hint(&l, "⌘↵", "New tab"));
+                    if !matches!(selected_destination, Some("Open new tab" | "Switch to tab")) {
+                        f = f.child(hint(&l, "⌘↵", "New tab"));
+                    }
                     if show_unscoped_private {
                         f = f.child(hint(&l, "⇧⌘↵", "Private"));
                     }
@@ -1063,7 +1081,7 @@ pub fn suggestions_heading(provider: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32) -> El {
+fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace | Action::ForgetUnusedLogins));
     let danger_tone = danger.then(|| l.danger_tone());
     let tint = if let Some(dt) = danger_tone {
@@ -1130,7 +1148,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let row_version = (
         look_key,
         i,
-        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs),
+        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs, destination),
         keys.as_str(),
         item.kind as u8,
         item.title.as_str(),
@@ -1155,14 +1173,14 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         } else if suggestion {
             // The group heading ("DuckDuckGo suggestions") already names the provider.
             ""
-        } else if selected && item.kind == Kind::Open && item.subtitle == "Open" {
+        } else if item.kind == Kind::Open && (destination.is_some() || (selected && item.subtitle == "Open")) {
             // The selected row's right-hand contextual action verb already says "Open".
             ""
         } else {
             item.subtitle.as_str()
         };
         let tab_verb = if tab_open { "Switch" } else { "Open" };
-        let action = match item.kind {
+        let action = destination.unwrap_or(match item.kind {
             Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
             Kind::Tab => tab_verb,
             Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
@@ -1176,7 +1194,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             Kind::Command if matches!(item.target, Target::Action(Action::RenameSpace)) => "Rename",
             Kind::Command => "Run command",
             Kind::Space => if current_space { "Show actions" } else { "Switch to Space" },
-        };
+        });
         let it = item.clone();
         let title_el = ui_bar::result_title(l, item.title.clone(), selected, if danger && selected { tint } else { l.ink });
         let words = ui_bar::result_words(l, title_el, detail, selected);
@@ -1198,6 +1216,9 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose(Some(it.clone()), false, tx))
             .child(lead)
             .child(words);
+        if !selected && let Some(verb) = destination {
+            r = r.child(text(verb).font(l.font(11.5, 480.0)).color(l.muted).shrink_by(0.0));
+        }
         if current && !selected {
             r = r.child(
                 row()
@@ -1758,6 +1779,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => {
             if s.bar.query.preedit().is_some() {
                 return false;
+            }
+            if s.bar.from_space_header && matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Spaces))) {
+                s.close_space_picker(tx);
+                return true;
             }
             if scoped && s.pop_bar_scope() {
                 let prefix = if s.bar.scope.is_some() { "followup" } else { "result" };

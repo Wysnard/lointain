@@ -267,18 +267,29 @@ pub fn move_busy_copy(title: &str, why: &str, dst: &str, others: usize) -> (Stri
 /// the original profile keeps that profile (its extensions live there): it is emptied in place,
 /// cookies at once, saved passwords and autofill at the next start; sites' own storage stays
 /// (extensions keep their data there too), and the dialog says so.
-pub fn sign_out_copy(sp: &Space) -> (String, String) {
-    let title = format!("Reset {}\u{2019}s logins and site data?", sp.name);
-    let body = if sp.jar == lointain_core::JarId::ORIGINAL {
-        "You\u{2019}ll be signed out of the sites that sign in with cookies, and open pages reload.\n\
-        Removed: cookies now; saved passwords and autofill when Lointain next starts, with any saved until then.\n\
-        Stays: extensions, site permissions and sites\u{2019} own storage (extensions keep their data there too), so a site that keeps its sign-in there may stay signed in. Other Spaces keep theirs. This can\u{2019}t be undone."
+fn reset_body(sp: &Space, l: &Look, pal: &ConfirmPalette) -> El {
+    let groups: &[(&str, &str)] = if sp.jar == lointain_core::JarId::ORIGINAL {
+        &[
+            ("Now", "Cookies are cleared and open pages reload."),
+            ("Next time Lointain starts", "Saved passwords and autofill are deleted, including anything you save between now and then."),
+            ("What stays", "Extensions, site permissions and local site storage. Some sites may keep you signed in."),
+        ]
     } else {
-        "You\u{2019}ll be signed out of every site here, and open pages reload.\n\
-        Removed: cookies and site data, saved passwords and autofill, site permissions, extensions added in this Space.\n\
-        Other Spaces keep theirs. This can\u{2019}t be undone."
+        &[
+            ("What’s deleted", "Saved passwords, autofill, cookies, site data, site permissions and extensions added in this Space."),
+            ("What happens next", "You’ll be signed out of every site in this Space and open pages will reload."),
+        ]
     };
-    (title, body.to_string())
+    let heading = |label: &'static str| text(label).font(l.font(13.0, 600.0)).color(pal.ink).wrap().w_full();
+    let mut body = col().key("confirm-body").w_full().gap(10.0);
+    for &(label, detail) in groups {
+        body = body.child(
+            col().w_full().gap(3.0)
+                .child(heading(label))
+                .child(text(detail).font(l.font(13.0, 440.0)).color(pal.muted).wrap().w_full()),
+        );
+    }
+    body.child(heading("Other Spaces are unaffected. This can’t be undone."))
 }
 
 impl State {
@@ -590,48 +601,51 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let pal = palette(l.dark);
     let (win_w, _win_h) = cx.window_size();
-    let card_w = (win_w - 32.0).clamp(280.0, 398.0);
+    let resetting = matches!(confirm, SpaceConfirm::SignOut { .. });
+    let card_w = (win_w - 32.0).clamp(280.0, if resetting { 460.0 } else { 398.0 });
 
+    let paragraph = |body: String| text(body).key("confirm-body").font(l.font(13.0, 440.0)).color(pal.muted).wrap().w_full();
     let (title, body, primary_label, danger, space_name, space_dot) = match confirm {
         SpaceConfirm::Archive { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
                 return el().w_full().h_full();
             };
             let (t, b) = archive_copy(sp);
-            (t, b, "Archive Space", false, sp.name.clone(), color(sp.color(&s.theme)))
+            (t, paragraph(b), "Archive Space", false, sp.name.clone(), color(sp.color(&s.theme)))
         }
         SpaceConfirm::DeleteArchived { archive, .. } => {
             let Some(arch) = s.b.archived_space(*archive) else {
                 return el().w_full().h_full();
             };
             let (t, b) = delete_archived_copy(arch);
-            (t, b, "Delete permanently", true, arch.name.clone(), color(arch.color(&s.theme)))
+            (t, paragraph(b), "Delete permanently", true, arch.name.clone(), color(arch.color(&s.theme)))
         }
         SpaceConfirm::DeleteSpace { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
                 return el().w_full().h_full();
             };
             let (t, b) = delete_space_copy(sp);
-            (t, b, "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
+            (t, paragraph(b), "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
         SpaceConfirm::SignOut { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
                 return el().w_full().h_full();
             };
-            let (t, b) = sign_out_copy(sp);
-            (t, b, "Reset", true, sp.name.clone(), color(sp.color(&s.theme)))
+            let title = format!("Reset {}’s logins and site data?", sp.name);
+            (title, reset_body(sp, &l, &pal), "Reset", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
         SpaceConfirm::MoveBusy { title, why, dst, others, .. } => {
             let (t, b) = move_busy_copy(title, why, dst, *others);
             let (name, dot) = s.b.spaces.iter().find(|sp| &sp.name == dst).map(|sp| (sp.name.clone(), color(sp.color(&s.theme)))).unwrap_or((dst.clone(), pal.muted));
-            (t, b, "Move and reload", false, name, dot)
+            (t, paragraph(b), "Move and reload", false, name, dot)
         }
         SpaceConfirm::ForgetJars { jars, .. } => {
             let (t, b) = forget_jars_copy(jars);
-            (t, b, "Forget", true, "Unused logins".to_string(), pal.muted)
+            (t, paragraph(b), "Forget", true, "Unused logins".to_string(), pal.muted)
         }
     };
 
+    let primary_label = if resetting { format!("Reset {space_name}") } else { primary_label.to_owned() };
     let tile_icon = match confirm {
         SpaceConfirm::SignOut { .. } | SpaceConfirm::ForgetJars { .. } => &icons::COOKIE,
         SpaceConfirm::MoveBusy { .. } => &icons::MOVE_SPACE,
@@ -688,7 +702,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let primary_btn = row()
         .key("confirm-primary")
         .role("button")
-        .label(primary_label)
+        .label(primary_label.clone())
         .h(32.0)
         .px(15.0)
         .center()
@@ -702,7 +716,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.accept_confirm(tx);
         })
-        .child(text(primary_label).font(l.font(12.5, 580.0)).color(if danger { pal.danger_fg } else { pal.accent_fg }));
+        .child(text(primary_label).truncate().max_w(card_w - 160.0).font(l.font(12.5, 580.0)).color(if danger { pal.danger_fg } else { pal.accent_fg }));
 
     let dialog = col()
         .key("confirm-dialog")
@@ -728,14 +742,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .w_full()
                 .mt(2.0),
         )
-        .child(
-            text(body)
-                .key("confirm-body")
-                .font(l.font(13.0, 440.0))
-                .color(pal.muted)
-                .wrap()
-                .w_full(),
-        )
+        .child(body)
         .child(
             row()
                 .key("confirm-actions")

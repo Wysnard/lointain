@@ -1034,7 +1034,7 @@ fn space_title(s: &State, l: &Look) -> El {
             false
         })
         .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)).truncate().shrink());
-    row()
+    let header = row()
         .w_full()
         .h(22.0)
         .pl(6.0)
@@ -1043,7 +1043,37 @@ fn space_title(s: &State, l: &Look) -> El {
         .center_y()
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_header_menu(p, "space-name".into(), tx))
         .child(dot)
-        .child(name_btn)
+        .child(name_btn);
+    let window = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
+    if !window.overflowing || s.b.in_private() {
+        return header;
+    }
+    header.child(
+        row()
+            .key("show-all-spaces")
+            .role("button")
+            .label("Show all Spaces")
+            .help("Show all Spaces")
+            .focusable(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .h(22.0)
+            .px(6.0)
+            .gap(3.0)
+            .center_y()
+            .shrink_by(0.0)
+            .radius(6.0)
+            .fill(l.wash(0.045))
+            .hover_fill(l.wash(0.09))
+            .on_press(|s: &mut State, tx: &mut Tx| {
+                s.open_bar(BarMode::NewTab, tx);
+                s.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
+                s.bar.from_space_header = true;
+                tx.instant();
+            })
+            .child(text(s.b.normal_space_count().to_string()).font(l.font(11.5, 550.0)).color(l.ink))
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.ink)),
+    )
 }
 
 // ---- Insert lines & the folder editor -----------------------------------------------------------

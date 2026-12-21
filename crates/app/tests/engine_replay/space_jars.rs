@@ -39,7 +39,8 @@ fn resetting_a_space_reopens_its_page_in_a_fresh_jar() {
     assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::SignOut { .. })), "it asks first");
     assert!(texts(&rt).iter().any(|t| t == "Reset Work\u{2019}s logins and site data?"), "{:?}", texts(&rt));
     let hosts = replay.borrow().host.len();
-    click_label(&mut rt, "Reset");
+    assert!(texts(&rt).iter().any(|t| t.contains("extensions added in this Space")));
+    click_label(&mut rt, "Reset Work");
     settle(&mut rt);
     // The page made again is a new, hidden window: it is put on screen, though its place is the same.
     let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(3), ..))).cloned().collect();
@@ -59,8 +60,10 @@ fn resetting_the_original_profiles_space_empties_it_in_place() {
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     run_from_bar(&mut rt, "reset this space");
-    assert!(texts(&rt).iter().any(|t| t.contains("Stays: extensions, site permissions and sites\u{2019} own storage")), "{:?}", texts(&rt));
-    click_label(&mut rt, "Reset");
+    assert!(texts(&rt).iter().any(|t| t.contains("Some sites may keep you signed in")));
+    assert!(texts(&rt).iter().any(|t| t == "Next time Lointain starts"));
+    assert!(texts(&rt).iter().any(|t| t.contains("including anything you save between now and then")));
+    click_label(&mut rt, "Reset Personal");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId::ORIGINAL, "still the original profile");
     assert!(rt.state.b.wipe_original, "emptied at the next start");

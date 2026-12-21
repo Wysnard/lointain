@@ -60,10 +60,11 @@ fn exact_already_open_url_in_new_tab_bar_opens_another_copy_first_and_offers_swi
     assert!(elems.iter().any(|e| e.key.as_deref() == Some("section-Already open")), "ALREADY OPEN section renders");
     let visible_texts = texts(&rt);
     assert!(visible_texts.iter().any(|t| t == "ALREADY OPEN"), "heading text: {visible_texts:?}");
-    assert!(visible_texts.iter().any(|t| t == "Open in a new tab"), "row 0 detail: {visible_texts:?}");
+    assert!(visible_texts.iter().any(|t| t == "Open new tab"), "row 0 action: {visible_texts:?}");
     assert!(visible_texts.iter().any(|t| t == "Personal"), "Personal space context: {visible_texts:?}");
     assert!(visible_texts.iter().any(|t| t == "Work · Italy trip"), "Work folder context: {visible_texts:?}");
-    assert!(!visible_texts.iter().any(|t| t == "Switch"), "Switch cue hidden on unselected rows: {visible_texts:?}");
+    assert_eq!(visible_texts.iter().filter(|t| *t == "Switch to tab").count(), 2);
+    assert!(!crate::common::texts_in(&rt, "bar-foot").iter().any(|t| t == "New tab"));
 
     // Pressing Enter on row 0 opens a second copy (no forced switch!).
     let tabs_before = rt.state.b.current().tabs.len();
@@ -90,7 +91,8 @@ fn exact_already_open_url_in_new_tab_bar_opens_another_copy_first_and_offers_swi
     for _ in 0..work_idx {
         press(&mut rt, Key::Down);
     }
-    assert!(texts(&rt).iter().any(|t| t == "Switch"), "Switch cue visible once highlighted");
+    assert!(texts(&rt).iter().any(|t| t == "Switch to tab"));
+    assert!(!crate::common::texts_in(&rt, "bar-foot").iter().any(|t| t == "New tab"));
     press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.active_space, work_id, "switched to Work Space");
@@ -149,6 +151,8 @@ fn edit_mode_preserves_in_tab_navigation_without_forced_switches() {
     let edited = rt.state.results();
     assert_eq!(edited[0].kind, Kind::Open);
     assert_eq!(edited[0].subtitle, "Open");
+    assert!(texts(&rt).iter().any(|t| t == "Open here"));
+    assert!(crate::common::texts_in(&rt, "bar-foot").iter().any(|t| t == "New tab"));
     assert_eq!(edited[1].kind, Kind::Tab);
     assert_eq!(edited[1].title, "The Dolomites");
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("section-Already open")));

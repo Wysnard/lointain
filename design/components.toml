@@ -26,7 +26,15 @@ name = "Space header"
 scene = "demo"
 key = "space-title"
 source = "crates/app/src/view/sidebar.rs"
-about = "Uppercase tracked space name with its colour dot and tab count."
+about = "Uppercase Space name and colour dot. Double-click to rename."
+
+[[component]]
+group = "Sidebar"
+name = "Show all Spaces"
+scene = "spaces-overflow-10"
+key = "show-all-spaces"
+source = "crates/app/src/view/sidebar.rs"
+about = "Space count and chevron open the searchable Switch space list when the footer overflows."
 
 [[component]]
 group = "Sidebar"

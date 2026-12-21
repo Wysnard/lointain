@@ -106,10 +106,31 @@ fn lift_key(rt: &mut Runtime<State>, key: &str) {
 }
 
 #[test]
+fn header_picker_finds_an_offscreen_space_and_escape_closes_it() {
+    let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 860.0));
+    let target = rt.state.b.spaces[9].id;
+    assert!(!visible_space_ids(&rt).contains(&target));
+    click_key(&mut rt, "show-all-spaces");
+    settle(&mut rt);
+    assert!(rt.state.bar.open);
+    crate::common::press(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(!rt.state.bar.open);
+    click_key(&mut rt, "show-all-spaces");
+    settle(&mut rt);
+    crate::common::type_text(&mut rt, "Writing");
+    crate::common::press(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.active_space, target);
+    assert!(visible_space_ids(&rt).contains(&target));
+}
+
+#[test]
 fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar() {
     // 1. 4 Spaces on desktop (1280×1024, 252pt sidebar): all 4 fit unchanged, NO chevrons.
     let rt4 = runtime_for(make_spaces_state(4, 252.0, "left"), (1280.0, 1024.0));
     assert_eq!(visible_space_ids(&rt4).len(), 4);
+    assert!(rect_of(&rt4, "show-all-spaces").is_none());
     assert!(rect_of(&rt4, "spaces-prev").is_none(), "no prev chevron when 4 spaces fit");
     assert!(rect_of(&rt4, "spaces-next").is_none(), "no next chevron when 4 spaces fit");
     assert!(texts_in(&rt4, "spaces").is_empty(), "footer has no inline text labels");
@@ -131,6 +152,7 @@ fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar(
         assert_eq!(vis.len(), 4, "{count} spaces must show 4 visible dots on 252pt desktop sidebar");
         let prev = rect_of(&rt, "spaces-prev").expect("prev chevron present");
         let next = rect_of(&rt, "spaces-next").expect("next chevron present");
+        assert!(prev[2] >= 24.0 && next[2] >= 24.0);
         let first_dot = rect_of(&rt, &format!("space-{}", vis[0].0)).unwrap();
         let last_dot = rect_of(&rt, &format!("space-{}", vis[3].0)).unwrap();
         let plus = rect_of(&rt, "new-space-button").unwrap();

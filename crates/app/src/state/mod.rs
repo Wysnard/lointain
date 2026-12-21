@@ -79,6 +79,8 @@ pub struct Bar {
     /// released (or a fresh non-repeat tap arrives), so holding Backspace never eats the restored
     /// unscoped query regardless of wall-clock repeat speed.
     pub pop_swallow_repeat: bool,
+    /// Escape returns to the sidebar when the Space picker was opened there.
+    pub from_space_header: bool,
     /// Last window-space pointer position seen over the bar list, so a motionless resting pointer
     /// never steals selection when a new list opens underneath it.
     pub last_pointer: Option<[f32; 2]>,
@@ -517,6 +519,7 @@ impl State {
                 saved_sel: 0,
                 archived_filter: String::new(),
                 pop_swallow_repeat: false,
+                from_space_header: false,
                 last_pointer: None,
                 card_rect: None,
                 sent_card_rect: None,

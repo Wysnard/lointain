@@ -177,6 +177,7 @@ fn search_by_space_folder_url_preserves_space_options_and_private_isolation() {
     let rows = rt.state.results();
     assert_eq!(rows[0].kind, Kind::Search);
     assert_eq!(rows[1].target, Target::Space(f.work));
+    assert!(texts_in(&rt, "result-1").iter().any(|t| t == "Switch to Space"));
     assert!(rows.iter().any(|r| r.target == Target::Tab(f.itinerary_open)), "tabs in Work also match");
     press(&mut rt, Key::Down);
     press(&mut rt, Key::Right);

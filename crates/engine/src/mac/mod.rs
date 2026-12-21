@@ -1645,6 +1645,8 @@ pub mod cursor_trace {
     }
 }
 
+// ---- File drag pasteboard guard ----------------------------------------------------------------
+
 /// Source-side AppKit pasteboard guard for Rune `drag_out` file drags.
 ///
 /// Rune's macOS `drag_out` writes `NSPasteboardTypeString` (the absolute local filesystem path)

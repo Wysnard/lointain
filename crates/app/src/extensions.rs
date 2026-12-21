@@ -690,9 +690,7 @@ pub fn dock_window(s: &State) -> DockWindow {
     let total = dock_extensions(s).len();
     let width = s.theme.layout.sidebar_width;
     let footer = s.spaces_footer.window(&s.b, width);
-    // The Spaces strip starts at the sidebar's 10pt inset, after its Previous arrow when it
-    // overflows; the dock starts at the same inset, so the same lead lines the centres up.
-    let lead = if footer.overflowing { footer.layout.arrow_w } else { 0.0 };
+    let lead = footer.dot_inset();
     let fit = dock_fit((width - 20.0 - lead).max(0.0));
     let visible = total.min(fit);
     let offset = s.ext_dock.offset.min(total - visible);

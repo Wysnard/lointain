@@ -603,6 +603,15 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
                 )
                 .child(spacer())
                 .child(swatches),
+        )
+        .child(
+            text("Each Space has its own logins, so you can use different accounts on the same site.")
+                .key("welcome-space-logins")
+                .font(l.font(13.0, 420.0))
+                .color(color("#68686C"))
+                .wrap()
+                .w_full()
+                .mb(row_py),
         );
 
     // 3. Optional real Bookmarks and history import

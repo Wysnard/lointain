@@ -1168,6 +1168,7 @@ mod tests {
 
         // Neutral Grey is default and all 7 swatches are mounted in SWATCH_ORDER with accessible labels.
         assert_eq!(text_of(&rt, "welcome-colour-name").as_deref(), Some("Grey"));
+        assert!(text_of(&rt, "welcome-space-logins").unwrap().contains("Each Space has its own logins"));
         assert!(rect_of(&rt, "welcome-preview-wash").is_none(), "Grey default must not tint sidebar");
         for &i in &SWATCH_ORDER {
             let key = format!("welcome-swatch-{i}");

@@ -353,6 +353,7 @@ impl State {
             return false;
         };
         self.bar.scope = next;
+        self.bar.from_space_header = false;
         self.bar.saved_query = kept;
         let restored = if returning_to_archived {
             std::mem::take(&mut self.bar.archived_filter)
@@ -1013,6 +1014,7 @@ impl State {
             saved_sel: 0,
             archived_filter: String::new(),
             pop_swallow_repeat: false,
+            from_space_header: false,
             last_pointer: self.bar.last_pointer,
             card_rect: None,
             sent_card_rect: self.bar.sent_card_rect,
@@ -1022,6 +1024,14 @@ impl State {
     }
 
     pub fn close_bar(&mut self, tx: &mut Tx) {
+        self.close_bar_with_focus(tx, false);
+    }
+
+    pub(crate) fn close_space_picker(&mut self, tx: &mut Tx) {
+        self.close_bar_with_focus(tx, self.sidebar);
+    }
+
+    fn close_bar_with_focus(&mut self, tx: &mut Tx, focus_header: bool) {
         if !self.bar.open {
             return;
         }
@@ -1043,7 +1053,10 @@ impl State {
             self.sidebar_anim = None;
         }
         crate::sync_bar_overlay(self, None, false, tx);
-        if let Some(t) = self.b.current().active
+        if focus_header {
+            self.engine.send(Command::FocusUi);
+            tx.focus_when_shown("show-all-spaces", false);
+        } else if let Some(t) = self.b.current().active
             && !self.is_native_tab(t)
         {
             self.engine.send(Command::FocusPage(t.0));

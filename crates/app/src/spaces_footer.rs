@@ -134,13 +134,15 @@ pub struct FooterLayout {
     pub dot_gap_fit: f32,
     /// Horizontal gap between dots when overflowing (`0pt`).
     pub dot_gap_overflow: f32,
-    /// Width of each Previous/Next chevron button (`18pt` desktop, `16pt` narrow compact).
+    /// Width of each Previous/Next chevron button.
     pub arrow_w: f32,
+    /// Compact overflow uses the leading sidebar padding to keep full-size targets.
+    pub leading_outset: f32,
     /// Width of each fixed trailing button (`New space`, `Palette`, `Settings`).
     pub trailing_btn_w: f32,
     /// Gap between the three fixed trailing buttons.
     pub trailing_gap: f32,
-    /// Minimum breathing room between the dot strip and the fixed trailing group.
+    /// Breathing room reserved when all dots fit without paging controls.
     pub min_spacer: f32,
     /// Maximum Spaces that fit unchanged without arrows.
     pub fit_no_arrows: usize,
@@ -156,15 +158,16 @@ impl FooterLayout {
     pub fn for_sidebar(sidebar_width: f32) -> Self {
         let inner_w = (sidebar_width - 20.0).max(0.0);
         let compact = sidebar_width < 240.0;
-        let arrow_w = if compact { 16.0 } else { 18.0 };
-        let trailing_btn_w = if compact { 22.0 } else { 26.0 };
-        let trailing_gap = 1.0;
-        let min_spacer = if compact { 2.0 } else { 4.0 };
+        let arrow_w = 24.0;
+        let leading_outset = if compact { 10.0 } else { 0.0 };
+        let trailing_btn_w = if compact { 22.0 } else { 24.0 };
+        let trailing_gap = 0.0;
+        let min_spacer = if compact { 4.0 } else { 12.0 };
         let trailing_w = 3.0 * trailing_btn_w + 2.0 * trailing_gap;
-        let strip_avail = (inner_w - trailing_w - min_spacer).max(0.0);
+        let strip_avail = (inner_w - trailing_w).max(0.0);
 
-        let fit_no_arrows = ((strip_avail + DOT_GAP_FIT) / (DOT_SIZE + DOT_GAP_FIT)).floor().max(1.0) as usize;
-        let fit_with_arrows = ((strip_avail - 2.0 * arrow_w) / DOT_SIZE).floor().max(1.0) as usize;
+        let fit_no_arrows = ((strip_avail - min_spacer + DOT_GAP_FIT) / (DOT_SIZE + DOT_GAP_FIT)).floor().max(1.0) as usize;
+        let fit_with_arrows = ((strip_avail + leading_outset - 2.0 * arrow_w) / DOT_SIZE).floor().max(1.0) as usize;
 
         Self {
             inner_w,
@@ -172,6 +175,7 @@ impl FooterLayout {
             dot_gap_fit: DOT_GAP_FIT,
             dot_gap_overflow: DOT_GAP_OVERFLOW,
             arrow_w,
+            leading_outset,
             trailing_btn_w,
             trailing_gap,
             min_spacer,
@@ -194,6 +198,11 @@ pub struct WindowSlice {
 }
 
 impl WindowSlice {
+    /// First dot's inset relative to the sidebar content, also used by the extension dock.
+    pub fn dot_inset(&self) -> f32 {
+        if self.overflowing { self.layout.arrow_w - self.layout.leading_outset } else { 0.0 }
+    }
+
     /// Inclusive-exclusive index range into `Browser::spaces` of the currently visible Space dots.
     pub fn range(&self) -> std::ops::Range<usize> {
         let end = (self.offset + self.visible_count).min(self.total);
@@ -699,8 +708,7 @@ pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> 
     let sp = s.b.space(r.id)?;
     let sb_w = s.theme.layout.sidebar_width;
     let w = s.spaces_footer.window(&s.b, sb_w);
-    let lead = if w.overflowing { w.layout.arrow_w } else { 0.0 };
-    let dot_center_x = 10.0 + lead + r.rail_x + DOT_SIZE * 0.5;
+    let dot_center_x = 10.0 + w.dot_inset() + r.rail_x + DOT_SIZE * 0.5;
     let est_w = (sp.name.chars().count() as f32 * 6.8 + 16.0).clamp(40.0, (sb_w - 20.0).max(40.0));
     let left_x = (dot_center_x - est_w * 0.5).clamp(10.0, (sb_w - 10.0 - est_w).max(10.0));
     let bottom_y = 10.0 + FOOTER_HEIGHT + 7.0;
@@ -764,7 +772,7 @@ pub fn estimated_visible_dot_rect(s: &State, space_id: SpaceId, win_w: f32, win_
     } else {
         side_inset
     };
-    let lead = if w.overflowing { w.layout.arrow_w } else { 0.0 };
+    let lead = w.dot_inset();
     let stride = if w.overflowing {
         w.layout.dot_size + w.layout.dot_gap_overflow
     } else {
@@ -1073,6 +1081,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
 
     let mut strip = row()
         .key("spaces-strip")
+        .ml(if w.overflowing { -w.layout.leading_outset } else { 0.0 })
         .gap(if w.overflowing { w.layout.dot_gap_overflow } else { w.layout.dot_gap_fit })
         .center_y()
         .shrink_by(0.0)
@@ -1271,8 +1280,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                 let stride = w.stride();
                                 let grab_x = d.start_x.clamp(0.0, DOT_SIZE);
                                 let rail_left = (main_pt[0] - grab_x) - vis_idx as f32 * stride;
-                                let lead = if w.overflowing { w.layout.arrow_w } else { 0.0 };
-                                let sb_x = rail_left - 10.0 - lead;
+                                let sb_x = rail_left - 10.0 - w.dot_inset();
                                 s.spaces_footer.reorder = Some(SpaceReorderDrag {
                                     id,
                                     orig_index,
@@ -1497,14 +1505,14 @@ mod tests {
         let c208 = FooterLayout::for_sidebar(208.0);
         assert_eq!(c208.fit_no_arrows, 3);
         assert_eq!(c208.fit_with_arrows, 3);
-        assert!(2.0 * c208.arrow_w + 3.0 * DOT_SIZE + 3.0 * c208.trailing_btn_w + 2.0 * c208.trailing_gap <= c208.inner_w);
+        assert!(2.0 * c208.arrow_w + 3.0 * DOT_SIZE + 3.0 * c208.trailing_btn_w + 2.0 * c208.trailing_gap <= c208.inner_w + c208.leading_outset);
 
         // Narrow 180pt and minimum 160pt sidebars: never clip or shrink dots below 28pt.
         for w in [160.0_f32, 180.0, 208.0, 252.0, 320.0, 480.0] {
             let l = FooterLayout::for_sidebar(w);
             assert_eq!(l.dot_size, 28.0);
             let used_overflow = 2.0 * l.arrow_w + l.fit_with_arrows as f32 * DOT_SIZE + 3.0 * l.trailing_btn_w + 2.0 * l.trailing_gap;
-            assert!(used_overflow <= l.inner_w + 0.01, "sidebar {w}: overflow width {used_overflow} > {}", l.inner_w);
+            assert!(used_overflow <= l.inner_w + l.leading_outset + 0.01, "sidebar {w}: overflow width {used_overflow} > {}", l.inner_w);
             let used_fit = l.fit_no_arrows as f32 * DOT_SIZE
                 + (l.fit_no_arrows.saturating_sub(1)) as f32 * DOT_GAP_FIT
                 + 3.0 * l.trailing_btn_w

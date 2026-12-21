@@ -1477,6 +1477,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("spaces-overflow-10", |s| {
         demo_spaces_overflow(s, 10);
     }),
+    ("spaces-picker", |s| {
+        demo_spaces_overflow(s, 10);
+        s.bar_inline = true;
+        s.bar.open = true;
+        s.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
+        s.bar.from_space_header = true;
+    }),
     ("spaces-overflow-scrolled", |s| {
         demo_spaces_overflow(s, 10);
         spaces_footer::step_manual(s, 3);
