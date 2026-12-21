@@ -1,3 +1,8 @@
+use objc2::runtime::NSObjectProtocol;
+use objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSPanel};
+use objc2_core_graphics::CGEvent;
+use objc2_quartz_core::CACornerMask;
+
 use super::*;
 
 // libdispatch: run work on the main queue, now or after a delay.
@@ -38,7 +43,7 @@ pub fn main_window(exclude: &[*const NSWindow]) -> Option<Retained<NSWindow>> {
     }
     for w in windows.iter() {
         let p = Retained::as_ptr(&w);
-        let panel: bool = unsafe { msg_send![&*w, isKindOfClass: objc2::class!(NSPanel)] };
+        let panel = w.isKindOfClass(NSPanel::class());
         if exclude.contains(&p) || w.parentWindow().is_some() || panel {
             continue;
         }
@@ -70,14 +75,17 @@ pub fn adopt(parent: &NSWindow, child: &NSWindow, radius: f64) {
         if let Some(view) = child.contentView() {
             view.setWantsLayer(true);
             if let Some(layer) = view.layer() {
-                let _: () = msg_send![&*layer, setCornerRadius: radius];
-                let all_corners: usize = 1 | 2 | 4 | 8;
-                let _: () = msg_send![&*layer, setMaskedCorners: all_corners];
-                let _: () = msg_send![&*layer, setMasksToBounds: true];
+                layer.setCornerRadius(radius);
+                let all_corners = CACornerMask::LayerMinXMinYCorner
+                    | CACornerMask::LayerMaxXMinYCorner
+                    | CACornerMask::LayerMinXMaxYCorner
+                    | CACornerMask::LayerMaxXMaxYCorner;
+                layer.setMaskedCorners(all_corners);
+                layer.setMasksToBounds(true);
             }
         }
         // Keep the child out of Mission Control, the Window menu and window cycling.
-        let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        child.setExcludedFromWindowsMenu(true);
         keep_out_of_full_screen(child);
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
@@ -107,15 +115,19 @@ pub fn adopt_bottom_rounded(parent: &NSWindow, child: &NSWindow, radius: f64) {
         if let Some(view) = child.contentView() {
             view.setWantsLayer(true);
             if let Some(layer) = view.layer() {
-                let _: () = msg_send![&*layer, setCornerRadius: radius];
+                layer.setCornerRadius(radius);
                 // CACornerMask: kCALayerMinXMinYCorner (1) | kCALayerMaxXMinYCorner (2) are the
                 // visual bottom corners in AppKit's non-flipped layer coordinate space.
-                let mask: usize = if view.isFlipped() { (1 << 2) | (1 << 3) } else { 1 | 2 };
-                let _: () = msg_send![&*layer, setMaskedCorners: mask];
-                let _: () = msg_send![&*layer, setMasksToBounds: true];
+                let mask = if view.isFlipped() {
+                    CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
+                } else {
+                    CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
+                };
+                layer.setMaskedCorners(mask);
+                layer.setMasksToBounds(true);
             }
         }
-        let _: () = msg_send![child, setExcludedFromWindowsMenu: true];
+        child.setExcludedFromWindowsMenu(true);
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
     page_follows_main(child);
@@ -141,12 +153,10 @@ pub fn set_shadow(child: &NSWindow, on: bool) {
 }
 
 pub fn set_radius(child: &NSWindow, radius: f64) {
-    unsafe {
-        if let Some(view) = child.contentView()
-            && let Some(layer) = view.layer()
-        {
-            let _: () = msg_send![&*layer, setCornerRadius: radius];
-        }
+    if let Some(view) = child.contentView()
+        && let Some(layer) = view.layer()
+    {
+        layer.setCornerRadius(radius);
     }
 }
 
@@ -320,8 +330,8 @@ pub fn drag_overlay(parent: &NSWindow, overlay: &NSWindow, visible: bool) {
     overlay.setIgnoresMouseEvents(true);
     overlay.disableCursorRects();
     overlay.setAlphaValue(1.0);
+    overlay.setExcludedFromWindowsMenu(true);
     unsafe {
-        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
         parent.addChildWindow_ordered(overlay, NSWindowOrderingMode::Above);
     }
 }
@@ -351,12 +361,11 @@ pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
     overlay.setHasShadow(true);
     overlay.setIgnoresMouseEvents(false);
     overlay.setAlphaValue(1.0);
+    overlay.setExcludedFromWindowsMenu(true);
+    if let Some(panel) = overlay.downcast_ref::<NSPanel>() {
+        panel.setBecomesKeyOnlyIfNeeded(true);
+    }
     unsafe {
-        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
-        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
-        if responds {
-            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
-        }
         // Re-attach on every call so showing/adopting a newly switched page window never buries
         // the toast panel beneath the page.
         if let Some(p) = overlay.parentWindow() {
@@ -389,12 +398,11 @@ pub fn peek_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]
     overlay.setHasShadow(true);
     overlay.setIgnoresMouseEvents(false);
     overlay.setAlphaValue(1.0);
+    overlay.setExcludedFromWindowsMenu(true);
+    if let Some(panel) = overlay.downcast_ref::<NSPanel>() {
+        panel.setBecomesKeyOnlyIfNeeded(true);
+    }
     unsafe {
-        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
-        let responds: bool = msg_send![overlay, respondsToSelector: objc2::sel!(setBecomesKeyOnlyIfNeeded:)];
-        if responds {
-            let _: () = msg_send![overlay, setBecomesKeyOnlyIfNeeded: true];
-        }
         if let Some(p) = overlay.parentWindow() {
             p.removeChildWindow(overlay);
         }
@@ -432,8 +440,8 @@ pub fn preview_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64;
     overlay.setHasShadow(false);
     overlay.setIgnoresMouseEvents(false);
     overlay.setAlphaValue(1.0);
+    overlay.setExcludedFromWindowsMenu(true);
     unsafe {
-        let _: () = msg_send![overlay, setExcludedFromWindowsMenu: true];
         if let Some(p) = overlay.parentWindow() {
             p.removeChildWindow(overlay);
         }
@@ -522,46 +530,29 @@ pub fn post_real_move(w: &NSWindow, at: (f64, f64)) {
     }
 }
 
-/// Core Graphics' event, only ever passed through by pointer.
-#[repr(C)]
-pub struct CGEvent {
-    _p: [u8; 0],
-}
-unsafe impl objc2::encode::RefEncode for CGEvent {
-    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
-}
-
-/// Extracts the backing `CGEventRef` from an `NSEvent` with the exact Objective-C type encoding
-/// (`^{__CGEvent=}`) that `objc2` verifies in debug builds.
-unsafe fn event_cg_event(event: &NSEvent) -> *const CGEvent {
-    unsafe { msg_send![event, CGEvent] }
-}
-
 /// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the
 /// view under the pointer, preserving native trackpad phase, momentum, and precise deltas.
 pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {
     let Some(view) = page.contentView() else { return };
     let local = page.convertPointFromScreen(at);
     let target = view.hitTest(local).unwrap_or(view);
-    unsafe {
-        let cg = event_cg_event(event);
-        if !cg.is_null()
-            && let Some(ph) = primary_height()
-        {
-            let copy = CGEventCreateCopy(cg.cast());
+    if let Some(cg) = event.CGEvent()
+        && let Some(ph) = primary_height()
+    {
+        unsafe {
+            let copy = CGEventCreateCopy((&*cg as *const CGEvent).cast());
             if !copy.is_null() {
                 CGEventSetLocation(copy, NSPoint::new(local.x, ph - local.y));
-                let ev: Option<Retained<NSEvent>> =
-                    msg_send![objc2::class!(NSEvent), eventWithCGEvent: copy as *const CGEvent];
+                let ev = NSEvent::eventWithCGEvent(&*(copy as *const CGEvent));
                 CFRelease(copy);
                 if let Some(ev) = ev {
-                    let _: () = msg_send![&*target, scrollWheel: &*ev];
+                    target.scrollWheel(&ev);
                     return;
                 }
             }
         }
-        let _: () = msg_send![&*target, scrollWheel: event];
     }
+    target.scrollWheel(event);
 }
 
 /// Scrolls the view under `at` (points from `w`'s content top-left) by `dy` points, as a
@@ -584,11 +575,11 @@ pub fn post_scroll(w: &NSWindow, at: (f64, f64), dy: i32, phase: i64) {
         // kCGScrollWheelEventIsContinuous, kCGScrollWheelEventScrollPhase.
         CGEventSetIntegerValueField(cg, 88, 1);
         CGEventSetIntegerValueField(cg, 99, phase);
-        let ev: Option<Retained<NSEvent>> = msg_send![objc2::class!(NSEvent), eventWithCGEvent: cg as *const CGEvent];
+        let ev = NSEvent::eventWithCGEvent(&*(cg as *const CGEvent));
         CFRelease(cg);
         let Some(ev) = ev else { return };
         let target = view.hitTest(in_window).unwrap_or(view);
-        let _: () = msg_send![&*target, scrollWheel: &*ev];
+        target.scrollWheel(&ev);
     }
 }
 
@@ -611,13 +602,13 @@ pub fn post_hscroll(w: &NSWindow, at: (f64, f64), dx: i32, phase: i64, momentum:
         CGEventSetIntegerValueField(cg, 88, 1);
         CGEventSetIntegerValueField(cg, 99, phase);
         CGEventSetIntegerValueField(cg, 123, momentum);
-        let ev: Option<Retained<NSEvent>> = msg_send![objc2::class!(NSEvent), eventWithCGEvent: cg as *const CGEvent];
+        let ev = NSEvent::eventWithCGEvent(&*(cg as *const CGEvent));
         CFRelease(cg);
         let Some(ev) = ev else { return };
         // What the app's sendEvent: notes of every scroll on its way in.
         super::note_scroll(&ev);
         let target = view.hitTest(in_window).unwrap_or(view);
-        let _: () = msg_send![&*target, scrollWheel: &*ev];
+        target.scrollWheel(&ev);
     }
 }
 
@@ -632,9 +623,7 @@ pub fn post_move(w: &NSWindow, at: (f64, f64)) {
     );
     if let Some(e) = e {
         let target = view.hitTest(p).unwrap_or(view);
-        unsafe {
-            let _: () = msg_send![&*target, mouseMoved: &*e];
-        }
+        target.mouseMoved(&e);
     }
 }
 
@@ -741,28 +730,10 @@ pub fn screen_frame_top_left(w: &NSWindow) -> Option<[f64; 4]> {
     let screen = w.screen().or_else(|| objc2_app_kit::NSScreen::mainScreen(mtm))?;
     let f = screen.frame();
     let ph = primary_height()?;
-    let top_inset: f64 = unsafe {
-        let responds: Bool = msg_send![&*screen, respondsToSelector: objc2::sel!(safeAreaInsets)];
-        if responds.as_bool() {
-            #[repr(C)]
-            #[derive(Clone, Copy)]
-            struct NSEdgeInsets {
-                top: f64,
-                left: f64,
-                bottom: f64,
-                right: f64,
-            }
-            unsafe impl objc2::encode::Encode for NSEdgeInsets {
-                const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
-                    "NSEdgeInsets",
-                    &[f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING],
-                );
-            }
-            let insets: NSEdgeInsets = msg_send![&*screen, safeAreaInsets];
-            insets.top.max(0.0)
-        } else {
-            0.0
-        }
+    let top_inset: f64 = if screen.respondsToSelector(objc2::sel!(safeAreaInsets)) {
+        screen.safeAreaInsets().top.max(0.0)
+    } else {
+        0.0
     };
     let y = ph - f.origin.y - f.size.height + top_inset;
     let h = (f.size.height - top_inset).max(1.0);
@@ -873,40 +844,25 @@ pub fn hide_children_titled(parent: &NSWindow, needle: &str) -> bool {
     hid
 }
 
-/// Core Graphics' colour, only ever passed through by pointer.
-#[repr(C)]
-pub struct CGColor {
-    _p: [u8; 0],
-}
-unsafe impl objc2::encode::RefEncode for CGColor {
-    const ENCODING_REF: objc2::encode::Encoding = objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColor", &[]));
-}
-
 /// Draws a hairline around a rounded child window's content (the popup panel's edge, from the
 /// theme), inside its corners. `rgba` is straight sRGB 0..1; width 0 removes it.
 pub fn set_edge(child: &NSWindow, width: f64, rgba: [f64; 4]) {
-    unsafe {
-        let Some(view) = child.contentView() else { return };
-        view.setWantsLayer(true);
-        let Some(layer) = view.layer() else { return };
-        let c = NSColor::colorWithSRGBRed_green_blue_alpha(rgba[0], rgba[1], rgba[2], rgba[3]);
-        let cg: *const CGColor = msg_send![&*c, CGColor];
-        let _: () = msg_send![&*layer, setBorderWidth: width];
-        let _: () = msg_send![&*layer, setBorderColor: cg];
-    }
+    let Some(view) = child.contentView() else { return };
+    view.setWantsLayer(true);
+    let Some(layer) = view.layer() else { return };
+    let c = NSColor::colorWithSRGBRed_green_blue_alpha(rgba[0], rgba[1], rgba[2], rgba[3]);
+    let cg = c.CGColor();
+    layer.setBorderWidth(width);
+    layer.setBorderColor(Some(&cg));
 }
 
 /// Fades a window in over `seconds` (the popup panel opening).
 pub fn fade_in(w: &NSWindow, seconds: f64) {
     w.setAlphaValue(0.0);
-    unsafe {
-        let ctx: *mut AnyObject = msg_send![objc2::class!(NSAnimationContext), currentContext];
-        let _: () = msg_send![objc2::class!(NSAnimationContext), beginGrouping];
-        let _: () = msg_send![ctx, setDuration: seconds];
-        let animator: *mut AnyObject = msg_send![w, animator];
-        let _: () = msg_send![animator, setAlphaValue: 1.0f64];
-        let _: () = msg_send![objc2::class!(NSAnimationContext), endGrouping];
-    }
+    NSAnimationContext::beginGrouping();
+    NSAnimationContext::currentContext().setDuration(seconds);
+    w.animator().setAlphaValue(1.0);
+    NSAnimationContext::endGrouping();
 }
 
 /// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
@@ -1070,15 +1026,33 @@ mod tests {
         unsafe {
             let raw = CGEventCreateScrollWheelEvent2(std::ptr::null(), 0, 1, -10, 0, 0);
             assert!(!raw.is_null(), "CGEventCreateScrollWheelEvent2 returned null");
-            let ev: Option<Retained<NSEvent>> =
-                msg_send![objc2::class!(NSEvent), eventWithCGEvent: raw as *const CGEvent];
+            let ev = NSEvent::eventWithCGEvent(&*(raw as *const CGEvent));
             CFRelease(raw);
             let ev = ev.expect("NSEvent::eventWithCGEvent: returned nil");
-            let extracted = event_cg_event(&ev);
-            assert!(!extracted.is_null(), "-[NSEvent CGEvent] must return non-null CGEventRef without encoding panic");
-            let copy = CGEventCreateCopy(extracted.cast());
+            let extracted = ev.CGEvent().expect("-[NSEvent CGEvent] must return Some(CGEvent)");
+            let copy = CGEventCreateCopy((&*extracted as *const CGEvent).cast());
             assert!(!copy.is_null(), "CGEventCreateCopy on extracted CGEventRef must succeed");
             CFRelease(copy);
         }
+    }
+
+    #[test]
+    fn layer_color_and_animation_context_typed_objc_calls_succeed() {
+        let layer = objc2_quartz_core::CALayer::layer();
+        layer.setCornerRadius(8.0);
+        let all = CACornerMask::LayerMinXMinYCorner
+            | CACornerMask::LayerMaxXMinYCorner
+            | CACornerMask::LayerMinXMaxYCorner
+            | CACornerMask::LayerMaxXMaxYCorner;
+        layer.setMaskedCorners(all);
+        layer.setMasksToBounds(true);
+        let c = NSColor::colorWithSRGBRed_green_blue_alpha(0.5, 0.5, 0.5, 1.0);
+        let cg = c.CGColor();
+        layer.setBorderWidth(1.0);
+        layer.setBorderColor(Some(&cg));
+
+        NSAnimationContext::beginGrouping();
+        NSAnimationContext::currentContext().setDuration(0.15);
+        NSAnimationContext::endGrouping();
     }
 }

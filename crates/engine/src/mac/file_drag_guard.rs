@@ -4,9 +4,9 @@
 
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, ProtocolObject, Sel};
-    use objc2::{AnyThread, ClassType, define_class, msg_send, sel};
-    use objc2_app_kit::{NSDraggingItem, NSPasteboardItem, NSPasteboardTypeFileURL, NSView};
-    use objc2_foundation::{NSArray, NSObject, NSPoint, NSRect, NSURL};
+    use objc2::{AnyThread, ClassType, Message, define_class, msg_send, sel};
+    use objc2_app_kit::{NSDragOperation, NSDraggingItem, NSPasteboardItem, NSPasteboardTypeFileURL, NSView};
+    use objc2_foundation::{NSArray, NSObject, NSPoint, NSURL};
 
     static ORIGINAL: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -145,8 +145,8 @@
         if items_ptr.is_null() {
             return SanitizeOutcome::Refuse("null items array");
         }
-        let is_arr: bool = unsafe { msg_send![items_ptr, isKindOfClass: NSArray::<AnyObject>::class()] };
-        if !is_arr {
+        let is_arr: Bool = unsafe { msg_send![items_ptr, isKindOfClass: NSArray::<AnyObject>::class()] };
+        if !is_arr.as_bool() {
             return SanitizeOutcome::Refuse("items argument is not an NSArray");
         }
         let items = unsafe { &*(items_ptr as *const NSArray<AnyObject>) };
@@ -161,42 +161,29 @@
         let mut changed = false;
         let mut out: Vec<Retained<NSDraggingItem>> = Vec::with_capacity(items.count());
         for raw_el in items.iter() {
-            let is_drag_item: bool = unsafe { msg_send![&*raw_el, isKindOfClass: NSDraggingItem::class()] };
-            if !is_drag_item {
+            let Some(orig) = raw_el.downcast_ref::<NSDraggingItem>() else {
                 return SanitizeOutcome::Refuse("items array contains non-NSDraggingItem element");
-            }
-            let orig: &NSDraggingItem = unsafe { &*(Retained::as_ptr(&raw_el) as *const NSDraggingItem) };
-            let raw_writer: *mut AnyObject = unsafe { msg_send![orig, item] };
-            if raw_writer.is_null() {
-                return SanitizeOutcome::Refuse("NSDraggingItem carries null pasteboard writer");
-            }
-            let is_pb: bool = unsafe { msg_send![raw_writer, isKindOfClass: NSPasteboardItem::class()] };
-            if !is_pb {
+            };
+            let raw_writer = orig.item();
+            let Some(pb_item) = raw_writer.downcast_ref::<NSPasteboardItem>() else {
                 return SanitizeOutcome::Refuse("unexpected pasteboard writer class (expected NSPasteboardItem)");
-            }
-            let pb_item = unsafe { &*(raw_writer as *const NSPasteboardItem) };
+            };
             match sanitize_pasteboard_item(pb_item, require_file_url) {
                 SanitizeItemOutcome::Replaced(clean) => {
                     let d = NSDraggingItem::initWithPasteboardWriter(
                         NSDraggingItem::alloc(),
                         ProtocolObject::from_ref(&*clean),
                     );
-                    unsafe {
-                        let frame: NSRect = msg_send![orig, draggingFrame];
-                        let _: () = msg_send![&*d, setDraggingFrame: frame];
-                        let provider: *mut AnyObject = msg_send![orig, imageComponentsProvider];
-                        if !provider.is_null() {
-                            let _: () = msg_send![&*d, setImageComponentsProvider: provider];
-                        }
+                    d.setDraggingFrame(orig.draggingFrame());
+                    let provider = orig.imageComponentsProvider();
+                    if !provider.is_null() {
+                        unsafe { d.setImageComponentsProvider(Some(&*provider)) };
                     }
                     changed = true;
                     out.push(d);
                 }
                 SanitizeItemOutcome::Unchanged => {
-                    let orig_retained: Retained<NSDraggingItem> = unsafe {
-                        Retained::retain(Retained::as_ptr(&raw_el) as *mut NSDraggingItem).unwrap()
-                    };
-                    out.push(orig_retained);
+                    out.push(orig.retain());
                 }
                 SanitizeItemOutcome::Refuse(reason) => {
                     return SanitizeOutcome::Refuse(reason);
@@ -219,13 +206,13 @@
             msg_send![<RefusedDraggingSession as objc2::AllocAnyThread>::alloc(), init]
         };
         if !source.is_null() {
-            let responds: bool = unsafe {
+            let responds: Bool = unsafe {
                 msg_send![source, respondsToSelector: sel!(draggingSession:endedAtPoint:operation:)]
             };
-            if responds {
+            if responds.as_bool() {
                 let session_ptr = Retained::as_ptr(&session) as *mut AnyObject;
                 let zero = NSPoint::new(0.0, 0.0);
-                let none_op: usize = 0; // NSDragOperationNone
+                let none_op = NSDragOperation::None;
                 unsafe {
                     let _: () = msg_send![
                         source,
@@ -289,6 +276,28 @@
         unsafe { orig(this, cmd, items, event, source) }
     }
 
+    unsafe fn dispatch_hooked_guarded(
+        orig_slot: &AtomicPtr<c_void>,
+        this: *mut AnyObject,
+        cmd: Sel,
+        items: *mut AnyObject,
+        event: *mut AnyObject,
+        source: *mut AnyObject,
+    ) -> *mut AnyObject {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            dispatch_hooked(orig_slot, this, cmd, items, event, source)
+        })) {
+            Ok(session) => session,
+            Err(payload) => {
+                super::log_hook_panic("NSView.beginDraggingSessionWithItems:event:source:", payload);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+                    refuse_drag_session(source, "internal panic in file_drag_guard")
+                }))
+                .unwrap_or(std::ptr::null_mut())
+            }
+        }
+    }
+
     unsafe extern "C-unwind" fn hooked_begin_dragging(
         this: *mut AnyObject,
         cmd: Sel,
@@ -296,7 +305,7 @@
         event: *mut AnyObject,
         source: *mut AnyObject,
     ) -> *mut AnyObject {
-        unsafe { dispatch_hooked(&ORIGINAL, this, cmd, items, event, source) }
+        unsafe { dispatch_hooked_guarded(&ORIGINAL, this, cmd, items, event, source) }
     }
 
     fn install_on_class(
@@ -410,10 +419,10 @@
             event: *mut AnyObject,
             source: *mut AnyObject,
         ) -> *mut AnyObject {
-            unsafe { dispatch_hooked(&TEST_ORIGINAL, this, cmd, items, event, source) }
+            unsafe { dispatch_hooked_guarded(&TEST_ORIGINAL, this, cmd, items, event, source) }
         }
 
-        fn make_rune_file_dragging_item(path: &str, extra_text: Option<&str>) -> (Retained<NSDraggingItem>, String, NSRect) {
+        fn make_rune_file_dragging_item(path: &str, extra_text: Option<&str>) -> (Retained<NSDraggingItem>, String, objc2_foundation::NSRect) {
             let ns_path = NSString::from_str(path);
             let url = NSURL::fileURLWithPath(&ns_path);
             let url_str = url.absoluteString().expect("file url string");
@@ -429,26 +438,27 @@
                 NSDraggingItem::alloc(),
                 ProtocolObject::from_ref(&*pb_item),
             );
-            let expected_frame = NSRect::new(
+            let expected_frame = objc2_foundation::NSRect::new(
                 objc2_foundation::NSPoint::new(14.0, 22.0),
                 objc2_foundation::NSSize::new(220.0, 50.0),
             );
             unsafe {
-                let _: () = msg_send![&*orig, setDraggingFrame: expected_frame, contents: std::ptr::null_mut::<AnyObject>()];
+                orig.setDraggingFrame_contents(expected_frame, None);
             }
             (orig, url_str.to_string(), expected_frame)
         }
 
-        fn assert_pasteboard_is_file_only(item: &NSDraggingItem, expected_url: &str, expected_frame: NSRect) {
-            let got_frame: NSRect = unsafe { msg_send![item, draggingFrame] };
+        fn assert_pasteboard_is_file_only(item: &NSDraggingItem, expected_url: &str, expected_frame: objc2_foundation::NSRect) {
+            let got_frame = item.draggingFrame();
             assert_eq!(got_frame.origin.x, expected_frame.origin.x);
             assert_eq!(got_frame.origin.y, expected_frame.origin.y);
             assert_eq!(got_frame.size.width, expected_frame.size.width);
             assert_eq!(got_frame.size.height, expected_frame.size.height);
 
-            let raw_writer: *mut AnyObject = unsafe { msg_send![item, item] };
-            assert!(!raw_writer.is_null());
-            let clean_pb_item = unsafe { &*(raw_writer as *const NSPasteboardItem) };
+            let raw_writer = item.item();
+            let clean_pb_item = raw_writer
+                .downcast_ref::<NSPasteboardItem>()
+                .expect("item must be NSPasteboardItem");
             let pb = NSPasteboard::pasteboardWithUniqueName();
             let writer_ref: &ProtocolObject<dyn NSPasteboardWriting> = ProtocolObject::from_ref(clean_pb_item);
             let writers = NSArray::from_slice(&[writer_ref]);
@@ -639,8 +649,10 @@
                 ];
             }
             let captured = CAPTURED_ITEMS.with(|c| c.borrow_mut().take()).expect("unarmed non-Rune drag must pass through");
-            let raw_writer: *mut AnyObject = unsafe { msg_send![&*captured.objectAtIndex(0), item] };
-            let pb_item = unsafe { &*(raw_writer as *const NSPasteboardItem) };
+            let raw_writer = captured.objectAtIndex(0).item();
+            let pb_item = raw_writer
+                .downcast_ref::<NSPasteboardItem>()
+                .expect("item must be NSPasteboardItem");
             assert!(
                 unsafe { pb_item.stringForType(NSPasteboardTypeString) }.is_some(),
                 "unarmed non-Rune drag source must not be altered"
@@ -672,5 +684,48 @@
                 ),
                 "armed file drag without file URL must fail closed"
             );
+        }
+
+        #[test]
+        fn panic_inside_hook_is_contained_and_fails_closed() {
+            static PANIC_ORIG: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+            unsafe extern "C-unwind" fn panicking_orig(
+                _this: *mut AnyObject,
+                _cmd: Sel,
+                _items: *mut AnyObject,
+                _event: *mut AnyObject,
+                _source: *mut AnyObject,
+            ) -> *mut AnyObject {
+                panic!("simulated Rust panic inside drag hook");
+            }
+
+            PANIC_ORIG.store(panicking_orig as *mut c_void, Ordering::Release);
+            let rune_src: Retained<FakeRuneDragSource> = unsafe { msg_send![FakeRuneDragSource::alloc(), init] };
+            let pb_item = NSPasteboardItem::new();
+            unsafe {
+                pb_item.setString_forType(&NSString::from_str("hello"), NSPasteboardTypeString);
+            }
+            let drag_item = NSDraggingItem::initWithPasteboardWriter(
+                NSDraggingItem::alloc(),
+                ProtocolObject::from_ref(&*pb_item),
+            );
+            let arr = NSArray::from_retained_slice(&[drag_item]);
+
+            autoreleasepool(|_| {
+                ENDED_OPS.with(|e| e.borrow_mut().clear());
+                let session = unsafe {
+                    dispatch_hooked_guarded(
+                        &PANIC_ORIG,
+                        std::ptr::null_mut(),
+                        sel!(beginDraggingSessionWithItems:event:source:),
+                        Retained::as_ptr(&arr) as *mut AnyObject,
+                        std::ptr::null_mut(),
+                        Retained::as_ptr(&rune_src) as *mut AnyObject,
+                    )
+                };
+                assert_refused_session_is_safe(session);
+                assert_eq!(ENDED_OPS.with(|e| e.borrow().clone()), vec![0], "source must receive Cancelled (0) on panic");
+            });
         }
     }

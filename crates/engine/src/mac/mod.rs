@@ -10,10 +10,23 @@ use std::ffi::c_void;
 
 use cef::application_mac::{CefAppProtocol, CrAppControlProtocol, CrAppProtocol};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool};
+use objc2::runtime::{AnyObject, Bool, NSObjectProtocol};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, define_class, extern_methods, msg_send};
-use objc2_app_kit::{NSApp, NSApplication, NSColor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_app_kit::{NSApp, NSApplication, NSColor, NSCursor, NSEvent, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_foundation::{NSNotification, NSPoint, NSRect, NSSize};
+
+/// Logs a Rust panic caught at an Objective-C hook boundary without ever panicking itself.
+pub(super) fn log_hook_panic(hook: &str, payload: Box<dyn std::any::Any + Send>) {
+    use std::io::Write;
+    let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+        *s
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.as_str()
+    } else {
+        "non-string panic payload"
+    };
+    let _ = writeln!(std::io::stderr(), "lointain: ERROR: caught Rust panic in ObjC hook {hook}: {msg}");
+}
 
 // ---- URL & document Apple events ---------------------------------------------------------------
 
@@ -98,14 +111,18 @@ extern "C" fn app_open_urls(
     _app: *mut objc2::runtime::AnyObject,
     urls: *mut objc2_foundation::NSArray<objc2_foundation::NSURL>,
 ) {
-    if urls.is_null() {
-        return;
-    }
-    let urls = unsafe { &*urls };
-    for url in urls.iter() {
-        if let Some(s) = url.absoluteString() {
-            crate::opened_url(s.to_string());
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if urls.is_null() {
+            return;
         }
+        let urls = unsafe { &*urls };
+        for url in urls.iter() {
+            if let Some(s) = url.absoluteString() {
+                crate::opened_url(s.to_string());
+            }
+        }
+    })) {
+        log_hook_panic("application:openURLs:", payload);
     }
 }
 
@@ -121,12 +138,11 @@ fn install_open_urls_on_delegate(app: &NSApplication) {
             types: *const std::ffi::c_char,
         ) -> Bool;
     }
-    let delegate: *const objc2::runtime::AnyObject = unsafe { msg_send![app, delegate] };
-    if delegate.is_null() {
+    let Some(delegate) = app.delegate() else {
         return;
-    }
+    };
     unsafe {
-        let cls = object_getClass(delegate);
+        let cls = object_getClass(Retained::as_ptr(&delegate).cast());
         if !cls.is_null() {
             let _ = class_addMethod(
                 cls,
@@ -359,13 +375,19 @@ fn install_parent_cursor_guard(parent: &NSWindow) {
     if let Some(m) = cls.instance_method(enable_sel) {
         let _ = ORIG_ENABLE.set(m.implementation());
         unsafe extern "C-unwind" fn guarded_enable(this: *mut AnyObject, cmd: Sel) {
-            if !LEGACY_POINTER.with(|l| *l)
-                && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                && crate::parent_window_number().is_some_and(|num| {
-                    let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                    num == w.windowNumber()
-                })
-            {
+            let suppress = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                !LEGACY_POINTER.with(|l| *l)
+                    && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
+                    && crate::parent_window_number().is_some_and(|num| {
+                        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                        num == w.windowNumber()
+                    })
+            }))
+            .unwrap_or_else(|payload| {
+                log_hook_panic("WinitWindow.enableCursorRects", payload);
+                false
+            });
+            if suppress {
                 on_main_after(0, restore_page_cursor);
                 return;
             }
@@ -384,13 +406,19 @@ fn install_parent_cursor_guard(parent: &NSWindow) {
     if let Some(m) = cls.instance_method(inv_sel) {
         let _ = ORIG_INVALIDATE.set(m.implementation());
         unsafe extern "C-unwind" fn guarded_invalidate(this: *mut AnyObject, cmd: Sel, view: *mut AnyObject) {
-            if !LEGACY_POINTER.with(|l| *l)
-                && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                && crate::parent_window_number().is_some_and(|num| {
-                    let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                    num == w.windowNumber()
-                })
-            {
+            let suppress = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                !LEGACY_POINTER.with(|l| *l)
+                    && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
+                    && crate::parent_window_number().is_some_and(|num| {
+                        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                        num == w.windowNumber()
+                    })
+            }))
+            .unwrap_or_else(|payload| {
+                log_hook_panic("WinitWindow.invalidateCursorRectsForView:", payload);
+                false
+            });
+            if suppress {
                 return;
             }
             if let Some(imp) = ORIG_INVALIDATE.get() {
@@ -445,20 +473,18 @@ fn pointer_moved(event: &NSEvent) -> bool {
     if let Some(over) = step.crossed {
         crate::pointer_over_page(over);
         let view = parent.contentView();
-        unsafe {
+        if over {
+            parent.disableCursorRects();
+        } else {
+            let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.take()));
+            parent.enableCursorRects();
+        }
+        if let Some(v) = &view {
             if over {
-                parent.disableCursorRects();
+                v.mouseExited(event);
             } else {
-                let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.take()));
-                parent.enableCursorRects();
-            }
-            if let Some(v) = &view {
-                if over {
-                    let _: () = msg_send![&**v, mouseExited: event];
-                } else {
-                    parent.invalidateCursorRectsForView(v);
-                    let _: () = msg_send![&**v, mouseEntered: event];
-                }
+                parent.invalidateCursorRectsForView(v);
+                v.mouseEntered(event);
             }
         }
     } else if step.over && parent.areCursorRectsEnabled() {
@@ -478,14 +504,15 @@ fn pointer_moved(event: &NSEvent) -> bool {
 
 thread_local! {
     /// The cursor the shown page last asked for (an `NSCursor`, retained).
-    static PAGE_CURSOR: std::cell::RefCell<Option<Retained<AnyObject>>> = const { std::cell::RefCell::new(None) };
+    static PAGE_CURSOR: std::cell::RefCell<Option<Retained<NSCursor>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The page asked for `cursor` (an `NSCursor*`, from CEF's `on_cursor_change`). Chromium sets it
 /// only while the page's window is key; while the browser UI is key (the person clicked the
 /// sidebar) and the pointer is over the page, the app sets it, so a link still shows the hand.
 pub fn page_cursor(cursor: *mut AnyObject) {
-    let Some(cursor) = (unsafe { Retained::retain(cursor) }) else { return };
+    let Some(obj) = (unsafe { Retained::retain(cursor) }) else { return };
+    let Ok(cursor) = obj.downcast::<NSCursor>() else { return };
     let _old = PAGE_CURSOR.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.replace(cursor)));
     apply_page_cursor();
 }
@@ -499,7 +526,7 @@ fn apply_page_cursor() {
     }
     let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
     if let Some(cursor) = cursor {
-        let _: () = unsafe { msg_send![&*cursor, set] };
+        cursor.set();
     }
 }
 
@@ -511,24 +538,24 @@ fn force_apply_page_cursor() {
     }
     let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
     if let Some(cursor) = cursor {
-        let _: () = unsafe { msg_send![&*cursor, set] };
+        cursor.set();
     }
 }
 
 /// The same pointer move, rebuilt for `page` (at `at`, screen points) and sent to it.
 fn forward_move(event: &NSEvent, page: &NSWindow, at: NSPoint) {
     let local = page.convertPointFromScreen(at);
-    let moved: Option<Retained<NSEvent>> = unsafe {
-        msg_send![NSEvent::class(), mouseEventWithType: objc2_app_kit::NSEventType::MouseMoved,
-            location: local,
-            modifierFlags: event.modifierFlags(),
-            timestamp: event.timestamp(),
-            windowNumber: page.windowNumber(),
-            context: std::ptr::null_mut::<AnyObject>(),
-            eventNumber: 0isize,
-            clickCount: 0isize,
-            pressure: 0.0f32]
-    };
+    let moved = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        objc2_app_kit::NSEventType::MouseMoved,
+        local,
+        event.modifierFlags(),
+        event.timestamp(),
+        page.windowNumber(),
+        None,
+        0,
+        0,
+        0.0,
+    );
     if let Some(m) = moved {
         page.sendEvent(&m);
     }
@@ -569,11 +596,9 @@ fn page_at(at: NSPoint) -> Option<Retained<NSWindow>> {
 fn page_follows_main(child: &NSWindow) {
     use objc2::runtime::{AnyClass, Imp, Sel};
     use objc2::sel;
-    thread_local! {
-        /// The class `isMainWindow` was replaced on, and its own implementation.
-        static DONE: Cell<Option<(&'static AnyClass, Imp)>> = const { Cell::new(None) };
-    }
-    if std::env::var("LOINTAIN_POINTER").is_ok_and(|v| v == "legacy") || DONE.with(|d| d.get()).is_some() {
+    static ORIG_IS_MAIN: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    static ORIG_CAN_MAIN: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    if std::env::var("LOINTAIN_POINTER").is_ok_and(|v| v == "legacy") || ORIG_IS_MAIN.get().is_some() {
         return;
     }
     // The page window's own class, under the subclass key-value observing may have put on it.
@@ -587,31 +612,44 @@ fn page_follows_main(child: &NSWindow) {
         return;
     }
     unsafe extern "C-unwind" fn is_main(this: *mut AnyObject, cmd: Sel) -> Bool {
-        let own = DONE.with(|d| d.get()).is_some_and(|(_, imp)| {
-            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+        let own = ORIG_IS_MAIN.get().is_some_and(|imp| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
             unsafe { f(this, cmd) }.as_bool()
         });
-        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-        Bool::new(own || w.parentWindow().is_some_and(|p| p.isMainWindow()))
+        let parent_main = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+            w.parentWindow().is_some_and(|p| p.isMainWindow())
+        }))
+        .unwrap_or_else(|payload| {
+            log_hook_panic("CefNSWindow.isMainWindow", payload);
+            false
+        });
+        Bool::new(own || parent_main)
     }
     /// A page (a child window) never becomes main itself: the browser window stays main, so its
     /// close, minimise and zoom buttons keep their colour while the page has the keys.
     unsafe extern "C-unwind" fn can_become_main(this: *mut AnyObject, cmd: Sel) -> Bool {
-        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-        if w.parentWindow().is_some() {
+        let has_parent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+            w.parentWindow().is_some()
+        }))
+        .unwrap_or_else(|payload| {
+            log_hook_panic("CefNSWindow.canBecomeMainWindow", payload);
+            false
+        });
+        if has_parent {
             return Bool::NO;
         }
-        CAN_MAIN.with(|c| c.get()).is_some_and(|imp| {
-            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(imp) };
+        ORIG_CAN_MAIN.get().is_some_and(|imp| {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
             unsafe { f(this, cmd) }.as_bool()
         }).into()
     }
-    thread_local! {
-        static CAN_MAIN: Cell<Option<Imp>> = const { Cell::new(None) };
-    }
     let Some(original) = replace(cls, sel!(isMainWindow), is_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool) else { return };
-    DONE.with(|d| d.set(Some((cls, original))));
-    CAN_MAIN.with(|c| c.set(replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool)));
+    let _ = ORIG_IS_MAIN.set(original);
+    if let Some(orig_can) = replace(cls, sel!(canBecomeMainWindow), can_become_main as unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool) {
+        let _ = ORIG_CAN_MAIN.set(orig_can);
+    }
 }
 
 // ---- Fullscreen & page window hooks ------------------------------------------------------------
@@ -654,9 +692,7 @@ fn deliver_fs_notes_for_window(w: &AnyObject, entering: bool) {
     let responds_will: Bool = unsafe { msg_send![&*will_delegate, respondsToSelector: will_sel] };
     if responds_will.as_bool() {
         let name = objc2_foundation::NSString::from_str(will_name);
-        let note: Retained<AnyObject> = unsafe {
-            msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: w]
-        };
+        let note = unsafe { NSNotification::notificationWithName_object(&name, Some(w)) };
         if entering {
             let _: () = unsafe { msg_send![&*will_delegate, windowWillEnterFullScreen: &*note] };
         } else {
@@ -672,9 +708,7 @@ fn deliver_fs_notes_for_window(w: &AnyObject, entering: bool) {
     let responds_did: Bool = unsafe { msg_send![&*did_delegate, respondsToSelector: did_sel] };
     if responds_did.as_bool() {
         let name = objc2_foundation::NSString::from_str(did_name);
-        let note: Retained<AnyObject> = unsafe {
-            msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: w]
-        };
+        let note = unsafe { NSNotification::notificationWithName_object(&name, Some(w)) };
         if entering {
             let _: () = unsafe { msg_send![&*did_delegate, windowDidEnterFullScreen: &*note] };
         } else {
@@ -719,29 +753,44 @@ fn keep_page_out_of_full_screen(child: &NSWindow) {
     if let Some(m) = cls.instance_method(toggle_sel) {
         let _ = ORIG_TOGGLE.set(m.implementation());
         extern "C" fn deliver_fs_notes(_: *mut c_void) {
-            let items = PENDING_FS_NOTES.with(|q| std::mem::take(&mut *q.borrow_mut()));
-            for (win_num, entering) in items {
-                let Some(w) = window_numbered(win_num) else { continue };
-                let w_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&w) as *const AnyObject) };
-                deliver_fs_notes_for_window(w_obj, entering);
+            if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let items = PENDING_FS_NOTES.with(|q| std::mem::take(&mut *q.borrow_mut()));
+                for (win_num, entering) in items {
+                    let Some(w) = window_numbered(win_num) else { continue };
+                    let w_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&w) as *const AnyObject) };
+                    deliver_fs_notes_for_window(w_obj, entering);
+                }
+            })) {
+                log_hook_panic("deliver_fs_notes", payload);
             }
         }
         unsafe extern "C-unwind" fn toggle_fs(this: *mut AnyObject, cmd: Sel, sender: *mut AnyObject) {
-            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-            let win_num = w.windowNumber();
-            if crate::is_tab_window(win_num) {
-                let entering = VIRTUAL_FS.with(|s| {
-                    let mut set = s.borrow_mut();
-                    if set.contains(&win_num) {
-                        set.remove(&win_num);
-                        false
-                    } else {
-                        set.insert(win_num);
-                        true
-                    }
-                });
-                PENDING_FS_NOTES.with(|q| q.borrow_mut().push((win_num, entering)));
-                on_main_after(0, deliver_fs_notes);
+            let handled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                let win_num = w.windowNumber();
+                if crate::is_tab_window(win_num) {
+                    let entering = VIRTUAL_FS.with(|s| {
+                        let mut set = s.borrow_mut();
+                        if set.contains(&win_num) {
+                            set.remove(&win_num);
+                            false
+                        } else {
+                            set.insert(win_num);
+                            true
+                        }
+                    });
+                    PENDING_FS_NOTES.with(|q| q.borrow_mut().push((win_num, entering)));
+                    on_main_after(0, deliver_fs_notes);
+                    true
+                } else {
+                    false
+                }
+            }))
+            .unwrap_or_else(|payload| {
+                log_hook_panic("CefNSWindow.toggleFullScreen:", payload);
+                false
+            });
+            if handled {
                 return;
             }
             if let Some(imp) = ORIG_TOGGLE.get() {
@@ -760,15 +809,23 @@ fn keep_page_out_of_full_screen(child: &NSWindow) {
     let beh_sel = sel!(setCollectionBehavior:);
     if let Some(m) = cls.instance_method(beh_sel) {
         let _ = ORIG_BEHAVIOR.set(m.implementation());
-        unsafe extern "C-unwind" fn set_beh(this: *mut AnyObject, cmd: Sel, mut b: usize) {
-            use objc2_app_kit::NSWindowCollectionBehavior as B;
-            let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-            if crate::is_tab_window(w.windowNumber()) {
-                b = (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0;
-            }
+        unsafe extern "C-unwind" fn set_beh(this: *mut AnyObject, cmd: Sel, b: usize) {
+            let adjusted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                use objc2_app_kit::NSWindowCollectionBehavior as B;
+                let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
+                if crate::is_tab_window(w.windowNumber()) {
+                    (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0
+                } else {
+                    b
+                }
+            }))
+            .unwrap_or_else(|payload| {
+                log_hook_panic("CefNSWindow.setCollectionBehavior:", payload);
+                b
+            });
             if let Some(imp) = ORIG_BEHAVIOR.get() {
                 let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize) = unsafe { std::mem::transmute(*imp) };
-                unsafe { f(this, cmd, b) };
+                unsafe { f(this, cmd, adjusted) };
             }
         }
         let ours: Imp = unsafe { std::mem::transmute(set_beh as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize)) };
@@ -815,11 +872,17 @@ pub fn keep_chrome_windows_out_of_full_screen() {
     let Some(m) = cls.instance_method(sel) else { return };
     let _ = ORIGINAL.set(m.implementation());
     unsafe extern "C-unwind" fn set_behavior(this: *mut AnyObject, cmd: Sel, b: usize) {
-        use objc2_app_kit::NSWindowCollectionBehavior as B;
-        let b = (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0;
+        let adjusted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            use objc2_app_kit::NSWindowCollectionBehavior as B;
+            (b & !B::FullScreenPrimary.0) | B::FullScreenAuxiliary.0
+        }))
+        .unwrap_or_else(|payload| {
+            log_hook_panic("BrowserNativeWidgetWindow.setCollectionBehavior:", payload);
+            b
+        });
         if let Some(imp) = ORIGINAL.get() {
             let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize) = unsafe { std::mem::transmute(*imp) };
-            unsafe { f(this, cmd, b) };
+            unsafe { f(this, cmd, adjusted) };
         }
     }
     let ours: Imp = unsafe { std::mem::transmute(set_behavior as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, usize)) };
@@ -1176,7 +1239,7 @@ pub fn install_application() {
     let _ = LointainApplication::shared_application();
     let mtm = MainThreadMarker::new().expect("main thread");
     let app = NSApp(mtm);
-    let is_ours: bool = unsafe { msg_send![&*app, isKindOfClass: LointainApplication::class()] };
+    let is_ours = app.isKindOfClass(LointainApplication::class());
     assert!(is_ours, "NSApp was created before Lointain could install its class");
     listen_for_urls();
     listen_for_app_resign_active(&app);
@@ -1249,9 +1312,7 @@ fn update_nav_history_pointer(event: &NSEvent) -> bool {
     } else if was
         && let Some(v) = win.contentView()
     {
-        unsafe {
-            let _: () = msg_send![&*v, mouseExited: event];
-        }
+        v.mouseExited(event);
     }
     false
 }
@@ -1272,9 +1333,7 @@ fn notify_peek_exited(event: &NSEvent) {
     if let Some(w) = peek_ns_window()
         && let Some(v) = w.contentView()
     {
-        unsafe {
-            let _: () = msg_send![&*v, mouseExited: event];
-        }
+        v.mouseExited(event);
     }
 }
 
@@ -1330,17 +1389,17 @@ fn update_peek_pointer(event: &NSEvent) -> bool {
 /// Rebuilds and sends `MouseMoved` to `target` without applying CEF's cached page cursor.
 fn forward_move_only(event: &NSEvent, target: &NSWindow, at: NSPoint) {
     let local = target.convertPointFromScreen(at);
-    let moved: Option<Retained<NSEvent>> = unsafe {
-        msg_send![NSEvent::class(), mouseEventWithType: objc2_app_kit::NSEventType::MouseMoved,
-            location: local,
-            modifierFlags: event.modifierFlags(),
-            timestamp: event.timestamp(),
-            windowNumber: target.windowNumber(),
-            context: std::ptr::null_mut::<AnyObject>(),
-            eventNumber: 0isize,
-            clickCount: 0isize,
-            pressure: 0.0f32]
-    };
+    let moved = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        objc2_app_kit::NSEventType::MouseMoved,
+        local,
+        event.modifierFlags(),
+        event.timestamp(),
+        target.windowNumber(),
+        None,
+        0,
+        0,
+        0.0,
+    );
     if let Some(m) = moved {
         target.sendEvent(&m);
     }
@@ -1488,31 +1547,28 @@ pub fn activate() {
 /// identical calls prints once, with its count when the next different one comes.
 pub mod cursor_trace {
     use std::cell::RefCell;
+    use std::sync::OnceLock;
     use std::time::Instant;
 
-    use objc2::msg_send;
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
-    use objc2::sel;
-    use objc2_foundation::{NSArray, NSString};
+    use objc2::runtime::{AnyObject, Imp, Sel};
+    use objc2::{ClassType, MainThreadMarker, sel};
+    use objc2_app_kit::{NSApp, NSCursor};
+    use objc2_foundation::NSThread;
+
+    static ORIGINAL: OnceLock<Imp> = OnceLock::new();
 
     thread_local! {
-        static ORIGINAL: std::cell::Cell<Option<Imp>> = const { std::cell::Cell::new(None) };
         static LAST: RefCell<(String, u32, Option<Instant>)> = const { RefCell::new((String::new(), 0, None)) };
         static START: Instant = Instant::now();
     }
 
     fn name(cursor: *const AnyObject) -> &'static str {
-        let Some(cls) = AnyClass::get(c"NSCursor") else { return "?" };
-        let is = |s: Sel| -> bool {
-            let c: *const AnyObject = unsafe { msg_send![cls, performSelector: s] };
-            c == cursor
-        };
-        if is(sel!(arrowCursor)) {
+        if Retained::as_ptr(&NSCursor::arrowCursor()).cast::<AnyObject>() == cursor {
             "arrow"
-        } else if is(sel!(pointingHandCursor)) {
+        } else if Retained::as_ptr(&NSCursor::pointingHandCursor()).cast::<AnyObject>() == cursor {
             "hand"
-        } else if is(sel!(IBeamCursor)) {
+        } else if Retained::as_ptr(&NSCursor::IBeamCursor()).cast::<AnyObject>() == cursor {
             "ibeam"
         } else {
             "other"
@@ -1520,70 +1576,71 @@ pub mod cursor_trace {
     }
 
     unsafe extern "C-unwind" fn traced_set(this: *mut AnyObject, cmd: Sel) {
-        let cursor = name(this);
-        let over = super::OVER_PAGE.with(|o| o.get());
-        let stack: Retained<NSArray<NSString>> = unsafe { msg_send![AnyClass::get(c"NSThread").unwrap(), callStackSymbols] };
-        let frames: Vec<String> = stack
-            .iter()
-            .skip(1)
-            .take(9)
-            .map(|s| {
-                // "3   AppKit   0x00000001 -[NSWindow foo] + 12": keep the module and the symbol.
-                let s = s.to_string();
-                let parts: Vec<&str> = s.split_whitespace().collect();
-                let module = parts.get(1).copied().unwrap_or("");
-                let sym = parts.iter().skip(3).copied().collect::<Vec<_>>().join(" ");
-                let sym = sym.split(" + ").next().unwrap_or("").to_string();
-                format!("{module}:{sym}")
-            })
-            .collect();
-        // The event AppKit is handling: which window it was aimed at, and where in it.
-        let ev = {
-            let app: *const AnyObject = unsafe { msg_send![AnyClass::get(c"NSApplication").unwrap(), sharedApplication] };
-            let e: *const AnyObject = unsafe { msg_send![app, currentEvent] };
-            if e.is_null() {
-                "no event".to_string()
-            } else {
-                let kind: usize = unsafe { msg_send![e, type] };
-                let win: isize = unsafe { msg_send![e, windowNumber] };
-                let at: objc2_foundation::NSPoint = unsafe { msg_send![e, locationInWindow] };
-                let who = if crate::pages_on_screen().iter().any(|p| p.windowNumber() == win) { "page" } else { "other" };
-                format!("ev={kind} win={who} at=({:.0},{:.0})", at.x, at.y)
-            }
-        };
-        let key = format!("{cursor} over_page={over} {ev} <- {}", frames.join(" < "));
-        let now = Instant::now();
-        LAST.with(|l| {
-            let mut l = l.borrow_mut();
-            if l.0 == key {
-                l.1 += 1;
-            } else {
-                if l.1 > 1 {
-                    eprintln!("cursor:   (x{} until {:.3}s)", l.1, l.2.map_or(0.0, |t| START.with(|s| (t - *s).as_secs_f64())));
+        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let cursor = name(this);
+            let over = super::OVER_PAGE.with(|o| o.get());
+            let stack = NSThread::callStackSymbols();
+            let frames: Vec<String> = stack
+                .iter()
+                .skip(1)
+                .take(9)
+                .map(|s| {
+                    // "3   AppKit   0x00000001 -[NSWindow foo] + 12": keep the module and the symbol.
+                    let s = s.to_string();
+                    let parts: Vec<&str> = s.split_whitespace().collect();
+                    let module = parts.get(1).copied().unwrap_or("");
+                    let sym = parts.iter().skip(3).copied().collect::<Vec<_>>().join(" ");
+                    let sym = sym.split(" + ").next().unwrap_or("").to_string();
+                    format!("{module}:{sym}")
+                })
+                .collect();
+            // The event AppKit is handling: which window it was aimed at, and where in it.
+            let ev = match MainThreadMarker::new().and_then(|mtm| NSApp(mtm).currentEvent()) {
+                None => "no event".to_string(),
+                Some(e) => {
+                    let kind = e.r#type().0;
+                    let win = e.windowNumber();
+                    let at = e.locationInWindow();
+                    let who = if crate::pages_on_screen().iter().any(|p| p.windowNumber() == win) { "page" } else { "other" };
+                    format!("ev={kind} win={who} at=({:.0},{:.0})", at.x, at.y)
                 }
-                let t = START.with(|s| (now - *s).as_secs_f64());
-                eprintln!("cursor: {t:.3}s {key}");
-                *l = (key, 1, None);
-            }
-            l.2 = Some(now);
-        });
-        if let Some(imp) = ORIGINAL.with(|o| o.get()) {
-            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(imp) };
+            };
+            let key = format!("{cursor} over_page={over} {ev} <- {}", frames.join(" < "));
+            let now = Instant::now();
+            LAST.with(|l| {
+                let mut l = l.borrow_mut();
+                if l.0 == key {
+                    l.1 += 1;
+                } else {
+                    if l.1 > 1 {
+                        eprintln!("cursor:   (x{} until {:.3}s)", l.1, l.2.map_or(0.0, |t| START.with(|s| (t - *s).as_secs_f64())));
+                    }
+                    let t = START.with(|s| (now - *s).as_secs_f64());
+                    eprintln!("cursor: {t:.3}s {key}");
+                    *l = (key, 1, None);
+                }
+                l.2 = Some(now);
+            });
+        })) {
+            super::log_hook_panic("NSCursor.set", payload);
+        }
+        if let Some(imp) = ORIGINAL.get() {
+            let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(*imp) };
             unsafe { f(this, cmd) };
         }
     }
 
     /// Installs the trace when `LOINTAIN_CURSOR_TRACE` is set. Main thread, once.
     pub fn install() {
-        if std::env::var_os("LOINTAIN_CURSOR_TRACE").is_none() || ORIGINAL.with(|o| o.get()).is_some() {
+        if std::env::var_os("LOINTAIN_CURSOR_TRACE").is_none() || ORIGINAL.get().is_some() {
             return;
         }
-        let Some(cls) = AnyClass::get(c"NSCursor") else { return };
+        let cls = NSCursor::class();
         let Some(m) = cls.instance_method(sel!(set)) else { return };
         START.with(|_| ());
         let imp: Imp = unsafe { std::mem::transmute(traced_set as unsafe extern "C-unwind" fn(*mut AnyObject, Sel)) };
         let old = unsafe { m.set_implementation(imp) };
-        ORIGINAL.with(|o| o.set(Some(old)));
+        let _ = ORIGINAL.set(old);
         eprintln!("cursor: trace on");
     }
 }
@@ -1644,9 +1701,7 @@ pub(super) fn pointer_back_to(parent: &NSWindow) {
         T::MouseMoved, p, M::empty(), 0.0, parent.windowNumber(), None, 0, 0, 0.0,
     );
     if let Some(e) = e {
-        unsafe {
-            let _: () = msg_send![&*view, mouseMoved: &*e];
-        }
+        view.mouseMoved(&e);
     }
 }
 
@@ -1729,6 +1784,78 @@ mod tests {
         }
     }
 
+    /// Exercises the remaining `alloc/init` `msg_send!` calls and typed AppKit/Foundation helpers
+    /// under debug `objc2` type-encoding verification.
+    #[test]
+    fn custom_objc_classes_and_helpers_pass_encoding_checks() {
+        let handler: Retained<UrlHandler> = unsafe { msg_send![<UrlHandler as objc2::AllocAnyThread>::alloc(), init] };
+        assert!(handler.isKindOfClass(UrlHandler::class()));
+
+        let observer: Retained<AppLifecycleObserver> =
+            unsafe { msg_send![<AppLifecycleObserver as objc2::AllocAnyThread>::alloc(), init] };
+        assert!(observer.isKindOfClass(AppLifecycleObserver::class()));
+
+        let name = objc2_foundation::NSString::from_str("LointainTestNotification");
+        let note = unsafe { NSNotification::notificationWithName_object(&name, Some(&*handler)) };
+        assert_eq!(note.name().to_string(), "LointainTestNotification");
+
+        let stack = objc2_foundation::NSThread::callStackSymbols();
+        assert!(stack.count() > 0);
+    }
+
+    /// Verifies that a Rust panic inside a swizzled Objective-C hook is contained via
+    /// `catch_unwind` and falls back to the original IMP rather than unwinding across AppKit.
+    #[test]
+    fn swizzled_hook_contains_rust_panic_and_falls_back_to_original_imp() {
+        use std::sync::OnceLock;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use objc2::runtime::{Imp, Sel};
+        use objc2::sel;
+
+        static ORIG_IMP: OnceLock<Imp> = OnceLock::new();
+        static ORIG_CALLED: AtomicBool = AtomicBool::new(false);
+
+        define_class!(
+            #[unsafe(super(objc2_foundation::NSObject))]
+            #[name = "LointainPanicBoundaryTarget"]
+            struct PanicBoundaryTarget;
+
+            impl PanicBoundaryTarget {
+                #[unsafe(method(probeHook))]
+                fn probe_hook(&self) -> Bool {
+                    ORIG_CALLED.store(true, Ordering::SeqCst);
+                    Bool::YES
+                }
+            }
+        );
+
+        unsafe extern "C-unwind" fn panicking_swizzle(this: *mut AnyObject, cmd: Sel) -> Bool {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Bool {
+                panic!("simulated panic in swizzled ObjC hook");
+            }));
+            match result {
+                Ok(val) => val,
+                Err(payload) => {
+                    log_hook_panic("LointainPanicBoundaryTarget.probeHook", payload);
+                    ORIG_IMP.get().is_some_and(|imp| {
+                        let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool = unsafe { std::mem::transmute(*imp) };
+                        unsafe { f(this, cmd) }.as_bool()
+                    }).into()
+                }
+            }
+        }
+
+        let cls = PanicBoundaryTarget::class();
+        let original = replace(cls, sel!(probeHook), panicking_swizzle).expect("probeHook method");
+        let _ = ORIG_IMP.set(original);
+
+        let obj: Retained<PanicBoundaryTarget> =
+            unsafe { msg_send![<PanicBoundaryTarget as objc2::AllocAnyThread>::alloc(), init] };
+        let res: Bool = unsafe { msg_send![&*obj, probeHook] };
+        assert!(res.as_bool(), "swizzled hook must fall back to original IMP after catching panic");
+        assert!(ORIG_CALLED.load(Ordering::SeqCst), "original IMP must have been called on panic fallback");
+    }
+
     #[test]
     fn page_cursor_apply_allows_reentrant_mutation_during_set() {
         thread_local! {
@@ -1736,7 +1863,7 @@ mod tests {
         }
 
         define_class!(
-            #[unsafe(super(objc2_foundation::NSObject))]
+            #[unsafe(super(NSCursor))]
             #[name = "LointainTestReentrantCursor"]
             struct ReentrantCursor;
 
@@ -1750,7 +1877,7 @@ mod tests {
                     });
                     if n == 1 {
                         // Re-entrantly clear and replace `PAGE_CURSOR` while `[cursor set]` is on
-                        // the stack. Holding `PAGE_CURSOR.borrow()` across `msg_send![cursor, set]`
+                        // the stack. Holding `PAGE_CURSOR.borrow()` across `cursor.set()`
                         // would panic here with `BorrowMutError`.
                         let _ = PAGE_CURSOR.with(|c| c.borrow_mut().take());
                         let replacement: Retained<ReentrantCursor> =
@@ -1765,7 +1892,7 @@ mod tests {
         OVER_PAGE.with(|o| o.set(true));
         let cursor: Retained<ReentrantCursor> =
             unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
-        let _ = PAGE_CURSOR.with(|c| c.borrow_mut().replace(Retained::into_super(cursor).into()));
+        let _ = PAGE_CURSOR.with(|c| c.borrow_mut().replace(Retained::into_super(cursor)));
 
         force_apply_page_cursor();
         assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected -[ReentrantCursor set] to run");
