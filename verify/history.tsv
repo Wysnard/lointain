@@ -4376,3 +4376,12 @@ ts	id	event	commit	hash	note	result
 2026-12-20T02:40:53Z	agent-run-tokens	run	2d65072	c973e6625b6d757d	exit 0, 4.7 s	holds
 2026-12-20T02:40:58Z	browser-break-scenarios	run	2d65072	4a1436d836981717	exit 0, 0.9 s	holds
 2026-12-20T02:40:59Z	cli-space-name-cap	run	2d65072	c633d40ccefba396	exit 0, 0.2 s	holds
+2026-12-21T09:30:51Z	display-sync-resync	add	a28bbba	58b8a544c5388cbd	DisplaySyncState never touches hidden tabs, ignores unrelated Space switches and duplicate idle notifications, coalesces same-display fullscreen transition bursts, defers nudges while occluded or off-Space until return, and always triggers a full resync (reposition, z-order, compositor nudge, bounded settle) on screen, backing-scale, fullscreen completion, or occlusion/Space return	unchecked
+2026-12-21T09:30:51Z	display-sync-resync	run	a28bbba	58b8a544c5388cbd	exit 0, 0.2 s	holds
+2026-12-21T09:31:23Z	display-sync-resync	run	a28bbba	58b8a544c5388cbd	exit 0, 9.9 s	holds
+2026-12-21T09:32:21Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 9.9 s	holds
+2026-12-21T09:32:39Z	display-sync-resync	sync	6cb8a4a	7effb1c7641c6cfa	Added same_screen_scale_change_on_move_forces_full_resync; 7/7 mutants killed, 0 survived	holds
+2026-12-21T09:32:39Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 0.2 s	holds
+2026-12-21T09:33:18Z	display-sync-resync	run	6cb8a4a	7effb1c7641c6cfa	exit 0, 0.2 s	holds
+2026-12-21T09:33:19Z	leave-site-dialogs	run	6cb8a4a	2727dc89e1a74679	exit 0, 0.2 s	holds
+2026-12-21T09:33:19Z	leave-site-dialogs	sync	6cb8a4a	2727dc89e1a74679	Added ParentDisplayObserver alongside AppLifecycleObserver; all NSApp selectors and unload tests still pass	holds
