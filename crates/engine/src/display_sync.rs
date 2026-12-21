@@ -376,6 +376,18 @@ mod tests {
     }
 
     #[test]
+    fn same_screen_scale_change_on_move_forces_full_resync() {
+        let mut s = DisplaySyncState::new();
+        s.set_has_shown_page(true);
+        let _ = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_A);
+        let _ = s.take_pending();
+
+        let scaled_same_screen = ParentSnapshot { scale_milli: 1000, ..MONITOR_A };
+        let plan = s.on_trigger(DisplayTrigger::MovedOrResized, scaled_same_screen);
+        assert_eq!(plan, ResyncPlan::full());
+    }
+
+    #[test]
     fn mission_control_occluded_switch_fires_full_resync_on_return() {
         let mut s = DisplaySyncState::new();
         s.set_has_shown_page(true);
