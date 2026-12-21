@@ -11,7 +11,7 @@ fn main() {
     // A headless run (`--snap`, `--tree`, `--scene`) draws the UI from demo data: no Chromium.
     let tooling = std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--list-scenes" | "--scene" | "--script" | "--video"));
     if tooling || rune::tooling::headless_run().is_some() {
-        App::new(lointain::spec()).run();
+        App::new(lointain::spec()).prewarm_effects(rune::PrewarmEffects::AFFINE).run();
         return;
     }
     // CLI commands: fast commands (live IPC, config, theme, extensions, mods, session client)
@@ -271,6 +271,10 @@ fn main() {
         .on_quit(lointain::on_quit)
         .on_focus(lointain::on_focus)
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true })
+        // Register Rune's shader-backed layer hooks up front (and warm the affine pass off-thread)
+        // so animated scale transitions and overlays never prepare a shader-backed layer before
+        // `LAYER_SHADER_EFFECTS_HOOK` is registered.
+        .prewarm_effects(rune::PrewarmEffects::AFFINE)
         // Transparent, so `transparency` in config.toml can let the desktop show through the
         // frame. At "none" the frame fills the whole window, so it draws as an opaque one.
         .window_options(rune::WindowOptions::default().transparent(true));
