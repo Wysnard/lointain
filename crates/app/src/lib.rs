@@ -1066,6 +1066,12 @@ fn mark_overlays_unattached(s: &mut State) {
     if s.nav_history.overlay_rect.is_some() {
         s.nav_history.overlay_attached = false;
     }
+    if s.drag_overlay_shown {
+        s.drag_overlay_attached = false;
+    }
+    if s.preview_overlay_rect.is_some() {
+        s.preview_overlay_rect = None;
+    }
 }
 
 fn place_page(s: &mut State) {

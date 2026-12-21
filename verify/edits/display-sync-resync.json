@@ -31,9 +31,15 @@
   },
   {
     "file": "crates/engine/src/display_sync.rs",
-    "find": "                DisplayTrigger::ActiveSpaceChanged | DisplayTrigger::OcclusionChanged => {\n                    ResyncPlan::NONE\n                }",
-    "replace": "                DisplayTrigger::ActiveSpaceChanged | DisplayTrigger::OcclusionChanged => {\n                    ResyncPlan::full()\n                }",
+    "find": "        } else {\n            ResyncPlan::NONE\n        };",
+    "replace": "        } else {\n            ResyncPlan::full()\n        };",
     "why": "unrelated monitor Space switch or idle occlusion notification would run unnecessary full resync"
+  },
+  {
+    "file": "crates/engine/src/display_sync.rs",
+    "find": "        if returned_to_view && self.in_fullscreen_transition {",
+    "replace": "        if false && returned_to_view && self.in_fullscreen_transition {",
+    "why": "failed fullscreen transition would leave in_fullscreen_transition stuck and suppress Space recovery"
   },
   {
     "file": "crates/engine/src/display_sync.rs",

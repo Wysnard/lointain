@@ -2209,19 +2209,6 @@ fn sync_has_shown_page() {
 }
 
 #[cfg(target_os = "macos")]
-fn nudge_browser_compositor(view: &BrowserView, ns: &objc2_app_kit::NSWindow) {
-    if let Some(b) = view.browser()
-        && let Some(h) = b.host()
-    {
-        h.was_hidden(0);
-        h.notify_screen_info_changed();
-        h.was_resized();
-        h.invalidate(PaintElementType::VIEW);
-    }
-    mac::mark_needs_display(ns);
-}
-
-#[cfg(target_os = "macos")]
 extern "C" fn settle_display_resync(_: *mut c_void) {
     if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         DISPLAY_SETTLE_PENDING.store(false, Ordering::Release);
@@ -2237,9 +2224,6 @@ extern "C" fn settle_display_resync(_: *mut c_void) {
         if !has_page {
             return;
         }
-        // Always re-nudge Chromium on the single bounded settle pass: even when the NSWindow frame
-        // already landed on the new monitor, Chromium's GPU compositor surface can still be evicted
-        // or at the previous display's backing scale until nudged once the Space transition settles.
         let plan = display_sync::ResyncPlan {
             reposition: true,
             ensure_z_order: true,
@@ -2261,22 +2245,21 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
     }
     let Some(p) = parent() else { return };
     let snap = mac::parent_snapshot(&p);
-    let plan = DISPLAY_SYNC
-        .with(|d| {
-            let Ok(mut s) = d.try_borrow_mut() else {
-                return display_sync::ResyncPlan::NONE;
-            };
-            let p = s.on_trigger(trigger, snap);
-            let _ = s.take_pending();
-            p
-        });
+    let plan = DISPLAY_SYNC.with(|d| {
+        let Ok(mut s) = d.try_borrow_mut() else {
+            return display_sync::ResyncPlan::NONE;
+        };
+        let p = s.on_trigger(trigger, snap);
+        let _ = s.take_pending();
+        p
+    });
     if plan.is_empty() {
         return;
     }
     if debug() {
         eprintln!(
-            "[display-sync] trigger={trigger:?} screen={} scale={} fs={} occluded={} plan={plan:?}",
-            snap.screen_id, snap.scale_milli, snap.full_screen, snap.occluded
+            "[display-sync] trigger={trigger:?} screen={} scale={} fs={} occluded={} active_space={} plan={plan:?}",
+            snap.screen_id, snap.scale_milli, snap.full_screen, snap.occluded, snap.on_active_space
         );
     }
     resync_shown_pages(&p, plan);
@@ -2284,23 +2267,48 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
 
 #[cfg(target_os = "macos")]
 fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPlan) {
+    let mut reordered_any = false;
     if let Some(fs) = HTML_FULLSCREEN.with(|f| f.get()) {
-        place_html_fullscreen(p, fs);
-        if plan.nudge_compositor {
-            let target = TABS.with(|t| {
-                t.try_borrow().ok().and_then(|t| {
-                    let tab = t.get(&fs.key)?;
-                    Some((tab.view.clone(), tab.ns.clone()?))
-                })
-            });
-            if let Some((view, ns)) = target {
-                nudge_browser_compositor(&view, &ns);
+        // Geometry/compositor resync only: never steal keyboard focus (e.g. from the command bar
+        // or a confirm dialog) and never hold a `TABS` borrow across AppKit calls.
+        let target = TABS.with(|t| {
+            t.try_borrow().ok().and_then(|t| {
+                let tab = t.get(&fs.key)?;
+                Some((tab.window.clone(), tab.ns.clone()?))
+            })
+        });
+        if let Some((window, ns)) = target {
+            if plan.ensure_z_order && fs.parent_was_fullscreen {
+                reordered_any |= mac::ensure_child_above(p, &ns, 0.0);
+            }
+            if plan.reposition {
+                let bounds = if fs.parent_was_fullscreen {
+                    mac::frame_top_left(p)
+                } else {
+                    mac::screen_frame_top_left(p)
+                };
+                if let Some([x, y, w, h]) = bounds {
+                    let r = Rect {
+                        x: x.round() as i32,
+                        y: y.round() as i32,
+                        width: w.round() as i32,
+                        height: h.round() as i32,
+                    };
+                    let now = window.bounds();
+                    if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+                        window.set_bounds(Some(&r));
+                    }
+                    mac::sync_frame_top_left(&ns, [x, y, w, h]);
+                }
+            }
+            if plan.nudge_compositor {
+                mac::refresh_page_window(&ns);
             }
         }
-        if plan.mark_overlays_dirty {
+        if reordered_any && plan.mark_overlays_dirty {
             OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
         }
-        if plan.nudge_compositor || plan.reposition {
+        if plan.nudge_compositor {
             pump();
         }
         if plan.schedule_settle
@@ -2342,7 +2350,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
                     return None;
                 }
                 let ns = tab.ns.clone()?;
-                Some((rect, tab.window.clone(), tab.view.clone(), ns))
+                Some((rect, tab.window.clone(), ns))
             })
             .collect()
     });
@@ -2352,9 +2360,9 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
 
     let radius = *RADIUS.lock().unwrap();
     let ignore_mouse = pages_ignore_mouse();
-    for (rect, window, view, ns) in &targets {
+    for (rect, window, ns) in &targets {
         if plan.ensure_z_order {
-            mac::ensure_child_above(p, ns, radius);
+            reordered_any |= mac::ensure_child_above(p, ns, radius);
             if ignore_mouse {
                 mac::set_ignores_mouse(ns, true);
             }
@@ -2369,23 +2377,23 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
                 height: h.round() as i32,
             };
             let now = window.bounds();
-            if plan.nudge_compositor || (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
+            if (now.x, now.y, now.width, now.height) != (r.x, r.y, r.width, r.height) {
                 window.set_bounds(Some(&r));
             }
             mac::sync_frame_top_left(ns, [x, y, w, h]);
         }
         if plan.nudge_compositor {
-            nudge_browser_compositor(view, ns);
+            mac::refresh_page_window(ns);
         }
     }
 
     if plan.reposition_popover {
         place_popover();
     }
-    if plan.mark_overlays_dirty {
+    if reordered_any && plan.mark_overlays_dirty {
         OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
     }
-    if plan.nudge_compositor || plan.reposition {
+    if plan.nudge_compositor {
         pump();
     }
     if plan.schedule_settle
@@ -2430,7 +2438,7 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
             if k == fs.key {
                 mac::set_radius(&ns, 0.0);
                 if fs.parent_was_fullscreen {
-                    mac::ensure_child_above(p, &ns, 0.0);
+                    let _ = mac::ensure_child_above(p, &ns, 0.0);
                 } else {
                     mac::detach_child(&ns);
                 }

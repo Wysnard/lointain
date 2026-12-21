@@ -181,6 +181,7 @@ impl DisplaySyncState {
         let screen_changed = prev.is_some_and(|p| p.screen_id != snap.screen_id);
         let scale_changed = prev.is_some_and(|p| p.scale_milli != snap.scale_milli);
         let frame_changed = prev.is_some_and(|p| p.frame != snap.frame);
+        let size_changed = prev.is_some_and(|p| p.frame[2] != snap.frame[2] || p.frame[3] != snap.frame[3]);
         let was_occluded = prev.is_some_and(|p| p.occluded);
         let was_off_space = prev.is_some_and(|p| !p.on_active_space);
         let fullscreen_changed = prev.is_some_and(|p| p.full_screen != snap.full_screen);
@@ -227,12 +228,19 @@ impl DisplaySyncState {
             return ResyncPlan::NONE;
         }
 
+        // If the window just returned from occlusion or another Space while a fullscreen
+        // transition flag was left set (e.g. AppKit failed to enter/exit fullscreen and never
+        // posted Did*), clear the stale flag so recovery is never suppressed.
+        if returned_to_view && self.in_fullscreen_transition {
+            self.in_fullscreen_transition = false;
+        }
+
         // During an in-progress native macOS Full Screen zoom animation (`Will*` .. `Did*`),
         // AppKit fires a burst of Moved/Occlusion/Space/Screen notifications on the same display.
-        // Reposition smoothly without spamming full compositor nudges until `Did*FullScreen`
-        // completes (unless the window actually crossed to another display or backing scale).
+        // Reposition smoothly on resizes without spamming full compositor nudges until
+        // `Did*FullScreen` completes (unless the window crossed to another display or scale).
         if self.in_fullscreen_transition && !screen_changed && !scale_changed {
-            let plan = if frame_changed
+            let plan = if size_changed
                 || matches!(
                     trigger,
                     DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen
@@ -254,28 +262,17 @@ impl DisplaySyncState {
         {
             self.deferred_compositor_nudge = false;
             ResyncPlan::full()
+        } else if matches!(
+            trigger,
+            DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen
+        ) {
+            ResyncPlan::geometry_only()
+        } else if trigger == DisplayTrigger::MovedOrResized && (size_changed || prev.is_none()) {
+            // Same-screen, same-size drags are moved automatically by AppKit child-window
+            // attachment; only resizes or initial sightings need a geometry resync.
+            ResyncPlan::geometry_only()
         } else {
-            match trigger {
-                DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen => {
-                    ResyncPlan::geometry_only()
-                }
-                DisplayTrigger::MovedOrResized => {
-                    if frame_changed || prev.is_none() {
-                        ResyncPlan::geometry_only()
-                    } else {
-                        ResyncPlan::NONE
-                    }
-                }
-                // An ActiveSpaceChanged on an unrelated monitor leaves `on_active_space == true`
-                // and all display/frame/occlusion fields unchanged -> zero work.
-                DisplayTrigger::ActiveSpaceChanged | DisplayTrigger::OcclusionChanged => {
-                    ResyncPlan::NONE
-                }
-                DisplayTrigger::ScreenChanged
-                | DisplayTrigger::BackingPropertiesChanged
-                | DisplayTrigger::DidEnterFullScreen
-                | DisplayTrigger::DidExitFullScreen => ResyncPlan::full(),
-            }
+            ResyncPlan::NONE
         };
 
         if !plan.is_empty() {
@@ -421,17 +418,45 @@ mod tests {
     }
 
     #[test]
-    fn same_screen_move_repositions_without_compositor_nudge() {
+    fn same_screen_resize_repositions_while_same_size_drag_is_noop() {
         let mut s = DisplaySyncState::new();
         s.set_has_shown_page(true);
-        let windowed = ParentSnapshot { full_screen: false, ..MONITOR_A };
+        let windowed = ParentSnapshot {
+            frame: [100, 80, 1280, 800],
+            full_screen: false,
+            ..MONITOR_A
+        };
         let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed);
         let _ = s.take_pending();
 
-        let moved = ParentSnapshot { frame: [120, 80, 1280, 800], ..windowed };
-        let plan = s.on_trigger(DisplayTrigger::MovedOrResized, moved);
+        // Same-screen, same-size drag: AppKit moves attached child windows automatically -> no-op.
+        let dragged = ParentSnapshot { frame: [220, 140, 1280, 800], ..windowed };
+        assert!(s.on_trigger(DisplayTrigger::MovedOrResized, dragged).is_empty());
+
+        // Same-screen resize: repositions without compositor nudge.
+        let resized = ParentSnapshot { frame: [220, 140, 1400, 900], ..windowed };
+        let plan = s.on_trigger(DisplayTrigger::MovedOrResized, resized);
         assert_eq!(plan, ResyncPlan::geometry_only());
         assert!(!plan.nudge_compositor);
+    }
+
+    #[test]
+    fn failed_fullscreen_transition_never_blocks_space_recovery() {
+        let mut s = DisplaySyncState::new();
+        s.set_has_shown_page(true);
+        let _ = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_A);
+        let _ = s.take_pending();
+
+        // Simulate WillExitFullScreen with no matching DidExitFullScreen (e.g. failed transition).
+        let _ = s.on_trigger(DisplayTrigger::WillExitFullScreen, MONITOR_A);
+        assert!(s.in_fullscreen_transition());
+
+        // User switches away to another Space and returns -> must still trigger full resync.
+        let off_space = ParentSnapshot { on_active_space: false, ..MONITOR_A };
+        assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, off_space).is_empty());
+        let back = s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A);
+        assert_eq!(back, ResyncPlan::full());
+        assert!(!s.in_fullscreen_transition());
     }
 
     #[test]

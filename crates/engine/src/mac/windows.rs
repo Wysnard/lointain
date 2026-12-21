@@ -782,10 +782,15 @@ pub fn sync_frame_top_left(w: &NSWindow, want: [f64; 4]) {
     }
 }
 
-/// Ensures a visible page child window is attached to `parent`, opaque, and ordered directly above
-/// `parent` on `parent`'s current monitor/Space.
-pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) {
+/// Ensures a visible page child window is attached to `parent`, opaque, and visible on `parent`'s
+/// current monitor/Space. When `child` is already attached, visible, and opaque, this leaves its
+/// z-order untouched so overlays above it (command bar, Link Preview, drag, consent) are never
+/// buried. Returns `true` when `child` had to be re-attached or re-ordered.
+pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) -> bool {
     let attached = child.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
+    if attached && child.isVisible() && child.alphaValue() >= 0.99 {
+        return false;
+    }
     if !attached {
         adopt(parent, child, radius);
     }
@@ -794,12 +799,30 @@ pub fn ensure_child_above(parent: &NSWindow, child: &NSWindow, radius: f64) {
         parent.addChildWindow_ordered(child, NSWindowOrderingMode::Above);
     }
     child.orderWindow_relativeTo(NSWindowOrderingMode::Above, parent.windowNumber());
+    true
 }
 
-/// Marks `w`'s content view dirty and flushes any pending AppKit display pass immediately.
-pub fn mark_needs_display(w: &NSWindow) {
+/// Nudges a windowed Chromium `CefNSWindow` through AppKit's real notification path (not CEF's
+/// windowless OSR APIs): notifies `NativeWidgetNSWindowBridge` / `RenderWidgetHostViewCocoa` of
+/// screen and occlusion state on the new display and marks its view hierarchy dirty for display.
+pub fn refresh_page_window(w: &NSWindow) {
+    let w_obj: &AnyObject = unsafe { &*(w as *const NSWindow as *const AnyObject) };
+    let nc = objc2_foundation::NSNotificationCenter::defaultCenter();
+    unsafe {
+        nc.postNotificationName_object(
+            objc2_app_kit::NSWindowDidChangeScreenNotification,
+            Some(w_obj),
+        );
+        nc.postNotificationName_object(
+            objc2_app_kit::NSWindowDidChangeOcclusionStateNotification,
+            Some(w_obj),
+        );
+    }
     if let Some(view) = w.contentView() {
         view.setNeedsDisplay(true);
+        for sub in view.subviews().iter() {
+            sub.setNeedsDisplay(true);
+        }
     }
     w.displayIfNeeded();
 }
