@@ -624,6 +624,65 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Delivers synthetic `windowWill{Enter,Exit}FullScreen:` and `windowDid{Enter,Exit}FullScreen:`
+/// notifications to `w`'s current delegate.
+///
+/// `NSWindow.delegate` is weak/assign, so the delegate is retained for the `Will` callback and
+/// re-fetched + retained before `Did`. If `Will` clears or deallocates the window's delegate
+/// (e.g. synchronous window teardown), `Did` is never sent to a stale or freed pointer.
+fn deliver_fs_notes_for_window(w: &AnyObject, entering: bool) {
+    use objc2::sel;
+    let (will_sel, did_sel, will_name, did_name) = if entering {
+        (
+            sel!(windowWillEnterFullScreen:),
+            sel!(windowDidEnterFullScreen:),
+            "NSWindowWillEnterFullScreenNotification",
+            "NSWindowDidEnterFullScreenNotification",
+        )
+    } else {
+        (
+            sel!(windowWillExitFullScreen:),
+            sel!(windowDidExitFullScreen:),
+            "NSWindowWillExitFullScreenNotification",
+            "NSWindowDidExitFullScreenNotification",
+        )
+    };
+    let will_delegate: Option<Retained<AnyObject>> = unsafe { msg_send![w, delegate] };
+    let Some(will_delegate) = will_delegate else {
+        return;
+    };
+    let responds_will: Bool = unsafe { msg_send![&*will_delegate, respondsToSelector: will_sel] };
+    if responds_will.as_bool() {
+        let name = objc2_foundation::NSString::from_str(will_name);
+        let note: Retained<AnyObject> = unsafe {
+            msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: w]
+        };
+        if entering {
+            let _: () = unsafe { msg_send![&*will_delegate, windowWillEnterFullScreen: &*note] };
+        } else {
+            let _: () = unsafe { msg_send![&*will_delegate, windowWillExitFullScreen: &*note] };
+        }
+    }
+    drop(will_delegate);
+
+    let did_delegate: Option<Retained<AnyObject>> = unsafe { msg_send![w, delegate] };
+    let Some(did_delegate) = did_delegate else {
+        return;
+    };
+    let responds_did: Bool = unsafe { msg_send![&*did_delegate, respondsToSelector: did_sel] };
+    if responds_did.as_bool() {
+        let name = objc2_foundation::NSString::from_str(did_name);
+        let note: Retained<AnyObject> = unsafe {
+            msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: w]
+        };
+        if entering {
+            let _: () = unsafe { msg_send![&*did_delegate, windowDidEnterFullScreen: &*note] };
+        } else {
+            let _: () = unsafe { msg_send![&*did_delegate, windowDidExitFullScreen: &*note] };
+        }
+    }
+}
+
 /// Keeps tab `CefNSWindow`s from entering native macOS Full Screen Spaces on their own.
 ///
 /// With CEF's Chrome runtime, HTML5 `Element.requestFullscreen()` (e.g. YouTube) and `Escape`
@@ -663,49 +722,8 @@ fn keep_page_out_of_full_screen(child: &NSWindow) {
             let items = PENDING_FS_NOTES.with(|q| std::mem::take(&mut *q.borrow_mut()));
             for (win_num, entering) in items {
                 let Some(w) = window_numbered(win_num) else { continue };
-                let delegate: *mut AnyObject = unsafe { msg_send![&*w, delegate] };
-                if delegate.is_null() {
-                    continue;
-                }
-                let (will_sel, did_sel, will_name, did_name) = if entering {
-                    (
-                        sel!(windowWillEnterFullScreen:),
-                        sel!(windowDidEnterFullScreen:),
-                        "NSWindowWillEnterFullScreenNotification",
-                        "NSWindowDidEnterFullScreenNotification",
-                    )
-                } else {
-                    (
-                        sel!(windowWillExitFullScreen:),
-                        sel!(windowDidExitFullScreen:),
-                        "NSWindowWillExitFullScreenNotification",
-                        "NSWindowDidExitFullScreenNotification",
-                    )
-                };
-                let responds_will: Bool = unsafe { msg_send![delegate, respondsToSelector: will_sel] };
-                if responds_will.as_bool() {
-                    let name = objc2_foundation::NSString::from_str(will_name);
-                    let note: Retained<AnyObject> = unsafe {
-                        msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: &*w]
-                    };
-                    if entering {
-                        let _: () = unsafe { msg_send![delegate, windowWillEnterFullScreen: &*note] };
-                    } else {
-                        let _: () = unsafe { msg_send![delegate, windowWillExitFullScreen: &*note] };
-                    }
-                }
-                let responds_did: Bool = unsafe { msg_send![delegate, respondsToSelector: did_sel] };
-                if responds_did.as_bool() {
-                    let name = objc2_foundation::NSString::from_str(did_name);
-                    let note: Retained<AnyObject> = unsafe {
-                        msg_send![objc2::class!(NSNotification), notificationWithName: &*name, object: &*w]
-                    };
-                    if entering {
-                        let _: () = unsafe { msg_send![delegate, windowDidEnterFullScreen: &*note] };
-                    } else {
-                        let _: () = unsafe { msg_send![delegate, windowDidExitFullScreen: &*note] };
-                    }
-                }
+                let w_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&w) as *const AnyObject) };
+                deliver_fs_notes_for_window(w_obj, entering);
             }
         }
         unsafe extern "C-unwind" fn toggle_fs(this: *mut AnyObject, cmd: Sel, sender: *mut AnyObject) {
@@ -1698,6 +1716,7 @@ fn forward_overlay_scroll(event: &NSEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use objc2::AnyThread;
 
     /// Chromium sends these to `NSApp` and does not check first: one the class lacks is an
     /// unrecognized selector, and AppKit ends the process (Cancel on "Leave site?" did, 2026-12-20).
@@ -1761,5 +1780,159 @@ mod tests {
         // Clean up thread-local state.
         OVER_PAGE.with(|o| o.set(false));
         let _ = PAGE_CURSOR.with(|c| c.borrow_mut().take());
+    }
+
+    #[derive(Default)]
+    struct TestFsWindowIvars {
+        // Mirrors `NSWindow.delegate` (weak/assign, unretained raw pointer).
+        delegate: Cell<*mut AnyObject>,
+    }
+
+    define_class!(
+        #[unsafe(super(objc2_foundation::NSObject))]
+        #[ivars = TestFsWindowIvars]
+        struct TestFsWindow;
+
+        impl TestFsWindow {
+            #[unsafe(method(delegate))]
+            fn delegate(&self) -> *mut AnyObject {
+                self.ivars().delegate.get()
+            }
+        }
+    );
+
+    struct FsTestLog {
+        will_enter: Cell<usize>,
+        did_enter: Cell<usize>,
+        will_exit: Cell<usize>,
+        did_exit: Cell<usize>,
+        deallocated: Cell<bool>,
+        clear_on_will: bool,
+        owner: std::cell::RefCell<Option<Retained<TestFsDelegate>>>,
+    }
+
+    impl FsTestLog {
+        fn new(clear_on_will: bool) -> std::rc::Rc<Self> {
+            std::rc::Rc::new(Self {
+                will_enter: Cell::new(0),
+                did_enter: Cell::new(0),
+                will_exit: Cell::new(0),
+                did_exit: Cell::new(0),
+                deallocated: Cell::new(false),
+                clear_on_will,
+                owner: std::cell::RefCell::new(None),
+            })
+        }
+    }
+
+    struct TestFsDelegateIvars {
+        window: Retained<TestFsWindow>,
+        log: std::rc::Rc<FsTestLog>,
+    }
+
+    impl Drop for TestFsDelegateIvars {
+        fn drop(&mut self) {
+            self.log.deallocated.set(true);
+        }
+    }
+
+    define_class!(
+        #[unsafe(super(objc2_foundation::NSObject))]
+        #[ivars = TestFsDelegateIvars]
+        struct TestFsDelegate;
+
+        impl TestFsDelegate {
+            #[unsafe(method(windowWillEnterFullScreen:))]
+            fn window_will_enter(&self, _note: &AnyObject) {
+                self.ivars().log.will_enter.set(self.ivars().log.will_enter.get() + 1);
+                if self.ivars().log.clear_on_will {
+                    self.ivars().window.ivars().delegate.set(std::ptr::null_mut());
+                    // Drop the owner's sole strong reference while inside `Will`; the caller's
+                    // `Retained` must keep `self` alive until `Will` returns, then deallocate it
+                    // before the `Did` phase.
+                    let _ = self.ivars().log.owner.borrow_mut().take();
+                }
+            }
+
+            #[unsafe(method(windowDidEnterFullScreen:))]
+            fn window_did_enter(&self, _note: &AnyObject) {
+                self.ivars().log.did_enter.set(self.ivars().log.did_enter.get() + 1);
+            }
+
+            #[unsafe(method(windowWillExitFullScreen:))]
+            fn window_will_exit(&self, _note: &AnyObject) {
+                self.ivars().log.will_exit.set(self.ivars().log.will_exit.get() + 1);
+                if self.ivars().log.clear_on_will {
+                    self.ivars().window.ivars().delegate.set(std::ptr::null_mut());
+                    let _ = self.ivars().log.owner.borrow_mut().take();
+                }
+            }
+
+            #[unsafe(method(windowDidExitFullScreen:))]
+            fn window_did_exit(&self, _note: &AnyObject) {
+                self.ivars().log.did_exit.set(self.ivars().log.did_exit.get() + 1);
+            }
+        }
+    );
+
+    fn make_fs_test_pair(clear_on_will: bool) -> (Retained<TestFsWindow>, std::rc::Rc<FsTestLog>) {
+        let win: Retained<TestFsWindow> = {
+            let this = TestFsWindow::alloc().set_ivars(TestFsWindowIvars::default());
+            unsafe { msg_send![super(this), init] }
+        };
+        let log = FsTestLog::new(clear_on_will);
+        let delegate: Retained<TestFsDelegate> = {
+            let this = TestFsDelegate::alloc().set_ivars(TestFsDelegateIvars {
+                window: win.clone(),
+                log: log.clone(),
+            });
+            unsafe { msg_send![super(this), init] }
+        };
+        win.ivars().delegate.set(Retained::as_ptr(&delegate) as *mut AnyObject);
+        *log.owner.borrow_mut() = Some(delegate);
+        (win, log)
+    }
+
+    #[test]
+    fn deliver_fs_notes_skips_did_when_will_clears_and_deallocates_delegate() {
+        for entering in [true, false] {
+            objc2::rc::autoreleasepool(|_| {
+                let (win, log) = make_fs_test_pair(true);
+                let win_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&win) as *const AnyObject) };
+                deliver_fs_notes_for_window(win_obj, entering);
+
+                assert!(log.deallocated.get(), "delegate should have been deallocated after Will (entering={entering})");
+                if entering {
+                    assert_eq!(log.will_enter.get(), 1);
+                    assert_eq!(log.did_enter.get(), 0);
+                } else {
+                    assert_eq!(log.will_exit.get(), 1);
+                    assert_eq!(log.did_exit.get(), 0);
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn deliver_fs_notes_delivers_both_will_and_did_when_delegate_stays_alive() {
+        for entering in [true, false] {
+            objc2::rc::autoreleasepool(|_| {
+                let (win, log) = make_fs_test_pair(false);
+                let win_obj: &AnyObject = unsafe { &*(Retained::as_ptr(&win) as *const AnyObject) };
+                deliver_fs_notes_for_window(win_obj, entering);
+
+                assert!(!log.deallocated.get());
+                if entering {
+                    assert_eq!(log.will_enter.get(), 1);
+                    assert_eq!(log.did_enter.get(), 1);
+                } else {
+                    assert_eq!(log.will_exit.get(), 1);
+                    assert_eq!(log.did_exit.get(), 1);
+                }
+                win.ivars().delegate.set(std::ptr::null_mut());
+                let _ = log.owner.borrow_mut().take();
+                assert!(log.deallocated.get());
+            });
+        }
     }
 }
