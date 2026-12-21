@@ -2223,31 +2223,35 @@ fn nudge_browser_compositor(view: &BrowserView, ns: &objc2_app_kit::NSWindow) {
 
 #[cfg(target_os = "macos")]
 extern "C" fn settle_display_resync(_: *mut c_void) {
-    DISPLAY_SETTLE_PENDING.store(false, Ordering::Release);
-    if HIDDEN.load(Ordering::SeqCst) {
-        return;
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        DISPLAY_SETTLE_PENDING.store(false, Ordering::Release);
+        if HIDDEN.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(p) = parent() else { return };
+        let snap = mac::parent_snapshot(&p);
+        if snap.occluded || !snap.on_active_space {
+            return;
+        }
+        let has_page = DISPLAY_SYNC.with(|d| d.try_borrow().ok().is_some_and(|s| s.has_shown_page()));
+        if !has_page {
+            return;
+        }
+        // Always re-nudge Chromium on the single bounded settle pass: even when the NSWindow frame
+        // already landed on the new monitor, Chromium's GPU compositor surface can still be evicted
+        // or at the previous display's backing scale until nudged once the Space transition settles.
+        let plan = display_sync::ResyncPlan {
+            reposition: true,
+            ensure_z_order: true,
+            nudge_compositor: true,
+            schedule_settle: false,
+            reposition_popover: true,
+            mark_overlays_dirty: true,
+        };
+        resync_shown_pages(&p, plan);
+    })) {
+        mac::log_hook_panic("settle_display_resync", payload);
     }
-    let Some(p) = parent() else { return };
-    let snap = mac::parent_snapshot(&p);
-    if snap.occluded {
-        return;
-    }
-    let has_page = DISPLAY_SYNC.with(|d| d.try_borrow().ok().is_some_and(|s| s.has_shown_page()));
-    if !has_page {
-        return;
-    }
-    // Always re-nudge Chromium on the single bounded settle pass: even when the NSWindow frame
-    // already landed on the new monitor, Chromium's GPU compositor surface can still be evicted
-    // or at the previous display's backing scale until nudged once the Space transition settles.
-    let plan = display_sync::ResyncPlan {
-        reposition: true,
-        ensure_z_order: true,
-        nudge_compositor: true,
-        schedule_settle: false,
-        reposition_popover: true,
-        mark_overlays_dirty: true,
-    };
-    resync_shown_pages(&p, plan);
 }
 
 #[cfg(target_os = "macos")]

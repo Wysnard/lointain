@@ -822,12 +822,14 @@ pub fn parent_snapshot(parent: &NSWindow) -> crate::display_sync::ParentSnapshot
     let scale_milli = (parent.backingScaleFactor() * 1000.0).round().clamp(500.0, 8000.0) as u32;
     let full_screen = is_full_screen(parent);
     let occluded = !parent.occlusionState().contains(objc2_app_kit::NSWindowOcclusionState::Visible);
+    let on_active_space = parent.isOnActiveSpace();
     crate::display_sync::ParentSnapshot {
         screen_id,
         frame,
         scale_milli,
         full_screen,
         occluded,
+        on_active_space,
     }
 }
 

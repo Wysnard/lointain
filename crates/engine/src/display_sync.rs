@@ -23,6 +23,8 @@ pub struct ParentSnapshot {
     pub full_screen: bool,
     /// Whether the parent window is currently occluded (off-Space or obscured).
     pub occluded: bool,
+    /// Whether the parent window is on the currently active macOS Space (`NSWindow.isOnActiveSpace`).
+    pub on_active_space: bool,
 }
 
 /// AppKit / `NSWorkspace` lifecycle event observed on the parent browser window.
@@ -82,7 +84,7 @@ impl ResyncPlan {
     pub const fn geometry_only() -> Self {
         Self {
             reposition: true,
-            ensure_z_order: true,
+            ensure_z_order: false,
             nudge_compositor: false,
             schedule_settle: false,
             reposition_popover: true,
@@ -180,6 +182,7 @@ impl DisplaySyncState {
         let scale_changed = prev.is_some_and(|p| p.scale_milli != snap.scale_milli);
         let frame_changed = prev.is_some_and(|p| p.frame != snap.frame);
         let was_occluded = prev.is_some_and(|p| p.occluded);
+        let was_off_space = prev.is_some_and(|p| !p.on_active_space);
         let fullscreen_changed = prev.is_some_and(|p| p.full_screen != snap.full_screen);
 
         match trigger {
@@ -201,27 +204,54 @@ impl DisplaySyncState {
             return ResyncPlan::NONE;
         }
 
-        let major_display_event = matches!(
+        let display_or_scale_changed = matches!(
             trigger,
-            DisplayTrigger::ScreenChanged
-                | DisplayTrigger::BackingPropertiesChanged
-                | DisplayTrigger::ActiveSpaceChanged
-                | DisplayTrigger::DidEnterFullScreen
-                | DisplayTrigger::DidExitFullScreen
+            DisplayTrigger::ScreenChanged | DisplayTrigger::BackingPropertiesChanged
         ) || screen_changed
-            || scale_changed
-            || fullscreen_changed;
+            || scale_changed;
 
-        // While the parent window is occluded (e.g. mid-Mission Control or on an inactive Space),
-        // defer the compositor nudge until the window becomes visible again.
-        if snap.occluded {
-            if major_display_event || frame_changed {
+        let fullscreen_completed = matches!(
+            trigger,
+            DisplayTrigger::DidEnterFullScreen | DisplayTrigger::DidExitFullScreen
+        );
+
+        let returned_to_view = was_occluded || was_off_space || self.deferred_compositor_nudge;
+
+        // While the parent window is occluded or off the active Space (e.g. mid-Mission Control
+        // or on another Space), defer the compositor nudge until it becomes visible again.
+        if snap.occluded || !snap.on_active_space {
+            if display_or_scale_changed || fullscreen_completed || fullscreen_changed || frame_changed
+            {
                 self.deferred_compositor_nudge = true;
             }
             return ResyncPlan::NONE;
         }
 
-        let plan = if major_display_event || was_occluded || self.deferred_compositor_nudge {
+        // During an in-progress native macOS Full Screen zoom animation (`Will*` .. `Did*`),
+        // AppKit fires a burst of Moved/Occlusion/Space/Screen notifications on the same display.
+        // Reposition smoothly without spamming full compositor nudges until `Did*FullScreen`
+        // completes (unless the window actually crossed to another display or backing scale).
+        if self.in_fullscreen_transition && !screen_changed && !scale_changed {
+            let plan = if frame_changed
+                || matches!(
+                    trigger,
+                    DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen
+                ) {
+                ResyncPlan::geometry_only()
+            } else {
+                ResyncPlan::NONE
+            };
+            if !plan.is_empty() {
+                self.pending.merge(plan);
+            }
+            return plan;
+        }
+
+        let plan = if display_or_scale_changed
+            || fullscreen_completed
+            || fullscreen_changed
+            || returned_to_view
+        {
             self.deferred_compositor_nudge = false;
             ResyncPlan::full()
         } else {
@@ -236,10 +266,13 @@ impl DisplaySyncState {
                         ResyncPlan::NONE
                     }
                 }
-                DisplayTrigger::OcclusionChanged => ResyncPlan::NONE,
+                // An ActiveSpaceChanged on an unrelated monitor leaves `on_active_space == true`
+                // and all display/frame/occlusion fields unchanged -> zero work.
+                DisplayTrigger::ActiveSpaceChanged | DisplayTrigger::OcclusionChanged => {
+                    ResyncPlan::NONE
+                }
                 DisplayTrigger::ScreenChanged
                 | DisplayTrigger::BackingPropertiesChanged
-                | DisplayTrigger::ActiveSpaceChanged
                 | DisplayTrigger::DidEnterFullScreen
                 | DisplayTrigger::DidExitFullScreen => ResyncPlan::full(),
             }
@@ -269,6 +302,7 @@ mod tests {
         scale_milli: 2000,
         full_screen: true,
         occluded: false,
+        on_active_space: true,
     };
 
     /// Same logical size as Monitor A, different screen_id and origin.
@@ -278,6 +312,7 @@ mod tests {
         scale_milli: 2000,
         full_screen: true,
         occluded: false,
+        on_active_space: true,
     };
 
     /// Different resolution and 1x scale factor.
@@ -287,6 +322,7 @@ mod tests {
         scale_milli: 1000,
         full_screen: true,
         occluded: false,
+        on_active_space: true,
     };
 
     #[test]
@@ -414,6 +450,7 @@ mod tests {
             scale_milli: 2000,
             full_screen: false,
             occluded: false,
+            on_active_space: true,
         };
         let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed);
         let _ = s.take_pending();
@@ -422,13 +459,16 @@ mod tests {
         assert!(s.in_fullscreen_transition());
         assert_eq!(will, ResyncPlan::geometry_only());
 
-        // Mid-animation resize frames on the same display reposition without compositor spam.
-        let mid = ParentSnapshot { frame: [40, 40, 1500, 960], ..windowed };
+        // Mid-animation burst on the same display does not spam compositor nudges.
+        let mid = ParentSnapshot { frame: [40, 40, 1500, 960], full_screen: true, ..windowed };
         let mid_plan = s.on_trigger(DisplayTrigger::MovedOrResized, mid);
         assert_eq!(mid_plan, ResyncPlan::geometry_only());
         assert!(!mid_plan.nudge_compositor);
+        assert!(s.on_trigger(DisplayTrigger::OcclusionChanged, mid).is_empty());
+        assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, mid).is_empty());
+        assert!(s.on_trigger(DisplayTrigger::ScreenChanged, mid).is_empty());
 
-        // Fullscreen completes -> full resync + settle.
+        // Fullscreen completes -> single full resync + settle.
         let did = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_A);
         assert!(!s.in_fullscreen_transition());
         assert_eq!(did, ResyncPlan::full());
@@ -443,6 +483,23 @@ mod tests {
     }
 
     #[test]
+    fn unrelated_monitor_space_switch_is_noop_while_return_from_other_space_resyncs() {
+        let mut s = DisplaySyncState::new();
+        s.set_has_shown_page(true);
+        let _ = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_A);
+        let _ = s.take_pending();
+
+        // Space switched on another monitor: parent stays on active Space and unchanged -> no-op.
+        assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A).is_empty());
+
+        // Parent leaves active Space, then returns -> full resync on return.
+        let off_space = ParentSnapshot { on_active_space: false, ..MONITOR_A };
+        assert!(s.on_trigger(DisplayTrigger::ActiveSpaceChanged, off_space).is_empty());
+        let back = s.on_trigger(DisplayTrigger::ActiveSpaceChanged, MONITOR_A);
+        assert_eq!(back, ResyncPlan::full());
+    }
+
+    #[test]
     fn mid_animation_monitor_switch_forces_immediate_full_resync() {
         let mut s = DisplaySyncState::new();
         s.set_has_shown_page(true);
@@ -452,6 +509,7 @@ mod tests {
             scale_milli: 2000,
             full_screen: false,
             occluded: false,
+            on_active_space: true,
         };
         let _ = s.on_trigger(DisplayTrigger::MovedOrResized, windowed_a);
         let _ = s.take_pending();
