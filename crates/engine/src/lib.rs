@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "macos")]
 pub mod mac;
+pub mod display_sync;
 pub mod pointer;
 pub mod pump;
 pub mod seam;
