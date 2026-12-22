@@ -318,10 +318,10 @@ pub struct HoverPreview {
     pub cache: ThumbnailCache,
     /// Lazy off-thread screenshot decoder (spawned only on first real CDP screenshot receipt).
     worker: Option<ThumbWorker>,
-    /// Last scroll offset seen on sidebar scroll containers while hover preview was active.
-    scroll_seen: Option<[f32; 3]>,
-    /// Live scroll offsets written by sidebar scroll containers while hover preview is active.
-    pub scroll_offsets: [std::rc::Rc<std::cell::Cell<f32>>; 3],
+    /// The sidebar's scroll offset last seen while hover preview was active.
+    scroll_seen: Option<f32>,
+    /// The sidebar's live scroll offset, written while hover preview is active.
+    pub scroll_offset: std::rc::Rc<std::cell::Cell<f32>>,
 }
 
 impl Default for HoverPreview {
@@ -337,11 +337,7 @@ impl Default for HoverPreview {
             cache: ThumbnailCache::default(),
             worker: None,
             scroll_seen: None,
-            scroll_offsets: [
-                std::rc::Rc::new(std::cell::Cell::new(0.0)),
-                std::rc::Rc::new(std::cell::Cell::new(0.0)),
-                std::rc::Rc::new(std::cell::Cell::new(0.0)),
-            ],
+            scroll_offset: std::rc::Rc::new(std::cell::Cell::new(0.0)),
         }
     }
 }
@@ -666,20 +662,6 @@ pub fn on_audio_hover(s: &mut State, id: TabId, inside: bool, tx: &mut Tx) {
     }
 }
 
-/// Dismisses hover preview immediately when a sidebar scroll container scrolls.
-pub fn on_sidebar_scroll(s: &mut State, idx: usize, offset: f32) {
-    if !s.hover_preview.is_active() {
-        return;
-    }
-    let mut seen = s.hover_preview.scroll_seen.unwrap_or([offset; 3]);
-    if (seen[idx] - offset).abs() > 0.5 {
-        s.hover_preview.dismiss_hard();
-    } else {
-        seen[idx] = offset;
-        s.hover_preview.scroll_seen = Some(seen);
-    }
-}
-
 /// Advances pending hover timers, checks suppression invariants, drains completed off-thread
 /// thumbnail decodes, and triggers on-demand CDP captures once a preview becomes visible.
 ///
@@ -700,14 +682,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         return changed;
     }
 
-    // 2b. Dismiss immediately if any sidebar scroll container scrolled while preview is active.
-    let cur_scroll = [
-        s.hover_preview.scroll_offsets[0].get(),
-        s.hover_preview.scroll_offsets[1].get(),
-        s.hover_preview.scroll_offsets[2].get(),
-    ];
+    // 2b. Dismiss immediately if the sidebar scrolled while preview is active.
+    let cur_scroll = s.hover_preview.scroll_offset.get();
     match s.hover_preview.scroll_seen {
-        Some(prev) if prev.iter().zip(cur_scroll).any(|(a, b)| (a - b).abs() > 0.5) => {
+        Some(prev) if (prev - cur_scroll).abs() > 0.5 => {
             if s.hover_preview.dismiss_hard() {
                 changed = true;
             }

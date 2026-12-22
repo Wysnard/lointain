@@ -8,6 +8,7 @@ mkdir -p "$out"
 cargo build -q -p lointain --features tooling
 bin=target/debug/lointain
 for scene in $("$bin" --list-scenes | tr ' ' '\n' | grep -v '^default$'); do
-  "$bin" --scene "$scene" --snap "$out/$scene.png" --at 1.0 --scale 2
+  size=(); case $scene in *-short) size=(--size 1000x640) ;; esac
+  "$bin" --scene "$scene" --snap "$out/$scene.png" --at 1.0 --scale 2 ${size[@]+"${size[@]}"}
 done
 echo "$out"

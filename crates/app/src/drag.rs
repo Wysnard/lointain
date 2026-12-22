@@ -136,6 +136,8 @@ pub fn folder_of(p: &DragPayload) -> Option<FolderId> {
     }
 }
 
+// ---- Sources and drop targets -------------------------------------------------------------------
+
 /// A tab row or tile as a drag source: past the threshold it lifts its tab.
 ///
 /// Rune's own drag preview is switched off: the sidebar draws the lifted card itself (see
@@ -255,43 +257,10 @@ pub fn item_target(
                 }
                 _ => None,
             };
-            // Track hover-to-expand on collapsed folders when dragging a tab, selected tabs, or history entries.
-            let next_hover_folder = match (it, next) {
-                (
-                    DragItem::Tab(_) | DragItem::Tabs { .. } | DragItem::History(_),
-                    Some(Spot::FolderTab { folder, on_header: true, .. }),
-                ) if s.b.current().folder(folder).is_some_and(|f| !f.open) => Some(folder),
-                _ => None,
-            };
-            match (s.drag_folder_hover, next_hover_folder) {
-                (Some((cur, _)), Some(want)) if cur == want => {}
-                (_, Some(want)) => {
-                    s.drag_folder_hover = Some((want, f64::NAN));
-                    tx.wake_after(std::time::Duration::from_millis(480));
-                }
-                (Some(_), None) => {
-                    s.drag_folder_hover = None;
-                }
-                (None, None) => {}
-            }
             let point = h
                 .point()
                 .map(|p| crate::sidebar_peek::to_main_point(s, [p.window_x, p.window_y]));
-            if let Some(d) = &mut s.drag {
-                let last = match next {
-                    Some(n @ (Spot::Gap { .. } | Spot::KeptGap(_) | Spot::FolderTab { .. } | Spot::PairKept(_) | Spot::FolderOrder { .. })) => Some(n),
-                    Some(Spot::Space(_)) => None,
-                    None if h.over() => None,
-                    None => d.last,
-                };
-                let at = point.or(d.at);
-                if d.over != next || d.last != last || d.at != at {
-                    d.over = next;
-                    d.last = last;
-                    d.at = at;
-                    tx.animated();
-                }
-            }
+            s.mark_drag_over(it, next, h.over(), point, tx);
         })
         .on_payload_drop(move |s: &mut State, p: &DragPayload, at: PointerEvent, tx: &mut Tx| {
             let Some(it) = item_of(p) else { return };
@@ -314,6 +283,39 @@ pub fn item_target(
             }
             tx.animated();
         })
+}
+
+/// A drop place of the sidebar's list, by where it was last laid out: what the mark is read from
+/// when the list scrolls under a still hand, which tells Rune's targets nothing.
+#[derive(Clone)]
+pub struct ListSpot {
+    space: SpaceId,
+    rect: [f32; 4],
+    spot: std::rc::Rc<dyn Fn(&State, DragItem, PointerEvent) -> Option<Spot>>,
+}
+
+/// [`item_target`] for a part of the sidebar's list. `key` names it among the others; the element
+/// must have no `on_layout` of its own during a drag.
+pub fn list_target(
+    s: &State,
+    key: impl Into<String>,
+    e: El,
+    takes: impl Fn(&State, DragItem) -> bool + Clone + 'static,
+    spot: impl Fn(&State, DragItem, PointerEvent) -> Option<Spot> + Clone + 'static,
+) -> El {
+    if s.drag.is_none() {
+        return e;
+    }
+    let (key, space) = (key.into(), s.b.active_space);
+    let (takes_it, spot_of) = (takes.clone(), spot.clone());
+    let read: std::rc::Rc<dyn Fn(&State, DragItem, PointerEvent) -> Option<Spot>> =
+        std::rc::Rc::new(move |s, it, p| if takes_it(s, it) { spot_of(s, it, p) } else { None });
+    let e = e.on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
+        let rect = crate::sidebar_peek::to_main_rect(s, r);
+        s.list_spots.insert(key.clone(), ListSpot { space, rect, spot: read.clone() });
+        tx.live_only();
+    });
+    item_target(s, e, takes, spot)
 }
 
 /// A tab-only drop target (convenience wrapper over [`item_target`]).
@@ -349,6 +351,8 @@ pub fn nowhere(s: &State, e: El) -> El {
 /// How many pin cells fit in one row of the pins grid `width` wide (cells are at least
 /// `PIN_CELL` wide and share the row).
 pub const PIN_CELL: f32 = 54.0;
+// ---- Where a point lands: pins and lists --------------------------------------------------------
+
 pub fn pins_per_row(width: f32) -> usize {
     ((width / PIN_CELL).floor() as usize).max(1)
 }
@@ -432,6 +436,8 @@ pub enum ClosedTabRestore {
         prev_title: String,
     },
 }
+
+// ---- Landing a drop, and undoing it -------------------------------------------------------------
 
 /// What an Undo toast reverses.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1126,9 +1132,16 @@ pub enum DragInterrupt {
 pub const ROW_TOP_FIRST: f32 = 6.0;
 pub const ROW_PAD_Y: f32 = 1.0;
 
+// ---- The loose list's rows and gaps -------------------------------------------------------------
+
 /// Total height of a sidebar today-list cell (`first` has extra top padding for the first row).
 pub fn row_cell_h(row_h: f32, first: bool) -> f32 {
     (if first { ROW_TOP_FIRST } else { ROW_PAD_Y }) + row_h + ROW_PAD_Y
+}
+
+/// Height of `rows` sidebar today-list cells.
+pub fn list_h(row_h: f32, rows: usize) -> f32 {
+    if rows == 0 { 0.0 } else { row_slot_y_range(rows - 1, row_h).1 }
 }
 
 /// Content-space vertical range `(top, bottom)` of the open slot drawn at visual row index
@@ -1268,6 +1281,8 @@ pub fn rendered_tab_rows(sp: &lointain_core::Space) -> Vec<(usize, TabId)> {
 }
 
 /// The tab being dragged, if any.
+// ---- While a drag is held -----------------------------------------------------------------------
+
 impl State {
     pub fn dragging(&self) -> Option<TabId> {
         self.drag.and_then(|d| d.tab_id())
@@ -1318,56 +1333,73 @@ impl State {
         }
     }
 
-    /// Recomputes `drag.over` when the sidebar tab list scrolls under a stationary pointer during
-    /// a drag so the insert line and the drop position never disagree.
-    pub fn sync_drag_after_scroll(&mut self) -> bool {
-        let scroll = self.tab_list_scroll.get();
-        if (scroll - self.tab_list_scroll_seen).abs() < 0.01 {
+    /// Marks `next` as where the dragged item lands (`over`: the pointer is on a target), and
+    /// starts or stops the wait that opens a closed folder under the hand.
+    fn mark_drag_over(&mut self, it: DragItem, next: Option<Spot>, over: bool, point: Option<[f32; 2]>, tx: &mut Tx) -> bool {
+        // Track hover-to-expand on collapsed folders when dragging a tab, selected tabs, or history entries.
+        let next_hover_folder = match (it, next) {
+            (
+                DragItem::Tab(_) | DragItem::Tabs { .. } | DragItem::History(_),
+                Some(Spot::FolderTab { folder, on_header: true, .. }),
+            ) if self.b.current().folder(folder).is_some_and(|f| !f.open) => Some(folder),
+            _ => None,
+        };
+        match (self.drag_folder_hover, next_hover_folder) {
+            (Some((cur, _)), Some(want)) if cur == want => {}
+            (_, Some(want)) => {
+                self.drag_folder_hover = Some((want, f64::NAN));
+                tx.wake_after(std::time::Duration::from_millis(480));
+            }
+            (Some(_), None) => self.drag_folder_hover = None,
+            (None, None) => {}
+        }
+        let Some(d) = &mut self.drag else { return false };
+        let last = match next {
+            Some(n @ (Spot::Gap { .. } | Spot::KeptGap(_) | Spot::FolderTab { .. } | Spot::PairKept(_) | Spot::FolderOrder { .. })) => Some(n),
+            Some(Spot::Space(_)) => None,
+            None if over => None,
+            None => d.last,
+        };
+        let at = point.or(d.at);
+        if d.over == next && d.last == last && d.at == at {
             return false;
         }
-        self.tab_list_scroll_seen = scroll;
+        (d.over, d.last, d.at) = (next, last, at);
+        tx.animated();
+        true
+    }
+
+    /// Reads `drag.over` again when the sidebar's list scrolled under a still hand, so the mark and
+    /// the drop never disagree: the innermost of the list's drop places at that point says.
+    pub fn sync_drag_after_scroll(&mut self, tx: &mut Tx) -> bool {
+        let scroll = self.drag_scroll.get();
+        if (scroll - self.drag_scroll_seen).abs() >= 0.01 {
+            // The rows say where they are a frame after the scroll does: read until they have.
+            (self.drag_scroll_seen, self.drag_scroll_reads) = (scroll, 3);
+        }
+        if self.drag_scroll_reads == 0 {
+            return false;
+        }
+        self.drag_scroll_reads -= 1;
+        tx.wake_after(std::time::Duration::ZERO);
         let Some(d) = self.drag else { return false };
         let Some([px, py]) = d.at else { return false };
-        let Some([lx, ly, lw, lh]) = self.tab_list_rect else { return false };
-        if px < lx || px > lx + lw || py < ly || py > ly + lh {
+        let holds = |[x, y, w, h]: [f32; 4]| (x..=x + w).contains(&px) && (y..=y + h).contains(&py);
+        // The rows run on past the edges of what the sidebar shows of them.
+        if !self.sidebar_scroll_rect.is_some_and(holds) || crate::view::pointer_at_sidebar_edge(self, px) {
             return false;
         }
-        let sp = self.b.current();
-        let rows = rendered_tab_rows(sp);
-        let next = match d.item {
-            DragItem::Tab(drag_tab) => {
-                let at_edge = crate::view::pointer_at_sidebar_edge(self, px);
-                let current_gap = match d.over {
-                    Some(Spot::Gap { pinned: false, gap }) => Some(gap),
-                    _ => None,
-                };
-                if at_edge {
-                    None
-                } else {
-                    list_gap_for_drag(sp, &rows, drag_tab, self.theme.layout.row_height, (py - ly) + scroll, current_gap)
-                        .map(|gap| Spot::Gap { pinned: false, gap })
-                }
+        let here = self.list_spots.values().filter(|t| t.space == self.b.active_space && holds(t.rect));
+        let next = match here.min_by(|a, b| (a.rect[2] * a.rect[3]).total_cmp(&(b.rect[2] * b.rect[3]))).cloned() {
+            Some(ListSpot { rect: [x, y, w, h], spot, .. }) => {
+                let mut p = PointerEvent::default();
+                (p.x, p.y, p.w, p.h, p.window_x, p.window_y) = (px - x, py - y, w, h, px, py);
+                spot(self, d.item, p)
             }
-            DragItem::Tabs { .. } => {
-                crate::selection_drag::multi_list_gap_at(
-                    sp,
-                    &rows,
-                    &self.drag_tabs,
-                    self.theme.layout.row_height,
-                    (py - ly) + scroll,
-                )
-                .map(|gap| Spot::Gap { pinned: false, gap })
-            }
-            DragItem::Folder(_) | DragItem::History(_) => return false,
+            // Between two of them: the last one shown, as `fallback` has it.
+            None => d.last,
         };
-        if let Some(d) = &mut self.drag
-            && d.over != next
-        {
-            d.over = next;
-            d.last = next;
-            return true;
-        }
-        false
+        self.mark_drag_over(d.item, next, true, None, tx)
     }
 
     /// Tears down any active tab drag, split-divider drag, or Space dot reorder drag and restores page mouse events.
@@ -1380,7 +1412,7 @@ impl State {
         self.history_drag.clear();
         self.drag_tabs.clear();
         self.drag_folder_hover = None;
-        self.tab_list_rect = None;
+        self.list_spots.clear();
         self.space_dot_rects.clear();
         self.pin_slot_rect = None;
         self.drop_preview = None;

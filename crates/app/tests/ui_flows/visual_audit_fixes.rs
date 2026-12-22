@@ -41,49 +41,26 @@ fn texts(els: &[ElementInfo]) -> Vec<String> {
 }
 
 #[test]
-fn downloads_open_leaves_whole_tab_rows_with_the_active_one_in_view() {
+fn downloads_open_leaves_the_active_tab_in_view_clear_of_the_fade() {
     for size in [COMPACT, STANDARD] {
         let rt = run_scene("toast-light-error", size);
         let els = rt.elements();
-        let list = find(&els, "tab-list").expect("tab list").rect;
+        let list = find(&els, "sidebar-scroll").expect("the sidebar's list").rect;
         let active = rt.state.b.current().active.expect("active tab");
-        let cell = find(&els, &format!("tab-cell-{}", active.0)).expect("active row").rect;
-        // The cell's 1pt padding may sit on the edge; the row card itself is wholly inside.
+        let row = find(&els, &format!("tab-{}", active.0)).expect("active row").rect;
+        let offset = rt.scroll_offset_f64("sidebar-scroll").map_or(0.0, |o| o.1);
+        let max = rt.scroll_max_f64("sidebar-scroll").map_or(0.0, |m| m.1);
+        // Rows hidden above or below leave under a 16pt fade: the tab you are on stays out of it.
+        let top = if offset > 0.5 { 16.0 } else { 0.0 };
+        let bottom = if max - offset > 0.5 { 16.0 } else { 0.0 };
         assert!(
-            cell[1] >= list[1] - 1.5 && cell[1] + cell[3] <= list[1] + list[3] + 1.5,
-            "{size:?}: active row {cell:?} not wholly inside the tab list {list:?}"
+            row[1] >= list[1] + top - 1.0 && row[1] + row[3] <= list[1] + list[3] - bottom + 1.0,
+            "{size:?}: active row {row:?} not clear in the list {list:?} (scrolled {offset} of {max})"
         );
-        // No title is cut by the list's edges: each one inside it is wholly inside.
-        for e in els.iter().filter(|e| !e.exiting && e.text.is_some() && e.path.starts_with(&find(&els, "tab-list").unwrap().path)) {
-            let r = e.rect;
-            let overlaps = r[1] < list[1] + list[3] - 0.5 && r[1] + r[3] > list[1] + 0.5;
-            if overlaps {
-                assert!(
-                    r[1] >= list[1] - 0.5 && r[1] + r[3] <= list[1] + list[3] + 0.5,
-                    "{size:?}: {:?} is sliced by the tab list's edge ({r:?} in {list:?})",
-                    e.text
-                );
-            }
-        }
-        let cue = find(&els, "tab-list-more-above").is_some();
-        let overflowing = rt.state.tab_list_hidden_above;
-        assert_eq!(cue, overflowing, "{size:?}: the overflow cue shows exactly while rows hide above");
         if size == COMPACT {
-            assert!(cue, "720×480: rows above the active tab are hidden, so the cue shows");
+            assert!(max > 0.5, "720×480: the list overflows");
         }
     }
-}
-
-#[test]
-fn whole_rows_height_snaps_to_rows_and_keeps_at_least_one() {
-    use lointain::view::whole_rows_height;
-    // Everything fits: no snapping.
-    assert_eq!(whole_rows_height(34.0, 2, 200.0), None);
-    assert_eq!(whole_rows_height(34.0, 3, 0.0), None, "not measured yet");
-    // 5 rows of 36pt pitch (+5pt lead) in 100pt: two whole rows.
-    assert_eq!(whole_rows_height(34.0, 5, 100.0), Some(5.0 + 2.0 * 36.0));
-    // Room for less than one row still shows the active one.
-    assert_eq!(whole_rows_height(34.0, 5, 20.0), Some(5.0 + 36.0));
 }
 
 #[test]

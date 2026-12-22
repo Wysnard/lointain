@@ -463,7 +463,7 @@ pub fn blend(s: &State) -> Option<String> {
 
 /// Wraps the Space's own part of the sidebar: while a swipe runs it is drawn `dx` aside, fading a
 /// little, with the Space it uncovers beside it. At rest the wrapper draws nothing of its own.
-pub fn pane(s: &State, l: &Look, pane: El, win_h: f32) -> El {
+pub fn pane(s: &State, l: &Look, pane: El) -> El {
     let sw = &s.space_swipe;
     let mut area = col().key("space-pane-area").w_full().min_h(0.0).grow(1.0);
     if sw.dx == 0.0 {
@@ -475,7 +475,7 @@ pub fn pane(s: &State, l: &Look, pane: El, win_h: f32) -> El {
     if let Some(id) = sw.toward.filter(|_| sw.dx.signum() == sw.side) {
         // Content padded 10 on each side: one sidebar width apart leaves the usual 20 between.
         let x = if sw.dx < 0.0 { sw.dx + w } else { sw.dx - w };
-        area = area.child(ghost(s, l, id, w - 20.0, win_h).absolute(x, 0.0).opacity(1.0 - (1.0 - p) * FADE));
+        area = area.child(ghost(s, l, id, w - 20.0).absolute(x, 0.0).opacity(1.0 - (1.0 - p) * FADE));
     }
     area
 }
@@ -483,7 +483,7 @@ pub fn pane(s: &State, l: &Look, pane: El, win_h: f32) -> El {
 /// The incoming Space as it slides in, laid out as the sidebar lays out a Space (title, pins, kept
 /// tabs, the divider, New tab, the tab list) so nothing jumps when it lands. Drawn only, no
 /// handlers: it becomes the real thing the moment the swipe lands.
-fn ghost(s: &State, l: &Look, id: SpaceId, w: f32, win_h: f32) -> El {
+fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     use lointain_core::{Folder, Section, TabId};
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
@@ -610,10 +610,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32, win_h: f32) -> El {
         }
         block
     };
-    // The kept and regular folder zones keep to the heights the sidebar gives them (they scroll
-    // past it), as `kept_section` and `regular_folders_section` work them out.
-    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some();
-    let zone = |children: Vec<El>, max_h: f32| col().w_full().min_h(row_h.min(34.0)).max_h(max_h).scroll(rune::ScrollSpec::default()).children(children);
+    let zone = |children: Vec<El>| col().w_full().shrink_by(0.0).children(children);
 
     // Kept links (never the list's first row: the tighter top is the tab list's) then kept folders.
     let mut kept: Vec<El> = sp.kept.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, false)).collect();
@@ -622,9 +619,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32, win_h: f32) -> El {
         if !sp.pinned.is_empty() {
             c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
         }
-        let cap = (win_h * 0.42).max(160.0);
-        let max_h = if has_reg_folders { 72.0 + (win_h - 480.0).max(0.0) * 0.75 } else { 104.0 + (win_h - 480.0).max(0.0) * 0.75 }.min(cap);
-        c = c.child(zone(kept, max_h));
+        c = c.child(zone(kept));
     }
     c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
 
@@ -645,8 +640,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32, win_h: f32) -> El {
     c = c.child(new_tab);
     let regular: Vec<El> = sp.folders_in(Section::Regular).map(folder).collect();
     if !regular.is_empty() {
-        let max_h = (52.0 + (win_h - 480.0).max(0.0) * 0.50).min((win_h * 0.28).max(120.0));
-        c = c.child(zone(regular, max_h));
+        c = c.child(zone(regular));
     }
 
     let rows: Vec<El> = sp.tabs.iter().take(GHOST_ROWS).enumerate().filter_map(|(i, &t)| row_of(t, i == 0, false)).collect();

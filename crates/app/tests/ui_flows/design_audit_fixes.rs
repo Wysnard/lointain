@@ -143,6 +143,26 @@ fn add_dense_sidebar_content(s: &mut State, two_ext_rows: bool, two_pin_rows: bo
     }
 }
 
+/// No section of the sidebar's list has a scroll or a height of its own: each is as tall as its
+/// rows, and only the list's one viewport cuts them.
+fn assert_sections_whole(label: &str, rt: &Runtime<State>) {
+    let els = rt.elements();
+    for key in ["kept-zone", "regular-folders", "tab-list"] {
+        let Some(zone) = maybe_el(&els, key) else { continue };
+        // A section's nearest viewport is the list's, not one of its own.
+        assert_eq!(rt.scroll_max_f64(key), rt.scroll_max_f64("sidebar-scroll"), "{label}: {key} scrolls on its own");
+        for e in els.iter().filter(|e| !e.exiting && e.path.starts_with(&format!("{}/", zone.path))) {
+            assert!(
+                e.rect[1] >= zone.rect[1] - 0.5 && e.rect[1] + e.rect[3] <= zone.rect[1] + zone.rect[3] + 0.5,
+                "{label}: {key} {:?} cuts {:?} {:?} off",
+                zone.rect,
+                e.key,
+                e.rect
+            );
+        }
+    }
+}
+
 fn assert_footer_inset(label: &str, els: &[ElementInfo], peeking: bool) {
     let sb = find_el(els, "sidebar").rect;
     let pb = if peeking { 6.0 } else { 10.0 };
@@ -189,18 +209,18 @@ fn sidebar_footer_and_downloads_stay_inside_window_at_720x480_with_and_without_t
             });
             let els = rt.elements();
             let spaces = find_el(&els, "spaces").rect;
-            let tab_list = find_el(&els, "tab-list").rect;
+            let tab_list = find_el(&els, "sidebar-scroll").rect;
             let dl_panel = find_el(&els, "downloads-panel");
 
             assert_footer_inset(&format!("{scene} tray={with_tray}"), &els, false);
             assert!(
                 tab_list[3] >= 37.5,
-                "{scene} (tray={with_tray}): tab-list height {} too small to use",
+                "{scene} (tray={with_tray}): the sidebar's list height {} too small to use",
                 tab_list[3]
             );
             assert!(
                 !rects_overlap(tab_list, dl_panel.rect),
-                "{scene} (tray={with_tray}): tab-list {:?} overlaps downloads {:?}",
+                "{scene} (tray={with_tray}): the sidebar's list {:?} overlaps downloads {:?}",
                 tab_list,
                 dl_panel.rect
             );
@@ -294,7 +314,7 @@ fn sidebar_footer_and_downloads_stay_inside_window_at_720x480_with_and_without_t
     assert!(maybe_el(&els, "download-sep-1").is_some());
     assert!(maybe_el(&els, "download-sep-2").is_some());
     assert!(maybe_el(&els, "downloads-more").is_some());
-    assert!(maybe_el(&els, "sidebar-upper").is_none(), "desktop layout must not wrap upper sidebar");
+    assert!(rt.scroll_max_f64("sidebar-scroll").map_or(0.0, |m| m.1) < 0.5, "at desktop height the sidebar's list fits");
     assert_footer_inset("desktop 1320x860", &els, false);
 }
 
@@ -316,25 +336,17 @@ fn dense_cramped_docked_and_peeking_sidebars_keep_footer_scroll_and_downloads_di
             let els = rt.elements();
             let tag = format!("{label} peek={peeking}");
             assert_footer_inset(&tag, &els, peeking);
-            let tl = find_el(&els, "tab-list").rect;
-            assert!(tl[3] >= 37.5, "{tag}: tab-list height {} too short", tl[3]);
+            let tl = find_el(&els, "sidebar-scroll").rect;
+            assert!(tl[3] >= 37.5, "{tag}: the sidebar's list height {} too short", tl[3]);
             // Active downloads MUST remain discoverable with a focusable button & progress track even in peek mode without a toolbar!
             let dl = find_el(&els, "downloads-panel");
             assert_eq!(dl.role, "button", "{tag}: compact Downloads card must be a button");
             assert!(dl.focusable, "{tag}: compact Downloads card must be focusable");
-            assert!(!rects_overlap(tl, dl.rect), "{tag}: tab-list overlaps downloads");
-            if let Some(upper) = maybe_el(&els, "sidebar-upper") {
-                assert!(upper.rect[3] >= 80.0, "{tag}: sidebar-upper viewport {:?} too short to scroll", upper.rect);
-                assert!(upper.rect[1] + upper.rect[3] <= tl[1] + 4.0, "{tag}: sidebar-upper overlaps tab-list");
-                let scroll_max = rt.scroll_max_f64("sidebar-upper").map(|m| m.1).unwrap_or(0.0);
-                assert!(scroll_max > 0.5, "{tag}: dense sidebar-upper must be scrollable");
-            }
-            if let Some(kept) = maybe_el(&els, "kept-zone") {
-                assert!(kept.rect[3] >= 33.5, "{tag}: kept-zone squeezed to {}pt", kept.rect[3]);
-            }
-            if let Some(rf) = maybe_el(&els, "regular-folders") {
-                assert!(rf.rect[3] >= 33.5, "{tag}: regular-folders squeezed to {}pt", rf.rect[3]);
-            }
+            assert!(!rects_overlap(tl, dl.rect), "{tag}: the sidebar's list overlaps downloads");
+            assert!(tl[3] >= 80.0, "{tag}: the sidebar's list {tl:?} too short to scroll");
+            let scroll_max = rt.scroll_max_f64("sidebar-scroll").map(|m| m.1).unwrap_or(0.0);
+            assert!(scroll_max > 0.5, "{tag}: a dense sidebar must scroll");
+            assert_sections_whole(&tag, &rt);
             // Clicking the compact card in BOTH docked and peeking mode opens the Downloads drawer.
             let mut t = 0.1;
             click_key(&mut rt, "downloads-panel", &mut t);
@@ -354,14 +366,14 @@ fn dense_cramped_docked_and_peeking_sidebars_keep_footer_scroll_and_downloads_di
             let els = rt.elements();
             let tag = format!("{label} peek={peeking}");
             assert_footer_inset(&tag, &els, peeking);
-            let tl = find_el(&els, "tab-list").rect;
+            let tl = find_el(&els, "sidebar-scroll").rect;
             let tray = find_el(&els, "selection-tray").rect;
             let spaces = find_el(&els, "spaces").rect;
-            assert!(tl[3] >= 37.5, "{tag}: tab-list height {} too short", tl[3]);
+            assert!(tl[3] >= 37.5, "{tag}: the sidebar's list height {} too short", tl[3]);
             assert!(tl[1] + tl[3] <= tray[1] + 0.5);
             assert!(tray[1] + tray[3] <= spaces[1] + 0.5);
-            let scroll_max = rt.scroll_max_f64("sidebar-upper").map(|m| m.1).unwrap_or(0.0);
-            assert!(scroll_max > 0.5, "{tag}: dense upper workspace without downloads must scroll");
+            let scroll_max = rt.scroll_max_f64("sidebar-scroll").map(|m| m.1).unwrap_or(0.0);
+            assert!(scroll_max > 0.5, "{tag}: a dense sidebar without downloads must scroll");
         }
     }
 }
@@ -422,7 +434,7 @@ fn downloads_panel_sizing_is_monotonic_non_greedy_and_handles_impossible_budget_
             assert!(rank >= 1, "{label} at h={h}: downloads disappeared");
             if rank >= 2 {
                 // The room the panel leaves the list (its viewport keeps to whole rows of it).
-                let tl = find_el(&els, "tab-list-frame").rect;
+                let tl = find_el(&els, "sidebar-scroll").rect;
                 let min_tl = if maybe_el(&els, "kept-zone").is_none() && maybe_el(&els, "regular-folders").is_none() {
                     48.0
                 } else {
@@ -434,12 +446,7 @@ fn downloads_panel_sizing_is_monotonic_non_greedy_and_handles_impossible_budget_
                     tl[3]
                 );
             }
-            if let Some(kept) = maybe_el(&els, "kept-zone") {
-                assert!(kept.rect[3] >= 33.5, "{label} at h={h}: kept-zone squeezed to {}pt", kept.rect[3]);
-            }
-            if let Some(rf) = maybe_el(&els, "regular-folders") {
-                assert!(rf.rect[3] >= 33.5, "{label} at h={h}: regular-folders squeezed to {}pt", rf.rect[3]);
-            }
+            assert_sections_whole(&format!("{label} at h={h}"), &rt);
             prev_rank = rank;
         }
     }

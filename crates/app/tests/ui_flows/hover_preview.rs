@@ -707,7 +707,7 @@ fn sidebar_scroll_dismisses_preview_and_late_events_after_close_are_rejected() {
     assert!(rt.state.hover_preview.is_visible());
 
     // Simulate sidebar scroll container advancing -> immediately dismisses preview.
-    rt.state.hover_preview.scroll_offsets[0].set(48.0);
+    rt.state.hover_preview.scroll_offset.set(48.0);
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.hover_preview.is_active(), "sidebar scroll must immediately dismiss hover preview");
     assert!(!has_key(&rt, "hover-preview"));

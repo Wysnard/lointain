@@ -492,7 +492,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         d.at = Some(at);
         changed = true;
     }
-    if s.drag.is_some() && s.sync_drag_after_scroll() {
+    if s.drag.is_some() && s.sync_drag_after_scroll(tx) {
         changed = true;
     }
     if s.drag_folder_hover.is_some() && s.step_drag_folder_hover(clock, tx) {
@@ -565,6 +565,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= bookmark_import::poll(s, tx);
     changed |= keychain_hint(s, tx);
     spaces_footer::sync(s);
+    // Each Space's list opens at its top, as the swipe between Spaces draws it.
+    if s.sidebar_scroll_space != Some(s.b.active_space) {
+        if s.sidebar_scroll_space.replace(s.b.active_space).is_some() {
+            tx.scroll_to_instant("sidebar-scroll", 0.0, 0.0);
+        }
+        s.revealed = None;
+    }
     // With more tabs than fit, the one you are on is always in sight.
     let active = s.b.current().active;
     if active != s.revealed {

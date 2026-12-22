@@ -259,7 +259,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let in_private = s.b.in_private();
     let has_visible_downloads = s.config.downloads.sidebar
         && s.downloads.iter().any(|i| crate::downloads::is_visible(i, in_private));
-    let (scroll_upper, downloads_budget) = sidebar_layout_plan(
+    let (pins_scroll, downloads_budget) = sidebar_layout_plan(
         s,
         win_h,
         peeking,
@@ -311,8 +311,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let new_tab = if s.drag.is_none() {
         rune::memo("new-tab-zone", (look_key, s.theme.layout.row_height.to_bits(), s.theme.radius.control.to_bits(), new_tab_hint.as_str()), build_new_tab)
     } else {
-        drag::item_target(
+        drag::list_target(
             s,
+            "new-tab",
             build_new_tab(),
             |s, it| match it {
                 DragItem::History(_) => false,
@@ -333,8 +334,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         )
     };
 
-    let kept_el = kept_section(s, l, active, win_h, scroll_upper, reduced_motion);
-    let reg_folders_el = regular_folders_section(s, l, active, win_h, scroll_upper, reduced_motion);
+    let kept_el = kept_section(s, l, active, reduced_motion);
+    let reg_folders_el = regular_folders_section(s, l, active, reduced_motion);
 
     let rendered_rows: Vec<(usize, TabId)> = drag::rendered_tab_rows(sp);
     // Open a real row-height slot where the dragged tab will land (mirroring `pins()`), so
@@ -396,45 +397,22 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         let at = to.min(row_els.len());
         row_els.insert(at, row_slot(s, l, at == 0));
     }
-    let row_count = row_els.len();
-    let list = col().w_full().children(row_els);
-    // When the list overflows (say Downloads opened at a short window), its viewport holds whole
-    // rows only, so revealing the active tab never leaves a sliced title at the top.
-    let snapped_h = if s.drag.is_none() { whole_rows_height(s.theme.layout.row_height, row_count, s.tab_list_room) } else { None };
-    // Hit-test the entire today-list against the fixed visual cell grid (`drag::list_gap_for_drag`),
-    // accounting for scroll offset, so rows part the instant the hand enters them without jitter.
-    let mut tab_list = col()
+    // The loose tabs and the empty space under them, down to the bottom of the scroll: a drop or a
+    // secondary click there is the list's. It scrolls with the rest, so a point in it is a point
+    // among its rows (`drag::list_gap_for_drag`), whatever the scroll. `grow` alone would give it
+    // only the room left over, so its rows' height is its least.
+    let rows_h = drag::list_h(s.theme.layout.row_height, row_els.len());
+    let tab_list = col()
         .key("tab-list")
         .multiselectable(true)
         .w_full()
-        .min_h(if sp.tabs.is_empty() { 0.0 } else { 38.0 })
-        .scroll(rune::ScrollSpec::default())
+        .grow(1.0)
+        .min_h(rows_h)
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
-        .child(list);
-    tab_list = match snapped_h {
-        Some(h) => tab_list.h(h).shrink_by(0.0),
-        None => tab_list.grow(1.0),
-    };
-    if snapped_h.is_some() || s.tab_list_hidden_above {
-        // Edge-triggered (never per frame): rows hidden above turn the overflow cue on.
-        tab_list = tab_list.on_near_top_if(1.0, |s: &mut State, near: bool| {
-            let hidden = !near;
-            let changed = s.tab_list_hidden_above != hidden;
-            s.tab_list_hidden_above = hidden;
-            changed
-        });
-    }
-    if s.drag.is_some() {
-        let scroll = s.tab_list_scroll.clone();
-        tab_list = tab_list
-            .on_layout(|s: &mut State, r: [f32; 4]| s.tab_list_rect = Some(crate::sidebar_peek::to_main_rect(s, r)))
-            .on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
-    } else if s.hover_preview.is_active() {
-        let scroll = s.hover_preview.scroll_offsets[0].clone();
-        tab_list = tab_list.on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
-    }
-    let rest = drag::item_target(
+        .child(col().w_full().children(row_els));
+    let rest = drag::list_target(
         s,
+        "tab-list",
         tab_list,
         |s, it| match it {
             DragItem::History(_) => false,
@@ -445,15 +423,13 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             DragItem::Tab(t) => {
                 let sp = s.b.current();
                 let rows = drag::rendered_tab_rows(sp);
-                let y_in_list = p.y + s.tab_list_scroll.get();
-                drag::list_gap_for_drag(sp, &rows, t, s.theme.layout.row_height, y_in_list, landing(s, false))
+                drag::list_gap_for_drag(sp, &rows, t, s.theme.layout.row_height, p.y, landing(s, false))
                     .map(|gap| Spot::Gap { pinned: false, gap })
             }
             DragItem::Tabs { .. } => {
                 let sp = s.b.current();
                 let rows = drag::rendered_tab_rows(sp);
-                let y_in_list = p.y + s.tab_list_scroll.get();
-                crate::selection_drag::multi_list_gap_at(sp, &rows, &s.drag_tabs, s.theme.layout.row_height, y_in_list)
+                crate::selection_drag::multi_list_gap_at(sp, &rows, &s.drag_tabs, s.theme.layout.row_height, p.y)
                     .map(|gap| Spot::Gap { pinned: false, gap })
             }
             DragItem::Folder(_) => {
@@ -505,8 +481,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         } else {
             l.line
         }));
-    let divider = drag::item_target(
+    let divider = drag::list_target(
         s,
+        "divider",
         divider,
         |s, it| match it {
             DragItem::History(_) => false,
@@ -535,83 +512,56 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // The Space's own part (title to tab list) in one pane, which a sideways swipe slides
     // aside to bring in the next Space (`space_swipe.rs`); what is profile-wide stays put.
     let mut pane = col().key("space-pane").w_full().min_h(0.0).grow(1.0).gap(10.0);
-    if scroll_upper {
-        // Dense compact height: scroll the upper workspace (Space header, pins,
-        // kept tabs, New tab, and folders) so the tab list, compact Downloads card, selection tray,
-        // and Spaces footer with its full bottom inset never overflow or get pushed off screen.
-        let mut upper = col()
-            .key("sidebar-upper")
-            .w(w - 14.0)
-            .min_h(0.0)
-            .shrink_by(1.0)
-            .mx(-3.0)
-            .px(3.0)
-            .my(-3.0)
-            .py(3.0)
-            .gap(10.0)
-            .scroll(rune::ScrollSpec::default());
-        upper = upper.child(header);
-        upper = upper.child(pins.unwrap_or_else(el));
-        if let Some(kept) = kept_el {
-            if !sp.pinned.is_empty() {
-                upper = upper.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
-            }
-            upper = upper.child(kept);
-        }
-        upper = upper.child(divider).child(new_tab);
-        if let Some(rf) = reg_folders_el {
-            upper = upper.child(rf);
-        }
-        pane = pane.child(upper);
-    } else {
-        pane = pane.child(header);
-        // Always a child, empty for a space with no pins, so switching spaces keeps every row after
-        // it in its place (a child coming and going made the old rows ghost over the new ones).
-        pane = pane.child(pins.unwrap_or_else(el));
-        if let Some(kept) = kept_el {
-            if !sp.pinned.is_empty() {
-                pane = pane.child(el().key("pins-divider").w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
-            }
-            pane = pane.child(kept);
-        }
-        pane = pane.child(divider).child(new_tab);
-        if let Some(rf) = reg_folders_el {
-            pane = pane.child(rf);
-        }
-    }
-    // The frame takes the room the sidebar leaves the list and reports it; the list inside keeps
-    // to whole rows of it when it overflows, with a hairline over its top while rows hide above.
-    let mut frame = col()
-        .key("tab-list-frame")
+    pane = pane.child(header);
+    // Everything under the Space's name and pins is one list with one scroll: kept rows, New tab,
+    // the folders and the loose tabs. No part has a height or a scroll of its own, so a short
+    // window shows less of the list, never a folder cut down to a sliver. Its edges fade while
+    // rows hide under them.
+    let mut list = col()
+        .key("sidebar-scroll")
         .w_full()
-        .min_h(if sp.tabs.is_empty() { 0.0 } else { 38.0 })
+        .min_h(0.0)
         .grow(1.0)
-        .on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
-            // Only a change in the snapped height asks for a new view: a room that grows or
-            // shrinks within the same whole rows (or while everything fits) costs nothing.
-            let row_h = s.theme.layout.row_height;
-            let before = whole_rows_height(row_h, row_count, s.tab_list_room);
-            s.tab_list_room = r[3];
-            if whole_rows_height(row_h, row_count, r[3]) != before {
-                // The viewport snaps to a new height: bring the active tab back into view
-                // against it (the next poll reveals it again), so it settles on whole rows.
+        .gap(10.0)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(SCROLL_FADE)
+        .scroll_margin(SCROLL_FADE)
+        .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
+            // Less room (Downloads opened, a shorter window) may hide the tab you are on: the
+            // next poll reveals it again. The view itself reads none of this.
+            let r = crate::sidebar_peek::to_main_rect(s, r);
+            if s.sidebar_scroll_rect.is_none_or(|was| r[3] < was[3] - 0.5) {
                 s.revealed = None;
-            } else {
-                tx.live_only();
+                tx.wake_after(std::time::Duration::ZERO);
             }
+            s.sidebar_scroll_rect = Some(r);
+            tx.live_only();
         });
-    if snapped_h.is_some() && s.tab_list_hidden_above {
-        frame = frame.child(
-            el().key("tab-list-more-above")
-                .w_full()
-                .h(1.0)
-                .px(8.0)
-                .shrink_by(0.0)
-                .child(el().w_full().h(1.0).fill(l.line)),
-        );
+    if s.drag.is_some() || s.hover_preview.is_active() {
+        // A drag dismisses the hover preview: only one of them watches.
+        let scroll = if s.drag.is_some() { &s.drag_scroll } else { &s.hover_preview.scroll_offset }.clone();
+        list = list.on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
     }
-    pane = pane.child(frame.child(rest));
-    c = c.child(crate::space_swipe::pane(s, l, pane, win_h));
+    // Always a child, empty for a space with no pins, so switching spaces keeps every row after
+    // it in its place (a child coming and going made the old rows ghost over the new ones).
+    let pins = pins.unwrap_or_else(el);
+    if pins_scroll {
+        list = list.child(pins);
+    } else {
+        pane = pane.child(pins);
+    }
+    if let Some(kept) = kept_el {
+        if !sp.pinned.is_empty() {
+            list = list.child(el().key("pins-divider").w_full().px(4.0).shrink_by(0.0).child(el().w_full().h(1.0).fill(l.line)));
+        }
+        list = list.child(kept);
+    }
+    list = list.child(divider).child(new_tab);
+    if let Some(rf) = reg_folders_el {
+        list = list.child(rf);
+    }
+    pane = pane.child(list.child(rest));
+    c = c.child(crate::space_swipe::pane(s, l, pane));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
     }
@@ -662,20 +612,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
 // ---- Height planning: rows, chrome & dock fit ---------------------------------------------------
 
-/// The regular tab list's viewport height when `rows` rows of `row_height` overflow `room`:
-/// whole rows only (at least one, the active tab revealed in it), leaving a point for the
-/// overflow hairline. `None` when every row fits or the room is not measured yet. Rows are
-/// `row_height + 2 * ROW_PAD_Y` apart and the first carries `ROW_TOP_FIRST` above it.
-pub fn whole_rows_height(row_height: f32, rows: usize, room: f32) -> Option<f32> {
-    let pitch = row_height + 2.0 * drag::ROW_PAD_Y;
-    let lead = drag::ROW_TOP_FIRST - drag::ROW_PAD_Y;
-    let content = lead + rows as f32 * pitch;
-    if rows == 0 || room <= 0.0 || content <= room + 0.5 {
-        return None;
-    }
-    let fit = (((room - 1.0 - lead) / pitch).floor().max(1.0)) as usize;
-    Some(lead + fit.min(rows) as f32 * pitch)
-}
+/// How far the sidebar's list fades at an edge that hides rows; a tab brought into view stops
+/// clear of it.
+const SCROLL_FADE: f32 = 16.0;
 
 /// The height the sidebar plans for: the window's, else the page slot's bottom, else the default
 /// window's.
@@ -714,14 +653,13 @@ fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
     sidebar_chrome_min(s, peeking, has_tray) + gap + crate::extensions::DOCK_HEIGHT + gap <= sidebar_plan_height(s, win_h) + 0.5
 }
 
-/// Plans the vertical sidebar layout for `win_h`: returns `(scroll_upper, downloads_budget)`.
+/// Plans the vertical sidebar layout for `win_h`: returns `(pins_scroll, downloads_budget)`.
 ///
 /// Guarantees that the Spaces footer (with its full bottom inset), selection tray (when shown),
-/// usable tab list, and—whenever downloads are visible—at least the 44pt compact Downloads card
-/// stay inside the window in both docked and peeking sidebars. When dense upper content
-/// (multiple pin rows, kept tabs, folders) would otherwise overflow
-/// or crowd out the compact card, `scroll_upper` wraps the upper workspace in a scrollable region
-/// while capping downloads to the compact summary so content stays reachable without oscillation.
+/// a usable list, and—whenever downloads are visible—at least the 44pt compact Downloads card
+/// stay inside the window in both docked and peeking sidebars. The pins keep their place over the
+/// list while there is room for it; when they would crowd out the list or the compact card,
+/// `pins_scroll` puts them at the top of the list's own scroll and caps downloads to the summary.
 #[allow(clippy::too_many_arguments)]
 fn sidebar_layout_plan(
     s: &State,
@@ -746,7 +684,8 @@ fn sidebar_layout_plan(
         outer += crate::extensions::DOCK_HEIGHT + gap;
     }
 
-    // 2. Minimum height required by the upper workspace if laid out directly (no upper scroll).
+    // 2. The least the Space's own part asks for with its pins in place: a row of each section of
+    //    the list in view.
     let mut upper_min = 0.0_f32;
     let header_h = if s.creating_space.is_some()
         || (!s.b.in_private() && s.renaming.as_ref().is_some_and(|(id, _)| *id == sp.id))
@@ -789,19 +728,19 @@ fn sidebar_layout_plan(
     let direct_min_no_dl = outer + upper_min;
     let direct_dl_budget = (h - direct_min_no_dl - gap).max(0.0);
 
-    // Trigger upper scrolling whenever direct layout would overflow the window (even with no
-    // downloads) or leave less room than the 44pt compact Downloads card when downloads exist.
-    let needs_upper_scroll = if has_visible_downloads {
+    // The pins scroll whenever that would overflow the window (even with no downloads) or leave
+    // less room than the 44pt compact Downloads card when downloads exist.
+    let crowded = if has_visible_downloads {
         direct_dl_budget + 0.5 < crate::downloads::COMPACT_SUMMARY_H
     } else {
         direct_min_no_dl > h + 0.5
     };
 
-    if needs_upper_scroll {
-        // Reserve a comfortable scrollable viewport for upper chrome (`UPPER_MIN_SCROLL_H`) and
-        // cap downloads to the compact summary card so it never steals rows while upper is scrolled.
-        const UPPER_MIN_SCROLL_H: f32 = 80.0;
-        let scroll_budget = (h - outer - (UPPER_MIN_SCROLL_H + gap) - gap)
+    if crowded {
+        // Reserve a comfortable viewport for the list (this, over the minimum tab row already in
+        // `outer`) and cap downloads to the compact summary card so it never steals rows from it.
+        const LIST_MIN_H: f32 = 80.0;
+        let scroll_budget = (h - outer - (LIST_MIN_H + gap) - gap)
             .max(0.0)
             .min(crate::downloads::COMPACT_SUMMARY_H);
         (true, scroll_budget)
@@ -1188,7 +1127,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
 // ---- Kept & regular sections, folder blocks & the spaces bar ------------------------------------
 
 /// The Kept section between pinned tiles and the divider: loose kept links and kept folders.
-fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper_scroll: bool, reduced_motion: bool) -> Option<El> {
+fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_kept = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept);
     let dragging_history = matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
@@ -1214,8 +1153,9 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper
                         .font(l.font(11.5, 500.0))
                         .color(if over { l.ink } else { l.muted }),
                 );
-            return Some(drag::item_target(
+            return Some(drag::list_target(
                 s,
+                "history-kept-drop",
                 slot,
                 |_, it| matches!(it, DragItem::History(_)),
                 |_, _, _| Some(Spot::KeptGap(0)),
@@ -1249,8 +1189,9 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper
                 ));
             }
         }
-        let r = drag::item_target(
+        let r = drag::list_target(
             s,
+            format!("kept-{}", id.0),
             r,
             |s, it| match it {
                 DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_kept_gap(s, &s.drag_tabs),
@@ -1303,37 +1244,18 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper
         children.push(folder_editor_row(s, l));
     }
 
-    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some();
-    let base_min = s.theme.layout.row_height.min(34.0);
-    let max_h = if in_upper_scroll {
-        if has_reg_folders { 104.0 } else { 136.0 }
-    } else {
-        let cap = (win_h * 0.42).max(160.0);
-        let smooth = if has_reg_folders {
-            72.0 + (win_h - 480.0).max(0.0) * 0.75
-        } else {
-            104.0 + (win_h - 480.0).max(0.0) * 0.75
-        };
-        smooth.min(cap)
-    };
-    let mut zone = col()
+    let zone = col()
         .key("kept-zone")
         .multiselectable(true)
         .w_full()
-        .min_h(base_min)
-        .max_h(max_h)
-        .shrink_by(if in_upper_scroll { 0.0 } else { 1.0 })
-        .scroll(rune::ScrollSpec::default())
+        .shrink_by(0.0)
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Kept), p, tx))
         .children(children);
-    if s.hover_preview.is_active() {
-        let scroll = s.hover_preview.scroll_offsets[1].clone();
-        zone = zone.on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
-    }
     let kept_len = sp.kept.len();
     let folder_len = kept_folders.len();
-    Some(drag::item_target(
+    Some(drag::list_target(
         s,
+        "kept-zone",
         zone,
         |s, it| match it {
             DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_kept_gap(s, &s.drag_tabs),
@@ -1353,7 +1275,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper
 }
 
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
-fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f32, in_upper_scroll: bool, reduced_motion: bool) -> Option<El> {
+fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
     let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
@@ -1374,27 +1296,13 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, win_h: f3
     if creating_reg {
         children.push(folder_editor_row(s, l));
     }
-    let base_min = s.theme.layout.row_height.min(34.0);
-    let max_h = if in_upper_scroll {
-        72.0
-    } else {
-        let cap = (win_h * 0.28).max(120.0);
-        (52.0 + (win_h - 480.0).max(0.0) * 0.50).min(cap)
-    };
-    let mut zone = col()
+    let zone = col()
         .key("regular-folders")
         .multiselectable(true)
         .w_full()
-        .min_h(base_min)
-        .max_h(max_h)
-        .shrink_by(if in_upper_scroll { 0.0 } else { 1.0 })
-        .scroll(rune::ScrollSpec::default())
+        .shrink_by(0.0)
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
         .children(children);
-    if s.hover_preview.is_active() {
-        let scroll = s.hover_preview.scroll_offsets[2].clone();
-        zone = zone.on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
-    }
     Some(zone)
 }
 
@@ -1643,8 +1551,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         }
 
         let row_el = drag::folder_source(row_el, fid);
-        let row_el = drag::item_target(
+        let row_el = drag::list_target(
             s,
+            format!("folder-{}", fid.0),
             row_el,
             move |s, it| match it {
                 DragItem::History(_) => section == Section::Kept,
@@ -1743,8 +1652,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         ));
                     }
                 }
-                let r = drag::item_target(
+                let r = drag::list_target(
                     s,
+                    format!("in-folder-{}-{c_idx}", fid.0),
                     r,
                     move |s, it| match it {
                         DragItem::History(_) => section == Section::Kept,
@@ -1814,8 +1724,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .fill(guide_color),
             );
         }
-        let children_box = drag::item_target(
+        let children_box = drag::list_target(
             s,
+            format!("folder-tabs-{}", fid.0),
             children_box,
             move |s, it| match it {
                 DragItem::History(_) => section == Section::Kept,
