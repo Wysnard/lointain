@@ -2096,4 +2096,100 @@ mod tests {
         let hues: std::collections::HashSet<u32> = fake(12).iter().map(|e| monogram_hue(&e.id) as u32 / 20).collect();
         assert!(hues.len() >= 6, "twelve ids spread over the wheel: {hues:?}");
     }
+
+    /// Regression: when Chromium's PrefHashFilter resets `extensions.settings.<id>` (stripping
+    /// `path`/`location`/`manifest`) and GarbageCollectExtensions empties `Profile/Default/Extensions/`
+    /// while the extension is still loaded and enabled in Chromium, `reload_extensions` must keep
+    /// the extension and its decoded icon in the dock until Chromium itself confirms it is gone or
+    /// disabled.
+    #[test]
+    fn live_extension_survives_disk_wipe_while_chromium_still_runs_it() {
+        use lointain_core::ext_manage::{ExtInfo, Snapshot};
+
+        let root = std::env::temp_dir().join(format!("lointain-ext-disk-wipe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let default_dir = root.join("Profile/Default");
+        let bw_id = "nngceckbapebfimnlniiiahkandclblb";
+        let bw_dir = default_dir.join(format!("Extensions/{bw_id}/2026.11.1_0"));
+        std::fs::create_dir_all(&bw_dir).unwrap();
+        std::fs::write(
+            bw_dir.join("manifest.json"),
+            r#"{"name":"Bitwarden","action":{"default_popup":"popup/index.html"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            default_dir.join("Secure Preferences"),
+            serde_json::json!({
+                "extensions": {
+                    "settings": {
+                        bw_id: {
+                            "location": 1,
+                            "path": format!("{bw_id}/2026.11.1_0"),
+                            "disable_reasons": []
+                        }
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let mut st = State::demo();
+        st.dir = root.clone();
+        st.engine_live = true;
+        assert!(st.reload_extensions(), "initial load finds Bitwarden on disk");
+        assert_eq!(st.extensions.len(), 1);
+        let fake_icon = rune::Pixels::from_rgba(1, 1, vec![0x17, 0x5d, 0xdc, 0xff]);
+        st.extension_icons.insert(bw_id.into(), fake_icon.clone());
+
+        // Chromium resets Secure Preferences (leaving only runtime keys, no path/location) and
+        // GarbageCollectExtensions deletes Profile/Default/Extensions/<id>/.
+        std::fs::remove_dir_all(default_dir.join("Extensions")).unwrap();
+        std::fs::create_dir_all(default_dir.join("Extensions")).unwrap();
+        std::fs::write(
+            default_dir.join("Secure Preferences"),
+            serde_json::json!({
+                "extensions": {
+                    "settings": {
+                        bw_id: { "active_bit": false, "has_started_service_worker": true }
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        // 1. Before Chromium's extension manager snapshot arrives: hold the extension and ask for
+        //    a refresh rather than dropping its icon from the dock.
+        let (_, needs_refresh) = st.reload_extensions_checked();
+        assert!(needs_refresh, "disk disappearance while live asks Chromium to confirm");
+        assert_eq!(st.extensions.len(), 1, "Bitwarden stays in dock pending Chromium confirmation");
+        assert_eq!(st.extensions[0].id, bw_id);
+        assert!(st.extension_icons.contains_key(bw_id), "decoded icon preserved");
+
+        // 2. Chromium answers that Bitwarden is still installed and ENABLED: it stays in the dock
+        //    with its popup metadata and decoded PNG icon intact.
+        st.ext_bridge.snapshot = Some(Snapshot {
+            items: vec![ExtInfo {
+                id: bw_id.into(),
+                name: "Bitwarden".into(),
+                state: "ENABLED".into(),
+                location: "FROM_STORE".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        st.reload_extensions();
+        assert_eq!(st.extensions.len(), 1, "Bitwarden stays in dock while Chromium reports ENABLED");
+        assert_eq!(st.extensions[0].page.as_deref(), Some("popup/index.html"));
+        assert!(st.extension_icons.contains_key(bw_id), "decoded icon stays intact");
+
+        // 3. When Chromium confirms it was actually uninstalled (no longer in snapshot), it is
+        //    cleanly removed from the dock.
+        st.ext_bridge.snapshot = Some(Snapshot::default());
+        assert!(st.reload_extensions(), "uninstalled extension is removed once Chromium confirms");
+        assert!(st.extensions.is_empty(), "dock clears once Chromium confirms removal");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

@@ -296,6 +296,10 @@ pub struct State {
     pub scheme: Option<(bool, bool)>,
     /// Loaded extensions (startup unpacked + Chromium profile), for address bar buttons and the bar.
     pub extensions: Vec<crate::extensions::Extension>,
+    /// Extensions seen on disk in this session, keyed by id, so a transient disk gap or a
+    /// Chromium prefs reset / garbage-collect never drops a live extension's dock entry while
+    /// Chromium still has it loaded and enabled.
+    pub(crate) known_extensions: HashMap<String, crate::extensions::Extension>,
     /// Validated unpacked extension folders passed to Chromium at startup (from config.toml / env).
     pub unpacked_extensions: Vec<PathBuf>,
     /// Extensions loaded from config folders (`--load-extension`): they run in every Space's
@@ -333,6 +337,9 @@ pub struct State {
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
     pub extension_icons: HashMap<String, rune::Pixels>,
+    /// Decoded extension PNG icons seen in this session, preserved if the on-disk folder is
+    /// removed while Chromium still runs the extension.
+    pub(crate) known_extension_icons: HashMap<String, rune::Pixels>,
     pub(crate) extension_buttons: HashMap<String, [f32; 4]>,
     /// The sidebar's bottom extension dock: first visible icon and unspent wheel travel.
     pub ext_dock: crate::extensions::Dock,
@@ -595,6 +602,7 @@ impl State {
             hover_excluded: false,
             scheme: None,
             extensions: vec![],
+            known_extensions: HashMap::new(),
             unpacked_extensions: vec![],
             everywhere_extensions: Default::default(),
             ext_manager: Default::default(),
@@ -613,6 +621,7 @@ impl State {
             download_pending: HashMap::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
+            known_extension_icons: HashMap::new(),
             extension_buttons: HashMap::new(),
             ext_dock: crate::extensions::Dock::default(),
             saved_window: None,
