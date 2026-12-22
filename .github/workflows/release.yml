@@ -41,7 +41,7 @@ jobs:
       tag_name: ${{ steps.rp.outputs.tag_name || steps.rp-tag.outputs.tag_name }}
       version: ${{ steps.rp.outputs.version || steps.rp-tag.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         id: rp
         with:
           config-file: release-please-config.json
@@ -75,7 +75,7 @@ jobs:
           exit 1
 
       - name: Tag and create GitHub Release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         id: rp-tag
         if: steps.merge-pr.outputs.merged == 'true'
         with:
@@ -94,7 +94,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
@@ -127,7 +127,7 @@ jobs:
         run: mkdir -p /Users/Shared/lointain/cef-cache
 
       - name: Cache CEF and Sparkle binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             /Users/Shared/lointain/cef-cache
