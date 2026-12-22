@@ -26,7 +26,9 @@ tooling = ["rune/tooling"]
 lointain-core = { workspace = true }
 lointain-engine = { workspace = true }
 lointain-ui = { workspace = true }
-rune = { workspace = true }
+# Rune's private AppKit calls (resize cursors, keys such as Ctrl+Tab, word breaks) are opt-in since
+# they bar an App Store build; Lointain ships outside it and keeps them.
+rune = { workspace = true, features = ["apple-private-apis"] }
 mlua = { version = "0.12", features = ["luau", "vendored"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
