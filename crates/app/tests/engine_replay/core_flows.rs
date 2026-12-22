@@ -383,7 +383,7 @@ fn a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward() {
 /// A browser shortcut pressed while the page had the keyboard runs as if pressed in the window.
 #[test]
 fn a_shortcut_from_the_page_runs() {
-    let (mut rt, replay) = after_open_page(&[Command::CloseTab(TAB)], |_| {});
+    let (mut rt, replay) = after_open_page(&[hold(TAB, 1)], |_| {});
     deliver(&mut rt, &replay, Event::Shortcut("tab.close".into()));
     assert!(rt.state.b.tab(TabId(TAB)).is_none(), "⌘W from inside the page closed the tab");
     played_to_the_end(&replay, "shortcut");

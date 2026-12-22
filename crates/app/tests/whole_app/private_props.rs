@@ -73,7 +73,7 @@ fn typed(rt: &mut Runtime<State>, text: &str) {
 const CMD: Mods = Mods { cmd: true, shift: false, alt: false, ctrl: false, logo: false };
 
 /// Every promise, after one step. `step` names it for the failure message.
-fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, created_private: &mut Vec<u64>, ever_private: &mut Vec<u64>, was_open: &mut bool) {
+fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, ever_private: &mut Vec<u64>, was_open: &mut bool) {
     // The bar, as a person outside private browsing would search it: no private page shows.
     if !rt.state.b.in_private() && !rt.state.bar.open {
         let q = std::mem::replace(&mut rt.state.bar.query, rune::TextEdit::new("secret"));
@@ -103,9 +103,6 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, created_
             Command::CreateTab { url, .. } => assert!(!url.contains("secret"), "after {step}: a private page was made in the normal cookie jar: {c:?}"),
             Command::CreatePrivateTab { tab, url } => {
                 assert!(url.contains("secret"), "after {step}: a normal page was made in the private jar: {c:?}");
-                if !created_private.contains(tab) && !ever_private.contains(tab) {
-                    created_private.push(*tab);
-                }
                 if !ever_private.contains(tab) {
                     ever_private.push(*tab);
                 }
@@ -123,9 +120,21 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, created_
         let last_create = r.sent.iter().rposition(|c| matches!(c, Command::CreatePrivateTab { .. }));
         let last_end = r.sent.iter().rposition(|c| *c == Command::EndPrivate);
         assert!(last_end.is_some() && last_end > last_create, "after {step}: private browsing ended without EndPrivate after its last page");
-        for t in created_private.drain(..) {
-            assert!(r.sent.contains(&Command::CloseTab(t)), "after {step}: private page {t} was never closed in Chromium");
+        // A closed tab's page may have waited behind Undo first, so follow each page from key to key.
+        let mut alive: Vec<u64> = vec![];
+        for c in &r.sent {
+            match c {
+                Command::CreatePrivateTab { tab, .. } if !alive.contains(tab) => alive.push(*tab),
+                Command::HoldTab { tab: from, hold: to, .. } | Command::PromoteTab { from, to } => {
+                    if let Some(k) = alive.iter_mut().find(|k| *k == from) {
+                        *k = *to;
+                    }
+                }
+                Command::CloseTab(t) => alive.retain(|k| k != t),
+                _ => {}
+            }
         }
+        assert!(alive.is_empty(), "after {step}: private pages {alive:?} were never closed in Chromium");
     }
     if !open {
         assert!(!s.find.searched.contains("secret") && !s.bar.query.text.contains("secret"), "after {step}: words typed on a private page outlived it: find {:?}, bar {:?}", s.find.searched, s.bar.query.text);
@@ -165,7 +174,6 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
         let (mut rt, replay) = app(&format!("seed{seed}"));
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut n = 0u64;
-        let mut created_private = vec![];
         let mut ever_private = vec![];
         let mut was_open = false;
         let mut log: Vec<String> = vec![];
@@ -310,7 +318,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
             rt.frame(1.0 / 60.0);
             log.push(step);
             let at = format!("seed {seed}: {}", log.join(" → "));
-            check(&mut rt, &replay, &at, &mut created_private, &mut ever_private, &mut was_open);
+            check(&mut rt, &replay, &at, &mut ever_private, &mut was_open);
         }
     }
 }

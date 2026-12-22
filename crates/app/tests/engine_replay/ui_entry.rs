@@ -19,7 +19,7 @@ fn clicking_a_tab_row_and_its_close_button() {
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     played_to_the_end(&replay, "click-row");
 
-    let steps = with(started(4, NEXT), &[Command::CloseTab(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }]);
+    let steps = with(started(4, NEXT), &[hold(4, 1), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     click_label(&mut rt, "Close tab");
@@ -33,11 +33,15 @@ fn clicking_a_tab_row_and_its_close_button() {
 #[test]
 fn next_previous_close_and_reopen() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
-    let steps = with(started(4, NEXT), &[
+    let mut steps = with(started(4, NEXT), &[
         Command::CreateTab { tab: 3, url: home.clone(), jar: 0 },
         Command::FocusPage(3),
         Command::FocusPage(4),
-        Command::CloseTab(4),
+        hold(4, 1),
+    ]);
+    steps.extend(busy_with(1, ""));
+    let steps = with(steps, &[
+        let_go(1),
         Command::CreateTab { tab: 5, url: next.clone(), jar: 0 },
         Command::FocusPage(5),
     ]);
@@ -654,9 +658,10 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
         Command::FocusPage(TAB),
         Command::FocusPage(4),
         // 5. Hover tile and click its close × button -> closes tab 4 and focuses tab 3.
-        Command::CloseTab(4),
-        // 6. Enter Private space -> extension tiles are hidden.
+        hold(4, 1),
+        // 6. Enter Private space -> extension tiles are hidden, and the close's Undo ends.
         Command::FocusUi,
+        let_go(1),
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
 

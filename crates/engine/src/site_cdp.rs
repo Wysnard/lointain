@@ -164,7 +164,7 @@ pub(crate) fn send_internal_site_cdp(key: TabKey, method: &str, params: serde_js
         let Some(browser) = tab.view.browser() else { return false };
         let Some(host) = browser.host() else { return false };
         if tab.cdp_reg.is_none() {
-            let mut obs = LointainDevToolsObserver::new(key);
+            let mut obs = LointainDevToolsObserver::new(tab.shared_key.clone());
             tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
         }
         host.send_dev_tools_message(Some(msg.as_bytes())) != 0
@@ -265,11 +265,12 @@ pub(crate) static MEDIA_ACCESS: LazyLock<Mutex<std::collections::HashSet<TabKey>
 /// Running downloads, by id, and the tab each came from.
 pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// What the page is asked: `'playing'` when a `video` or `audio` element is playing (not paused,
-/// not ended), or `'typing'` when the user has unsaved form edits (text inputs, textareas,
-/// `contenteditable` composers, toggled checkboxes/radios, or changed `<select>` choices,
-/// including inside open shadow roots), in the page or any same-origin frame. Cross-origin
-/// frames and closed shadow roots cannot be read and count as not busy.
+/// What the page is asked: `'typing'` when the user has unsaved form edits (text inputs,
+/// textareas, `contenteditable` composers, toggled checkboxes/radios, or changed `<select>`
+/// choices, including inside open shadow roots), `'playing'` when a `video` or `audio` element
+/// is playing (not paused, not ended), in the page or any same-origin frame. Text comes first:
+/// a page doing both is one that holds something Undo must bring back. Cross-origin frames and
+/// closed shadow roots cannot be read and count as not busy.
 pub(crate) const PLAYING_JS: &str = r#"(() => {
   const roots = (root) => {
     const out = [root];
@@ -282,8 +283,6 @@ pub(crate) const PLAYING_JS: &str = r#"(() => {
     return out;
   };
   const all = roots(document);
-  const playing = all.some((r) => [...r.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
-  if (playing) return 'playing';
   const typed = all.some((r) => {
     if ([...r.querySelectorAll('input, textarea')].some((e) => {
       if (e.type === 'checkbox' || e.type === 'radio') return e.checked !== e.defaultChecked;
@@ -295,6 +294,8 @@ pub(crate) const PLAYING_JS: &str = r#"(() => {
     return false;
   });
   if (typed) return 'typing';
+  const playing = all.some((r) => [...r.querySelectorAll('video, audio')].some((m) => !m.paused && !m.ended));
+  if (playing) return 'playing';
   // A page that asks "Leave site?" before it goes (a beforeunload guard, once the person has
   // used the page: Chromium's own rule for showing that dialog) holds work it means to keep.
   // `getEventListeners` exists because the question is asked with the console's API.
@@ -708,7 +709,7 @@ pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
             return Err("tab host not ready".to_string());
         };
         if tab.cdp_reg.is_none() {
-            let mut obs = LointainDevToolsObserver::new(key);
+            let mut obs = LointainDevToolsObserver::new(tab.shared_key.clone());
             tab.cdp_reg = host.add_dev_tools_message_observer(Some(&mut obs));
         }
         if host.send_dev_tools_message(Some(msg.as_bytes())) != 0 {

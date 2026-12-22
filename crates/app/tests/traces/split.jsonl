@@ -2,7 +2,7 @@
 # ⌘W closes the right one. The rest stays full size.
 # COMPOSED from two-tabs.jsonl's recorded answers: up to the second page's favicon the app sends
 # exactly what ⌘T sends there (the split is the app's own layout, which Chromium never sees),
-# then CloseTab as two-tabs.jsonl closes its tab. Re-record with scripts/check-traces.sh --record.
+# then HoldTab and CloseTab as two-tabs.jsonl closes its tab. Re-record with scripts/check-traces.sh --record.
 # Start state: a first run with default config (spaces Personal and Work, so the first tab is 3).
 {"format":1}
 {"got":"Ready"}
@@ -33,5 +33,8 @@
 {"got":{"Title":[4,"Lointain test next"]}}
 {"sent":{"FocusPage":4}}
 {"sent":{"FetchFavicon":{"tab":4,"url":"http://127.0.0.1:47183/favicon.ico"}}}
-{"sent":{"CloseTab":4}}
-{"got":{"Closed":4}}
+{"sent":{"HoldTab":{"tab":4,"hold":1729382256910270465,"req":1}}}
+{"got":{"Busy":{"tab":1729382256910270465,"req":1,"busy":false}}}
+{"got":{"CdpResult":{"id":1000000005,"tab":1729382256910270465,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}
+{"sent":{"CloseTab":1729382256910270465}}
+{"got":{"Closed":1729382256910270465}}

@@ -292,6 +292,9 @@ impl State {
 
     /// Makes `id`'s page (see [`State::create_page_command`]) and remembers its jar.
     pub(crate) fn create_page(&mut self, id: TabId, url: String) {
+        if self.take_reopened_page(id) {
+            return;
+        }
         let cmd = self.create_page_command(id, url);
         self.engine.send(cmd);
         self.created.insert(id);
@@ -338,6 +341,7 @@ impl State {
 
     /// Tells Chromium to let `jar` go: its cookies now, its folder at the next start.
     pub(crate) fn let_jar_go(&mut self, jar: JarId) {
+        self.release_held_in(jar);
         // Recorded first, in jars.json: only a jar recorded as let go is ever deleted, and a
         // crash before the session is saved still deletes it at the next start.
         self.jar_map.drop_jar(jar.0);
@@ -399,6 +403,7 @@ impl State {
             // start, recorded in jars.json before anything acts (a crash before the save still
             // wipes, and the start that wipes marks it done before Chromium runs), and only its
             // cookies go now (not recorded as let go, which would delete later sign-ins again).
+            self.release_held_in(old);
             self.jar_map.wipe_original = true;
             self.write_jars_now();
             self.engine.send(Command::DropJar(old.0));

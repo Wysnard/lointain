@@ -6,6 +6,8 @@
 mod arguments_and_aftermath;
 #[path = "engine_replay/core_flows.rs"]
 mod core_flows;
+#[path = "engine_replay/held_pages.rs"]
+mod held_pages;
 #[path = "engine_replay/incognito.rs"]
 mod incognito;
 #[path = "engine_replay/prefs_notices_pdfs.rs"]
@@ -202,6 +204,23 @@ fn moved(steps: Vec<Step>, before: &[Command], tab: u64, after: &[Command]) -> V
     steps.push(Step::Sent(Command::AskBusy { tab, req }));
     steps.push(Step::Got(Event::Busy { tab, req, busy: false }));
     with(steps, after)
+}
+
+/// What closing `tab` sends when it has a page: its page waits behind Undo, the `n`th to do so.
+fn hold(tab: u64, n: u64) -> Command {
+    Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
+}
+
+/// The `n`th page kept behind Undo is let go.
+fn let_go(n: u64) -> Command {
+    Command::CloseTab(lointain_engine::HELD_BASE + n)
+}
+
+/// Its answer: it holds nothing (`why` empty), or what it is busy with.
+fn busy_with(n: u64, why: &str) -> Vec<Step> {
+    let tab = lointain_engine::HELD_BASE + n;
+    let reason = (!why.is_empty()).then(|| Step::Got(Event::BusyReason { tab, req: n, why: why.into() }));
+    reason.into_iter().chain([Step::Got(Event::Busy { tab, req: n, busy: !why.is_empty() })]).collect()
 }
 
 fn with(mut steps: Vec<Step>, more: &[Command]) -> Vec<Step> {

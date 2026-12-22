@@ -85,6 +85,16 @@ pub const MANAGER: TabKey = u64::MAX - 4;
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
 pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
 
+/// Base key for the pages of tabs closed a moment ago, kept while Undo can bring them back
+/// ([`seam::Command::HoldTab`]): between the lingering downloads' range and the previews'. The
+/// app picks the keys. No tab uses one, so whatever such a page reports lands on no row.
+pub const HELD_BASE: TabKey = 3 << 59;
+
+/// True when `key` belongs to a closed tab's page kept behind Undo.
+pub fn is_held_key(key: TabKey) -> bool {
+    (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)
+}
+
 /// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
 pub fn is_preview_key(key: TabKey) -> bool {
     (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER
@@ -1575,8 +1585,9 @@ fn is_pinned_tab(key: TabKey) -> bool {
     PINNED_TABS.with(|p| p.borrow().contains(&key))
 }
 
-/// Promotes a live ephemeral preview browser (`from`) into a real browser tab (`to`) without
-/// reloading, keeping its WebContents, scroll position, DOM state, and navigation history intact.
+/// Gives a live page (`from`) another key (`to`) without reloading, keeping its WebContents,
+/// scroll position, DOM state, and navigation history intact: a preview made a real tab, a closed
+/// tab's page brought back by Undo. The page is off screen after it, until the next [`show`].
 pub fn promote_tab(from: TabKey, to: TabKey) {
     // If the preview was still queued before Chromium became ready, rename the pending entry.
     PENDING.with(|p| {
@@ -1590,6 +1601,8 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     PREVIEW_HOST_TAB.with(|m| {
         m.borrow_mut().retain(|_, k| *k != from);
     });
+    // A question asked under the old key would be answered with it.
+    forget_busy_questions(from);
     TABS.with(|t| {
         let mut map = t.borrow_mut();
         if let Some(mut win) = map.remove(&from) {
@@ -1603,24 +1616,19 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
             map.insert(to, win);
         }
     });
-    TAB_ZOOM.with(|z| {
-        let mut map = z.borrow_mut();
+    fn rekey<V>(map: &mut HashMap<TabKey, V>, from: TabKey, to: TabKey) {
         if let Some(v) = map.remove(&from) {
             map.insert(to, v);
         }
-    });
-    PENDING_MUTE.with(|m| {
-        let mut map = m.borrow_mut();
-        if let Some(v) = map.remove(&from) {
-            map.insert(to, v);
-        }
-    });
-    AUDIO_CDP_REG.with(|r| {
-        let mut map = r.borrow_mut();
-        if let Some(v) = map.remove(&from) {
-            map.insert(to, v);
-        }
-    });
+    }
+    TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));
+    PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
+    AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
+    rekey_tab_audio(from, to);
+    // The hidden tab an extension sees for this page, and the page's running downloads.
+    SHADOW_BY_TAB.with(|m| rekey(&mut m.borrow_mut(), from, to));
+    TAB_BY_SHADOW.with(|m| m.borrow_mut().values_mut().filter(|k| **k == from).for_each(|k| *k = to));
+    DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == from).for_each(|k| *k = to);
     if let Ok(mut media) = MEDIA_ACCESS.lock()
         && media.remove(&from)
     {
@@ -1845,6 +1853,71 @@ pub fn has_tab(key: TabKey) -> bool {
     TABS.with(|t| t.borrow().contains_key(&key))
 }
 
+/// `key`'s page is no longer the one on screen (nor its split partner, nor the one a site made
+/// full screen). True when it was full screen.
+fn leave_page_slot(key: TabKey) -> bool {
+    let fullscreen = HTML_FULLSCREEN.with(|f| f.get()).filter(|fs| fs.key == key);
+    if let Some(_fs) = fullscreen {
+        HTML_FULLSCREEN.with(|f| f.set(None));
+        #[cfg(target_os = "macos")]
+        if !_fs.parent_was_fullscreen {
+            mac::set_fullscreen_chrome_hidden(false);
+        }
+    }
+    if let Some((Some(k), rect)) = SHOWN.with(|s| s.get())
+        && k == key
+    {
+        SHOWN.with(|s| s.set(Some((None, rect))));
+    }
+    if SHOWN_PARTNER.with(|s| s.get().is_some_and(|(k, _)| k == key)) {
+        SHOWN_PARTNER.with(|s| s.set(None));
+    }
+    sync_has_shown_page();
+    fullscreen.is_some()
+}
+
+/// Answers [`seam::Command::HoldTab`]: the person closed tab `key`, and Undo may bring it back.
+/// Its live page moves off the tab's key to `hold` (the tab's key may get a new page at once),
+/// out of sight and silent, and is asked whether it holds anything worth keeping ([`ask_busy`]).
+/// The app then lets it go ([`close_tab`] on `hold`) or gives it back ([`promote_tab`]).
+pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
+    if !has_tab(key) {
+        close_tab(key);
+        emit(Event::Busy { tab: hold, req, busy: false });
+        return;
+    }
+    let was_fullscreen = leave_page_slot(key);
+    cancel_page_menu_for_tab(key);
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
+        // Outside the `TABS` borrow, as in `show`.
+        mac::flush_page_modifiers_on_window(&ns);
+        TABS.with(|t| {
+            let t = t.borrow();
+            let Some(tab) = t.get(&key) else { return };
+            let b = tab.window.bounds();
+            tab.window.set_bounds(Some(&Rect { x: -30000, ..b }));
+        });
+        if was_fullscreen {
+            mac::set_radius(&ns, *RADIUS.lock().unwrap());
+        }
+    }
+    with_browser(key, |b| {
+        if let Some(h) = b.host() {
+            if was_fullscreen {
+                h.exit_fullscreen(1);
+            }
+            h.was_hidden(1);
+        }
+    });
+    promote_tab(key, hold);
+    set_audio_muted(hold, true);
+    if debug() {
+        eprintln!("[hold] tab {key} closed: its page waits behind Undo as {hold}");
+    }
+    ask_busy(hold, req);
+}
+
 pub fn close_tab(key: TabKey) {
     // A page still waiting for its jar's profile is never made.
     JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
@@ -1854,26 +1927,8 @@ pub fn close_tab(key: TabKey) {
             h.close_browser(1);
         }
     }
-    if HTML_FULLSCREEN.with(|f| f.get().is_some_and(|fs| fs.key == key)) {
-        if let Some(fs) = HTML_FULLSCREEN.with(|f| f.take()) {
-            #[cfg(target_os = "macos")]
-            if !fs.parent_was_fullscreen {
-                mac::set_fullscreen_chrome_hidden(false);
-            }
-        }
-    }
     let tab = TABS.with(|t| t.borrow_mut().remove(&key));
-    if SHOWN.with(|s| s.get().is_some_and(|(k, _)| k == Some(key))) {
-        SHOWN.with(|s| {
-            if let Some((_, rect)) = s.get() {
-                s.set(Some((None, rect)));
-            }
-        });
-    }
-    if SHOWN_PARTNER.with(|s| s.get().is_some_and(|(k, _)| k == key)) {
-        SHOWN_PARTNER.with(|s| s.set(None));
-    }
-    sync_has_shown_page();
+    leave_page_slot(key);
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
     MEDIA_ACCESS.lock().unwrap().remove(&key);
     forget_busy_questions(key);

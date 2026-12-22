@@ -18,6 +18,7 @@ pub mod extensions;
 pub mod file_drag;
 pub mod files;
 pub mod find;
+pub mod held;
 pub mod history;
 pub mod hover_preview;
 pub mod icons;
@@ -622,6 +623,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
+    s.reap_held();
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {

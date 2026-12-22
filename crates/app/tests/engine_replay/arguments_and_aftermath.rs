@@ -179,11 +179,12 @@ fn reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen() {
         Command::FocusUi,
         Command::CreateTab { tab: 4, url: next.clone(), jar: 1 },
         Command::FocusPage(4),
-        Command::CloseTab(4),
+        hold(4, 1),
         Command::FocusPage(3),
-        // Reopening moves to the tab's space itself (Work, with its own jar), then the new tab
-        // takes the keys.
-        Command::CreateTab { tab: 5, url: next.clone(), jar: 1 },
+        // Reopening moves to the tab's space itself (Work, with its own jar) and gives the tab its
+        // page back: it still waited behind Undo. Then the tab takes the keys.
+        Command::PromoteTab { from: lointain_engine::HELD_BASE + 1, to: 5 },
+        Command::SetAudioMuted { tab: 5, muted: false },
         Command::FocusPage(5),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
@@ -312,7 +313,7 @@ fn a_mod_runs_a_command() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("t.luau"), "lointain.command({ id = \"x\", title = \"Quagga close\", keywords = \"quagga\" }, function()\n  lointain.run(\"tab.close\")\nend)\n").unwrap();
     let mods = lointain::mods::Mods::load(&dir);
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB)], move |s| {
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), hold(TAB, 1)], move |s| {
         s.mod_commands = mods.commands();
         s.mods = mods;
     });
@@ -638,9 +639,13 @@ fn a_background_page_closing_itself_closes_its_own_tab() {
 #[test]
 fn reopen_brings_back_the_last_closed_first() {
     let (a, b) = (format!("http://{HOME}"), format!("http://{NEXT}"));
-    let steps = with(started(4, NEXT), &[
-        Command::CloseTab(4), Command::CreateTab { tab: 3, url: a.clone(), jar: 0 },
-        Command::CloseTab(3),
+    // Neither page holds anything: each goes as soon as it says so.
+    let mut steps = with(started(4, NEXT), &[hold(4, 1)]);
+    steps.extend(busy_with(1, ""));
+    steps = with(steps, &[Command::CreateTab { tab: 3, url: a.clone(), jar: 0 }, let_go(1), hold(3, 2)]);
+    steps.extend(busy_with(2, ""));
+    let steps = with(steps, &[
+        let_go(2),
         Command::CreateTab { tab: 5, url: a.clone(), jar: 0 }, Command::FocusPage(5),
         Command::CreateTab { tab: 6, url: b.clone(), jar: 0 }, Command::FocusPage(6),
     ]);

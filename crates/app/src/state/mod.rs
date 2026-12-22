@@ -124,6 +124,8 @@ pub struct State {
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
     /// whose tab moved to a space with another jar (`jars.rs`).
     pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
+    /// Closed tabs' pages waiting behind Undo (`held.rs`).
+    pub held: crate::held::HeldPages,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
@@ -490,6 +492,7 @@ impl State {
             history,
             created: HashSet::new(),
             page_jars: HashMap::new(),
+            held: Default::default(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),
@@ -843,6 +846,7 @@ impl State {
         if let Some(crate::drag::UndoKind::Snapshot { expected, .. }) = self.undo.as_mut().map(|u| &mut u.kind) {
             *expected = Some(Box::new(self.b.clone()));
         }
+        self.claim_held();
         let priv_mode = self.b.in_private();
         let toast = lointain_core::toast::Toast::success(text)
             .with_action(lointain_core::toast::ToastAction::Undo)

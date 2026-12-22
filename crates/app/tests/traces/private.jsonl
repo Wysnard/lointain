@@ -37,8 +37,11 @@
 {"got":{"Title":[5,"Lointain test home"]}}
 {"sent":{"FocusPage":5}}
 {"sent":{"FetchFavicon":{"tab":5,"url":"http://127.0.0.1:47183/favicon.ico"}}}
-{"sent":{"CloseTab":5}}
-{"got":{"Closed":5}}
+{"sent":{"HoldTab":{"tab":5,"hold":1729382256910270465,"req":1}}}
+{"got":{"Busy":{"tab":1729382256910270465,"req":1,"busy":false}}}
+{"got":{"CdpResult":{"id":1000000005,"tab":1729382256910270465,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}
+{"sent":{"CloseTab":1729382256910270465}}
+{"got":{"Closed":1729382256910270465}}
 {"sent":{"CloseTab":4}}
 {"got":{"Closed":4}}
 {"sent":"EndPrivate"}

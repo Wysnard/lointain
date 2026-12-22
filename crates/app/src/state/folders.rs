@@ -528,10 +528,11 @@ impl State {
     pub fn close_all_keeping_links(&mut self, fid: FolderId) {
         let Some(sp) = self.b.folder_space(fid) else { return };
         let snap = self.snapshot_undo("Tabs closed · Links kept", None);
+        let pages = self.folder_pages(sp, fid);
         if let Ok(closed) = self.b.close_all_keeping_links(sp, fid)
             && !closed.is_empty()
         {
-            self.drop_tab_pages(&closed);
+            self.drop_tab_pages(&closed, &pages);
             self.undo = Some(snap);
             self.notify_undo("Tabs closed · Links kept");
             self.sync_focus_after_close(false);
@@ -543,10 +544,11 @@ impl State {
         let Some(sp) = self.b.folder_space(fid) else { return };
         let was_private = self.b.in_private();
         let snap = self.snapshot_undo("Tabs closed", None);
+        let pages = self.folder_pages(sp, fid);
         if let Ok(removed) = self.b.close_all_regular_in_folder(sp, fid)
             && !removed.is_empty()
         {
-            self.drop_tab_pages(&removed);
+            self.drop_tab_pages(&removed, &pages);
             if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
                 self.end_private();
                 return;
@@ -565,12 +567,19 @@ impl State {
         self.b.active_folder().map(|f| f.id)
     }
 
-    /// Closes the pages of tabs the model just let go of, and forgets them.
-    pub(crate) fn drop_tab_pages(&mut self, ids: &[TabId]) {
+    /// Folder `fid`'s tabs as they are, before a step that lets them go.
+    fn folder_pages(&self, sp: SpaceId, fid: FolderId) -> Vec<lointain_core::Tab> {
+        self.b.space(sp).and_then(|x| x.folder(fid)).into_iter().flat_map(|f| &f.tabs).filter_map(|&t| self.b.tab(t).cloned()).collect()
+    }
+
+    /// Closes the pages of tabs the model just let go of (`pages`: its folder's tabs before), and
+    /// forgets them. A page holding typed text waits behind the Undo the caller offers next.
+    fn drop_tab_pages(&mut self, ids: &[TabId], pages: &[lointain_core::Tab]) {
         for &id in ids {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-            if !self.is_native_tab(id) && (self.created.remove(&id) || !self.engine_live) {
-                self.engine.send(Command::CloseTab(id.0));
+            let before = pages.iter().enumerate().find(|(_, t)| t.id == id);
+            if let Some((slot, tab)) = before.filter(|(_, t)| !url::is_native(&t.url) && (self.created.contains(&id) || !self.engine_live)) {
+                self.hold_or_close(tab, slot);
             }
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -608,13 +617,13 @@ impl State {
             note: note.clone(),
             landed: None,
         });
-        let urls: Vec<String> = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.tabs.iter().filter_map(|&t| self.b.tab(t)).map(|t| t.url.clone()).collect()).unwrap_or_default();
+        let pages = self.folder_pages(sp, fid);
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
         if !was_private {
             // ⇧⌘T reopens them one by one, as after deleting a space.
-            self.closed.extend(urls.into_iter().rev().map(|u| (sp, u)));
+            self.closed.extend(pages.iter().rev().map(|t| (sp, t.url.clone())));
         }
-        self.drop_tab_pages(&removed);
+        self.drop_tab_pages(&removed, &pages);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
         }
@@ -641,8 +650,9 @@ impl State {
         let note = format!("Archived “{name}”");
         let snap = self.snapshot_undo(note.clone(), None);
         let at = lointain_core::session::unix_now_secs();
+        let pages = self.folder_pages(sp, fid);
         let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
-        self.drop_tab_pages(&removed);
+        self.drop_tab_pages(&removed, &pages);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
         }

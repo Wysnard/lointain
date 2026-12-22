@@ -751,11 +751,12 @@ impl State {
         }
     }
 
-    /// A whole-model restore is safe only until another change supersedes it.
+    /// A whole-model restore is safe only until another change supersedes it. What pages say of
+    /// themselves (a title, an address, a load ending) is no such change: Undo keeps the news.
     /// Targeted moves can still be undone after unrelated edits.
     pub fn can_undo_move(&self) -> bool {
         match self.undo.as_ref().map(|u| &u.kind) {
-            Some(UndoKind::Snapshot { expected, .. }) => expected.as_deref() == Some(&self.b),
+            Some(UndoKind::Snapshot { expected, .. }) => expected.as_deref().is_some_and(|e| e.same_but_for_page_news(&self.b)),
             Some(UndoKind::MoveTab { .. } | UndoKind::HistoryRemoved { .. }) => true,
             Some(UndoKind::BulkMoveTabs { from_space, from_private, items, .. }) => {
                 self.b.space(*from_space).is_some_and(|sp| sp.private == *from_private)
@@ -810,6 +811,8 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         self.undo_move_inner();
+        // Pages the Undo did not take back (it could not run) have nothing left to wait for.
+        self.release_held();
         // A tab put back in a space with another jar gets its page made again there.
         self.rehome_pages();
         // What the Undo brought back never shows a run going with no agent behind it.
@@ -979,6 +982,7 @@ impl State {
                 for sp in splits {
                     let _ = self.b.restore_split(space, sp);
                 }
+                self.bring_back_held(None);
                 if self.b.active_space == space
                     && let Some(a) = was_active
                     && self.b.tab(a).is_some_and(|t| t.open)
@@ -993,6 +997,7 @@ impl State {
             }
             UndoKind::Snapshot { mut browser, .. } => {
                 browser.carry_jars_from(&self.b);
+                browser.carry_page_news_from(&self.b);
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
                     .created
@@ -1009,6 +1014,7 @@ impl State {
                     self.forget_tab(id);
                 }
                 self.b = browser;
+                self.bring_back_held(None);
                 crate::spaces_footer::reveal_active(self);
                 self.dirty = true;
                 self.landed = u.landed;
@@ -1019,7 +1025,8 @@ impl State {
                 self.dirty = true;
             }
             UndoKind::LetGoFolder { space, folder, position } => {
-                if self.b.put_back_folder(space, &folder, position).is_ok() {
+                if let Ok((_, ids)) = self.b.put_back_folder(space, &folder, position) {
+                    self.bring_back_held(Some(&ids));
                     // Its pages come back with the folder: take them off the reopen list.
                     let urls: Vec<&str> = folder.tabs.iter().map(|t| t.url.as_str()).collect();
                     self.closed.retain(|(s, u)| *s != space || !urls.contains(&u.as_str()));
@@ -1027,7 +1034,9 @@ impl State {
                 }
             }
             UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space } => {
-                if self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space).is_ok() {
+                if let Ok(back) = self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space) {
+                    let ids: Vec<TabId> = self.b.space(back).map(|s| s.ordered().collect()).unwrap_or_default();
+                    self.bring_back_held(Some(&ids));
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
                     if was_active_space {
