@@ -2112,8 +2112,12 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
     out.push(general_card(s, l, "Logins per Space", compact, children));
 }
 
-/// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml)
+/// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml).
+/// Not drawn, nor found by the search, while `HIDDEN_SECTIONS` in core's settings.rs names it.
 fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !lointain_core::settings::SettingSection::Ai.offered() {
+        return;
+    }
     let r = s.theme.radius.control;
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
         let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };

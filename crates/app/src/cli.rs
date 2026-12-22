@@ -589,28 +589,13 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
         }
         ConfigCmd::List => {
             let loaded = load_valid_config(dir)?;
+            let rows = config_rows(&loaded.config);
             if json {
-                let rows: Vec<_> = settings_schema::SETTINGS
-                    .iter()
-                    .map(|spec| {
-                        let raw_val = get_config_field(&loaded.config, spec.key).unwrap_or(serde_json::Value::Null);
-                        serde_json::json!({
-                            "key": spec.key,
-                            "title": spec.title,
-                            "section": spec.section.group_label(),
-                            "type": settings_schema::type_summary(spec.kind),
-                            "value": raw_val,
-                            "display": settings_schema::display_value(&loaded.config, spec),
-                            "description": spec.description,
-                        })
-                    })
-                    .collect();
                 print_json(&rows);
             } else {
-                for spec in settings_schema::SETTINGS {
-                    let disp = settings_schema::display_value(&loaded.config, spec);
-                    let ty = settings_schema::type_summary(spec.kind);
-                    println!("{:<24} {:<24} [{}]", spec.key, disp, ty);
+                for r in &rows {
+                    let cell = |k: &str| r[k].as_str().unwrap_or_default();
+                    println!("{:<24} {:<24} [{}]", cell("key"), cell("display"), cell("type"));
                 }
             }
             Ok(0)
@@ -648,7 +633,7 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
         }
         ConfigCmd::Reset(opt_key) => {
             if let Some(key) = opt_key {
-                let spec = settings_schema::find(key).ok_or_else(|| unknown_config_key(key))?;
+                let spec = settings_schema::find(key).ok_or_else(|| settings_schema::unknown_key(key))?;
                 let dv = settings_schema::default_value(spec);
                 let updated = config_edit::save_config_key(&path, spec.table, spec.field, &dv)?;
                 let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
@@ -656,11 +641,7 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
                     println!("reset {} = {}", spec.key, settings_schema::display_value(&updated, spec));
                 });
             } else {
-                let edits: Vec<(Option<&str>, &str, TomlValue)> = settings_schema::SETTINGS
-                    .iter()
-                    .filter(|s| s.key != "extensions")
-                    .map(|s| (s.table, s.field, settings_schema::default_value(s)))
-                    .collect();
+                let (_, edits) = settings_schema::reset_to_defaults(&Config::default());
                 let updated = config_edit::save_config_keys(&path, &edits)?;
                 emit(json, &serde_json::json!({ "reset": "all", "preserved": ["extensions"], "config": updated }), || {
                     println!("reset all settings to defaults (extensions preserved)");
@@ -680,16 +661,28 @@ fn load_valid_config(dir: &Path) -> Result<files::Loaded, String> {
     Ok(loaded)
 }
 
-/// The error for a config key no setting has.
-fn unknown_config_key(key: &str) -> String {
-    format!("unknown config key '{key}'. Run `lointain config list` to see all {} keys.", settings_schema::SETTINGS.len())
+/// What `config list` shows: every setting on offer, with its value in `config`.
+fn config_rows(config: &Config) -> Vec<serde_json::Value> {
+    settings_schema::offered()
+        .map(|spec| {
+            serde_json::json!({
+                "key": spec.key,
+                "title": spec.title,
+                "section": spec.section.group_label(),
+                "type": settings_schema::type_summary(spec.kind),
+                "value": get_config_field(config, spec.key).unwrap_or(serde_json::Value::Null),
+                "display": settings_schema::display_value(config, spec),
+                "description": spec.description,
+            })
+        })
+        .collect()
 }
 
 fn get_config_field(c: &Config, key: &str) -> Result<serde_json::Value, String> {
     let v = serde_json::to_value(c).map_err(|e| e.to_string())?;
     let mut cur = &v;
     for part in key.split('.') {
-        cur = cur.get(part).ok_or_else(|| unknown_config_key(key))?;
+        cur = cur.get(part).ok_or_else(|| settings_schema::unknown_key(key))?;
     }
     Ok(cur.clone())
 }
@@ -1692,6 +1685,10 @@ mod tests {
 
         // List works on default config.
         assert_eq!(run_config(&dir, &ConfigCmd::List, true).unwrap(), 0);
+        let listed: Vec<String> = config_rows(&Config::default()).iter().map(|r| r["key"].as_str().unwrap().into()).collect();
+        for spec in SETTINGS {
+            assert_eq!(listed.iter().any(|k| k == spec.key), spec.section.offered(), "{} in `config list`", spec.key);
+        }
 
         for (k, v) in updates {
             assert_eq!(
@@ -1754,11 +1751,12 @@ mod tests {
         assert_eq!(after_one.pages.scheme, Config::default().pages.scheme);
         assert_eq!(after_one.transparency, "high");
 
-        // Reset all restores everything except extensions.
+        // Reset all restores everything except extensions and what no surface offers.
         assert_eq!(run_config(&dir, &ConfigCmd::Reset(None), false).unwrap(), 0);
         let after_all = files::load(&dir).config;
         assert_eq!(after_all.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
-        assert_eq!(Config { extensions: vec![], ..after_all }, Config::default());
+        assert_eq!(after_all.ai, loaded.config.ai, "a hidden setting is not wiped unseen");
+        assert_eq!(Config { extensions: vec![], ai: Default::default(), ..after_all }, Config::default());
 
         // Theme private-look shortcut works and validates.
         let parsed = lointain_core::cli::parse_args(&["theme".into(), "private-look".into(), "theme".into()]).unwrap();

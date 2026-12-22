@@ -1628,9 +1628,6 @@ Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) 
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | AI provider | ai.provider · None | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
-Command | AI model | ai.model · None | Edit | EnterScope(SettingEdit("ai.model")) | None | Some("AI") | false
-Command | AI endpoint URL | ai.endpoint · None | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -1640,10 +1637,8 @@ Command | Reset settings to defaults | Restore all config.toml settings (keeps e
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
-Command | AI endpoint URL | ai.endpoint · None | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("APPEARANCE") | false
-Command | AI provider | ai.provider · None | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
@@ -1682,7 +1677,6 @@ Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConf
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | AI provider | ai.provider · None | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
@@ -2374,9 +2368,6 @@ Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
-Command | AI provider | ai.provider · Ollama | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
-Command | AI model | ai.model · Custom | Edit | EnterScope(SettingEdit("ai.model")) | None | Some("AI") | false
-Command | AI endpoint URL | ai.endpoint · https://api.example/v1 | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
@@ -2388,9 +2379,6 @@ Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(Setti
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("APPEARANCE") | false
-Command | AI model | ai.model · Custom | Edit | EnterScope(SettingEdit("ai.model")) | None | Some("AI") | false
-Command | AI endpoint URL | ai.endpoint · https://api.example/v1 | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
-Command | AI provider | ai.provider · Ollama | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
@@ -2429,9 +2417,7 @@ Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConf
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
-Command | AI provider | ai.provider · Ollama | Choose | EnterScope(SettingEdit("ai.provider")) | None | Some("AI") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
-Command | AI endpoint URL | ai.endpoint · https://api.example/v1 | Edit | EnterScope(SettingEdit("ai.endpoint")) | None | Some("AI") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false

@@ -767,9 +767,6 @@ home                     None                     [string]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
 tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
 spaces                   Personal, Work           [list (1+ items)]
-ai.provider              None                     [none|openrouter|chatgpt|ollama]
-ai.model                 None                     [string]
-ai.endpoint              None                     [http(s) url|empty]
 sidebar.pinned_extensions None                     [list]
 mods.enabled             On                       [bool (true|false)]
 extensions               None                     [list]
@@ -972,33 +969,6 @@ stdout:
     ]
   },
   {
-    "description": "Active AI provider (none, openrouter, chatgpt, or ollama)",
-    "display": "None",
-    "key": "ai.provider",
-    "section": "AI",
-    "title": "AI provider",
-    "type": "none|openrouter|chatgpt|ollama",
-    "value": ""
-  },
-  {
-    "description": "Optional model identifier for the active AI provider",
-    "display": "None",
-    "key": "ai.model",
-    "section": "AI",
-    "title": "AI model",
-    "type": "string",
-    "value": ""
-  },
-  {
-    "description": "Optional local endpoint URL (e.g. http://127.0.0.1:11434)",
-    "display": "None",
-    "key": "ai.endpoint",
-    "section": "AI",
-    "title": "AI endpoint URL",
-    "type": "http(s) url|empty",
-    "value": ""
-  },
-  {
     "description": "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
     "display": "None",
     "key": "sidebar.pinned_extensions",
@@ -1050,12 +1020,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1209,7 +1179,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
 
 $ lointain --json config reset
 exit: Some(0)

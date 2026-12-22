@@ -207,7 +207,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 
 <details>
-<summary><strong>All <code>config.toml</code> settings (26 keys)</strong></summary>
+<summary><strong>All <code>config.toml</code> settings (24 keys)</strong></summary>
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -234,11 +234,10 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[downloads] sidebar` | `true` | Show active and recent download cards in the sidebar. |
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
 | `[mods] enabled` | `true` | Load `mods/*.luau` into the command bar. |
-| `[ai] provider` | `""` | Linked AI provider: `"none"` (`""`), `"openrouter"`, `"chatgpt"`, or `"ollama"`. |
-| `[ai] model` | `""` | Optional model identifier for the linked AI provider. |
-| `[ai] endpoint` | `""` | Optional local endpoint URL (such as `http://127.0.0.1:11434` for Ollama). |
 
-AI provider secrets never go in `config.toml`. Certificate-signed builds store them in macOS Keychain, and ad-hoc builds (source builds without a certificate, and releases) store them in a `0600` `auth.json` inside the config folder. Window size and position live in `window.json` beside these files and fit your connected displays on launch.
+The `[ai]` table is reserved for the planned agent in the bar: nothing reads it yet, so Settings, the bar and the CLI don't offer it. If your file has one, Lointain leaves it as it is.
+
+Window size and position live in `window.json` beside these files and fit your connected displays on launch.
 
 </details>
 
@@ -303,7 +302,7 @@ See `mods/examples.luau` in your config folder for working examples.
 
 ## Roadmap (not built yet)
 
-- **An agent in the bar.** Reach an AI agent straight from **⌘T** using your linked provider (OpenRouter, ChatGPT, or local Ollama). Ask it to open tabs, read pages, and act in a browser you can watch and take back at any moment.
+- **An agent in the bar.** Reach an AI agent straight from **⌘T** using a provider you link (OpenRouter, ChatGPT, or local Ollama). Ask it to open tabs, read pages, and act in a browser you can watch and take back at any moment.
 
 ## Honest limits
 

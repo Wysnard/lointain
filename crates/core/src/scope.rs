@@ -1288,11 +1288,10 @@ pub fn delete_archived_folder_followups(browser: &Browser, id: ArchiveId, filter
 
 // ---- Settings & shortcuts follow-ups ------------------------------------------------------------
 
-/// Builds follow-up rows for `CommandScope::Settings`: every `Config` parameter grouped by
-/// section, plus Keyboard shortcuts and Reset settings to defaults.
+/// Builds follow-up rows for `CommandScope::Settings`: every setting on offer grouped by section, plus Keyboard shortcuts and Reset settings to defaults.
 pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
     let mut rows: Vec<(String, FollowupItem)> = Vec::with_capacity(settings::SETTINGS.len() + 2);
-    for spec in settings::SETTINGS {
+    for spec in settings::offered() {
         let disp = settings::display_value(cfg, spec);
         let (action_label, target) = match spec.kind {
             SettingKind::Bool => {
@@ -1883,15 +1882,16 @@ mod tests {
         let cfg = Config::default();
         let km = Keymap::default();
 
-        // Settings scope lists all 22 Config keys + Shortcuts + Reset.
+        // Settings scope lists every setting on offer + Shortcuts + Reset, and no hidden one.
         let rows = settings_followups(&cfg, "");
-        assert_eq!(rows.len(), settings::SETTINGS.len() + 2);
+        assert_eq!(rows.len(), settings::offered().count() + 2);
         for spec in settings::SETTINGS {
-            assert!(
-                rows.iter().any(|r| r.title == spec.title),
-                "Settings scope missing {}",
-                spec.key
-            );
+            let listed = rows.iter().any(|r| r.title == spec.title);
+            assert_eq!(listed, spec.section.offered(), "{} in the Settings scope", spec.key);
+        }
+        for q in ["ai.provider", "ollama", "chatgpt"] {
+            let found = settings_followups(&cfg, q);
+            assert!(!found.iter().any(|r| r.title.starts_with("AI ")), "{q} finds a hidden setting: {found:?}");
         }
 
         // Filtering by canonical dot-key finds the exact setting.
