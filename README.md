@@ -333,6 +333,14 @@ LOINTAIN_HOME="$HOME/Library/Application Support/Lointain-Dev" \
   dist/Lointain.app/Contents/MacOS/lointain status
 ```
 
+The two profiles drift apart as you use them. To replace one with a copy of the other (tabs, Spaces, history, logins, extensions, settings), quit both apps and run:
+
+```sh
+scripts/copy-profile.sh installed-to-dev --yes   # or dev-to-installed; without --yes it only shows the plan
+```
+
+The replaced profile is kept beside it as `<folder>.backup-<date>`. Logins carry over only between builds that use the real keychain, not ad-hoc signed ones.
+
 <details>
 <summary><strong>Dev scripts and test suite</strong></summary>
 
@@ -340,6 +348,8 @@ LOINTAIN_HOME="$HOME/Library/Application Support/Lointain-Dev" \
 |---|---|
 | `scripts/run.sh [--release]` | Builds, bundles `dist/Lointain.app`, and launches with an isolated dev profile |
 | `scripts/bundle.sh [--release]` | Builds and signs `dist/Lointain.app` without launching it |
+| `scripts/copy-profile.sh` | Copies the installed app's profile over the dev one, or back, with a backup |
+| `scripts/session.sh start [name] [url]` | Runs a separate background session with its own profile: temporary in `/tmp`, or kept under a name (no focus) |
 | `scripts/live.sh [url]` | Launches the bundle, muted, against a scratch config in `target/live-home` |
 | `scripts/check-traces.sh` | Replays recorded Chromium traces against real, hidden Chromium (no focus) |
 | `scripts/check-live.sh` | Runs live background checks against real Chromium and AppKit (no focus) |
