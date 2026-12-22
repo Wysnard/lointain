@@ -487,32 +487,74 @@ impl State {
     /// Re-reads installed extensions (startup unpacked + Chromium profile) after Chromium updates
     /// its extension preferences. Returns true only when the visible extension list changed.
     pub fn reload_extensions(&mut self) -> bool {
+        self.reload_extensions_checked().0
+    }
+
+    /// Like [`reload_extensions`], and also reports whether a previously loaded extension
+    /// disappeared from disk while live Chromium is running, so the caller can ask Chromium for
+    /// its authoritative `chrome.developerPrivate.getExtensionsInfo()` read.
+    pub(crate) fn reload_extensions_checked(&mut self) -> (bool, bool) {
+        // Remember every extension and decoded icon seen in this session so a transient disk gap
+        // (an in-flight Web Store update, or Chromium's PrefHashFilter + GarbageCollectExtensions
+        // removing disk files while the extension is still loaded and enabled in Chromium) never
+        // drops its dock button or crisp PNG icon.
+        for e in &self.extensions {
+            self.known_extensions.insert(e.id.clone(), e.clone());
+        }
+        for (id, px) in &self.extension_icons {
+            self.known_extension_icons.insert(id.clone(), px.clone());
+        }
+
         let mut next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        let disk_dropped = self.engine_live && self.extensions.iter().any(|prev| !next.iter().any(|e| e.id == prev.id));
+
         // What Chromium says is off stays out of the dock (a startup folder's files cannot say).
         if let Some(snap) = &self.ext_bridge.snapshot {
             next.retain(|e| snap.item(&e.id).is_none_or(|i| i.enabled()));
-            // A folder Chromium loaded just now (Load unpacked) is in its read before its
-            // profile is written: read it from the folder Chromium names.
-            for it in snap.items.iter().filter(|i| i.enabled() && i.unpacked()) {
+            // Anything Chromium still reports as enabled stays in the dock even if its folder or
+            // Secure Preferences entry is missing on disk (a newly loaded unpacked folder before
+            // prefs flush, an in-flight Web Store update, or a prefs reset while still running).
+            for it in snap.items.iter().filter(|i| i.enabled()) {
                 if next.iter().any(|e| e.id == it.id) {
                     continue;
                 }
-                let Some(dir) = it.path.as_deref().map(expand_home) else { continue };
-                if let Some(e) = crate::extensions::read_one(&dir, it.id.clone()) {
+                if it.unpacked()
+                    && let Some(dir) = it.path.as_deref().map(expand_home)
+                    && let Some(e) = crate::extensions::read_one(&dir, it.id.clone())
+                {
                     next.push(e);
+                } else if let Some(cached) = self.known_extensions.get(&it.id) {
+                    next.push(cached.clone());
+                }
+            }
+        } else if disk_dropped {
+            // Live Chromium has not reported its extension list yet: hold onto previously loaded
+            // extensions until `ext_refresh()` confirms whether Chromium actually removed them.
+            for prev in &self.extensions {
+                if !next.iter().any(|e| e.id == prev.id) {
+                    next.push(prev.clone());
                 }
             }
         }
+
         let next_access = crate::ext_manager::inspect_all(&next, &self.unpacked_extensions, &self.dir.join("Profile"));
         if next == self.extensions && next_access == self.ext_manager.access {
-            return false;
+            return (false, disk_dropped);
         }
         if next != self.extensions {
-            self.extension_icons = crate::extensions::load_icons(&next);
+            let mut icons = crate::extensions::load_icons(&next);
+            for e in &next {
+                if !icons.contains_key(&e.id)
+                    && let Some(px) = self.known_extension_icons.get(&e.id)
+                {
+                    icons.insert(e.id.clone(), px.clone());
+                }
+            }
+            self.extension_icons = icons;
             self.extensions = next;
         }
         self.ext_manager.access = next_access;
-        true
+        (true, disk_dropped)
     }
 
     // ---- link preview & external lightweight window -----------------------------------------
