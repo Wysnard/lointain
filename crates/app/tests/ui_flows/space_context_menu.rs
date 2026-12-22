@@ -7,14 +7,13 @@
 //! - Change colour opens the existing persistent Appearance picker targeting the right-clicked Space
 //!   (active or background) without switching active Space/page; palette & custom hex edits persist
 //!   to the targeted Space only and never bleed drafts into the active Space's window tint.
-//! - Archive Space… dispatches existing confirmation without switching active Space, and is hidden
-//!   on the final normal Space.
+//! - Archive and Delete confirm the targeted Space without switching and hide on the last Space.
 //! - Private mode isolation and Escape focus restoration are preserved.
 
 use lointain::appearance;
+use lointain::confirm::SpaceConfirm;
 use lointain::state::State;
 use lointain_core::commands::Action as CoreAction;
-use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::SpaceColor;
 use rune::{Key, Runtime};
 
@@ -85,15 +84,13 @@ fn space_header_menu_exposes_rename_change_colour_folders_and_archive() {
     assert_eq!(rt.state.b.space(personal).unwrap().hue, next_hue);
     assert_eq!(rt.state.b.space(personal).unwrap().color, None);
 
-    // Click Archive Space… -> dispatches existing archive confirmation scope.
+    // Archive Space… opens the dialog directly.
     right_click_key(&mut rt, "space-title");
     let arch_rect = rect_of_text(&rt, "Archive Space…").expect("Archive Space… row");
     click_rect(&mut rt, arch_rect);
     assert!(rt.state.tab_menu.is_none());
-    assert_eq!(
-        rt.state.bar.scope,
-        Some(BarScope::Command(CommandScope::ArchiveSpace { space: Some(personal), from_space_scope: false }))
-    );
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == personal));
 }
 
 #[test]
@@ -112,6 +109,7 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
     assert!(active_labels.iter().any(|l| l == "Rename Space"));
     assert!(active_labels.iter().any(|l| l == "Change colour"));
     assert!(active_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(active_labels.iter().any(|l| l == "Delete Space…"));
 
     // Clicking Rename Space on active dot enters existing inline edit (name only, no setup dialog).
     let rename_rect = rect_of_text(&rt, "Rename Space").expect("Rename Space row");
@@ -194,11 +192,10 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
     click_rect(&mut rt, arch_rect);
     assert_eq!(rt.state.b.active_space, personal);
     assert_eq!(rt.state.b.current().active, orig_active);
-    assert_eq!(
-        rt.state.bar.scope,
-        Some(BarScope::Command(CommandScope::ArchiveSpace { space: Some(work), from_space_scope: false }))
-    );
-    rt.update(|s, tx| s.close_bar(tx));
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == work));
+    press_key(&mut rt, Key::Escape);
+    assert!(rt.state.confirm.is_none());
     rt.frame(1.0 / 60.0);
 
     // 5. Switch to Work switches cleanly.
@@ -209,7 +206,34 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
 }
 
 #[test]
-fn last_normal_space_hides_archive_and_private_stays_isolated() {
+fn delete_confirms_the_right_clicked_space_and_keeps_the_current_page() {
+    let mut rt = main_runtime(|_| {}, (720.0, 480.0));
+    let personal = rt.state.b.active_space;
+    let page = rt.state.b.current().active;
+    let work = rt.state.b.spaces[1].id;
+    for (key, target) in [("space-title".to_owned(), personal), (format!("space-{}", work.0), work)] {
+        right_click_key(&mut rt, &key);
+        let delete = rect_of_text(&rt, "Delete Space…").expect("Delete Space row");
+        assert!(delete[1] > rect_of_text(&rt, "Archive Space…").unwrap()[1]);
+        click_rect(&mut rt, delete);
+        assert!(rt.state.tab_menu.is_none() && !rt.state.bar.open);
+        assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteSpace { space, .. }) if space == target));
+        assert_eq!(rt.state.b.active_space, personal);
+        assert!(rt.state.b.space(target).is_some());
+        if target == personal {
+            press_key(&mut rt, Key::Escape);
+            assert!(rt.state.confirm.is_none());
+        }
+    }
+    rt.click("confirm-primary");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.space(work).is_none());
+    assert_eq!(rt.state.b.active_space, personal);
+    assert_eq!(rt.state.b.current().active, page);
+}
+
+#[test]
+fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     let mut rt = main_runtime(
         |s| {
             let others: Vec<_> = s.b.spaces.iter().skip(1).filter(|sp| !sp.private).map(|sp| sp.id).collect();
@@ -228,6 +252,7 @@ fn last_normal_space_hides_archive_and_private_stays_isolated() {
     assert!(header_labels.iter().any(|l| l == "Rename Space"));
     assert!(header_labels.iter().any(|l| l == "Change colour"));
     assert!(!header_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(!header_labels.iter().any(|l| l == "Delete Space…"));
     press_key(&mut rt, Key::Escape);
 
     // Active dot menu still has Rename Space + Change colour, but hides Archive Space….
@@ -236,6 +261,7 @@ fn last_normal_space_hides_archive_and_private_stays_isolated() {
     assert!(dot_labels.iter().any(|l| l == "Rename Space"));
     assert!(dot_labels.iter().any(|l| l == "Change colour"));
     assert!(!dot_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(!dot_labels.iter().any(|l| l == "Delete Space…"));
     press_key(&mut rt, Key::Escape);
 
     // Private mode: Space dot context menu is refused and Change colour for Private is refused.

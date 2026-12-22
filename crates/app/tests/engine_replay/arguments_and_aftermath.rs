@@ -208,6 +208,7 @@ fn a_deleted_spaces_pages_can_be_reopened() {
     let more = [
         Command::ClosePopover,
         Command::FocusPage(TAB),
+        Command::FocusUi,
         Command::CloseTab(TAB),
         Command::DropJar(0),
         Command::CreateTab { tab: 4, url: "https://www.gnu.org/".into(), jar: 1 },
@@ -215,6 +216,9 @@ fn a_deleted_spaces_pages_can_be_reopened() {
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, "delete this space");
+    assert!(rt.state.b.tab(TabId(TAB)).is_some());
+    rt.click("confirm-primary");
+    settle(&mut rt);
     shortcut(&mut rt, &replay, "tab.reopen");
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some("https://www.gnu.org/"));
     played_to_the_end(&replay, "reopen-deleted");

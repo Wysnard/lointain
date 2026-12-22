@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lointain::bar;
+use lointain::confirm::SpaceConfirm;
 use lointain::spaces_footer;
 use lointain::state::{BarMode, State};
 use lointain::suggest::{self, Suggester};
@@ -57,6 +58,26 @@ fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<Stat
     let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));
     rt.frame(0.0);
     (rt, replay)
+}
+
+#[test]
+fn archive_command_opens_a_modal_and_defaults_to_cancel() {
+    let mut rt = runtime_with(|_| {}, (720.0, 480.0));
+    let active = rt.state.b.active_space;
+    type_text(&mut rt, "archive");
+    let index = rt.state.results().iter().position(|r| r.target == Target::Action(Action::ArchiveSpace)).unwrap();
+    for _ in 0..index {
+        press(&mut rt, Key::Down);
+    }
+    press(&mut rt, Key::Enter);
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == active));
+    let rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("confirm-dialog")).unwrap().rect;
+    assert!(rect[0] >= 0.0 && rect[0] + rect[2] <= 720.0);
+    assert!(rect[1] >= 0.0 && rect[1] + rect[3] <= 480.0);
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.confirm.is_none());
+    assert!(rt.state.b.space(active).is_some());
 }
 
 #[test]
@@ -201,14 +222,11 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
     }
     assert_eq!(rt.state.bar.query.text, "Kyo");
 
-    // 3. Clicking the inline Trash button opens separate permanent delete confirmation with safe Cancel on row 0!
+    // Trash opens the dialog with Cancel focused.
     rt.click(&format!("archive-erase-{}", kyoto_arch_id.0));
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedSpace(kyoto_arch_id))));
-    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("archive-review-card")));
-    let del_rows = rt.state.scope_items();
-    assert_eq!(del_rows[0].target, FollowupTarget::Cancel, "Cancel is row 0 by default so accidental Enter is safe");
-    assert_eq!(del_rows[1].target, FollowupTarget::ConfirmDeleteArchivedSpace(kyoto_arch_id));
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteArchived { archive, .. }) if archive == kyoto_arch_id));
 
     // Pressing Enter immediately safely cancels and returns to Archived Spaces with "Kyo" filter preserved!
     press(&mut rt, Key::Enter);
@@ -216,20 +234,19 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
     assert_eq!(rt.state.bar.query.text, "Kyo");
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_some(), "Cancel kept Kyoto archived");
 
-    // Keyboard permanent delete trigger (Cmd+Backspace) -> typing "no" + Enter safely cancels; Escape also cancels!
+    // Cmd+Backspace opens the same dialog.
     press_mods(&mut rt, Key::Backspace, Mods { cmd: true, ..Default::default() });
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedSpace(kyoto_arch_id))));
-    type_text(&mut rt, "no");
-    press(&mut rt, Key::Enter);
+    assert!(!rt.state.bar.open);
+    rt.click("confirm-cancel");
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.bar.query.text, "Kyo");
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_some());
-
-    // Confirming permanent delete (Down -> Enter) removes Kyoto permanently, leaves history intact,
-    // and returns to Archived Spaces with filter cleared.
+    // Delete requires explicit confirmation, then returns to the unfiltered list.
     press(&mut rt, Key::Delete);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedSpace(kyoto_arch_id))));
-    press(&mut rt, Key::Down);
-    press(&mut rt, Key::Enter);
+    assert!(!rt.state.bar.open);
+    rt.click("confirm-primary");
+    rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
     assert_eq!(rt.state.bar.query.text, "");
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_none(), "Kyoto permanently deleted");
@@ -281,33 +298,18 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
         .state
         .scope_items()
         .iter()
-        .position(|r| matches!(r.target, FollowupTarget::EnterScope(CommandScope::ArchiveSpace { space: Some(id), .. }) if id == work_id))
+        .position(|r| r.target == FollowupTarget::ArchiveSpace(work_id))
         .expect("Archive Space… action inside background Space scope");
     for _ in 0..arch_idx {
         press(&mut rt, Key::Down);
     }
     press(&mut rt, Key::Enter);
-    assert_eq!(
-        rt.state.bar.scope,
-        Some(BarScope::Command(CommandScope::ArchiveSpace { space: Some(work_id), from_space_scope: true }))
-    );
-    assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("unsaved edits"))));
-
-    // Escape returns cleanly to BarScope::Space(work_id); second Escape returns to "Work" sel=1!
-    press(&mut rt, Key::Escape);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Space(work_id)));
-    press(&mut rt, Key::Escape);
-    assert_eq!(rt.state.bar.scope, None);
-    assert_eq!(rt.state.bar.query.text, "Work");
-    assert_eq!(rt.state.bar.sel, 1);
-
-    // Confirm archiving background Space "Work": stays in Personal, archives Work, shows Undo toast.
-    press(&mut rt, Key::Right);
-    for _ in 0..arch_idx {
-        press(&mut rt, Key::Down);
-    }
-    press(&mut rt, Key::Enter);
-    press(&mut rt, Key::Enter);
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == work_id));
+    assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("unsaved page edits"))));
+    rt.click("confirm-primary");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_none());
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.active_space, personal_id, "archiving background Space stays in Personal");
     assert!(rt.state.b.space(work_id).is_none());
@@ -360,11 +362,10 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     assert!(rt.state.tab_menu.is_some());
     rt.update(|s, tx| s.run_tab_menu_action(lointain::tab_menu::Action::ArchiveSpace(reading_now), tx));
     rt.frame(1.0 / 60.0);
-    assert_eq!(
-        rt.state.bar.scope,
-        Some(BarScope::Command(CommandScope::ArchiveSpace { space: Some(reading_now), from_space_scope: false }))
-    );
-    press(&mut rt, Key::Enter);
+    assert!(!rt.state.bar.open);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == reading_now));
+    rt.click("confirm-primary");
+    rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.normal_space_count(), 1, "only Personal remains");
 
     // Final normal Space ("Personal") is protected everywhere!
@@ -375,9 +376,8 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
         rt.state.results().iter().all(|r| r.target != Target::Action(Action::ArchiveSpace)),
         "Archive command hidden when only 1 normal Space remains"
     );
-    let last_rows = scope::archive_space_followups(&rt.state.b, Some(personal_id), "");
-    assert!(last_rows.iter().all(|r| !matches!(r.target, FollowupTarget::ConfirmArchiveSpace(_))));
-    assert_eq!(last_rows[0].badge, Some("Protected"));
+    rt.update(|s, tx| s.run(Action::ArchiveSpace, tx));
+    assert!(rt.state.confirm.is_none());
 }
 
 #[test]
@@ -498,7 +498,7 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
     assert_eq!(r.sent.len(), sent0);
     assert_eq!(r.host.len(), host0);
 
-    // 2. Compact 720x480 geometry: picker, archive confirm, and delete confirm all stay inside viewport.
+    // 2. Compact 720x480 picker geometry.
     let mut rt_c = runtime_with(
         |s| {
             s.slot = Some([252.0, 12.0, 456.0, 456.0]);
@@ -510,13 +510,8 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
         },
         (720.0, 480.0),
     );
-    let kyoto_arch = rt_c.state.b.archived[0].id;
-    let work_id = rt_c.state.b.spaces[1].id;
-    for scope in [
-        BarScope::Command(CommandScope::ArchivedSpaces),
-        BarScope::Command(CommandScope::ArchiveSpace { space: Some(work_id), from_space_scope: true }),
-        BarScope::Command(CommandScope::DeleteArchivedSpace(kyoto_arch)),
-    ] {
+    {
+        let scope = BarScope::Command(CommandScope::ArchivedSpaces);
         let sc = scope.clone();
         rt_c.update(move |s, tx| {
             s.bar.scope = Some(sc);

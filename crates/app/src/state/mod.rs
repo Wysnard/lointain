@@ -72,7 +72,7 @@ pub struct Bar {
     pub saved_query: String,
     /// Prior unscoped highlighted row index restored when popping back to the main command bar.
     pub saved_sel: usize,
-    /// Saved filter text from `CommandScope::ArchivedSpaces` while confirming a permanent delete,
+    /// Saved filter text from `CommandScope::ArchivedFolders` while confirming a permanent delete,
     /// restored on Cancel/Escape and cleared after permanent deletion.
     pub archived_filter: String,
     /// Swallows held-Backspace key-repeat events right after popping a scope until Backspace is

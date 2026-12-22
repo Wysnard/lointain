@@ -7,13 +7,12 @@
 //! - Archiving a normal Space and permanently deleting a Space use compact centered confirmation
 //!   popups with truthful consequences, safe cancellation (`Cancel`, `Escape`, backdrop click,
 //!   and initial focus on `Cancel` so accidental `Enter` never destroys data), and dispatch
-//!   through Lointain's existing `archive_space`, `delete_archived_space`, and `DeleteSpace` paths.
+//!   through `archive_space`, `delete_archived_space`, and `delete_confirmed_space`.
 //!
 //! Live runs render the popup inside the shared full-window overlay (`bar_window`) above native
 //! CEF child windows; headless snapshots and tests (`s.bar_inline`) draw the identical layer
 //! inline in the main window.
 
-use lointain_core::commands::Action;
 use lointain_core::{ArchiveId, ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
 
@@ -450,8 +449,11 @@ impl State {
             SpaceConfirm::Archive { space, .. } => {
                 self.archive_space(space);
             }
-            SpaceConfirm::DeleteArchived { archive, .. } => {
+            SpaceConfirm::DeleteArchived { archive, return_archived_filter, .. } => {
                 self.delete_archived_space(archive);
+                if return_archived_filter.is_some() {
+                    self.open_archived_spaces_picker(tx);
+                }
             }
             SpaceConfirm::MoveBusy { op, .. } => {
                 self.run_move(op, tx);
@@ -472,15 +474,7 @@ impl State {
                     tx.focus(key, false);
                 }
             }
-            SpaceConfirm::DeleteSpace { space, .. } => {
-                if !self.b.in_private() && self.b.space(space).is_some_and(|s| !s.private) {
-                    if self.b.active_space == space {
-                        self.run(Action::DeleteSpace, tx);
-                    } else if self.b.switch_space(space).is_ok() {
-                        self.run(Action::DeleteSpace, tx);
-                    }
-                }
-            }
+            SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),
         }
         // Moves that waited their turn behind any confirmation run now.
         self.next_queued_move(tx);

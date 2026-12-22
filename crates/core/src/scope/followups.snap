@@ -771,108 +771,18 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New kept folder in Personal | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: true } | None | None | false
 ## new_folder demo kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Personal | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
-## delete_space demo ""
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-## archive_space demo None ""
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(1)) ""
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(2)) ""
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(13)) ""
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(999)) ""
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space demo "delete"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-## archive_space demo None "delete"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(1)) "delete"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(2)) "delete"
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-## archive_space demo Some(SpaceId(13)) "delete"
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-## archive_space demo Some(SpaceId(999)) "delete"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space demo "end"
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-## archive_space demo None "end"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(1)) "end"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(2)) "end"
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-## archive_space demo Some(SpaceId(13)) "end"
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-## archive_space demo Some(SpaceId(999)) "end"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space demo "no"
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-## archive_space demo None "no"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(1)) "no"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(2)) "no"
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-## archive_space demo Some(SpaceId(13)) "no"
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-## archive_space demo Some(SpaceId(999)) "no"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space demo "Personal"
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-## archive_space demo None "Personal"
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(1)) "Personal"
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-## archive_space demo Some(SpaceId(2)) "Personal"
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-## archive_space demo Some(SpaceId(13)) "Personal"
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-## archive_space demo Some(SpaceId(999)) "Personal"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space demo "solo"
-Command | Cancel | Keep this space and return | Back | Cancel | None | None | false
-Command | Delete “Personal” | Closes 3 tabs (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords; its extensions and their storage stay | Delete | ConfirmDeleteSpace | None | None | true
-## archive_space demo None "solo"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(1)) "solo"
-Command | Cancel | Keep Personal active and return | Back | Cancel | None | None | false
-Command | Archive “Personal” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(1)) | None | None | false
-## archive_space demo Some(SpaceId(2)) "solo"
-Command | Cancel | Keep Work active and return | Back | Cancel | None | None | false
-Command | Archive “Work” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(2)) | None | None | false
-## archive_space demo Some(SpaceId(13)) "solo"
-Command | Cancel | Keep Empty active and return | Back | Cancel | None | None | false
-Command | Archive “Empty” | Tabs will close, and unsaved edits may be lost | Archive | ConfirmArchiveSpace(SpaceId(13)) | None | None | false
-## archive_space demo Some(SpaceId(999)) "solo"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo ""
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo "delete"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo "end"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo "no"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo "Personal"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private demo "solo"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
 ## split_with demo ""
 Tab | Reg D | reg.example/d | Open beside | SplitWithTab(TabId(10)) | None | None | false
 Tab | kept.example | kept.example/c | Open beside | SplitWithTab(TabId(8)) | None | None | false
@@ -897,7 +807,7 @@ Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { spa
 Command | Colour and transparency | Change Personal’s colour or glass | Customize | Action(Appearance) | None | Some("ACTIONS") | false
 Command | New kept folder | Organize kept links in Personal | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Personal | Rename | EnterScope(RenameSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Personal out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Personal out of view | Review | ArchiveSpace(SpaceId(1)) | None | Some("ACTIONS") | false
 Tab | Reg D | Inbox · reg.example/d | Switch to tab | SelectTab(TabId(10)) | None | Some("OPEN TABS") | false
 Tab | Example | example.com | Switch to tab | SelectTab(TabId(3)) | None | Some("OPEN TABS") | false
 Tab | Docs.rs | docs.rs | Switch to tab | SelectTab(TabId(4)) | Some("Active") | Some("OPEN TABS") | false
@@ -910,14 +820,14 @@ Space | Switch to Work | 1 open tab | Switch | Space(SpaceId(2)) | None | Some("
 Command | Keep this page in Work | docs.rs | Keep link | KeepCurrentInSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Command | Move this tab to Work | Docs.rs | Move tab | MoveActiveTabToSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Work | Rename | EnterScope(RenameSpace { space: Some(SpaceId(2)), from_space_scope: true }) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Work out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(2)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Work out of view | Review | ArchiveSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Tab | Work page | work.example | Switch to tab | SelectTab(TabId(12)) | None | Some("OPEN TABS") | false
 ## space_scope demo SpaceId(13) ""
 Space | Switch to Empty | Empty Space | Switch | Space(SpaceId(13)) | None | Some("ACTIONS") | false
 Command | Keep this page in Empty | docs.rs | Keep link | KeepCurrentInSpace(SpaceId(13)) | None | Some("ACTIONS") | false
 Command | Move this tab to Empty | Docs.rs | Move tab | MoveActiveTabToSpace(SpaceId(13)) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Empty | Rename | EnterScope(RenameSpace { space: Some(SpaceId(13)), from_space_scope: true }) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Empty out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(13)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Empty out of view | Review | ArchiveSpace(SpaceId(13)) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(999) ""
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with demo "docs"
@@ -948,7 +858,7 @@ Space | Switch to Work | 1 open tab | Switch | Space(SpaceId(2)) | None | Some("
 Command | Move this tab to Work | Docs.rs | Move tab | MoveActiveTabToSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Command | Keep this page in Work | docs.rs | Keep link | KeepCurrentInSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Command | Rename Space | Rename Work | Rename | EnterScope(RenameSpace { space: Some(SpaceId(2)), from_space_scope: true }) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Work out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(2)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Work out of view | Review | ArchiveSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(13) "work"
 ## space_scope demo SpaceId(999) "work"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
@@ -993,14 +903,14 @@ Command | Keep this page in Personal | docs.rs | Keep link | KeepCurrentInSpace(
 Command | New kept folder | Organize kept links in Personal | Create | Action(NewKeptFolder) | None | Some("ACTIONS") | false
 Tab | Hacker News | Pinned · news.ycombinator.com | Switch to tab | SelectTab(TabId(5)) | Some("Pinned") | Some("KEPT LINKS") | false
 Tab | kept.example | Reading · kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("KEPT LINKS") | false
-Command | Archive Space… | Close tabs and stow Personal out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(1)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Personal out of view | Review | ArchiveSpace(SpaceId(1)) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(2) "in"
 Command | Keep this page in Work | docs.rs | Keep link | KeepCurrentInSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 Space | Switch to Work | 1 open tab | Switch | Space(SpaceId(2)) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Work out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(2)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Work out of view | Review | ArchiveSpace(SpaceId(2)) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(13) "in"
 Command | Keep this page in Empty | docs.rs | Keep link | KeepCurrentInSpace(SpaceId(13)) | None | Some("ACTIONS") | false
-Command | Archive Space… | Close tabs and stow Empty out of view | Review | EnterScope(ArchiveSpace { space: Some(SpaceId(13)), from_space_scope: true }) | None | Some("ACTIONS") | false
+Command | Archive Space… | Close tabs and stow Empty out of view | Review | ArchiveSpace(SpaceId(13)) | None | Some("ACTIONS") | false
 ## space_scope demo SpaceId(999) "in"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## split_with demo "zzz"
@@ -1075,26 +985,6 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope demo FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(16) ""
-Command | Cancel | Keep Old in Archived Spaces | Back | Cancel | None | None | false
-Command | Delete “Old” permanently | Removes Space permanently · Browsing history is unchanged | Delete | ConfirmDeleteArchivedSpace(ArchiveId(16)) | None | None | true
-## delete_archived_space demo ArchiveId(16) "delete"
-Command | Delete “Old” permanently | Removes Space permanently · Browsing history is unchanged | Delete | ConfirmDeleteArchivedSpace(ArchiveId(16)) | None | None | true
-Command | Cancel | Keep Old in Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(16) "Old"
-Command | Delete “Old” permanently | Removes Space permanently · Browsing history is unchanged | Delete | ConfirmDeleteArchivedSpace(ArchiveId(16)) | None | None | true
-Command | Cancel | Keep Old in Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(16) "no"
-Command | Cancel | Keep Old in Archived Spaces | Back | Cancel | None | None | false
-Command | Delete “Old” permanently | Removes Space permanently · Browsing history is unchanged | Delete | ConfirmDeleteArchivedSpace(ArchiveId(16)) | None | None | true
-## delete_archived_space demo ArchiveId(999) ""
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(999) "delete"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(999) "Old"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space demo ArchiveId(999) "no"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
 ## new_space solo ""
 Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space solo None ""
@@ -1175,54 +1065,18 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New kept folder in Solo | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: true } | None | None | false
 ## new_folder solo kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Solo | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
-## delete_space solo ""
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None ""
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) ""
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) ""
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space solo "delete"
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None "delete"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) "delete"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) "delete"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space solo "end"
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None "end"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) "end"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) "end"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space solo "no"
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None "no"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) "no"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) "no"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space solo "Personal"
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None "Personal"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) "Personal"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) "Personal"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space solo "solo"
-Command | “Solo” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo None "solo"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(1)) "solo"
-Command | “Solo” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space solo Some(SpaceId(999)) "solo"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo ""
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo "delete"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo "end"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo "no"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo "Personal"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private solo "solo"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
 ## split_with solo ""
 Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab solo ""
@@ -1308,14 +1162,6 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope solo FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_archived_space solo ArchiveId(999) ""
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space solo ArchiveId(999) "delete"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space solo ArchiveId(999) "Old"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space solo ArchiveId(999) "no"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
 ## new_space private ""
 Space | Create space “Space 3” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 3") | None | None | false
 ## rename_space private None ""
@@ -1424,84 +1270,24 @@ Command | Leave private browsing to rename a Space | Return to the command bar |
 Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New kept folder in Private | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: true } | None | None | false
 ## new_folder private kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Private | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
-## delete_space private ""
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-## archive_space private None ""
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) ""
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) ""
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) ""
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) ""
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_space private "delete"
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-## archive_space private None "delete"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) "delete"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) "delete"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) "delete"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) "delete"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_space private "end"
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-## archive_space private None "end"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) "end"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) "end"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) "end"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) "end"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_space private "no"
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-## archive_space private None "no"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) "no"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) "no"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) "no"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) "no"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_space private "Personal"
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-## archive_space private None "Personal"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) "Personal"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) "Personal"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) "Personal"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) "Personal"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_space private "solo"
-Command | Cancel | Stay in private browsing | Back | Cancel | None | None | false
-Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmDeleteSpace | None | None | true
-## archive_space private None "solo"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(1)) "solo"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(2)) "solo"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(5)) "solo"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## archive_space private Some(SpaceId(999)) "solo"
-Command | Leave private browsing to archive a Space | Return to the command bar | Back | Cancel | Some("Protected") | None | false
+## end_private private ""
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+## end_private private "delete"
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
+## end_private private "end"
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+## end_private private "no"
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
+## end_private private "Personal"
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
+## end_private private "solo"
+Command | Cancel | Keep private browsing open | Back | Cancel | None | None | false
+Command | End private browsing | Closes 1 private tab and clears cookies | End | ConfirmEndPrivate | None | None | true
 ## split_with private ""
 Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab private ""
@@ -1610,14 +1396,6 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope private FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_archived_space private ArchiveId(999) ""
-Command | Leave private browsing to manage archived Spaces | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_archived_space private ArchiveId(999) "delete"
-Command | Leave private browsing to manage archived Spaces | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_archived_space private ArchiveId(999) "Old"
-Command | Leave private browsing to manage archived Spaces | Return to the command bar | Back | Cancel | Some("Protected") | None | false
-## delete_archived_space private ArchiveId(999) "no"
-Command | Leave private browsing to manage archived Spaces | Return to the command bar | Back | Cancel | Some("Protected") | None | false
 ## new_space lone ""
 Space | Create space “Space 2” | Type a name above, or press Enter for the default | Create | CreateSpace("Space 2") | None | None | false
 ## rename_space lone None ""
@@ -1698,54 +1476,18 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 Command | Create kept folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New kept folder in Lone | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: true } | None | None | false
 ## new_folder lone kept=false "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 Command | Create regular folder “xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx” | Trimmed to 32 characters · New regular folder in Lone | Create | CreateFolder { name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", kept: false } | None | None | false
-## delete_space lone ""
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None ""
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) ""
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) ""
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space lone "delete"
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None "delete"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) "delete"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) "delete"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space lone "end"
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None "end"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) "end"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) "end"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space lone "no"
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None "no"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) "no"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) "no"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space lone "Personal"
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None "Personal"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) "Personal"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) "Personal"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_space lone "solo"
-Command | “Lone” is your only space | Create another space before deleting this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone None "solo"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(1)) "solo"
-Command | “Lone” is your only space | Create another space before archiving this one | Back | Cancel | Some("Protected") | None | false
-## archive_space lone Some(SpaceId(999)) "solo"
-Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone ""
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone "delete"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone "end"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone "no"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone "Personal"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
+## end_private lone "solo"
+Command | No private browsing to end | Return to the command bar | Back | Cancel | None | None | false
 ## split_with lone ""
 Command | New tab in split | No other tabs in this space. Open a new page beside this one. | Open | Action(NewTabInSplit) | None | None | false
 ## move_tab lone ""
@@ -1841,14 +1583,6 @@ Command | Folder is no longer available | Return to the command bar | Back | Can
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## folder_scope lone FolderId(999) "zzz"
 Command | Folder is no longer available | Return to the command bar | Back | Cancel | None | None | false
-## delete_archived_space lone ArchiveId(999) ""
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space lone ArchiveId(999) "delete"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space lone ArchiveId(999) "Old"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
-## delete_archived_space lone ArchiveId(999) "no"
-Command | Archived Space is no longer available | Return to Archived Spaces | Back | Cancel | None | None | false
 ## zoom ""
 Command | Zoom in | Make page larger | Apply | Action(ZoomIn) | Some("+") | None | false
 Command | Zoom out | Make page smaller | Apply | Action(ZoomOut) | Some("−") | None | false

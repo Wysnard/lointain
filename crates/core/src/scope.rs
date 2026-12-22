@@ -81,14 +81,10 @@ pub enum CommandScope {
     NewTabInSplit,
     /// Move the active tab to another space, reorder it, or pin/unpin it.
     MoveTab,
-    /// Explicit confirmation before deleting the active space / ending private browsing.
-    DeleteSpace,
-    /// Explicit confirmation before archiving a normal space (warns about unsaved edits).
-    ArchiveSpace { space: Option<SpaceId>, from_space_scope: bool },
+    /// Review ending a private session.
+    EndPrivate,
     /// Searchable picker of archived Spaces (Restore via Enter/click, or direct permanent delete).
     ArchivedSpaces,
-    /// Separate danger confirmation before permanently deleting a specific archived Space.
-    DeleteArchivedSpace(ArchiveId),
     /// Pick Zoom in, Zoom out, or Actual size (stays open for repeated steps).
     Zoom,
     /// Jump to any normal space.
@@ -133,10 +129,10 @@ pub enum FollowupTarget {
     RenameSpace { space: SpaceId, name: String },
     /// Create a new single-level folder in the current space with the given name and section.
     CreateFolder { name: String, kept: bool },
-    /// Confirmed deletion of the current space.
-    ConfirmDeleteSpace,
-    /// Confirmed archiving of a specific normal space.
-    ConfirmArchiveSpace(SpaceId),
+    /// Confirm ending a private session.
+    ConfirmEndPrivate,
+    /// Ask to archive this Space in the confirmation dialog.
+    ArchiveSpace(SpaceId),
     /// Restore an archived space back to active browsing.
     RestoreArchivedSpace(ArchiveId),
     /// Restore a folder archived on its own.
@@ -147,8 +143,6 @@ pub enum FollowupTarget {
     SetFolderColour { folder: FolderId, color: Option<SpaceColor> },
     /// Run a whole-folder command on this folder (not the active tab's).
     FolderAction { folder: FolderId, action: Action },
-    /// Confirmed permanent deletion of an archived space.
-    ConfirmDeleteArchivedSpace(ArchiveId),
     /// Pair the active tab with this tab in a split.
     SplitWithTab(TabId),
     /// Run a built-in action.
@@ -275,7 +269,7 @@ pub fn visual_mode(scope: Option<&BarScope>, selected: Option<&Item>, query: &st
     if let Some(sc) = scope {
         return match sc {
             BarScope::SearchPicker | BarScope::SearchQuery { .. } => VisualMode::Query,
-            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_)) => VisualMode::Danger,
+            BarScope::Command(CommandScope::EndPrivate | CommandScope::ResetSettings | CommandScope::DeleteArchivedFolder(_)) => VisualMode::Danger,
             BarScope::Command(_) => VisualMode::Command,
             BarScope::Space(_) | BarScope::Folder(_) => VisualMode::Neutral,
         };
@@ -307,8 +301,7 @@ pub fn command_scope_for_item(item: &Item) -> Option<CommandScope> {
             Action::SplitWith => Some(CommandScope::SplitWith),
             Action::NewTabInSplit => Some(CommandScope::NewTabInSplit),
             Action::MoveTabUp | Action::MoveTabDown => Some(CommandScope::MoveTab),
-            Action::DeleteSpace | Action::EndPrivate => Some(CommandScope::DeleteSpace),
-            Action::ArchiveSpace => Some(CommandScope::ArchiveSpace { space: None, from_space_scope: false }),
+            Action::EndPrivate => Some(CommandScope::EndPrivate),
             Action::ArchivedSpaces => Some(CommandScope::ArchivedSpaces),
             Action::FolderColour => Some(CommandScope::FolderColour),
             Action::ArchivedFolders => Some(CommandScope::ArchivedFolders),
@@ -431,12 +424,6 @@ pub fn pop_scope(
         BarScope::Command(CommandScope::RenameSpace { space: Some(id), from_space_scope: true }) => {
             Some((Some(BarScope::Space(*id)), String::new(), saved_query.to_string()))
         }
-        BarScope::Command(CommandScope::ArchiveSpace { space: Some(id), from_space_scope: true }) => {
-            Some((Some(BarScope::Space(*id)), String::new(), saved_query.to_string()))
-        }
-        BarScope::Command(CommandScope::DeleteArchivedSpace(_)) => {
-            Some((Some(BarScope::Command(CommandScope::ArchivedSpaces)), String::new(), saved_query.to_string()))
-        }
         BarScope::Command(CommandScope::DeleteArchivedFolder(_)) => {
             Some((Some(BarScope::Command(CommandScope::ArchivedFolders)), String::new(), saved_query.to_string()))
         }
@@ -507,7 +494,7 @@ pub fn site_host(name: &str) -> Option<&'static str> {
 }
 
 /// Short label shown inside the locked scope chip in the bar header.
-pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> String {
+pub fn chip_label(scope: &BarScope, saved_query: &str, _in_private: bool) -> String {
     match scope {
         BarScope::SearchPicker => {
             let kept = saved_query.trim();
@@ -534,12 +521,8 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
             CommandScope::SplitWith => "Split with".into(),
             CommandScope::NewTabInSplit => "New tab in split".into(),
             CommandScope::MoveTab => "Move tab".into(),
-            CommandScope::DeleteSpace => {
-                if in_private { "End private browsing".into() } else { "Delete space".into() }
-            }
-            CommandScope::ArchiveSpace { .. } => "Archive Space".into(),
+            CommandScope::EndPrivate => "End private browsing".into(),
             CommandScope::ArchivedSpaces => "Archived Spaces".into(),
-            CommandScope::DeleteArchivedSpace(_) => "Delete permanently".into(),
             CommandScope::Zoom => "Zoom".into(),
             CommandScope::Spaces => "Switch space".into(),
             CommandScope::Extensions => "Extensions".into(),
@@ -558,7 +541,7 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, in_private: bool) -> Stri
 }
 
 /// Accessible name for the bar text field given the active scope.
-pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
+pub fn field_label(scope: Option<&BarScope>, _in_private: bool) -> String {
     let Some(sc) = scope else {
         return "Search or enter address".into();
     };
@@ -578,12 +561,8 @@ pub fn field_label(scope: Option<&BarScope>, in_private: bool) -> String {
             CommandScope::SplitWith => "Filter tabs to open beside".into(),
             CommandScope::NewTabInSplit => "Address or search to open beside".into(),
             CommandScope::MoveTab => "Filter space or tab move".into(),
-            CommandScope::DeleteSpace => {
-                if in_private { "Confirm ending private browsing".into() } else { "Confirm deleting this space".into() }
-            }
-            CommandScope::ArchiveSpace { .. } => "Confirm archiving this Space".into(),
+            CommandScope::EndPrivate => "Confirm ending private browsing".into(),
             CommandScope::ArchivedSpaces => "Filter archived Spaces".into(),
-            CommandScope::DeleteArchivedSpace(_) => "Confirm permanently deleting archived Space".into(),
             CommandScope::Zoom => "Filter zoom options".into(),
             CommandScope::Spaces => "Filter spaces".into(),
             CommandScope::Extensions => "Filter extensions".into(),
@@ -620,10 +599,8 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             CommandScope::SplitWith => "Pick a tab to open beside…",
             CommandScope::NewTabInSplit => "Address or search to open beside…",
             CommandScope::MoveTab => "Choose a space or tab action…",
-            CommandScope::DeleteSpace => "Press Enter to confirm, or Esc to cancel",
-            CommandScope::ArchiveSpace { .. } => "Press Enter to archive, or Esc to cancel",
+            CommandScope::EndPrivate => "Press Enter to confirm, or Esc to cancel",
             CommandScope::ArchivedSpaces => "Filter by Space name",
-            CommandScope::DeleteArchivedSpace(_) => "Type delete to confirm, or Esc to cancel",
             CommandScope::Zoom => "Zoom in, out, or actual size…",
             CommandScope::Spaces => "Filter spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
@@ -679,7 +656,7 @@ pub fn tab_hint(selected: Option<&Item>, query: &str, sel: usize) -> Option<&'st
         return Some(match cmd {
             CommandScope::NewSpace | CommandScope::RenameSpace { .. } | CommandScope::NewKeptFolder | CommandScope::NewRegularFolder => "name",
             CommandScope::Appearance | CommandScope::FolderColour => "pick",
-            CommandScope::DeleteSpace | CommandScope::ArchiveSpace { .. } | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_) => "review",
+            CommandScope::EndPrivate | CommandScope::DeleteArchivedFolder(_) => "review",
             CommandScope::ArchivedSpaces | CommandScope::ArchivedFolders => "open",
             CommandScope::NewTabInSplit => "open beside",
             CommandScope::Settings | CommandScope::SettingEdit(_) => "edit",
@@ -978,36 +955,17 @@ pub fn new_folder_followups(browser: &Browser, kept: bool, filter: &str) -> Vec<
     vec![FollowupItem::command(format!("Create {kind_word} folder “{name}”"), subtitle, "Create", FollowupTarget::CreateFolder { name, kept })]
 }
 
-/// Builds the confirmation rows for `CommandScope::DeleteSpace`.
-///
-/// Safety invariant: **never** removes `Cancel` regardless of what is typed, and if the user types
-/// anything other than `"delete"` / `"end"` or the space's name (for example `"no"`, `"cancel"`, or
-/// `"del"`), puts **`Cancel` on row 0** so pressing Enter safely cancels instead of deleting.
-pub fn delete_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
-    let sp = browser.current();
-    let n = sp.pinned.len() + sp.tabs.len();
-    let only_normal = !sp.private && browser.spaces.iter().filter(|s| !s.private).count() <= 1;
-    if only_normal {
-        return vec![back_row(format!("“{}” is your only space", sp.name), "Create another space before deleting this one").badge("Protected")];
-    }
-    let subtitle = if sp.private {
-        format!("Closes {n} private tab{} and clears cookies", if n == 1 { "" } else { "s" })
-    } else if n == 0 {
-        "Empty space. Removes it and its logins and saved passwords. This can't be undone.".into()
-    } else {
-        format!("Closes {n} tab{} (⇧⌘T reopens them, signed out) and removes this space's logins and saved passwords", if n == 1 { "" } else { "s" })
+/// Ending a private session never targets a normal Space.
+pub fn end_private_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
+    let Some(sp) = browser.private_space().and_then(|id| browser.space(id)) else {
+        return vec![back_row("No private browsing to end", "Return to the command bar")];
     };
-    // The Space on the original profile: its Web Store extensions and their storage stay.
-    let subtitle = if !sp.private && sp.jar == crate::JarId::ORIGINAL { format!("{subtitle}; its extensions and their storage stay") } else { subtitle };
-    let title = if sp.private { "End private browsing".into() } else { format!("Delete “{}”", sp.name) };
-    let action = if sp.private { "End" } else { "Delete" };
-    let delete_row = FollowupItem::command(title, subtitle, action, FollowupTarget::ConfirmDeleteSpace).danger();
+    let n = sp.ordered().count();
+    let subtitle = format!("Closes {n} private tab{} and clears cookies", if n == 1 { "" } else { "s" });
+    let end = FollowupItem::command("End private browsing", subtitle, "End", FollowupTarget::ConfirmEndPrivate).danger();
     let q = filter.trim();
-    let confirmed_text = q.is_empty()
-        || q.eq_ignore_ascii_case("delete")
-        || (sp.private && q.eq_ignore_ascii_case("end"))
-        || q.eq_ignore_ascii_case(&sp.name);
-    confirm_rows(confirmed_text, delete_row, cancel_row(sp.private))
+    let confirmed = q.is_empty() || q.eq_ignore_ascii_case("end") || q.eq_ignore_ascii_case(&sp.name);
+    confirm_rows(confirmed, end, back_row("Cancel", "Keep private browsing open"))
 }
 
 /// Builds follow-up rows for `CommandScope::SplitWith` (other open tabs of this space).
@@ -1179,9 +1137,8 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
         rows.push(rename_row());
     }
     if same_side && browser.can_archive_normal() {
-        let scope = CommandScope::ArchiveSpace { space: Some(target), from_space_scope: true };
         let subtitle = format!("Close tabs and stow {} out of view", sp.name);
-        rows.push(FollowupItem::command("Archive Space…", subtitle, "Review", FollowupTarget::EnterScope(scope)).group("ACTIONS"));
+        rows.push(FollowupItem::command("Archive Space…", subtitle, "Review", FollowupTarget::ArchiveSpace(target)).group("ACTIONS"));
     }
 
     for t in open_regular {
@@ -1216,35 +1173,6 @@ pub fn space_scope_followups(browser: &Browser, target: SpaceId, filter: &str) -
     filter_followups_limit(rows, filter, 32)
 }
 
-/// Builds confirmation rows for `CommandScope::ArchiveSpace`.
-///
-/// Safety invariants:
-/// - Never archives inside private browsing, a private space, a missing space, or the final normal space.
-/// - Always keeps `Cancel` present, and typing anything other than `""`, `"archive"`, or the space's
-///   name puts `Cancel` on row 0 so pressing Enter safely cancels.
-pub fn archive_space_followups(browser: &Browser, target: Option<SpaceId>, filter: &str) -> Vec<FollowupItem> {
-    if browser.in_private() {
-        return vec![back_row("Leave private browsing to archive a Space", "Return to the command bar").badge("Protected")];
-    }
-    let sid = target.unwrap_or(browser.active_space);
-    let Some(sp) = browser.space(sid).filter(|s| !s.private) else {
-        return vec![space_unavailable_row()];
-    };
-    if !browser.can_archive_normal() {
-        return vec![back_row(format!("“{}” is your only space", sp.name), "Create another space before archiving this one").badge("Protected")];
-    }
-    let archive_row = FollowupItem::command(
-        format!("Archive “{}”", sp.name),
-        "Tabs will close, and unsaved edits may be lost",
-        "Archive",
-        FollowupTarget::ConfirmArchiveSpace(sid),
-    );
-    let cancel = back_row("Cancel", format!("Keep {} active and return", sp.name));
-    let q = filter.trim();
-    let confirmed_text = q.is_empty() || q.eq_ignore_ascii_case("archive") || q.eq_ignore_ascii_case(&sp.name);
-    confirm_rows(confirmed_text, archive_row, cancel)
-}
-
 /// Builds searchable rows for `CommandScope::ArchivedSpaces` (most recently archived first).
 /// Returns empty inside private browsing so private mode never accesses archived normal Spaces.
 pub fn archived_spaces_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
@@ -1255,32 +1183,6 @@ pub fn archived_spaces_followups(browser: &Browser, filter: &str) -> Vec<Followu
     rank_followups(rows, filter, usize::MAX, |q, a| commands::score(q, &a.name).map(|(s, _)| s), |a| {
         FollowupItem::new(Kind::Space, a.name.clone(), a.counts_label(), "Restore", FollowupTarget::RestoreArchivedSpace(a.id))
     })
-}
-
-/// Builds separate danger confirmation rows for `CommandScope::DeleteArchivedSpace(id)`.
-///
-/// Safety invariants:
-/// - Never deletes inside private browsing or for a missing archive.
-/// - Always keeps `Cancel` present and puts `Cancel` on row 0 by default (and for any non-confirming
-///   text such as `"no"` or `"cancel"`), promoting `Delete permanently` to row 0 only when the user
-///   explicitly types `"delete"` or the archived Space's name (or arrows/clicks it).
-pub fn delete_archived_space_followups(browser: &Browser, id: ArchiveId, filter: &str) -> Vec<FollowupItem> {
-    if browser.in_private() {
-        return vec![back_row("Leave private browsing to manage archived Spaces", "Return to the command bar").badge("Protected")];
-    }
-    let Some(arch) = browser.archived_space(id) else {
-        return vec![back_row("Archived Space is no longer available", "Return to Archived Spaces")];
-    };
-    let cancel = back_row("Cancel", format!("Keep {} in Archived Spaces", arch.name));
-    let delete_row = FollowupItem::command(
-        format!("Delete “{}” permanently", arch.name),
-        "Removes Space permanently · Browsing history is unchanged",
-        "Delete",
-        FollowupTarget::ConfirmDeleteArchivedSpace(id),
-    )
-    .danger();
-    let q = filter.trim();
-    confirm_rows(q.eq_ignore_ascii_case("delete") || q.eq_ignore_ascii_case(&arch.name), delete_row, cancel)
 }
 
 // ---- Folder follow-ups --------------------------------------------------------------------------
@@ -1798,10 +1700,6 @@ fn rank_followups<T>(
     scored.into_iter().take(limit).map(|(_, _, row)| into_item(row)).collect()
 }
 
-fn cancel_row(in_private: bool) -> FollowupItem {
-    back_row("Cancel", if in_private { "Stay in private browsing" } else { "Keep this space and return" })
-}
-
 /// Filters `rows` by `filter` using the command bar's own scorer, preserving order on ties.
 pub fn filter_followups(rows: Vec<FollowupItem>, filter: &str) -> Vec<FollowupItem> {
     filter_followups_limit(rows, filter, 12)
@@ -1863,7 +1761,7 @@ mod tests {
         let ns_row = rank_one(&b, "new space").into_iter().next().unwrap();
         assert_eq!(visual_mode(None, Some(&ns_row), "", 0), VisualMode::Neutral);
         assert_eq!(visual_mode(None, Some(&ns_row), "", 5), VisualMode::Command);
-        assert_eq!(visual_mode(Some(&BarScope::Command(CommandScope::DeleteSpace)), None, "", 0), VisualMode::Danger);
+        assert_eq!(visual_mode(Some(&BarScope::Command(CommandScope::EndPrivate)), None, "", 0), VisualMode::Danger);
 
         // Empty bar after arrowing down (sel > 0) to a follow-up Command -> enters that Command's scope!
         let (sc_cmd, _) = enter_scope(None, Some(&ns_row), "", 5, false).expect("arrowed command enters scope on empty bar");
@@ -1937,27 +1835,27 @@ mod tests {
     }
 
     #[test]
-    fn delete_space_never_deletes_on_no_and_always_keeps_cancel() {
-        let b = sample_browser();
-        let empty = delete_space_followups(&b, "");
-        assert_eq!(empty[0].target, FollowupTarget::ConfirmDeleteSpace);
+    fn end_private_keeps_cancel_and_never_targets_a_normal_space() {
+        let mut b = sample_browser();
+        b.open_private("Private");
+        let empty = end_private_followups(&b, "");
+        assert_eq!(empty[0].target, FollowupTarget::ConfirmEndPrivate);
         assert_eq!(empty[1].target, FollowupTarget::Cancel);
-
         for typed in ["no", "del", "cancel", "stop", "xyz"] {
-            let rows = delete_space_followups(&b, typed);
+            let rows = end_private_followups(&b, typed);
             assert!(rows.iter().any(|r| r.target == FollowupTarget::Cancel), "Cancel missing for {typed:?}");
             assert_eq!(rows[0].target, FollowupTarget::Cancel, "typing {typed:?} must put Cancel on row 0, not Delete");
         }
 
-        for confirm in ["delete", "Personal"] {
-            let rows = delete_space_followups(&b, confirm);
-            assert_eq!(rows[0].target, FollowupTarget::ConfirmDeleteSpace);
+        for confirm in ["end", "Private"] {
+            let rows = end_private_followups(&b, confirm);
+            assert_eq!(rows[0].target, FollowupTarget::ConfirmEndPrivate);
             assert_eq!(rows[1].target, FollowupTarget::Cancel);
         }
 
         let solo = Browser::new("Personal");
-        let del_solo = delete_space_followups(&solo, "delete");
-        assert!(del_solo.iter().all(|r| r.target != FollowupTarget::ConfirmDeleteSpace));
+        let del_solo = end_private_followups(&solo, "delete");
+        assert!(del_solo.iter().all(|r| r.target != FollowupTarget::ConfirmEndPrivate));
     }
 
     #[test]
@@ -2189,10 +2087,7 @@ mod tests {
                 }
             }
             for q in ["", "delete", "end", "no", "Personal", "solo"] {
-                render_rows(o, &format!("delete_space {bn} {q:?}"), &delete_space_followups(br, q));
-                for target in std::iter::once(None).chain(normal.iter().copied().map(Some)) {
-                    render_rows(o, &format!("archive_space {bn} {target:?} {q:?}"), &archive_space_followups(br, target, q));
-                }
+                render_rows(o, &format!("end_private {bn} {q:?}"), &end_private_followups(br, q));
             }
             for q in filters {
                 render_rows(o, &format!("split_with {bn} {q:?}"), &split_with_followups(br, q));
@@ -2215,12 +2110,6 @@ mod tests {
             for fid in folders {
                 for q in ["", "kept", "split", "zzz"] {
                     render_rows(o, &format!("folder_scope {bn} {fid:?} {q:?}"), &folder_scope_followups(br, fid, q));
-                }
-            }
-            let archives: Vec<ArchiveId> = br.archived.iter().map(|a| a.id).chain([ArchiveId(999)]).collect();
-            for id in archives {
-                for q in ["", "delete", "Old", "no"] {
-                    render_rows(o, &format!("delete_archived_space {bn} {id:?} {q:?}"), &delete_archived_space_followups(br, id, q));
                 }
             }
         }
@@ -2374,11 +2263,13 @@ mod tests {
                 }
             }
 
-            // DeleteSpace invariant over ANY filter string.
-            let del_rows = delete_space_followups(&b, &filter);
+            // A private confirmation always offers cancellation.
+            let mut session = b.clone();
+            session.open_private("Private");
+            let del_rows = end_private_followups(&session, &filter);
             prop_assert!(del_rows.iter().any(|r| r.target == FollowupTarget::Cancel));
             let ft = filter.trim();
-            if !ft.is_empty() && !ft.eq_ignore_ascii_case("delete") && !ft.eq_ignore_ascii_case("Personal") {
+            if !ft.is_empty() && !ft.eq_ignore_ascii_case("end") && !ft.eq_ignore_ascii_case("Private") {
                 prop_assert_eq!(del_rows[0].target.clone(), FollowupTarget::Cancel);
             }
 

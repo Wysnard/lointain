@@ -287,6 +287,8 @@ fn scenario_04_space_delete_retires_jar_and_never_reuses() {
 
     // Delete Space 2
     rt.state.run(Action::DeleteSpace, &mut tx);
+    assert!(rt.state.b.space(sp2).is_some());
+    assert!(rt.state.accept_confirm(&mut tx));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.b.space(sp2).is_none(), "Space 2 must be deleted");
     assert!(
@@ -1133,7 +1135,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
             12 => {
                 let sp = rt.state.b.active_space;
                 if !rt.state.b.in_private() {
-                    rt.state.open_archive_space_confirm(sp, &mut tx);
+                    rt.state.open_archive_space_popup(sp, None, &mut tx);
                 }
             }
             13 => {

@@ -219,13 +219,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("");
         s.bar.sel = 2;
     }),
-    // Command follow-up after pressing Tab on "Delete this space" (rose danger confirmation).
-    ("bar-scope-delete", |s| {
+    // A destructive command bar scope for the shared component sheet.
+    ("bar-scope-reset", |s| {
         s.bar.open = true;
         s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::DeleteSpace));
-        s.bar.saved_query = "delete this space".into();
-        s.bar.query = rune::TextEdit::new("");
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::ResetSettings));
+    }),
+    ("confirm-delete-space", |s| {
+        s.bar_inline = true;
+        s.confirm = Some(crate::confirm::SpaceConfirm::DeleteSpace { space: s.b.active_space, return_focus: None });
     }),
     // Private Night dark mode with a Command as the top hit (the lavender marker and verb).
     ("bar-private-command", |s| {
@@ -1667,15 +1669,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // empty picker, permanent delete danger confirmation, Undo toast, and Private Night isolation.
     ("archive-confirm", |s| {
         let dolomites = demo_archived_spaces(s, false);
-        s.bar.open = true;
         s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
-            lointain_core::scope::CommandScope::ArchiveSpace { space: Some(dolomites), from_space_scope: true },
-        ));
-        s.bar.saved_query = "Dolomites".into();
-        s.bar.saved_sel = 1;
-        s.bar.query = rune::TextEdit::new("");
-        s.bar.sel = 0;
+        s.confirm = Some(crate::confirm::SpaceConfirm::Archive { space: dolomites, return_focus: None });
     }),
     ("archive-normal-search", |s| {
         let _ = demo_archived_spaces(s, true);
@@ -1715,14 +1710,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             .find(|a| a.name == "Kyoto")
             .map(|a| a.id)
             .expect("Kyoto archived");
-        s.bar.open = true;
         s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
-            lointain_core::scope::CommandScope::DeleteArchivedSpace(kyoto_id),
-        ));
-        s.bar.saved_query = "Archived Spaces".into();
-        s.bar.query = rune::TextEdit::new("");
-        s.bar.sel = 0;
+        s.confirm = Some(crate::confirm::SpaceConfirm::DeleteArchived {
+            archive: kyoto_id,
+            return_archived_filter: Some(String::new()),
+            return_focus: None,
+        });
     }),
     ("archive-toast-undo", |s| {
         let dolomites = demo_archived_spaces(s, false);

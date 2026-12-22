@@ -444,8 +444,11 @@ fn a_named_favicon_is_fetched() {
 #[test]
 fn deleting_a_space_closes_its_pages() {
     // And its logins: Personal has the original profile (jar 0), whose cookies are deleted.
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::CloseTab(TAB), Command::DropJar(0)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::FocusUi, Command::CloseTab(TAB), Command::DropJar(0)], |_| {});
     run_from_bar(&mut rt, "delete this space");
+    assert!(rt.state.b.tab(TabId(TAB)).is_some());
+    rt.click("confirm-primary");
+    settle(&mut rt);
     assert!(rt.state.b.tab(TabId(TAB)).is_none());
     assert_eq!(rt.state.b.spaces.len(), 1, "one space left");
     played_to_the_end(&replay, "delete-space");
