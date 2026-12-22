@@ -53,10 +53,8 @@ impl State {
             BarScope::Command(CommandScope::SplitWith) => scope::split_with_followups(&self.b, filter),
             BarScope::Command(CommandScope::NewTabInSplit) => scope::new_tab_in_split_followups(filter, &self.config.search.name, &self.config.search.url),
             BarScope::Command(CommandScope::MoveTab) => scope::move_tab_followups(&self.b, filter),
-            BarScope::Command(CommandScope::DeleteSpace) => scope::delete_space_followups(&self.b, filter),
-            BarScope::Command(CommandScope::ArchiveSpace { space, .. }) => scope::archive_space_followups(&self.b, *space, filter),
+            BarScope::Command(CommandScope::EndPrivate) => scope::end_private_followups(&self.b, filter),
             BarScope::Command(CommandScope::ArchivedSpaces) => scope::archived_spaces_followups(&self.b, filter),
-            BarScope::Command(CommandScope::DeleteArchivedSpace(id)) => scope::delete_archived_space_followups(&self.b, *id, filter),
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
             BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Extensions) => {
@@ -212,8 +210,6 @@ impl State {
                         | CommandScope::ArchivedSpaces
                         | CommandScope::ArchivedFolders
                         | CommandScope::DeleteArchivedFolder(_)
-                        | CommandScope::ArchiveSpace { .. }
-                        | CommandScope::DeleteArchivedSpace(_)
                 )
             )
         {
@@ -344,7 +340,7 @@ impl State {
             Some(BarScope::SearchQuery { target }) => Some(*target),
             _ => None,
         };
-        let returning_to_archived = matches!(self.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedSpace(_))));
+        let returning_to_archived = matches!(self.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedFolder(_))));
         let Some((next, restored, kept)) = scope::pop_scope(
             self.bar.scope.as_ref(),
             &self.bar.query.text,
@@ -384,8 +380,6 @@ impl State {
                     | CommandScope::ArchivedSpaces
                     | CommandScope::ArchivedFolders
                     | CommandScope::DeleteArchivedFolder(_)
-                    | CommandScope::ArchiveSpace { .. }
-                    | CommandScope::DeleteArchivedSpace(_)
             )
         {
             return;
@@ -414,15 +408,9 @@ impl State {
         true
     }
 
-    /// Enters the separate permanent-delete confirmation scope for an archived Space, preserving
-    /// any active Archived Spaces filter text so Cancel/Escape returns to the exact filtered list.
-    pub fn enter_delete_archived_scope(&mut self, id: ArchiveId) -> bool {
-        if self.b.in_private() || self.b.archived_space(id).is_none() {
-            return false;
-        }
-        self.bar.archived_filter = self.bar.query.text.clone();
-        self.enter_command_scope(CommandScope::DeleteArchivedSpace(id));
-        true
+    /// Return to the filtered picker on cancellation.
+    pub fn ask_delete_archived_space(&mut self, id: ArchiveId, tx: &mut Tx) -> bool {
+        self.open_delete_archived_space_popup(id, Some(self.bar.query.text.clone()), None, tx)
     }
 
     /// Opens the command bar directly into the Rename Space scope for `space` (used for background
@@ -433,21 +421,6 @@ impl State {
         }
         self.open_bar(BarMode::NewTab, tx);
         self.enter_command_scope(CommandScope::RenameSpace { space: Some(space), from_space_scope: false });
-        tx.instant();
-    }
-
-    /// Opens the command bar directly into the Archive confirmation for `space` (used by sidebar
-    /// Space actions and `Action::ArchiveSpace`).
-    pub fn open_archive_space_confirm(&mut self, space: SpaceId, tx: &mut Tx) {
-        if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
-            return;
-        }
-        if !self.b.can_archive_normal() {
-            self.notify("The last space stays: make another one first");
-            return;
-        }
-        self.open_bar(BarMode::NewTab, tx);
-        self.enter_command_scope(CommandScope::ArchiveSpace { space: Some(space), from_space_scope: false });
         tx.instant();
     }
 
@@ -505,13 +478,6 @@ impl State {
             FollowupTarget::FolderAction { folder, action: Action::FolderColour } => {
                 // The colour picker is a scope of its own: the bar stays open on it.
                 self.open_folder_colour(folder, tx);
-                return;
-            }
-            FollowupTarget::ConfirmDeleteArchivedSpace(id) => {
-                self.delete_archived_space(id);
-                self.bar.archived_filter.clear();
-                self.enter_command_scope(CommandScope::ArchivedSpaces);
-                tx.instant();
                 return;
             }
             other => other,
@@ -581,8 +547,10 @@ impl State {
                     Err(_) => {}
                 }
             }
-            FollowupTarget::ConfirmDeleteSpace => self.run(Action::DeleteSpace, tx),
-            FollowupTarget::ConfirmArchiveSpace(id) => self.archive_space(id),
+            FollowupTarget::ConfirmEndPrivate => self.run(Action::EndPrivate, tx),
+            FollowupTarget::ArchiveSpace(id) => {
+                self.open_archive_space_popup(id, None, tx);
+            }
             FollowupTarget::RestoreArchivedSpace(id) => self.restore_archived_space(id),
             FollowupTarget::RestoreArchivedFolder(id) => self.restore_archived_folder(id),
             FollowupTarget::FolderAction { folder, action } => self.run_folder_action(folder, action, tx),
@@ -590,7 +558,7 @@ impl State {
                 self.colour_folder = None;
                 self.set_folder_colour(folder, color);
             }
-            FollowupTarget::ConfirmDeleteArchivedSpace(_) | FollowupTarget::DeleteArchivedFolder(_) => {}
+            FollowupTarget::DeleteArchivedFolder(_) => {}
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
@@ -1111,17 +1079,6 @@ impl State {
             self.bar.saved_sel = self.bar.sel;
             let cur = self.b.active_space;
             self.enter_command_scope(CommandScope::RenameSpace { space: Some(cur), from_space_scope: false });
-            tx.instant();
-            return;
-        }
-        if let Some(ref it) = item
-            && let Target::Action(Action::ArchiveSpace) = it.target
-            && !self.b.in_private()
-        {
-            self.bar.saved_query = self.bar.query.text.clone();
-            self.bar.saved_sel = self.bar.sel;
-            let cur = self.b.active_space;
-            self.enter_command_scope(CommandScope::ArchiveSpace { space: Some(cur), from_space_scope: false });
             tx.instant();
             return;
         }

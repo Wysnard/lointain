@@ -303,6 +303,7 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     // 8. Deleting Spaces reveals the remaining active Space and removes arrows once <= 4 remain.
     while rt.state.b.spaces.len() > 4 {
         rt.update(|s, tx| s.run(Action::DeleteSpace, tx));
+        rt.update(|s, tx| assert!(s.accept_confirm(tx)));
         rt.frame(1.0 / 60.0);
         let cur = rt.state.b.active_space;
         assert!(visible_space_ids(&rt).contains(&cur), "active Space stays revealed after DeleteSpace");

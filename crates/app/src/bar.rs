@@ -178,8 +178,8 @@ impl Hash for FollowupTargetHash<'_> {
                 folder.0.hash(state);
                 action.hash(state);
             }
-            FollowupTarget::Space(id) | FollowupTarget::KeepCurrentInSpace(id) | FollowupTarget::MoveActiveTabToSpace(id) | FollowupTarget::ConfirmArchiveSpace(id) => id.0.hash(state),
-            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::ConfirmDeleteArchivedSpace(id) | FollowupTarget::RestoreArchivedFolder(id) | FollowupTarget::DeleteArchivedFolder(id) => id.0.hash(state),
+            FollowupTarget::Space(id) | FollowupTarget::KeepCurrentInSpace(id) | FollowupTarget::MoveActiveTabToSpace(id) | FollowupTarget::ArchiveSpace(id) => id.0.hash(state),
+            FollowupTarget::RestoreArchivedSpace(id) | FollowupTarget::RestoreArchivedFolder(id) | FollowupTarget::DeleteArchivedFolder(id) => id.0.hash(state),
             FollowupTarget::SetFolderColour { folder, color } => {
                 folder.0.hash(state);
                 format!("{color:?}").hash(state);
@@ -199,7 +199,7 @@ impl Hash for FollowupTargetHash<'_> {
                 chords.hash(state);
                 replace.hash(state);
             }
-            FollowupTarget::ConfirmDeleteSpace | FollowupTarget::ConfirmResetSettings | FollowupTarget::ResetAllShortcuts | FollowupTarget::Cancel | FollowupTarget::Prompt => {}
+            FollowupTarget::ConfirmEndPrivate | FollowupTarget::ConfirmResetSettings | FollowupTarget::ResetAllShortcuts | FollowupTarget::Cancel | FollowupTarget::Prompt => {}
         }
     }
 }
@@ -215,12 +215,11 @@ fn command_scope_hash<H: Hasher>(cs: CommandScope, state: &mut H) {
     std::mem::discriminant(&cs).hash(state);
     match cs {
         CommandScope::SettingEdit(k) | CommandScope::ShortcutEdit(k) => k.hash(state),
-        CommandScope::RenameSpace { space, from_space_scope }
-        | CommandScope::ArchiveSpace { space, from_space_scope } => {
+        CommandScope::RenameSpace { space, from_space_scope } => {
             space.map(|s| s.0).hash(state);
             from_space_scope.hash(state);
         }
-        CommandScope::DeleteArchivedSpace(id) | CommandScope::DeleteArchivedFolder(id) => id.0.hash(state),
+        CommandScope::DeleteArchivedFolder(id) => id.0.hash(state),
         _ => {}
     }
 }
@@ -916,16 +915,6 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
                 .unwrap_or_else(|| "Rename Space".into());
             (name, None)
         }
-        BarScope::Command(CommandScope::ArchiveSpace { space, .. }) => {
-            let sid = space.unwrap_or(s.b.active_space);
-            let name = s
-                .b
-                .space(sid)
-                .filter(|sp| !sp.private)
-                .map(|sp| format!("Archive {}", sp.name))
-                .unwrap_or_else(|| "Archive Space".into());
-            (name, None)
-        }
         _ => (scope::chip_label(scope, &s.bar.saved_query, s.b.in_private()), None),
     };
     let site_px = match scope {
@@ -1026,10 +1015,10 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
             BarScope::Command(CommandScope::ArchivedFolders) => (&icons::ARCHIVE, 8.0),
             BarScope::Command(CommandScope::Appearance) => (&icons::PALETTE, 8.0),
             BarScope::Command(CommandScope::SplitWith | CommandScope::NewTabInSplit) => (&icons::SPLIT, 8.0),
-            BarScope::Command(CommandScope::DeleteSpace | CommandScope::ResetSettings | CommandScope::DeleteArchivedSpace(_) | CommandScope::DeleteArchivedFolder(_)) => {
+            BarScope::Command(CommandScope::EndPrivate | CommandScope::ResetSettings | CommandScope::DeleteArchivedFolder(_)) => {
                 (&icons::TRASH, 8.0)
             }
-            BarScope::Command(CommandScope::ArchiveSpace { .. } | CommandScope::ArchivedSpaces) => (&icons::ARCHIVE, 8.0),
+            BarScope::Command(CommandScope::ArchivedSpaces) => (&icons::ARCHIVE, 8.0),
             BarScope::Command(CommandScope::Zoom) => (&icons::ZOOM_IN, 8.0),
             BarScope::Command(CommandScope::Spaces) => (&icons::SPACE, 8.0),
             BarScope::Command(CommandScope::Extensions) => (&icons::PUZZLE, 8.0),
@@ -1334,16 +1323,13 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         FollowupTarget::Action(action) | FollowupTarget::FolderAction { action, .. } => RowFav::Icon(icons::for_action(*action), 17.0, muted_or_active),
         FollowupTarget::CreateFolder { kept: true, .. } => RowFav::Icon(&icons::BOOKMARK, 17.0, muted_or_active),
         FollowupTarget::CreateFolder { kept: false, .. } => RowFav::Icon(&icons::FOLDER_PLUS, 17.0, muted_or_active),
-        FollowupTarget::ConfirmDeleteSpace
+        FollowupTarget::ConfirmEndPrivate
         | FollowupTarget::ConfirmResetSettings
         | FollowupTarget::ResetAllShortcuts
-        | FollowupTarget::ConfirmDeleteArchivedSpace(_)
-        | FollowupTarget::DeleteArchivedFolder(_)
-        | FollowupTarget::EnterScope(CommandScope::DeleteArchivedSpace(_)) => {
+        | FollowupTarget::DeleteArchivedFolder(_) => {
             RowFav::Icon(&icons::TRASH, 17.0, if selected { active_tint } else { l.danger_tone().ink })
         }
-        FollowupTarget::ConfirmArchiveSpace(_)
-        | FollowupTarget::EnterScope(CommandScope::ArchiveSpace { .. } | CommandScope::ArchivedSpaces) => {
+        FollowupTarget::ArchiveSpace(_) | FollowupTarget::EnterScope(CommandScope::ArchivedSpaces) => {
             RowFav::Icon(&icons::ARCHIVE, 16.0, muted_or_active)
         }
         FollowupTarget::RestoreArchivedSpace(id) => match s.b.archived_space(*id) {
@@ -1507,9 +1493,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
                     .cursor(Cursor::Pointer)
                     .help("Delete permanently…")
                     .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        if s.enter_delete_archived_scope(arch_id) {
-                            tx.instant();
-                        }
+                        s.ask_delete_archived_space(arch_id, tx);
                     })
                     .child(icon(&icons::TRASH, 15.0).color(l.muted).group_color(dt.ink)),
             );
@@ -1518,84 +1502,13 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
     })
 }
 
-/// Review summary banner shown inside `ArchiveSpace` and `DeleteArchivedSpace` confirmation scopes:
-/// displays the warning copy, Space colour dot, Space name, and tab/kept link counts cleanly at
-/// both desktop and compact widths.
+/// Consequences and item counts before deleting an archived folder.
 fn archive_review_card(s: &State, l: &Look, scope: Option<&BarScope>) -> Option<El> {
     if s.b.in_private() {
         return None;
     }
     let sep = bar_line(l);
     match scope? {
-        BarScope::Command(CommandScope::ArchiveSpace { space, .. }) => {
-            if !s.b.can_archive_normal() {
-                return None;
-            }
-            let sid = space.unwrap_or(s.b.active_space);
-            let sp = s.b.space(sid).filter(|sp| !sp.private)?;
-            let dot = crate::look::color(sp.color(&s.theme));
-            let counts = sp.counts_label();
-            let fill = if l.dark { l.ink.alpha(0.03) } else { l.ink.alpha(0.02) };
-            Some(
-                col()
-                    .key("archive-review-card")
-                    .w_full()
-                    .px(20.0)
-                    .py(14.0)
-                    .gap(10.0)
-                    .fill(fill)
-                    .border_sides([0.0, 0.0, 1.0, 0.0], sep)
-                    .child(
-                        text("Tabs will close, and unsaved edits may be lost. Open Archived Spaces in the command bar to restore its tabs, pins, kept links and folders.")
-                            .font(l.font(13.0, 450.0))
-                            .color(l.muted)
-                            .wrap()
-                            .w_full(),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .gap(10.0)
-                            .center_y()
-                            .child(el().size(11.0, 11.0).radius(5.5).shrink_by(0.0).fill(dot).border(1.0, l.line))
-                            .child(text(sp.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
-                            .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
-                    ),
-            )
-        }
-        BarScope::Command(CommandScope::DeleteArchivedSpace(id)) => {
-            let arch = s.b.archived_space(*id)?;
-            let dot = crate::look::color(arch.color(&s.theme));
-            let counts = arch.counts_label();
-            let dt = l.danger_tone();
-            let fill = dt.fill.alpha(if l.dark { 0.14 } else { 0.07 });
-            Some(
-                col()
-                    .key("archive-review-card")
-                    .w_full()
-                    .px(20.0)
-                    .py(14.0)
-                    .gap(10.0)
-                    .fill(fill)
-                    .border_sides([0.0, 0.0, 1.0, 0.0], sep)
-                    .child(
-                        text("This removes the Space and its tabs, pins, kept links and folders. Browsing history is unchanged. This can’t be undone.")
-                            .font(l.font(13.0, 450.0))
-                            .color(l.muted)
-                            .wrap()
-                            .w_full(),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .gap(10.0)
-                            .center_y()
-                            .child(el().size(11.0, 11.0).radius(5.5).shrink_by(0.0).fill(dot).border(1.0, l.line))
-                            .child(text(arch.name.clone()).font(l.font(13.5, 600.0)).color(l.ink).truncate().grow(1.0))
-                            .child(text(counts).font(l.font(12.0, 450.0)).color(l.muted).shrink_by(0.0)),
-                    ),
-            )
-        }
         BarScope::Command(CommandScope::DeleteArchivedFolder(id)) => {
             let a = s.b.archived_folders.iter().find(|a| a.id == *id)?;
             let n = a.folder.tabs.len();
@@ -1705,7 +1618,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 let items = s.scope_items();
                 if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
                     items.get(s.bar.sel.min(items.len().saturating_sub(1))).map(|it| it.target.clone())
-                    && s.enter_delete_archived_scope(arch_id)
+                    && s.ask_delete_archived_space(arch_id, tx)
                 {
                     tx.instant();
                     return true;
@@ -1722,7 +1635,7 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 let items = s.scope_items();
                 if let Some(FollowupTarget::RestoreArchivedSpace(arch_id)) =
                     items.get(s.bar.sel.min(items.len().saturating_sub(1))).map(|it| it.target.clone())
-                    && s.enter_delete_archived_scope(arch_id)
+                    && s.ask_delete_archived_space(arch_id, tx)
                 {
                     tx.instant();
                     return true;
@@ -2178,15 +2091,12 @@ mod tests {
 
     #[test]
     fn round1_regressions_delete_no_hold_backspace_hex_prompt_narrow_scroll_and_split() {
-        // 1. Delete space: typing "no" + Enter cancels safely instead of deleting; "del" keeps Cancel.
+        // 1. Typing into the dialog cannot select permanent deletion.
         let mut rt = bar_with_github_history();
         let before_spaces = rt.state.b.spaces.len();
         type_text(&mut rt, "delete this space");
-        press(&mut rt, Key::Right);
-        type_text(&mut rt, "del");
-        assert!(rt.state.scope_items().iter().any(|r| r.target == FollowupTarget::Cancel), "del never removes Cancel");
-        press(&mut rt, Key::Escape);
-        press(&mut rt, Key::Right);
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.confirm.is_some());
         type_text(&mut rt, "no");
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.spaces.len(), before_spaces, "typing 'no' + Enter must NOT delete the space");
@@ -2320,17 +2230,17 @@ mod tests {
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.current().hue, 2);
 
-        // 3. Delete space: Right -> Down to Cancel -> Enter pops without deleting.
+        // 3. Delete opens a dialog with Cancel focused.
         let before_spaces = rt.state.b.spaces.len();
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.frame(1.0 / 60.0);
         type_text(&mut rt, "delete this space");
-        press(&mut rt, Key::Right);
-        assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteSpace)));
-        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Enter);
+        assert!(!rt.state.bar.open);
+        assert!(matches!(rt.state.confirm, Some(crate::confirm::SpaceConfirm::DeleteSpace { .. })));
         press(&mut rt, Key::Enter);
         assert_eq!(rt.state.b.spaces.len(), before_spaces, "Cancel leaves space intact");
-        assert!(rt.state.bar.open && rt.state.bar.scope.is_none());
+        assert!(rt.state.confirm.is_none());
     }
 
     #[test]
@@ -2512,15 +2422,14 @@ mod tests {
         assert!(p_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "Private Night keeps selected row marker");
         assert!(p_elems.iter().any(|e| e.text.as_deref() == Some("Run command")), "Private Night shows contextual verb");
 
-        // Danger confirmation scope keeps Delete verb, marker, and Cancel row.
+        // Permanent deletion has a dedicated dialog.
         let mut rt_del = bar_with_github_history();
         type_text(&mut rt_del, "delete this space");
-        press(&mut rt_del, Key::Right);
+        press(&mut rt_del, Key::Enter);
         let d_elems = rt_del.elements();
-        assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("scope-chip")), "DeleteSpace keeps scope chip");
-        assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("row-marker")), "DeleteSpace keeps row marker");
-        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Delete")), "DeleteSpace shows Delete verb");
-        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Cancel")), "DeleteSpace keeps Cancel row");
+        assert!(d_elems.iter().any(|e| e.key.as_deref() == Some("confirm-dialog")));
+        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Delete permanently")));
+        assert!(d_elems.iter().any(|e| e.text.as_deref() == Some("Cancel")));
     }
 
     #[test]

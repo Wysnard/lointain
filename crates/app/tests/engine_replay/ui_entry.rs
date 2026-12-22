@@ -72,7 +72,7 @@ fn going_to_another_space_makes_its_page() {
             "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone(), Command::FocusPage(3)],
             // Deleting a space moves to the next without a switch: no focus handed over.
             // Personal's logins go with it (the original profile's cookies: jar 0).
-            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::CloseTab(4), Command::DropJar(0), make_work.clone()],
+            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::FocusUi, Command::CloseTab(4), Command::DropJar(0), make_work.clone()],
         };
         let (mut rt, replay) = app_with(with(started(4, HOME), &more), World::default(), work_tab);
         settle(&mut rt);
@@ -87,7 +87,10 @@ fn going_to_another_space_makes_its_page() {
                 key(&mut rt, Key::Enter, false);
             }
             "key" => shortcut(&mut rt, &replay, "space.next"),
-            _ => run_from_bar(&mut rt, "delete this space"),
+            _ => {
+                run_from_bar(&mut rt, "delete this space");
+                rt.click("confirm-primary");
+            }
         }
         settle(&mut rt);
         assert_eq!(rt.state.b.current().name, "Work", "{how}");

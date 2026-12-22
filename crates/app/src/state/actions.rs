@@ -33,44 +33,12 @@ impl State {
             }
             Action::DeleteSpace if self.b.in_private() => self.end_private(),
             Action::DeleteSpace => {
-                self.close_appearance_picker();
-                self.close_site_info();
-                let id = self.b.active_space;
-                let name = self.b.current().name.clone();
-                // Its pages go on the reopen list, so ⇧⌘T brings them back one by one.
-                let urls: Vec<String> = self.b.current().ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
-                let jar = self.b.current().jar;
-                match self.b.close_space(id) {
-                    Ok(closed) => {
-                        crate::spaces_footer::reveal_active(self);
-                        self.hover_preview.dismiss_hard();
-                        for &t in &closed {
-                            self.hover_preview.on_tab_closed(t);
-                        }
-                        self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-                        self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
-                        closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
-                        self.created.retain(|t| !closed.contains(t));
-                        // Its logins go with it: cookies now, the jar's folder at the next start.
-                        self.let_jar_go(jar);
-                        if let Some(t) = self.b.current().active {
-                            self.ensure_engine_tab(t);
-                        }
-                        let n = closed.len();
-                        self.notify(if n == 0 { // sweep: allow, spans lines (a notice's wording); the space closing is what the delete tests check
-                            format!("Deleted {name}")
-                        } else {
-                            format!("Deleted {name} and its {n} tab{}. ⇧⌘T reopens them here, one at a time", if n == 1 { "" } else { "s" })
-                        });
-                        self.dirty = true;
-                    }
-                    Err(_) => self.notify("The last space stays: make another one first"),
-                }
+                self.open_delete_space_popup(self.b.active_space, None, tx);
             }
             Action::ArchiveSpace => {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
-                    self.open_archive_space_confirm(cur, tx);
+                    self.open_archive_space_popup(cur, None, tx);
                 }
             }
             Action::ForgetUnusedLogins => {
@@ -357,6 +325,44 @@ impl State {
             }
         }
         tx.animated();
+    }
+
+    /// Only the permanent deletion dialog commits this action.
+    pub(crate) fn delete_confirmed_space(&mut self, id: SpaceId) {
+        if self.b.in_private() || !self.b.can_archive_normal() {
+            return;
+        }
+        let Some(space) = self.b.space(id).filter(|sp| !sp.private) else { return };
+        let name = space.name.clone();
+        let jar = space.jar;
+        // Reopen individual pages in the remaining Space with ⇧⌘T.
+        let urls: Vec<String> = space.ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
+        match self.b.close_space(id) {
+            Ok(closed) => {
+                crate::spaces_footer::reveal_active(self);
+                self.hover_preview.dismiss_hard();
+                for &t in &closed {
+                    self.hover_preview.on_tab_closed(t);
+                }
+                self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
+                self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
+                closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
+                self.created.retain(|t| !closed.contains(t));
+                // Its logins go with it: cookies now, the jar's folder at the next start.
+                self.let_jar_go(jar);
+                if let Some(t) = self.b.current().active {
+                    self.ensure_engine_tab(t);
+                }
+                let n = closed.len();
+                self.notify(if n == 0 { // sweep: allow, spans lines (a notice's wording); the space closing is what the delete tests check
+                    format!("Deleted {name}")
+                } else {
+                    format!("Deleted {name} and its {n} tab{}. ⇧⌘T reopens them here, one at a time", if n == 1 { "" } else { "s" })
+                });
+                self.dirty = true;
+            }
+            Err(_) => self.notify("The last space stays: make another one first"),
+        }
     }
 
     pub fn run_mod(&mut self, id: &str, tx: &mut Tx) {

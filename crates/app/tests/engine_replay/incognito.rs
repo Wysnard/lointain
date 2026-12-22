@@ -416,7 +416,7 @@ fn quick_new_tab_search_completion_and_suggestions() {
 /// - Empty bar -> Right -> "cats" -> Down -> Enter (private fallback) opens privately;
 /// - Empty bar -> Right -> "priv" -> Enter -> "rust async" -> Enter searches privately in a private tab;
 /// - Command ("new space") -> Right -> "Design" -> Enter creates and switches to "Design";
-/// - Command ("delete this space") -> Right -> Enter deletes "Design" and returns to Personal.
+/// - Command ("delete this space") -> Enter -> confirm deletes "Design" and returns to Personal.
 #[test]
 fn tab_followups_for_query_and_commands() {
     let steps = vec![
@@ -451,11 +451,12 @@ fn tab_followups_for_query_and_commands() {
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::CreatePrivateTab { tab: 9, url: "https://duckduckgo.com/?q=cats".into() }),
         Step::Sent(Command::FocusPage(9)),
-        // 7. Switch back to Design -> Command -> Delete "Design" (confirmed via Right follow-up)
+        // 7. Switch back to Design -> Command -> Delete "Design" (confirmed via modal)
         Step::Sent(Command::ClosePopover),
         Step::Sent(Command::FocusPage(9)),
         Step::Sent(Command::FocusUi),
         Step::Sent(Command::ClosePopover),
+        Step::Sent(Command::FocusUi),
         Step::Sent(Command::FocusUi),
         // Design's cookie jar (jar 2: Personal 0, Work 1) goes with it.
         Step::Sent(Command::DropJar(2)),
@@ -553,8 +554,9 @@ fn tab_followups_for_query_and_commands() {
     for c in "delete this space".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
-    key(&mut rt, Key::Right, false);
     key(&mut rt, Key::Enter, false);
+    settle(&mut rt);
+    rt.click("confirm-primary");
     settle(&mut rt);
     assert_ne!(rt.state.b.current().name, "Design");
 

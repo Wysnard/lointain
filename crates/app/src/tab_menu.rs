@@ -178,6 +178,7 @@ pub enum Action {
     RenameSpace(SpaceId),
     ChangeSpaceColour(SpaceId),
     ArchiveSpace(SpaceId),
+    DeleteSpace(SpaceId),
     // Multi-tab selection actions
     NewFolderWithSelection,
     MoveSelectionToSpace(SpaceId),
@@ -363,11 +364,7 @@ fn sidebar_entries(s: &State, sec: Option<FolderSection>) -> Vec<Entry> {
             kept.sep_before = !out.is_empty();
             out.push(kept);
             out.push(entry("New regular folder", Lead::Icon(&icons::FOLDER_PLUS), Action::NewFolder(FolderSection::Regular)));
-            if !s.b.in_private() && s.b.can_archive_normal() {
-                let mut arch = entry("Archive Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(s.b.active_space));
-                arch.sep_before = true;
-                out.push(arch);
-            }
+            append_space_removal_entries(s, s.b.active_space, &mut out);
             out
         }
     }
@@ -388,12 +385,20 @@ fn space_entries(s: &State, sid: SpaceId) -> Vec<Entry> {
     rename.sep_before = !out.is_empty();
     out.push(rename);
     out.push(entry("Change colour", Lead::Icon(&icons::PALETTE), Action::ChangeSpaceColour(sid)));
-    if s.b.can_archive_normal() {
-        let mut arch = entry("Archive Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
-        arch.sep_before = !out.is_empty();
-        out.push(arch);
-    }
+    append_space_removal_entries(s, sid, &mut out);
     out
+}
+
+fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
+    if s.b.in_private() || !s.b.can_archive_normal() {
+        return;
+    }
+    let mut archive = entry("Archive Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
+    archive.sep_before = true;
+    out.push(archive);
+    let mut delete = entry("Delete Space…", Lead::Icon(&icons::TRASH), Action::DeleteSpace(sid));
+    delete.danger = true;
+    out.push(delete);
 }
 
 fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry> {
@@ -881,7 +886,7 @@ impl State {
         self.open_menu_common(MenuTarget::Space(sid), TabId(0), p, return_key, tx);
     }
 
-    /// Opens the Space header context menu (Rename Space, New folders, Archive Space) with
+    /// Opens the Space header context menu (rename, colour, folders, archive and delete) with
     /// keyboard focus return to `return_key` on Escape.
     pub fn open_space_header_menu(&mut self, p: PointerEvent, return_key: String, tx: &mut Tx) {
         self.open_menu_common(MenuTarget::Sidebar(None), TabId(0), p, return_key, tx);
@@ -1430,7 +1435,10 @@ impl State {
                 self.open_appearance_for(sid, tx);
             }
             Action::ArchiveSpace(sid) => {
-                self.open_archive_space_confirm(sid, tx);
+                self.open_archive_space_popup(sid, None, tx);
+            }
+            Action::DeleteSpace(sid) => {
+                self.open_delete_space_popup(sid, None, tx);
             }
             Action::NewFolderWithSelection => {
                 self.start_folder_from_selection(tx);
