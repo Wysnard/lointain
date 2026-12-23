@@ -1111,8 +1111,9 @@ LIVE BROWSER CONTROL:
                        say <step>                what the folder's row says you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
                                                  waits for a click and prints yes or no; exits 1 if the run
-                                                 ends first or in 30 minutes (question 100 characters at most,
-                                                 label 24; an answer to you only: Lointain enforces nothing)
+                                                 ends first or --wait runs out (30 min by default, 24 h at
+                                                 most). Question 100 characters at most, label 24. The answer
+                                                 is to you only: Lointain enforces nothing from it
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command

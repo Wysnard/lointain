@@ -72,6 +72,8 @@ pub struct Ask {
     pub line: String,
     pub yes: String,
     pub no: String,
+    /// The buttons take a press: the question has been there long enough.
+    pub armed: bool,
 }
 
 /// The agent's name as the rows write it.
@@ -96,7 +98,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     let own: Vec<TabId> = s.runs.tabs_of(f.id).filter(|t| f.tabs.contains(t)).collect();
     let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
     let (line, said) = match (pressed, &log.said) {
-        (Some((label, _)), _) => (format!("Answered: {label}"), false),
+        (Some((label, _)), _) => (format!("Answered: “{label}”"), false),
         (None, Some(words)) => (agent_row::quoted(&agent, "", words), true),
         (None, None) => {
             let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
@@ -105,7 +107,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false)
         }
     };
-    let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone() });
+    let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: now >= q.asked_ms.saturating_add(agent_row::ANSWER_GUARD_MS) });
     Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
 }
 
@@ -291,7 +293,14 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         {
             soonest(&mut wake, at + ANSWERED_MS - now);
         }
-        let shown = (row.time, row.question.map_or(row.line, |q| q.line));
+        // The buttons come to life without anything else changing.
+        if let Some(q) = s.agent_rows.desk.on(fid) {
+            let armed_at = q.asked_ms.saturating_add(agent_row::ANSWER_GUARD_MS);
+            if now < armed_at {
+                soonest(&mut wake, armed_at - now);
+            }
+        }
+        let shown = (row.time, row.question.map_or(row.line, |q| format!("{}{}", q.line, q.armed)));
         // A clock newly in view was drawn with what it says now.
         changed |= s.agent_rows.drawn.get(&fid).is_some_and(|was| *was != shown);
         drawn.insert(fid, shown);

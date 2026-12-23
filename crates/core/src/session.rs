@@ -326,11 +326,11 @@ impl SavedFolder {
     }
 
     fn folder_owner(&self) -> Option<FolderOwner> {
-        let agent: String = self.agent.as_deref()?.trim().chars().take(crate::model::MAX_AGENT_NAME).collect();
+        // The file is the person's to edit: names and sentences are cleaned again.
+        let agent = crate::model::agent_name(self.agent.as_deref().filter(|a| !a.trim().is_empty())?);
         // A run cannot outlive the browser: after a restart its folder waits for an answer.
-        // The file is the person's to edit: the sentence is cleaned again.
         let result = self.agent_result.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
-        (!agent.is_empty()).then_some(FolderOwner { agent, done: true, result })
+        Some(FolderOwner { agent, done: true, result })
     }
 }
 
@@ -803,6 +803,7 @@ mod tests {
         let f = b.create_agent_folder(s1, "Run", "claude").unwrap();
         b.new_tab_in_folder(s1, f, "https://x.example").unwrap();
         b.hand_back_folder(s1, f).unwrap();
+        b.set_folder_result(s1, f, "Two fares found.").unwrap();
         b.set_folder_color(s1, f, Some(SpaceColor::Own("#aabbcc".into()))).unwrap();
         let k = b.create_folder(s1, "Keep", Section::Kept, &[a]).unwrap();
         b.set_folder_color(s1, k, Some(SpaceColor::Palette(2))).unwrap();
@@ -815,7 +816,7 @@ mod tests {
         assert!(r.check().is_empty(), "{:?}", r.check());
         let sp = r.current();
         let run = sp.folders.iter().find(|x| x.name == "Run").unwrap();
-        assert_eq!(run.owner, Some(FolderOwner { agent: "claude".into(), done: true, result: None }));
+        assert_eq!(run.owner, Some(FolderOwner { agent: "claude".into(), done: true, result: Some("Two fares found.".into()) }));
         assert_eq!(run.color, Some(SpaceColor::Own("#aabbcc".into())));
         let keep = sp.folders.iter().find(|x| x.name == "Keep").unwrap();
         assert_eq!((keep.color.clone(), keep.owner.clone()), (Some(SpaceColor::Palette(2)), None));

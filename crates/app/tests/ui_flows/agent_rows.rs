@@ -94,6 +94,8 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
     assert_eq!(texts_in(&rt, &no), ["No"]);
     assert_eq!(info_of(&rt, &yes).unwrap().label.as_deref(), Some("Answer claude asks: “Fill in the dates?”: Allow on this site"));
 
+    assert_eq!(texts_in(&rt, &format!("folder-note-{}", fid.0)), ["Your answer goes to claude only."]);
+
     // The buttons have only just appeared under the pointer.
     click(&mut rt, &yes);
     assert_eq!(answer_of(&rx), None, "a press in the first moment is not an answer");
@@ -103,7 +105,7 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
     assert!(!has_key(&rt, &yes) && !has_key(&rt, &no), "the question left the row");
     // The row says the press landed, for a moment, then goes back to the run.
     let say = format!("folder-say-{}", fid.0);
-    assert_eq!(texts_in(&rt, &say), ["Answered: Allow on this site"]);
+    assert_eq!(texts_in(&rt, &say), ["Answered: “Allow on this site”"]);
     frames(&mut rt, 300, 1.0 / 60.0);
     assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
 }

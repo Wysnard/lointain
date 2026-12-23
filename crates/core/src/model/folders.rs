@@ -6,6 +6,14 @@ fn without_controls(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
 }
 
+/// An agent's name as a folder keeps it. A run cannot call itself Lointain or "you": the lines
+/// its name opens would read as the browser's or the person's.
+pub(crate) fn agent_name(raw: &str) -> String {
+    let agent = crate::agent_row::agent_text(&without_controls(raw), MAX_AGENT_NAME);
+    let ours = agent.to_lowercase().contains("lointain") || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
+    if agent.is_empty() || ours { "agent".to_string() } else { agent }
+}
+
 impl Browser {
     fn normalize_folder_name(name: &str) -> Result<String, Refused> {
         let clean = without_controls(name);
@@ -372,10 +380,7 @@ impl Browser {
     /// made free (`Research (2)`) rather than refused, since an agent cannot pick another.
     pub fn create_agent_folder(&mut self, space: SpaceId, name: &str, agent: &str) -> Result<FolderId, Refused> {
         let clean = Self::normalize_folder_name(name)?;
-        let agent = crate::agent_row::agent_text(&without_controls(agent), MAX_AGENT_NAME);
-        // A run cannot call itself Lointain: its words would read as the browser's.
-        let ours = ["lointain", "you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
-        let agent = if agent.is_empty() || ours { "agent".to_string() } else { agent };
+        let agent = agent_name(agent);
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         let free = Self::unique_folder_name(s, &clean);
         let fid = self.create_folder(space, &free, Section::Regular, &[])?;

@@ -362,6 +362,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 let n = f.tabs.len();
                 format!("[{}] {} · {} · {}{color}{agent} ({n} tab{})", f.id, f.name, f.space, f.section, if n == 1 { "" } else { "s" })
             };
+            // Never an answer nobody gave.
+            if matches!(fc, FolderCmd::Ask { .. }) && data.get("answer").and_then(|v| v.as_str()).is_none() {
+                return Err("Lointain sent no answer".into());
+            }
             emit(json, &data, || match fc {
                 FolderCmd::List { .. } => {
                     if let Ok(list) = Vec::<FolderInfo>::deserialize(&data) {
@@ -402,7 +406,7 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                     None => println!("saying nothing: the row says what the tabs are doing"),
                 },
                 // `yes` or `no` alone, for a script to read.
-                FolderCmd::Ask { .. } => println!("{}", data.get("answer").and_then(|v| v.as_str()).unwrap_or("no")),
+                FolderCmd::Ask { .. } => println!("{}", data["answer"].as_str().unwrap_or_default()),
                 FolderCmd::Shelf => {
                     let list = data.as_array().cloned().unwrap_or_default();
                     if list.is_empty() {

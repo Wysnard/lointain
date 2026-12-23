@@ -100,8 +100,8 @@ impl Runs {
     pub fn scrub(&self, words: &str) -> String {
         let mut out = words.to_string();
         for t in self.tokens.keys() {
-            while let Some(at) = out.to_ascii_lowercase().find(t.as_str()) {
-                out.replace_range(at..at + t.len(), "…");
+            while let Some((from, to)) = find_token(&out, t) {
+                out.replace_range(from..to, "…");
             }
         }
         out
@@ -183,6 +183,17 @@ fn same(a: &[u8], b: &[u8]) -> bool {
         return false;
     }
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Where `token` stands in `words`, whatever is wedged between its characters: only ASCII
+/// letters and digits are compared, so an invisible character, an accent mark or a space, which
+/// drawing the words would drop or hide, does not carry a token past. Byte range in `words`.
+fn find_token(words: &str, token: &str) -> Option<(usize, usize)> {
+    let kept: Vec<(usize, char)> = words.char_indices().filter(|(_, c)| c.is_ascii_alphanumeric()).collect();
+    let compact: String = kept.iter().map(|(_, c)| c.to_ascii_lowercase()).collect();
+    let at = compact.find(&token.to_ascii_lowercase()).filter(|_| !token.is_empty())?;
+    let end = kept[at + token.len() - 1].0 + 1;
+    Some((kept[at].0, end))
 }
 
 #[cfg(test)]
@@ -313,6 +324,22 @@ mod tests {
         let (_, runs, (_, ka, _), (_, kb, _), _) = two_runs();
         let shown = format!("{runs:?}");
         assert!(!shown.contains(&ka) && !shown.contains(&kb), "{shown}");
+    }
+
+    #[test]
+    fn a_token_is_found_whatever_is_wedged_into_it() {
+        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let sp = b.active_space;
+        let fid = b.create_agent_folder(sp, "F", "claude").unwrap();
+        let mut runs = Runs::default();
+        let token = runs.start(fid, &[0xab; 32]);
+        let (a, z) = token.split_at(32);
+        for wedge in ["", "\u{200b}", "\u{ad}", "\u{2060}", "\u{34f}", " ", "-\n"] {
+            let out = runs.scrub(&format!("key {a}{wedge}{z}, done"));
+            assert_eq!(out, "key …, done", "{wedge:?}");
+        }
+        assert_eq!(runs.scrub(&format!("é {} é", token.to_uppercase())), "é … é");
+        assert_eq!(runs.scrub("abab is not a token"), "abab is not a token");
     }
 
     #[test]

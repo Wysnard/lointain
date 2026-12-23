@@ -6,6 +6,7 @@
 
 mod archive;
 mod folders;
+pub(crate) use folders::agent_name;
 mod jars;
 
 use std::collections::BTreeMap;

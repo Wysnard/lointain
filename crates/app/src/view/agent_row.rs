@@ -11,6 +11,11 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::State;
 
+/// The agent's name, cleaned as its other words are.
+fn name(f: &Folder) -> String {
+    f.owner.as_ref().map(|o| lointain_core::agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).unwrap_or_default()
+}
+
 /// The column the lines start on: under the folder's name, where its tabs' icons are too.
 const INDENT: f32 = 52.0;
 
@@ -148,9 +153,17 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             }
         }
     };
+    // Not yet: a press now does nothing, and they look it.
+    let ready = |b: El| if q.armed { b } else { b.opacity(0.45) };
+    let note = text(format!("Your answer goes to {} only.", name(f)))
+        .key(format!("folder-note-{}", fid.0))
+        .font(l.font(10.5, 440.0))
+        .color(l.muted)
+        .w_full()
+        .wrap();
     let yes = pill(s, l, format!("folder-yes-{}", fid.0), format!("Answer {}: {}", q.line, q.yes), q.yes, None, Pill::Agents, keys(true), answer(true));
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, Pill::Agents, keys(false), answer(false));
     Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true, true))// The agent's two answers stand one under the other, alike and the same width: its
         // labels may be long, and a button cut off by the sidebar's edge is one nobody can read.
-        .child(col().w_full().gap(4.0).child(yes).child(no)))
+        .child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no))).child(note))
 }
