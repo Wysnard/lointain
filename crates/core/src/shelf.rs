@@ -1,6 +1,7 @@
 //! The shelf: what left the sidebar and can come back. Folders and Spaces let go wait in
 //! [`Browser::archived_folders`](crate::Browser) and [`Browser::archived`](crate::Browser), which
-//! the session saves; closed tabs are [`ClosedTab`]s, kept in memory only.
+//! the session saves, for as long as `[shelf] keep_days` says
+//! ([`Browser::past_their_time`](crate::Browser)); closed tabs are [`ClosedTab`]s, in memory only.
 
 use std::borrow::Cow;
 
@@ -38,19 +39,7 @@ pub struct ClosedTab {
     pub with_space: Option<ArchiveId>,
 }
 
-/// How many days a let-go folder of regular tabs waits before it fades. Kept folders and Spaces
-/// wait until the person deletes them.
-pub const FADE_DAYS: u64 = 30;
-/// How many of them wait at most, the newest kept, so a busy agent cannot fill the session file.
-pub const MAX_FADING: usize = 100;
-
 const DAY: u64 = 86_400;
-
-/// Whole days left, rounded up, before what was let go at `at` fades: 0 when its time is up.
-/// `None` when `at` was never recorded. A clock set back leaves it its full time.
-pub fn fades_in(at: u64, now: u64) -> Option<u64> {
-    (at > 0).then(|| (FADE_DAYS * DAY).saturating_sub(now.saturating_sub(at)).div_ceil(DAY))
-}
 
 /// Something on the shelf.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,13 +75,12 @@ struct Entry<'a> {
     name: Cow<'a, str>,
     /// When it left, and what orders it among those that left in the same second.
     at: (u64, u64, usize),
-    /// What it is ("Folder"), where it came from, and what is in it.
+    /// What it is ("Shelved folder"), where it came from, and what is in it.
     what: &'static str,
     from: Option<&'a str>,
     holds: String,
     /// The titles and addresses inside, searched after the name.
     tabs: Vec<(&'a str, &'a str)>,
-    fades: Option<u64>,
 }
 
 fn inside(t: &ArchivedTab) -> (&str, &str) {
@@ -113,11 +101,10 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         kind: Kind::Space,
         name: Cow::Borrowed(&a.name),
         at: (a.archived_at, a.id.0, 0),
-        what: "Space",
+        what: "Shelved Space",
         from: None,
         holds: a.counts_label(),
         tabs: a.ordered().map(inside).collect(),
-        fades: None,
     }));
     all.extend(b.archived_folders.iter().map(|a| {
         let n = a.folder.tabs.len();
@@ -127,12 +114,11 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
             kind: Kind::Command,
             name: Cow::Borrowed(&a.folder.name),
             at: (a.archived_at, a.id.0, 0),
-            what: "Folder",
+            what: "Shelved folder",
             // Under the name its Space has now, when it is still here.
             from: Some(b.space(a.space).map_or(a.space_name.as_str(), |s| s.name.as_str())),
             holds: format!("{n} {one}{}", if n == 1 { "" } else { "s" }),
             tabs: a.folder.tabs.iter().map(inside).collect(),
-            fades: if a.fades { fades_in(a.archived_at, now) } else { None },
         }
     }));
     let private = b.private_space();
@@ -141,11 +127,10 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         kind: Kind::Tab,
         name: c.tab.label_cow(),
         at: (c.closed_at, c.order, i),
-        what: if c.row_stays { "Page of a kept tab" } else { "Closed tab" },
+        what: if c.row_stays { "Page of a kept tab" } else { "Shelved tab" },
         from: Some(b.space(c.tab.space).map_or(c.space_name.as_str(), |s| s.name.as_str())),
         holds: url::display(&c.tab.url),
         tabs: vec![],
-        fades: None,
     }));
     // A kept tab's link is still in the sidebar: only what waits in its page makes it worth a row.
     all.retain(|e| !matches!(e.id, ShelfId::Tab(id) if closed.iter().any(|c| c.id == id && c.row_stays)) || waiting(e.id).is_some());
@@ -183,8 +168,6 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
             }
             sub.extend(e.from.filter(|f| !f.is_empty()).map(|f| format!("from {f}").into()));
             sub.extend(ago(e.at.0, now));
-            // The last week of a folder that fades says so.
-            sub.extend(e.fades.filter(|d| *d <= 7).map(|d| format!("fades in {d} day{}", if d == 1 { "" } else { "s" }).into()));
             sub.push(e.holds.into());
             FollowupItem::new(e.kind, e.name.into_owned(), sub.join(" · "), "Restore", FollowupTarget::Restore(e.id))
         })

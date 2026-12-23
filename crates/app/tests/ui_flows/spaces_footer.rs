@@ -825,7 +825,7 @@ fn space_dot_keyboard_option_arrows_overflow_edge_scroll_right_compact_peek_and_
     // 4. Privacy isolation + archived Spaces untouched + zero idle redraws.
     let mut sp = make_spaces_state(4, 252.0, "left");
     let extra = sp.b.new_space_background("ArchivedOne");
-    let (arch_id, _, _) = sp.b.archive_space(extra, 123).unwrap();
+    let (arch_id, _, _) = sp.b.archive_space(extra, lointain_core::session::unix_now_secs()).unwrap();
     let (priv_id, _) = sp.b.open_private("Private");
     spaces_footer::reveal_active(&mut sp);
     let mut rt_p = runtime_for(sp, (1280.0, 860.0));

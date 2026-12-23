@@ -83,7 +83,8 @@ fn setup_fixture(s: &mut State) -> Fixture {
     s.b.tab_mut(arch_tab).unwrap().title = "Dolomites archived".into();
     s.b.create_folder(archived_sp, "Italy archive", Section::Kept, &[arch_tab]).unwrap();
     let _ = s.b.switch_space(personal);
-    s.b.archive_space(archived_sp, 50).unwrap();
+    s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+    s.b.archive_space(archived_sp, 1_797_125_050).unwrap();
 
     let _ = s.b.switch_space(personal);
     let _ = s.b.select_tab(dolomites_open);

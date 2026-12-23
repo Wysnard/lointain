@@ -1,4 +1,5 @@
 use super::*;
+use crate::shelf::ShelfId;
 
 /// A tab preserved inside an archived space (keeping its open/closed state and preserved origin).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,10 +34,9 @@ pub struct ArchivedFolderEntry {
     pub archived_at: u64,
     /// Where it sat among its space's folders, so a restore puts it back there.
     pub position: usize,
-    /// It held regular tabs, not kept links, so it may leave the shelf by itself in the end
-    /// ([`Browser::fade_let_go`]). Never set for one archived by a build before the shelf: the
-    /// person was promised it would wait.
-    pub fades: bool,
+    /// When its time on the shelf began (unix seconds; [`Browser::past_their_time`]). 0 until the
+    /// first check, for one an older build saved ([`Browser::start_shelf_time`]).
+    pub since: u64,
 }
 
 /// A split pair preserved inside an archived space, indexed in `Space::ordered()` order.
@@ -62,6 +62,8 @@ pub struct ArchivedSpace {
     pub active: Option<usize>,
     pub splits: Vec<ArchivedSplit>,
     pub archived_at: u64,
+    /// When its time on the shelf began, as [`ArchivedFolderEntry::since`].
+    pub since: u64,
     /// The space's cookie jar, kept while it is archived: restoring it keeps its logins.
     pub jar: crate::model::JarId,
 }
@@ -226,6 +228,8 @@ impl Browser {
         archived_at: u64,
         insert_archive_at: Option<usize>,
     ) -> (Vec<TabId>, usize) {
+        // One an Undo puts back starts its time again: it was just in use.
+        let since = self.shelf_since(archived_at);
         let sp = self.space(id).expect("checked");
         let folders = sp
             .folders_in(Section::Kept)
@@ -251,6 +255,7 @@ impl Browser {
                 })
                 .collect(),
             archived_at,
+            since,
             jar: sp.jar,
         };
         // Folders let go from it before find it again by name when it comes back.
@@ -473,34 +478,60 @@ impl Browser {
         let position = sp.folders.iter().position(|x| x.id == fid).unwrap_or(0);
         let removed = self.remove_folder_and_tabs(space, fid)?;
         let id = ArchiveId(self.fresh());
-        let fades = folder.section == Section::Regular;
-        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position, fades });
+        let since = self.shelf_since(archived_at);
+        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position, since });
         Ok((id, removed))
     }
 
-    /// Lets folders of regular tabs fade from the shelf: those let go more than
-    /// [`FADE_DAYS`](crate::shelf::FADE_DAYS) ago, and the oldest beyond
-    /// [`MAX_FADING`](crate::shelf::MAX_FADING). Before the shelf such a folder was gone the moment
-    /// it was let go. Kept folders and Spaces never fade: only the person deletes those. Returns
-    /// how many went.
-    pub fn fade_let_go(&mut self, now: u64) -> usize {
-        let before = self.archived_folders.len();
-        let old = |a: &ArchivedFolderEntry| crate::shelf::fades_in(a.archived_at, now) == Some(0);
-        let mut over = self.archived_folders.iter().filter(|a| a.fades && !old(a)).count().saturating_sub(crate::shelf::MAX_FADING);
-        self.archived_folders.retain(|a| {
-            if !a.fades {
-                return true;
+    // ---- How long the shelf keeps things ---------------------------------------------------------
+
+    /// When the time of something let go at `at` begins. Never before the latest time this browser
+    /// has seen: a clock set back when it was let go, then put right, must not age it.
+    fn shelf_since(&mut self, at: u64) -> u64 {
+        self.saw_time(at);
+        self.shelf_clock
+    }
+
+    /// It is `now`, or later than any time seen before: a clock set back is not believed.
+    pub fn saw_time(&mut self, now: u64) {
+        self.shelf_clock = self.shelf_clock.max(now);
+    }
+
+    /// The latest time the shelf has seen, for the saved session.
+    pub fn shelf_clock(&self) -> u64 {
+        self.shelf_clock
+    }
+
+    pub(crate) fn set_shelf_clock(&mut self, at: u64) {
+        let known = self.archived.iter().map(|a| a.since).chain(self.archived_folders.iter().map(|a| a.since)).max().unwrap_or(0);
+        self.shelf_clock = at.max(known);
+    }
+
+    /// Starts the time of what has none: archived by an older build, which promised to keep it, so
+    /// it counts from now and never from the day it was archived. True when something started (it
+    /// is to be saved, so it starts only once).
+    pub fn start_shelf_time(&mut self, now: u64) -> bool {
+        let now = self.shelf_since(now);
+        let mut started = false;
+        for since in self.archived.iter_mut().map(|a| &mut a.since).chain(self.archived_folders.iter_mut().map(|a| &mut a.since)) {
+            if *since == 0 {
+                *since = now;
+                started = true;
             }
-            if old(a) {
-                return false;
-            }
-            // Oldest first, as they were let go.
-            over == 0 || {
-                over -= 1;
-                false
-            }
-        });
-        before - self.archived_folders.len()
+        }
+        started
+    }
+
+    /// The folders and Spaces on the shelf for `days` whole days or more (0: none, ever). A clock
+    /// set back ages nothing.
+    pub fn past_their_time(&self, days: u32, now: u64) -> Vec<ShelfId> {
+        if days == 0 {
+            return vec![];
+        }
+        let kept = u64::from(days) * 86_400;
+        let past = |since: u64| since > 0 && now.saturating_sub(since) >= kept;
+        let folders = self.archived_folders.iter().filter(|a| past(a.since)).map(|a| ShelfId::Folder(a.id));
+        folders.chain(self.archived.iter().filter(|a| past(a.since)).map(|a| ShelfId::Space(a.id))).collect()
     }
 
     /// Puts an archived folder back: into the space it came from when that space is still here

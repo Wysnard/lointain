@@ -244,7 +244,8 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
     // 5. Final normal Space cannot be archived.
     let others: Vec<_> = rt.state.b.spaces.iter().skip(1).filter(|s| !s.private).map(|s| s.id).collect();
     for id in others {
-        let _ = rt.state.b.archive_space(id, 100);
+        rt.state.history_ui.fixed_clock = Some((1_797_130_000, 0));
+        let _ = rt.state.b.archive_space(id, 1_797_125_100);
     }
     rt.update(|s, tx| {
         assert!(!s.open_archive_space_popup(personal, None, tx));
@@ -265,6 +266,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
                 let _ = s.b.new_tab(trip, &format!("https://italy.example/t-{i}"));
             }
             lointain_core::session::visit(&mut s.history, "https://italy.example/t-1", "Italy 1", 10, 1000);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(trip, 1_797_125_000);
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);

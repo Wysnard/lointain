@@ -648,7 +648,6 @@ impl State {
         let pages = self.folder_pages(sp, fid);
         let now = lointain_core::session::unix_now_secs();
         let Ok((archive, removed)) = self.b.archive_folder(sp, fid, now) else { return };
-        self.b.fade_let_go(now);
         self.drop_tab_pages(&removed, &pages, Went::Folder);
         self.held.went_with(archive);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
@@ -682,11 +681,17 @@ impl State {
 
     /// Deletes a folder from the shelf for good, with any page of it still waiting.
     pub fn delete_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> bool {
-        let Ok(a) = self.b.delete_archived_folder(id) else { return false };
-        self.release_held_of(id);
-        self.notify(format!("Deleted “{}” for good", a.folder.name));
-        self.dirty = true;
+        let Some(name) = self.forget_let_go_folder(id) else { return false };
+        self.notify(format!("Deleted “{name}” for good"));
         true
+    }
+
+    /// A folder leaves the shelf for good, by hand or because its time is up. Its name.
+    pub(crate) fn forget_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> Option<String> {
+        let gone = self.b.delete_archived_folder(id).ok()?;
+        self.release_held_of(id);
+        self.dirty = true;
+        Some(gone.folder.name)
     }
 
     /// Brings a folder back from the shelf into its space (or the current one) and shows it.

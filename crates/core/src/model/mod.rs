@@ -499,6 +499,8 @@ pub struct Browser {
     /// read again by a later space.
     next_jar: u64,
     clock: u64,
+    /// The latest time (unix seconds) the shelf has seen ([`Browser::start_shelf_time`]).
+    shelf_clock: u64,
 }
 
 impl Default for Browser {
@@ -535,6 +537,7 @@ impl Browser {
             next_id: 2,
             next_jar: 1,
             clock: 0,
+            shelf_clock: 0,
         }
     }
 
@@ -1025,7 +1028,7 @@ impl Browser {
     /// title, loading): nothing the person did. A whole-browser Undo is safe over such news.
     pub fn same_but_for_page_news(&self, other: &Browser) -> bool {
         // Named one by one, so a new field has to be placed here.
-        let Browser { spaces, tabs, active_space, private_return, archived, jar_seeds, wipe_original, archived_folders, next_id, next_jar, clock } = self;
+        let Browser { spaces, tabs, active_space, private_return, archived, jar_seeds, wipe_original, archived_folders, next_id, next_jar, clock, shelf_clock: _ } = self;
         *active_space == other.active_space
             && *next_id == other.next_id
             && *next_jar == other.next_jar

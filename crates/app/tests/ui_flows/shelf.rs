@@ -72,10 +72,10 @@ fn rows(rt: &Runtime<State>) -> Vec<(String, String)> {
 fn one_list_newest_first_says_what_where_and_when() {
     let rt = shelf();
     let want = [
-        ("Forecast", "Closed tab · from Personal · just now · weather.example/zurich"),
-        ("Recipes", "Folder · from Personal · 1 h ago · 1 kept link"),
-        ("Work", "Space · 2 days ago · 2 tabs · 0 kept links"),
-        ("Trains", "Folder · from Personal · 25 days ago · fades in 5 days · 1 tab"),
+        ("Forecast", "Shelved tab · from Personal · just now · weather.example/zurich"),
+        ("Recipes", "Shelved folder · from Personal · 1 h ago · 1 kept link"),
+        ("Work", "Shelved Space · 2 days ago · 2 tabs · 0 kept links"),
+        ("Trains", "Shelved folder · from Personal · 25 days ago · 1 tab"),
     ];
     assert_eq!(rows(&rt), want.map(|(a, b)| (a.to_string(), b.to_string())));
     assert!(texts_in(&rt, "bar-head").iter().any(|t| t == "4 items"), "{:?}", texts_in(&rt, "bar-head"));
@@ -84,12 +84,12 @@ fn one_list_newest_first_says_what_where_and_when() {
 #[test]
 fn found_by_name_by_a_tab_inside_and_by_address() {
     for (q, title, says) in [
-        ("recip", "Recipes", "Folder · from"),
+        ("recip", "Recipes", "Shelved folder · from"),
         ("risotto", "Recipes", "has “Risotto, step by step”"),
         ("sbb.example", "Trains", "has “Timetable”"),
         ("linear", "Work", "has “Linear"),
-        ("zurich", "Forecast", "Closed tab"),
-        ("forecast", "Forecast", "Closed tab"),
+        ("zurich", "Forecast", "Shelved tab"),
+        ("forecast", "Forecast", "Shelved tab"),
     ] {
         let mut rt = shelf();
         type_str(&mut rt, q);
@@ -184,4 +184,139 @@ fn typing_archive_leads_to_the_shelf() {
         press(&mut rt, Key::Escape, false);
         press(&mut rt, Key::Escape, false);
     }
+}
+
+// ---- How long things stay -----------------------------------------------------------------------
+
+/// Lets `secs` pass on the app clock, and with it on the calendar.
+fn pass(rt: &mut Runtime<State>, secs: u64) {
+    rt.update(|s, _| {
+        let (now, zone) = s.history_ui.fixed_clock.unwrap();
+        s.history_ui.fixed_clock = Some((now + secs, zone));
+    });
+    rt.frame(secs as f64);
+    frames(rt);
+}
+
+fn on_the_shelf(rt: &Runtime<State>) -> Vec<String> {
+    let b = &rt.state.b;
+    b.archived.iter().map(|a| a.name.clone()).chain(b.archived_folders.iter().map(|a| a.folder.name.clone())).collect()
+}
+
+/// The shelf of [`shelf`], closed, `keep_days` in force.
+fn waiting(keep_days: u32) -> Runtime<State> {
+    let mut rt = shelf();
+    rt.update(|s, tx| {
+        s.close_bar(tx); // sweep: allow, test set-up
+        s.toast = Default::default();
+        s.config.shelf.keep_days = keep_days;
+    });
+    // The new value is seen, then has stood long enough.
+    pass(&mut rt, 3_601);
+    pass(&mut rt, 601);
+    rt
+}
+
+/// A browser left open deletes what is past its time: the Space, the kept folder and the regular
+/// one, the Space with its jar, all without a word; the closed tab stays until quit.
+#[test]
+fn a_browser_left_open_deletes_what_is_past_its_time_in_silence() {
+    let mut rt = waiting(30);
+    let jar = rt.state.b.archived[0].jar.0;
+    assert_eq!(on_the_shelf(&rt), ["Work", "Trains", "Recipes"]);
+    pass(&mut rt, 27 * DAY);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "29 days");
+    assert!(!rt.state.jar_map.dropped.contains(&jar));
+    pass(&mut rt, 3 * DAY);
+    assert!(on_the_shelf(&rt).is_empty(), "{:?}", on_the_shelf(&rt));
+    assert!(rt.state.jar_map.dropped.contains(&jar), "its logins go through the same door as by hand");
+    assert!(rt.state.toast.active().is_none(), "no notice");
+    rt.update(|s, tx| s.open_shelf(tx));
+    frames(&mut rt);
+    assert_eq!(rows(&rt).len(), 1);
+}
+
+/// 0 keeps everything, and nothing in the list ever counts down.
+#[test]
+fn never_is_never_and_no_row_counts_down() {
+    let mut rt = waiting(0);
+    pass(&mut rt, 900 * DAY);
+    assert_eq!(on_the_shelf(&rt).len(), 3);
+    let mut rt = waiting(30);
+    pass(&mut rt, 27 * DAY);
+    rt.update(|s, tx| s.open_shelf(tx));
+    frames(&mut rt);
+    let all = format!("{:?}", rows(&rt)).to_lowercase();
+    for word in ["fade", "left", "expire", "delete", "soon"] {
+        assert!(!all.contains(word), "{word}: {all}");
+    }
+}
+
+/// Typing or stepping to a new number deletes nothing on the way, even when the shelf is looked at
+/// meanwhile: a value counts only once it has stood.
+#[test]
+fn a_number_on_the_way_to_another_deletes_nothing() {
+    let mut rt = waiting(30);
+    pass(&mut rt, 10 * DAY);
+    rt.update(|s, _| s.config.shelf.keep_days = 3);
+    pass(&mut rt, 3_601);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "seen for the first time");
+    rt.update(|s, _| s.config.shelf.keep_days = 30);
+    pass(&mut rt, 601);
+    pass(&mut rt, 3_601);
+    assert_eq!(on_the_shelf(&rt).len(), 3);
+    rt.update(|s, _| s.config.shelf.keep_days = 3);
+    pass(&mut rt, 3_601);
+    pass(&mut rt, 601);
+    assert!(on_the_shelf(&rt).is_empty(), "it stood");
+}
+
+/// Nothing goes while the shelf is open, its deletion dialog is, or an Undo is on offer; it goes
+/// a moment after.
+#[test]
+fn nothing_goes_from_under_the_eyes_or_an_undo() {
+    let mut rt = waiting(30);
+    rt.update(|s, tx| s.open_shelf(tx));
+    pass(&mut rt, 40 * DAY);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "the shelf is open");
+    press(&mut rt, Key::Down, false);
+    press(&mut rt, Key::Backspace, true);
+    assert!(rt.state.confirm.is_some());
+    pass(&mut rt, 61);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "its dialog is");
+    press(&mut rt, Key::Escape, false);
+    rt.update(|s, tx| {
+        s.close_bar(tx); // sweep: allow, test set-up
+        s.confirm = None;
+        s.notify_undo("Tab closed"); // sweep: allow, test set-up
+        s.history_ui.fixed_clock = s.history_ui.fixed_clock.map(|(t, z)| (t + 61, z));
+    });
+    assert!(rt.state.toast.offers_undo());
+    rt.update(|s, _| { s.toast.set_hovered(true); });
+    rt.frame(61.0);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "an Undo is on offer");
+    rt.update(|s, _| s.toast = Default::default());
+    pass(&mut rt, 61);
+    assert!(on_the_shelf(&rt).is_empty());
+}
+
+/// What an older build archived has no start of its own: it gets one at the first look, saved at
+/// once, however long ago it was archived.
+#[test]
+fn an_older_builds_archives_start_their_time_now() {
+    let saved = serde_json::from_str(include_str!("../../../core/tests/fixtures/session-0.2.2.json")).unwrap();
+    let b = lointain_core::session::restore(&saved).unwrap();
+    let mut s = State::demo();
+    s.b = b;
+    s.history_ui.fixed_clock = Some((NOW + 400 * DAY, 0));
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));
+    frames(&mut rt);
+    assert_eq!(on_the_shelf(&rt).len(), 5);
+    let written = serde_json::to_string(&lointain_core::session::save(&rt.state.b)).unwrap();
+    assert_eq!(written.matches(&format!("\"since\":{}", NOW + 400 * DAY)).count(), 5, "{written}");
+    pass(&mut rt, 29 * DAY);
+    assert_eq!(on_the_shelf(&rt).len(), 5);
+    pass(&mut rt, DAY + 1);
+    assert!(on_the_shelf(&rt).is_empty());
 }

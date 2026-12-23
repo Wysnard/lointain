@@ -95,6 +95,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
             let _ = s.b.set_color(kyoto, SpaceColor::Own("#DF9E88".into()));
             let k1 = s.b.new_tab(kyoto, "https://kyoto.example/ryokan").unwrap();
             s.b.tab_mut(k1).unwrap().title = "Kyoto Ryokan".into();
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(kyoto, 1_797_124_000);
 
             let dolomites = s.b.new_space("Dolomites");
@@ -102,6 +103,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
             let t1 = s.b.new_tab(dolomites, "https://fieldwork.press/dolomites").unwrap();
             s.b.tab_mut(t1).unwrap().title = "Unique Dolomites Tab".into();
             let _ = s.b.add_kept_link(dolomites, "https://forestis.it/rooms", "Forestis Kept Retreat", None, None);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(dolomites, 1_797_125_000);
             // Independent browsing history remains available even after archiving Dolomites.
             lointain_core::session::visit(&mut s.history, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", 99, 1000);
@@ -180,7 +182,8 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
             let st1 = s.b.new_tab(studio, "https://studio.example/plan").unwrap();
             s.b.tab_mut(st1).unwrap().title = "Floorplan".into();
             let _ = s.b.add_kept_link(studio, "https://studio.example/budget", "Budget", None, None);
-            let _ = s.b.archive_space(studio, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(studio, 1_797_125_100);
 
             let kyoto = s.b.new_space("Kyoto");
             let _ = s.b.set_color(kyoto, SpaceColor::Own("#DF9E88".into()));
@@ -188,7 +191,8 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
             s.b.tab_mut(k1).unwrap().title = "Ryokan".into();
             let _ = s.b.add_kept_link(kyoto, "https://kyoto.example/trains", "JR Pass", None, None);
             let _ = s.b.add_kept_link(kyoto, "https://kyoto.example/map", "Kyoto Map", None, None);
-            let _ = s.b.archive_space(kyoto, 200);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(kyoto, 1_797_125_200);
 
             lointain_core::session::visit(&mut s.history, "https://kyoto.example/ryokan", "Ryokan", 50, 1000);
             let personal = s.b.spaces[0].id;
@@ -207,9 +211,9 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
     let items = rt.state.scope_items();
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].title, "Kyoto");
-    assert!(items[0].subtitle.starts_with("Space · ") && items[0].subtitle.ends_with("1 tab · 2 kept links"), "{}", items[0].subtitle);
+    assert!(items[0].subtitle.starts_with("Shelved Space · ") && items[0].subtitle.ends_with("1 tab · 2 kept links"), "{}", items[0].subtitle);
     assert_eq!(items[1].title, "Studio move");
-    assert!(items[1].subtitle.starts_with("Space · ") && items[1].subtitle.ends_with("1 tab · 1 kept link"), "{}", items[1].subtitle);
+    assert!(items[1].subtitle.starts_with("Shelved Space · ") && items[1].subtitle.ends_with("1 tab · 1 kept link"), "{}", items[1].subtitle);
 
     // 2. Filter by Space name works; a non-match says so.
     type_text(&mut rt, "Kyo");
@@ -388,7 +392,8 @@ fn private_browsing_strictly_isolates_archived_spaces() {
     let mut rt = runtime_with(
         |s| {
             let work = s.b.spaces[1].id;
-            let _ = s.b.archive_space(work, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(work, 1_797_125_100);
             let (priv_id, _) = s.b.open_private("Private");
             let _ = s.b.new_tab(priv_id, "https://private.example/secret");
         },
@@ -483,7 +488,8 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
     let (mut rt, replay) = replay_app(vec![Step::Got(Event::Ready)], |s| {
         let dolomites = s.b.spaces[2].id;
         let _ = s.b.new_tab(dolomites, "https://fieldwork.press/dolomites");
-        let _ = s.b.archive_space(dolomites, 100);
+        s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+        let _ = s.b.archive_space(dolomites, 1_797_125_100);
     });
     for _ in 0..5 {
         rt.frame(1.0 / 60.0);
@@ -512,7 +518,8 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
             s.slot = Some([252.0, 12.0, 456.0, 456.0]);
             let kyoto = s.b.new_space("Kyoto");
             let _ = s.b.new_tab(kyoto, "https://kyoto.example");
-            let _ = s.b.archive_space(kyoto, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(kyoto, 1_797_125_100);
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);
         },

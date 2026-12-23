@@ -165,7 +165,13 @@ fn step(s: &mut State, step: Step) {
 
 /// Opens the page in the profile under way, or ends the run when none is left.
 fn open(s: &mut State) {
-    let Some(run) = &s.history_sweeps.run else { return };
+    let gone = &s.jar_map.dropped;
+    let Some(run) = &mut s.history_sweeps.run else { return };
+    // A Space deleted since the run began (by hand, or its time on the shelf was up): its folder
+    // goes whole at the next start, and no page is opened in it again.
+    while run.jars.last().is_some_and(|j| *j != 0 && gone.contains(j)) {
+        run.jars.pop();
+    }
     if let Some(&jar) = run.jars.last() {
         step(s, Step::Loading);
         s.engine.send(Command::CreateTab { tab: SWEEPER, url: sweep::PAGE_URL.into(), jar });

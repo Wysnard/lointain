@@ -1,4 +1,5 @@
 use super::*;
+use crate::shelf::ShelfId;
 use proptest::prelude::*;
 
 fn three() -> (Browser, Vec<TabId>) {
@@ -1035,37 +1036,65 @@ fn a_snapshot_undo_survives_page_news_and_nothing_else() {
     assert!(!base.same_but_for_page_news(&edited), "a new folder is");
 }
 
-/// Regular folders fade from the shelf after FADE_DAYS, or past MAX_FADING of them, oldest first.
-/// A kept folder, a Space, and anything archived before the shelf stays however old it is.
+/// `[shelf] keep_days` is the only rule: every folder, kept or not, and every Space goes after that
+/// many whole days, 0 keeps all, and however many there are, none goes early.
 #[test]
-fn only_let_go_regular_folders_fade() {
-    use crate::shelf::{FADE_DAYS, MAX_FADING, fades_in};
+fn the_shelf_keeps_things_for_whole_days() {
     const DAY: u64 = 86_400;
     let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
     let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let start = 1_800_000_000;
     let go = |b: &mut Browser, name: &str, section, at| {
         let t = b.new_tab(home, "https://a.example").unwrap();
         let f = b.create_folder(home, name, section, &[t]).unwrap();
-        b.archive_folder(home, f, at).unwrap()
+        b.archive_folder(home, f, at).unwrap().0
     };
-    go(&mut b, "Kept", Section::Kept, 1);
-    go(&mut b, "Old build's", Section::Regular, 1);
-    b.archived_folders[1].fades = false;
-    b.archive_space(work, 1).unwrap();
-    let start = 1_800_000_000;
-    go(&mut b, "Task", Section::Regular, start);
-    assert_eq!(b.fade_let_go(start + FADE_DAYS * DAY - 1), 0, "still its last day");
-    assert_eq!((fades_in(start, start), fades_in(start, start + FADE_DAYS * DAY - 1), fades_in(0, start)), (Some(FADE_DAYS), Some(1), None));
-    assert_eq!(fades_in(start, start - DAY), Some(FADE_DAYS), "a clock set back takes nothing away");
-    assert_eq!(b.fade_let_go(start + FADE_DAYS * DAY), 1);
-    let names = |b: &Browser| b.archived_folders.iter().map(|a| a.folder.name.clone()).collect::<Vec<_>>();
-    assert_eq!(names(&b), ["Kept", "Old build's"]);
-    for i in 0..MAX_FADING + 2 {
-        go(&mut b, &format!("Run {i}"), Section::Regular, start + i as u64);
+    let kept = go(&mut b, "Kept", Section::Kept, start);
+    let (space, ..) = b.archive_space(work, start).unwrap();
+    for i in 0..150 {
+        go(&mut b, &format!("Run {i}"), Section::Regular, start + 1);
     }
-    assert_eq!(b.fade_let_go(start + 200), 2);
-    assert_eq!(names(&b)[..3], ["Kept", "Old build's", "Run 2"]);
-    assert_eq!((b.archived_folders.len(), b.archived.len()), (MAX_FADING + 2, 1));
+    assert!(b.past_their_time(30, start + 30 * DAY - 1).is_empty());
+    assert_eq!(b.past_their_time(30, start + 30 * DAY), [ShelfId::Folder(kept), ShelfId::Space(space)]);
+    assert_eq!(b.past_their_time(30, start + 30 * DAY + 1).len(), 152);
+    assert_eq!(b.past_their_time(1, start + DAY).len(), 2);
+    assert!(b.past_their_time(0, u64::MAX).is_empty(), "0 is never");
+}
+
+/// A clock set back takes nothing away: not while it is wrong, nor what was let go meanwhile once
+/// it is right again, also across a restart.
+#[test]
+fn a_clock_set_back_takes_nothing_off_the_shelf() {
+    const DAY: u64 = 86_400;
+    let (today, wrong) = (1_800_000_000, 978_307_200);
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let home = b.spaces[0].id;
+    let f = b.create_folder(home, "Before", Section::Kept, &[]).unwrap();
+    b.archive_folder(home, f, today).unwrap();
+    assert!(b.past_their_time(1, wrong).is_empty());
+    // Nothing is left on the shelf to say what day it was: the session does.
+    b.delete_archived_folder(b.archived_folders[0].id).unwrap();
+    let mut b = crate::session::restore(&crate::session::save(&b)).unwrap();
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let f = b.create_folder(home, "Meanwhile", Section::Kept, &[]).unwrap();
+    b.archive_folder(home, f, wrong).unwrap();
+    b.archive_space(work, wrong).unwrap();
+    assert!(!b.start_shelf_time(wrong));
+    assert!(b.past_their_time(1, today + DAY - 1).is_empty(), "let go under the wrong date, still new");
+    assert_eq!(b.past_their_time(1, today + DAY).len(), 2);
+}
+
+/// Undo of a restore puts the Space back on the shelf with its whole time: it was just in use.
+#[test]
+fn a_space_put_back_on_the_shelf_starts_its_time_again() {
+    const DAY: u64 = 86_400;
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (id, ..) = b.archive_space(b.spaces[1].id, 1_000 * DAY).unwrap();
+    b.start_shelf_time(1_029 * DAY);
+    let back = b.restore_archived_space(id).unwrap();
+    b.archive_space_with_id(back, id, 1_000 * DAY, Some(0)).unwrap();
+    assert!(b.past_their_time(30, 1_031 * DAY).is_empty());
+    assert_eq!(b.archived[0].archived_at, 1_000 * DAY, "the list still says when it left");
 }
 
 /// A folder let go, then its Space (renamed in between): the folder waits, and once the Space is

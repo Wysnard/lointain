@@ -184,6 +184,9 @@ pub struct Saved {
     /// Folders archived on their own. Older saves have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archived_folders: Vec<SavedArchivedFolder>,
+    /// The latest time the shelf had seen ([`Browser::shelf_clock`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shelf_clock: u64,
 }
 
 /// A folder archived on its own, with the name of the space it came from (space ids are not
@@ -200,10 +203,10 @@ pub struct SavedArchivedFolder {
     /// Where it sat among its space's folders. Older saves have none: last.
     #[serde(default)]
     pub position: Option<usize>,
-    /// A folder of regular tabs, let go since the shelf: it may fade. Older saves never say so,
-    /// and an older build drops it, so what either keeps never fades.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub fades: bool,
+    /// When its time on the shelf began ([`crate::model::ArchivedFolderEntry`]). Older saves have
+    /// none, and an older build drops it: its time then starts at the next start of this one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub since: u64,
 }
 
 fn default_true() -> bool {
@@ -238,6 +241,9 @@ pub struct SavedArchivedSpace {
     pub splits: Vec<SavedSplit>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub archived_at: u64,
+    /// When its time on the shelf began, as [`SavedArchivedFolder::since`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub since: u64,
     /// The space's cookie jar. Older saves have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jar: Option<u64>,
@@ -453,19 +459,21 @@ pub fn save(b: &Browser) -> Saved {
                         .map(|sp| SavedSplit { a: sp.a, b: sp.b, stacked: sp.axis == Axis::Column, share: sp.share })
                         .collect(),
                     archived_at: a.archived_at,
+                    since: a.since,
                     jar: Some(a.jar.0),
                 }
             })
             .collect(),
         next_jar: b.next_jar(),
         wipe_original: b.wipe_original,
+        shelf_clock: b.shelf_clock(),
         archived_folders: b
             .archived_folders
             .iter()
             .map(|a| {
                 // The space's name now, when it is still here: a rename since must not lose it.
                 let space = b.space(a.space).map_or_else(|| a.space_name.clone(), |s| s.name.clone());
-                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at, position: Some(a.position), fades: a.fades }
+                SavedArchivedFolder { id: a.id.0, space, folder: saved_archived_folder(&a.folder), archived_at: a.archived_at, position: Some(a.position), since: a.since }
             })
             .collect(),
     }
@@ -684,7 +692,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             folder,
             archived_at: sf.archived_at,
             position: sf.position.unwrap_or(usize::MAX),
-            fades: sf.fades,
+            since: sf.since,
         });
     }
     for sa in &saved.archived {
@@ -782,9 +790,11 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
             active: active_idx,
             splits,
             archived_at: sa.archived_at,
+            since: sa.since,
             jar: Default::default(),
         });
     }
+    b.set_shelf_clock(saved.shelf_clock);
 }
 
 #[cfg(test)]
@@ -850,7 +860,7 @@ mod tests {
 
     /// A session written by build 0.2.2 (`tests/fixtures/session-0.2.2.json`, made with the real
     /// app: folders and Spaces archived by its own commands) loads with nothing lost, says nothing
-    /// new when saved again, and what it archived never fades.
+    /// new when saved again.
     #[test]
     fn a_session_with_archives_from_the_build_before_the_shelf_loads_whole() {
         let json = include_str!("../tests/fixtures/session-0.2.2.json");
@@ -866,8 +876,18 @@ mod tests {
         assert_eq!(b.archived_folders[1].folder.color, Some(SpaceColor::Own("#aabbcc".into())));
         assert_eq!(b.archived_folders[2].folder.owner, Some(FolderOwner { agent: "claude".into(), done: true }));
 
-        assert_eq!(b.fade_let_go(1_797_984_990 + 400 * 86_400), 0, "it was promised to wait");
         assert_eq!(save(&b), saved, "and an older build reads back what it wrote");
+
+        // It was promised to wait: its time starts at this build's first start, 400 days later, not
+        // the day it was archived, and only once, however often the browser starts.
+        const DAY: u64 = 86_400;
+        let first = 1_797_984_990 + 400 * DAY;
+        assert!(b.start_shelf_time(first));
+        assert!(b.past_their_time(30, first).is_empty(), "nothing goes at the upgrade");
+        let mut again = restore(&serde_json::from_str(&serde_json::to_string(&save(&b)).unwrap()).unwrap()).unwrap();
+        assert!(!again.start_shelf_time(first + 29 * DAY), "a later start does not start it again");
+        assert!(again.past_their_time(30, first + 30 * DAY - 1).is_empty());
+        assert_eq!(again.past_their_time(30, first + 30 * DAY).len(), 5, "three folders and two Spaces");
 
         // Restored, each is whole again, the agent's folder waiting for an answer.
         let here = b.active_space;
@@ -878,25 +898,6 @@ mod tests {
         let sid = b.restore_archived_space(side).unwrap();
         assert_eq!((b.space(sid).unwrap().jar.0, b.space(sid).unwrap().splits.len()), (2, 1));
         assert!(b.check().is_empty(), "{:?}", b.check());
-    }
-
-    /// What this build saves of the shelf: a regular folder let go says it may fade, nothing else
-    /// does. (An older build ignores the word: the folder is then one it archived, kept for good.)
-    #[test]
-    fn a_let_go_regular_folder_says_it_may_fade() {
-        let mut b = Browser::new("Personal");
-        let s = b.active_space;
-        for (name, section) in [("Task", Section::Regular), ("Refs", Section::Kept)] {
-            let t = b.new_tab(s, "https://a.example").unwrap();
-            let f = b.create_folder(s, name, section, &[t]).unwrap();
-            b.archive_folder(s, f, 9).unwrap();
-        }
-        let json = serde_json::to_string(&save(&b)).unwrap();
-        assert_eq!(json.matches("\"fades\":true").count(), 1, "{json}");
-        let r = restore(&serde_json::from_str(&json).unwrap()).unwrap();
-        assert_eq!(r.archived_folders.iter().map(|a| a.fades).collect::<Vec<_>>(), [true, false]);
-        let old = restore(&serde_json::from_str(&json.replace(",\"fades\":true", "")).unwrap()).unwrap();
-        assert!(old.archived_folders.iter().all(|a| !a.fades) && old.archived_folders.len() == 2);
     }
 
     #[test]

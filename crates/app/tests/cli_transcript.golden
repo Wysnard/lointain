@@ -646,6 +646,11 @@ sleep_after = 120
 # leave it (kept, unread background, and private tabs do not count). 0 = no limit.
 max_awake = 0
 
+[shelf]
+# Folders and Spaces you let go wait on the shelf (⌘T, then Shelf). Whole days before they are
+# deleted for good, a Space with its logins. 0 = never. Closed tabs stay there until you quit.
+keep_days = 30
+
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
 # own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
@@ -719,6 +724,9 @@ stdout:
   "tabs": {
     "sleep_after": 120,
     "max_awake": 0
+  },
+  "shelf": {
+    "keep_days": 30
   }
 }
 stderr:
@@ -746,6 +754,7 @@ restore_session          On                       [bool (true|false)]
 home                     None                     [string]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
 tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
+shelf.keep_days          30 days                  [days (whole number, 0 = never)]
 spaces                   Personal, Work           [list (1+ items)]
 sidebar.pinned_extensions None                     [list]
 mods.enabled             On                       [bool (true|false)]
@@ -937,6 +946,15 @@ stdout:
     "value": 0
   },
   {
+    "description": "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
+    "display": "30 days",
+    "key": "shelf.keep_days",
+    "section": "GENERAL",
+    "title": "Delete shelved items after",
+    "type": "days (whole number, 0 = never)",
+    "value": 30
+  },
+  {
     "description": "Spaces created on first run (at least one required)",
     "display": "Personal, Work",
     "key": "spaces",
@@ -1000,12 +1018,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1046,6 +1064,9 @@ stdout:
       "name": "DuckDuckGo",
       "suggest": true,
       "url": "https://duckduckgo.com/?q={}"
+    },
+    "shelf": {
+      "keep_days": 30
     },
     "sidebar": {
       "extension_open": "popover",
@@ -1131,6 +1152,9 @@ stdout:
       "suggest": true,
       "url": "https://duckduckgo.com/?q={}"
     },
+    "shelf": {
+      "keep_days": 30
+    },
     "sidebar": {
       "extension_open": "popover",
       "extensions": true,
@@ -1159,7 +1183,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 24 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1195,6 +1219,9 @@ stdout:
       "name": "DuckDuckGo",
       "suggest": true,
       "url": "https://duckduckgo.com/?q={}"
+    },
+    "shelf": {
+      "keep_days": 30
     },
     "sidebar": {
       "extension_open": "popover",

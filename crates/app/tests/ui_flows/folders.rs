@@ -526,7 +526,7 @@ fn deleting_an_archived_folder_asks_first() {
         let sp = s.b.active_space;
         let t = open_tab(s, sp, "https://old.example", "Old");
         let f = s.b.create_folder(sp, "Old plans", Section::Regular, &[t]).unwrap();
-        s.b.archive_folder(sp, f, 1).unwrap();
+        s.b.archive_folder(sp, f, lointain_core::session::unix_now_secs()).unwrap();
     });
     bar(&mut rt, "Archived folders");
     assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));

@@ -2551,6 +2551,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
                 t.loading = false;
             }
         }
+        s.history_ui.fixed_clock = Some((1_797_130_000, 0));
         if let Ok((aid, _, _)) = s.b.archive_space(trip, 1_797_125_000) {
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);
@@ -3097,7 +3098,7 @@ fn demo_scope(s: &mut State, from: &str, scope: lointain_core::scope::CommandSco
     s.bar.scope = Some(lointain_core::scope::BarScope::Command(scope));
 }
 
-/// A shelf with some of everything: three Spaces, a kept folder, a regular one about to fade, an
+/// A shelf with some of everything: three Spaces, a kept folder, a regular one let go weeks ago, an
 /// agent's, and two closed tabs, the last still holding its text.
 fn demo_shelf(s: &mut State) {
     const NOW: u64 = 1_797_130_000;
@@ -3136,6 +3137,7 @@ fn demo_shelf(s: &mut State) {
 /// & tabs, Research, plus Kyoto and Studio move let go). When `let_go_dolomites` is true,
 /// Dolomites is let go too and independent history remains available.
 fn demo_let_go_spaces(s: &mut State, let_go_dolomites: bool) -> lointain_core::SpaceId {
+    s.history_ui.fixed_clock = Some((1_797_130_000, 0));
     let first = s.b.spaces[0].id;
     let _ = s.b.rename_space(first, "Personal");
     while s.b.spaces.len() > 1 {

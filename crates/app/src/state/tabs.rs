@@ -158,18 +158,28 @@ impl State {
         if self.b.in_private() {
             return false;
         }
-        let Ok(gone) = self.b.delete_archived_space(id) else {
+        let Some(gone) = self.forget_archived_space(id) else {
             return false;
         };
-        // Its logins go with it: cookies now, the jar's folder at the next start. So do the tabs
-        // closed in it, and any page still waiting.
-        self.closed.retain(|c| c.with_space != Some(id));
-        self.let_jar_go(gone.jar);
         self.undo = None;
         self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
         self.notify_success(format!("Deleted {} for good", gone.name));
-        self.dirty = true;
         true
+    }
+
+    /// A Space leaves the shelf for good, by hand or because its time is up. Its logins go with
+    /// it: cookies now, the jar's folder at the next start. So do the tabs closed in it, and any
+    /// page still waiting. A jar another Space still has is never touched.
+    pub(crate) fn forget_archived_space(&mut self, id: ArchiveId) -> Option<lointain_core::ArchivedSpace> {
+        let gone = self.b.delete_archived_space(id).ok()?;
+        self.closed.retain(|c| c.with_space != Some(id));
+        self.release_held_of(id);
+        let shared = self.b.spaces.iter().any(|s| !s.private && s.jar == gone.jar) || self.b.archived.iter().any(|a| a.jar == gone.jar);
+        if !shared {
+            self.let_jar_go(gone.jar);
+        }
+        self.dirty = true;
+        Some(gone)
     }
 
     // ---- tabs -------------------------------------------------------------------------------

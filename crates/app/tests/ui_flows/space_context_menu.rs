@@ -238,7 +238,8 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
         |s| {
             let others: Vec<_> = s.b.spaces.iter().skip(1).filter(|sp| !sp.private).map(|sp| sp.id).collect();
             for id in others {
-                let _ = s.b.archive_space(id, 100);
+                s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+                let _ = s.b.archive_space(id, 1_797_125_100);
             }
         },
         (1280.0, 1024.0),

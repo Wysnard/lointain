@@ -557,12 +557,12 @@ fn the_shelf_says_when_text_is_still_there() {
     rt.update(|s, tx| s.open_shelf(tx));
     settle(&mut rt);
     answer(&mut rt, &replay, 1, "typing");
-    assert!(says(&rt, "a.example").contains("Closed tab · Text kept for now"));
+    assert!(says(&rt, "a.example").contains("Shelved tab · Text kept for now"));
     let fid = rt.state.b.create_folder(sp, "Trip", Section::Regular, &[b, c]).unwrap();
     rt.state.let_go_folder(fid);
     answer(&mut rt, &replay, 2, "guarded");
     answer(&mut rt, &replay, 3, "");
-    assert!(says(&rt, "Trip").contains("Folder · Page kept for now"));
+    assert!(says(&rt, "Trip").contains("Shelved folder · Page kept for now"));
 
     let folder = rt.state.b.archived_folders[0].id;
     let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_from_shelf(lointain_core::shelf::ShelfId::Folder(folder)));

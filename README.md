@@ -42,7 +42,7 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
 - **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
 - **Agent folders.** Agents can open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
-- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. Let-go regular folders fade after 30 days (or past the 100 newest), kept folders and Spaces never do, and closed tabs are forgotten when you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
+- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
 ![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](docs/images/command-bar.png)
 
@@ -230,6 +230,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[sidebar] pinned_extensions` | `[]` | Extension IDs kept in the dock, in order (empty shows all with a page). |
 | `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
 | `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
+| `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
 | `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
 | `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Air light). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
@@ -295,7 +296,7 @@ See `mods/examples.luau` in your config folder for working examples.
 
 - Disk layout: `Profile/Default` holds the original profile (the first Space), and each other Space gets `Profile/Jar-N`. `Profile/jars.json` maps every Space to its jar so a crash or lost session never mixes them up.
 - Resetting a Space: **Reset…** (Space panel, Settings → General → Logins per Space, **⌘T → Reset this space**, or `lointain spaces reset <name> --yes`) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
-- Letting go vs. deleting: A Space on the shelf keeps its logins until you restore it. Deleting a Space, from the sidebar or the shelf, removes its logins.
+- Letting go vs. deleting: A Space on the shelf keeps its logins for as long as it is there. Deleting a Space, from the sidebar or the shelf, removes its logins.
 - Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space**, **⌘T → Forget unused logins…**, or `lointain spaces jars forget <jar> --yes`.
 - Upgrading: Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
 - Private browsing (`⇧⌘N`): Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.

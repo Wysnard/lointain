@@ -254,6 +254,8 @@ pub struct State {
     /// Closed tabs, oldest first, for ⇧⌘T (`shelf.rs`): memory only, never saved.
     pub closed: Vec<lointain_core::shelf::ClosedTab>,
     pub(crate) closed_seq: u64,
+    /// When what has been on the shelf too long is looked for next (`shelf.rs`).
+    pub(crate) shelf_time: crate::shelf::ShelfTime,
     pub sidebar: bool,
     /// How far the sidebar is out, 0 (hidden) to 1 (shown). Eases toward `sidebar`.
     pub sidebar_shown: f32,
@@ -582,6 +584,7 @@ impl State {
             mod_commands,
             closed: vec![],
             closed_seq: 0,
+            shelf_time: Default::default(),
             saver: None,
             jar_map: Default::default(),
             jar_map_version: 0,

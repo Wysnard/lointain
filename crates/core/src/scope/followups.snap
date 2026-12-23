@@ -920,12 +920,12 @@ Command | Space is no longer available | Return to the command bar | Back | Canc
 ## space_scope demo SpaceId(999) "zzz"
 Command | Space is no longer available | Return to the command bar | Back | Cancel | None | None | false
 ## shelf demo ""
-Command | Trip | Folder · from Personal · 59 min ago · 1 tab | Restore | Restore(Folder(ArchiveId(19))) | None | None | false
-Space | Old | Space · 59 min ago · 1 tab · 0 kept links | Restore | Restore(Space(ArchiveId(16))) | None | None | false
+Command | Trip | Shelved folder · from Personal · 59 min ago · 1 tab | Restore | Restore(Folder(ArchiveId(19))) | None | None | false
+Space | Old | Shelved Space · 59 min ago · 1 tab · 0 kept links | Restore | Restore(Space(ArchiveId(16))) | None | None | false
 ## shelf demo "old"
-Space | Old | Space · 59 min ago · 1 tab · 0 kept links | Restore | Restore(Space(ArchiveId(16))) | None | None | false
+Space | Old | Shelved Space · 59 min ago · 1 tab · 0 kept links | Restore | Restore(Space(ArchiveId(16))) | None | None | false
 ## shelf demo "trip.example"
-Command | Trip | Folder · has “trip.example” · from Personal · 59 min ago · 1 tab | Restore | Restore(Folder(ArchiveId(19))) | None | None | false
+Command | Trip | Shelved folder · has “trip.example” · from Personal · 59 min ago · 1 tab | Restore | Restore(Folder(ArchiveId(19))) | None | None | false
 ## shelf demo "zzz"
 ## folder_scope demo FolderId(9) ""
 Tab | kept.example | kept.example/c | Switch to tab | SelectTab(TabId(8)) | None | Some("IN THIS FOLDER") | false
@@ -1576,6 +1576,7 @@ Command | Restore previous session | restore_session · On | Turn off | SetConfi
 Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
@@ -1588,6 +1589,7 @@ Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(Set
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("APPEARANCE") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
@@ -1607,6 +1609,7 @@ Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConf
 ## settings default "dark"
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
@@ -1620,6 +1623,7 @@ Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit 
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
@@ -2087,6 +2091,38 @@ Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or
 Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default tabs.max_awake "bad value"
 Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days ""
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+Command | 7 days | shelf.keep_days = 7 | Apply | SetConfig { key: "shelf.keep_days", raw: "7" } | None | None | false
+Command | 30 days | shelf.keep_days = 30 | Current | SetConfig { key: "shelf.keep_days", raw: "30" } | Some("Current") | None | false
+Command | 90 days | shelf.keep_days = 90 | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
+Command | 1 year | shelf.keep_days = 365 | Apply | SetConfig { key: "shelf.keep_days", raw: "365" } | None | None | false
+## setting_edit default shelf.keep_days "on"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "off"
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+## setting_edit default shelf.keep_days "auto"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "90"
+Command | 90 days | shelf.keep_days = 90 | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
+## setting_edit default shelf.keep_days "3 h"
+Command | 30 days | shelf.keep_days = 30 | Current | SetConfig { key: "shelf.keep_days", raw: "30" } | Some("Current") | None | false
+## setting_edit default shelf.keep_days "30 m"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "never"
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+## setting_edit default shelf.keep_days "soonish"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "Kagi"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "duck"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "https://x.example/?q={}"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "two"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default shelf.keep_days "bad value"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default spaces ""
 Command | Remove “Personal” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Work\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Personal\"]" } | None | Some("CURRENT ITEMS") | true
@@ -2316,6 +2352,7 @@ Command | Restore previous session | restore_session · Off | Turn on | SetConfi
 Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
@@ -2328,6 +2365,7 @@ Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(Setti
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("APPEARANCE") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
@@ -2346,6 +2384,7 @@ Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConf
 ## settings changed "dark"
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
@@ -2359,6 +2398,7 @@ Command | Search suggestions | search.suggest · Off | Edit | EnterScope(Setting
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
@@ -2926,6 +2966,40 @@ Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or
 Command | Reset Tabs kept awake to default | Currently 6 tabs | Reset | SetConfig { key: "tabs.max_awake", raw: "0" } | None | Some("ACTIONS") | false
 ## setting_edit changed tabs.max_awake "bad value"
 Command | Invalid value for tabs.max_awake | Type a whole number of tabs (5), or no limit | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days ""
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+Command | 7 days | shelf.keep_days = 7 | Apply | SetConfig { key: "shelf.keep_days", raw: "7" } | None | None | false
+Command | 14 days | shelf.keep_days = 14 | Current | SetConfig { key: "shelf.keep_days", raw: "14" } | Some("Current") | None | false
+Command | 30 days | shelf.keep_days = 30 | Apply | SetConfig { key: "shelf.keep_days", raw: "30" } | None | None | false
+Command | 90 days | shelf.keep_days = 90 | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
+Command | 1 year | shelf.keep_days = 365 | Apply | SetConfig { key: "shelf.keep_days", raw: "365" } | None | None | false
+Command | Reset Delete shelved items after to default | Currently 14 days | Reset | SetConfig { key: "shelf.keep_days", raw: "30" } | None | Some("ACTIONS") | false
+## setting_edit changed shelf.keep_days "on"
+Command | Reset Delete shelved items after to default | Currently 14 days | Reset | SetConfig { key: "shelf.keep_days", raw: "30" } | None | Some("ACTIONS") | false
+## setting_edit changed shelf.keep_days "off"
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+## setting_edit changed shelf.keep_days "auto"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "90"
+Command | 90 days | shelf.keep_days = 90 | Apply | SetConfig { key: "shelf.keep_days", raw: "90" } | None | None | false
+## setting_edit changed shelf.keep_days "3 h"
+Command | 30 days | shelf.keep_days = 30 | Apply | SetConfig { key: "shelf.keep_days", raw: "30" } | None | None | false
+## setting_edit changed shelf.keep_days "30 m"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "never"
+Command | Never | shelf.keep_days = 0 | Apply | SetConfig { key: "shelf.keep_days", raw: "0" } | None | None | false
+## setting_edit changed shelf.keep_days "soonish"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "Kagi"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "duck"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "https://x.example/?q={}"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "two"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed shelf.keep_days "bad value"
+Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed spaces ""
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
