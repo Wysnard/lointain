@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8>
+<title>Labels</title>
+<p><label for=size id=sizelabel>Size</label> <select id=size><option>Small</option><option>Large</option></select></p>
+<p><label><span id=colourwords>Colour</span> <select><option>Red</option></select></label></p>
+<div role=checkbox aria-checked=false tabindex=0 id=role aria-label="Accept" onclick="if(!event.target.closest('a'))this.setAttribute('aria-checked','true')" style="display:inline-block"><a href="/terms.html">Terms of Service and Privacy Policy</a> accepted</div>
+<p><button type=button><label><input type=checkbox id=in-button style="display:none">Inside a button</label></button></p>
+<x-s id=holder></x-s><x-k></x-k>
+<script>customElements.define('x-s',class extends HTMLElement{connectedCallback(){this.style.display='block';this.style.width='80px';this.attachShadow({mode:'open'}).innerHTML='<select style="width:80px"><option>One</option></select>'}});
+customElements.define('x-k',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<input type=checkbox> bare box in a component'}})</script>

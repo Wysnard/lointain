@@ -333,7 +333,7 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 | Check | Result |
 |---|---|
 | Tests of what was touched | pass: all of `lointain-core`; the CLI's socket and process tests, `lointain mcp` among them; the trial driver's unit and lifecycle tests; the replay and UI flows on every commit (the repo's hook). No test calls a model. |
-| `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | 41 of 41. With the password fault put back it fails on that line |
+| `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | all pass. With the password fault put back it fails on that line, and it failed on the build before the last fixes |
 | `scripts/compare-scenes.sh origin/main` | 352 of 352 identical: nothing draws differently |
 | `scripts/check-live.sh` | **5 checks failed** with www.gnu.org down (it timed out), all in the runs that start on it or on a certificate test site. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
 | Property ledger (`verify/`) | all rows hold; 6 cover this work's permission rules (5 new), and every one of the 13 defects planted in the new code was caught |

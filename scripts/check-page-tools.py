@@ -82,7 +82,11 @@ said, ok = click('input[aria-label="Which other"]')
 check("a field inside a radio's label is only a field", ok and "ticked" not in said, said)
 said, ok = click("#pw")
 check("a click on a password field reads nothing out", ok and "hunter2" not in said, said)
-check("nor does lointain click", "hunter2" not in cli("--json", "click", "#pw"), cli("--json", "click", "#pw"))
+# The person's own command drives the tab on screen, so the page is opened there for it.
+cli("open", f"{BASE}/form.html")
+time.sleep(1)
+by_hand = cli("--json", "click", "#pw")
+check("nor does lointain click", '"clicked": true' in by_hand and "hunter2" not in by_hand, by_hand)
 
 # Only what opens a Mac menu or dialog is refused.
 for target in [ref(page, 'combobox "Size"'), ref(page, 'textbox "Photo"')]:
@@ -106,6 +110,34 @@ said, ok = typed(ref(page, '"Note"'), "new note")
 check("typing replaces an editable box's words", ok and 'holds "new note"' in said, said)
 said, ok = typed("#pw", "another-SECRET")
 check("typing a password repeats nothing", ok and "SECRET" not in said, said)
+
+tab = open_page("labels.html", tab)
+page, ok = call("read", tab=tab)
+check("a bare box inside a component does not stop the page being read", ok and "checkbox" in page, page)
+for target, what in [("#sizelabel", "a drop-down's label"), ("#colourwords", "the words of a drop-down's label"), ("#holder", "a component holding a drop-down")]:
+    said, ok = click(target)
+    check(f"{what} is refused before it is clicked", not ok and "drop-down" in said, said)
+said, ok = click("#role")
+where, _ = call("tabs")
+check("a drawn checkbox with a link in its words is ticked, not followed", ok and "now ticked" in said and "labels.html" in where, said + where)
+said, ok = click("#in-button")
+check("a hidden box labelled inside a button is ticked", ok and "now ticked" in said, said)
+
+# The same from the person's own command, on the tab on screen: a menu would jam it.
+cli("open", f"{BASE}/labels.html")
+time.sleep(1)
+for target in ["#sizelabel", "#holder"]:
+    cli("click", target)
+    after = cli("text")
+    check(f"lointain click on {target} leaves the tab answering", "Size" in after, after)
+
+tab = open_page("covered.html", tab)
+said, _ = call("scroll", tab=tab, direction="down")
+check("a banner over the middle of a panel does not hide the panel", "a panel of the page" in said and "to 600 of" in said, said)
+tab = open_page("tall.html", tab)
+said, _ = call("scroll", tab=tab, direction="bottom")
+picture, _ = call("read", tab=tab)
+check("the last pixels of a slightly tall page can be reached", "this is its end" in said, said)
 
 tab = open_page("component.html", tab)
 text, _ = call("read", tab=tab)

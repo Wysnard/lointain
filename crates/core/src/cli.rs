@@ -1456,7 +1456,8 @@ pub fn snapshot_js(interactive_only: bool) -> String {
   // first they name the option before, and then no guess is made. A field with no name is safer
   // than one with another's.
   function textAfter(el) {{
-    const row = [...el.parentElement.querySelectorAll(':scope > input[type=checkbox], :scope > input[type=radio]')];
+    // (A box directly in a component's shadow root has a parent node and no parent element.)
+    const row = [...(el.parentNode?.children || [])].filter((c) => c.matches('input[type=checkbox], input[type=radio]'));
     return row.length && !wordsBeside(row[0], false) && wordsBeside(row[row.length - 1], true) ? wordsBeside(el, true) : '';
   }}
 
@@ -1516,7 +1517,9 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     const sem = SEMANTIC_TAGS.has(tag) && ['H1','H2','H3','H4','H5','H6','IMG','DIALOG'].includes(tag);
     let nextDepth = depth;
     if (inter || (!interactiveOnly && sem)) {{
-      const name = nameOf(el);
+      // One element a page built oddly goes without a name; the page is still read.
+      let name = '';
+      try {{ name = nameOf(el); }} catch (_) {{}}
       if (inter || name) {{
         const refId = inter ? ('e' + (nextId++)) : null;
         if (refId) {{
@@ -1600,12 +1603,23 @@ const CLICK_JS: &str = r#"  if (el.disabled) return { ok: false, error: 'that el
   // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
   // screen then answers nothing until it is closed. So the click is never sent. (A list box, and
   // the words naming a drop-down, open nothing.)
-  const menu = (n) => { const s = n.closest('select'); return !!s && !s.multiple && s.size <= 1; };
-  const dialog = (n) => {
-    const i = n.closest('input') || (n.closest('a[href],button,select,textarea') ? null : n.closest('label')?.control);
-    return !!i && (i.type === 'file' || i.type === 'color');
+  // The field a click on `n` works: the one a label and its words are for, else `n` itself. A
+  // click on the words naming a drop-down opens its menu too.
+  const fieldOf = (n) => (n.matches('input,select,textarea,option') || n.closest('a[href],button,select') ? n : n.closest('label')?.control || n);
+  const refused = (n) => {
+    const field = fieldOf(n);
+    const list = field.closest('select');
+    if (list && !list.multiple && list.size <= 1) return 'that is a drop-down: nothing here can choose from it';
+    const input = field.closest('input');
+    if (input && (input.type === 'file' || input.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
   };
-  const refused = (n) => (menu(n) ? 'that is a drop-down: nothing here can choose from it' : dialog(n) ? 'that opens a dialog of the Mac, which nothing here can use' : null);
+  // What a click at a point reaches, through the shadow roots of components.
+  const deep = (x, y) => {
+    let n = document.elementFromPoint(x, y);
+    for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
+    return n;
+  };
   if (refused(el)) return { ok: false, error: refused(el) };
   const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
   // A checkbox or radio drawn by its label is clicked on the label.
@@ -1625,18 +1639,24 @@ const CLICK_JS: &str = r#"  if (el.disabled) return { ok: false, error: 'that el
   const whole = el.getBoundingClientRect();
   // (What a closed section holds has boxes, and is still not there to click.)
   if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
-  // A label that ticks a box must do that and nothing else: not follow a link in the middle of its
-  // words, nor go into a field beside them. So the box is tried, then the plain words one by one.
+  // Ticking must do that and nothing else: not follow a link in the middle of the words, nor go
+  // into a field beside them. So for a label, or a drawn box holding such things, the box is tried,
+  // then the plain words one by one.
   const inner = 'a[href],button,input,select,textarea';
-  const byLabel = ticks && el.tagName === 'LABEL';
+  // Whether `n` is in a link or field of this element's own, other than the box itself.
+  const elsewhere = (n) => {
+    const other = n.closest(inner);
+    return !!other && other !== box && other !== el && el.contains(other);
+  };
+  const careful = ticks && (el.tagName === 'LABEL' || !!el.querySelector(inner));
   let points = boxes.length ? boxes : [whole];
-  if (byLabel) {
+  if (careful) {
     const range = document.createRange();
     const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const texts = [];
     while (words.nextNode()) {
       const text = words.currentNode;
-      if (!text.textContent.trim() || text.parentElement.closest(inner)) continue;
+      if (!text.textContent.trim() || elsewhere(text.parentElement)) continue;
       range.selectNodeContents(text);
       texts.push(...range.getClientRects());
     }
@@ -1645,7 +1665,7 @@ const CLICK_JS: &str = r#"  if (el.disabled) return { ok: false, error: 'that el
   // A click on anything of the same button or link does what a click on this would.
   const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
   const reaches = (hit) => {
-    if (byLabel) return hit === box || (el.contains(hit) && [null, box].includes(hit.closest(inner)));
+    if (careful) return hit === box || (el.contains(hit) && !elsewhere(hit));
     const label = hit.closest('label');
     return hit === el || el.contains(hit) || (!!label && (label.control === el || label.contains(el))) || (!!acts(el) && acts(el) === acts(hit));
   };
@@ -1657,7 +1677,8 @@ const CLICK_JS: &str = r#"  if (el.disabled) return { ok: false, error: 'that el
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
-  if (hit && refused(hit)) return { ok: false, error: refused(hit) };
+  const reached = deep(x, y);
+  if (reached && refused(reached)) return { ok: false, error: refused(reached) };
   return {
     ok: true,
     x,
@@ -1773,10 +1794,14 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
       const area = Math.max(0, right - left) * Math.max(0, bottom - top);
-      if (area <= largest) continue;
-      // Only one a person could scroll: shown, and not under something else.
-      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-      if (hit && e.contains(hit)) {{ largest = area; part = e; }}
+      if (area <= largest || !e.checkVisibility({{ checkVisibilityCSS: true, checkOpacity: true }})) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {{
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      }});
+      if (reached) {{ largest = area; part = e; }}
     }}
   }}
   const target = part || window;
@@ -1787,13 +1812,20 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   const end = maxY - viewH;
   const amt = {amount};
   // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
-  const by = (left, top) => target.scrollBy({{ left, top, behavior: "instant" }});
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({{ left, top, behavior: "instant" }}));
   if (dir === "down") by(0, amt);
   else if (dir === "up") by(0, -amt);
   else if (dir === "left") by(-amt, 0);
   else if (dir === "right") by(amt, 0);
-  else if (dir === "top") target.scrollTo({{ left: 0, top: reverse ? -end : 0, behavior: "instant" }});
-  else if (dir === "bottom") target.scrollTo({{ left: 0, top: reverse ? 0 : maxY, behavior: "instant" }});
+  else if (dir === "top") {{
+    also.forEach((t) => t.scrollTo({{ left: 0, top: 0, behavior: "instant" }}));
+    target.scrollTo({{ left: 0, top: reverse ? -end : 0, behavior: "instant" }});
+  }} else if (dir === "bottom") {{
+    also.forEach((t) => t.scrollTo({{ left: 0, top: doc.scrollHeight, behavior: "instant" }}));
+    target.scrollTo({{ left: 0, top: reverse ? 0 : maxY, behavior: "instant" }});
+  }}
   const x = part ? part.scrollLeft : window.scrollX;
   const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
   return {{ ok: true, x, y, maxY, viewH, panel: !!part && !el }};
