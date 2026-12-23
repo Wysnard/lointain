@@ -309,7 +309,7 @@ fn a_stand_in_is_refused_where_there_is_none() {
     let lointain = Lointain::start();
     let mut opts = lointain.options("answer");
     (opts.agent, opts.stub) = (Agent::Claude, Some("http://127.0.0.1:1".into()));
-    let why = drive::run(&opts).err().expect("refused");
+    let Err(why) = drive::run(&opts) else { panic!("a stand-in Claude was started") };
     assert!(why.contains("stand-in"), "{why}");
     assert!(!lointain.row.lock().unwrap().started);
 }

@@ -16,6 +16,9 @@ pub struct GlobalOpts {
     pub token: Option<RunToken>,
 }
 
+/// What a request that waits for a page answers when its time is up.
+pub const PAGE_TIMEOUT: &str = "timed out waiting for page response";
+
 /// An agent run's token on the wire and in the CLI. Its `Debug` prints `<token>`, so no `{:?}`
 /// of a request or of the parsed arguments can leak it into a log.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

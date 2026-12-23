@@ -199,6 +199,23 @@ fn a_page_still_loading_is_waited_for_and_not_for_ever() {
     let Out::Text(said) = run.run(Call::Open { url: "http://slow/".into(), tab: None }) else { panic!() };
     assert!(said.contains("still loading http://slow/"), "{said}");
     assert!(run.browser.slept >= LOAD_WAIT && run.browser.slept < LOAD_WAIT * 2, "{:?}", run.browser.slept);
+
+    // Opened in a tab it already has, the browser does the waiting and gives up: the page is
+    // still loading, not failed, and is not waited for a second time.
+    let mut again = run_in_a_tab();
+    let Out::Text(said) = again.run(Call::Open { url: "http://slow/".into(), tab: Some(7) }) else { panic!() };
+    assert!(said.contains("still loading http://slow/"), "{said}");
+    assert_eq!(again.browser.slept, Duration::ZERO);
+}
+
+fn run_in_a_tab() -> Run<Fake<impl FnMut(&IpcRequest) -> Result<IpcResponse, String>>> {
+    run(|req: &IpcRequest| {
+        let IpcRequest::AsAgent { req, .. } = req else { unreachable!() };
+        Ok(match &**req {
+            IpcRequest::Goto { .. } => IpcResponse::err(PAGE_TIMEOUT),
+            _ => IpcResponse::ok(json!({ "tabs": [{ "id": 7, "url": "http://slow/", "loading": true }] })),
+        })
+    })
 }
 
 #[test]

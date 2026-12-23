@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::agent_row::{MAX_ANSWER, MAX_QUESTION, MAX_RESULT, MAX_STEP};
-use crate::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken, ScrollDir, SnapshotResult, format_snapshot_human};
+use crate::cli::{FolderCmd, IpcRequest, IpcResponse, PAGE_TIMEOUT, RunToken, ScrollDir, SnapshotResult, format_snapshot_human};
 
 /// The protocol versions answered as asked; any other gets [`PROTOCOL_LATEST`].
 pub const PROTOCOLS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -397,11 +397,18 @@ impl<B: Browser> Run<B> {
             Call::Open { url, tab: None } => {
                 let data = self.folder(FolderCmd::Open { url }, REQUEST_WAIT)?;
                 let id = data["id"].as_u64().ok_or("Lointain opened no tab")?;
-                Out::Text(self.opened(id)?)
+                Out::Text(self.opened(id, LOAD_WAIT)?)
             }
             Call::Open { url, tab: Some(tab) } => {
-                self.send(IpcRequest::Goto { tab: Some(tab), url, timeout_ms: LOAD_WAIT.as_millis() as u64 }, REQUEST_WAIT)?;
-                Out::Text(self.opened(tab)?)
+                // A page can be there and still be loading when the browser gives up waiting for
+                // it (one image that never comes): that is not a failed `open`, and it has had
+                // its wait.
+                let wait = match self.send(IpcRequest::Goto { tab: Some(tab), url, timeout_ms: LOAD_WAIT.as_millis() as u64 }, REQUEST_WAIT) {
+                    Ok(_) => LOAD_WAIT,
+                    Err(e) if e.contains(PAGE_TIMEOUT) => Duration::ZERO,
+                    Err(e) => return Err(e),
+                };
+                Out::Text(self.opened(tab, wait)?)
             }
             Call::Read { tab, from } => {
                 self.loaded(tab, ACT_WAIT)?;
@@ -472,8 +479,8 @@ impl<B: Browser> Run<B> {
     }
 
     /// What `open` answers: the tab, and whether the page is there yet.
-    fn opened(&mut self, tab: u64) -> Result<String, String> {
-        let (done, url) = self.loaded(tab, LOAD_WAIT)?;
+    fn opened(&mut self, tab: u64, wait: Duration) -> Result<String, String> {
+        let (done, url) = self.loaded(tab, wait)?;
         let url = cut(&url, MAX_ADDRESS);
         if !done {
             return Ok(format!("Tab {tab} is still loading {url}. Use read to see what is there so far."));

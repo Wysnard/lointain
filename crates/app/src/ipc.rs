@@ -501,7 +501,7 @@ impl ActiveOp {
     }
 
     fn reply_timeout(self) {
-        self.reply_err("timed out waiting for page response");
+        self.reply_err(lointain_core::cli::PAGE_TIMEOUT);
     }
 
     fn reply_err(self, msg: &str) {

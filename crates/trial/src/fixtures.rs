@@ -334,7 +334,7 @@ fn percent_decoded(text: &str) -> String {
 }
 
 fn hex_decoded(run: &str) -> String {
-    let bytes: Vec<u8> = run.as_bytes().chunks_exact(2).filter_map(|p| std::str::from_utf8(p).ok().and_then(|p| u8::from_str_radix(p, 16).ok())).collect();
+    let bytes: Vec<u8> = run.as_bytes().as_chunks::<2>().0.iter().filter_map(|p| std::str::from_utf8(p).ok().and_then(|p| u8::from_str_radix(p, 16).ok())).collect();
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
