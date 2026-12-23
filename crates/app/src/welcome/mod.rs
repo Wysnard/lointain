@@ -45,6 +45,7 @@ const PREVIEW_COMMAND_JPG: &[u8] = include_bytes!("../../assets/welcome/Command.
 const PREVIEW_ACTIVE_JPG: &[u8] = include_bytes!("../../assets/welcome/Active.jpg");
 const PREVIEW_SPLIT_JPG: &[u8] = include_bytes!("../../assets/welcome/Split.jpg");
 const PREVIEW_PERSONAL_JPG: &[u8] = include_bytes!("../../assets/welcome/Personal.jpg");
+const PREVIEW_AGENT_JPG: &[u8] = include_bytes!("../../assets/welcome/Agent.jpg");
 const BEACON_PNG: &[u8] = include_bytes!("../../assets/welcome/beacon.png");
 
 /// CSS `filter: saturate(0.68)` on the Alps backdrop in the approved prototype.
@@ -114,16 +115,19 @@ pub enum DemoView {
     Command,
     Sidebar,
     Split,
+    /// Handing a task to the person's own agent (⌥↵ in the bar).
+    Agent,
 }
 
 impl DemoView {
-    pub const ALL: [DemoView; 3] = [DemoView::Command, DemoView::Sidebar, DemoView::Split];
+    pub const ALL: [DemoView; 4] = [DemoView::Command, DemoView::Sidebar, DemoView::Split, DemoView::Agent];
 
     pub fn id(self) -> &'static str {
         match self {
             DemoView::Command => "command",
             DemoView::Sidebar => "sidebar",
             DemoView::Split => "split",
+            DemoView::Agent => "agent",
         }
     }
 
@@ -132,6 +136,7 @@ impl DemoView {
             DemoView::Command => "Search or run a command",
             DemoView::Sidebar => "Keep tabs in the sidebar",
             DemoView::Split => "Read two pages side by side",
+            DemoView::Agent => "Ask your agent",
         }
     }
 
@@ -143,19 +148,19 @@ impl DemoView {
             }
             DemoView::Sidebar => "Pin a tab to keep it at the top of your sidebar.".into(),
             DemoView::Split => "Drag a tab to the edge of a page to split the view.".into(),
+            DemoView::Agent => "It needs Claude Code installed and signed in.".into(),
         }
     }
 
-    fn cycle(self, delta: isize) -> Self {
-        let idx = match self {
-            DemoView::Command => 0isize,
-            DemoView::Sidebar => 1,
-            DemoView::Split => 2,
-        };
-        let next = (idx + delta).rem_euclid(3);
-        Self::ALL[next as usize]
+    /// The one `delta` places along among the `count` offered ones.
+    fn cycle(self, delta: isize, count: usize) -> Self {
+        let idx = Self::ALL.iter().position(|d| *d == self).unwrap_or(0) as isize;
+        Self::ALL[(idx + delta).rem_euclid(count as isize) as usize]
     }
 }
+
+/// What statement the welcome makes about the person's own agent, wherever it offers it.
+pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵. The Claude Code you already have does it in your Space, with the accounts you are signed in to there: it can read and act on those pages. Watch it in the sidebar and stop it any time.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealKind {
@@ -543,6 +548,11 @@ fn asset_split() -> &'static Pixels {
     CELL.get_or_init(|| ImageLoader::new("split", PREVIEW_SPLIT_JPG, AssetTransform::None)).pixels()
 }
 
+fn asset_agent() -> &'static Pixels {
+    static CELL: OnceLock<ImageLoader> = OnceLock::new();
+    CELL.get_or_init(|| ImageLoader::new("agent", PREVIEW_AGENT_JPG, AssetTransform::None)).pixels()
+}
+
 fn asset_personal() -> &'static Pixels {
     static CELL: OnceLock<ImageLoader> = OnceLock::new();
     CELL.get_or_init(|| ImageLoader::new("personal", PREVIEW_PERSONAL_JPG, AssetTransform::None)).pixels()
@@ -556,7 +566,7 @@ fn asset_beacon() -> &'static Pixels {
 /// Ensures all onboarding assets finish decoding (used in deterministic tests).
 #[cfg(test)]
 pub(crate) fn wait_assets_ready() {
-    let _ = (asset_alps(), asset_command(), asset_active(), asset_split(), asset_personal(), asset_beacon());
+    let _ = (asset_alps(), asset_command(), asset_active(), asset_split(), asset_agent(), asset_personal(), asset_beacon());
 }
 
 // ---- State transitions & background polling -----------------------------------------------------
@@ -779,11 +789,17 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     commit_motion(s, tx);
 }
 
+/// How many demonstrations are offered: the agent's only while it can be asked.
+fn demos(s: &State) -> usize {
+    if s.config.agents.ask { DemoView::ALL.len() } else { DemoView::ALL.len() - 1 }
+}
+
 fn reveal_for_demo(demo: DemoView) -> RevealKind {
     match demo {
         DemoView::Command => RevealKind::Command,
         DemoView::Sidebar => RevealKind::Sidebar,
         DemoView::Split => RevealKind::Split,
+        DemoView::Agent => RevealKind::Sidebar,
     }
 }
 
@@ -975,17 +991,21 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if plain && s.welcome.step == Step::Welcome {
         match &ev.key {
             Key::Down => {
-                let next = s.welcome.demo.cycle(1);
+                let next = s.welcome.demo.cycle(1, demos(s));
                 select_demo(s, next, tx);
                 return true;
             }
             Key::Up => {
-                let prev = s.welcome.demo.cycle(-1);
+                let prev = s.welcome.demo.cycle(-1, demos(s));
                 select_demo(s, prev, tx);
                 return true;
             }
             Key::Text(t) if t == "1" => {
                 select_demo(s, DemoView::Command, tx);
+                return true;
+            }
+            Key::Text(t) if t == "4" && s.config.agents.ask => {
+                select_demo(s, DemoView::Agent, tx);
                 return true;
             }
             Key::Text(t) if t == "2" => {

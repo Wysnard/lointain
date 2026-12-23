@@ -1005,6 +1005,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.seed_demo(welcome::Step::Welcome);
         s.welcome.demo = welcome::DemoView::Split;
     }),
+    ("welcome-agent", |s| {
+        s.welcome.seed_demo(welcome::Step::Welcome);
+        s.welcome.demo = welcome::DemoView::Agent;
+    }),
     ("welcome-motion", |s| {
         s.welcome.seed_demo(welcome::Step::Welcome);
         s.welcome.demo = welcome::DemoView::Split;
@@ -1392,6 +1396,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let fid = demo_task_at_work(s);
         crate::agent_task::stop(s, fid);
         demo_task_over(s);
+    }),
+    // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its sidebar
+    // over the page of the other previews (`scripts/welcome-agent-preview.sh`).
+    ("welcome-agent-preview", |s| {
+        demo_welcome_task(s);
     }),
     ("ask-keys", |s| {
         let fid = demo_task_at_work(s);
@@ -3634,6 +3643,37 @@ fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
         }
     }
     fid
+}
+
+fn demo_welcome_task(s: &mut State) {
+    let sp = s.b.active_space;
+    let existing: Vec<lointain_core::TabId> = s.b.current().ordered().collect();
+    for id in existing {
+        let _ = s.b.close_tab(id);
+    }
+    let make = |s: &mut State, url: &str, title: &str| {
+        let id = s.b.new_tab(sp, url).expect("a tab");
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        s.secure.insert(id, true);
+        id
+    };
+    let article = make(s, "https://fieldwork.press/dolomites", "The Dolomites");
+    make(s, "https://fieldwork.press/notes", "Trail notes");
+    let _ = s.b.select_tab(article);
+    let fid = crate::agent_task::ask(s, "When does the last train back from Bolzano leave on Sunday?", 0.0).expect("a task");
+    for (url, title) in [("https://www.suedtirolmobil.info/en/", "Südtirolmobil timetables"), ("https://www.trenitalia.com/en.html", "Sunday trains from Bolzano")] {
+        let id = s.b.new_tab_in_folder(sp, fid, url).expect("the folder");
+        s.runs.opened(fid, id);
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+    }
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
+    demo_task_over(s);
 }
 
 /// Drawn a moment after the run ended: its new buttons take a press.
