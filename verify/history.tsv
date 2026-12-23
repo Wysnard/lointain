@@ -5647,3 +5647,11 @@ ts	id	event	commit	hash	note	result
 2026-12-23T18:38:36Z	task-process	run	d95151eb	5014383b22c886ea	exit 0, 18.3 s	holds
 2026-12-23T18:38:54Z	task-run-tabs	run	d95151eb	20aeb00a349ee47f	exit 0, 2.3 s	holds
 2026-12-23T18:38:57Z	task-words	run	d95151eb	d7974a03ddad2399	exit 0, 0.2 s	holds
+2026-12-23T19:12:30Z	claude-lock	run	b2939aeb	c145e4becb76d001	exit 0, 0.3 s	holds
+2026-12-23T19:12:30Z	claude-lock	sync	b2939aeb	c145e4becb76d001	Read the round 1 judge fixes to the covered files; reran the check	holds
+2026-12-23T19:12:30Z	task-words	run	b2939aeb	b1c21e5949ee75d6	exit 0, 0.2 s	holds
+2026-12-23T19:12:30Z	task-words	sync	b2939aeb	b1c21e5949ee75d6	Read the round 1 judge fixes to the covered files; reran the check	holds
+2026-12-23T19:12:31Z	task-process	run	b2939aeb	43b42c5e3e6a0bef	exit 0, 19.6 s	holds
+2026-12-23T19:12:50Z	task-process	sync	b2939aeb	43b42c5e3e6a0bef	Read the round 1 judge fixes to the covered files; reran the check	holds
+2026-12-23T19:12:50Z	task-run-tabs	run	b2939aeb	959820a18018bdfb	exit 0, 2.4 s	holds
+2026-12-23T19:12:53Z	task-run-tabs	sync	b2939aeb	959820a18018bdfb	Read the round 1 judge fixes to the covered files; reran the check	holds
