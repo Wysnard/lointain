@@ -281,48 +281,89 @@ pub fn coalesce<S>(burst: Vec<(S, Option<JarWrite>)>) -> (S, Option<JarWrite>) {
     (last.expect("a burst has one save at least"), jars)
 }
 
+type Save = (Saved, Option<JarWrite>);
+
+enum SaverMsg {
+    Save(Box<Save>),
+    /// Write what is waiting now, then answer.
+    Flush(mpsc::Sender<()>),
+}
+
+/// The shortest time between two writes of the session.
+const SAVE_EVERY: Duration = Duration::from_millis(500);
+
 pub struct Saver {
-    tx: mpsc::Sender<(Saved, Option<JarWrite>)>,
+    tx: mpsc::Sender<SaverMsg>,
 }
 
 impl Saver {
     pub fn new(dir: &Path) -> Saver {
-        let (tx, rx) = mpsc::channel::<(Saved, Option<JarWrite>)>();
+        let (tx, rx) = mpsc::channel::<SaverMsg>();
         let file = dir.join("session.json");
         std::thread::Builder::new()
             .name("lointain-save".into())
             .spawn(move || {
-                while let Ok(first) = rx.recv() {
-                    // Coalesce a burst: the last session, and the newest jars.json of the burst
-                    // (a plain save after a jar write must never drop that write).
-                    let mut burst = vec![first];
-                    while let Ok(newer) = rx.try_recv() {
-                        burst.push(newer);
-                    }
-                    let (s, jars) = coalesce(burst);
-                    if let Ok(json) = serde_json::to_vec_pretty(&s) {
-                        let tmp = file.with_extension("json.tmp");
-                        if std::fs::write(&tmp, json).is_ok() {
-                            let _ = std::fs::rename(&tmp, &file);
+                // Coalesce a burst: the last session, and the newest jars.json of the burst
+                // (a plain save after a jar write must never drop that write).
+                let mut burst: Vec<Save> = vec![];
+                let mut last_write: Option<std::time::Instant> = None;
+                loop {
+                    // The first save after a quiet time is written at once, the next ones together.
+                    let wait = last_write.map_or(Duration::ZERO, |t| SAVE_EVERY.saturating_sub(t.elapsed()));
+                    let msg = if burst.is_empty() { rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected) } else { rx.recv_timeout(wait) };
+                    let (flushed, done) = match msg {
+                        Ok(SaverMsg::Save(s)) => {
+                            burst.push(*s);
+                            continue;
                         }
+                        Ok(SaverMsg::Flush(answer)) => (Some(answer), false),
+                        Err(mpsc::RecvTimeoutError::Timeout) => (None, false),
+                        Err(mpsc::RecvTimeoutError::Disconnected) => (None, true),
+                    };
+                    if !burst.is_empty() {
+                        write_burst(&file, std::mem::take(&mut burst));
+                        last_write = Some(std::time::Instant::now());
                     }
-                    // jars.json follows the session it belongs to (atomically, and never over a
-                    // newer one: see `jars::write_jar_map_at`).
-                    if let Some((profile, map, version)) = jars {
-                        crate::jars::write_jar_map_at(&profile, &map, version);
+                    if let Some(answer) = flushed {
+                        let _ = answer.send(());
                     }
-                    std::thread::sleep(Duration::from_millis(500));
+                    if done {
+                        return;
+                    }
                 }
             })
             .expect("save thread");
         Saver { tx }
     }
     pub fn save(&self, s: Saved) {
-        let _ = self.tx.send((s, None));
+        let _ = self.tx.send(SaverMsg::Save(Box::new((s, None))));
     }
     /// Saves the session and, after it, jars.json.
     pub fn save_with_jars(&self, s: Saved, jars: JarWrite) {
-        let _ = self.tx.send((s, Some(jars)));
+        let _ = self.tx.send(SaverMsg::Save(Box::new((s, Some(jars)))));
+    }
+    /// Waits (two seconds at most) until every save asked for is on disk. For quitting: the
+    /// process ends right after, and with it the save thread.
+    pub fn flush(&self) {
+        let (answer, written) = mpsc::channel();
+        if self.tx.send(SaverMsg::Flush(answer)).is_ok() {
+            let _ = written.recv_timeout(Duration::from_secs(2));
+        }
+    }
+}
+
+fn write_burst(file: &Path, burst: Vec<Save>) {
+    let (s, jars) = coalesce(burst);
+    if let Ok(json) = serde_json::to_vec_pretty(&s) {
+        let tmp = file.with_extension("json.tmp");
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, file);
+        }
+    }
+    // jars.json follows the session it belongs to (atomically, and never over a
+    // newer one: see `jars::write_jar_map_at`).
+    if let Some((profile, map, version)) = jars {
+        crate::jars::write_jar_map_at(&profile, &map, version);
     }
 }
 
@@ -381,6 +422,26 @@ mod session_file_tests {
             assert_eq!(s, last, "the last session");
             assert_eq!(jars.map(|j| j.2), newest.map(|j| j.2), "the newest jars.json of the burst");
         }
+    }
+
+    /// What changed just before quit is on disk when the process ends: a folder deleted from the
+    /// shelf must not come back at the next start.
+    #[test]
+    fn a_flush_writes_the_last_save_at_once() {
+        let dir = std::env::temp_dir().join(format!("lointain-flush-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let saver = super::Saver::new(&dir);
+        let mut b = lointain_core::Browser::first_run(&[]);
+        for n in 0..5 {
+            let id = b.spaces[0].id;
+            b.rename_space(id, &format!("Space {n}")).unwrap();
+            saver.save(lointain_core::session::save(&b));
+            saver.flush();
+            let on_disk = read_session(&dir).unwrap().expect("a session");
+            assert_eq!(on_disk.spaces[0].name, format!("Space {n}"));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
