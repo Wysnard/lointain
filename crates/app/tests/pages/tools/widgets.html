@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8>
+<title>Widgets</title><style>.box{display:inline-block;position:relative;min-width:120px;min-height:20px;border:1px solid}.over{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0}</style>
+<p><label>Country <select style="display:none"><option>x</option></select><span role=combobox tabindex=0 id=custom onclick="this.textContent='menu open'">Choose</span></label></p>
+<div role=checkbox aria-checked=false tabindex=0 class=box id=over aria-label="Over" onclick="this.setAttribute('aria-checked','true')"><input type=checkbox class=over></div><br>
+<div role=radio aria-checked=false tabindex=0 class=box id=card aria-label="Plan" onclick="this.setAttribute('aria-checked','true')"><button type=button style="width:100%">Basic plan</button></div>
+<div role=button tabindex=0 id=drop aria-label="Upload area"><label><x-icon></x-icon><input type=file style="display:none"></label></div>
+<p><button type=button><label id=btnfile>Upload<input type=file style="display:none"></label></button></p>
+<x-slot><span id=slotted>Slotted words</span></x-slot>
+<script>customElements.define('x-icon',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<div style="width:120px;height:40px;background:#ddd">icon</div>'}});
+customElements.define('x-slot',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<label><slot></slot><input type=file style="display:none"></label>'}})</script>

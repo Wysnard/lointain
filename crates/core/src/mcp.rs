@@ -473,7 +473,7 @@ impl<B: Browser> Run<B> {
                 let data = self.send(IpcRequest::Scroll { tab: Some(tab), dir, amount, selector: None }, REQUEST_WAIT)?;
                 let at = data["y"].as_f64().unwrap_or(0.0);
                 let most = (data["maxY"].as_f64().unwrap_or(0.0) - data["viewH"].as_f64().unwrap_or(0.0)).max(0.0);
-                let what = if data["panel"] == true { "a panel of the page (the window itself does not scroll)" } else { "the page" };
+                let what = if data["panel"] == true { "a panel of the page" } else { "the page" };
                 Out::Text(match () {
                     () if most < 1.0 => "The window does not scroll, and no part of the page that this can see does.".into(),
                     () if at >= most - 1.0 => format!("Scrolled {what} to {at:.0} of {most:.0} pixels: this is its end."),

@@ -964,92 +964,79 @@ resolve_target_js("@e1")
   // link inside a label is its own.
   const own = el.matches('input,select,textarea,option') || el.isContentEditable || !!el.closest('a[href],button,select');
   const box = own ? el : el.closest('label')?.control || el;
-  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
-  // screen then answers nothing until it is closed. So the click is never sent. (A list box, and
-  // the words naming a drop-down, open nothing.)
-  // The field a click on `n` works: the one a label and its words are for, else `n` itself. A
-  // click on the words naming a drop-down opens its menu too.
-  const fieldOf = (n) => (n.matches('input,select,textarea,option') || n.closest('a[href],button,select') ? n : n.closest('label')?.control || n);
-  const refused = (n) => {
-    const field = fieldOf(n);
-    const list = field.closest('select');
-    if (list && !list.multiple && list.size <= 1) return 'that is a drop-down: nothing here can choose from it';
-    const input = field.closest('input');
-    if (input && (input.type === 'file' || input.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
     return null;
   };
-  // What a click at a point reaches, through the shadow roots of components.
+  // What a click at a point reaches, inside components too.
   const deep = (x, y) => {
     let n = document.elementFromPoint(x, y);
     for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
     return n;
   };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
   if (refused(el)) return { ok: false, error: refused(el) };
   const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
-  // A checkbox or radio drawn by its label is clicked on the label.
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
   const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
   if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
-    const label = [...(el.labels || [])].find(shown);
-    if (label) {
-      el = label;
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    }
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   }
   // A click lands on whatever is on top at that point, which may be something else. An element
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
-  const sized = (list) => [...list].filter((b) => b.width > 0 && b.height > 0);
-  const boxes = sized(el.getClientRects());
-  const whole = el.getBoundingClientRect();
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
   // (What a closed section holds has boxes, and is still not there to click.)
-  if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
-  // Ticking must do that and nothing else: not follow a link in the middle of the words, nor go
-  // into a field beside them. So for a label, or a drawn box holding such things, the box is tried,
-  // then the plain words one by one.
-  const inner = 'a[href],button,input,select,textarea';
-  // Whether `n` is in a link or field of this element's own, other than the box itself.
-  const elsewhere = (n) => {
-    const other = n.closest(inner);
-    return !!other && other !== box && other !== el && el.contains(other);
-  };
-  const careful = ticks && (el.tagName === 'LABEL' || !!el.querySelector(inner));
-  let points = boxes.length ? boxes : [whole];
-  if (careful) {
-    const range = document.createRange();
-    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const texts = [];
-    while (words.nextNode()) {
-      const text = words.currentNode;
-      if (!text.textContent.trim() || elsewhere(text.parentElement)) continue;
-      range.selectNodeContents(text);
-      texts.push(...range.getClientRects());
-    }
-    points = sized([box.getBoundingClientRect(), ...texts, ...points]);
-  }
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
   // A click on anything of the same button or link does what a click on this would.
   const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
-  const reaches = (hit) => {
-    if (careful) return hit === box || (el.contains(hit) && !elsewhere(hit));
-    const label = hit.closest('label');
-    return hit === el || el.contains(hit) || (!!label && (label.control === el || label.contains(el))) || (!!acts(el) && acts(el) === acts(hit));
-  };
   let x, y, hit = null, over = null;
-  for (const b of points) {
+  for (const b of boxes.length ? boxes : [whole]) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
-    hit = el.getRootNode().elementFromPoint(x, y);
-    over = hit && reaches(hit) ? null : hit || el;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   const reached = deep(x, y);
-  if (reached && refused(reached)) return { ok: false, error: refused(reached) };
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a[href],button,input,select,textarea');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && (aim !== el || box !== el || elsewhere)) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
     x,
     y,
+    done,
     ticks,
-    was: ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null,
+    was,
     // A page's own mark, which it may or may not mean: the click is sent, and this is said.
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
@@ -1138,92 +1125,79 @@ resolve_target_js("e12")
   // link inside a label is its own.
   const own = el.matches('input,select,textarea,option') || el.isContentEditable || !!el.closest('a[href],button,select');
   const box = own ? el : el.closest('label')?.control || el;
-  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
-  // screen then answers nothing until it is closed. So the click is never sent. (A list box, and
-  // the words naming a drop-down, open nothing.)
-  // The field a click on `n` works: the one a label and its words are for, else `n` itself. A
-  // click on the words naming a drop-down opens its menu too.
-  const fieldOf = (n) => (n.matches('input,select,textarea,option') || n.closest('a[href],button,select') ? n : n.closest('label')?.control || n);
-  const refused = (n) => {
-    const field = fieldOf(n);
-    const list = field.closest('select');
-    if (list && !list.multiple && list.size <= 1) return 'that is a drop-down: nothing here can choose from it';
-    const input = field.closest('input');
-    if (input && (input.type === 'file' || input.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
     return null;
   };
-  // What a click at a point reaches, through the shadow roots of components.
+  // What a click at a point reaches, inside components too.
   const deep = (x, y) => {
     let n = document.elementFromPoint(x, y);
     for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
     return n;
   };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
   if (refused(el)) return { ok: false, error: refused(el) };
   const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
-  // A checkbox or radio drawn by its label is clicked on the label.
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
   const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
   if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
-    const label = [...(el.labels || [])].find(shown);
-    if (label) {
-      el = label;
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    }
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   }
   // A click lands on whatever is on top at that point, which may be something else. An element
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
-  const sized = (list) => [...list].filter((b) => b.width > 0 && b.height > 0);
-  const boxes = sized(el.getClientRects());
-  const whole = el.getBoundingClientRect();
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
   // (What a closed section holds has boxes, and is still not there to click.)
-  if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
-  // Ticking must do that and nothing else: not follow a link in the middle of the words, nor go
-  // into a field beside them. So for a label, or a drawn box holding such things, the box is tried,
-  // then the plain words one by one.
-  const inner = 'a[href],button,input,select,textarea';
-  // Whether `n` is in a link or field of this element's own, other than the box itself.
-  const elsewhere = (n) => {
-    const other = n.closest(inner);
-    return !!other && other !== box && other !== el && el.contains(other);
-  };
-  const careful = ticks && (el.tagName === 'LABEL' || !!el.querySelector(inner));
-  let points = boxes.length ? boxes : [whole];
-  if (careful) {
-    const range = document.createRange();
-    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const texts = [];
-    while (words.nextNode()) {
-      const text = words.currentNode;
-      if (!text.textContent.trim() || elsewhere(text.parentElement)) continue;
-      range.selectNodeContents(text);
-      texts.push(...range.getClientRects());
-    }
-    points = sized([box.getBoundingClientRect(), ...texts, ...points]);
-  }
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
   // A click on anything of the same button or link does what a click on this would.
   const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
-  const reaches = (hit) => {
-    if (careful) return hit === box || (el.contains(hit) && !elsewhere(hit));
-    const label = hit.closest('label');
-    return hit === el || el.contains(hit) || (!!label && (label.control === el || label.contains(el))) || (!!acts(el) && acts(el) === acts(hit));
-  };
   let x, y, hit = null, over = null;
-  for (const b of points) {
+  for (const b of boxes.length ? boxes : [whole]) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
-    hit = el.getRootNode().elementFromPoint(x, y);
-    over = hit && reaches(hit) ? null : hit || el;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   const reached = deep(x, y);
-  if (reached && refused(reached)) return { ok: false, error: refused(reached) };
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a[href],button,input,select,textarea');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && (aim !== el || box !== el || elsewhere)) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
     x,
     y,
+    done,
     ticks,
-    was: ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null,
+    was,
     // A page's own mark, which it may or may not mean: the click is sent, and this is said.
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
@@ -1312,92 +1286,79 @@ resolve_target_js("#q \"x\"")
   // link inside a label is its own.
   const own = el.matches('input,select,textarea,option') || el.isContentEditable || !!el.closest('a[href],button,select');
   const box = own ? el : el.closest('label')?.control || el;
-  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
-  // screen then answers nothing until it is closed. So the click is never sent. (A list box, and
-  // the words naming a drop-down, open nothing.)
-  // The field a click on `n` works: the one a label and its words are for, else `n` itself. A
-  // click on the words naming a drop-down opens its menu too.
-  const fieldOf = (n) => (n.matches('input,select,textarea,option') || n.closest('a[href],button,select') ? n : n.closest('label')?.control || n);
-  const refused = (n) => {
-    const field = fieldOf(n);
-    const list = field.closest('select');
-    if (list && !list.multiple && list.size <= 1) return 'that is a drop-down: nothing here can choose from it';
-    const input = field.closest('input');
-    if (input && (input.type === 'file' || input.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
     return null;
   };
-  // What a click at a point reaches, through the shadow roots of components.
+  // What a click at a point reaches, inside components too.
   const deep = (x, y) => {
     let n = document.elementFromPoint(x, y);
     for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
     return n;
   };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
   if (refused(el)) return { ok: false, error: refused(el) };
   const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
-  // A checkbox or radio drawn by its label is clicked on the label.
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
   const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
   if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
-    const label = [...(el.labels || [])].find(shown);
-    if (label) {
-      el = label;
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    }
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   }
   // A click lands on whatever is on top at that point, which may be something else. An element
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
-  const sized = (list) => [...list].filter((b) => b.width > 0 && b.height > 0);
-  const boxes = sized(el.getClientRects());
-  const whole = el.getBoundingClientRect();
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
   // (What a closed section holds has boxes, and is still not there to click.)
-  if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
-  // Ticking must do that and nothing else: not follow a link in the middle of the words, nor go
-  // into a field beside them. So for a label, or a drawn box holding such things, the box is tried,
-  // then the plain words one by one.
-  const inner = 'a[href],button,input,select,textarea';
-  // Whether `n` is in a link or field of this element's own, other than the box itself.
-  const elsewhere = (n) => {
-    const other = n.closest(inner);
-    return !!other && other !== box && other !== el && el.contains(other);
-  };
-  const careful = ticks && (el.tagName === 'LABEL' || !!el.querySelector(inner));
-  let points = boxes.length ? boxes : [whole];
-  if (careful) {
-    const range = document.createRange();
-    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const texts = [];
-    while (words.nextNode()) {
-      const text = words.currentNode;
-      if (!text.textContent.trim() || elsewhere(text.parentElement)) continue;
-      range.selectNodeContents(text);
-      texts.push(...range.getClientRects());
-    }
-    points = sized([box.getBoundingClientRect(), ...texts, ...points]);
-  }
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
   // A click on anything of the same button or link does what a click on this would.
   const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
-  const reaches = (hit) => {
-    if (careful) return hit === box || (el.contains(hit) && !elsewhere(hit));
-    const label = hit.closest('label');
-    return hit === el || el.contains(hit) || (!!label && (label.control === el || label.contains(el))) || (!!acts(el) && acts(el) === acts(hit));
-  };
   let x, y, hit = null, over = null;
-  for (const b of points) {
+  for (const b of boxes.length ? boxes : [whole]) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
-    hit = el.getRootNode().elementFromPoint(x, y);
-    over = hit && reaches(hit) ? null : hit || el;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   const reached = deep(x, y);
-  if (reached && refused(reached)) return { ok: false, error: refused(reached) };
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a[href],button,input,select,textarea');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && (aim !== el || box !== el || elsewhere)) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
     x,
     y,
+    done,
     ticks,
-    was: ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null,
+    was,
     // A page's own mark, which it may or may not mean: the click is sent, and this is said.
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
@@ -1510,7 +1471,12 @@ scroll_js(Down, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1564,7 +1530,12 @@ scroll_js(Down, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1618,7 +1589,12 @@ scroll_js(Up, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1672,7 +1648,12 @@ scroll_js(Up, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1726,7 +1707,12 @@ scroll_js(Top, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1780,7 +1766,12 @@ scroll_js(Top, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1834,7 +1825,12 @@ scroll_js(Bottom, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1888,7 +1884,12 @@ scroll_js(Bottom, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1942,7 +1943,12 @@ scroll_js(Left, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -1996,7 +2002,12 @@ scroll_js(Left, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -2050,7 +2061,12 @@ scroll_js(Right, 120, None)
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
@@ -2104,7 +2120,12 @@ scroll_js(Right, 120, Some("#list"))
   let part = el;
   if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
     let largest = 0;
-    for (const e of document.querySelectorAll('*')) {
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
       const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);

@@ -666,7 +666,11 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
             ActiveOp::ClickResolve { cdp_id, tab, target, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
                 Ok(v) => {
                     let (x, y) = target_point(&v);
-                    let final_id = send_click_cdp(s.engine.as_mut(), tab, x, y);
+                    // Where a mouse would have done more, the script has clicked already.
+                    let final_id = match v["done"] == true {
+                        true => send_eval_cdp(s.engine.as_mut(), tab, "true"),
+                        false => send_click_cdp(s.engine.as_mut(), tab, x, y),
+                    };
                     next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline, reply });
                 }
                 Err(e) => {

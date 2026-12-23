@@ -131,13 +131,37 @@ for target in ["#sizelabel", "#holder"]:
     after = cli("text")
     check(f"lointain click on {target} leaves the tab answering", "Size" in after, after)
 
+tab = open_page("widgets.html", tab)
+said, ok = click("#custom")
+now, _ = call("read", tab=tab)
+check("a menu of the page's own inside a label opens", ok and "menu open" in now, said)
+for target, what in [("#over", "a drawn box with a see-through input over it"), ("#card", "a drawn radio holding a button")]:
+    said, ok = click(target)
+    check(f"{what} is ticked", ok and "now ticked" in said, said)
+for target, what in [("#drop", "an upload area with a component for an icon"), ("#btnfile", "an upload label inside a button"), ("#slotted", "words slotted into an upload label")]:
+    said, ok = click(target)
+    check(f"{what} opens no file dialog", not ok and "dialog" in said, said)
+
+tab = open_page("popup.html", tab)
+said, _ = call("scroll", tab=tab, direction="down")
+cli("open", f"{BASE}/popup.html")
+time.sleep(1)
+cli("scroll", "down")
+moved = cli("eval", "document.getElementById('list').scrollTop + ' ' + document.getElementById('page').scrollTop")
+check("with a popup open, its list scrolls and not the page behind", "500 0" in moved, said + moved)
+
+cli("open", f"{BASE}/tall.html")
+time.sleep(1)
+cli("scroll", "bottom")
+moved = cli("eval", "window.scrollY")
+check("the window of a slightly tall page is moved with its panel", re.search(r"\b[1-9]\d*", moved), moved)
+
 tab = open_page("covered.html", tab)
 said, _ = call("scroll", tab=tab, direction="down")
 check("a banner over the middle of a panel does not hide the panel", "a panel of the page" in said and "to 600 of" in said, said)
 tab = open_page("tall.html", tab)
 said, _ = call("scroll", tab=tab, direction="bottom")
-picture, _ = call("read", tab=tab)
-check("the last pixels of a slightly tall page can be reached", "this is its end" in said, said)
+check("a slightly tall page's panel reaches its end", "this is its end" in said, said)
 
 tab = open_page("component.html", tab)
 text, _ = call("read", tab=tab)
