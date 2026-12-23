@@ -42,10 +42,23 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
 - **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
-- **Agent folders.** Agents can open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
+- **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and you follow it on a folder in the sidebar. See [Ask your agent](#ask-your-agent).
+- **Agent folders.** Agents can also open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
 - **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
 ![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](docs/images/command-bar.png)
+
+### Ask your agent
+
+Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The bar closes, you stay on your page, and a folder in the sidebar shows the run.
+
+- **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, an API key in your shell's environment, a key helper, or a cloud provider). Lointain offers no login and never reads a credential.
+- **What it can do.** It works in the current Space, with the accounts you are signed in to there: it can read and act on those pages, and send what it reads to any web address. It gets Lointain's ten browser tools and nothing else: no shell, no files, none of your Claude Code settings, hooks or MCP servers. It is told to ask before it buys, sends, posts or deletes anything; that is an instruction, not a guarantee.
+- **What you see.** Its step, its questions, **Stop**, then its answer: one sentence on the row, the whole of it with **Read answer** (and Copy). **Keep** or **Let go** the folder as any agent's.
+- **Downloads.** Pages the run works in save nothing, and the ones it left behind can again once you have looked at them.
+- **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
+
+Lointain is not made or endorsed by Anthropic.
 
 ### Split view, Link Preview, and sleeping tabs
 
@@ -123,7 +136,7 @@ lointain screenshot --out page.png
 
 ### Scoped folders for agents
 
-Give an agent its own folder so it can open and inspect tabs without disturbing your active tab:
+For scripts and agents of your own, without the bar. Give an agent its own folder so it can open and inspect tabs without disturbing your active tab:
 
 ```sh
 # Create an agent folder (prints folder id and run token)
@@ -156,6 +169,7 @@ lointain folders keep "Flight research"
 **What the run token is, and is not:**
 - The token is 256 random bits kept in memory only. It stops working when the run ends, you keep or let go of the folder, or Lointain quits.
 - With a token, commands can touch only that run's folder and the tabs it opened. Lointain refuses any other folder, tab, or command.
+- While a run goes, its pages download nothing and open no windows of their own.
 - It is a guardrail for cooperating agents, not an OS sandbox. Any process running as your macOS user can call the CLI without a token, and an agent's tabs share the Space's cookies. Run untrusted agents as another user, or not at all.
 
 <details>
@@ -195,6 +209,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘L` | Edit the current address in the command bar |
 | `Tab` / `⇧Tab`, `→` | In the bar: cycle results / accept completion or open follow-up options |
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private browsing |
+| `⌥↵` | In the bar: hand what you typed to your agent |
 | `⌘1`…`⌘9` | In the bar: run the numbered row (rows that just moved, and rows that delete something, don't answer to a number) |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
@@ -248,6 +263,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[sidebar] pinned_extensions` | `[]` | Extension IDs kept in the dock, in order (empty shows all with a page). |
 | `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
 | `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
+| `[agents] ask` | `true` | ⌥↵ in the bar hands what you typed to your agent (it runs Claude Code). |
 | `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
 | `[history] keep_days` | `365` | Whole days a visited page stays in History before it is deleted for good (`0` = forever); below 90, from Chromium's own copy too. A change takes effect at the next start, or about a day later if Lointain stays open. |
 | `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
@@ -257,7 +273,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[downloads] preview_pdfs` | `true` | Preview finished PDF downloads and local PDF paths in a Lointain tab. |
 | `[mods] enabled` | `true` | Load `mods/*.luau` into the command bar. |
 
-The `[ai]` table is reserved for the planned agent in the bar: nothing reads it yet, so Settings, the bar and the CLI don't offer it. If your file has one, Lointain leaves it as it is.
+The `[ai]` table is unused: nothing reads it, so Settings, the bar and the CLI don't offer it. If your file has one, Lointain leaves it as it is.
 
 Window size and position live in `window.json` beside these files and fit your connected displays on launch.
 
@@ -326,7 +342,7 @@ See `mods/examples.luau` in your config folder for working examples.
 
 ## Roadmap (not built yet)
 
-- **An agent in the bar.** Reach an AI agent straight from **⌘T** using a provider you link (OpenRouter, ChatGPT, or local Ollama). Ask it to open tabs, read pages, and act in a browser you can watch and take back at any moment.
+- **Other agents from the bar.** Codex and OpenCode, as Claude Code works today.
 
 ## Honest limits
 
@@ -343,7 +359,8 @@ Lointain is early software with deliberate trade-offs. Here is what does not wor
 - **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields (inputs, textareas, checkboxes, radios, selects, and `contenteditable` composers, including open shadow roots). They cannot see cross-origin iframe players, Web Audio, closed shadow roots, or in-flight background requests. Right-click a tab and choose **Keep awake** to exempt it for the session, or set `[tabs] sleep_after = 0` and `[tabs] max_awake = 0` (the default) to turn automatic sleeping off.
 - **Sign-in popups** open in their own small window when a page calls `window.open` with a size. Real Google or GitHub sign-in flows remain untried.
 - **Tab dragging and Spaces.** You cannot tear a tab out into a new window, drag tabs while the sidebar is hidden, or drag Spaces yet. Custom engines for the bar's search picker are not configurable in `config.toml` yet.
-- **No sync, no in-bar AI agent, and no mod store yet.**
+- **Ask your agent runs Claude Code only**, one task and one answer: no follow-up messages. It cannot use a drop-down, a file picker or a date field, or read inside frames. An API key kept in Claude Code's `settings.json` `env` block is not carried into a run.
+- **No sync and no mod store yet.**
 
 ## Development
 

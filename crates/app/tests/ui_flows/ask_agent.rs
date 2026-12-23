@@ -250,3 +250,15 @@ fn a_task_works_for_at_most_its_limit_not_counting_a_question() {
     assert_eq!(tasks(&rt.state), [(fid, false)]);
     assert_eq!(rt.state.b.task_mut(fid).unwrap().outcome, Some(Outcome::TimedOut));
 }
+
+#[test]
+fn an_answer_panel_goes_with_its_folder() {
+    let mut rt = run_scene("ask-answer", STANDARD, |_| {});
+    frames(&mut rt, 5);
+    let fid = tasks(&rt.state)[0].0;
+    assert!(rt.state.confirm.is_some());
+    // Let go from elsewhere (the CLI) while it is up.
+    rt.state.let_go_folder(fid);
+    frames(&mut rt, 5);
+    assert!(rt.state.confirm.is_none(), "no dialog is left over nothing");
+}

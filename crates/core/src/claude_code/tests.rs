@@ -7,7 +7,8 @@ fn init(tools: &[&str]) -> String {
 }
 
 fn all_ten() -> Vec<String> {
-    crate::mcp::TOOL_NAMES.iter().map(|t| format!("{TOOLS}{t}")).collect()
+    // Written out: this is the name Claude Code gives our tools, whatever the code says.
+    crate::mcp::TOOL_NAMES.iter().map(|t| format!("mcp__lointain__{t}")).collect()
 }
 
 fn locked() -> Stream {
@@ -46,6 +47,10 @@ fn a_tool_that_is_not_lointain_s_stops_it_whenever_it_shows() {
         // Listed fine, then used.
         let used = json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "name": extra, "id": "t", "input": {} }] } }).to_string();
         assert_eq!(locked().read(&used), Event::Unlocked(extra.into()));
+    }
+    for kind in ["tool_use", "mcp_tool_use"] {
+        let used = json!({ "type": "assistant", "message": { "content": [{ "type": kind, "name": "mcp__gmail__send" }] } }).to_string();
+        assert_eq!(locked().read(&used), Event::Unlocked("mcp__gmail__send".into()), "{kind}");
     }
     let server_side = json!({ "type": "assistant", "message": { "content": [{ "type": "server_tool_use", "name": "web_search" }] } }).to_string();
     assert_eq!(locked().read(&server_side), Event::Unlocked("web_search".into()));
@@ -90,6 +95,18 @@ fn each_failure_of_claude_code_is_told_apart() {
         let mut s = locked();
         s.read(&assistant(text, Some(error)));
         assert_eq!(outcome(&mut s, &failed(text, status)), want, "{text}");
+    }
+}
+
+#[test]
+fn what_the_stream_marks_is_heard_whatever_words_come_with_it() {
+    for (error, want) in [("rate_limit", Outcome::PlanLimit), ("billing_error", Outcome::NoCredit), ("authentication_failed", Outcome::NotSignedIn)] {
+        let mut s = locked();
+        s.read(&assistant("Something went wrong", Some(error)));
+        assert_eq!(outcome(&mut s, &failed("Something went wrong", None)), want, "{error}");
+    }
+    for words in ["Network error", "fetch failed", "getaddrinfo ENOTFOUND api.anthropic.com", "Unable to connect"] {
+        assert_eq!(outcome(&mut locked(), &failed(words, None)), Outcome::Offline, "{words}");
     }
 }
 
@@ -156,7 +173,13 @@ fn the_command_line_is_the_lock_the_trial_checked_and_holds_no_words() {
     assert_eq!(&with[with.len() - 2..], ["--settings", "/s"]);
     let config = mcp_config(Path::new("/L/lointain"), Path::new("/tmp/r/token"), Path::new("/home/dir"));
     assert_eq!(config["mcpServers"]["lointain"]["args"], json!(["mcp", "--token-file", "/tmp/r/token"]));
-    assert!(first_message("say \"hi\"\n").contains(r#""text":"say \"hi\"\n""#));
+    assert_eq!(serde_json::from_str::<Value>(&first_message("say \"hi\"\n")).unwrap(), json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "say \"hi\"\n" }] } }));
+    assert_eq!(config["mcpServers"]["lointain"]["env"], json!({ "LOINTAIN_HOME": "/home/dir" }));
+    assert_eq!(config["mcpServers"]["lointain"]["command"], json!("/L/lointain"));
+    for pair in ["--input-format\u{1}stream-json", "--output-format\u{1}stream-json", "--model\u{1}sonnet"] {
+        assert!(text.contains(pair), "{pair:?}");
+    }
+    assert_eq!(a.first().map(String::as_str), Some("-p"));
 }
 
 #[test]
@@ -192,6 +215,34 @@ fn the_environment_is_clean_but_for_the_ways_to_sign_in() {
         assert_eq!(get(gone), None, "{gone}");
     }
     assert_eq!(get("CLAUDE_CODE_DISABLE_CLAUDE_MDS"), Some("1"));
+}
+
+#[test]
+fn every_way_to_sign_in_that_a_shell_names_reaches_claude_code_and_the_quiet_switches_are_on() {
+    let names = [
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SKIP_BEDROCK_AUTH", "CLAUDE_CODE_SKIP_VERTEX_AUTH", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
+        "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_VERTEX_PROJECT_ID",
+        "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLOUD_ML_REGION", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_PROFILE",
+        "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+        "AWS_BEARER_TOKEN_BEDROCK", "GOOGLE_APPLICATION_CREDENTIALS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
+        "no_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+    ];
+    let env = env(Path::new("/c/claude"), Path::new("/t"), |k| Some(format!("v-{k}")));
+    for name in names {
+        assert!(env.iter().any(|(k, v)| k == name && *v == format!("v-{name}")), "{name}");
+    }
+    for quiet in [
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO", "CLAUDE_CODE_HIDE_CWD",
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS", "CLAUDE_CODE_DISABLE_CURRENT_DATE", "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
+    ] {
+        assert!(env.iter().any(|(k, v)| k == quiet && v == "1"), "{quiet}");
+    }
+    let user = json!({ "apiKeyHelper": "a", "awsAuthRefresh": "b", "awsCredentialExport": "c", "gcpAuthRefresh": "d" });
+    assert_eq!(carried_settings(&user), Some(user));
 }
 
 #[test]

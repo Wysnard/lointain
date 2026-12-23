@@ -545,3 +545,39 @@ scene = "settings-logins"
 key = "settings-card-logins-per-space"
 source = "crates/app/src/settings/view.rs"
 about = "One row per Space, each its own cookie jar, with Reset…."
+
+# ---- Ask your agent ------------------------------------------------------------------------
+
+[[component]]
+group = "Command bar"
+name = "Ask your agent line"
+scene = "ask-bar"
+key = "bar-ask"
+source = "crates/app/src/bar.rs"
+about = "Under the results once something is typed: hands the words to the person's own agent (⌥↵), which runs Claude Code."
+
+[[component]]
+group = "Sidebar"
+name = "Task row"
+variant = "Running"
+scene = "ask-running"
+key = "folder-run-11"
+source = "crates/app/src/view/agent_row.rs"
+about = "A task from the bar at work: the agent's step and Stop."
+
+[[component]]
+group = "Sidebar"
+name = "Task row"
+variant = "Ended"
+scene = "ask-signed-out"
+key = "folder-run-11"
+source = "crates/app/src/view/agent_row.rs"
+about = "A task that ended without an answer: what happened, the one thing to do, its buttons, then Keep and Let go."
+
+[[component]]
+group = "Dialogs"
+name = "Agent answer"
+scene = "ask-answer"
+key = "confirm-dialog"
+source = "crates/app/src/answer.rs"
+about = "The whole answer of a task, under the agent's name, with Copy."

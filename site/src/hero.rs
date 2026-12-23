@@ -736,7 +736,7 @@ pub fn page_content(title: &str, host: &str) -> PageContent {
             "Issue tracking for Lointain's active macOS milestones.",
             "CYCLE 12",
             "Active issues · Work",
-            [("LNT-41", "Air per-space colours & glass"), ("LNT-44", "Marketing site Air redesign"), ("LNT-48", "Agent in the command bar")],
+            [("LNT-41", "Air per-space colours & glass"), ("LNT-44", "Marketing site Air redesign"), ("LNT-48", "Folder colours in the bar")],
             ("In review", "2 pull requests open"),
             ("Perf gate", "All budgets green"),
         ),
@@ -773,7 +773,7 @@ pub fn page_content(title: &str, host: &str) -> PageContent {
             "CHANGELOG",
             "Preview milestones",
             [("Air", "Per-space colours & transparency"), ("Splits", "Side-by-side & stacked pages"), ("Private", "Isolated cookie jar space")],
-            ("Next", "Agent in the command bar"),
+            ("Latest", "Ask your agent with ⌥↵"),
             ("Platform", "Apple silicon macOS"),
         ),
         _ => PageContent {
@@ -1000,7 +1000,7 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
             .max_w(if bp.phone() { 260.0 } else { 340.0 })
             .mt(if bp.phone() { 6.0 } else { 8.0 }));
     let copy_col = col().key("hero-copy").items_start().min_w(0.0)
-        .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page and runs unpacked Chrome extensions. Next: an AI agent, a ⌘T away in the same bar.")
+        .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page and runs unpacked Chrome extensions. Press ⌥↵ instead of ↵ to hand a task to your own agent: Lointain runs the Claude Code you already have, in your Space, with the accounts you are signed in to there.")
             .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE))
         .child(row().key("actions").flex_wrap().gap(10.0).mt(if bp.phone() { 12.0 } else { 14.0 })
             .child(button("get", "Get the preview", "#download", Button::Primary, look))

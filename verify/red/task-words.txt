@@ -1,0 +1,17 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core agent_task::tests
+# defect: crates/core/src/agent_task.rs:33 compare: < becomes <=
+# exit: 101
+# digest: 4f7b0fb958b15a9b
+FAIL  task-words. a planted defect made the check fail at crates/core/src/agent_task.rs:33: compare: < becomes <= (exit 101)
+error: expected `,`, or `}`, found `<=`
+  --> crates/core/src/agent_task.rs:33:24
+   |
+25 | pub struct Task {
+   |            ---- while parsing this struct
+...
+33 |     pub outcome: Option<=Outcome>,
+   |                        ^
+
+error: could not compile `lointain-core` (lib) due to 1 previous error
+error: could not compile `lointain-core` (lib test) due to 1 previous error

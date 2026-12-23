@@ -225,7 +225,8 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
     if outcome != Outcome::Stopped {
-        s.notify(format!("{} See “{name}” in the sidebar.", outcome.line(NAME)));
+        let place = elsewhere(s, fid);
+        s.notify(format!("{} See “{name}”{place} in the sidebar.", outcome.line(NAME)));
     }
 }
 
@@ -266,7 +267,13 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
     let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
-    s.notify(format!("{NAME} handed back “{name}”"));
+    let place = elsewhere(s, fid);
+    s.notify(format!("{NAME} handed back “{name}”{place}"));
+}
+
+/// " (Work)" for a folder in another Space than the one on screen; nothing for this one.
+fn elsewhere(s: &State, fid: FolderId) -> String {
+    s.b.folder_space(fid).filter(|&sp| sp != s.b.active_space).and_then(|sp| s.b.space(sp)).map(|sp| format!(" ({})", sp.name)).unwrap_or_default()
 }
 
 fn deliver(s: &mut State, generation: u64, fid: FolderId, msg: Msg) {
@@ -353,6 +360,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     sync_tabs(s);
+    // The panel of an answer whose folder has gone would be a dialog nobody can see.
+    if let Some(crate::confirm::SpaceConfirm::Answer { folder: fid }) = s.confirm
+        && folder(s, fid).is_none_or(|f| f.task.as_ref().is_none_or(|t| t.sentence.is_none()))
+    {
+        s.dismiss_confirm_quiet();
+        changed = true;
+    }
     changed
 }
 
@@ -436,6 +450,8 @@ pub fn sign_in(s: &mut State) {
         let path = dir.join("Claude Code sign-in.command");
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
         std::io::Write::write_all(&mut file, script.as_bytes())?;
+        drop(file);
+        unquarantine(&path);
         Ok(path)
     };
     if s.tasks.starter.as_ref().is_none_or(|x| !x.terminal) {
@@ -447,6 +463,18 @@ pub fn sign_in(s: &mut State) {
     let opened = written().and_then(|path| std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(path).status());
     if !opened.is_ok_and(|st| st.success()) {
         s.warn("Terminal did not open. Run “claude auth login” there yourself.");
+    }
+}
+
+/// The bundle marks every file Lointain writes as downloaded (`LSFileQuarantineEnabled`), and
+/// macOS would then refuse to run this one in Terminal. We wrote it: the mark is taken off.
+fn unquarantine(path: &std::path::Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
+    // SAFETY: two NUL-terminated strings that live through the call.
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::removexattr(path.as_ptr(), c"com.apple.quarantine".as_ptr(), 0);
     }
 }
 

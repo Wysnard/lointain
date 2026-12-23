@@ -1402,6 +1402,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-agent-preview", |s| {
         demo_welcome_task(s);
     }),
+    // The website's picture of a task (`site/horizon/ask.webp`): a run at work, in the window
+    // the other pictures there have (1040x620 at scale 2).
+    ("site-agent", |s| {
+        let fid = demo_welcome_run(s);
+        crate::agent_rows::say(s, fid, "comparing the Sunday trains");
+    }),
     ("ask-keys", |s| {
         let fid = demo_task_at_work(s);
         sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Stop));
@@ -3646,6 +3652,13 @@ fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
 }
 
 fn demo_welcome_task(s: &mut State) {
+    let fid = demo_welcome_run(s);
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
+    demo_task_over(s);
+}
+
+/// The other previews' Space with a task at work beside its article.
+fn demo_welcome_run(s: &mut State) -> lointain_core::FolderId {
     let sp = s.b.active_space;
     let existing: Vec<lointain_core::TabId> = s.b.current().ordered().collect();
     for id in existing {
@@ -3672,8 +3685,8 @@ fn demo_welcome_task(s: &mut State) {
             t.loading = false;
         }
     }
-    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
-    demo_task_over(s);
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+    fid
 }
 
 /// Drawn a moment after the run ended: its new buttons take a press.

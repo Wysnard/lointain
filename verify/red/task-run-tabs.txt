@@ -1,0 +1,16 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test engine_replay -- agent_pages::
+# defect: crates/app/src/agent_task.rs:33 compare: > becomes >=
+# exit: 101
+# digest: e8fd3c47675b8666
+FAIL  task-run-tabs. a planted defect made the check fail at crates/app/src/agent_task.rs:33: compare: > becomes >= (exit 101)
+error: expected expression, found `,`
+  --> crates/app/src/agent_task.rs:33:34
+   |
+31 | pub struct Starter {
+   |            ------- while parsing this struct
+32 |     /// `claude`, when it is not to be looked for.
+33 |     pub program: Option<PathBuf>=,
+   |                                  ^ expected expression
+
+error: could not compile `lointain` (lib) due to 1 previous error

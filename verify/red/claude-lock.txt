@@ -1,0 +1,104 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core claude_code::tests
+# defect: crates/core/src/claude_code.rs:24 word: "mcp__lointain__" becomes "--output-format"
+# exit: 101
+# digest: 3b8ca8a0a564befb
+FAIL  claude-lock. a planted defect made the check fail at crates/core/src/claude_code.rs:24: word: "mcp__lointain__" becomes "--output-format" (exit 101)
+running 16 tests
+.. 2/16
+claude_code::tests::a_failure_s_detail_is_one_clean_capped_line --- FAILED
+. 4/16
+claude_code::tests::a_subscription_at_its_limit_is_told_by_its_own_event --- FAILED
+claude_code::tests::a_process_that_ends_without_a_result_says_why_when_it_can --- FAILED
+. 7/16
+claude_code::tests::a_tool_that_is_not_lointain_s_stops_it_whenever_it_shows --- FAILED
+claude_code::tests::a_turn_that_ends_well_gives_its_words --- FAILED
+claude_code::tests::another_server_no_list_or_words_before_the_list_stop_it --- FAILED
+. 11/16
+claude_code::tests::each_failure_of_claude_code_is_told_apart --- FAILED
+. 13/16
+claude_code::tests::retries_that_never_reach_a_server_mean_no_network --- FAILED
+. 15/16
+claude_code::tests::what_the_stream_marks_is_heard_whatever_words_come_with_it --- FAILED
+
+failures:
+
+---- claude_code::tests::a_failure_s_detail_is_one_clean_capped_line stdout ----
+
+thread 'claude_code::tests::a_failure_s_detail_is_one_clean_capped_line' (11259270) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- claude_code::tests::a_subscription_at_its_limit_is_told_by_its_own_event stdout ----
+
+thread 'claude_code::tests::a_subscription_at_its_limit_is_told_by_its_own_event' (11259272) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+---- claude_code::tests::a_process_that_ends_without_a_result_says_why_when_it_can stdout ----
+
+thread 'claude_code::tests::a_process_that_ends_without_a_result_says_why_when_it_can' (11259271) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+---- claude_code::tests::a_tool_that_is_not_lointain_s_stops_it_whenever_it_shows stdout ----
+
+thread 'claude_code::tests::a_tool_that_is_not_lointain_s_stops_it_whenever_it_shows' (11259273) panicked at crates/core/src/claude_code/tests.rs:46:9:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Unlocked("Bash")
+
+---- claude_code::tests::a_turn_that_ends_well_gives_its_words stdout ----
+
+thread 'claude_code::tests::a_turn_that_ends_well_gives_its_words' (11259274) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+---- claude_code::tests::another_server_no_list_or_words_before_the_list_stop_it stdout ----
+
+thread 'claude_code::tests::another_server_no_list_or_words_before_the_list_stop_it' (11259275) panicked at crates/core/src/claude_code/tests.rs:62:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Unlocked("gmail")
+
+---- claude_code::tests::each_failure_of_claude_code_is_told_apart stdout ----
+
+thread 'claude_code::tests::each_failure_of_claude_code_is_told_apart' (11259278) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+---- claude_code::tests::retries_that_never_reach_a_server_mean_no_network stdout ----
+
+thread 'claude_code::tests::retries_that_never_reach_a_server_mean_no_network' (11259281) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+---- claude_code::tests::what_the_stream_marks_is_heard_whatever_words_come_with_it stdout ----
+
+thread 'claude_code::tests::what_the_stream_marks_is_heard_whatever_words_come_with_it' (11259285) panicked at crates/core/src/claude_code/tests.rs:17:5:
+assertion `left == right` failed
+  left: Unlocked("mcp__lointain__open")
+ right: Locked
+
+
+failures:
+    claude_code::tests::a_failure_s_detail_is_one_clean_capped_line
+    claude_code::tests::a_process_that_ends_without_a_result_says_why_when_it_can
+    claude_code::tests::a_subscription_at_its_limit_is_told_by_its_own_event
+    claude_code::tests::a_tool_that_is_not_lointain_s_stops_it_whenever_it_shows
+    claude_code::tests::a_turn_that_ends_well_gives_its_words
+    claude_code::tests::another_server_no_list_or_words_before_the_list_stop_it
+    claude_code::tests::each_failure_of_claude_code_is_told_apart
+    claude_code::tests::retries_that_never_reach_a_server_mean_no_network
+    claude_code::tests::what_the_stream_marks_is_heard_whatever_words_come_with_it
+
+test result: FAILED. 7 passed; 9 failed; 0 ignored; 0 measured; 287 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

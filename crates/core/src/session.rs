@@ -832,6 +832,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_task_stays_with_its_folder_and_one_cut_off_by_a_quit_says_so() {
+        use crate::agent_task::{Outcome, Task};
+        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let s = b.active_space;
+        let mut folder = |name: &str, task: Task, done: bool| {
+            let fid = b.create_agent_folder(s, name, "Claude Code").unwrap();
+            b.set_task(fid, task).unwrap();
+            if done {
+                b.hand_back_folder(s, fid).unwrap();
+            }
+            fid
+        };
+        folder("running", Task::new("one"), false);
+        folder("answered", Task { sentence: Some("17:45.".into()), answer: Some("17:45.\nFrom Pier 2.".into()), ..Task::new("two") }, true);
+        folder("failed", Task { outcome: Some(Outcome::Offline), detail: Some("no route".into()), ..Task::new("three") }, true);
+        let kept = folder("kept", Task { sentence: Some("Yes.".into()), ..Task::new("four") }, true);
+        b.convert_folder(s, kept, Section::Kept).unwrap();
+        let back = restore(&save(&b)).unwrap();
+        let task = |name: &str| back.current().folders.iter().find(|f| f.name == name).unwrap().task.as_deref().cloned().unwrap();
+        assert_eq!(task("running"), Task { outcome: Some(Outcome::Interrupted), ..Task::new("one") });
+        assert_eq!(task("answered").answer.as_deref(), Some("17:45.\nFrom Pier 2."));
+        assert_eq!((task("answered").sentence.as_deref(), task("answered").outcome), (Some("17:45."), None));
+        assert_eq!((task("failed").outcome, task("failed").detail.as_deref()), (Some(Outcome::Offline), Some("no route")));
+        assert_eq!(task("kept").sentence.as_deref(), Some("Yes."));
+        assert_eq!(task("kept").outcome, None);
+    }
+
+    #[test]
     fn folder_colour_owner_and_archived_folders_round_trip_and_old_saves_load() {
         let mut b = Browser::new("Personal");
         let s1 = b.active_space;
