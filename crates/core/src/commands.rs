@@ -1552,6 +1552,8 @@ fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option
 }
 
 #[cfg(test)]
+mod ranking_cases;
+#[cfg(test)]
 mod tests;
 
 /// The open tabs on the current space's side of the private line: from the private space only

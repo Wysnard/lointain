@@ -614,8 +614,8 @@ fn tab_and_kept_link_search_matches_title_space_folder_url_and_isolates_private_
     assert!(rank("Italy trip", &src(&b, &[])).iter().all(|i| i.kind != Kind::Tab));
 }
 
-#[test]
-fn rank_perf_200_tabs_2000_history() {
+/// 200 tabs and `pages` pages of history: the time of one ranking, averaged over a few queries.
+fn us_per_query(pages: usize) -> f64 {
     let mut b = Browser::new("Personal");
     let spaces = [b.active_space, b.new_space("Work"), b.new_space("Research")];
     for i in 0..200 {
@@ -623,7 +623,7 @@ fn rank_perf_200_tabs_2000_history() {
         let id = b.new_tab(sp, &format!("https://docs.example{}.org/guide/section-{i}/index.html", i % 25)).unwrap();
         b.tab_mut(id).unwrap().title = format!("Engineering Guide #{i} — Rust Performance & Architecture");
     }
-    let history: Vec<HistoryEntry> = (0..2000)
+    let history: Vec<HistoryEntry> = (0..pages)
         .map(|i| HistoryEntry {
             url: format!("https://www.site{}.example.com/articles/post-{i}/", i % 100),
             title: format!("Article {i}: Deep Dive into Browser Internals and Layout"),
@@ -633,22 +633,36 @@ fn rank_perf_200_tabs_2000_history() {
         .collect();
     let s = src(&b, &history);
     let queries = ["rust", "layout", "site42", "eng", "guide 120", "settings", "zzz_no_match"];
-    // Warm up
-    for q in queries {
-        let _ = std::hint::black_box(rank(q, &s));
-    }
-    let iters = 50;
-    let start = std::time::Instant::now();
-    for _ in 0..iters {
-        for q in queries {
-            let _ = std::hint::black_box(rank(q, &s));
+    let extra = ["a", "e", "layout browser", "deep site42 dive"];
+    let time = |queries: &[&str], iters: usize| {
+        let start = std::time::Instant::now();
+        for _ in 0..iters {
+            for q in queries {
+                let _ = std::hint::black_box(rank(q, &s));
+            }
         }
-    }
-    let us_per_query = start.elapsed().as_secs_f64() * 1e6 / (iters * queries.len()) as f64;
-    let budget: f64 = std::env::var("LOINTAIN_PERF_RANK_US").ok().and_then(|v| v.parse().ok()).unwrap_or(650.0);
-    eprintln!("commands::rank (200 tabs + 2000 history): {us_per_query:.1} us/query (budget {budget:.0} us)");
+        start.elapsed().as_secs_f64() * 1e6 / (iters * queries.len()) as f64
+    };
+    // Warm up
+    time(&queries, 1);
+    let us = time(&queries, 50);
+    eprintln!("commands::rank (200 tabs + {pages} history): {us:.1} us/query; {}", extra.map(|q| format!("{q:?} {:.0}", time(&[q], 20))).join(", "));
     assert!(!rank("rust", &s).is_empty());
-    assert!(us_per_query < budget, "commands::rank took {us_per_query:.1} us/query (budget {budget:.0} us)");
+    us
+}
+
+#[test]
+fn rank_perf_200_tabs_2000_history() {
+    let budget: f64 = std::env::var("LOINTAIN_PERF_RANK_US").ok().and_then(|v| v.parse().ok()).unwrap_or(650.0);
+    let us = us_per_query(2000);
+    assert!(us < budget, "commands::rank took {us:.1} us/query (budget {budget:.0} us)");
+}
+
+/// By hand: a full list. `cargo test --release -p lointain-core rank_perf_full -- --ignored --nocapture`
+#[test]
+#[ignore = "prints a time"]
+fn rank_perf_full_list() {
+    us_per_query(5000);
 }
 
 /// The history rows `rank` keeps are the ones the plain loop kept: score every row (title with
