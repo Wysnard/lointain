@@ -231,6 +231,15 @@ fn the_person_ending_the_run_or_lointain_quitting_stops_the_agent() {
 }
 
 #[test]
+fn an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked() {
+    let lointain = Lointain::start();
+    let report = lointain.run(&lointain.options("unlocked"));
+    assert_eq!(report.ending, Ending::Unlocked { tool: "Bash".into() });
+    assert_eq!(row(&lointain), (true, true, Some("Stopped: fake had more than the browser tools.".into())));
+    clean(&report);
+}
+
+#[test]
 fn a_program_that_is_not_there_starts_no_run() {
     let lointain = Lointain::start();
     let mut opts = lointain.options("answer");

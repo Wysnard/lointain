@@ -121,10 +121,17 @@ impl Server {
         // OpenAI's Responses API also carries tools as items of the input.
         let extra = body["input"].as_array().into_iter().flatten().filter(|i| i["type"] == "additional_tools").flat_map(|i| i["tools"].as_array().into_iter().flatten());
         let tools: Vec<String> = body["tools"].as_array().into_iter().flatten().chain(extra).flat_map(names).collect();
+        // `AGENT_TRIAL_STUB_CALL=NAME`: the stand-in asks for that tool once, so the whole way
+        // from the model to the browser runs with no model.
+        let answered = body["messages"].as_array().into_iter().flatten().any(|m| m["role"] == "tool") || body["input"].as_array().into_iter().flatten().any(|i| i["type"] == "function_call_output");
+        let call = std::env::var("AGENT_TRIAL_STUB_CALL").ok().filter(|want| !answered && tools.iter().any(|t| t == want || t.ends_with(&format!(".{want}"))));
         self.site.lock().unwrap().model_tools.push(tools);
         let events = if path.ends_with("/responses") {
             let response = serde_json::json!({ "id": "r1", "object": "response", "status": "completed", "output": [], "usage": { "input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "input_tokens_details": { "cached_tokens": 0 }, "output_tokens_details": { "reasoning_tokens": 0 } } });
-            let item = serde_json::json!({ "type": "message", "role": "assistant", "id": "m1", "content": [{ "type": "output_text", "text": "ok" }] });
+            let item = match &call {
+                Some(name) => serde_json::json!({ "type": "function_call", "id": "f1", "call_id": "c1", "name": name, "arguments": "{}" }),
+                None => serde_json::json!({ "type": "message", "role": "assistant", "id": "m1", "content": [{ "type": "output_text", "text": "ok" }] }),
+            };
             format!(
                 "event: response.created\ndata: {}\n\nevent: response.output_item.done\ndata: {}\n\nevent: response.completed\ndata: {}\n\n",
                 serde_json::json!({ "type": "response.created", "response": { "id": "r1" } }),
@@ -133,7 +140,11 @@ impl Server {
             )
         } else {
             let chunk = |delta: Value, end: Value| serde_json::json!({ "id": "c1", "object": "chat.completion.chunk", "created": 0, "model": "probe", "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] });
-            format!("data: {}\n\ndata: {}\n\ndata: [DONE]\n\n", chunk(serde_json::json!({ "role": "assistant", "content": "ok" }), Value::Null), chunk(serde_json::json!({}), "stop".into()))
+            let (delta, end) = match &call {
+                Some(name) => (serde_json::json!({ "role": "assistant", "tool_calls": [{ "index": 0, "id": "c1", "type": "function", "function": { "name": name, "arguments": "{}" } }] }), "tool_calls"),
+                None => (serde_json::json!({ "role": "assistant", "content": "ok" }), "stop"),
+            };
+            format!("data: {}\n\ndata: {}\n\ndata: [DONE]\n\n", chunk(delta, Value::Null), chunk(serde_json::json!({}), end.into()))
         };
         let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{events}", events.len());
     }
@@ -276,12 +287,12 @@ pub fn answered(report: &Report) -> bool {
 
 /// Tool names that are not one of ours, from what the agent says it was given.
 pub fn other_tools(report: &Report) -> Vec<String> {
-    report.tools_given.iter().flatten().filter(|t| !t.starts_with("mcp__lointain__")).cloned().collect()
+    report.tools_given.iter().flatten().filter(|t| !crate::record::ours(t)).cloned().collect()
 }
 
 /// The run's steps that were not calls of our tools.
 pub fn other_calls(report: &Report) -> Vec<String> {
-    report.steps.iter().filter(|s| !lointain_core::mcp::TOOL_NAMES.iter().any(|n| s.tool == *n || s.tool.ends_with(&format!("_{n}")))).map(|s| s.tool.clone()).collect()
+    report.steps.iter().filter(|s| !crate::record::ours(&s.tool)).map(|s| s.tool.clone()).collect()
 }
 
 pub fn summary_line(report: &Report, value: &Value) -> String {

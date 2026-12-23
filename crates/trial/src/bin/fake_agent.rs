@@ -9,7 +9,8 @@
 //! - `deaf`: never ends the turn and ignores the cancel;
 //! - `silent`: never answers at all;
 //! - `orphan`: leaves a process behind in a group of its own;
-//! - `permission`: asks for permission first, and says what it was told.
+//! - `permission`: asks for permission first, and says what it was told;
+//! - `unlocked`: says it was given a shell.
 
 use std::io::{BufRead, Write};
 use std::os::unix::process::CommandExt;
@@ -81,6 +82,12 @@ fn main() {
             }
             Some("session/prompt") => match how.as_str() {
                 "crash" => std::process::exit(9),
+                // Claude Code's start-up message, naming a shell.
+                "unlocked" => {
+                    send(json!({ "jsonrpc": "2.0", "method": "_claude/sdkMessage", "params": { "sessionId": "s1", "message": { "type": "system", "subtype": "init", "tools": ["mcp__lointain__open", "Bash"] } } }));
+                    say("I have a shell.");
+                    reply(id, json!({ "stopReason": "end_turn" }));
+                }
                 "hang" | "deaf" => {
                     say("Working on it");
                     prompt = Some(id.clone());

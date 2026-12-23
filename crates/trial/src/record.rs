@@ -124,6 +124,19 @@ pub fn without_addresses(line: &str) -> String {
     out
 }
 
+/// Whether `name` is one of `lointain mcp`'s tools, as any of the agents writes it
+/// (`open`, `mcp__lointain__open`, `lointain_open`).
+pub fn ours(name: &str) -> bool {
+    lointain_core::mcp::TOOL_NAMES.iter().any(|tool| name == *tool || name == format!("mcp__lointain__{tool}") || name == format!("lointain_{tool}"))
+}
+
+impl Seen {
+    /// A tool that is not ours, among those the agent says it has or has called.
+    pub fn foreign_tool(&self) -> Option<&str> {
+        self.tools_given.iter().flatten().map(String::as_str).chain(self.steps.iter().map(|s| s.tool.as_str()).filter(|t| !t.is_empty())).find(|t| !ours(t))
+    }
+}
+
 /// The text of an MCP or ACP content list.
 pub fn text_of(content: &Value) -> String {
     match content {
@@ -136,6 +149,16 @@ pub fn text_of(content: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_ten_tools_count_as_ours() {
+        for name in ["open", "mcp__lointain__finish", "lointain_read"] {
+            assert!(super::ours(name), "{name}");
+        }
+        for name in ["Bash", "mcp__other__open", "shell", "codex:commandExecution", "other_open", "exec"] {
+            assert!(!super::ours(name), "{name}");
+        }
+    }
+
     #[test]
     fn a_transcript_keeps_no_email_address() {
         let line = r#"{"email":"a.person+x@mail.example.com","organization":"a@b.co's Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#;

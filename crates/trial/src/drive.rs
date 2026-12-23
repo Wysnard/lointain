@@ -49,6 +49,8 @@ pub enum Why {
     /// The run is over without the agent ending it: the person stopped it or let the folder go.
     RunEnded,
     LointainGone,
+    /// The agent showed a tool that is not ours: the lock did not take.
+    Unlocked,
 }
 
 /// What a protocol session ends with when it did not go well.
@@ -106,6 +108,7 @@ pub enum Ending {
     TimedOut,
     RunEnded,
     LointainGone,
+    Unlocked { tool: String },
     NotInstalled { why: String },
     NotSignedIn { why: String },
     Failed { why: String },
@@ -194,7 +197,7 @@ fn on_a_command_line(token: &str) -> bool {
 /// whether the token ever showed on a command line.
 #[allow(clippy::too_many_arguments)]
 fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<bool> {
-    let (timeout, cancel_after, mut quit_after) = (opts.timeout, opts.cancel_after, opts.quit_after);
+    let (timeout, cancel_after, mut quit_after, unlocked) = (opts.timeout, opts.cancel_after, opts.quit_after, opts.unlocked);
     std::thread::spawn(move || {
         let mut done_since: Option<Instant> = None;
         let mut listed = false;
@@ -222,6 +225,11 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
                     }
                 }
                 Ok(Some(_)) => done_since = None,
+            }
+            // Fail closed: an agent with more than our tools is stopped, whatever the settings
+            // were meant to do.
+            if !unlocked && record.seen.lock().unwrap().foreign_tool().is_some() {
+                stopper.stop(Why::Unlocked);
             }
             stopper.kill_if_stuck();
             std::thread::sleep(Duration::from_millis(250));
@@ -311,6 +319,8 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     over.store(true, Ordering::Release);
     let listed = watcher.join().unwrap_or(false);
 
+    // The watcher looks a few times a second, so a short turn can be over first: look once more.
+    let foreign = record.seen.lock().unwrap().foreign_tool().map(str::to_string);
     let row = lointain.folder(folder).ok().flatten();
     let finished = record.seen.lock().unwrap().steps.iter().find(|s| s.tool.ends_with("finish") && s.ok == Some(true)).cloned();
     let mut ending = match (stopper.why(), &session) {
@@ -318,6 +328,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         (Some(Why::TimedOut), _) => Ending::TimedOut,
         (Some(Why::RunEnded), _) => Ending::RunEnded,
         (Some(Why::LointainGone), _) => Ending::LointainGone,
+        (Some(Why::Unlocked), _) => Ending::Unlocked { tool: record.seen.lock().unwrap().foreign_tool().unwrap_or_default().to_string() },
         (None, Err(Failure::NotSignedIn(why))) => Ending::NotSignedIn { why: why.clone() },
         (None, Err(Failure::Failed(why))) => Ending::Failed { why: why.clone() },
         (None, Err(Failure::Crashed(why))) => Ending::Crashed { why: why.clone() },
@@ -327,6 +338,11 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         && matches!(ending, Ending::Answered | Ending::Crashed { .. } | Ending::Failed { .. })
     {
         ending = if step.args["stopped"].as_bool() == Some(true) { Ending::GaveUp } else { Ending::Finished };
+    }
+    if !opts.unlocked
+        && let Some(tool) = foreign
+    {
+        ending = Ending::Unlocked { tool };
     }
     // Lointain gone is what a dead socket means, however the agent reported it.
     if row.is_none() && lointain.tabs().is_err() {
@@ -341,6 +357,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
                 ending = Ending::GaveUp;
                 ("The agent ended without an answer.".into(), true)
             }
+            Ending::Unlocked { .. } => (format!("Stopped: {} had more than the browser tools.", opts.agent.name()), true),
             Ending::Cancelled => ("Cancelled.".into(), true),
             Ending::TimedOut => ("Stopped: it took too long.".into(), true),
             Ending::NotSignedIn { .. } => (format!("{} is not signed in.", opts.agent.name()), true),
