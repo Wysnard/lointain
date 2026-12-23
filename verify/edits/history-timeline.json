@@ -1,0 +1,44 @@
+[
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "            Some(row) if same && row.day == day => row.at = at,",
+    "replace": "            Some(row) if same => row.at = at,",
+    "why": "a page is on its last day only"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "self.known.insert(start, (end, s.date));",
+    "replace": "self.known.insert(start, (start + 86_400, s.date));",
+    "why": "a day the clocks change on is taken for 24 hours"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "if resolve(mid).is_some_and(|s| s.date >= date) { inside",
+    "replace": "if resolve(mid).is_some_and(|s| s.date > date) { inside",
+    "why": "a day starts a day late"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "self.distinct += usize::from(!same);",
+    "replace": "self.distinct += 1;",
+    "why": "a page on two days counts twice"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "(DateFilter::Custom, Some(a), Some(b)) => days(a.min(b), a.max(b)),",
+    "replace": "(DateFilter::Custom, Some(a), Some(b)) => days(a, b),",
+    "why": "a range typed the wrong way round is empty"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "if last < EPOCH_TIMESTAMP_MIN && q.date == DateFilter::All {",
+    "replace": "if last < EPOCH_TIMESTAMP_MIN {",
+    "why": "a page with no date is in every range"
+  },
+  {
+    "file": "crates/core/src/history.rs",
+    "find": "rows + self.groups.partition_point(|g| g.start < rows)",
+    "replace": "rows + self.groups.len()",
+    "why": "headings of rows not read yet are in the list"
+  }
+]

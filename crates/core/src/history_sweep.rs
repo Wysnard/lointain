@@ -9,7 +9,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::history::{ClearRange, LocalDate, LocalStamp, in_clear_range};
 use crate::url;
 
 /// Fixes the extension's id wherever its folder is (Chromium hashes the key into the id).
@@ -41,22 +40,22 @@ pub struct Sweep {
     /// Pages that go altogether, whenever they were visited.
     pub urls: Vec<String>,
     /// Every visit from the first second up to (not including) the second, in Unix seconds: also
-    /// what Lointain's list never showed (redirects, pages beyond its cap).
+    /// what Lointain's list never showed (redirects). A page visited outside it too stays.
     pub range: Option<(u64, u64)>,
+    /// Everything was cleared: the damaged databases Lointain set aside go with it.
+    pub set_aside: bool,
 }
 
 impl Sweep {
     /// Removing single pages.
     pub fn pages(urls: &[String]) -> Sweep {
-        Sweep { urls: urls.iter().flat_map(|u| forms(u)).collect(), range: None }
+        Sweep { urls: urls.iter().flat_map(|u| forms(u)).collect(), ..Sweep::default() }
     }
 
-    /// Clearing `range`, which removed `urls` from Lointain's list. Clearing everything needs no
-    /// address, so none is written down.
-    pub fn cleared(range: ClearRange, urls: &[String], now: u64, today: LocalDate, resolve_ts: impl Fn(u64) -> Option<LocalStamp>) -> Sweep {
-        let start = range_start(range, now, today, resolve_ts);
-        let pages = if range == ClearRange::All { Sweep::default() } else { Sweep::pages(urls) };
-        Sweep { range: Some((start, now + 1)), ..pages }
+    /// Clearing `span` ([`crate::history::ClearRange::span`]) at `now`: the time only. Naming a
+    /// page would make Chromium forget it altogether, its other visits with it.
+    pub fn cleared((from, to): (u64, u64), now: u64) -> Sweep {
+        Sweep { urls: vec![], range: Some((from, to.min(now + 1))), set_aside: from == 0 }
     }
 }
 
@@ -74,29 +73,18 @@ fn forms(u: &str) -> Vec<String> {
     out
 }
 
-/// The first second of `range`, by the very rule that picks the pages it clears.
-fn range_start(range: ClearRange, now: u64, today: LocalDate, resolve_ts: impl Fn(u64) -> Option<LocalStamp>) -> u64 {
-    if range == ClearRange::All {
-        return 0;
-    }
-    // Inside at `now`, outside nine days ago, and it changes once between: halve down to it.
-    let (mut outside, mut inside) = (now.saturating_sub(9 * 86_400), now);
-    while inside - outside > 1 {
-        let mid = outside + (inside - outside) / 2;
-        if in_clear_range(mid, range, now, today, &resolve_ts) { inside = mid } else { outside = mid }
-    }
-    inside
-}
-
 /// What the DevTools call [`script`] makes answers when Chromium did all of it.
 const DONE: &str = "swept";
+/// And when the page is not there: a profile just opened loads its extensions a moment later.
+const EARLY: &str = "early";
 
 /// `Runtime.evaluate`'s parameters for `sweeps`, on [`PAGE_URL`]. Chromium writes each deletion to
 /// disk as it makes it; the last call answers after all of them. The page's own visit goes too.
 pub fn eval_params(sweeps: &[Sweep]) -> String {
     let list = serde_json::to_string(sweeps).unwrap_or_else(|_| "[]".into());
     let script = format!(
-        "(async () => {{ const h = chrome.history; for (const s of {list}) {{ \
+        "(async () => {{ const h = chrome.history; \
+         if (!h) {{ await new Promise(r => setTimeout(r, 300)); return '{EARLY}'; }} for (const s of {list}) {{ \
          for (const url of s.urls) if (URL.canParse(url)) await h.deleteUrl({{url}}); \
          if (s.range) await h.deleteRange({{startTime: s.range[0] * 1000, endTime: s.range[1] * 1000}}); }} \
          await h.deleteUrl({{url: location.href}}); await h.search({{text: '', maxResults: 1}}); return '{DONE}'; }})()"
@@ -109,30 +97,19 @@ pub fn done(ok: bool, result: &str) -> bool {
     ok && serde_json::from_str::<serde_json::Value>(result).is_ok_and(|v| v["result"]["value"] == DONE)
 }
 
+/// Whether the call ran before the profile had the extension: the page is to be loaded again.
+pub fn too_early(ok: bool, result: &str) -> bool {
+    ok && serde_json::from_str::<serde_json::Value>(result).is_ok_and(|v| v["result"]["value"] == EARLY)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const HOUR: u64 = 3600;
-    /// 2026-12-13 15:00 in a zone an hour ahead of UTC.
-    const NOW: u64 = 1_797_170_400;
-
-    fn stamp(ts: u64) -> Option<LocalStamp> {
-        LocalStamp::from_epoch_offset(ts, HOUR as i64)
-    }
-
     #[test]
-    fn a_cleared_range_starts_where_the_dialog_starts_counting() {
-        let today = stamp(NOW).unwrap().date;
-        let midnight = NOW - stamp(NOW).unwrap().hour as u64 * HOUR - stamp(NOW).unwrap().minute as u64 * 60;
-        let urls = vec!["https://a.example/".to_string()];
-        let start = |r| Sweep::cleared(r, &urls, NOW, today, stamp).range;
-        assert_eq!(start(ClearRange::LastHour), Some((NOW - HOUR, NOW + 1)));
-        assert_eq!(start(ClearRange::Today), Some((midnight, NOW + 1)));
-        assert_eq!(start(ClearRange::Last7Days), Some((midnight - 6 * 24 * HOUR, NOW + 1)));
-        assert_eq!(start(ClearRange::All), Some((0, NOW + 1)));
-        assert!(Sweep::cleared(ClearRange::All, &urls, NOW, today, stamp).urls.is_empty(), "no address is written down");
-        assert!(!Sweep::cleared(ClearRange::Today, &urls, NOW, today, stamp).urls.is_empty(), "a page also visited earlier goes whole");
+    fn a_cleared_range_names_no_page_and_ends_now() {
+        assert_eq!(Sweep::cleared((500, 1001), 1000), Sweep { urls: vec![], range: Some((500, 1001)), set_aside: false });
+        assert_eq!(Sweep::cleared((0, u64::MAX), 1000), Sweep { urls: vec![], range: Some((0, 1001)), set_aside: true });
     }
 
     #[test]

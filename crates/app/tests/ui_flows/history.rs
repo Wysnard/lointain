@@ -13,10 +13,7 @@ use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
 use lointain_core::commands::{Action, HistoryEntry};
 use lointain_core::config::Config;
-use lointain_core::history::{
-    ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistorySort,
-    LocalDate, LocalStamp, build_timeline, clear_urls,
-};
+use lointain_core::history::{ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistorySort};
 use lointain_core::session;
 use lointain_core::theme::Theme;
 use lointain_core::url;
@@ -55,7 +52,6 @@ fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<St
 fn demo_rt(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> Runtime<State> {
     let mut s = State::demo();
     seed_demo_scene(&mut s);
-    s.history_store = HistoryStore::in_memory(&s.history);
     s.open_history();
     tweak(&mut s);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -95,17 +91,23 @@ fn press_key(rt: &mut Runtime<State>, key: Key, mods: Mods, t: &mut f64) {
     settle(rt, t);
 }
 
-fn utc_stamp(ts: u64) -> Option<LocalStamp> {
-    if ts < EPOCH_TIMESTAMP_MIN {
-        return None;
-    }
-    let days = (ts / 86_400) as i64;
-    let rem = ts % 86_400;
-    Some(LocalStamp {
-        date: LocalDate::from_days_since_epoch(days),
-        hour: (rem / 3600) as u8,
-        minute: ((rem % 3600) / 60) as u8,
-    })
+/// The element key of the page called `title` in the `nth` group it is in, from the top.
+fn nth_row(rt: &Runtime<State>, title: &str, nth: usize) -> String {
+    let shown = rt.state.history_ui.listing.shown.as_ref().expect("the list is read");
+    let rows = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i));
+    let mut keys = rows.filter_map(|(g, r)| r.filter(|r| r.title == title).map(|r| shown.row_key(g, r)));
+    keys.nth(nth).unwrap_or_else(|| panic!("{title:?} is in fewer than {} groups", nth + 1))
+}
+
+fn row(rt: &Runtime<State>, title: &str) -> String {
+    nth_row(rt, title, 0)
+}
+
+/// The list as "group: title, title".
+fn listed(rt: &Runtime<State>) -> Vec<String> {
+    let shown = rt.state.history_ui.listing.shown.as_ref().expect("the list is read");
+    let titles = |start: usize, count: usize| shown.rows[start..start + count].iter().map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ");
+    shown.timeline.groups.iter().map(|g| format!("{}: {}", g.label, titles(g.start, g.count))).collect()
 }
 
 #[test]
@@ -212,7 +214,8 @@ fn clicking_entry_opens_new_regular_tab_no_bookmark_icon_and_retains_filters_and
 
     // Click a visible history row -> opens a NEW regular tab in current Space.
     let before_count = rt.state.b.current().tabs.len();
-    click_key(&mut rt, "history-row-7", &mut t);
+    let key = row(&rt, "Forestis — Rooms and suites");
+    click_key(&mut rt, &key, &mut t);
     let new_tab = rt.state.b.current().active.unwrap();
     assert_ne!(new_tab, hist_id, "click must open a NEW tab, not replace History");
     assert_eq!(rt.state.b.current().tabs.len(), before_count + 1);
@@ -316,7 +319,7 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
     let sample_title = "The Dolomites — Fieldwork";
 
     // Shift+F10 on focused history row opens context menu.
-    rt.state.history_ui.focused_url = Some(sample_url.into());
+    rt.state.history_ui.focused_row = Some(row(&rt, sample_title));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
     assert!(rt.state.history_ui.context.is_some(), "Shift+F10 opens row context menu");
     let ctx_texts = all_texts(&rt);
@@ -396,8 +399,10 @@ fn bulk_selection_select_group_select_all_and_bulk_remove_modal() {
     assert_eq!(rt.state.history_ui.selected.len(), 0);
 
     // Select two rows and trigger bulk remove confirmation modal.
-    click_key(&mut rt, "history-row-0", &mut t);
-    click_key(&mut rt, "history-row-1", &mut t);
+    for title in ["The Dolomites — Fieldwork", "Zürich HB to Bolzano"] {
+        let key = row(&rt, title);
+        click_key(&mut rt, &key, &mut t);
+    }
     assert_eq!(rt.state.history_ui.selected.len(), 2);
     click_key(&mut rt, "history-bulk-remove", &mut t);
     assert!(matches!(rt.state.history_ui.modal, Some(HistoryModal::ConfirmRemove { .. })));
@@ -419,7 +424,8 @@ fn filters_custom_range_sort_group_and_empty_reset() {
     let mut t = 1.0;
 
     // Default By date renders timeline rail for multi-row day groups.
-    assert!(rt.presented("history-rail-day-2026-12-13").is_some(), "ByDate shows timeline rail");
+    let rail = |rt: &Runtime<State>| rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-rail-")));
+    assert!(rail(&rt), "ByDate shows timeline rail");
 
     // Switch to Custom range via Date menu.
     click_key(&mut rt, "history-date-btn", &mut t);
@@ -445,7 +451,7 @@ fn filters_custom_range_sort_group_and_empty_reset() {
     click_key(&mut rt, "history-group-btn", &mut t);
     click_key(&mut rt, "history-group-opt-By website", &mut t);
     assert_eq!(rt.state.history_ui.group, HistoryGroup::ByWebsite);
-    assert!(rt.presented("history-rail-day-2026-12-13").is_none());
+    assert!(!rail(&rt));
 
     // Search with no matches shows empty state and Reset filters restores defaults.
     rt.update(|s, _| s.history_ui.search = TextEdit::new("zzzz-no-such-page"));
@@ -474,7 +480,7 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
     click_key(&mut rt, "history-clear-range-btn", &mut t);
     click_key(&mut rt, "history-clear-opt-Today", &mut t);
     assert!(
-        all_texts(&rt).iter().any(|x| x.contains("Remove 7 pages across all websites")),
+        all_texts(&rt).iter().any(|x| x.contains("Remove 7 pages from today, across all websites")),
         "Clear history count must ignore active search filter"
     );
 
@@ -489,7 +495,7 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
 
     // When history is empty, Clear history confirm button is disabled.
     rt.update(|s, _| {
-        s.history.clear();
+        s.use_history(HistoryStore::in_memory(&[]));
         s.history_ui.modal = Some(HistoryModal::ClearHistory {
             range: ClearRange::LastHour,
             range_open: false,
@@ -501,44 +507,112 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
     assert!(!confirm.focusable, "confirm button must be disabled when count == 0");
 }
 
+/// A page visited on two days is on both; clearing one leaves the other, says so first, and Undo
+/// brings it back beside what was visited meanwhile. Removing the page takes every day of it.
 #[test]
-fn visits_have_timestamps_and_a_page_never_visited_is_earlier() {
+fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
+    let day = 86_400;
+    let now = 1_797_177_600; // 2026-12-13 16:00 UTC, the demo's clock
+    let at = |url: &str, last| HistoryEntry { url: format!("https://{url}.example/"), title: url.into(), visits: 1, last };
+    let mut rt = demo_rt(lointain::WINDOW, |s| {
+        // An import adds the visit it brings to a page already there.
+        let mut store = HistoryStore::in_memory(&[at("both", now - 2 * day), at("bookmark", 1)]);
+        store.add(vec![at("both", now - 600), at("today", now - 300), at("today", now - 200)]);
+        s.use_history(store);
+    });
+    let mut t = 1.0;
+    let everything = ["Today: today, both", "Friday, 11 December: both", "Earlier: bookmark"];
+    assert_eq!(listed(&rt), everything);
+
+    // Picked on one day, it is picked on both, and counts once.
+    click_key(&mut rt, "history-select-btn", &mut t);
+    let older = nth_row(&rt, "both", 1);
+    click_key(&mut rt, &older, &mut t);
+    let ticks = rt.elements().iter().filter(|e| e.path.contains("history-check-") && !e.key.as_deref().is_some_and(|k| k.starts_with("history-check-"))).count();
+    assert_eq!((rt.state.history_ui.selected.len(), ticks), (1, 2));
+    click_key(&mut rt, "history-select-btn", &mut t);
+
+    click_key(&mut rt, "history-clear-btn", &mut t);
+    click_key(&mut rt, "history-clear-range-btn", &mut t);
+    click_key(&mut rt, "history-clear-opt-Today", &mut t);
+    let summary = |rt: &Runtime<State>| maybe_el(&rt.elements(), "history-clear-summary").and_then(|e| e.text.clone()).unwrap_or_default();
+    assert!(summary(&rt).starts_with("Remove 2 pages from today, across all websites, regardless of filters? Older visits to 1 of them stay."), "{}", summary(&rt));
+    click_key(&mut rt, "history-clear-confirm", &mut t);
+    assert_eq!(listed(&rt), everything[1..]);
+    assert_eq!(rt.state.history.iter().map(|h| (h.title.as_str(), h.last)).collect::<Vec<_>>(), [("bookmark", 1), ("both", now - 2 * day)], "the bar's list too");
+    rt.update(|s, _| {
+        s.history_store.add(vec![at("since", now - 100)]);
+        s.undo_move();
+    });
+    settle(&mut rt, &mut t);
+    assert_eq!(listed(&rt)[0], "Today: since, today, both");
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
+
+    // Its × shows while the pointer is on the row.
+    let older = nth_row(&rt, "both", 1);
+    rt.update(|s, _| s.history_ui.hovered_row = Some(older.clone()));
+    settle(&mut rt, &mut t);
+    click_key(&mut rt, &format!("history-remove-{older}"), &mut t);
+    assert_eq!(listed(&rt), ["Today: since, today", "Earlier: bookmark"], "removed from every day");
+}
+
+/// The list is read a part at a time as it is scrolled, all of it can be selected at once, and it
+/// reaches past what the browser keeps in memory.
+#[test]
+fn a_long_history_is_read_as_it_is_scrolled() {
+    let now = 1_797_177_600;
+    let count = session::HISTORY_CAP + 300;
+    let pages: Vec<_> = (0..count as u64).map(|i| HistoryEntry { url: format!("https://site{}.example/{i}", i % 7), title: format!("Page {i}"), visits: 1, last: now - i * 60 }).collect();
+    let mut rt = demo_rt(lointain::WINDOW, |s| s.use_history(HistoryStore::in_memory(&pages)));
+    let mut t = 1.0;
+    let read = |rt: &Runtime<State>| rt.state.history_ui.listing.shown.as_ref().unwrap().rows.len();
+    assert_eq!(read(&rt), lointain::history::PART);
+    let (list, _) = rt.presented("history-list").unwrap();
+    for _ in 0..4 {
+        rt.wheel(list[0] + 200.0, list[1] + 200.0, -6000.0);
+        settle(&mut rt, &mut t);
+    }
+    assert!(read(&rt) >= 3 * lointain::history::PART && read(&rt) < 2000, "{} rows read", read(&rt));
+    // A page visited meanwhile is on top, and the rows on screen stay where they are.
+    let on_screen = |rt: &Runtime<State>| rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-row-")) && e.rect[1] > list[1] && e.rect[1] < list[1] + 300.0).map(|e| (e.key.clone(), e.rect[1].round())).collect::<Vec<_>>();
+    let before = on_screen(&rt);
+    assert!(before.len() > 3);
+    rt.update(|s, _| s.history_store.add(vec![HistoryEntry { url: "https://new.example/".into(), title: "New".into(), visits: 1, last: now }]));
+    settle(&mut rt, &mut t);
+    assert_eq!(listed_first(&rt), "New");
+    assert_eq!(on_screen(&rt), before);
+
+    // The oldest is beyond the list in memory; the database finds it.
+    let oldest = format!("page {}", count - 1);
+    assert!(!rt.state.history.iter().any(|h| h.title.eq_ignore_ascii_case(&oldest)));
+    rt.update(|s, _| s.history_ui.search = TextEdit::new(&oldest));
+    settle(&mut rt, &mut t);
+    assert_eq!(read(&rt), 1);
+    rt.update(|s, _| s.history_ui.search = TextEdit::new("site3.example"));
+    settle(&mut rt, &mut t);
+    click_key(&mut rt, "history-select-btn", &mut t);
+    click_key(&mut rt, "history-select-all", &mut t);
+    let of_site = (0..count).filter(|i| i % 7 == 3).count();
+    assert_eq!(rt.state.history_ui.selected.len(), of_site, "all that match, read or not");
+    assert!(all_texts(&rt).iter().any(|x| x == "Deselect all"));
+    click_key(&mut rt, "history-bulk-remove", &mut t);
+    click_key(&mut rt, "history-confirm-remove", &mut t);
+    assert!(rt.presented("history-empty").is_some());
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt, &mut t);
+    assert_eq!(rt.state.history_ui.listing.shown.as_ref().unwrap().timeline.rows.len(), of_site);
+}
+
+fn listed_first(rt: &Runtime<State>) -> String {
+    rt.state.history_ui.listing.shown.as_ref().unwrap().rows[0].title.clone()
+}
+
+#[test]
+fn a_visit_has_a_timestamp() {
     let mut s = State::demo();
     s.use_history(HistoryStore::in_memory(&[]));
     s.open_tab("https://example.org/guide");
     assert!(s.history[0].last >= EPOCH_TIMESTAMP_MIN, "live visits store Unix epoch seconds");
-
-    // An imported bookmark has no visit to date: it comes back from the database as it went in.
-    let bookmark = HistoryEntry { url: "https://legacy.example/archive".into(), title: "Archive".into(), visits: 2, last: 1 };
-    let pages: Vec<HistoryEntry> = s.history.iter().cloned().chain([bookmark.clone()]).collect();
-    s.use_history(HistoryStore::in_memory(&pages));
-    let loaded_history = s.history.clone();
-    assert_eq!((loaded_history.len(), &loaded_history[0]), (2, &bookmark), "oldest first");
-
-    // Timeline places the bookmark in "Earlier" under All dates, excludes it from Today/Last7Days,
-    // and includes it in ClearRange::All.
-    let now = s.history[1].last + 120;
-    let today = LocalDate::from_days_since_epoch((now / 86_400) as i64);
-    let q_all = HistoryQuery {
-        search: "",
-        date: DateFilter::All,
-        from: None,
-        to: None,
-        sort: HistorySort::MostRecent,
-        group: HistoryGroup::ByDate,
-    };
-    let all = build_timeline(&loaded_history, &q_all, today, utc_stamp);
-    assert!(all.iter().any(|sec| sec.key == "day-earlier" && sec.label == "Earlier" && sec.rows.len() == 1 && sec.rows[0].stamp.is_none()));
-
-    let q_today = HistoryQuery {
-        date: DateFilter::Today,
-        ..q_all
-    };
-    let only_today = build_timeline(&loaded_history, &q_today, today, utc_stamp);
-    assert_eq!(only_today.iter().map(|sec| sec.rows.len()).sum::<usize>(), 1);
-
-    assert_eq!(clear_urls(&loaded_history, ClearRange::All, now, today, utc_stamp).len(), 2);
-    assert_eq!(clear_urls(&loaded_history, ClearRange::Today, now, today, utc_stamp).len(), 1);
 }
 
 #[test]
@@ -566,7 +640,8 @@ fn private_browsing_isolation_for_visits_clicks_keep_modal_and_drag() {
     assert!(rt.presented("history-private-note").is_some(), "private notice shown inside Private Space");
 
     // Clicking a history row in Private Space opens a private tab and still never adds to history.
-    click_key(&mut rt, "history-row-0", &mut t);
+    let key = row(&rt, "The Dolomites — Fieldwork");
+    click_key(&mut rt, &key, &mut t);
     let opened = rt.state.b.current().active.unwrap();
     assert!(rt.state.b.is_private(opened));
     assert_eq!(rt.state.history.len(), initial_history_len);
@@ -883,6 +958,22 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
             root,
             find_el(&els, &format!("history-clear-opt-{opt_lbl}")).rect,
         );
+    }
+
+    // The dialog's longest words (older visits stay, the ranges open) fit that pane too.
+    let mut rt = run_scene("history-split", (720.0, 480.0), |s| {
+        s.run(Action::FlipSplit, &mut rune::Tx::default());
+        let now = s.history_ui.fixed_clock.unwrap().0;
+        let again = s.history.iter().filter(|h| h.last < now - 86_400).take(2).cloned().map(|h| HistoryEntry { last: now - 60, ..h }).collect();
+        s.history_store.add(again);
+        s.history_ui.modal = Some(HistoryModal::ClearHistory { range: ClearRange::Today, range_open: true });
+    });
+    settle(&mut rt, &mut 0.1);
+    let els = rt.elements();
+    assert!(els.iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("Older visits to 2 of them stay."))));
+    let root = find_el(&els, "history-root").rect;
+    for key in ["history-modal", "history-clear-summary", "history-modal-cancel", "history-clear-confirm"] {
+        assert_inside(&format!("older visits, {key}"), root, find_el(&els, key).rect);
     }
 
     // 4. Desktop & wide inline panes keep separate Date/Sort/Group anchored under their buttons.

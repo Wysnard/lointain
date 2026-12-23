@@ -11,8 +11,8 @@ use crate::model::{
 };
 
 /// How many pages the list in memory holds, whoever adds to it: browsing, or importing from
-/// another browser. The bar, name completion, the start screen and the History tab read this list;
-/// the database (`history_store.rs` in the app) keeps every page.
+/// another browser. The bar, name completion and the start screen read this list; the database
+/// (`history_store.rs` in the app) keeps every page and visit, and the History tab reads that.
 /// One number on purpose: an import with a smaller one of its own deleted history.
 pub const HISTORY_CAP: usize = 5000;
 
@@ -36,16 +36,24 @@ pub fn unix_now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Drops a page from history (one that failed to load).
-pub fn forget(history: &mut Vec<HistoryEntry>, url: &str) {
-    history.retain(|h| !same_page(&h.url, url));
+/// Drops the visit just made to a page (its load failed), and the page if it had no other. When
+/// the visit before was, only the database knows.
+pub fn forget_visit(history: &mut Vec<HistoryEntry>, url: &str) {
+    if let Some(i) = history.iter().position(|h| same_page(&h.url, url)) {
+        if history[i].visits > 1 {
+            history[i].visits -= 1;
+        } else {
+            history.remove(i);
+        }
+    }
 }
 
-/// Pages to take out of history, with every visit they had.
+/// What to take out of history.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gone {
+    /// Pages, with every visit they had.
     pub urls: Vec<String>,
-    /// And those last visited from the first second up to (not including) the second.
+    /// Visits from the first second up to (not including) the second. A page left with none goes.
     pub range: Option<(u64, u64)>,
 }
 
@@ -57,32 +65,12 @@ impl Gone {
     }
 }
 
-/// Takes `gone` out, returning it in order so an Undo can restore it losslessly.
-pub fn remove(history: &mut Vec<HistoryEntry>, gone: &Gone) -> Vec<HistoryEntry> {
+/// Takes out every page `gone` may leave with no visit. The list has only each page's last visit:
+/// one that was also visited before the range comes back from the database.
+pub fn remove(history: &mut Vec<HistoryEntry>, gone: &Gone) {
     let keys: HashSet<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
     let in_range = |t: u64| gone.range.is_some_and(|(from, to)| from <= t && t < to);
-    let (removed, kept) = history.drain(..).partition(|h| keys.contains(page_key(&h.url)) || in_range(h.last));
-    *history = kept;
-    removed
-}
-
-/// Restores previously removed history entries (for Undo). A page visited again in the meantime
-/// keeps those visits, and gets the removed ones back too.
-pub fn restore_entries(history: &mut Vec<HistoryEntry>, entries: Vec<HistoryEntry>) {
-    let at = places(history);
-    for entry in entries {
-        match at.get(page_key(&entry.url)) {
-            Some(&i) => {
-                let h = &mut history[i];
-                h.visits = h.visits.saturating_add(entry.visits);
-                h.last = h.last.max(entry.last);
-                if h.title.is_empty() {
-                    h.title = entry.title;
-                }
-            }
-            None => history.push(entry),
-        }
-    }
+    history.retain(|h| !keys.contains(page_key(&h.url)) && !in_range(h.last));
 }
 
 /// Where each page is in `history`.
@@ -995,8 +983,10 @@ mod tests {
         visit(&mut h, "https://a.b/docs", "", 4, 10);
         assert_eq!(h.len(), 3, "{h:?}");
         assert_eq!(h[0].visits, 2);
-        forget(&mut h, "https://news.ycombinator.com/");
-        assert_eq!(h.len(), 2);
+        forget_visit(&mut h, "https://news.ycombinator.com/");
+        assert_eq!((h.len(), h[0].visits), (3, 1), "only the visit that failed");
+        forget_visit(&mut h, "https://news.ycombinator.com/");
+        assert_eq!(h.len(), 2, "its only visit failed: no trace");
     }
 
     #[test]
@@ -1012,7 +1002,7 @@ mod tests {
     }
 
     #[test]
-    fn history_skips_internal_urls_preserves_timestamps_and_supports_remove_restore() {
+    fn history_skips_internal_urls_preserves_timestamps_and_removes_pages_and_ranges() {
         let mut h = vec![];
         visit(&mut h, "lointain://history", "History", 1_797_118_000, 100);
         visit(&mut h, "lointain://settings", "Settings", 1_797_118_001, 100);
@@ -1026,19 +1016,10 @@ mod tests {
         assert_eq!(h[1].visits, 2);
         assert_eq!(h[1].title, "A updated");
 
-        // Remove and restore losslessly (Undo).
-        let removed = remove(&mut h, &Gone::pages(vec!["https://a.example/".into()]));
-        assert_eq!(removed.len(), 1);
-        assert_eq!(h.len(), 1);
-        restore_entries(&mut h, removed.clone());
-        assert_eq!(h.len(), 2);
-
-        // Visited again before the Undo: both the old visits and the new one count.
-        remove(&mut h, &Gone::pages(vec!["https://a.example".into()]));
-        visit(&mut h, "https://a.example", "", 1_797_118_300, 100);
-        restore_entries(&mut h, removed);
-        let a = h.iter().find(|x| x.url == "https://a.example").unwrap();
-        assert_eq!((h.len(), a.visits, a.last, a.title.as_str()), (2, 3, 1_797_118_300, "A updated"));
+        remove(&mut h, &Gone { urls: vec!["https://a.example/".into()], range: Some((0, 1_797_118_200)) });
+        assert_eq!(h.len(), 1, "the page named; b's last visit is just outside the range");
+        remove(&mut h, &Gone { urls: vec![], range: Some((1_797_118_200, 1_797_118_201)) });
+        assert!(h.is_empty());
     }
 
     /// History is in a database of its own now: a save from before still brings its tabs back,

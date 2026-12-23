@@ -1,11 +1,16 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib history_store::tests
 mutate history-store
 files crates/app/src/history_store.rs
-planted 15 edits from the list you wrote.
-killed    15. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+planted 23 edits from the list you wrote.
+killed    22. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     15 of 15 caught of the defects that ran, 100%.
+score     22 of 23 caught of the defects that ran, 95.7%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/history_store.rs:803  edit: clearing everything deletes the database, not the damaged ones
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,18 +18,26 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/history_store.rs:442  edit: a second visit is not counted. exit 101
-  killed    crates/app/src/history_store.rs:442  edit: an untitled visit wipes the title. exit 101
-  killed    crates/app/src/history_store.rs:446  edit: every visit goes to the first Space's jar. exit 101
-  killed    crates/app/src/history_store.rs:197  edit: private visits are recorded. exit 101
-  killed    crates/app/src/history_store.rs:408  edit: removed pages stay readable in the file. exit 101
-  killed    crates/app/src/history_store.rs:465  edit: removed pages stay readable in the log. exit 101
-  killed    crates/app/src/history_store.rs:43  edit: a removed page's id is given to another. exit 101
-  killed    crates/app/src/history_store.rs:500  edit: the first second of a cleared range stays. exit 101
-  killed    crates/app/src/history_store.rs:522  edit: Undo drops the visits made since. exit 101
-  killed    crates/app/src/history_store.rs:526  edit: Undo brings back the page without its visits. exit 101
-  killed    crates/app/src/history_store.rs:389  edit: others can read the file. exit 101
-  killed    crates/app/src/history_store.rs:295  edit: damage found while running reopens the same file. exit 101
-  killed    crates/app/src/history_store.rs:238  edit: a page removed while the list fills comes back. exit 101
-  killed    crates/app/src/history_store.rs:404  edit: a newer Lointain's file is taken over. exit 101
-  killed    crates/app/src/history_store.rs:486  edit: importing twice doubles the visits. exit 101
+  killed    crates/app/src/history_store.rs:665  edit: a second visit is not counted. exit 101
+  killed    crates/app/src/history_store.rs:665  edit: an untitled visit wipes the title. exit 101
+  killed    crates/app/src/history_store.rs:669  edit: every visit goes to the first Space's jar. exit 101
+  killed    crates/app/src/history_store.rs:322  edit: private visits are recorded. exit 101
+  killed    crates/app/src/history_store.rs:573  edit: removed pages stay readable in the file. exit 101
+  killed    crates/app/src/history_store.rs:686  edit: removed pages stay readable in the log. exit 101
+  killed    crates/app/src/history_store.rs:49  edit: a removed page's id is given to another. exit 101
+  killed    crates/app/src/history_store.rs:791  edit: Undo drops the visits made since. exit 101
+  killed    crates/app/src/history_store.rs:795  edit: Undo brings back the page without its visits. exit 101
+  killed    crates/app/src/history_store.rs:554  edit: others can read the file. exit 101
+  killed    crates/app/src/history_store.rs:455  edit: damage found while running reopens the same file. exit 101
+  killed    crates/app/src/history_store.rs:569  edit: a newer Lointain's file is taken over. exit 101
+  killed    crates/app/src/history_store.rs:707  edit: importing twice doubles the visits. exit 101
+  killed    crates/app/src/history_store.rs:757  edit: the first second of a cleared range stays. exit 101
+  killed    crates/app/src/history_store.rs:759  edit: clearing a range takes a page's other visits too. exit 101
+  killed    crates/app/src/history_store.rs:736  edit: a page is counted below the visits it has. exit 101
+  killed    crates/app/src/history_store.rs:735  edit: a page keeps the date of a visit that was cleared. exit 101
+  killed    crates/app/src/history_store.rs:776  edit: Undo of a range counts the visits that stayed twice. exit 101
+  killed    crates/app/src/history_store.rs:725  edit: a failed load erases a page's past. exit 101
+  killed    crates/app/src/history_store.rs:718  edit: a failed load takes another visit than its own. exit 101
+  killed    crates/app/src/history_store.rs:649  edit: the dialog says a page stays that goes. exit 101
+  killed    crates/app/src/history_store.rs:407  edit: a list on its way brings back what was removed since. exit 101
+  survived  crates/app/src/history_store.rs:803  edit: clearing everything deletes the database, not the damaged ones

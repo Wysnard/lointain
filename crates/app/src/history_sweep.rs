@@ -5,6 +5,9 @@
 //! is written to `history-sweep.json` from the moment it is made and taken off only once Chromium
 //! did it in every profile, so quitting (or a crash) before then leaves it for the next start.
 //!
+//! Clearing everything also deletes the damaged databases Lointain set aside, which may hold old
+//! addresses: at the same moment, once no Undo can bring the history back.
+//!
 //! A run goes through the original profile and every Space's jar on disk that has a history,
 //! open or not, archived or kept without a Space, one at a time: a page of Lointain's own small
 //! extension, never shown (`engine::SWEEPER`), one DevTools call on it, then the page closes and
@@ -17,12 +20,16 @@ use lointain_core::history_sweep::{self as sweep, Sweep};
 use lointain_engine::{Command, Event, SWEEPER};
 
 use crate::drag::UndoKind;
+use crate::history_store::{Answer, take};
 use crate::state::State;
 
 /// How long one profile may take to open and load the page, to answer, or to close it; and more
 /// for each address, which Chromium writes to disk one by one.
 const TIMEOUT: Duration = Duration::from_secs(20);
 const PER_URL: Duration = Duration::from_millis(20);
+/// How often the page is loaded again in a profile that has not loaded the extension yet: each
+/// try takes about a third of a second.
+const TRIES: u32 = 30;
 
 #[derive(Default)]
 pub struct HistorySweeps {
@@ -34,6 +41,8 @@ pub struct HistorySweeps {
     /// A profile could not be cleared: tried again with the next removal or at the next start, not
     /// every frame.
     failed: bool,
+    /// The damaged databases being deleted, for a sweep that says so.
+    set_aside: Option<Answer<Vec<String>>>,
 }
 
 /// `due[..count]` being cleared, profile by profile.
@@ -43,6 +52,8 @@ struct Run {
     jars: Vec<u64>,
     step: Step,
     since: Instant,
+    /// Loads of the page in this profile that came too early.
+    early: u32,
     ok: bool,
 }
 
@@ -133,6 +144,7 @@ pub fn poll(s: &mut State) {
         let sweeps = &mut s.history_sweeps;
         sweeps.due.extend(sweeps.waiting.take());
     }
+    drop_set_aside(s);
     match &s.history_sweeps.run {
         None if s.engine_live && !s.history_sweeps.failed && !s.history_sweeps.due.is_empty() => {
             let gone = &s.jar_map.dropped;
@@ -140,7 +152,7 @@ pub fn poll(s: &mut State) {
             // The folder of a jar let go is deleted whole at the next start.
             jars.retain(|j| *j == 0 || !gone.contains(j));
             let count = s.history_sweeps.due.len();
-            s.history_sweeps.run = Some(Run { count, jars, step: Step::Loading, since: Instant::now(), ok: true });
+            s.history_sweeps.run = Some(Run { count, jars, step: Step::Loading, since: Instant::now(), early: 0, ok: true });
             open(s);
         }
         Some(run) => {
@@ -154,6 +166,22 @@ pub fn poll(s: &mut State) {
             }
         }
         None => {}
+    }
+}
+
+/// Has the damaged databases deleted for a removal of everything, and notes once they are.
+fn drop_set_aside(s: &mut State) {
+    if !s.history_sweeps.due.iter().any(|x| x.set_aside) {
+        return;
+    }
+    if s.history_sweeps.set_aside.is_none() {
+        s.history_sweeps.set_aside = Some(s.history_store.delete_set_aside(&s.dir));
+    }
+    let Some(left) = take(&mut s.history_sweeps.set_aside) else { return };
+    s.history_sweeps.due.iter_mut().for_each(|x| x.set_aside = false);
+    s.save_sweeps();
+    if !left.is_empty() {
+        s.warn(format!("A damaged copy of your history could not be deleted: {}", left.join(", ")));
     }
 }
 
@@ -204,6 +232,7 @@ fn close(s: &mut State, ok: bool) {
 fn next(s: &mut State) {
     if let Some(run) = &mut s.history_sweeps.run {
         run.jars.pop();
+        run.early = 0;
     }
     open(s);
 }
@@ -218,8 +247,18 @@ pub fn on_event(s: &mut State, e: &Event) -> bool {
             step(s, Step::Asked(id));
             s.engine.send(Command::Cdp { id, tab: SWEEPER, method: "Runtime.evaluate".into(), params });
         }
+        (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want && run.early < TRIES && sweep::too_early(*ok, result) => {
+            if let Some(run) = &mut s.history_sweeps.run {
+                run.early += 1;
+            }
+            step(s, Step::Loading);
+            s.engine.send(Command::Reload(SWEEPER));
+        }
         (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want => {
             let ok = sweep::done(*ok, result);
+            if !ok {
+                eprintln!("lointain: Chromium answered the clearing with {}", result.chars().take(300).collect::<String>());
+            }
             close(s, ok);
         }
         (Event::Closed(_), Step::Closing) => next(s),

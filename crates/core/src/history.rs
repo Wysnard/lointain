@@ -1,16 +1,16 @@
 //! Pure history timeline logic: local dates, filtering, sorting, grouping, and clear ranges.
 //!
-//! Works with real Unix epoch timestamps (`last >= EPOCH_TIMESTAMP_MIN`) as well as legacy saves
-//! whose `last` field was a small monotonic counter (`< EPOCH_TIMESTAMP_MIN`): legacy entries stay
-//! accessible under "All dates" in an "Earlier" group without inventing fake clock times.
+//! The timeline is built from pages and their visits ([`TimelineBuilder`]): by date, a page is one
+//! row on each day it was visited; by website, one row. A page with no visit to date (an imported
+//! bookmark, `last < EPOCH_TIMESTAMP_MIN`) stays under "All dates" in an "Earlier" group.
 
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::commands::HistoryEntry;
 use crate::url;
 
 /// Minimum `HistoryEntry::last` value treated as a real Unix epoch timestamp in seconds
-/// (2001-09-09 UTC). Smaller values come from older saves that stored a monotonic counter.
+/// (2001-09-09 UTC). Smaller values mean no date: an imported bookmark has 1.
 pub const EPOCH_TIMESTAMP_MIN: u64 = 1_000_000_000;
 
 /// A calendar date in the user's local timezone.
@@ -154,6 +154,48 @@ fn days_in_month(year: i32, month: u8) -> u8 {
     }
 }
 
+/// The first second of the local day `date`. Found by asking `resolve`, so a day the clocks change
+/// on is as long as it was. `resolve` says nothing for times before [`EPOCH_TIMESTAMP_MIN`].
+pub fn day_start(date: LocalDate, resolve: impl Fn(u64) -> Option<LocalStamp>) -> u64 {
+    // No clock is more than 26 hours from UTC: outside at the first, inside at the last.
+    let utc = date.days_since_epoch().saturating_mul(86_400);
+    let at = |t: i64| u64::try_from(t).unwrap_or(0);
+    let (mut outside, mut inside) = (at(utc - 26 * 3600), at(utc + 26 * 3600));
+    while inside - outside > 1 {
+        let mid = outside + (inside - outside) / 2;
+        if resolve(mid).is_some_and(|s| s.date >= date) { inside = mid } else { outside = mid }
+    }
+    inside
+}
+
+/// Which local day a time falls on. Each day's edges are looked for once, so a quarter of a
+/// million visits ask the clock a few times a day, not once a visit.
+struct Days<R> {
+    resolve: R,
+    /// Each day met: its first second, the next day's, and its date.
+    known: BTreeMap<u64, (u64, LocalDate)>,
+}
+
+impl<R: Fn(u64) -> Option<LocalStamp>> Days<R> {
+    fn of(&mut self, ts: u64) -> Option<LocalDate> {
+        if let Some((_, &(end, date))) = self.known.range(..=ts).next_back()
+            && ts < end
+        {
+            return Some(date);
+        }
+        let s = (self.resolve)(ts)?;
+        // A day without a clock change is told by two looks at each edge.
+        let edge = |guess: u64, date: LocalDate| {
+            let on = |t: u64| (self.resolve)(t).is_some_and(|s| s.date >= date);
+            if on(guess) && !on(guess.saturating_sub(1)) { guess } else { day_start(date, &self.resolve) }
+        };
+        let start = edge(ts - (u64::from(s.hour) * 3600 + u64::from(s.minute) * 60 + ts % 60).min(ts), s.date);
+        let end = edge(start + 86_400, s.date.sub_days(-1));
+        self.known.insert(start, (end, s.date));
+        Some(s.date)
+    }
+}
+
 /// Date filter options in the Timeline toolbar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DateFilter {
@@ -255,38 +297,113 @@ impl ClearRange {
             ClearRange::All => "All history",
         }
     }
+
+    /// What clearing this range at `now` takes: every visit from the first second up to (not
+    /// including) the second. The dialog's count, the clearing and Chromium's copy all go by it.
+    /// All history takes pages with no visit too, and whatever is visited meanwhile.
+    pub fn span(self, now: u64, today: LocalDate, resolve: impl Fn(u64) -> Option<LocalStamp>) -> (u64, u64) {
+        match self {
+            ClearRange::LastHour => (now.saturating_sub(3600), now + 1),
+            ClearRange::Today => (day_start(today, resolve), now + 1),
+            ClearRange::Last7Days => (day_start(today.sub_days(6), resolve), now + 1),
+            ClearRange::All => (0, u64::MAX),
+        }
+    }
 }
 
 /// Active filter, sort, and grouping query for the Timeline view.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HistoryQuery<'a> {
-    pub search: &'a str,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HistoryQuery {
+    /// Trimmed and in lower case ([`Self::searching`]).
+    pub search: String,
     pub date: DateFilter,
+    /// The custom range's days, either way round; `None` leaves that side open.
     pub from: Option<LocalDate>,
     pub to: Option<LocalDate>,
     pub sort: HistorySort,
     pub group: HistoryGroup,
 }
 
-/// A single filtered entry ready for Timeline rendering.
+impl HistoryQuery {
+    pub fn searching(typed: &str) -> String {
+        typed.trim().to_lowercase()
+    }
+
+    /// The visits the date filter lets through, as [`ClearRange::span`]. `None` for all dates.
+    pub fn span(&self, today: LocalDate, resolve: impl Fn(u64) -> Option<LocalStamp>) -> Option<(u64, u64)> {
+        let days = |a: LocalDate, b: LocalDate| (day_start(a, &resolve), day_start(b.sub_days(-1), &resolve));
+        Some(match (self.date, self.from, self.to) {
+            (DateFilter::All, ..) => return None,
+            (DateFilter::Today, ..) => days(today, today),
+            (DateFilter::Yesterday, ..) => days(today.sub_days(1), today.sub_days(1)),
+            (DateFilter::Last7Days, ..) => days(today.sub_days(6), today),
+            (DateFilter::Custom, Some(a), Some(b)) => days(a.min(b), a.max(b)),
+            (DateFilter::Custom, Some(a), None) => (day_start(a, &resolve), u64::MAX),
+            (DateFilter::Custom, None, Some(b)) => (0, day_start(b.sub_days(-1), &resolve)),
+            (DateFilter::Custom, None, None) => (0, u64::MAX),
+        })
+    }
+}
+
+/// A timeline row, ready to draw.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryRow {
-    /// Original index in `State::history` (used for stable tie-breaking when timestamps match).
-    pub source_index: usize,
+    /// The page's id in the database.
+    pub page: i64,
     pub url: String,
     pub title: String,
     pub host: String,
-    pub visits: u32,
-    pub last: u64,
+    /// The last visit this row stands for: that day's, or the page's.
+    pub at: u64,
     pub stamp: Option<LocalStamp>,
 }
 
-/// A rendered group in the Timeline list (either a calendar day or a website host).
+/// A group of the Timeline list (either a calendar day or a website host).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HistorySection {
+pub struct TimelineGroup {
     pub key: String,
     pub label: String,
-    pub rows: Vec<HistoryRow>,
+    /// Its first row in [`Timeline::rows`], and how many it has.
+    pub start: usize,
+    pub count: usize,
+}
+
+/// Every row that answers a query, in order, by page id and visit time: what the rows say is read
+/// a part at a time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Timeline {
+    pub groups: Vec<TimelineGroup>,
+    pub rows: Vec<(i64, u64)>,
+    /// How many different pages those are.
+    pub pages: usize,
+}
+
+/// What the list shows at one place: a group's heading, or a row of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimelineItem {
+    Heading(usize),
+    Row { group: usize, row: usize },
+}
+
+impl Timeline {
+    /// How many items the list has while its first `rows` rows are read: those and their headings.
+    pub fn items(&self, rows: usize) -> usize {
+        rows + self.groups.partition_point(|g| g.start < rows)
+    }
+
+    /// The list's item `i`, headings counted.
+    pub fn item(&self, i: usize) -> TimelineItem {
+        // Group g's heading is item `start + g`.
+        let (mut lo, mut hi) = (0, self.groups.len());
+        while lo + 1 < hi {
+            let mid = (lo + hi) / 2;
+            if self.groups[mid].start + mid <= i { lo = mid } else { hi = mid }
+        }
+        match i.checked_sub(self.groups[lo].start + lo + 1) {
+            None => TimelineItem::Heading(lo),
+            Some(r) => TimelineItem::Row { group: lo, row: self.groups[lo].start + r },
+        }
+    }
 }
 
 /// Extracts a clean host label for a history URL (`fieldwork.press`, `file.pdf`, etc.).
@@ -300,192 +417,163 @@ pub fn host_label(raw_url: &str) -> String {
     })
 }
 
-/// Extracts a clean display title for a history entry.
-pub fn display_title(entry: &HistoryEntry) -> String {
-    let t = entry.title.trim();
+/// What a page is called in the list: its title, or its address.
+pub fn display_title(title: &str, raw_url: &str) -> String {
+    let t = title.trim();
     if !t.is_empty() {
         return t.to_string();
     }
-    if url::is_file(&entry.url)
-        && let Some(name) = url::decode_file_name(&entry.url)
+    if url::is_file(raw_url)
+        && let Some(name) = url::decode_file_name(raw_url)
     {
         return name;
     }
-    url::display(&entry.url)
+    url::display(raw_url)
 }
 
-fn matches_date(stamp: Option<LocalStamp>, filter: DateFilter, today: LocalDate, from: Option<LocalDate>, to: Option<LocalDate>) -> bool {
-    match filter {
-        DateFilter::All => true,
-        DateFilter::Today => stamp.is_some_and(|s| s.date == today),
-        DateFilter::Yesterday => stamp.is_some_and(|s| today.days_since_epoch() - s.date.days_since_epoch() == 1),
-        DateFilter::Last7Days => stamp.is_some_and(|s| {
-            let diff = today.days_since_epoch() - s.date.days_since_epoch();
-            (0..7).contains(&diff)
-        }),
-        DateFilter::Custom => {
-            let Some(s) = stamp else { return false };
-            match (from, to) {
-                (Some(a), Some(b)) => {
-                    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-                    s.date >= lo && s.date <= hi
-                }
-                (Some(lo), None) => s.date >= lo,
-                (None, Some(hi)) => s.date <= hi,
-                (None, None) => true,
-            }
+/// Builds a [`Timeline`]: give it every page ([`Self::page`]), then the visits in the query's span
+/// ([`HistoryQuery::span`]), page by page and oldest first ([`Self::visit`]).
+pub struct TimelineBuilder<'q, R> {
+    query: &'q HistoryQuery,
+    today: LocalDate,
+    days: Days<R>,
+    /// The pages the search lets through, and where each is.
+    pages: Vec<PageFacts>,
+    place: HashMap<i64, usize>,
+    hosts: Vec<String>,
+    host_place: HashMap<String, usize>,
+    rows: Vec<RawRow>,
+    distinct: usize,
+    /// The page the visits are at, and whether it is in.
+    at_page: Option<(i64, Option<usize>)>,
+}
+
+struct PageFacts {
+    id: i64,
+    visits: u32,
+    /// In lower case, for A–Z only.
+    title: String,
+    /// Its place in `hosts`, by website only.
+    host: usize,
+}
+
+struct RawRow {
+    /// Its place in `pages`.
+    page: usize,
+    at: u64,
+    day: Option<LocalDate>,
+}
+
+impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
+    pub fn new(query: &'q HistoryQuery, today: LocalDate, resolve: R) -> Self {
+        Self {
+            query,
+            today,
+            days: Days { resolve, known: BTreeMap::new() },
+            pages: vec![],
+            place: HashMap::new(),
+            hosts: vec![],
+            host_place: HashMap::new(),
+            rows: vec![],
+            distinct: 0,
+            at_page: None,
         }
     }
-}
 
-/// Filters, sorts, and groups `history` for the Timeline view.
-pub fn build_timeline(
-    history: &[HistoryEntry],
-    query: &HistoryQuery<'_>,
-    today: LocalDate,
-    resolve_ts: impl Fn(u64) -> Option<LocalStamp>,
-) -> Vec<HistorySection> {
-    let needle = query.search.trim().to_lowercase();
-    let mut matched: Vec<HistoryRow> = history
-        .iter()
-        .enumerate()
-        .filter_map(|(source_index, h)| {
-            let stamp = resolve_ts(h.last);
-            if !matches_date(stamp, query.date, today, query.from, query.to) {
-                return None;
-            }
-            let title = display_title(h);
-            let host = host_label(&h.url);
-            if !needle.is_empty() {
-                let hay_t = title.to_lowercase();
-                let hay_u = h.url.to_lowercase();
-                let hay_h = host.to_lowercase();
-                if !hay_t.contains(&needle) && !hay_u.contains(&needle) && !hay_h.contains(&needle) {
-                    return None;
-                }
-            }
-            Some(HistoryRow {
-                source_index,
-                url: h.url.clone(),
-                title,
-                host,
-                visits: h.visits,
-                last: h.last,
-                stamp,
-            })
-        })
-        .collect();
-
-    sort_rows(&mut matched, query.sort);
-
-    match query.group {
-        HistoryGroup::ByDate => {
-            // Ordered by date descending (`Some(date)` newest first), with `None` ("Earlier") last.
-            let mut dated: BTreeMap<std::cmp::Reverse<LocalDate>, Vec<HistoryRow>> = BTreeMap::new();
-            let mut undated: Vec<HistoryRow> = Vec::new();
-            for row in matched {
-                match row.stamp {
-                    Some(st) => dated.entry(std::cmp::Reverse(st.date)).or_default().push(row),
-                    None => undated.push(row),
-                }
-            }
-            let mut sections: Vec<HistorySection> = dated
-                .into_iter()
-                .map(|(std::cmp::Reverse(date), rows)| HistorySection {
-                    key: format!("day-{}", date.format_iso()),
-                    label: date.day_heading(today),
-                    rows,
-                })
-                .collect();
-            if !undated.is_empty() {
-                sections.push(HistorySection {
-                    key: "day-earlier".into(),
-                    label: "Earlier".into(),
-                    rows: undated,
-                });
-            }
-            sections
+    pub fn page(&mut self, id: i64, raw_url: &str, title: &str, visits: u32, last: u64) {
+        let q = self.query;
+        let by_site = q.group == HistoryGroup::ByWebsite;
+        let searching = !q.search.is_empty();
+        let title = if searching || q.sort == HistorySort::AZ { display_title(title, raw_url).to_lowercase() } else { String::new() };
+        let host = if searching || by_site { host_label(raw_url) } else { String::new() };
+        if searching && !title.contains(&q.search) && !raw_url.to_lowercase().contains(&q.search) && !host.to_lowercase().contains(&q.search) {
+            return;
         }
-        HistoryGroup::ByWebsite => {
-            let mut by_host: BTreeMap<String, Vec<HistoryRow>> = BTreeMap::new();
-            for row in matched {
-                by_host.entry(row.host.clone()).or_default().push(row);
+        let host = match self.host_place.get(&host) {
+            _ if !by_site => 0,
+            Some(&i) => i,
+            None => {
+                self.hosts.push(host.clone());
+                self.host_place.insert(host, self.hosts.len() - 1);
+                self.hosts.len() - 1
             }
-            let mut sections: Vec<HistorySection> = by_host
-                .into_iter()
-                .map(|(host, rows)| HistorySection {
-                    key: format!("site-{host}"),
-                    label: host,
-                    rows,
-                })
-                .collect();
+        };
+        let place = self.pages.len();
+        self.pages.push(PageFacts { id, visits, title: if q.sort == HistorySort::AZ { title } else { String::new() }, host });
+        self.place.insert(id, place);
+        // No visit will come for it: only its place among all dates.
+        if last < EPOCH_TIMESTAMP_MIN && q.date == DateFilter::All {
+            self.rows.push(RawRow { page: place, at: last, day: None });
+            self.distinct += 1;
+        }
+    }
+
+    pub fn visit(&mut self, page: i64, at: u64) {
+        let same = self.at_page.is_some_and(|(p, _)| p == page);
+        if !same {
+            self.at_page = Some((page, self.place.get(&page).copied()));
+        }
+        let Some((_, Some(place))) = self.at_page else { return };
+        let day = if self.query.group == HistoryGroup::ByDate { self.days.of(at) } else { None };
+        match self.rows.last_mut() {
+            Some(row) if same && row.day == day => row.at = at,
+            _ => self.rows.push(RawRow { page: place, at, day }),
+        }
+        self.distinct += usize::from(!same);
+    }
+
+    pub fn finish(self) -> Timeline {
+        let Self { query, today, pages, hosts, mut rows, distinct, .. } = self;
+        let within = |a: &RawRow, b: &RawRow| {
+            let (p, q) = (&pages[a.page], &pages[b.page]);
+            let recent = (b.at, q.id).cmp(&(a.at, p.id));
             match query.sort {
-                HistorySort::MostRecent => sections.sort_by(|a, b| {
-                    let a_key = a.rows.iter().map(|r| (r.last, r.source_index)).max();
-                    let b_key = b.rows.iter().map(|r| (r.last, r.source_index)).max();
-                    b_key.cmp(&a_key).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
-                }),
-                HistorySort::MostVisited => sections.sort_by(|a, b| {
-                    let a_v: u64 = a.rows.iter().map(|r| r.visits as u64).sum();
-                    let b_v: u64 = b.rows.iter().map(|r| r.visits as u64).sum();
-                    b_v.cmp(&a_v).then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
-                }),
-                HistorySort::AZ => sections.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase())),
+                HistorySort::MostRecent => recent,
+                HistorySort::MostVisited => q.visits.cmp(&p.visits).then(recent),
+                HistorySort::AZ => p.title.cmp(&q.title).then(recent),
             }
-            sections
+        };
+        let mut groups: Vec<TimelineGroup> = vec![];
+        let mut group = |start: usize, count: usize, key: String, label: String| groups.push(TimelineGroup { key, label, start, count });
+        match query.group {
+            HistoryGroup::ByDate => {
+                // The newest day first; no day at all comes last.
+                rows.sort_unstable_by(|a, b| b.day.cmp(&a.day).then_with(|| within(a, b)));
+                let mut start = 0;
+                for day in rows.chunk_by(|a, b| a.day == b.day) {
+                    match day[0].day {
+                        Some(d) => group(start, day.len(), format!("day-{}", d.format_iso()), d.day_heading(today)),
+                        None => group(start, day.len(), "day-earlier".into(), "Earlier".into()),
+                    }
+                    start += day.len();
+                }
+            }
+            HistoryGroup::ByWebsite => {
+                // Each site by its latest visit or its visits in all; its name settles a tie.
+                let mut weight = vec![0u64; hosts.len()];
+                for r in &rows {
+                    let w = &mut weight[pages[r.page].host];
+                    match query.sort {
+                        HistorySort::MostRecent => *w = (*w).max(r.at),
+                        HistorySort::MostVisited => *w += u64::from(pages[r.page].visits),
+                        HistorySort::AZ => {}
+                    }
+                }
+                let mut order: Vec<usize> = (0..hosts.len()).collect();
+                order.sort_by_cached_key(|&h| (Reverse(weight[h]), hosts[h].to_lowercase()));
+                let mut rank = vec![0; hosts.len()];
+                order.iter().enumerate().for_each(|(i, &h)| rank[h] = i);
+                let site = |r: &RawRow| pages[r.page].host;
+                rows.sort_unstable_by(|a, b| rank[site(a)].cmp(&rank[site(b)]).then_with(|| within(a, b)));
+                let mut start = 0;
+                for of_site in rows.chunk_by(|a, b| site(a) == site(b)) {
+                    let host = &hosts[site(&of_site[0])];
+                    group(start, of_site.len(), format!("site-{host}"), host.clone());
+                    start += of_site.len();
+                }
+            }
         }
-    }
-}
-
-fn sort_rows(rows: &mut [HistoryRow], sort: HistorySort) {
-    match sort {
-        HistorySort::MostRecent => rows.sort_by(|a, b| {
-            b.last
-                .cmp(&a.last)
-                .then_with(|| b.source_index.cmp(&a.source_index))
-                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
-        }),
-        HistorySort::MostVisited => rows.sort_by(|a, b| {
-            b.visits
-                .cmp(&a.visits)
-                .then_with(|| b.last.cmp(&a.last))
-                .then_with(|| b.source_index.cmp(&a.source_index))
-        }),
-        HistorySort::AZ => rows.sort_by(|a, b| {
-            a.title
-                .to_lowercase()
-                .cmp(&b.title.to_lowercase())
-                .then_with(|| b.last.cmp(&a.last))
-        }),
-    }
-}
-
-/// Returns the URLs in `history` that fall within `range` (across ALL websites, regardless of
-/// active Timeline search/date filters, matching the Clear History confirmation dialog).
-pub fn clear_urls(
-    history: &[HistoryEntry],
-    range: ClearRange,
-    now_epoch: u64,
-    today: LocalDate,
-    resolve_ts: impl Fn(u64) -> Option<LocalStamp>,
-) -> Vec<String> {
-    history
-        .iter()
-        .filter(|h| in_clear_range(h.last, range, now_epoch, today, &resolve_ts))
-        .map(|h| h.url.clone())
-        .collect()
-}
-
-/// Whether a visit at `ts` falls within `range`.
-pub(crate) fn in_clear_range(ts: u64, range: ClearRange, now_epoch: u64, today: LocalDate, resolve_ts: impl Fn(u64) -> Option<LocalStamp>) -> bool {
-    match range {
-        ClearRange::All => true,
-        ClearRange::LastHour => ts >= EPOCH_TIMESTAMP_MIN && now_epoch.saturating_sub(ts) <= 3600 && ts <= now_epoch + 60,
-        ClearRange::Today => resolve_ts(ts).is_some_and(|s| s.date == today),
-        ClearRange::Last7Days => resolve_ts(ts).is_some_and(|s| {
-            let diff = today.days_since_epoch() - s.date.days_since_epoch();
-            (0..7).contains(&diff)
-        }),
+        Timeline { groups, rows: rows.iter().map(|r| (pages[r.page].id, r.at)).collect(), pages: distinct }
     }
 }
 
@@ -542,62 +630,94 @@ mod tests {
         assert_eq!(LocalDate::new(2025, 12, 11).unwrap().day_heading(today), "Thursday, 11 December 2025");
     }
 
+    /// Pages (address, title, visits counted) with their visits; ids go by place, from 1.
+    type Pages<'a> = &'a [(&'a str, &'a str, u32, &'a [u64])];
+
+    fn timeline(pages: Pages, q: &HistoryQuery, today: LocalDate, resolve: impl Fn(u64) -> Option<LocalStamp>) -> Timeline {
+        let span = q.span(today, &resolve).unwrap_or((0, u64::MAX));
+        let mut b = TimelineBuilder::new(q, today, &resolve);
+        for (i, (url, title, visits, at)) in pages.iter().enumerate() {
+            b.page(i as i64 + 1, url, title, *visits, at.last().copied().unwrap_or(1));
+        }
+        for (i, (.., at)) in pages.iter().enumerate() {
+            at.iter().filter(|t| span.0 <= **t && **t < span.1).for_each(|t| b.visit(i as i64 + 1, *t));
+        }
+        b.finish()
+    }
+
+    /// Each group as "label: page page ...".
+    fn told(t: &Timeline) -> Vec<String> {
+        t.groups
+            .iter()
+            .map(|g| format!("{}: {}", g.label, t.rows[g.start..g.start + g.count].iter().map(|r| r.0.to_string()).collect::<Vec<_>>().join(" ")))
+            .collect()
+    }
+
     #[test]
-    fn filters_sorts_groups_and_handles_legacy_counters() {
+    fn a_page_is_on_each_day_it_was_visited_and_once_a_day() {
         let today = LocalDate::new(2026, 12, 13).unwrap();
-        let now = epoch_utc(2026, 12, 13, 16, 0);
-        let history = vec![
-            HistoryEntry { url: "https://fieldwork.press/dolomites".into(), title: "The Dolomites — Fieldwork".into(), visits: 3, last: epoch_utc(2026, 12, 13, 15, 42) },
-            HistoryEntry { url: "https://figma.com/air".into(), title: "Air · Component library".into(), visits: 17, last: epoch_utc(2026, 12, 13, 10, 24) },
-            HistoryEntry { url: "https://forestis.it/rooms".into(), title: "Forestis — Rooms and suites".into(), visits: 3, last: epoch_utc(2026, 12, 12, 18, 54) },
-            HistoryEntry { url: "https://komoot.com/tre-cime".into(), title: "Tre Cime di Lavaredo".into(), visits: 4, last: epoch_utc(2026, 12, 10, 13, 5) },
-            HistoryEntry { url: "https://are.na/focus".into(), title: "Designing for focus".into(), visits: 2, last: epoch_utc(2026, 12, 5, 17, 11) },
-            HistoryEntry { url: "https://legacy.example/old".into(), title: "Legacy entry".into(), visits: 5, last: 42 },
+        let on = |d, hh, mm| epoch_utc(2026, 12, d, hh, mm);
+        let pages: Pages = &[
+            ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", 4, &[on(5, 9, 0), on(12, 8, 0), on(13, 9, 0), on(13, 15, 42)]),
+            ("https://figma.com/air", "Air · Component library", 17, &[on(13, 10, 24)]),
+            ("https://forestis.it/rooms", "Forestis — Rooms and suites", 3, &[on(12, 18, 54)]),
+            ("https://figma.com/", "", 1, &[on(10, 13, 5)]),
+            ("https://bookmark.example/old", "Bookmark", 1, &[]),
         ];
-        let resolve = |ts: u64| LocalStamp::from_epoch_offset(ts, 0);
+        let utc = |ts: u64| LocalStamp::from_epoch_offset(ts, 0);
+        let q = HistoryQuery::default();
+        let all = timeline(pages, &q, today, utc);
+        assert_eq!(told(&all), ["Today: 1 2", "Yesterday: 3 1", "Thursday, 10 December: 4", "Saturday, 5 December: 1", "Earlier: 5"]);
+        assert_eq!((all.rows[0], all.pages), ((1, on(13, 15, 42)), 5), "that day's last visit");
 
-        // Default: All dates, Most recent, By date -> Today, Yesterday, Thursday 10 Dec, Saturday 5 Dec, Earlier.
-        let q = HistoryQuery { search: "", date: DateFilter::All, from: None, to: None, sort: HistorySort::MostRecent, group: HistoryGroup::ByDate };
-        let sections = build_timeline(&history, &q, today, resolve);
-        let labels: Vec<&str> = sections.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, ["Today", "Yesterday", "Thursday, 10 December", "Saturday, 5 December", "Earlier"]);
-        assert_eq!(sections[0].rows[0].title, "The Dolomites — Fieldwork");
-        assert_eq!(sections[0].rows[0].stamp.unwrap().time_hhmm(), "15:42");
-        assert_eq!(sections[4].rows[0].title, "Legacy entry");
-        assert!(sections[4].rows[0].stamp.is_none());
+        let told_by = |q: HistoryQuery| told(&timeline(pages, &q, today, utc));
+        assert_eq!(told_by(HistoryQuery { date: DateFilter::Yesterday, ..q.clone() }), ["Yesterday: 3 1"]);
+        assert_eq!(told_by(HistoryQuery { date: DateFilter::Last7Days, ..q.clone() }), ["Today: 1 2", "Yesterday: 3 1", "Thursday, 10 December: 4"]);
+        // A custom range works either way round, and open at one end; a page with no date is in none.
+        let custom = HistoryQuery { date: DateFilter::Custom, from: LocalDate::new(2026, 12, 12), to: LocalDate::new(2026, 12, 10), ..q.clone() };
+        assert_eq!(told_by(custom.clone()), ["Yesterday: 3 1", "Thursday, 10 December: 4"]);
+        assert_eq!(told_by(HistoryQuery { from: None, ..custom.clone() }), ["Thursday, 10 December: 4", "Saturday, 5 December: 1"]);
+        assert_eq!(told_by(HistoryQuery { to: None, ..custom.clone() }), ["Today: 1 2", "Yesterday: 3 1"]);
+        assert_eq!(told_by(HistoryQuery { from: None, to: None, ..custom }).len(), 4);
 
-        // Last 7 days excludes 8-day-old and legacy undated.
-        let q7 = HistoryQuery { date: DateFilter::Last7Days, ..q };
-        let s7 = build_timeline(&history, &q7, today, resolve);
-        let labels7: Vec<&str> = s7.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels7, ["Today", "Yesterday", "Thursday, 10 December"]);
+        // By website a page is one row, whatever days it was visited on.
+        let sites = HistoryQuery { group: HistoryGroup::ByWebsite, ..q.clone() };
+        assert_eq!(told_by(sites.clone()), ["fieldwork.press: 1", "figma.com: 2 4", "forestis.it: 3", "bookmark.example: 5"]);
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..sites.clone() })[0], "figma.com: 2 4");
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::AZ, ..sites })[0], "bookmark.example: 5");
+        // Sorting stays within each day.
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::MostVisited, ..q.clone() })[..2], ["Today: 2 1", "Yesterday: 1 3"]);
+        assert_eq!(told_by(HistoryQuery { sort: HistorySort::AZ, ..q.clone() })[..2], ["Today: 2 1", "Yesterday: 3 1"]);
+        // Search: the title, the address and the site, in any case.
+        for (typed, want) in [(" DOLOMITES ", "Today: 1"), ("com/AIR", "Today: 2"), ("forestis.it", "Yesterday: 3")] {
+            assert_eq!(told_by(HistoryQuery { search: HistoryQuery::searching(typed), ..q.clone() })[0], want);
+        }
 
-        // Custom range (even when reversed) works inclusively.
-        let qc = HistoryQuery {
-            date: DateFilter::Custom,
-            from: LocalDate::new(2026, 12, 12),
-            to: LocalDate::new(2026, 12, 10),
-            ..q
-        };
-        let sc = build_timeline(&history, &qc, today, resolve);
-        let labelsc: Vec<&str> = sc.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labelsc, ["Yesterday", "Thursday, 10 December"]);
+        // Headings are items of the list too; one with no row read yet is not there.
+        let items: Vec<_> = (0..all.items(3)).map(|i| all.item(i)).collect();
+        use TimelineItem::{Heading, Row};
+        assert_eq!(items, [Heading(0), Row { group: 0, row: 0 }, Row { group: 0, row: 1 }, Heading(1), Row { group: 1, row: 2 }]);
+        assert_eq!((all.items(0), all.items(all.rows.len())), (0, 12));
+    }
 
-        // By website + Most visited puts figma.com (17) first.
-        let qw = HistoryQuery { sort: HistorySort::MostVisited, group: HistoryGroup::ByWebsite, ..q };
-        let sw = build_timeline(&history, &qw, today, resolve);
-        assert_eq!(sw[0].label, "figma.com");
-
-        // Search matches title and host case-insensitively.
-        let qs = HistoryQuery { search: "dolomites", ..q };
-        let ss = build_timeline(&history, &qs, today, resolve);
-        assert_eq!(ss.len(), 1);
-        assert_eq!(ss[0].rows[0].url, "https://fieldwork.press/dolomites");
-
-        // Clear ranges compute counts across ALL history regardless of filters.
-        assert_eq!(clear_urls(&history, ClearRange::LastHour, now, today, resolve), vec!["https://fieldwork.press/dolomites"]);
-        assert_eq!(clear_urls(&history, ClearRange::Today, now, today, resolve).len(), 2);
-        assert_eq!(clear_urls(&history, ClearRange::Last7Days, now, today, resolve).len(), 4);
-        assert_eq!(clear_urls(&history, ClearRange::All, now, today, resolve).len(), 6);
+    /// Clocks an hour ahead of UTC until `T`, then level with it (or the other way), as at the end
+    /// of summer time and its start: the day is 25 (or 23) hours long, and every visit keeps its day.
+    #[test]
+    fn a_day_the_clocks_change_on_is_as_long_as_it_was() {
+        let change = epoch_utc(2026, 10, 25, 1, 0);
+        for (before, after, hours) in [(3600, 0, 25), (0, 3600, 23)] {
+            let local = move |ts: u64| LocalStamp::from_epoch_offset(ts, if ts < change { before } else { after });
+            let day = LocalDate::new(2026, 10, 25).unwrap();
+            let (start, end) = (day_start(day, local), day_start(day.sub_days(-1), local));
+            assert_eq!(end - start, hours * 3600);
+            let mut days = Days { resolve: local, known: BTreeMap::new() };
+            for ts in (start - 90_000..end + 90_000).step_by(1777).chain([start - 1, start, end - 1, end]) {
+                assert_eq!(days.of(ts), local(ts).map(|s| s.date), "{ts}");
+            }
+            assert!(days.known.len() <= 5, "the clock is not asked for each visit");
+            assert_eq!(ClearRange::Today.span(end - 1, day, local), (start, end));
+            assert_eq!(ClearRange::Last7Days.span(end - 1, day, local), (day_start(day.sub_days(6), local), end));
+            assert_eq!(ClearRange::LastHour.span(end - 1, day, local), (end - 3601, end));
+        }
     }
 }

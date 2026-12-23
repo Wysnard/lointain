@@ -100,16 +100,14 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         // The History tab's own actions: "clear-history=today" (hour, today, week, all) and
         // "remove-page=URL".
         "clear-history" => {
-            use lointain_core::history::{ClearRange, clear_urls};
+            use lointain_core::history::ClearRange;
             let range = match arg {
                 "hour" => ClearRange::LastHour,
                 "today" => ClearRange::Today,
                 "week" => ClearRange::Last7Days,
                 _ => ClearRange::All,
             };
-            let (now, today) = crate::history::now_and_today(None);
-            let urls = clear_urls(&s.history, range, now, today, |ts| crate::history::resolve_timestamp(ts, None));
-            s.clear_history(range, urls);
+            s.clear_history(range);
         }
         // The pages in the list, oldest first.
         "history?" => {

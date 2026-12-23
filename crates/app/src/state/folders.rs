@@ -839,6 +839,7 @@ impl State {
         self.failed.remove(&id);
         self.recovery.remove(&id);
         self.pending.remove(&id);
+        self.forget_tab_visits(id);
         if self.hovered == Some(id) {
             self.hovered = None;
         }

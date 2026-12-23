@@ -1266,8 +1266,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-select", |s| {
         demo_history(s);
         s.history_ui.multi = true;
-        s.history_ui.selected.insert("https://fieldwork.press/the-dolomites-fieldwork".into());
-        s.history_ui.selected.insert("https://komoot.com/lago-di-braies-loop".into());
+        for (url, title) in [("https://fieldwork.press/the-dolomites-fieldwork", "The Dolomites — Fieldwork"), ("https://komoot.com/lago-di-braies-loop", "Lago di Braies loop")] {
+            s.history_ui.selected.insert(url.into(), history::Picked { title: title.into(), at: 0 });
+        }
     }),
     ("history-custom-range", |s| {
         demo_history(s);
@@ -1306,6 +1307,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             range: lointain_core::history::ClearRange::Today,
             range_open: false,
         });
+    }),
+    // Two of today's pages were visited before too: the dialog says those visits stay.
+    ("history-clear-older", |s| {
+        demo_history(s);
+        let now = s.history_ui.fixed_clock.map_or(0, |c| c.0);
+        let again = s.history.iter().filter(|h| h.last < now - 86_400).take(2).cloned().map(|h| lointain_core::commands::HistoryEntry { last: now - 60, ..h }).collect();
+        s.history_store.add(again);
+        s.history_ui.modal = Some(history::HistoryModal::ClearHistory { range: lointain_core::history::ClearRange::Today, range_open: true });
     }),
     ("history-drag-space", |s| {
         demo_history(s);
@@ -2621,7 +2630,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Truly empty History tab showing "No browsing history yet." with no filter-reset controls.
     ("history-empty", |s| {
-        s.history.clear();
+        s.use_history(crate::history_store::HistoryStore::in_memory(&[]));
         s.open_history();
     }),
     // 05 Duplicate tabs (Air light): exact already-open URL offers Open in a new tab first,

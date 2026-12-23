@@ -1,5 +1,7 @@
 use super::*;
 use lointain::history_sweep::HistorySweeps;
+use lointain::history_store::HistoryStore;
+use lointain_core::commands::HistoryEntry;
 use lointain_core::history::{ClearRange, EPOCH_TIMESTAMP_MIN};
 use lointain_core::history_sweep::PAGE_URL;
 use lointain_engine::SWEEPER;
@@ -7,8 +9,13 @@ use lointain_engine::SWEEPER;
 // ---- clearing Chromium's own copy of the history (`history_sweep.rs`) ----------------------------
 
 const PAGE: &str = "https://a.example/";
+const OTHER: &str = "https://b.example/";
 
-/// The app running, one page in its history, and on disk a jar that was opened (1), one that
+fn page(url: &str) -> HistoryEntry {
+    HistoryEntry { url: url.into(), title: "A".into(), visits: 1, last: EPOCH_TIMESTAMP_MIN }
+}
+
+/// The app running, two pages in its history, and on disk a jar that was opened (1), one that
 /// never was (2) and one let go (3).
 fn live(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |s| {
@@ -20,7 +27,7 @@ fn live(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>)
             }
         }
         s.jar_map.drop_jar(3);
-        lointain_core::session::visit(&mut s.history, PAGE, "A", EPOCH_TIMESTAMP_MIN, 10);
+        s.use_history(HistoryStore::in_memory(&[page(PAGE), page(OTHER)]));
         tweak(s);
     });
     settle(&mut rt);
@@ -40,6 +47,7 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
             }
             Command::Cdp { tab: SWEEPER, params, .. } => Some(params.clone()),
             Command::CloseTab(SWEEPER) => Some("close".into()),
+            Command::Reload(SWEEPER) => Some("again".into()),
             _ => None,
         })
         .collect()
@@ -47,6 +55,13 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
 
 /// Chromium loads the page in the next profile, answers its script with `value`, and closes it.
 fn answer(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: &str) {
+    say(rt, replay, value);
+    replay.borrow_mut().deliver(Event::Closed(SWEEPER));
+    settle(rt);
+}
+
+/// Chromium loads the page and answers its script with `value`.
+fn say(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: &str) {
     let tell = |rt: &mut Runtime<State>, e: Event| {
         replay.borrow_mut().deliver(e);
         settle(rt);
@@ -54,14 +69,13 @@ fn answer(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: &str) {
     tell(rt, Event::Loading { tab: SWEEPER, loading: false, back: false, forward: false, secure: false });
     let id = replay.borrow().sent.iter().rev().find_map(|c| if let Command::Cdp { id, tab: SWEEPER, .. } = c { Some(*id) } else { None }).expect("the script runs once the page loaded");
     tell(rt, Event::CdpResult { id, tab: SWEEPER, ok: true, result: format!(r#"{{"result":{{"value":"{value}"}}}}"#) });
-    tell(rt, Event::Closed(SWEEPER));
 }
 
 fn let_undo_go(rt: &mut Runtime<State>) {
     for _ in 0..8 {
         rt.frame(1.0);
     }
-    assert!(rt.state.visible_toast().is_none(), "Undo's time is up");
+    assert!(rt.state.visible_toast().is_none(), "Undo's time is up: {:?}", rt.state.visible_toast());
 }
 
 fn left(rt: &Runtime<State>) -> bool {
@@ -73,7 +87,7 @@ fn left(rt: &Runtime<State>) -> bool {
 #[test]
 fn a_cleared_history_goes_from_every_profile_once_undo_is_gone() {
     let (mut rt, replay) = live(|_| {});
-    rt.update(|s, _| s.clear_history(ClearRange::All, vec![PAGE.into()]));
+    rt.update(|s, _| s.clear_history(ClearRange::All));
     settle(&mut rt);
     assert!(asked(&replay).is_empty(), "nothing goes while Undo can bring it back");
     assert!(left(&rt), "but it is written down: a quit now leaves it for the next start");
@@ -95,7 +109,7 @@ fn undo_leaves_chromiums_copy_alone() {
     settle(&mut rt);
     click_key(&mut rt, "toast-action");
     let_undo_go(&mut rt);
-    assert_eq!(rt.state.history.len(), 1);
+    assert_eq!(rt.state.history.len(), 2);
     assert!(asked(&replay).is_empty() && !left(&rt));
 }
 
@@ -112,9 +126,8 @@ fn a_quit_leaves_the_rest_to_the_next_start_and_a_newer_removal_ends_the_wait() 
     assert!(asked(&replay)[1].contains("https://before-quit.example/") && !left(&rt));
 
     rt.update(|s, _| {
-        lointain_core::session::visit(&mut s.history, "https://b.example/", "B", EPOCH_TIMESTAMP_MIN, 10);
         s.remove_history_urls(vec![PAGE.into()]);
-        s.remove_history_urls(vec!["https://b.example/".into()]);
+        s.remove_history_urls(vec![OTHER.into()]);
     });
     settle(&mut rt);
     answer(&mut rt, &replay, "swept");
@@ -135,4 +148,64 @@ fn a_profile_that_fails_is_said_and_kept_for_the_next_start() {
     assert_eq!(asked(&replay).iter().filter(|a| a.starts_with("open")).count(), 2, "the other profile is still cleared, and nothing loops");
     assert!(left(&rt), "kept for the next start");
     assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("could not be deleted")));
+}
+
+/// At start a profile may not have loaded the extension when the page opens: it is loaded again
+/// until it has, and a profile that never does ends the tries.
+#[test]
+fn a_page_opened_too_early_is_loaded_again() {
+    let (mut rt, replay) = live(|_| {});
+    rt.update(|s, _| s.remove_history_urls(vec![PAGE.into()]));
+    let_undo_go(&mut rt);
+    say(&mut rt, &replay, "early");
+    answer(&mut rt, &replay, "swept");
+    let (first, script) = (asked(&replay), asked(&replay)[1].clone());
+    assert_eq!(first, ["open 1", &script, "again", &script, "close", "open 0"]);
+    for _ in 0..40 {
+        if asked(&replay).last().is_some_and(|a| a == "close") {
+            break;
+        }
+        say(&mut rt, &replay, "early");
+    }
+    assert_eq!(asked(&replay).iter().filter(|a| *a == "again").count(), 31);
+    assert_eq!(asked(&replay).last().unwrap(), "close", "it gives up");
+    replay.borrow_mut().deliver(Event::Closed(SWEEPER));
+    settle(&mut rt);
+    assert!(left(&rt), "for the next start to do");
+}
+
+/// Clearing everything deletes the damaged databases set aside, which may hold old addresses, but
+/// not before Undo is gone: a quit meanwhile leaves that to the next start too. Clearing less, or
+/// an Undo, leaves them alone.
+#[test]
+fn damaged_databases_go_with_everything_once_undo_is_gone() {
+    let aside = |rt: &Runtime<State>| std::fs::read_dir(&rt.state.dir).unwrap().flatten().filter(|f| f.file_name().to_string_lossy().starts_with("history.broken-")).count();
+    let damaged = |s: &mut State| {
+        for f in ["history.broken-1.db", "history.broken-1.db-wal", "history.broken-22.db"] {
+            std::fs::write(s.dir.join(f), PAGE).unwrap();
+        }
+    };
+    let (mut rt, _replay) = live(damaged);
+    rt.update(|s, _| s.clear_history(ClearRange::Today));
+    let_undo_go(&mut rt);
+    assert_eq!(aside(&rt), 3, "a range is not everything");
+    rt.update(|s, _| s.clear_history(ClearRange::All));
+    settle(&mut rt);
+    rt.update(|s, _| s.undo_move());
+    let_undo_go(&mut rt);
+    assert_eq!((aside(&rt), rt.state.history.len()), (3, 2), "Undo kept everything");
+    rt.update(|s, _| s.clear_history(ClearRange::All));
+    settle(&mut rt);
+    assert_eq!(aside(&rt), 3, "Undo is still on offer");
+    let written = std::fs::read(rt.state.dir.join("history-sweep.json")).unwrap();
+    let_undo_go(&mut rt);
+    assert_eq!(aside(&rt), 0);
+
+    let (rt, _replay) = live(|s| {
+        damaged(s);
+        std::fs::write(s.dir.join("history-sweep.json"), &written).unwrap();
+        s.history_sweeps = HistorySweeps::read(&s.dir);
+    });
+    assert_eq!(aside(&rt), 0, "the next start does what a quit left");
+    assert!(!std::fs::read_to_string(rt.state.dir.join("history-sweep.json")).unwrap().contains("\"set_aside\":true"), "once");
 }

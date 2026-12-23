@@ -286,7 +286,7 @@ fn history_no_match_offers_clear_search_and_preserves_true_empty_vs_filtered() {
     // 4. True empty history: shows "No browsing history yet." and NEVER shows Clear search or
     //    Reset filters, even if search text or a date filter is present.
     rt.update(|s, _| {
-        s.history.clear();
+        s.use_history(lointain::history_store::HistoryStore::in_memory(&[]));
         s.history_ui.search = TextEdit::new("Venice");
         s.history_ui.date = DateFilter::Today;
     });
