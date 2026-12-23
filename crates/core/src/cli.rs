@@ -1590,7 +1590,8 @@ fn target_js(target: &str, body: &str) -> String {
 /// What a click or a look at `el` is about, for the scripts below.
 const BOX_JS: &str = r#"  // Itself, or, for a label and the words in one, the field the label is for. A field, button or
   // link inside a label is its own.
-  const own = el.matches('input,select,textarea,option') || el.isContentEditable || !!el.closest('a[href],button,select');
+  const near = el.closest('input,select,textarea,option,a,button,label,[role]:not([role=img],[role=presentation],[role=none]),[tabindex]');
+  const own = el.isContentEditable || (!!near && near.tagName !== 'LABEL');
   const box = own ? el : el.closest('label')?.control || el;
 "#;
 
@@ -1624,6 +1625,9 @@ const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false,
   const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
   const refused = (n) => {
     const near = n && up(n, part);
+    // Only a button, link or field stops a label's click: a role or tabindex does not.
+    const holder = n && up(n, 'input,select,textarea,a[href],button,label');
+    if (holder?.tagName === 'LABEL' && holder.control?.tagName === 'INPUT' && opens(holder.control)) return opens(holder.control);
     return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
   };
   if (refused(el)) return { ok: false, error: refused(el) };
@@ -1658,12 +1662,12 @@ const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false,
   if (refused(reached)) return { ok: false, error: refused(reached) };
   // The page's own `click()` does just what an element is for: no link in the middle of its words,
   // no field beside them, no menu. It is used where a mouse would not do only that.
-  const inside = hit && hit.closest('a[href],button,input,select,textarea');
+  const inside = hit && hit.closest('a,button,input,select,textarea,[role=button],[role=link],[role=combobox]');
   const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
   const label = up(el, 'label');
   const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
   const target = ticks ? box : el;
-  const done = ((ticks && (aim !== el || box !== el || elsewhere)) || inMenuLabel) && typeof target.click === 'function';
+  const done = ((ticks && elsewhere) || inMenuLabel) && typeof target.click === 'function';
   if (done) target.click();
   return {
     ok: true,

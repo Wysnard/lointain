@@ -142,6 +142,15 @@ for target, what in [("#drop", "an upload area with a component for an icon"), (
     said, ok = click(target)
     check(f"{what} opens no file dialog", not ok and "dialog" in said, said)
 
+tab = open_page("plugins.html", tab)
+said, ok = click("#icheck")
+check("a box a plugin draws and hides is ticked by a mouse click", ok and "now ticked" in said, said)
+said, ok = click("#terms")
+now, _ = call("read", tab=tab)
+check("a control inside a box's label does its own job", ok and "terms shown" in now and "ticked" not in said, said + now)
+said, ok = click("#upload")
+check("an upload button in a file label opens no dialog", not ok and "dialog" in said, said)
+
 tab = open_page("popup.html", tab)
 said, _ = call("scroll", tab=tab, direction="down")
 cli("open", f"{BASE}/popup.html")
