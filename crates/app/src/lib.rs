@@ -32,6 +32,7 @@ pub mod jars;
 pub mod link_preview;
 pub mod link_status;
 pub mod look;
+pub mod mcp;
 pub mod migrate;
 pub mod mods;
 pub mod moves;

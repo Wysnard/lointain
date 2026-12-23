@@ -430,7 +430,14 @@ pub fn write_response(stream: &mut UnixStream, resp: &IpcResponse) {
 
 /// Sends one `IpcRequest` to a running Unix socket and returns the parsed `IpcResponse`.
 pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> Result<IpcResponse, String> {
+    send_request_watched(socket_path, req, timeout, |_| {})
+}
+
+/// [`send_request`], showing `connected` the connection before the request goes, so the caller
+/// can shut it down from another thread.
+pub fn send_request_watched(socket_path: &Path, req: &IpcRequest, timeout: Duration, connected: impl FnOnce(&UnixStream)) -> Result<IpcResponse, String> {
     let mut stream = UnixStream::connect(socket_path).map_err(|e| format!("could not connect to {}: {e}", socket_path.display()))?;
+    connected(&stream);
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let mut json = serde_json::to_string(req).map_err(|e| e.to_string())?;

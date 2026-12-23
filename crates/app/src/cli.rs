@@ -477,6 +477,11 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         Cmd::Mods(mc) => run_mods(dir, mc, json),
         Cmd::Session(sc) => run_session_cmd(dir, sc, json),
         Cmd::InstallCli { dir: target } => run_install_cli(target.as_deref(), json),
+        Cmd::Mcp { token_file } => {
+            let token = crate::mcp::token(token_file.as_deref(), parsed.global.token.clone())?;
+            crate::mcp::serve(dir, token)?;
+            Ok(0)
+        }
         Cmd::HeadlessDaemon { .. } => Err("headless daemon must run via Chromium entry".into()),
     }
 }

@@ -92,6 +92,8 @@ pub enum Cmd {
     Mods(ModCmd),
     Session(SessionCmd),
     InstallCli { dir: Option<String> },
+    // ---- The browser tools for an agent, as an MCP server on stdin and stdout ----
+    Mcp { token_file: Option<String> },
     // ---- Internal background daemon for `--session <name>` ----
     HeadlessDaemon { name: String },
 }
@@ -433,12 +435,36 @@ pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
         "mods" | "mod" => Cmd::Mods(parse_mods(tail)?),
         "session" | "sessions" => Cmd::Session(parse_session(tail)?),
         "install-cli" => Cmd::InstallCli { dir: tail.first().cloned() },
+        "mcp" => parse_mcp(tail)?,
         other => return Err(format!("unknown command '{other}'. Run 'lointain --help' for usage.")),
     };
-    if global.token.is_some() {
+    if matches!(cmd, Cmd::Mcp { .. }) {
+        if global.token.is_some() {
+            return Err(MCP_NO_FLAG_TOKEN.into());
+        }
+        if global.headless || global.session.is_some() {
+            return Err("lointain mcp drives the running browser, not --headless or --session".into());
+        }
+    } else if global.token.is_some() {
         token_use(&global, &cmd)?;
     }
     Ok(ParsedCli { global, cmd })
+}
+
+/// Why `lointain mcp` refuses `--token`.
+pub const MCP_NO_FLAG_TOKEN: &str = "lointain mcp takes the run token from LOINTAIN_RUN_TOKEN or --token-file, never from the command line, where `ps` shows it";
+
+fn parse_mcp(args: &[String]) -> Result<Cmd, String> {
+    let mut token_file = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--token-file" => token_file = Some(arg_at(args, i + 1, "--token-file requires a path")?),
+            other => return Err(format!("unknown argument for mcp: {other} (usage: lointain mcp [--token-file PATH])")),
+        }
+        i += 2;
+    }
+    Ok(Cmd::Mcp { token_file })
 }
 
 /// Takes the run token from `LOINTAIN_RUN_TOKEN` (`env`) when `--token` gave none: the preferred
@@ -464,7 +490,8 @@ fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
         Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
     );
     let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. }));
-    if matches!(cmd, Cmd::Help(_) | Cmd::Version) {
+    // `lointain mcp` uses the token from the environment for every request it sends.
+    if matches!(cmd, Cmd::Help(_) | Cmd::Version | Cmd::Mcp { .. }) {
         return Ok(());
     }
     if global.headless || global.session.is_some() {
@@ -1117,6 +1144,12 @@ LIVE BROWSER CONTROL:
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
+
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load

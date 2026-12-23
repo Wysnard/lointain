@@ -16,6 +16,7 @@ pub mod import;
 pub mod keys;
 pub mod link_preview;
 pub mod link_status;
+pub mod mcp;
 pub mod model;
 pub mod picks;
 pub mod scope;
