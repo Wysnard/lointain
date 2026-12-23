@@ -471,19 +471,22 @@ pub fn clear_urls(
 ) -> Vec<String> {
     history
         .iter()
-        .filter(|h| match range {
-            ClearRange::All => true,
-            ClearRange::LastHour => {
-                h.last >= EPOCH_TIMESTAMP_MIN && now_epoch.saturating_sub(h.last) <= 3600 && h.last <= now_epoch + 60
-            }
-            ClearRange::Today => resolve_ts(h.last).is_some_and(|s| s.date == today),
-            ClearRange::Last7Days => resolve_ts(h.last).is_some_and(|s| {
-                let diff = today.days_since_epoch() - s.date.days_since_epoch();
-                (0..7).contains(&diff)
-            }),
-        })
+        .filter(|h| in_clear_range(h.last, range, now_epoch, today, &resolve_ts))
         .map(|h| h.url.clone())
         .collect()
+}
+
+/// Whether a visit at `ts` falls within `range`.
+pub(crate) fn in_clear_range(ts: u64, range: ClearRange, now_epoch: u64, today: LocalDate, resolve_ts: impl Fn(u64) -> Option<LocalStamp>) -> bool {
+    match range {
+        ClearRange::All => true,
+        ClearRange::LastHour => ts >= EPOCH_TIMESTAMP_MIN && now_epoch.saturating_sub(ts) <= 3600 && ts <= now_epoch + 60,
+        ClearRange::Today => resolve_ts(ts).is_some_and(|s| s.date == today),
+        ClearRange::Last7Days => resolve_ts(ts).is_some_and(|s| {
+            let diff = today.days_since_epoch() - s.date.days_since_epoch();
+            (0..7).contains(&diff)
+        }),
+    }
 }
 
 /// Deterministic badge initial & subtle accent hex for a site host without a cached favicon.

@@ -19,6 +19,8 @@
 #      the original profile made after a jar's page reads only its own cookies
 #  11. a config-folder extension's popup over a Work page runs in Work's jar, and the tab it
 #      opens lands in Work's jar (then the same over a Personal page)
+#  13. history cleared in Lointain leaves Chromium's own files too, in every Space's profile,
+#      open or not, also after a quit with Undo still on offer; cookies stay
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -256,6 +258,38 @@ run_12() {
   else bad "only the active Space's page is on screen after it"; fi
 }
 
+run_13() {
+  echo "run 13: clearing history clears Chromium's own copy, in every profile, and no cookies"
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local site="http://127.0.0.1:$port" P="$home/Profile" started
+  in_history() { python3 -I scripts/chromium-history.py "$P/$1" ${3:-} | grep -qF "$2"; }
+  has() { if in_history "$2" "$3"; then ok "$1"; else bad "$1"; fi; }
+  gone() { if in_history "$2" "$3" "${4:-}"; then bad "$1"; else ok "$1"; fi; }
+  # Chromium writes visits to disk about 10 s after they are made.
+  LOINTAIN_EXTENSIONS="" launch 17 "2:open=$site/cookie.html?set=personal,3:open=$site/home.html,4:space=Work,4.5:open=$site/cookie.html?set=work"
+  has "Chromium keeps its own copy of a visit (the original profile)" Default "$site/home.html"
+  has "and in a Space's own profile" Jar-1 "$site/cookie.html?set=work"
+  # The clear ends the removal's wait for its Undo; the quit comes while the clear still waits.
+  LOINTAIN_EXTENSIONS="" launch 8 "3:remove-page=$site/home.html,4:clear-history=all,7:space=Personal"
+  gone "a page removed is gone from Chromium's copy" Default "$site/home.html"
+  has "and only that page" Default "$site/cookie.html?set=personal"
+  has "a clear whose Undo is still on offer has not touched it" Jar-1 "$site/cookie.html?set=work"
+  if [ -s "$home/history-sweep.json" ]; then ok "it is written down for the next start"; else bad "it is written down for the next start"; fi
+  started=$(date +%s)
+  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 11 "5:open=$site/cookie.html,7:space=Work,9.5:state?"
+  gone "the next start clears the original profile" Default "$site" "$started"
+  gone "and the profile of a Space nobody opened" Jar-1 "$site" "$started"
+  if [ -e "$home/history-sweep.json" ]; then bad "nothing is left to clear"; else ok "nothing is left to clear"; fi
+  if awk '/copy of the cleared history is gone/ { done = 1 } /\[poke\] space=Work/ { exit !done } END { exit !done }' "$log"; then ok "it was done before Work was opened"; else bad "it was done before Work was opened"; fi
+  expect "Personal's cookie is still there" "title=\"cookie: lointain=personal\""
+  expect "Work's cookie is still there" "title=\"cookie: lointain=work\""
+  if LOINTAIN_HOME="$home" "$bin" extensions list | grep -q "Lointain History"; then bad "Lointain's own extension is in no list"; else ok "Lointain's own extension is in no list"; fi
+  kill $srv 2>/dev/null
+}
+
 run_9() {
   echo "run 9: drag overlay attaches over the page edge and detaches cleanly on drag end"
   rm -rf "$home"
@@ -266,7 +300,7 @@ run_9() {
 }
 
 # Longest first, so the slow runs do not start last.
-order="6 8 11 7 12 10 1 5 2 4 3 9"
+order="13 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -291,7 +325,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "12 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "13 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -301,13 +335,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11 12; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (12 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (13 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi

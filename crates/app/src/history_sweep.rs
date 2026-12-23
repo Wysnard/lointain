@@ -1,0 +1,231 @@
+//! Clearing Chromium's own copy of the history (each profile's `History` file) after the person
+//! cleared Lointain's: what goes, and how, is [`lointain_core::history_sweep`].
+//!
+//! A removal waits while its Undo is on offer ([`State::sweep_history`]), then goes for good. It
+//! is written to `history-sweep.json` from the moment it is made and taken off only once Chromium
+//! did it in every profile, so quitting (or a crash) before then leaves it for the next start.
+//!
+//! A run goes through the original profile and every Space's jar on disk that has a history,
+//! open or not, archived or kept without a Space, one at a time: a page of Lointain's own small
+//! extension, never shown (`engine::SWEEPER`), one DevTools call on it, then the page closes and
+//! the next profile's opens. Nothing here runs, or costs a frame, while there is nothing to clear.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use lointain_core::history_sweep::{self as sweep, Sweep};
+use lointain_engine::{Command, Event, SWEEPER};
+
+use crate::drag::UndoKind;
+use crate::state::State;
+
+/// How long one profile may take to open and load the page, to answer, or to close it; and more
+/// for each address, which Chromium writes to disk one by one.
+const TIMEOUT: Duration = Duration::from_secs(20);
+const PER_URL: Duration = Duration::from_millis(20);
+
+#[derive(Default)]
+pub struct HistorySweeps {
+    /// The last removal, while its Undo is on offer.
+    waiting: Option<Sweep>,
+    /// Removals to make in Chromium.
+    due: Vec<Sweep>,
+    run: Option<Run>,
+    /// A profile could not be cleared: tried again with the next removal or at the next start, not
+    /// every frame.
+    failed: bool,
+}
+
+/// `due[..count]` being cleared, profile by profile.
+struct Run {
+    count: usize,
+    /// The profiles still to do; the last is the one under way.
+    jars: Vec<u64>,
+    step: Step,
+    since: Instant,
+    ok: bool,
+}
+
+#[derive(PartialEq)]
+enum Step {
+    Loading,
+    Asked(u64),
+    Closing,
+}
+
+impl HistorySweeps {
+    /// What a session left to clear, read at start: its Undo went with it.
+    pub fn read(dir: &Path) -> HistorySweeps {
+        let due = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        HistorySweeps { due, ..Default::default() }
+    }
+
+    /// Nothing waits for its Undo or for Chromium.
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_none() && self.due.is_empty()
+    }
+}
+
+fn file(dir: &Path) -> PathBuf {
+    dir.join("history-sweep.json")
+}
+
+/// Writes the extension into the profile folder, for Chromium to load at start. `None` when it
+/// could not be written (Chromium must not be pointed at half an extension).
+pub fn install_extension(profile: &Path) -> Option<PathBuf> {
+    let dir = profile.join("Lointain History");
+    let write = || -> std::io::Result<()> {
+        std::fs::create_dir_all(&dir)?;
+        for (name, text) in sweep::extension_files() {
+            std::fs::write(dir.join(name), text)?;
+        }
+        Ok(())
+    };
+    match write() {
+        Ok(()) => Some(dir),
+        Err(e) => {
+            eprintln!("lointain: clearing history will not reach Chromium's copy: {}: {e}", dir.display());
+            None
+        }
+    }
+}
+
+impl State {
+    /// Removes `sweep` from Chromium's history too, once the Undo just offered for it is gone.
+    pub(crate) fn sweep_history(&mut self, sweep: Sweep) {
+        let sweeps = &mut self.history_sweeps;
+        sweeps.due.extend(sweeps.waiting.replace(sweep));
+        sweeps.failed = false;
+        self.save_sweeps();
+    }
+
+    /// Undo put the pages back: Chromium keeps its copy.
+    pub(crate) fn keep_swept_history(&mut self) {
+        if self.history_sweeps.waiting.take().is_some() {
+            self.save_sweeps();
+        }
+    }
+
+    fn save_sweeps(&self) {
+        let sweeps = &self.history_sweeps;
+        let path = file(&self.dir);
+        let left: Vec<&Sweep> = sweeps.due.iter().chain(&sweeps.waiting).collect();
+        let written = if left.is_empty() {
+            std::fs::remove_file(&path).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+        } else {
+            let tmp = path.with_extension("json.tmp");
+            serde_json::to_vec(&left).map_err(std::io::Error::other).and_then(|json| std::fs::write(&tmp, json)).and_then(|()| std::fs::rename(&tmp, &path))
+        };
+        // Headless scenes have no folder to write to.
+        if let (Err(e), true) = (written, self.dir.is_dir()) {
+            eprintln!("lointain: {}: {e}", path.display());
+        }
+    }
+}
+
+/// Moves on what waits: a removal whose Undo is gone, a run to start, one that hangs. Every frame.
+pub fn poll(s: &mut State) {
+    if s.history_sweeps.is_empty() {
+        return;
+    }
+    let undoable = s.toast.offers_undo() && matches!(s.undo.as_ref().map(|u| &u.kind), Some(UndoKind::HistoryRemoved { .. }));
+    if !undoable {
+        let sweeps = &mut s.history_sweeps;
+        sweeps.due.extend(sweeps.waiting.take());
+    }
+    match &s.history_sweeps.run {
+        None if s.engine_live && !s.history_sweeps.failed && !s.history_sweeps.due.is_empty() => {
+            let gone = &s.jar_map.dropped;
+            let mut jars = lointain_engine::jars_with_history(&s.dir.join("Profile"));
+            // The folder of a jar let go is deleted whole at the next start.
+            jars.retain(|j| *j == 0 || !gone.contains(j));
+            let count = s.history_sweeps.due.len();
+            s.history_sweeps.run = Some(Run { count, jars, step: Step::Loading, since: Instant::now(), ok: true });
+            open(s);
+        }
+        Some(run) => {
+            let urls: usize = s.history_sweeps.due[..run.count].iter().map(|x| x.urls.len()).sum();
+            if run.since.elapsed() > TIMEOUT + PER_URL * urls as u32 {
+                match run.step {
+                    // The page never said it closed: go on without it.
+                    Step::Closing => next(s),
+                    _ => close(s, false),
+                }
+            }
+        }
+        None => {}
+    }
+}
+
+fn step(s: &mut State, step: Step) {
+    if let Some(run) = &mut s.history_sweeps.run {
+        (run.step, run.since) = (step, Instant::now());
+    }
+}
+
+/// Opens the page in the profile under way, or ends the run when none is left.
+fn open(s: &mut State) {
+    let Some(run) = &s.history_sweeps.run else { return };
+    if let Some(&jar) = run.jars.last() {
+        step(s, Step::Loading);
+        s.engine.send(Command::CreateTab { tab: SWEEPER, url: sweep::PAGE_URL.into(), jar });
+        return;
+    }
+    let Some(run) = s.history_sweeps.run.take() else { return };
+    if run.ok {
+        s.history_sweeps.due.drain(..run.count);
+        s.save_sweeps();
+        eprintln!("lointain: Chromium's copy of the cleared history is gone");
+    } else {
+        s.history_sweeps.failed = true;
+        s.warn("Chromium’s own copy of the history you cleared could not be deleted. Lointain tries again the next time it starts.");
+    }
+}
+
+/// Closes the page of the profile under way, which is done (`ok`) or failed.
+fn close(s: &mut State, ok: bool) {
+    if let Some(run) = &mut s.history_sweeps.run {
+        run.ok &= ok;
+        if !ok {
+            eprintln!("lointain: Chromium did not clear its history in jar {:?}", run.jars.last());
+        }
+    }
+    step(s, Step::Closing);
+    s.engine.send(Command::CloseTab(SWEEPER));
+}
+
+/// The profile under way is behind us: on to the next.
+fn next(s: &mut State) {
+    if let Some(run) = &mut s.history_sweeps.run {
+        run.jars.pop();
+    }
+    open(s);
+}
+
+/// An engine event about the page. True when the screen changed.
+pub fn on_event(s: &mut State, e: &Event) -> bool {
+    let Some(run) = &s.history_sweeps.run else { return false };
+    match (e, &run.step) {
+        (Event::Loading { loading: false, .. }, Step::Loading) => {
+            let id = crate::ipc::next_cdp_id();
+            let params = sweep::eval_params(&s.history_sweeps.due[..run.count]);
+            step(s, Step::Asked(id));
+            s.engine.send(Command::Cdp { id, tab: SWEEPER, method: "Runtime.evaluate".into(), params });
+        }
+        (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want => {
+            let ok = sweep::done(*ok, result);
+            close(s, ok);
+        }
+        (Event::Closed(_), Step::Closing) => next(s),
+        // It went by itself: nothing left to close.
+        (Event::Closed(_), _) => {
+            if let Some(run) = &mut s.history_sweeps.run {
+                run.ok = false;
+            }
+            next(s);
+        }
+        (Event::LoadFailed(..) | Event::Crashed(_) | Event::CrashedDetail { .. }, Step::Loading | Step::Asked(_)) => close(s, false),
+        _ => return false,
+    }
+    s.history_sweeps.failed
+}

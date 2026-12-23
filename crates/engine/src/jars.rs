@@ -88,6 +88,12 @@ pub fn on_disk(root: &Path) -> Vec<u64> {
     v
 }
 
+/// The profiles whose history Chromium keeps on disk: the original one (0) and every jar that was
+/// ever opened.
+pub fn with_history(root: &Path) -> Vec<u64> {
+    std::iter::once(0).chain(on_disk(root).into_iter().filter(|j| folder(root, *j).join("History").exists())).collect()
+}
+
 /// Removes Chromium's own saved session (`Sessions`) from the original profile and every jar on
 /// disk. Chromium restores it after an unclean exit as windows of its own, outside Lointain's
 /// window (a space's YouTube or Wikipedia tab, opened again beside the browser): Lointain

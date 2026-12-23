@@ -1028,6 +1028,7 @@ impl State {
             }
             UndoKind::HistoryRemoved { entries } => {
                 lointain_core::session::restore_entries(&mut self.history, entries);
+                self.keep_swept_history();
                 self.dirty = true;
             }
             UndoKind::LetGoFolder { space, folder, position } => {

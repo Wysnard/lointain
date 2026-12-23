@@ -313,6 +313,8 @@ pub struct State {
     pub ext_manager: crate::ext_manager::ExtManagerState,
     /// The line to Chromium's own extension manager, which makes every change (see `ext_bridge`).
     pub ext_bridge: crate::ext_bridge::Bridge,
+    /// Cleared history on its way out of Chromium's own copy (see `history_sweep`).
+    pub history_sweeps: crate::history_sweep::HistorySweeps,
     pub renaming: Option<(SpaceId, TextEdit)>,
     pub(crate) renaming_dead: TextEdit,
     pub(crate) renaming_focused: bool,
@@ -611,6 +613,7 @@ impl State {
             everywhere_extensions: Default::default(),
             ext_manager: Default::default(),
             ext_bridge: Default::default(),
+            history_sweeps: Default::default(),
             renaming: None,
             renaming_dead: TextEdit::new(""),
             renaming_focused: false,

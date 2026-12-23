@@ -10,6 +10,7 @@ pub mod config_edit;
 pub mod duplicate;
 pub mod ext_manage;
 pub mod history;
+pub mod history_sweep;
 pub mod import;
 pub mod keys;
 pub mod link_preview;
