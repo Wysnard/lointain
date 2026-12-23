@@ -1374,6 +1374,9 @@ pub fn format_snapshot_human(snap: &SnapshotResult) -> String {
 // ---------------------------------------------------------------------------------------------
 // Page automation JavaScript & CDP builders
 
+/// The most elements a snapshot lists.
+pub const SNAPSHOT_CAP: usize = 3000;
+
 /// Builds the JS expression that captures an accessibility/interactive tree and stores `@e1`..`@eN`
 /// element references on `window.__lointainRefs`.
 pub fn snapshot_js(interactive_only: bool) -> String {
@@ -1393,6 +1396,11 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     if (!style || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 || rect.height > 0;
+  }}
+
+  // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
+  function shownByLabel(el) {{
+    return el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') && [...(el.labels || [])].some(isVisible);
   }}
 
   function roleOf(el) {{
@@ -1431,14 +1439,22 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     return (copy.textContent || '').replace(/\s+/g, ' ').trim();
   }}
 
-  // The words just before a field that nothing else names: the cell or line in front of it.
-  function textBefore(el) {{
-    let at = el;
-    for (let up = 0; up < 2 && at && at !== document.body; up++, at = at.parentElement) {{
-      const before = at.previousElementSibling;
-      if (before) return before.querySelector('input,select,textarea,a,button') || before.matches('input,select,textarea,a,button') ? '' : textOf(before).slice(0, 80);
+  // The words after a box that nothing labels: what a radio or checkbox is usually named by. The
+  // words before one are the option before it.
+  function textAfter(el) {{
+    let out = '';
+    for (let n = el.nextSibling; n && out.length < 80; n = n.nextSibling) {{
+      if (n.nodeType === 1 && (['BR', 'INPUT', 'SELECT', 'TEXTAREA', 'DIV', 'P', 'UL', 'TABLE', 'SCRIPT', 'STYLE'].includes(n.tagName) || n.querySelector('input,select,textarea'))) break;
+      if (n.nodeType === 1 || n.nodeType === 3) out += n.textContent;
     }}
-    return '';
+    return out.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }}
+
+  // The table cell before a field's own, in a form laid out as a table. Any other words near a
+  // field are left alone: a field with no name is safer than one with another's.
+  function cellBefore(el) {{
+    const before = el.closest('td')?.previousElementSibling;
+    return before && !before.querySelector('input,select,textarea,a,button') ? textOf(before).slice(0, 80) : '';
   }}
 
   function nameOf(el) {{
@@ -1454,7 +1470,8 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     const title = el.getAttribute('title');
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {{
       if (['submit', 'button', 'reset'].includes(el.type)) return (el.value || title || el.type).trim().slice(0, 120);
-      return (ph || title || textBefore(el) || el.getAttribute('name') || '').trim().slice(0, 120);
+      if (el.type === 'checkbox' || el.type === 'radio') return (title || textAfter(el) || (el.value !== 'on' && el.value) || el.getAttribute('name') || '').trim().slice(0, 120);
+      return (ph || title || cellBefore(el) || el.getAttribute('name') || '').trim().slice(0, 120);
     }}
     if (el.tagName === 'IMG') return (alt || title || '').trim().slice(0, 120);
     // A button or link drawn as a picture is named by the picture.
@@ -1464,6 +1481,8 @@ pub fn snapshot_js(interactive_only: bool) -> String {
 
   // What a field takes, where that is not plain text.
   function kindOf(el) {{
+    // A password is never read out: only whether there is one.
+    if (el.type === 'password') return el.value ? 'password, filled' : 'password, empty';
     if (el.tagName === 'INPUT') return ['text', 'submit', 'button', 'reset', 'checkbox', 'radio'].includes(el.type) ? null : el.type;
     if (el.tagName === 'SELECT') return 'drop-down';
     return null;
@@ -1484,10 +1503,10 @@ pub fn snapshot_js(interactive_only: bool) -> String {
 
   let frames = 0;
   function walk(el, depth) {{
-    if (!el || el.nodeType !== 1 || nodes.length >= 3000) return;
+    if (!el || el.nodeType !== 1 || nodes.length >= {SNAPSHOT_CAP}) return;
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') return;
-    if (!isVisible(el)) return;
+    if (!isVisible(el) && !shownByLabel(el)) return;
     if (tag === 'IFRAME' || tag === 'FRAME') frames++;
     const role = roleOf(el);
     const inter = isInteractive(el, role);
@@ -1504,7 +1523,7 @@ pub fn snapshot_js(interactive_only: bool) -> String {
         let val = null;
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {{
           const t = (el.getAttribute('type') || '').toLowerCase();
-          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : String(el.value ?? '');
+          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : t === 'password' ? null : String(el.value ?? '');
         }}
         const href = el.tagName === 'A' ? (el.getAttribute('href') || null) : null;
         nodes.push({{
@@ -1566,7 +1585,22 @@ fn target_js(target: &str, body: &str) -> String {
 pub fn resolve_target_js(target: &str) -> String {
     target_js(
         target,
-        r#"  if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { ok: false, error: 'that element is disabled: a click does nothing' };
+        r#"  // What a click on this would work: itself, or the field its label is for.
+  const box = el.matches('a[href],button') ? el : el.tagName === 'LABEL' ? el.control || el : el.closest('label')?.control || el;
+  // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
+  // screen then answers nothing until it is closed. So the click is never sent.
+  if (box.tagName === 'SELECT') return { ok: false, error: 'that is a drop-down: nothing here can choose from it' };
+  if (box.tagName === 'INPUT' && (box.type === 'file' || box.type === 'color')) return { ok: false, error: 'that opens a dialog of the Mac, which nothing here can use' };
+  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // A checkbox or radio drawn by its label is clicked on the label.
+  const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
+    const label = [...(el.labels || [])].find(shown);
+    if (label) {
+      el = label;
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    }
+  }
   // A click lands on whatever is on top at that point, which may be something else. An element
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
@@ -1575,20 +1609,25 @@ pub fn resolve_target_js(target: &str) -> String {
   // (What a closed section holds has boxes, and is still not there to click.)
   if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
   let x, y, over = null;
+  // A click on anything of the same button or link does what a click on this would.
+  const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
   for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
     const hit = el.getRootNode().elementFromPoint(x, y);
     const label = hit && hit.closest('label');
-    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) ? null : hit;
+    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) || (acts(el) && acts(el) === acts(hit)) ? null : hit;
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
-  const box = el.tagName === 'LABEL' ? el.control : el;
+  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
   return {
     ok: true,
     x,
     y,
-    ticks: !!box && (box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'))),
+    ticks,
+    was: ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null,
+    // A page's own mark, which it may or may not mean: the click is sent, and this is said.
+    marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
     text: (el.innerText || el.value || '').trim().slice(0, 80)
   };"#,
@@ -1649,7 +1688,21 @@ pub fn text_js(selector: Option<&str>) -> String {
 }})()"#
             )
         }
-        None => r#"(() => ({ ok: true, text: (document.body ? document.body.innerText : '').trim() }))()"#.into(),
+        // The page's words, then those each web component keeps in an open shadow root of its own.
+        None => r#"(() => {
+  const parts = [(document.body ? document.body.innerText : '').trim()];
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (!e.shadowRoot || !e.checkVisibility()) continue;
+      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE'].includes(n.tagName) ? n.innerText : '')).join('\n').trim();
+      if (words) parts.push(words);
+      walk(e.shadowRoot);
+    }
+  };
+  if (document.body) walk(document.body);
+  return { ok: true, text: parts.filter(Boolean).join('\n') };
+})()"#
+        .into(),
     }
 }
 
@@ -1665,10 +1718,22 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   const sel = {sel_json};
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return {{ ok: false, error: 'selector not found: ' + sel }};
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
-  const viewH = el ? el.clientHeight : window.innerHeight;
   const dir = "{dir_str}";
+  // A window with nothing to scroll (mail, chat, documents): the largest part of the page that
+  // does, instead.
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && document.documentElement.scrollHeight <= window.innerHeight + 1) {{
+    let largest = 0;
+    for (const e of document.querySelectorAll('*')) {{
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const area = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      if (area > largest) {{ largest = area; part = e; }}
+    }}
+  }}
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : document.documentElement.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
   const amt = {amount};
   // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
   const by = (left, top) => target.scrollBy({{ left, top, behavior: "instant" }});
@@ -1678,9 +1743,9 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   else if (dir === "right") by(amt, 0);
   else if (dir === "top") target.scrollTo({{ left: 0, top: 0, behavior: "instant" }});
   else if (dir === "bottom") target.scrollTo({{ left: 0, top: maxY, behavior: "instant" }});
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return {{ ok: true, x, y, maxY, viewH }};
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop : window.scrollY;
+  return {{ ok: true, x, y, maxY, viewH, panel: !!part && !el }};
 }})()"#
     )
 }

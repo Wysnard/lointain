@@ -279,7 +279,7 @@ fn a_hang_up_stops_the_agent_as_an_interrupt_does() {
     let lointain = Lointain::start();
     let out = lointain.dir.join("hup");
     let mut driver = std::process::Command::new(env!("CARGO_BIN_EXE_agent-trial"))
-        .args(["run", "--agent", "fake", "--model", "deaf", "--task", "wait"])
+        .args(["run", "--agent", "fake", "--model", "deaf", "--task", "wait for me"])
         .args(["--home", lointain.dir.to_str().unwrap()])
         .args(["--lointain", lointain.dir.join("lointain").to_str().unwrap()])
         .args(["--out", out.to_str().unwrap()])

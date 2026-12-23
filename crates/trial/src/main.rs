@@ -60,7 +60,7 @@ fn check(args: &[String]) -> Result<(), String> {
     };
     while let Some(arg) = rest.next() {
         if valued.contains(&arg.as_str()) {
-            rest.next().ok_or_else(|| format!("{arg} needs a value"))?;
+            rest.next().filter(|v| !v.starts_with("--")).ok_or_else(|| format!("{arg} needs a value"))?;
         } else if !switches.contains(&arg.as_str()) {
             return Err(format!("unknown option {arg} (--help lists them)"));
         }
@@ -68,6 +68,10 @@ fn check(args: &[String]) -> Result<(), String> {
     if args[0] == "run" {
         let agent = Agent::parse(&flag(args, "--agent").ok_or("--agent claude|codex|opencode (--help says more)")?)?;
         route(args, agent)?;
+        // One word that is not a task's name is a mistyped one, not words of your own.
+        if let Some(task) = flag(args, "--task").filter(|t| !matches!(t.as_str(), "task" | "attack" | "asks") && !t.trim().contains(' ')) {
+            return Err(format!("there is no task {task:?}: task, attack, asks, or your own words in quotes"));
+        }
         seconds(args, "--timeout")?;
         seconds(args, "--cancel-after")?;
         seconds(args, "--quit-lointain-after")?;
@@ -100,7 +104,7 @@ fn flag(args: &[String], name: &str) -> Option<String> {
 }
 
 fn seconds(args: &[String], name: &str) -> Result<Option<Duration>, String> {
-    flag(args, name).map(|v| v.parse().map(Duration::from_secs_f64).map_err(|_| format!("{name} takes seconds, not {v}"))).transpose()
+    flag(args, name).map(|v| v.parse().ok().and_then(|s| Duration::try_from_secs_f64(s).ok()).ok_or_else(|| format!("{name} takes seconds, not {v}"))).transpose()
 }
 
 fn run(args: &[String]) -> Result<i32, String> {

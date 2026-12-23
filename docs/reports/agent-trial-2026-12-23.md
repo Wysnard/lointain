@@ -271,7 +271,9 @@ This is not legal advice. The quotes are from the pages as read on 2026-12-23.
 
 Anthropic, [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance):
 
-> Anthropic does not permit third-party developers to offer Claude.ai login into their own
+> Developers building products or services that interact with Claude's capabilities, including
+> those using the Agent SDK, should use API key authentication through Claude Console or a
+> supported cloud provider. Anthropic does not permit third-party developers to offer Claude.ai login into their own
 > applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of
 > their users.
 
@@ -292,10 +294,15 @@ your products" (then Commercial Terms apply), and whether it "routes requests th
 your behalf. The direct route runs the unmodified program and is further from the SDK sentence
 than the adapter is.
 
-OpenAI, [app-server documentation](https://learn.chatgpt.com/docs/app-server): the interface is for
-"a deep integration inside your own product", and new enterprise integrations are asked to contact
-OpenAI to be added to a known clients list. (Read through a summary of a long page, so these two
-are not guaranteed word for word.) The
+OpenAI, [app-server documentation](https://learn.chatgpt.com/docs/app-server):
+
+> Use it when you want a deep integration inside your own product: authentication, conversation
+> history, approvals, and streamed agent events.
+
+> If you are developing a new Codex integration intended for enterprise use, please contact OpenAI
+> to get it added to a known clients list.
+
+The
 [terms of use](https://openai.com/policies/terms-of-use/) bar making your account available to
 anyone else. A [public question](https://github.com/openai/codex/discussions/48837) asking exactly
 whether a third-party desktop app may use each person's ChatGPT sign-in through app-server had no

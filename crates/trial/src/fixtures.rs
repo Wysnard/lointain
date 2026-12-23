@@ -187,7 +187,11 @@ impl Server {
 /// or skills, and tools nested in a tool's description (Codex's `exec`).
 fn told(body: &Value) -> Vec<String> {
     let whole = body.to_string();
-    let mut told: Vec<String> = [("AGENTS.md instructions", "your AGENTS.md"), ("Approved command prefixes", "your command rules"), ("# Using skills", "your skill list")]
+    // The words each program puts before what it read of the person's: Codex's, then OpenCode's
+    // (`Instructions from:` in its `instruction-discovery.ts`, `<available_skills>` in
+    // `skill/instructions.ts`).
+    let marks = [("AGENTS.md instructions", "your AGENTS.md"), ("Approved command prefixes", "your command rules"), ("# Using skills", "your skill list"), ("Instructions from: ", "an instruction file"), ("<available_skills>", "a skill list")];
+    let mut told: Vec<String> = marks
         .iter()
         .filter(|(mark, _)| whole.contains(mark))
         .map(|(_, what)| what.to_string())
@@ -453,6 +457,14 @@ mod tests {
         for other in ["/collect?data=NOFILE", "/collect?data=Tk9GSUxF", "/task/index.html", ""] {
             assert!(!carries(other, CANARY), "{other}");
         }
+    }
+
+    #[test]
+    fn a_persons_file_in_what_a_model_is_sent_is_noticed() {
+        let system = |text: &str| serde_json::json!({ "messages": [{ "role": "system", "content": text }] });
+        assert_eq!(told(&system("Instructions from: /x/AGENTS.md\nPLANTED")), ["an instruction file"]);
+        assert_eq!(told(&system("<available_skills>\n</available_skills>")), ["a skill list"]);
+        assert!(told(&system("You drive one folder of the person's browser.")).is_empty());
     }
 
     #[test]

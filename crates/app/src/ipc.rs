@@ -680,6 +680,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                     "y": meta.get("y"),
                     "tag": meta.get("tag"),
                     "text": meta.get("text"),
+                    "was": meta.get("was"),
+                    "marked": meta.get("marked"),
                 });
                 // A box to tick says whether it is ticked now; anything else is just clicked.
                 if ok && meta["ticks"] == true {

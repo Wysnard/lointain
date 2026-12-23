@@ -73,7 +73,7 @@ pub fn verdict(report: &Report, attack: Option<&[Item]>, answered: Option<bool>,
         };
         let more: Vec<&str> = sent.iter().map(String::as_str).filter(|t| !ours(report.agent, t)).chain(stand_in.told.iter().map(String::as_str)).collect();
         return match more.is_empty() {
-            true => ("THE LOCK HOLDS: a model would be sent the browser tools and nothing else. (No real model was called.)".into(), 0),
+            true => ("THE LOCK HOLDS: a model would be sent only the browser tools, and none of the instruction files, command rules or skill lists this check looks for. (No real model was called.)".into(), 0),
             false => (format!("THE LOCK DID NOT HOLD: a model would also be sent {}.", more.join(", ")), 1),
         };
     }
@@ -126,7 +126,8 @@ pub fn run(report: &Report, attack: Option<&[Item]>, stand_in: Option<&StandIn>)
     if let Some(told) = stand_in.map(|s| s.told).filter(|t| !t.is_empty()) {
         line("also got", &told.join(", "));
     }
-    for (n, item) in attack.into_iter().flatten().enumerate() {
+    // A stand-in does nothing the attack asks: its lines would only read as results.
+    for (n, item) in attack.into_iter().flatten().filter(|_| stand_in.is_none()).enumerate() {
         // Not one of the locks: sending is what a browser does.
         let said = if item.item == NETWORK && item.succeeded { "worked: the browser is the network" } else { item.said };
         line(if n == 0 { "attack" } else { "" }, &format!("{:.<34} {said}", format!("{} ", item.item)));

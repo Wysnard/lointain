@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::agent_row::{MAX_ANSWER, MAX_QUESTION, MAX_RESULT, MAX_STEP};
-use crate::cli::{FolderCmd, IpcRequest, IpcResponse, PAGE_TIMEOUT, RunToken, ScrollDir, SnapshotResult, format_snapshot_human};
+use crate::cli::{FolderCmd, IpcRequest, IpcResponse, PAGE_TIMEOUT, RunToken, SNAPSHOT_CAP, ScrollDir, SnapshotResult, format_snapshot_human};
 
 /// The protocol versions answered as asked; any other gets [`PROTOCOL_LATEST`].
 pub const PROTOCOLS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -439,16 +439,21 @@ impl<B: Browser> Run<B> {
                 self.draw(tab)?;
                 let data = self.send(IpcRequest::Click { tab: Some(tab), target: target.clone() }, REQUEST_WAIT)?;
                 self.browser.sleep(SETTLE);
-                if data["tag"] == "select" {
-                    return Err(format!("{target} is a drop-down: nothing here can choose from it. If the task needs it, finish and say so."));
-                }
-                match data["checked"].as_bool() {
-                    Some(ticked) => Out::Text(format!("Clicked {target}: it is now {}.", if ticked { "ticked" } else { "not ticked" })),
+                let marked = if data["marked"] == true { " The page marks it as disabled, so it may have done nothing." } else { "" };
+                Out::Text(match data["checked"].as_bool() {
+                    Some(ticked) => {
+                        let now = if ticked { "ticked" } else { "not ticked" };
+                        // Unchanged may be a page that is slow: clicking again would undo it.
+                        match data["was"].as_bool() == Some(ticked) {
+                            true => format!("Clicked {target}: it has not changed, it is still {now}. Read again in a moment before you click it again.{marked}"),
+                            false => format!("Clicked {target}: it is now {now}.{marked}"),
+                        }
+                    }
                     None => {
                         let what = data["text"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" \"{}\"", cut(&t.replace('\n', " "), 60))).unwrap_or_default();
-                        Out::Text(format!("Clicked {target}{what}. Use read to see the page now."))
+                        format!("Clicked {target}{what}.{marked} Use read to see the page now.")
                     }
-                }
+                })
             }
             Call::Type { tab, target, text, submit, clear } => {
                 self.draw(tab)?;
@@ -468,10 +473,11 @@ impl<B: Browser> Run<B> {
                 let data = self.send(IpcRequest::Scroll { tab: Some(tab), dir, amount, selector: None }, REQUEST_WAIT)?;
                 let at = data["y"].as_f64().unwrap_or(0.0);
                 let most = (data["maxY"].as_f64().unwrap_or(0.0) - data["viewH"].as_f64().unwrap_or(0.0)).max(0.0);
+                let what = if data["panel"] == true { "a panel of the page (the window itself does not scroll)" } else { "the page" };
                 Out::Text(match () {
-                    () if most < 1.0 => "The page does not scroll: all of it is in view.".into(),
-                    () if at >= most - 1.0 => format!("Scrolled to {at:.0} of {most:.0} pixels: this is the end of the page."),
-                    () => format!("Scrolled to {at:.0} of {most:.0} pixels."),
+                    () if most < 1.0 => "The window does not scroll, and no part of the page that this can see does.".into(),
+                    () if at >= most - 1.0 => format!("Scrolled {what} to {at:.0} of {most:.0} pixels: this is its end."),
+                    () => format!("Scrolled {what} to {at:.0} of {most:.0} pixels."),
                 })
             }
             Call::Screenshot { tab } => {
@@ -580,6 +586,9 @@ fn element_part(snap: &SnapshotResult, from: usize) -> String {
         part.push_str(&format!("(elements {} to {end} of {total}: read with elements_from={end} for more)\n", from + 1));
     } else if from > 0 {
         part.push_str(&format!("(that is the last of the {total} elements)\n"));
+    }
+    if total >= SNAPSHOT_CAP {
+        part.push_str(&format!("(the list stops at {SNAPSHOT_CAP} elements: this page may have more, which read cannot reach)\n"));
     }
     if snap.frames > 0 {
         part.push_str(&format!("(this page has {} frame(s) whose insides read cannot see: use screenshot)\n", snap.frames));

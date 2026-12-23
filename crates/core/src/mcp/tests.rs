@@ -311,12 +311,16 @@ fn a_tool_says_what_the_page_holds_afterwards() {
     let (ok, t) = said("type", typed, json!({ "value": null }));
     assert!(ok && t.starts_with("Typed into @e1.") && !t.contains("held"), "{t}");
     let click = json!({ "tab": 7, "target": "@e1" });
-    assert_eq!(said("click", click.clone(), json!({ "tag": "input", "checked": false })), (true, "Clicked @e1: it is now not ticked.".into()));
-    let (ok, t) = said("click", click, json!({ "tag": "select" }));
-    assert!(!ok && t.contains("drop-down"), "{t}");
+    assert_eq!(said("click", click.clone(), json!({ "tag": "input", "checked": false, "was": true })), (true, "Clicked @e1: it is now not ticked.".into()));
+    let (_, t) = said("click", click.clone(), json!({ "tag": "div", "checked": false, "was": false }));
+    assert!(t.contains("has not changed"), "a switch that answers late is not clicked twice: {t}");
+    let (_, t) = said("click", click, json!({ "tag": "a", "marked": true }));
+    assert!(t.contains("marks it as disabled"), "{t}");
     let scroll = json!({ "tab": 7, "direction": "bottom" });
     let (_, t) = said("scroll", scroll.clone(), json!({ "y": 800.0, "maxY": 1500.0, "viewH": 700.0 }));
-    assert!(t.ends_with("this is the end of the page."), "{t}");
+    assert!(t.ends_with("this is its end."), "{t}");
+    let (_, t) = said("scroll", scroll.clone(), json!({ "y": 10.0, "maxY": 1500.0, "viewH": 700.0, "panel": true }));
+    assert!(t.contains("a panel of the page"), "{t}");
     let (_, t) = said("scroll", scroll, json!({ "y": 0.0, "maxY": 700.0, "viewH": 700.0 }));
     assert!(t.contains("does not scroll"), "{t}");
 }
