@@ -4475,3 +4475,150 @@ ts	id	event	commit	hash	note	result
 2026-12-23T05:44:07Z	agent-ask-never-hangs	run	c46f204	44a3f81ffe9d14c8	exit 0, 7.4 s	holds
 2026-12-23T05:49:07Z	agent-question-ends	sync	1da40cf	b807110dfdd98030	read the diff: guard raised to 1.5 s, labels refused when cut; 12 of 12 planted defects caught by script	holds
 2026-12-23T05:49:07Z	agent-ask-never-hangs	sync	1da40cf	44a3f81ffe9d14c8	read agent_rows.rs and ipc.rs ask paths; 7 of 7 planted defects caught by script on a copy	holds
+2026-12-23T05:49:24Z	agent-question-ends	amend	bd99238	b807110dfdd98030	was {"property":"A run's question ends exactly once, whatever the order of presses, answers, a second ask, the run ending, the caller going, time passing and quit; after each of those that can end it, none stays open; a press in its first half second or on an old question answers nothing; words that would be cut are refused; an agent's words come out on one line, capped, without control, invisible or direction characters, and quoted as its own","covers":"crates/core/src/agent_row.rs","command":"cargo test -q -p lointain-core --lib agent_row::","level":"bounded"} evidence: the guard was raised from 0.5 s to 1.5 s after the second judge: buttons appear where tabs were	unchecked
+2026-12-23T05:50:03Z	model-invariants	run	bd99238	ca3447bcfe536d3c	exit 0, 10.8 s	holds
+2026-12-23T05:50:13Z	model-close-neighbour	run	bd99238	ca3447bcfe536d3c	exit 0, 0.4 s	holds
+2026-12-23T05:50:14Z	model-liveness	run	bd99238	ca3447bcfe536d3c	exit 0, 0.5 s	holds
+2026-12-23T05:50:14Z	rank-prefix	run	bd99238	4e217b0c88fadfef	exit 101, 0.9 s	broken
+2026-12-23T05:50:15Z	keys-defaults	run	bd99238	cabe26bc20f1b60b	exit 0, 0.5 s	holds
+2026-12-23T05:50:15Z	window-fit	run	bd99238	887c9a66aab023cd	exit 0, 0.3 s	holds
+2026-12-23T05:50:16Z	theme-tokens	run	bd99238	898cf4abe017a12d	exit 0, 0.3 s	holds
+2026-12-23T05:50:16Z	downloads-text	run	bd99238	daf8c1d906244306	exit 0, 6 s	holds
+2026-12-23T05:50:22Z	seam-replay	run	bd99238	e929d6e9bf615119	exit 0, 4.5 s	holds
+2026-12-23T05:50:27Z	seam-open-page	run	bd99238	f577d373c700b6fb	exit 0, 2.6 s	holds
+2026-12-23T05:50:29Z	seam-check	run	bd99238	e929d6e9bf615119	exit 0, 0.9 s	holds
+2026-12-23T05:50:30Z	seam-find	run	bd99238	c72a2995c17d1561	exit 0, 0.8 s	holds
+2026-12-23T05:50:31Z	seam-flows	run	bd99238	2959a2cd20259891	exit 0, 0.4 s	holds
+2026-12-23T05:50:31Z	seam-app-side	run	bd99238	c3520f6f95802a20	exit 0, 0.6 s	holds
+2026-12-23T05:50:32Z	seam-host	run	bd99238	35c273e041ed581f	exit 0, 0.6 s	holds
+2026-12-23T05:50:32Z	seam-events	run	bd99238	9ceba62534c2eea8	exit 0, 0.6 s	holds
+2026-12-23T05:50:33Z	seam-sweep	run	bd99238	0a0efe8a9098df97	exit 0, 5.9 s	holds
+2026-12-23T05:50:39Z	seam-events-sweep	run	bd99238	2d5c1857ec790582	exit 0, 14 s	holds
+2026-12-23T05:50:53Z	pump-liveness	run	bd99238	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-23T05:50:53Z	pump-transitions	run	bd99238	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-23T05:50:54Z	ui-idle-no-work	run	bd99238	ca470deff6cec13b	exit 101, 1.6 s	broken
+2026-12-23T05:50:55Z	pointer-owner	run	bd99238	6671cd43d98bd281	exit 0, 0.5 s	holds
+2026-12-23T05:50:56Z	session-titled	run	bd99238	ffcdde01dfbb2ce8	exit 0, 0.3 s	holds
+2026-12-23T05:50:56Z	site-script-transitions	run	bd99238	eaff52e668171df4	exit 0, 284.2 s	holds
+2026-12-23T05:55:40Z	site-rest-and-colours	run	bd99238	b6754bc583c337e2	exit 0, 0.5 s	holds
+2026-12-23T05:55:41Z	split-invariants	run	bd99238	ca3447bcfe536d3c	exit 0, 0.3 s	holds
+2026-12-23T05:55:41Z	split-session	run	bd99238	ffcdde01dfbb2ce8	exit 0, 0.2 s	holds
+2026-12-23T05:55:41Z	split-layout	run	bd99238	94e8b11e932b921f	exit 0, 0.5 s	holds
+2026-12-23T05:55:42Z	split-pointer-pick	run	bd99238	6671cd43d98bd281	exit 0, 0.4 s	holds
+2026-12-23T05:55:42Z	split-flows	run	bd99238	5c5346224923c0ba	exit 0, 0.6 s	holds
+2026-12-23T05:55:43Z	model-place-tab	run	bd99238	ca3447bcfe536d3c	exit 0, 0.3 s	holds
+2026-12-23T05:55:43Z	model-drop-undo	run	bd99238	ca3447bcfe536d3c	exit 0, 0.4 s	holds
+2026-12-23T05:55:44Z	drag-flows	run	bd99238	36771f9dbabaf872	exit 0, 1.3 s	holds
+2026-12-23T05:55:45Z	private-model	run	bd99238	05d4a2dc097b5aaf	exit 0, 0.3 s	holds
+2026-12-23T05:55:45Z	private-no-leak	run	bd99238	6dae49b746d789a6	exit 0, 8 s	holds
+2026-12-23T05:55:53Z	private-flow	run	bd99238	aeca730872c5b9f8	exit 0, 0.7 s	holds
+2026-12-23T05:55:54Z	private-jars	run	bd99238	4bed4d4fd8ce4fb0	exit 0, 19.3 s	holds
+2026-12-23T05:56:13Z	appearance-controls	run	bd99238	1895cba4dcb8e6d8	exit 0, 3 s	holds
+2026-12-23T05:56:16Z	bar-scope	run	bd99238	4d8f01a0b437e041	exit 0, 3.9 s	holds
+2026-12-23T05:56:20Z	search-suggest	run	bd99238	5ed555ccafa4857d	exit 0, 0.9 s	holds
+2026-12-23T05:56:21Z	settings-config-edit	run	bd99238	5f3b6c9c515360a6	exit 0, 3.2 s	holds
+2026-12-23T05:56:24Z	pdf-preview	run	bd99238	0cccb5ba3295a5da	exit 0, 1.7 s	holds
+2026-12-23T05:56:26Z	minimal-icons	run	bd99238	2e728bb572ff24c0	exit 0, 0.5 s	holds
+2026-12-23T05:56:26Z	toast-notifications	run	bd99238	e54d27514cf0fd7b	exit 101, 2.9 s	broken
+2026-12-23T05:56:29Z	settings-parity	run	bd99238	58d615f5088b0e6e	exit 0, 1.7 s	holds
+2026-12-23T05:56:31Z	extensions-tiles	run	bd99238	cc14b91f1ea77ed5	exit 0, 3 s	holds
+2026-12-23T05:56:34Z	score-early-reject	run	bd99238	4e217b0c88fadfef	exit 0, 0.5 s	holds
+2026-12-23T05:56:35Z	tab-row-memo	run	bd99238	ca89e86c869bd238	exit 0, 0.9 s	holds
+2026-12-23T05:56:35Z	extensions-dock	run	bd99238	56ca396bc4c4de3a	exit 0, 4.9 s	holds
+2026-12-23T05:56:40Z	look-cache	run	bd99238	4ba526f03422dbac	exit 101, 17.9 s	broken
+2026-12-23T05:56:58Z	rank-equivalence	run	bd99238	4e217b0c88fadfef	exit 101, 0.9 s	broken
+2026-12-23T05:56:59Z	ext-manage-core	run	bd99238	2abcab20a6448197	exit 0, 0.6 s	holds
+2026-12-23T05:57:00Z	ext-settings-sole-manager	run	bd99238	c9c39c9a9ceae1f2	exit 0, 1.1 s	holds
+2026-12-23T05:57:01Z	space-jars-apart	run	bd99238	7615dbbd40558f03	exit 0, 0.3 s	holds
+2026-12-23T05:57:01Z	space-jar-folders	run	bd99238	d72b0680d7364695	exit 0, 0.4 s	holds
+2026-12-23T05:57:02Z	jar-move-hint	run	bd99238	e3e7148c2101f837	exit 0, 5.2 s	holds
+2026-12-23T05:57:07Z	folder-whole-steps	run	bd99238	40a7460751e4cc6a	exit 0, 0.4 s	holds
+2026-12-23T05:57:07Z	folder-app-flows	run	bd99238	456059cf9e29cb6a	exit 0, 1.5 s	holds
+2026-12-23T05:57:09Z	agent-run-tokens	run	bd99238	6b719ebcb5ee06ad	exit 101, 0.9 s	broken
+2026-12-23T05:57:10Z	horizon-tour	run	bd99238	5e8dfb049c05a5c0	exit 0, 0.1 s	holds
+2026-12-23T05:57:10Z	cmd-t-bar-overlay-and-battle-invariants	run	bd99238	633679e780f69506	exit 0, 3.2 s	holds
+2026-12-23T05:57:13Z	browser-break-scenarios	run	bd99238	17400e55b2c0c4b6	exit 0, 1.4 s	holds
+2026-12-23T05:57:14Z	leave-site-dialogs	run	bd99238	38cede76f2d56b2d	exit 0, 0.4 s	holds
+2026-12-23T05:57:15Z	cli-space-name-cap	run	bd99238	20dd298021a528a9	exit 0, 0.4 s	holds
+2026-12-23T05:57:15Z	display-sync-resync	run	bd99238	9a937ee6f625b8e2	exit 0, 0.5 s	holds
+2026-12-23T05:57:16Z	history-store	run	bd99238	345273a8129695e1	exit 0, 1.4 s	holds
+2026-12-23T05:57:17Z	history-timeline	run	bd99238	00708147f562da4a	exit 0, 0.3 s	holds
+2026-12-23T05:57:17Z	history-expiry	run	bd99238	a3cdc08f9382ff86	exit 0, 0.4 s	holds
+2026-12-23T05:57:18Z	agent-question-ends	run	bd99238	b807110dfdd98030	exit 0, 0.5 s	holds
+2026-12-23T05:57:18Z	agent-ask-never-hangs	run	bd99238	44a3f81ffe9d14c8	exit 0, 5.8 s	holds
+2026-12-23T05:57:57Z	agent-run-tokens	run	80f259a	6b719ebcb5ee06ad	exit 0, 10.5 s	holds
+2026-12-23T05:58:07Z	rank-prefix	run	80f259a	4e217b0c88fadfef	exit 0, 0.5 s	holds
+2026-12-23T05:58:08Z	rank-equivalence	run	80f259a	4e217b0c88fadfef	exit 101, 0.5 s	broken
+2026-12-23T05:58:08Z	agent-question-ends	run	80f259a	b807110dfdd98030	exit 0, 0.5 s	holds
+2026-12-23T05:58:12Z	model-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed; diff read	holds
+2026-12-23T05:58:15Z	agent-ask-never-hangs	sync	80f259a	44a3f81ffe9d14c8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	agent-question-ends	sync	80f259a	b807110dfdd98030	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	agent-run-tokens	sync	80f259a	6b719ebcb5ee06ad	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	appearance-controls	sync	80f259a	1895cba4dcb8e6d8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	bar-scope	sync	80f259a	4d8f01a0b437e041	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	browser-break-scenarios	sync	80f259a	17400e55b2c0c4b6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	cli-space-name-cap	sync	80f259a	20dd298021a528a9	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	cmd-t-bar-overlay-and-battle-invariants	sync	80f259a	633679e780f69506	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	display-sync-resync	sync	80f259a	9a937ee6f625b8e2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	downloads-text	sync	80f259a	daf8c1d906244306	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	drag-flows	sync	80f259a	36771f9dbabaf872	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	ext-manage-core	sync	80f259a	2abcab20a6448197	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	ext-settings-sole-manager	sync	80f259a	c9c39c9a9ceae1f2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	extensions-dock	sync	80f259a	56ca396bc4c4de3a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	extensions-tiles	sync	80f259a	cc14b91f1ea77ed5	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	folder-app-flows	sync	80f259a	456059cf9e29cb6a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	folder-whole-steps	sync	80f259a	40a7460751e4cc6a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	history-expiry	sync	80f259a	a3cdc08f9382ff86	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	history-store	sync	80f259a	345273a8129695e1	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	history-timeline	sync	80f259a	00708147f562da4a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	horizon-tour	sync	80f259a	5e8dfb049c05a5c0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	jar-move-hint	sync	80f259a	e3e7148c2101f837	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	keys-defaults	sync	80f259a	cabe26bc20f1b60b	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	leave-site-dialogs	sync	80f259a	38cede76f2d56b2d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	minimal-icons	sync	80f259a	2e728bb572ff24c0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-close-neighbour	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-drop-undo	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-liveness	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	model-place-tab	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pdf-preview	sync	80f259a	0cccb5ba3295a5da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pointer-owner	sync	80f259a	6671cd43d98bd281	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-flow	sync	80f259a	aeca730872c5b9f8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-jars	sync	80f259a	4bed4d4fd8ce4fb0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-model	sync	80f259a	05d4a2dc097b5aaf	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-no-leak	sync	80f259a	6dae49b746d789a6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pump-liveness	sync	80f259a	2df8794cc0abe7da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pump-transitions	sync	80f259a	2df8794cc0abe7da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	rank-prefix	sync	80f259a	4e217b0c88fadfef	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	score-early-reject	sync	80f259a	4e217b0c88fadfef	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-app-side	sync	80f259a	c3520f6f95802a20	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-check	sync	80f259a	e929d6e9bf615119	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-events	sync	80f259a	9ceba62534c2eea8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-events-sweep	sync	80f259a	2d5c1857ec790582	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-find	sync	80f259a	c72a2995c17d1561	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-flows	sync	80f259a	2959a2cd20259891	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-host	sync	80f259a	35c273e041ed581f	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-open-page	sync	80f259a	f577d373c700b6fb	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-replay	sync	80f259a	e929d6e9bf615119	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-sweep	sync	80f259a	0a0efe8a9098df97	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	search-suggest	sync	80f259a	5ed555ccafa4857d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	session-titled	sync	80f259a	ffcdde01dfbb2ce8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	settings-config-edit	sync	80f259a	5f3b6c9c515360a6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	settings-parity	sync	80f259a	58d615f5088b0e6e	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	site-rest-and-colours	sync	80f259a	b6754bc583c337e2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	site-script-transitions	sync	80f259a	eaff52e668171df4	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	space-jar-folders	sync	80f259a	d72b0680d7364695	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	space-jars-apart	sync	80f259a	7615dbbd40558f03	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-flows	sync	80f259a	5c5346224923c0ba	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-layout	sync	80f259a	94e8b11e932b921f	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-pointer-pick	sync	80f259a	6671cd43d98bd281	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	split-session	sync	80f259a	ffcdde01dfbb2ce8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	tab-row-memo	sync	80f259a	ca89e86c869bd238	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	theme-tokens	sync	80f259a	898cf4abe017a12d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	window-fit	sync	80f259a	887c9a66aab023cd	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	rank-equivalence	run	80f259a	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T05:58:27Z	rank-equivalence	sync	80f259a	4e217b0c88fadfef	failed once under load, passed on rerun; diff read	holds
+2026-12-23T05:58:34Z	look-cache	amend	80f259a	4ba526f03422dbac	was {"property":"Look::new's thread-local 8-slot cache returns the same colours, bar tones, fingerprint and theme as a fresh Look::build across Air, Private Night, a custom theme, several space colours and eviction","covers":"crates/ui/src/look.rs","command":"cargo test -q -p lointain-ui look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction","level":"bounded"} evidence: cargo test -p lointain-ui alone does not compile, on untouched origin/main too: rune needs the app's features	unchecked
+2026-12-23T05:58:34Z	look-cache	run	80f259a	4ba526f03422dbac	exit 0, 0.3 s	holds
+2026-12-23T05:58:34Z	look-cache	sync	80f259a	4ba526f03422dbac	command changed so it compiles; check passed	holds
