@@ -15,7 +15,8 @@ cd "$(dirname "$0")/.."
 adapters=target/agent-trial/adapters
 bin=target/agent-trial/build/debug/agent-trial
 # The trial is a cargo workspace of its own.
-build() { cargo build -q --locked --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build; }
+# Not --locked: a release raises the browser's version, which the trial's own lockfile records.
+build() { cargo build -q --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build; }
 die() { echo "agent-trial: $1" >&2; exit "${2:-2}"; }
 
 install_adapters() {

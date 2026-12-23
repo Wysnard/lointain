@@ -275,7 +275,7 @@ and is terminated.
 - The protocol library the driver uses (`agent-client-protocol`) turns on a JSON option that, built
   in one workspace with the browser, reorders the keys of `lointain`'s own JSON output. CI would
   have failed. The trial is therefore a cargo workspace of its own (`crates/trial`), which CI does
-  not test: `cargo test --manifest-path crates/trial/Cargo.toml`. A product that uses the library
+  not test: `cargo test --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build`. A product that uses the library
   in the app would meet the same thing.
 - A fault the tests found in the driver: two processes starting at once could leave one holding
   the other's pipe, and the driver then waited for ever. Fixed; a product that starts agents needs

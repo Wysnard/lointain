@@ -1,5 +1,5 @@
 # A workspace of its own (see the root `Cargo.toml`): build and test with
-# `cargo test --manifest-path crates/trial/Cargo.toml`.
+# `cargo test --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build`.
 [workspace]
 
 [package]
