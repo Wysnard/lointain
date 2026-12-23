@@ -36,6 +36,12 @@ LIVE BROWSER CONTROL:
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
+
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load
   snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
@@ -838,6 +844,7 @@ resolve_target_js("@e1")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   const r = el.getBoundingClientRect();
   return {
     ok: true,
@@ -860,7 +867,11 @@ focus_target_js("@e1", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -881,7 +892,11 @@ focus_target_js("@e1", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -902,6 +917,7 @@ resolve_target_js("e12")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   const r = el.getBoundingClientRect();
   return {
     ok: true,
@@ -924,7 +940,11 @@ focus_target_js("e12", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -945,7 +965,11 @@ focus_target_js("e12", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -966,6 +990,7 @@ resolve_target_js("#q \"x\"")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   const r = el.getBoundingClientRect();
   return {
     ok: true,
@@ -988,7 +1013,11 @@ focus_target_js("#q \"x\"", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1009,7 +1038,11 @@ focus_target_js("#q \"x\"", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return { ok: false, error: 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));

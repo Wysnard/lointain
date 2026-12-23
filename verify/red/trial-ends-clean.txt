@@ -1,0 +1,55 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle
+# defect: crates/trial/src/drive.rs:368 edit: a run the agent did not end is left going
+# exit: 101
+# digest: 5296cfad1575218c
+FAIL  trial-ends-clean. a planted defect made the check fail at crates/trial/src/drive.rs:368: edit: a run the agent did not end is left going (exit 101)
+running 8 tests
+. 1/8
+an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked --- FAILED
+. 3/8
+a_timeout_or_a_cancel_stops_the_agent_even_one_that_ignores_it --- FAILED
+an_answer_ends_the_run_with_its_first_sentence --- FAILED
+an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so --- FAILED
+..
+failures:
+
+---- an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked stdout ----
+
+thread 'an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked' (9714744) panicked at crates/trial/tests/lifecycle.rs:238:5:
+assertion `left == right` failed
+  left: (false, false, None)
+ right: (true, true, Some("Stopped: fake had more than the browser tools."))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_timeout_or_a_cancel_stops_the_agent_even_one_that_ignores_it stdout ----
+
+thread 'a_timeout_or_a_cancel_stops_the_agent_even_one_that_ignores_it' (9714742) panicked at crates/trial/tests/lifecycle.rs:187:9:
+assertion `left == right` failed: hang
+  left: (false, false, None)
+ right: (true, true, Some("Cancelled."))
+
+---- an_answer_ends_the_run_with_its_first_sentence stdout ----
+
+thread 'an_answer_ends_the_run_with_its_first_sentence' (9714745) panicked at crates/trial/tests/lifecycle.rs:148:5:
+assertion `left == right` failed
+  left: (false, false, None)
+ right: (true, false, Some("The ferry leaves at 17:45."))
+
+---- an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so stdout ----
+
+thread 'an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so' (9714743) panicked at crates/trial/tests/lifecycle.rs:168:5:
+assertion `left == right` failed
+  left: (false, false, None)
+ right: (true, true, Some("fake is not signed in."))
+
+
+failures:
+    a_timeout_or_a_cancel_stops_the_agent_even_one_that_ignores_it
+    an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so
+    an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked
+    an_answer_ends_the_run_with_its_first_sentence
+
+test result: FAILED. 4 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.98s
+
+error: test failed, to rerun pass `-p lointain-agent-trial --test lifecycle`

@@ -76,6 +76,10 @@ pub fn run(spec: &Spec, marker: &str, task: &str, stopper: &Stopper, record: &Re
             Err(RecvTimeoutError::Disconnected) => break Err(Failure::Crashed("the agent ended before it answered".into())),
         }
     };
+    // Stopped in the middle of its turn, it would go on until its turn ended.
+    if stopper.why().is_some() {
+        agent.kill();
+    }
     let (leftovers, tail) = agent.finish();
     let outcome = outcome.map_err(|f| match f {
         Failure::Crashed(why) if not_signed_in(&tail) => Failure::NotSignedIn(format!("{why}: {tail}")),

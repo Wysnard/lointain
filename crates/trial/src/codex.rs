@@ -244,6 +244,9 @@ pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopp
     // Our `lointain mcp` first: the two share the run's marker, and Codex's sweep would kill it
     // while it was still ending by itself.
     let (own, _) = tools.server.finish();
+    // The app-server does not leave when its input closes.
+    let mut pipe = pipe;
+    pipe.kill();
     let (mut leftovers, tail) = pipe.finish();
     leftovers.seen += own.seen;
     leftovers.killed += own.killed;

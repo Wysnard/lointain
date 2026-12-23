@@ -1506,7 +1506,8 @@ fn target_js(target: &str, body: &str) -> String {
 pub fn resolve_target_js(target: &str) -> String {
     target_js(
         target,
-        r#"  const r = el.getBoundingClientRect();
+        r#"  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  const r = el.getBoundingClientRect();
   return {
     ok: true,
     x: r.left + r.width / 2,
@@ -1522,7 +1523,11 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
     target_js(
         target,
         &format!(
-            r#"  el.focus();
+            r#"  if (el.disabled || el.readOnly) return {{ ok: false, error: 'that field is read-only or disabled' }};
+  el.focus();
+  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
+  const focused = el.getRootNode().activeElement;
+  if (focused !== el && !el.contains(focused)) return {{ ok: false, error: 'that is not a field: it cannot be typed in' }};
   if ({clear} && 'value' in el) {{
     el.value = '';
     el.dispatchEvent(new Event('input', {{ bubbles: true }}));

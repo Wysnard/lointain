@@ -1,6 +1,8 @@
 //! `lointain mcp`: the MCP server an agent is given, on stdin and stdout. The protocol and the
-//! tools are `lointain_core::mcp`; here are the token, the socket to the running browser and one
-//! thread per tool call, so a question waiting for a person holds up nothing else.
+//! tools are `lointain_core::mcp`; here are the token, the socket to the running browser and the
+//! threads. Tool calls run one at a time, in the order they came, so a `read` sent with a `click`
+//! sees the page after it; a question waiting for a person has a thread of its own and holds up
+//! nothing.
 //!
 //! The token comes from `LOINTAIN_RUN_TOKEN` or a private file (`--token-file`), never the
 //! command line, and is written nowhere: not to stdout (every answer is scrubbed of it) nor to
@@ -12,11 +14,11 @@ use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use lointain_core::cli::{IpcRequest, IpcResponse, RunToken};
-use lointain_core::mcp::{self, Message, Out, Run};
+use lointain_core::mcp::{self, Call, Message, Out, Run};
 
 use crate::ipc;
 
@@ -94,7 +96,26 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
     let socket = ipc::live_socket_path(dir);
     let running: Running = Arc::default();
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    let mut calls: Vec<std::thread::JoinHandle<()>> = Vec::new();
+    let answer = {
+        let (running, out, socket, token) = (running.clone(), out.clone(), socket.clone(), token.clone());
+        Arc::new(move |key: String, id: serde_json::Value, call: Call| {
+            // Cancelled while it waited its turn: not run.
+            if !running.lock().unwrap().contains_key(&key) {
+                return;
+            }
+            let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone() } };
+            let result = run.run(call);
+            // A cancelled request gets no reply.
+            if running.lock().unwrap().remove(&key).is_some() {
+                write(&out, &mcp::reply(id, result.result()));
+            }
+        })
+    };
+    let (turns, queue) = mpsc::channel::<(String, serde_json::Value, Call)>();
+    let mut calls = vec![{
+        let answer = answer.clone();
+        std::thread::spawn(move || queue.into_iter().for_each(|(key, id, call)| answer(key, id, call)))
+    }];
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         match mcp::read_message(&line, env!("CARGO_PKG_VERSION")) {
@@ -112,23 +133,21 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
             Message::Call { id, call } => {
                 calls.retain(|c| !c.is_finished());
                 let key = id.to_string();
-                if calls.len() >= MAX_CALLS {
-                    write(&out, &mcp::reply(id, Out::Error("too many tools are running at once: wait for one to finish".into()).result()));
+                if running.lock().unwrap().len() >= MAX_CALLS {
+                    write(&out, &mcp::reply(id, Out::Error("too many tools are waiting: wait for one to finish".into()).result()));
                     continue;
                 }
                 running.lock().unwrap().insert(key.clone(), None);
-                let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone() } };
-                let (running, out) = (running.clone(), out.clone());
-                calls.push(std::thread::spawn(move || {
-                    let result = run.run(call);
-                    // A cancelled request gets no reply.
-                    if running.lock().unwrap().remove(&key).is_some() {
-                        write(&out, &mcp::reply(id, result.result()));
-                    }
-                }));
+                if call.waits_for_a_person() {
+                    let answer = answer.clone();
+                    calls.push(std::thread::spawn(move || answer(key, id, call)));
+                } else {
+                    let _ = turns.send((key, id, call));
+                }
             }
         }
     }
+    drop(turns);
     // The client is gone: a question of its own has no one to hear the answer, and the rest get a
     // short while so a script piped in still reads its replies.
     let end = Instant::now() + DRAIN;

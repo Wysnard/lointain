@@ -202,6 +202,12 @@ impl Piped {
         }
     }
 
+    /// Ends the process and its group now.
+    pub fn kill(&mut self) {
+        // SAFETY: a plain signal to the group of a child this run started and has not reaped.
+        unsafe { libc::kill(-(self.child.id() as i32), libc::SIGTERM) };
+    }
+
     /// Closes its input, then kills what does not end. The last line it wrote on its error
     /// output comes back with what was left.
     pub fn finish(mut self) -> (Leftovers, String) {

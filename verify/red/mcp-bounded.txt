@@ -1,0 +1,24 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::a_page_still_loading
+# defect: crates/core/src/mcp.rs:313 edit: a page that never loads is waited for far too long
+# exit: 101
+# digest: 000cfabfb5dea649
+FAIL  mcp-bounded. a planted defect made the check fail at crates/core/src/mcp.rs:313: edit: a page that never loads is waited for far too long (exit 101)
+running 1 test
+mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever --- FAILED
+
+failures:
+
+---- mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever stdout ----
+
+thread 'mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever' (9710062) panicked at crates/core/src/mcp/tests.rs:183:5:
+2000.1s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 275 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

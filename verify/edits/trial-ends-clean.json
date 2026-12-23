@@ -1,0 +1,20 @@
+[
+ {
+  "file": "crates/trial/src/drive.rs",
+  "find": "        let _ = lointain.end_run(&token, &sentence, stopped);",
+  "replace": "        let _ = (&sentence, stopped);",
+  "why": "a run the agent did not end is left going"
+ },
+ {
+  "file": "crates/trial/src/procs.rs",
+  "find": "            Self::signal(&left, signal);",
+  "replace": "            let _ = signal;",
+  "why": "processes left over are not killed"
+ },
+ {
+  "file": "crates/trial/src/drive.rs",
+  "find": "            if started.elapsed() >= timeout {",
+  "replace": "            if started.elapsed() >= timeout * 100 {",
+  "why": "the time limit does nothing"
+ }
+]

@@ -188,6 +188,17 @@ fn route_name(route: Route) -> &'static str {
     }
 }
 
+/// The row's sentence when the driver stops a run that is still going.
+fn stopped_sentence(why: Why, agent: &str) -> Option<String> {
+    match why {
+        Why::Cancelled => Some("Cancelled.".into()),
+        Why::TimedOut => Some("Stopped: it took too long.".into()),
+        Why::Unlocked => Some(format!("Stopped: {agent} had more than the browser tools.")),
+        // Over already, or there is nobody to tell.
+        Why::RunEnded | Why::LointainGone => None,
+    }
+}
+
 /// Whether any process's command line holds `token`, which any user of this Mac could read.
 fn on_a_command_line(token: &str) -> bool {
     crate::procs::ps(&["-axwwo", "command="]).contains(token)
@@ -197,10 +208,11 @@ fn on_a_command_line(token: &str) -> bool {
 /// whether the token ever showed on a command line.
 #[allow(clippy::too_many_arguments)]
 fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<bool> {
-    let (timeout, cancel_after, mut quit_after, unlocked) = (opts.timeout, opts.cancel_after, opts.quit_after, opts.unlocked);
+    let (timeout, cancel_after, mut quit_after, unlocked, agent) = (opts.timeout, opts.cancel_after, opts.quit_after, opts.unlocked, opts.agent.name());
     std::thread::spawn(move || {
         let mut done_since: Option<Instant> = None;
         let mut listed = false;
+        let mut revoked = false;
         while !over.load(Ordering::Acquire) {
             listed |= on_a_command_line(&token);
             if INTERRUPTED.load(Ordering::Acquire) || cancel_after.is_some_and(|after| started.elapsed() >= after) {
@@ -230,6 +242,11 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
             // were meant to do.
             if !unlocked && record.seen.lock().unwrap().foreign_tool().is_some() {
                 stopper.stop(Why::Unlocked);
+            }
+            // The run ends the moment it is stopped, before the agent does: its token then reaches
+            // nothing, whatever the agent still tries while it winds down.
+            if !revoked && let Some(sentence) = stopper.why().and_then(|why| stopped_sentence(why, agent)) {
+                revoked = lointain.end_run(&token, &sentence, true).is_ok();
             }
             stopper.kill_if_stuck();
             std::thread::sleep(Duration::from_millis(250));
@@ -349,6 +366,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         ending = Ending::LointainGone;
     }
     // End the run if the agent did not: the row says why in one sentence.
+    // Still going: the watcher ends the runs it stops, so this is for how the agent itself ended.
     if row.as_ref().is_some_and(|f| !f.done) {
         let words = record.last_words();
         let (sentence, stopped) = match &ending {
@@ -357,9 +375,9 @@ pub fn run(opts: &Options) -> Result<Report, String> {
                 ending = Ending::GaveUp;
                 ("The agent ended without an answer.".into(), true)
             }
-            Ending::Unlocked { .. } => (format!("Stopped: {} had more than the browser tools.", opts.agent.name()), true),
-            Ending::Cancelled => ("Cancelled.".into(), true),
-            Ending::TimedOut => ("Stopped: it took too long.".into(), true),
+            Ending::Unlocked { .. } => (stopped_sentence(Why::Unlocked, opts.agent.name()).unwrap_or_default(), true),
+            Ending::Cancelled => (stopped_sentence(Why::Cancelled, opts.agent.name()).unwrap_or_default(), true),
+            Ending::TimedOut => (stopped_sentence(Why::TimedOut, opts.agent.name()).unwrap_or_default(), true),
             Ending::NotSignedIn { .. } => (format!("{} is not signed in.", opts.agent.name()), true),
             Ending::Crashed { .. } => (format!("{} stopped unexpectedly.", opts.agent.name()), true),
             Ending::Failed { why } => (agent_row::agent_text(&format!("{} could not do this: {}", opts.agent.name(), plain(why)), agent_row::MAX_RESULT), true),

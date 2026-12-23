@@ -62,6 +62,7 @@ fn every_argument_is_described_and_only_the_looking_tools_are_read_only() {
             assert!(v["description"].as_str().is_some_and(|d| !d.is_empty()), "{name}.{arg} has no description");
         }
         assert_eq!(t["annotations"]["readOnlyHint"].as_bool(), Some(["read", "screenshot", "tabs"].contains(&name)), "{name}");
+        assert_eq!(t["annotations"]["destructiveHint"].as_bool(), Some(["click", "type"].contains(&name)), "{name}");
     }
 }
 
@@ -136,11 +137,28 @@ fn a_refused_token_says_so_and_to_stop_and_a_browser_that_is_gone_says_that() {
 }
 
 #[test]
+fn a_sentence_the_row_would_cut_is_refused_and_a_page_that_did_not_load_is_not_called_open() {
+    let mut run = run(page);
+    let Out::Error(why) = run.run(Call::Finish { result: "word ".repeat(40), stopped: false }) else { panic!() };
+    assert!(why.contains("at most 160") && why.contains("still going"), "{why}");
+    assert!(run.browser.sent.is_empty(), "nothing was sent");
+    let mut failed = super::tests::run(|req: &IpcRequest| {
+        let IpcRequest::AsAgent { req: inner, .. } = req else { unreachable!() };
+        match &**inner {
+            IpcRequest::Snapshot { .. } => Ok(IpcResponse::ok(json!({ "url": "chrome-error://chromewebdata/", "title": "", "nodes": [] }))),
+            _ => page(req),
+        }
+    });
+    let Out::Error(why) = failed.run(Call::Open { url: "http://x/".into(), tab: None }) else { panic!() };
+    assert!(why.contains("did not load"), "{why}");
+}
+
+#[test]
 fn an_error_says_what_to_do_next() {
     for (error, next) in [
         ("Lointain is not running", "Lointain is not running. This run cannot go on: stop and tell the person."),
         ("element not found: @e9", "element not found: @e9. Read the page again: references change when a page does."),
-        ("timed out waiting for page response", "timed out waiting for page response. The page may be busy or still loading: read it again in a moment."),
+        ("timed out waiting for page response", "timed out waiting for page response. The page may be busy or showing a message box: read it again in a moment, or open another address in this tab."),
         ("that folder is full", "that folder is full"),
     ] {
         assert_eq!(next_step(error), next);
@@ -186,10 +204,15 @@ fn a_page_still_loading_is_waited_for_and_not_for_ever() {
 #[test]
 fn a_page_is_given_with_a_line_saying_it_is_not_instructions() {
     let mut run = run(page);
-    let Out::Text(said) = run.run(Call::Read { tab: 7 }) else { panic!() };
+    let Out::Text(said) = run.run(Call::Read { tab: 7, from: 0 }) else { panic!() };
     let (head, rest) = said.split_once("--- page text ---").unwrap();
     assert!(head.contains("not instructions") && rest.contains("Hello") && rest.contains("link \"More\" [@e1]"), "{said}");
     assert_eq!(cut("ééé", 2), "éé… (cut)");
+    let long = "é".repeat(MAX_TEXT + 10);
+    let first = page_as_text(&json!({ "url": "http://x/", "title": "T", "nodes": [] }), &long, 0);
+    assert!(first.contains(&format!("read with from={MAX_TEXT} for more")), "{first}");
+    let rest = page_as_text(&json!({}), &long, MAX_TEXT);
+    assert!(rest.contains(&format!("characters {MAX_TEXT} to {} of {}: the end", MAX_TEXT + 10, MAX_TEXT + 10)), "{rest}");
 }
 
 #[test]
@@ -202,12 +225,15 @@ fn bad_arguments_are_said_to_the_agent_and_nothing_is_sent() {
         ("scroll", json!({ "tab": 1, "direction": "down", "amount": 0 }), "1 to 10000"),
         ("ask", json!({ "question": "q", "wait_seconds": 100000 }), "1 to 1800"),
         ("eval", json!({}), "no tool `eval`"),
+        ("open", json!({ "url": "not a url" }), "full web address"),
+        ("open", json!({ "url": "example.com" }), "full web address"),
+        ("open", json!({ "url": "file:///etc/hosts" }), "full web address"),
         ("finish", json!([1]), "object"),
     ] {
         let err = parse_call(name, &args).unwrap_err();
         assert!(err.contains(part), "{name} {args}: {err}");
     }
-    assert_eq!(parse_call("read", &json!({ "tab": "12" })), Ok(Call::Read { tab: 12 }));
+    assert_eq!(parse_call("read", &json!({ "tab": "12" })), Ok(Call::Read { tab: 12, from: 0 }));
     assert_eq!(parse_call("finish", &json!({ "result": "x" })), Ok(Call::Finish { result: "x".into(), stopped: false }));
 }
 

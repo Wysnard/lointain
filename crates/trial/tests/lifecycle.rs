@@ -191,10 +191,32 @@ fn a_timeout_or_a_cancel_stops_the_agent_even_one_that_ignores_it() {
     let lointain = Lointain::start();
     let mut opts = lointain.options("hang");
     opts.timeout = Duration::from_millis(800);
+    let started = Instant::now();
     let report = lointain.run(&opts);
     assert_eq!(report.ending, Ending::TimedOut);
+    assert!(started.elapsed() < Duration::from_secs(25), "{:?}", started.elapsed());
     assert_eq!(row(&lointain), (true, true, Some("Stopped: it took too long.".into())));
     clean(&report);
+}
+
+#[test]
+fn a_cancelled_runs_row_ends_before_the_agent_does() {
+    let lointain = Lointain::start();
+    let mut opts = lointain.options("deaf");
+    opts.cancel_after = Some(Duration::from_millis(500));
+    let started = Instant::now();
+    let ended = std::thread::scope(|scope| {
+        let ended = scope.spawn(|| {
+            while !lointain.row.lock().unwrap().done && started.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            started.elapsed()
+        });
+        lointain.run(&opts);
+        ended.join().unwrap()
+    });
+    // The agent ignores the cancel and lives for seconds more; its run is over long before.
+    assert!(ended < Duration::from_secs(4) && started.elapsed() > ended + Duration::from_secs(4), "row ended at {ended:?} of {:?}", started.elapsed());
 }
 
 #[test]
