@@ -696,6 +696,8 @@ fn a_failed_load_takes_only_its_own_visit() {
     deliver(&mut rt, &replay, loading(true));
     deliver(&mut rt, &replay, Event::Url(TAB, dead.into()));
     assert_eq!(past(&rt, dead).map(|p| p.0), Some(1));
+    // Chromium may say "loading" again meanwhile: the load has not ended, so its visit can still go.
+    deliver(&mut rt, &replay, loading(true));
     for e in [Event::LoadFailed(TAB, dead.into()), Event::Title(TAB, "nowhere.invalid".into()), Event::Url(TAB, dead.into()), loading(false)] {
         deliver(&mut rt, &replay, e);
     }

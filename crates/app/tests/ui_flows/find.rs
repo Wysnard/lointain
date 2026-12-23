@@ -2,9 +2,9 @@
 //! the tab under it changes.
 
 use crate::common::*;
-use lointain::state::BarMode;
+use lointain::state::{BarMode, State};
 use lointain_engine::seam::{Command, Replay};
-use rune::{Key, Mods};
+use rune::{Key, KeyEvent, Mods, Runtime};
 
 #[test]
 fn cmd_t_and_cmd_l_work_while_find_is_open() {
@@ -33,6 +33,28 @@ fn cmd_t_and_cmd_l_work_while_find_is_open() {
         rt.state.bar.open,
         rt.state.bar.mode
     );
+}
+
+/// The find key pressed again in the open field closes it, but not while it is still held from
+/// opening it: ⌘F, and a key someone gave it instead.
+#[test]
+fn the_find_key_again_closes_find_and_a_held_one_does_not() {
+    let find_open = |rt: &Runtime<State>| rt.state.bar.open && rt.state.bar.mode == BarMode::Find;
+    let actions: Vec<&str> = lointain_core::commands::Action::ALL.iter().map(|a| a.id()).collect();
+    let rebound = lointain_core::keys::Keymap::parse("\"find.open\" = \"cmd+j\"\n", &actions).unwrap();
+    for (letter, keymap) in [('f', Default::default()), ('j', rebound)] {
+        let mut rt = main_runtime(|s| s.set_keymap(keymap), (1320.0, 860.0));
+        let mods = Mods { cmd: true, ..Mods::default() };
+        send_key(&mut rt, Key::Command(letter), mods);
+        assert!(find_open(&rt), "⌘{letter} opens find");
+        for _ in 0..5 {
+            rt.repeat_key(KeyEvent { key: Key::Command(letter), mods });
+            rt.frame(1.0 / 60.0);
+            assert!(find_open(&rt), "a held ⌘{letter} keeps find open");
+        }
+        send_key(&mut rt, Key::Command(letter), mods);
+        assert!(!find_open(&rt), "⌘{letter} again closes find");
+    }
 }
 
 #[test]
