@@ -225,7 +225,12 @@ define_class!(
                 if switcher_page_key(event) {
                     return;
                 }
-                if page_shortcut_key(event) {
+                // The page may get the key straight from here (`page_first_key`): Chromium is told
+                // an event is being handled, as it is below.
+                let was = self.ivars().handling_send_event.replace(Bool::YES);
+                let taken = page_shortcut_key(event);
+                self.ivars().handling_send_event.set(was);
+                if taken {
                     return;
                 }
                 if fullscreen_escape_key(event) {
@@ -1347,7 +1352,8 @@ fn quit_key(event: &NSEvent) -> bool {
 }
 
 /// Lointain reads a tab's keys before Chromium does: a key press aimed at a page whose chord
-/// keys.toml binds runs that binding here and never reaches Chromium. CEF runs Chrome's runtime,
+/// keys.toml binds runs that binding here and never reaches Chromium (but for the page-first
+/// commands, which wait for the page: `page_first_key`). CEF runs Chrome's runtime,
 /// whose own shortcut table claims some chords before the page's key handler (`on_pre_key_event`)
 /// sees them (⌥⌘←/→, Chrome's "select the previous/next tab", did nothing in a page), so the
 /// browser and Chromium no longer compete for a key. Everything else goes on to Chromium as
@@ -1356,15 +1362,17 @@ fn quit_key(event: &NSEvent) -> bool {
 /// extension popup are not tab pages and keep their own handling there; the Ctrl+Tab switcher has
 /// already had its turn (`switcher_page_key`). True when it ran a binding.
 fn page_shortcut_key(event: &NSEvent) -> bool {
-    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
-    if event.r#type() != T::KeyDown || crate::switcher_active() {
+    if event.r#type() != objc2_app_kit::NSEventType::KeyDown || crate::switcher_active() {
         return false;
     }
-    let f = event.modifierFlags();
-    let flags = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
-    let chars = event.charactersIgnoringModifiers().map(|s| s.to_string()).unwrap_or_default();
-    let Some(chord) = lointain_core::keys::Chord::from_mac(event.keyCode(), &chars, flags) else { return false };
-    if !crate::is_page_window(event.windowNumber()) || !crate::page_shortcut(chord.key.vk(), chord.flags(), event.isARepeat()) {
+    let Some((code, mods)) = chord_of(event) else { return false };
+    if !crate::is_page_window(event.windowNumber()) {
+        return false;
+    }
+    if crate::shortcut_for(code, mods).is_some_and(|id| crate::page_first(&id)) {
+        return page_first_key(event);
+    }
+    if !crate::page_shortcut(code, mods, event.isARepeat()) {
         return false;
     }
     // Its release would reach the page alone, a keyup with no keydown: drop it too.
@@ -1374,6 +1382,42 @@ fn page_shortcut_key(event: &NSEvent) -> bool {
         g.set(guard);
     });
     true
+}
+
+/// The keys.toml chord of a key event, as (Windows key code, Lointain's modifier bits).
+fn chord_of(event: &NSEvent) -> Option<(i32, u32)> {
+    use objc2_app_kit::NSEventModifierFlags as M;
+    let f = event.modifierFlags();
+    let flags = [(M::Shift, 2), (M::Control, 4), (M::Option, 8), (M::Command, 128)].iter().filter(|(m, _)| f.contains(*m)).map(|(_, b)| b).sum();
+    let chars = event.charactersIgnoringModifiers().map(|s| s.to_string()).unwrap_or_default();
+    lointain_core::keys::Chord::from_mac(event.keyCode(), &chars, flags).map(|c| (c.key.vk(), c.flags()))
+}
+
+/// Hands a page-first key straight to the page's view, as AppKit would, but past Chromium's own
+/// shortcut table: Chrome keeps some chords from every page (⇧⌘W, ⌥⌘→), and a command given one
+/// of those must still reach the page first. False when no view of the page has the keys. The view
+/// refuses a key equivalent while its window is not key (a background run): it gets a key press.
+fn page_first_key(event: &NSEvent) -> bool {
+    let view = MainThreadMarker::new()
+        .and_then(|m| event.window(m))
+        .and_then(|w| w.firstResponder())
+        .and_then(|r| r.downcast::<objc2_app_kit::NSView>().ok());
+    let Some(view) = view else { return false };
+    if !view.performKeyEquivalent(event) {
+        view.keyDown(event);
+    }
+    true
+}
+
+/// The key press behind the native event CEF hands back with a key the page left unused.
+pub(crate) fn key_press(os_event: *mut u8) -> Option<crate::KeyPress> {
+    // SAFETY: CEF passes the NSEvent it was given, alive for the length of the callback.
+    let event = unsafe { os_event.cast::<NSEvent>().as_ref() }?;
+    if event.r#type() != objc2_app_kit::NSEventType::KeyDown {
+        return None;
+    }
+    let now = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+    Some(crate::KeyPress { chord: chord_of(event), repeat: event.isARepeat(), pressed: event.timestamp(), now })
 }
 
 /// If a tab is in HTML5 fullscreen and plain Escape lands on a non-page window (e.g. the parent

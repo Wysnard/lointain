@@ -873,7 +873,16 @@ impl State {
 
     /// Runs a key's command by its keys.toml id (`bar.open`, `tab.3`, or any bar action id).
     pub fn shortcut(&mut self, id: &str, tx: &mut Tx) {
+        // A question on screen is answered first: nothing is kept or let go under it.
+        if self.confirm.is_some() && (lointain_core::keys::page_first(id) || id == "space.let_go") {
+            return;
+        }
         match id {
+            "folder.keep" | "folder.let_go" if self.bar_folder().is_none() => {
+                if self.b.current().active.is_some() {
+                    self.notify("This tab is not in a folder");
+                }
+            }
             "page.copy_url" => self.copy_active_url(true, tx),
             "bar.open" => {
                 if self.bar.open && self.bar.mode == BarMode::Find {

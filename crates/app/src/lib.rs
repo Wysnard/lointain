@@ -1258,6 +1258,7 @@ pub fn chord_of(ev: &KeyEvent) -> Option<lointain_core::keys::Chord> {
 
 /// Keys that reach the browser window itself (the page has its own handler in the engine).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use lointain_core::keys;
     if s.confirm.is_some() && confirm::on_key(s, ev, tx) {
         return true;
     }
@@ -1403,7 +1404,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let Some(id) = chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string)) else { return false };
-    if matches!(id.as_str(), "bar.open" | "find.open") && tx.key_repeat() {
+    // A page-first key belongs to the text field it is typed in, as to a page's (⌃D deletes
+    // forward): nothing of Lointain's runs while someone types.
+    if keys::page_first(&id) && tx.text_focused() {
+        return false;
+    }
+    if (keys::once_per_press(&id) || id == "find.open") && tx.key_repeat() {
         return true;
     }
     s.shortcut(&id, tx);

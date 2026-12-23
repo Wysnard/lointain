@@ -596,3 +596,27 @@ fn a_private_page_never_shows_on_the_shelf() {
     assert!(!rt.state.b.in_private() && rt.state.held.tabs() == [b]);
     assert!(rt.state.shelf_rows("").iter().all(|r| !format!("{r:?}").contains("secret")));
 }
+
+/// The keys for keeping and letting go, as Chromium's side hands them over once the page has left
+/// them (`Event::Shortcut`): ⌃D keeps the folder and touches no page; ⌃W lets the folder go, its
+/// pages waiting for Undo; with no folder left, nothing is sent at all.
+#[test]
+fn the_folder_keys_a_page_left_keep_and_let_go_of_the_folder_on_screen() {
+    let (mut rt, replay) = live();
+    let tabs = [open(&mut rt, "https://a.example/"), open(&mut rt, "https://b.example/")];
+    let sp = rt.state.b.active_space;
+    rt.state.b.create_folder(sp, "Trip", Section::Regular, &tabs).unwrap();
+    let key = |id: &'static str| move |rt: &mut Runtime<State>, replay: &RefCell<Replay>| shortcut(rt, replay, id);
+    let kept = sent_by(&mut rt, &replay, |rt| key("folder.keep")(rt, &replay));
+    assert_eq!(rt.state.b.active_folder().map(|f| f.section), Some(Section::Kept));
+    assert!(!kept.iter().any(|c| matches!(c, Command::HoldTab { .. } | Command::CloseTab(_))), "{kept:?}");
+    let gone = sent_by(&mut rt, &replay, |rt| key("folder.let_go")(rt, &replay));
+    let held: Vec<u64> = gone.iter().filter_map(|c| if let Command::HoldTab { tab, .. } = c { Some(*tab) } else { None }).collect();
+    assert_eq!(held, tabs.map(|t| t.0));
+    assert_eq!(rt.state.b.archived_folders.len(), 1);
+    let none = sent_by(&mut rt, &replay, |rt| key("folder.let_go")(rt, &replay));
+    assert!(none.is_empty(), "{none:?}");
+    undo(&mut rt);
+    settle(&mut rt);
+    assert!(rt.state.b.current().folders.iter().any(|f| f.name == "Trip") && rt.state.b.archived_folders.is_empty());
+}

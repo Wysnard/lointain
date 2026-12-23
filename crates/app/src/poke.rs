@@ -131,11 +131,12 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             Err(e) => eprintln!("[poke] key {arg}: {e}"),
         },
         // A real key event into the page, through AppKit: "press=cmd+s" or "press=esc".
-        "press" => {
+        // "hold=ctrl+d" keeps the key down for five repeats.
+        "press" | "hold" => {
             if arg.eq_ignore_ascii_case("esc") || arg.eq_ignore_ascii_case("escape") {
                 if let Some(t) = s.b.current().active {
                     eprintln!("[poke] press esc into the page");
-                    engine::send_key(t.0, 53, '\x1b', 0);
+                    engine::send_key(t.0, 53, '\x1b', 0, 0);
                 }
             } else {
                 match lointain_core::keys::Chord::parse(arg) {
@@ -144,8 +145,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                         const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
                         let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
                         if let Some(t) = s.b.current().active {
-                            eprintln!("[poke] press {} into the page", c.text());
-                            engine::send_key(t.0, mac, ch, c.flags());
+                            eprintln!("[poke] {name} {} into the page", c.text());
+                            engine::send_key(t.0, mac, ch, c.flags(), if name == "hold" { 5 } else { 0 });
                         }
                     }
                     Err(e) => eprintln!("[poke] press {arg}: {e}"),
@@ -157,7 +158,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
             if let Some(t) = s.b.current().active {
                 for ch in arg.chars() {
-                    engine::send_key(t.0, MAC.find(ch).map(|i| i as u16).unwrap_or(0), ch, 0);
+                    engine::send_key(t.0, MAC.find(ch).map(|i| i as u16).unwrap_or(0), ch, 0, 0);
                 }
             }
         }
@@ -199,6 +200,21 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             if let Some(t) = s.b.spaces.iter().find(|sp| sp.name == arg).and_then(|sp| sp.active) {
                 engine::stray_page(t.0);
             }
+        }
+        // Puts the active tab in a new folder NAME.
+        "folder" => {
+            let sp = s.b.active_space;
+            if let Some(t) = s.b.current().active {
+                let _ = s.b.create_folder(sp, arg, lointain_core::Section::Regular, &[t]);
+                tx.animated();
+            }
+        }
+        // Prints whether the active tab is kept, its folder and whether that is kept, how many
+        // folders wait on the shelf, and what question is on screen.
+        "kept?" => {
+            let t = s.b.current().active;
+            let folder = s.b.active_folder().map(|f| (f.name.clone(), f.section == lointain_core::Section::Kept));
+            eprintln!("[poke] kept tab={} folder={folder:?} shelf={} confirm={}", t.is_some_and(|t| s.b.current().is_preserved(t)), s.b.archived_folders.len(), s.confirm.is_some());
         }
         // Prints whether the active tab's page has the keys (its window is key).
         "focus?" => {

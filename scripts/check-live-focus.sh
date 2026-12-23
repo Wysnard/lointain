@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live checks that need the app to be the active app, so they TAKE FOCUS (about 25 s): only
+# The live checks that need the app to be the active app, so they TAKE FOCUS (about 35 s): only
 # what real focus and real keys can show. Everything else live runs in the background, with no
 # focus taken: scripts/check-live.sh.
 #   1. keys.toml rebinds live: a real ⌘S reaches the page once freed, and a typo keeps the last good keys
@@ -10,6 +10,8 @@
 #      the cursor over the sidebar once)
 #   5. HTML5 video fullscreen + Escape keeps Lointain in macOS Full Screen and preserves all three
 #      top-left traffic light buttons (both fullscreen and windowed)
+#   6. page-first keys in a page that really has the keyboard: ⌃W in a text field lets go of
+#      nothing, on a page that leaves it the folder goes (break-live 57 and 58 have every other case)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
 set -uo pipefail
@@ -90,6 +92,14 @@ if [ "$(grep -c '\[poke\] fs parent_fs=false html_fs=Some(3) lights=\[true, true
 else bad "HTML5 fullscreen enter in windowed parent"; fi
 if [ "$(grep -c '\[poke\] fs parent_fs=false html_fs=None lights=\[true, true, true\] ' "$log")" -eq 2 ]; then ok "all three traffic light buttons stayed visible after exiting both fullscreens"
 else bad "traffic light buttons after fullscreen exit"; fi
+quit
+
+echo "run 6: ⌃W reaches the page first, in a window that is key"
+rm -rf "$home"
+keys_url="file://$PWD/crates/app/tests/pages/keys.html"
+LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=$keys_url?m=input,3.5:folder=Field,5:click-page,5.5:press=ctrl+w,6.2:kept?,6.5:open=$keys_url?m=plain,7:folder=Plain,8.5:click-page,9:hold=ctrl+w,10:focus?,10.2:kept?"
+expect "typing in a field, the folder stays" 'folder=Some(("Field", false)) shelf=0'
+expect "on a page that leaves the key, one folder goes" 'shelf=1 confirm=false'
 quit
 
 echo

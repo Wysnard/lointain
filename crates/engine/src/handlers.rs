@@ -1185,7 +1185,7 @@ wrap_keyboard_handler! {
         key: SharedKey,
     }
     impl KeyboardHandler {
-        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, _is_shortcut: Option<&mut i32>) -> i32 {
+        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, is_shortcut: Option<&mut i32>) -> i32 {
             let key = key_of(&self.key);
             let Some(e) = event else { return 0 };
             if debug() {
@@ -1202,7 +1202,7 @@ wrap_keyboard_handler! {
                     close_popover();
                     return 1;
                 }
-                return match shortcut_for(e.windows_key_code, e.modifiers) {
+                return match shortcut_for(e.windows_key_code, e.modifiers).filter(|id| !page_first(id)) {
                     Some(id) => {
                         close_popover();
                         if id != "tab.close" && id != "extension.popup" {
@@ -1291,12 +1291,47 @@ wrap_keyboard_handler! {
                 return 1;
             }
             match shortcut_for(e.windows_key_code, e.modifiers) {
+                // A page-first key goes on to the page: `on_key_event` has it if the page leaves
+                // it. Naming a ⌘ chord a shortcut keeps Chrome from running its own use of it
+                // before the page (⇧⌘W closes the window). Not a ⌃ chord, which Chrome leaves
+                // alone: it would cost the page the key's `keypress`.
+                Some(s) if page_first(&s) => {
+                    if let Some(flag) = is_shortcut.filter(|_| e.modifiers & CMD != 0) {
+                        *flag = 1;
+                    }
+                    0
+                }
                 Some(s) => {
                     emit(Event::Shortcut(s));
                     1
                 }
                 None => 0,
             }
+        }
+        /// A key the page and its text field left unused. The page-first commands
+        /// (`lointain_core::keys::PAGE_FIRST`) run here, never before the page. Chromium does not
+        /// call this for a key the page used, a page no longer shown, or an input method's key.
+        fn on_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, os_event: *mut u8) -> i32 {
+            let key = key_of(&self.key);
+            let Some(e) = event.filter(|e| e.type_ == KeyEventType::RAWKEYDOWN) else { return 0 };
+            if key == POPUP || is_preview_key(key) {
+                return 0;
+            }
+            #[cfg(target_os = "macos")]
+            let press = mac::key_press(os_event);
+            #[cfg(not(target_os = "macos"))]
+            let press: Option<KeyPress> = { let _ = os_event; None };
+            let Some(press) = press else { return 0 };
+            let by_chord = press.chord.and_then(|(code, mods)| shortcut_for(code, mods));
+            let Some(id) = by_chord.or_else(|| shortcut_for(e.windows_key_code, e.modifiers)).filter(|id| page_first(id)) else { return 0 };
+            if left_by_page(&id, e.focus_on_editable_field != 0, &press) {
+                if key == POPOVER {
+                    close_popover();
+                }
+                emit(Event::Shortcut(id));
+            }
+            // Lointain's either way: Chromium's own use of the chord (⌘D bookmarks) never runs.
+            1
         }
     }
 }
