@@ -1,36 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle
-# defect: crates/trial/src/drive.rs:386 edit: a run the agent did not end is left going
+# defect: crates/trial/src/drive.rs:405 edit: a run the agent did not end is left going
 # exit: 101
-# digest: da2fe2c177c800aa
-FAIL  trial-ends-clean. a planted defect made the check fail at crates/trial/src/drive.rs:386: edit: a run the agent did not end is left going (exit 101)
-running 9 tests
-. 1/9
+# digest: 821c9e4d57f4abff
+FAIL  trial-ends-clean. a planted defect made the check fail at crates/trial/src/drive.rs:405: edit: a run the agent did not end is left going (exit 101)
+running 11 tests
+... 3/11
 an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so --- FAILED
-an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked --- FAILED
-. 4/9
 an_answer_ends_the_run_with_its_first_sentence --- FAILED
-....
+......
 failures:
 
 ---- an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so stdout ----
 
-thread 'an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so' (9893095) panicked at crates/trial/tests/lifecycle.rs:168:5:
+thread 'an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so' (10091592) panicked at crates/trial/tests/lifecycle.rs:168:5:
 assertion `left == right` failed
   left: (false, false, None)
  right: (true, true, Some("fake is not signed in."))
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked stdout ----
-
-thread 'an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked' (9893096) panicked at crates/trial/tests/lifecycle.rs:261:5:
-assertion `left == right` failed
-  left: (false, false, None)
- right: (true, true, Some("Stopped: fake had more than the browser tools."))
-
 ---- an_answer_ends_the_run_with_its_first_sentence stdout ----
 
-thread 'an_answer_ends_the_run_with_its_first_sentence' (9893097) panicked at crates/trial/tests/lifecycle.rs:148:5:
+thread 'an_answer_ends_the_run_with_its_first_sentence' (10091594) panicked at crates/trial/tests/lifecycle.rs:148:5:
 assertion `left == right` failed
   left: (false, false, None)
  right: (true, false, Some("The ferry leaves at 17:45."))
@@ -38,9 +29,8 @@ assertion `left == right` failed
 
 failures:
     an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so
-    an_agent_that_shows_a_tool_of_its_own_ends_the_run_as_unlocked
     an_answer_ends_the_run_with_its_first_sentence
 
-test result: FAILED. 6 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.93s
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.43s
 
 error: test failed, to rerun pass `-p lointain-agent-trial --test lifecycle`

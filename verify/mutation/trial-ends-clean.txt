@@ -2,10 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle
 mutate trial-ends-clean
 files crates/trial/src/drive.rs, crates/trial/src/procs.rs
 planted 4 edits from the list you wrote.
-killed    4. The check failed on a planted defect.
+killed    4 (1 by a timeout). The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     4 of 4 caught of the defects that ran, 100%.
+score     4 of 4 caught of the defects that ran, 100%. Without the 1 that only ran out of time: 3 of 4, 75%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,7 +13,7 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/trial/src/drive.rs:386  edit: a run the agent did not end is left going. exit 101
+  killed    crates/trial/src/drive.rs:405  edit: a run the agent did not end is left going. exit 101
   killed    crates/trial/src/procs.rs:146  edit: processes left over are not killed. exit 101
-  killed    crates/trial/src/drive.rs:225  edit: the time limit does nothing. exit 101
-  killed    crates/trial/src/drive.rs:249  edit: a stopped run stays going while its agent winds down. exit 101
+  killed    crates/trial/src/drive.rs:227  edit: the time limit does nothing. timed out after 91 s
+  killed    crates/trial/src/drive.rs:251  edit: a stopped run stays going while its agent winds down. exit 101

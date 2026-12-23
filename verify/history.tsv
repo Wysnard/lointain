@@ -5347,3 +5347,30 @@ ts	id	event	commit	hash	note	result
 2026-12-23T13:56:15Z	trial-fails-closed	mutate	dad8752	bd36f4c0de34f96f	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
 2026-12-23T13:56:15Z	trial-ends-clean	run	dad8752	2e188c767dc7ad54	exit 0, 18.7 s	holds
 2026-12-23T13:56:34Z	trial-ends-clean	sync	dad8752	2e188c767dc7ad54	the ending decision was moved into a function, unchanged	holds
+2026-12-23T14:18:35Z	mcp-run-token	mutate	b8da703	7592272766a1523a	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T14:18:51Z	mcp-no-token-out	mutate	b8da703	7592272766a1523a	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T14:19:05Z	mcp-bounded	mutate	b8da703	7592272766a1523a	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T14:22:10Z	trial-ends-clean	mutate	b8da703	8994021a26cb31ec	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T14:22:30Z	trial-fails-closed	mutate	b8da703	49cb613aa0003cf1	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T14:22:34Z	seam-sweep	run	b8da703	3c0c2e66df3ba269	exit 0, 17.1 s	holds
+2026-12-23T14:22:51Z	settings-parity	run	b8da703	775f399ffabe5eb1	exit 0, 4.1 s	holds
+2026-12-23T14:22:55Z	folder-app-flows	run	b8da703	27c1ee0f26dc4986	exit 0, 2.7 s	holds
+2026-12-23T14:22:58Z	agent-run-tokens	run	b8da703	00c4e723c1ed0d7f	exit 0, 6.2 s	holds
+2026-12-23T14:23:04Z	cli-space-name-cap	run	b8da703	45eb5af0e6725fe9	exit 0, 0.2 s	holds
+2026-12-23T14:23:04Z	agent-ask-never-hangs	run	b8da703	013d8846deb77ea5	exit 0, 5.9 s	holds
+2026-12-23T14:23:10Z	mcp-run-token	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:10Z	mcp-no-token-out	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:11Z	mcp-bounded	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:11Z	trial-ends-clean	run	b8da703	8994021a26cb31ec	exit 0, 25.5 s	holds
+2026-12-23T14:23:36Z	trial-fails-closed	run	b8da703	49cb613aa0003cf1	exit 0, 2.3 s	holds
+2026-12-23T14:23:42Z	seam-sweep	sync	b8da703	3c0c2e66df3ba269	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	settings-parity	sync	b8da703	775f399ffabe5eb1	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	folder-app-flows	sync	b8da703	27c1ee0f26dc4986	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	agent-run-tokens	sync	b8da703	00c4e723c1ed0d7f	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	cli-space-name-cap	sync	b8da703	45eb5af0e6725fe9	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	agent-ask-never-hangs	sync	b8da703	013d8846deb77ea5	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-run-token	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-no-token-out	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-bounded	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	trial-ends-clean	sync	b8da703	8994021a26cb31ec	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	trial-fails-closed	sync	b8da703	49cb613aa0003cf1	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds

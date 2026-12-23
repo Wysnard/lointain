@@ -1,9 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::a_page_still_loading
-# defect: crates/core/src/mcp.rs:337 edit: a page that never loads is waited for far too long
+# defect: crates/core/src/mcp.rs:362 edit: a page that never loads is waited for far too long
 # exit: 101
-# digest: 9ff023e19165756b
-FAIL  mcp-bounded. a planted defect made the check fail at crates/core/src/mcp.rs:337: edit: a page that never loads is waited for far too long (exit 101)
+# digest: cffdb159ac871f12
+FAIL  mcp-bounded. a planted defect made the check fail at crates/core/src/mcp.rs:362: edit: a page that never loads is waited for far too long (exit 101)
+warning: unused variable: `wait`
+   --> crates/core/src/mcp.rs:351:36
+    |
+351 |     fn loaded(&mut self, tab: u64, wait: Duration) -> Result<(bool, String), String> {
+    |                                    ^^^^ help: if this is intentional, prefix it with an underscore: `_wait`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+
 running 1 test
 mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever --- FAILED
 
@@ -11,7 +20,7 @@ failures:
 
 ---- mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever stdout ----
 
-thread 'mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever' (9889170) panicked at crates/core/src/mcp/tests.rs:201:5:
+thread 'mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever' (10087262) panicked at crates/core/src/mcp/tests.rs:201:5:
 2000.1s
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

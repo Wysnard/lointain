@@ -13,6 +13,6 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/mcp.rs:313  edit: a tool's request goes out as the person's, with no token. exit 101
-  killed    crates/core/src/mcp.rs:380  edit: a tool asks for every tab of the person's. exit 101
-  killed    crates/core/src/mcp.rs:441  edit: finish keeps the folder as the person would. exit 101
+  killed    crates/core/src/mcp.rs:335  edit: a tool's request goes out as the person's, with no token. exit 101
+  killed    crates/core/src/mcp.rs:413  edit: a tool asks for every tab of the person's. exit 101
+  killed    crates/core/src/mcp.rs:474  edit: finish keeps the folder as the person would. exit 101

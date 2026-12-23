@@ -1,7 +1,7 @@
 [
  {
   "file": "crates/core/src/mcp.rs",
-  "find": "            if waited >= LOAD_WAIT {",
+  "find": "            if waited >= wait || self.browser.stuck(&page) {",
   "replace": "            if waited >= LOAD_WAIT * 100 {",
   "why": "a page that never loads is waited for far too long"
  },
