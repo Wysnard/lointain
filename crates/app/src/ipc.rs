@@ -1396,13 +1396,16 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
             }
         }
-        FolderCmd::Forget { archive } => match s.b.delete_archived_folder(lointain_core::ArchiveId(archive)) {
-            Ok(a) => {
-                s.dirty = true;
-                (IpcResponse::ok(serde_json::json!({ "forgot": archive, "name": a.folder.name })), true)
+        FolderCmd::Forget { archive } => {
+            let id = lointain_core::ArchiveId(archive);
+            match s.b.archived_folders.iter().find(|a| a.id == id).map(|a| a.folder.name.clone()) {
+                Some(name) => {
+                    s.delete_let_go_folder(id);
+                    (IpcResponse::ok(serde_json::json!({ "forgot": archive, "name": name })), true)
+                }
+                None => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
             }
-            Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
-        },
+        }
         cmd => {
             let q = match &cmd {
                 FolderCmd::Keep { folder }
@@ -1437,11 +1440,10 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
                 FolderCmd::Close { .. } => s.close_folder_tabs(fid),
                 FolderCmd::LetGo { .. } => {
-                    let archive = kept && !s.b.space(sid).is_some_and(|x| x.private);
-                    let before = s.b.archived_folders.last().map(|a| a.id);
+                    let private = s.b.space(sid).is_some_and(|x| x.private);
                     s.let_go_folder(fid);
                     let after = s.b.archived_folders.last().map(|a| a.id);
-                    if archive && after != before {
+                    if !private {
                         return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": after.map(|a| a.0) })), true);
                     }
                 }
@@ -1449,7 +1451,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                     if s.b.space(sid).is_some_and(|x| x.private) {
                         return (IpcResponse::err("private folders are never archived"), false);
                     }
-                    s.archive_folder(fid);
+                    s.let_go_folder(fid);
                     let id = s.b.archived_folders.last().map(|a| a.id.0);
                     return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": id })), true);
                 }

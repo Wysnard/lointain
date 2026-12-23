@@ -21,7 +21,7 @@ pub struct ArchivedFolder {
     pub owner: Option<FolderOwner>,
 }
 
-/// One folder archived on its own, out of a space that stays (restored from the bar).
+/// One folder let go on its own, out of a space that stays: it waits on the shelf.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArchivedFolderEntry {
     pub id: ArchiveId,
@@ -33,6 +33,10 @@ pub struct ArchivedFolderEntry {
     pub archived_at: u64,
     /// Where it sat among its space's folders, so a restore puts it back there.
     pub position: usize,
+    /// It held regular tabs, not kept links, so it may leave the shelf by itself in the end
+    /// ([`Browser::fade_let_go`]). Never set for one archived by a build before the shelf: the
+    /// person was promised it would wait.
+    pub fades: bool,
 }
 
 /// A split pair preserved inside an archived space, indexed in `Space::ordered()` order.
@@ -249,6 +253,10 @@ impl Browser {
             archived_at,
             jar: sp.jar,
         };
+        // Folders let go from it before find it again by name when it comes back.
+        for a in self.archived_folders.iter_mut().filter(|a| a.space == id) {
+            a.space_name = archived_space.name.clone();
+        }
         let i = self.spaces.iter().position(|s| s.id == id).expect("checked");
         let s = self.spaces.remove(i);
         let closed: Vec<TabId> = s.ordered().collect();
@@ -428,6 +436,13 @@ impl Browser {
         sp.active = active_candidate;
         sp.splits = valid_splits;
 
+        // The folders let go from it before it was: they belong to it again.
+        let name = self.space(sid).expect("inserted above").name.clone();
+        let here: Vec<SpaceId> = self.spaces.iter().map(|s| s.id).collect();
+        for a in self.archived_folders.iter_mut().filter(|a| !here.contains(&a.space) && a.space_name == name) {
+            a.space = sid;
+        }
+
         if switch {
             self.active_space = sid;
         }
@@ -440,7 +455,7 @@ impl Browser {
         Ok(self.archived.remove(pos))
     }
 
-    // ---- Archiving one folder -------------------------------------------------------------------
+    // ---- Letting one folder go -------------------------------------------------------------------
 
     /// Archives folder `fid` of `space` on its own: its tabs leave the space and the folder (name,
     /// section, colour, owner, every tab's address and kept origin) waits in `archived_folders`.
@@ -458,8 +473,34 @@ impl Browser {
         let position = sp.folders.iter().position(|x| x.id == fid).unwrap_or(0);
         let removed = self.remove_folder_and_tabs(space, fid)?;
         let id = ArchiveId(self.fresh());
-        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position });
+        let fades = folder.section == Section::Regular;
+        self.archived_folders.push(ArchivedFolderEntry { id, space, space_name, folder, archived_at, position, fades });
         Ok((id, removed))
+    }
+
+    /// Lets folders of regular tabs fade from the shelf: those let go more than
+    /// [`FADE_DAYS`](crate::shelf::FADE_DAYS) ago, and the oldest beyond
+    /// [`MAX_FADING`](crate::shelf::MAX_FADING). Before the shelf such a folder was gone the moment
+    /// it was let go. Kept folders and Spaces never fade: only the person deletes those. Returns
+    /// how many went.
+    pub fn fade_let_go(&mut self, now: u64) -> usize {
+        let before = self.archived_folders.len();
+        let old = |a: &ArchivedFolderEntry| crate::shelf::fades_in(a.archived_at, now) == Some(0);
+        let mut over = self.archived_folders.iter().filter(|a| a.fades && !old(a)).count().saturating_sub(crate::shelf::MAX_FADING);
+        self.archived_folders.retain(|a| {
+            if !a.fades {
+                return true;
+            }
+            if old(a) {
+                return false;
+            }
+            // Oldest first, as they were let go.
+            over == 0 || {
+                over -= 1;
+                false
+            }
+        });
+        before - self.archived_folders.len()
     }
 
     /// Puts an archived folder back: into the space it came from when that space is still here

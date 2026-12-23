@@ -236,7 +236,7 @@ fn a_folders_undo_brings_back_its_page_with_text() {
         let fid = rt.state.b.create_folder(sp, "Trip", section, &tabs).unwrap();
         match how {
             "let go" => rt.state.let_go_folder(fid),
-            "archive" => rt.state.archive_folder(fid),
+            "archive" => rt.state.let_go_folder(fid),
             _ => rt.state.close_folder_tabs(fid),
         }
         answer(&mut rt, &replay, 1, "");
@@ -352,7 +352,7 @@ fn a_restored_folder_or_space_gets_its_page_back() {
     let tabs: Vec<TabId> = ["a", "a", "b"].iter().map(|h| open(&mut rt, &format!("https://{h}.example/"))).collect();
     let other = open(&mut rt, "https://other.example/");
     let fid = rt.state.b.create_folder(sp, "Trip", Section::Kept, &tabs).unwrap();
-    rt.state.archive_folder(fid);
+    rt.state.let_go_folder(fid);
     for (n, why) in [(1, ""), (2, "typing"), (3, "")] {
         answer(&mut rt, &replay, n, why);
     }

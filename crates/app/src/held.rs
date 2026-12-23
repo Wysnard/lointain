@@ -222,6 +222,11 @@ impl State {
         self.release_held_if(|h| h.jar == Some(jar));
     }
 
+    /// Lets the pages of a folder or Space deleted from the shelf go.
+    pub(crate) fn release_held_of(&mut self, id: ArchiveId) {
+        self.release_held_if(|h| h.shelf == Some(id));
+    }
+
     /// An Undo was just offered: what closed since the last one is its own.
     pub(crate) fn claim_held(&mut self) {
         self.held.offer = self.held.next;

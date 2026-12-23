@@ -466,10 +466,7 @@ impl State {
             }
             FollowupTarget::DeleteArchivedFolder(id) => {
                 // Forgotten for good; the list stays open on what is left.
-                if let Ok(a) = self.b.delete_archived_folder(id) {
-                    self.dirty = true;
-                    self.notify(format!("Deleted “{}” for good", a.folder.name));
-                }
+                self.delete_let_go_folder(id);
                 self.bar.archived_filter.clear();
                 self.enter_command_scope(CommandScope::ArchivedFolders);
                 tx.instant();

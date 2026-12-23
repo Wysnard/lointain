@@ -1034,3 +1034,61 @@ fn a_snapshot_undo_survives_page_news_and_nothing_else() {
     edited.create_folder(s, "Mine", Section::Regular, &[]).unwrap();
     assert!(!base.same_but_for_page_news(&edited), "a new folder is");
 }
+
+/// Regular folders fade from the shelf after FADE_DAYS, or past MAX_FADING of them, oldest first.
+/// A kept folder, a Space, and anything archived before the shelf stays however old it is.
+#[test]
+fn only_let_go_regular_folders_fade() {
+    use crate::shelf::{FADE_DAYS, MAX_FADING, fades_in};
+    const DAY: u64 = 86_400;
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let go = |b: &mut Browser, name: &str, section, at| {
+        let t = b.new_tab(home, "https://a.example").unwrap();
+        let f = b.create_folder(home, name, section, &[t]).unwrap();
+        b.archive_folder(home, f, at).unwrap()
+    };
+    go(&mut b, "Kept", Section::Kept, 1);
+    go(&mut b, "Old build's", Section::Regular, 1);
+    b.archived_folders[1].fades = false;
+    b.archive_space(work, 1).unwrap();
+    let start = 1_800_000_000;
+    go(&mut b, "Task", Section::Regular, start);
+    assert_eq!(b.fade_let_go(start + FADE_DAYS * DAY - 1), 0, "still its last day");
+    assert_eq!((fades_in(start, start), fades_in(start, start + FADE_DAYS * DAY - 1), fades_in(0, start)), (Some(FADE_DAYS), Some(1), None));
+    assert_eq!(fades_in(start, start - DAY), Some(FADE_DAYS), "a clock set back takes nothing away");
+    assert_eq!(b.fade_let_go(start + FADE_DAYS * DAY), 1);
+    let names = |b: &Browser| b.archived_folders.iter().map(|a| a.folder.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&b), ["Kept", "Old build's"]);
+    for i in 0..MAX_FADING + 2 {
+        go(&mut b, &format!("Run {i}"), Section::Regular, start + i as u64);
+    }
+    assert_eq!(b.fade_let_go(start + 200), 2);
+    assert_eq!(names(&b)[..3], ["Kept", "Old build's", "Run 2"]);
+    assert_eq!((b.archived_folders.len(), b.archived.len()), (MAX_FADING + 2, 1));
+}
+
+/// A folder let go, then its Space (renamed in between): the folder waits, and once the Space is
+/// back it goes back into it, at its place. While the Space is away it lands in the current one.
+#[test]
+fn a_folder_finds_its_space_again_once_that_is_back() {
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let mut ids = vec![];
+    for name in ["One", "Two", "Three"] {
+        let t = b.new_tab(work, "https://a.example").unwrap();
+        ids.push(b.create_folder(work, name, Section::Regular, &[t]).unwrap());
+    }
+    let (two, _) = b.archive_folder(work, ids[1], 1).unwrap();
+    let (three, _) = b.archive_folder(work, ids[2], 2).unwrap();
+    b.rename_space(work, "Office").unwrap();
+    let (office, _, _) = b.archive_space(work, 3).unwrap();
+    assert_eq!(b.restore_archived_folder(three, home).unwrap().0, home);
+    // Over a restart too, where only names say which Space is which.
+    let mut b = crate::session::restore(&crate::session::save(&b)).unwrap();
+    let back = b.restore_archived_space(office).unwrap();
+    let here = b.spaces[0].id;
+    assert_eq!(b.restore_archived_folder(two, here).unwrap().0, back);
+    assert_eq!(b.space(back).unwrap().folders.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
+    assert!(b.check().is_empty(), "{:?}", b.check());
+}

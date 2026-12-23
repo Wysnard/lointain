@@ -1409,7 +1409,7 @@ impl State {
             }
             Action::ArchiveFolder => {
                 if let MenuTarget::Folder(fid) = menu.target {
-                    self.archive_folder(fid);
+                    self.let_go_folder(fid);
                 }
             }
             Action::LetGoFolder => {

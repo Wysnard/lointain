@@ -32,3 +32,17 @@ pub struct ClosedTab {
     /// Its Space was let go since: it waits with that Space, and comes back with it.
     pub with_space: Option<ArchiveId>,
 }
+
+/// How many days a let-go folder of regular tabs waits before it fades. Kept folders and Spaces
+/// wait until the person deletes them.
+pub const FADE_DAYS: u64 = 30;
+/// How many of them wait at most, the newest kept, so a busy agent cannot fill the session file.
+pub const MAX_FADING: usize = 100;
+
+const DAY: u64 = 86_400;
+
+/// Whole days left, rounded up, before what was let go at `at` fades: 0 when its time is up.
+/// `None` when `at` was never recorded. A clock set back leaves it its full time.
+pub fn fades_in(at: u64, now: u64) -> Option<u64> {
+    (at > 0).then(|| (FADE_DAYS * DAY).saturating_sub(now.saturating_sub(at)).div_ceil(DAY))
+}

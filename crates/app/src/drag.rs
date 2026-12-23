@@ -475,8 +475,12 @@ pub enum UndoKind {
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
     HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry>, removed: crate::history_store::Removed },
-    /// Letting go of a folder: Undo puts the folder back (same addresses, colour, owner, place)
-    /// however the rest of the browser changed since, while its space is still there.
+    /// Letting go of a folder: Undo takes it back from the shelf to its place, however the rest of
+    /// the browser changed since, while it is there and so is its Space. `tabs`: its tabs as they
+    /// were, in order, for the `splits` that had one and the tab that was active.
+    ShelveFolder { archive: ArchiveId, tabs: Vec<TabId>, splits: Vec<lointain_core::Split>, was_active: Option<TabId> },
+    /// Letting go of a private folder, which reaches no shelf: Undo puts it back (same addresses,
+    /// colour, place) while the session lasts.
     LetGoFolder { space: SpaceId, folder: Box<lointain_core::ArchivedFolder>, position: usize },
     /// Archiving a normal Space: Undo restores that exact archive to its original sidebar index
     /// without touching newer edits in other spaces, and refuses if the archive was permanently deleted.
@@ -776,6 +780,9 @@ impl State {
             Some(UndoKind::ArchiveSpace { archive_id, .. }) => {
                 !self.b.in_private() && self.b.archived_space(*archive_id).is_some()
             }
+            Some(UndoKind::ShelveFolder { archive, .. }) => {
+                !self.b.in_private() && self.b.archived_folders.iter().any(|a| a.id == *archive && self.b.space(a.space).is_some())
+            }
             Some(UndoKind::LetGoFolder { space, .. }) => self.b.space(*space).is_some(),
             Some(UndoKind::RestoreArchivedSpace { space_id, expected_space, expected_tabs, .. }) => {
                 if self.b.in_private() || !self.b.can_archive_normal() {
@@ -1025,6 +1032,20 @@ impl State {
             UndoKind::HistoryRemoved { entries, removed } => {
                 self.put_back_history(entries, removed);
                 self.keep_swept_history();
+            }
+            UndoKind::ShelveFolder { archive, tabs, splits, was_active } => {
+                if let Ok((space, _, ids)) = self.b.restore_archived_folder(archive, self.b.active_space) {
+                    self.bring_back_held(Some(&ids));
+                    let now = |id: TabId| tabs.iter().position(|t| *t == id).and_then(|i| ids.get(i).copied()).unwrap_or(id);
+                    for sp in splits {
+                        let _ = self.b.restore_split(space, lointain_core::Split { a: now(sp.a), b: now(sp.b), ..sp });
+                    }
+                    if let Some(a) = was_active.map(now).filter(|a| self.b.active_space == space && self.b.tab(*a).is_some_and(|t| t.open)) {
+                        let _ = self.b.select_tab(a);
+                        self.keys_to_page(had_page);
+                    }
+                    self.dirty = true;
+                }
             }
             UndoKind::LetGoFolder { space, folder, position } => {
                 if let Ok((_, ids)) = self.b.put_back_folder(space, &folder, position) {

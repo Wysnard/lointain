@@ -615,66 +615,61 @@ impl State {
         }
     }
 
-    /// Lets folder `fid` go. A kept folder holds the person's links, so it goes to the folder
-    /// archive (Archived folders brings it back); a regular folder's tabs close, their pages go
-    /// on the reopen list (⇧⌘T) and the folder is removed, with Undo.
+    /// Lets folder `fid` go, kept or regular: it leaves the sidebar whole for the shelf, which
+    /// brings it back whole. An agent's run over it ends. In private browsing, which leaves nothing
+    /// behind, its tabs close for good.
     pub fn let_go_folder(&mut self, fid: FolderId) {
         self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let Some((name, section)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.section)) else { return };
-        let was_private = self.b.space(sp).is_some_and(|x| x.private);
-        if section == Section::Kept && !was_private {
-            // A kept folder's links are the person's: letting it go archives it.
-            self.archive_folder(fid);
-            return;
-        }
-        let note = format!("Removed “{name}” · ⇧⌘T reopens its tabs");
-        let snap = self.b.folder_snapshot(sp, fid).map(|(folder, position)| crate::drag::Undo {
-            kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position },
-            note: note.clone(),
-            landed: None,
-        });
-        let pages = self.folder_pages(sp, fid);
-        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
-        // ⇧⌘T reopens them one by one, as after deleting a space.
-        self.drop_tab_pages(&removed, &pages, Went::Tabs);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
-        if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
-            self.end_private();
-            return;
-        }
-        self.undo = snap;
-        self.notify_undo(note);
-        self.sync_focus_after_close(false);
-        self.dirty = true;
-    }
-
-    /// Archives folder `fid` out of the sidebar (its pages close); the bar's Archived folders
-    /// brings it back. Not in private browsing, whose pages are never kept.
-    pub fn archive_folder(&mut self, fid: FolderId) {
-        self.end_run(fid);
-        let Some(sp) = self.b.folder_space(fid) else { return };
-        let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
         if self.b.space(sp).is_some_and(|x| x.private) {
-            self.notify("Private folders are never archived");
+            self.let_go_private_folder(sp, fid);
             return;
         }
-        let note = format!("Archived “{name}”");
-        let snap = self.snapshot_undo(note.clone(), None);
-        let at = lointain_core::session::unix_now_secs();
+        let Some((name, tabs)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.tabs.clone())) else { return };
+        let splits = self.b.space(sp).into_iter().flat_map(|s| &s.splits).filter(|x| tabs.contains(&x.a) || tabs.contains(&x.b)).copied().collect();
+        let was_active = self.b.space(sp).and_then(|s| s.active).filter(|a| tabs.contains(a));
         let pages = self.folder_pages(sp, fid);
-        let Ok((archive, removed)) = self.b.archive_folder(sp, fid, at) else { return };
+        let now = lointain_core::session::unix_now_secs();
+        let Ok((archive, removed)) = self.b.archive_folder(sp, fid, now) else { return };
+        self.b.fade_let_go(now);
         self.drop_tab_pages(&removed, &pages, Went::Folder);
         self.held.went_with(archive);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
         }
-        self.undo = Some(snap);
+        let note = format!("Let go of “{name}”");
+        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });
         self.notify_undo(note);
         self.sync_focus_after_close(false);
         self.dirty = true;
+    }
+
+    fn let_go_private_folder(&mut self, sp: SpaceId, fid: FolderId) {
+        let Some((folder, position)) = self.b.folder_snapshot(sp, fid) else { return };
+        let pages = self.folder_pages(sp, fid);
+        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
+        self.drop_tab_pages(&removed, &pages, Went::Tabs);
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        if self.b.space(sp).is_some_and(|p| p.is_empty()) {
+            self.end_private();
+            return;
+        }
+        let note = format!("Closed “{}”", folder.name);
+        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });
+        self.notify_undo(note);
+        self.sync_focus_after_close(false);
+        self.dirty = true;
+    }
+
+    /// Deletes a folder from the shelf for good, with any page of it still waiting.
+    pub fn delete_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> bool {
+        let Ok(a) = self.b.delete_archived_folder(id) else { return false };
+        self.release_held_of(id);
+        self.notify(format!("Deleted “{}” for good", a.folder.name));
+        self.dirty = true;
+        true
     }
 
     /// Restores an archived folder into its space (or the current one) and shows it.
@@ -784,7 +779,7 @@ impl State {
             Action::ReleaseFolder => self.convert_folder(fid, Section::Regular),
             Action::CloseFolderTabs => self.close_folder_tabs(fid),
             Action::LetGoFolder => self.let_go_folder(fid),
-            Action::ArchiveFolder => self.archive_folder(fid),
+            Action::ArchiveFolder => self.let_go_folder(fid),
             Action::SplitInFolder => self.split_in_folder(fid),
             Action::DuplicateFolder => self.duplicate_folder(fid),
             Action::SearchInFolder => self.open_folder_scope(fid, tx),

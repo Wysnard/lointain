@@ -118,14 +118,15 @@ fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go(
     let archived = resp.data.unwrap()["archived"].as_u64().expect("archive id");
     assert_eq!(rt.state.b.current().folders.len(), n - 1);
     let (resp, _) = folder(&mut rt, FolderCmd::Archived);
-    assert_eq!(resp.data.unwrap()[0]["name"], "Flights");
+    let list = resp.data.unwrap();
+    assert_eq!((&list[0]["name"], &list[1]["name"]), (&"Hotels".into(), &"Flights".into()), "a regular folder let go waits there too");
     let (resp, _) = folder(&mut rt, FolderCmd::Restore { archive: archived });
     let back: FolderInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
     assert_eq!((back.name.as_str(), back.tabs.len()), ("Flights", 2));
     let (resp, _) = folder(&mut rt, FolderCmd::Archive { folder: "Flights".into() });
     let archived = resp.data.unwrap()["archived"].as_u64().unwrap();
     let (resp, _) = folder(&mut rt, FolderCmd::Forget { archive: archived });
-    assert!(resp.ok && rt.state.b.archived_folders.is_empty());
+    assert!(resp.ok && rt.state.b.archived_folders.iter().map(|a| a.folder.name.as_str()).eq(["Hotels"]));
     let work = rt.state.b.spaces[1].id;
     rt.state.b.create_folder(work, "Elsewhere", lointain_core::Section::Regular, &[]).unwrap();
     let (resp, _) = folder(&mut rt, FolderCmd::Close { folder: "Elsewhere".into() });

@@ -1,0 +1,193 @@
+{
+  "spaces": [
+    {
+      "name": "Personal",
+      "hue": 6,
+      "pinned": [],
+      "folders": [
+        {
+          "name": "Links kept here",
+          "regular": false,
+          "open": true,
+          "tabs": [
+            {
+              "url": "http://127.0.0.1:47190/type.html",
+              "title": "Type",
+              "open": false
+            }
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "url": "http://127.0.0.1:47190/form.html",
+          "title": "form"
+        },
+        {
+          "url": "http://127.0.0.1:47190/next.html",
+          "title": "Lointain test next"
+        },
+        {
+          "url": "http://127.0.0.1:47190/home.html",
+          "title": "Lointain test home"
+        }
+      ],
+      "active": null,
+      "jar": 0
+    }
+  ],
+  "active_space": 0,
+  "history": [
+    {
+      "url": "http://127.0.0.1:47190/form.html",
+      "title": "form",
+      "visits": 1,
+      "last": 1797984957
+    },
+    {
+      "url": "http://127.0.0.1:47190/next.html",
+      "title": "Lointain test next",
+      "visits": 1,
+      "last": 1797984957
+    },
+    {
+      "url": "http://127.0.0.1:47190/home.html",
+      "title": "Lointain test home",
+      "visits": 1,
+      "last": 1797984958
+    }
+  ],
+  "archived": [
+    {
+      "id": 9,
+      "name": "Work",
+      "hue": 1,
+      "pinned": [],
+      "tabs": [],
+      "active": null,
+      "archived_at": 1797984968,
+      "jar": 1
+    },
+    {
+      "id": 25,
+      "name": "Side",
+      "hue": 2,
+      "pinned": [
+        {
+          "url": "http://127.0.0.1:47190/home.html",
+          "title": "Home"
+        }
+      ],
+      "kept": [
+        {
+          "url": "http://127.0.0.1:47190/form.html",
+          "title": "Form",
+          "open": false
+        }
+      ],
+      "folders": [
+        {
+          "name": "Inner",
+          "regular": true,
+          "open": false,
+          "tabs": [
+            {
+              "url": "http://127.0.0.1:47190/type.html",
+              "title": "Type"
+            }
+          ]
+        }
+      ],
+      "tabs": [
+        {
+          "url": "http://127.0.0.1:47190/next.html",
+          "title": "Lointain test next"
+        },
+        {
+          "url": "http://127.0.0.1:47190/home.html",
+          "title": "Lointain test home"
+        }
+      ],
+      "active": 3,
+      "splits": [
+        {
+          "a": 3,
+          "b": 4,
+          "stacked": true,
+          "share": 640
+        }
+      ],
+      "archived_at": 1797984990,
+      "jar": 2
+    }
+  ],
+  "next_jar": 3,
+  "archived_folders": [
+    {
+      "id": 22,
+      "space": "Personal",
+      "folder": {
+        "name": "Reading",
+        "regular": false,
+        "open": false,
+        "tabs": [
+          {
+            "url": "http://127.0.0.1:47190/form.html",
+            "title": "Form",
+            "open": false
+          },
+          {
+            "url": "http://127.0.0.1:47190/next.html",
+            "title": "Next page",
+            "saved_url": "http://127.0.0.1:47190/home.html",
+            "saved_title": "Home"
+          }
+        ],
+        "hue": 3
+      },
+      "archived_at": 1797984983,
+      "position": 0
+    },
+    {
+      "id": 23,
+      "space": "Personal",
+      "folder": {
+        "name": "Trip",
+        "regular": true,
+        "open": true,
+        "tabs": [
+          {
+            "url": "http://127.0.0.1:47190/home.html",
+            "title": "Home"
+          },
+          {
+            "url": "http://127.0.0.1:47190/cookie.html",
+            "title": "Cookie"
+          }
+        ],
+        "color": "#aabbcc"
+      },
+      "archived_at": 1797984983,
+      "position": 1
+    },
+    {
+      "id": 24,
+      "space": "Personal",
+      "folder": {
+        "name": "Agent run",
+        "regular": true,
+        "open": true,
+        "tabs": [
+          {
+            "url": "http://127.0.0.1:47190/next.html",
+            "title": "Next page"
+          }
+        ],
+        "agent": "claude",
+        "agent_done": true
+      },
+      "archived_at": 1797984983,
+      "position": 1
+    }
+  ]
+}

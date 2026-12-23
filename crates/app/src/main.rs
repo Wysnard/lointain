@@ -149,7 +149,11 @@ fn main() {
         }
     } else {
         None
-    };
+    }
+    .map(|mut b| {
+        b.fade_let_go(session::unix_now_secs());
+        b
+    });
     let from_session = restored.is_some();
     let mut browser = restored.unwrap_or_else(|| Browser::first_run(&loaded.config.spaces));
     // Jar folders already on disk: whatever the session says, no new space is given one of them

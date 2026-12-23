@@ -351,10 +351,9 @@ fn a_folder_scope_opened_from_its_menu_acts_on_that_folder() {
     assert_eq!(rt.state.b.current().folder(mine).unwrap().tabs.len(), 2, "Mine untouched");
 }
 
-/// Letting go of a kept folder sends its links to the folder archive rather than deleting them;
-/// a regular folder's pages go on the reopen list (review F2).
+/// Letting go of a folder, kept or regular, sends it whole to the shelf (review F2, and the shelf).
 #[test]
-fn letting_go_keeps_kept_links_recoverable() {
+fn letting_go_keeps_a_folder_recoverable() {
     let (mut refs, mut task) = (FolderId(0), FolderId(0));
     let (mut rt, _) = harness(|s| {
         let sp = s.b.active_space;
@@ -380,8 +379,80 @@ fn letting_go_keeps_kept_links_recoverable() {
     right_click(&mut rt, &format!("folder-{}", task.0));
     click_text(&mut rt, "Let go");
     assert!(rt.state.b.current().folder(task).is_none());
-    assert_eq!(rt.state.b.archived_folders.len(), 1, "a regular folder is not archived");
-    assert_eq!(rt.state.closed.last().map(|c| c.tab.url.as_str()), Some("https://task.example"), "⇧⌘T reopens its page");
+    assert_eq!(rt.state.b.archived_folders.iter().map(|a| a.folder.name.as_str()).collect::<Vec<_>>(), ["Refs", "Task"]);
+    assert!(rt.state.closed.is_empty(), "its tabs went with it: ⇧⌘T has none of them");
+}
+
+/// What a folder is, for comparing it with itself after it came back (its ids are new).
+fn shape(rt: &Runtime<State>) -> Vec<(String, Section, bool, Option<lointain_core::SpaceColor>, Vec<(String, String, bool, Option<String>)>)> {
+    let tab = |t: &TabId| rt.state.b.tab(*t).map(|t| (t.url.clone(), t.title.clone(), t.open, t.saved_url.clone())).unwrap();
+    rt.state.b.current().folders.iter().map(|f| (f.name.clone(), f.section, f.open, f.color.clone(), f.tabs.iter().map(tab).collect())).collect()
+}
+
+/// A folder let go comes back whole, by Undo or from the shelf: name, colour, section, order,
+/// place among its Space's folders, kept origins. Undo also brings back the split one of its tabs
+/// was in and the tab that was active, and works after an unrelated change. Kept and regular alike.
+#[test]
+fn a_folder_let_go_comes_back_whole_to_its_place() {
+    for section in [Section::Kept, Section::Regular] {
+        let (mut fid, mut loose, mut pair) = (FolderId(0), TabId(0), TabId(0));
+        let (mut rt, _) = harness(|s| {
+            let sp = s.b.active_space;
+            for name in ["First", "Trip", "Last"] {
+                let tabs: Vec<TabId> = ["a", "b"].iter().map(|p| open_tab(s, sp, &format!("https://{name}.example/{p}"), &format!("{name} {p}"))).collect();
+                let f = s.b.create_folder(sp, name, section, &tabs).unwrap();
+                if name == "Trip" {
+                    (fid, pair) = (f, tabs[1]);
+                }
+            }
+            s.b.set_folder_color(sp, fid, Some(lointain_core::SpaceColor::Own("#aabbcc".into()))).unwrap();
+            loose = open_tab(s, sp, "https://loose.example", "Loose");
+            s.b.split(pair, loose, lointain_core::Side::Right).unwrap();
+            s.b.select_tab(pair).unwrap();
+        });
+        let before = shape(&rt);
+        rt.state.let_go_folder(fid);
+        frames(&mut rt);
+        assert_eq!((rt.state.b.current().folders.len(), rt.state.b.current().splits.len()), (2, 0));
+        let sp = rt.state.b.active_space;
+        rt.state.b.rename_space(sp, "Renamed since").unwrap();
+        rt.state.undo_move();
+        frames(&mut rt);
+        assert_eq!(shape(&rt), before, "{section:?}: Undo");
+        let f = rt.state.b.current().folders[1].clone();
+        assert_eq!(rt.state.b.current().active, Some(f.tabs[1]));
+        assert!(rt.state.b.active_split().is_some_and(|x| x.has(f.tabs[1]) && x.has(loose)));
+        assert!(rt.state.b.archived_folders.is_empty());
+
+        rt.state.let_go_folder(f.id);
+        frames(&mut rt);
+        let id = rt.state.b.archived_folders[0].id;
+        rt.state.restore_archived_folder(id);
+        frames(&mut rt);
+        assert_eq!(shape(&rt), before, "{section:?}: from the shelf");
+        assert!(rt.state.b.check().is_empty(), "{:?}", rt.state.b.check());
+    }
+}
+
+/// In private browsing letting go closes for good: nothing reaches the shelf or a saved session,
+/// and nothing says otherwise.
+#[test]
+fn a_private_folder_never_reaches_the_shelf() {
+    for section in [Section::Kept, Section::Regular] {
+        let (mut rt, _) = harness(|s| s.open_private());
+        let sp = rt.state.b.active_space;
+        let t = open_tab(&mut rt.state, sp, "https://secret.example", "Secret");
+        open_tab(&mut rt.state, sp, "https://other.example", "Other");
+        let f = rt.state.b.create_folder(sp, "Hidden", section, &[t]).unwrap();
+        rt.state.let_go_folder(f);
+        frames(&mut rt);
+        assert!(rt.state.b.archived_folders.is_empty());
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Closed “Hidden”"));
+        let saved = serde_json::to_string(&lointain_core::session::save(&rt.state.b)).unwrap();
+        assert!(!saved.contains("secret") && !saved.contains("Hidden"));
+        rt.state.end_private();
+        assert!(rt.state.closed.is_empty());
+    }
 }
 
 /// A handed-back folder is answered from the bar while the person is on another tab, and its
@@ -608,7 +679,7 @@ fn undo_or_restore_of_a_running_agents_folder_brings_it_back_handed_back() {
     let sp = rt.state.b.active_space;
     let g = rt.state.b.create_agent_folder(sp, "Second", "claude").unwrap();
     rt.state.b.new_tab_in_folder(sp, g, "https://c.example").unwrap();
-    rt.state.archive_folder(g);
+    rt.state.let_go_folder(g);
     let archived = rt.state.b.archived_folders.last().expect("archived");
     assert!(archived.folder.owner.as_ref().is_some_and(|o| o.done), "archived handed back");
 }
@@ -763,7 +834,7 @@ fn archived_folders_and_spaces_keep_their_jars() {
         f.set(fid);
     });
     let wjar = rt.state.b.space_jar(work.get()).unwrap();
-    rt.state.archive_folder(f.get());
+    rt.state.let_go_folder(f.get());
     let id = rt.state.b.archived_folders.last().unwrap().id;
     rt.state.restore_archived_folder(id);
     let back = rt.state.b.space(work.get()).unwrap().folders.iter().find(|x| x.name == "Research").expect("back in Work");
