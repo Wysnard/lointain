@@ -1309,7 +1309,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
         let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
-        crate::agent_rows::answer(s, agent, id, true, 0.6);
+        crate::agent_rows::answer(s, agent, id, true, 2.0);
     }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);

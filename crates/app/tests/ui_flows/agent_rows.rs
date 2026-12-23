@@ -96,14 +96,14 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
 
     // The buttons have only just appeared under the pointer.
     click(&mut rt, &yes);
-    assert_eq!(answer_of(&rx), None, "a press in the first half second is not an answer");
-    frames(&mut rt, 60, 1.0 / 60.0);
+    assert_eq!(answer_of(&rx), None, "a press in the first moment is not an answer");
+    frames(&mut rt, 100, 1.0 / 60.0);
     click(&mut rt, &yes);
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
     assert!(!has_key(&rt, &yes) && !has_key(&rt, &no), "the question left the row");
     // The row says the press landed, for a moment, then goes back to the run.
     let say = format!("folder-say-{}", fid.0);
-    assert_eq!(texts_in(&rt, &say), ["you: “Allow on this site”"]);
+    assert_eq!(texts_in(&rt, &say), ["Answered: Allow on this site"]);
     frames(&mut rt, 300, 1.0 / 60.0);
     assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
 }
@@ -111,7 +111,7 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
 #[test]
 fn the_sidebar_keys_reach_the_answers() {
     let (mut rt, fid, rx) = asking(|_| {});
-    frames(&mut rt, 60, 1.0 / 60.0);
+    frames(&mut rt, 120, 1.0 / 60.0);
     lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
     frames(&mut rt, 4, 1.0 / 60.0);
     // From the tab on screen down to the agent's folder.
@@ -185,7 +185,7 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
         s.switch_space(other);
     });
     frames(&mut rt, 40, 1.0 / 60.0);
-    let said = "claude has a question in “Hut availability” · in Dolomites";
+    let said = "claude has a question in “Hut availability” · in the Dolomites Space";
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
     let dolomites = rt.state.b.spaces.iter().find(|s| s.name == "Dolomites").unwrap().id;
     assert!(has_key(&rt, &format!("space-asks-{}", dolomites.0)));

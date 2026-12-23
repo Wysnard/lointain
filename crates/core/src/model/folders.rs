@@ -374,7 +374,8 @@ impl Browser {
         let clean = Self::normalize_folder_name(name)?;
         let agent = crate::agent_row::agent_text(&without_controls(agent), MAX_AGENT_NAME);
         // A run cannot call itself Lointain: its words would read as the browser's.
-        let agent = if agent.is_empty() || agent.eq_ignore_ascii_case("lointain") { "agent".to_string() } else { agent };
+        let ours = ["lointain", "you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
+        let agent = if agent.is_empty() || ours { "agent".to_string() } else { agent };
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         let free = Self::unique_folder_name(s, &clean);
         let fid = self.create_folder(space, &free, Section::Regular, &[])?;

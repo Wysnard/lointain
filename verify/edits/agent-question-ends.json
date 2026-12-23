@@ -1,0 +1,74 @@
+[
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "if q.id != id || now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
+  "replace": "if now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
+  "why": "a press on an older question answers the new one"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "if q.id != id || now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
+  "replace": "if q.id != id || now_ms >= q.deadline_ms {",
+  "why": "the first half second answers"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "        self.open.remove(&fid);\n        Some(Ending::Answered(yes))",
+  "replace": "        Some(Ending::Answered(yes))",
+  "why": "an answered question stays open"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "let why = if !alive(fid) {",
+  "replace": "let why = if false {",
+  "why": "a run that ended keeps its question"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "} else if gone(q.id) {",
+  "replace": "} else if false {",
+  "why": "a caller that went keeps its question"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "} else if now_ms >= q.deadline_ms {",
+  "replace": "} else if now_ms > q.deadline_ms + 86_400_000 {",
+  "why": "time up does not end it"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "            ended.push((q.id, why));\n            false",
+  "replace": "            ended.push((q.id, why));\n            true",
+  "why": "an ended question stays"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "std::mem::take(&mut self.open).into_values()",
+  "replace": "self.open.clone().into_values()",
+  "why": "quit leaves them open"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "        if self.open.contains_key(&fid) {\n            return Err(AskRefused::AlreadyOpen);",
+  "replace": "        if false {\n            return Err(AskRefused::AlreadyOpen);",
+  "why": "a second ask replaces the first"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "return Err(AskRefused::TooLong);",
+  "replace": "();",
+  "why": "words that would be cut are accepted"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "if c.is_control() || hidden(c) {",
+  "replace": "if c.is_control() {",
+  "why": "direction characters get through"
+ },
+ {
+  "file": "crates/core/src/agent_row.rs",
+  "find": "if marks > 2 {",
+  "replace": "if marks > 200 {",
+  "why": "stacks of accents get through"
+ }
+]

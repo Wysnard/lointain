@@ -653,7 +653,7 @@ pub fn legend(s: &State, l: &Look) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], l.line)
         .child(line().child(hint("↑↓", "Move")).child(hint("↵", open)).child(hint("esc", back)))
         .child(match on.row {
-            Row::Button(f, _) if !s.b.current().folder(f).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)) => line().child(hint("←→", "Other answer")),
+            Row::Button(f, _) if !s.b.current().folder(f).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)) => line(),
             _ => line().child(hint("K", keep)).child(hint("L", let_go)),
         })
 }

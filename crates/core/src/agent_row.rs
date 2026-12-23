@@ -24,9 +24,9 @@ pub const DEFAULT_WAIT_SECS: u64 = 30 * 60;
 /// The longest `--wait`: no command waits without an end.
 pub const MAX_WAIT_SECS: u64 = 24 * 60 * 60;
 
-/// An answer button ignores presses this young: it appears under a pointer that was aiming at
-/// something else.
-pub const ANSWER_GUARD_MS: u64 = 500;
+/// How long a new question takes no answer. Its buttons appear where the folder's tabs were a
+/// moment before, so a press already on its way to a tab must not answer words nobody read.
+pub const ANSWER_GUARD_MS: u64 = 1500;
 /// How long after a run's last page command its row still says what that command was doing.
 pub const ACTIVITY_MS: u64 = 15_000;
 

@@ -64,11 +64,12 @@ fn pill(s: &State, l: &Look, key: String, label: String, word: String, cap: Opti
     let (fill, hover, border) = match kind {
         Pill::Main => (tone.fill, tone.row_fill, tone.border),
         Pill::Quiet => (l.ink.alpha(if l.dark { 0.07 } else { 0.045 }), l.ink.alpha(0.11), l.ink.alpha(0.0)),
-        Pill::Agents => (l.ink.alpha(if l.dark { 0.05 } else { 0.02 }), l.ink.alpha(0.09), l.ink.alpha(if l.dark { 0.24 } else { 0.18 })),
+        // Solid and centred, as buttons are: an outlined box reads as a field to type in.
+        Pill::Agents => (l.ink.alpha(if l.dark { 0.14 } else { 0.085 }), l.ink.alpha(if l.dark { 0.22 } else { 0.14 }), l.ink.alpha(0.0)),
     };
-    let mut words = text(word).font(l.font(11.5, if main { 600.0 } else { 500.0 })).color(if kind == Pill::Quiet { l.muted } else { l.ink }).min_w(0.0);
+    let mut words = text(word).font(l.font(11.5, if kind == Pill::Quiet { 500.0 } else { 600.0 })).color(if kind == Pill::Quiet { l.muted } else { l.ink }).min_w(0.0);
     if kind == Pill::Agents {
-        words = words.wrap().wrap_anywhere().w_full().center();
+        words = words.wrap().wrap_anywhere().w_full().align(rune::Align::Center);
     }
     let mut pill = row()
         .key(key)
@@ -76,7 +77,7 @@ fn pill(s: &State, l: &Look, key: String, label: String, word: String, cap: Opti
         .focusable(true)
         .press_on_return()
         .label(label)
-        .min_h(22.0)
+        .min_h(if kind == Pill::Agents { 26.0 } else { 22.0 })
         .min_w(0.0)
         .px(8.0)
         .py(3.0)
@@ -130,6 +131,12 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     }
     let run = run?;
     let Some(q) = run.question else {
+        // What the person pressed, marked as Lointain's: a check no agent's line carries.
+        if run.answered {
+            let line = words(l, format!("folder-say-{}", fid.0), run.line, false, true);
+            let check = icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0);
+            return Some(block.child(row().w_full().gap(5.0).center_y().child(check).child(line.grow(1.0).min_w(0.0))));
+        }
         return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said, run.answered)));
     };
     let id = q.id;

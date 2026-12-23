@@ -1,0 +1,13 @@
+# defect planted by hand (by script): a press on an older question answers the new one (crates/core/src/agent_row.rs)
+# command: cargo test -q -p lointain-core --lib agent_row::
+agent_row::tests::an_answer_needs_the_current_question_and_a_moment --- FAILED
+agent_row::tests::every_question_ends_once_in_every_order_of_events --- FAILED
+thread 'agent_row::tests::an_answer_needs_the_current_question_and_a_moment' (5083199) panicked at crates/core/src/agent_row/tests.rs:90:5:
+assertion `left == right` failed: not this question
+  left: Some(Answered(true))
+ right: None
+thread 'agent_row::tests::every_question_ends_once_in_every_order_of_events' (5083200) panicked at crates/core/src/agent_row/tests.rs:183:13:
+assertion `left == right` failed: question 1 must have one ending or be open: [CallerGone, Answered(true)]
+  left: 2
+ right: 1
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 249 filtered out; finished in 0.00s

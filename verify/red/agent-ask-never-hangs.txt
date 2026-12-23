@@ -1,0 +1,9 @@
+# defect planted by hand (by script): an interrupted command is not noticed (crates/app/src/ipc.rs)
+# command: cargo test -q -p lointain --test whole_app -- cli_ipc::every_way_a_waiting_ask cli_ipc::an_ask_ends_when && cargo test -q -p lointain --test ui_flows -- agent_rows::
+cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command --- FAILED
+thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (5116609) panicked at crates/app/tests/whole_app/cli_ipc.rs:1101:5:
+test cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 24.00s
+thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (5116613) panicked at crates/app/tests/whole_app/cli_ipc.rs:1137:13:
+still waiting for the question to leave
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 22 filtered out; finished in 24.01s

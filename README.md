@@ -137,8 +137,8 @@ lointain folders new "Flight research" --agent claude
   lointain eval document.title --tab <id>
   # Say what you are doing: the folder's row shows it, with the time the run has taken
   lointain folders say "comparing prices for 15 July"
-  # Ask one question and wait: the row shows it with two buttons. Prints `yes` or `no`
-  answer=$(lointain folders ask "Fill in the dates on this site?" --yes "Allow" --no "No" --wait 600)
+  # Ask one question and wait: the row shows it with two buttons (--yes and --no name them). Prints `yes` or `no`
+  answer=$(lointain folders ask "Book the 15 July bed?" --wait 600)
   # Hand the folder back (or `stop`), with one sentence about what you found
   lointain folders done "2 of 3 huts have beds on 15 July."
 )

@@ -96,7 +96,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     let own: Vec<TabId> = s.runs.tabs_of(f.id).filter(|t| f.tabs.contains(t)).collect();
     let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
     let (line, said) = match (pressed, &log.said) {
-        (Some((label, _)), _) => (format!("you: “{label}”"), false),
+        (Some((label, _)), _) => (format!("Answered: {label}"), false),
         (None, Some(words)) => (agent_row::quoted(&agent, "", words), true),
         (None, None) => {
             let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
@@ -327,7 +327,7 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         let Some(f) = sp.folder(fid) else { continue };
         let mut note = format!("{} has a question in “{}”", name(f), f.name);
         if sp.id != s.b.active_space {
-            note.push_str(&format!(" · in {}", sp.name));
+            note.push_str(&format!(" · in the {} Space", sp.name));
         } else if !sidebar_showing(s) {
             let key = s.keymap.hint("sidebar.toggle");
             if !key.is_empty() {

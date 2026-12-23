@@ -118,7 +118,8 @@ struct World {
     asked: BTreeMap<u64, (FolderId, u64, Vec<Ending>)>,
 }
 
-const WAIT: u64 = 1500;
+// Longer than the guard, so a press can land, and short enough for two waits to pass it.
+const WAIT: u64 = 3000;
 
 impl World {
     fn told(&mut self, ended: Vec<(u64, Ending)>) {
@@ -164,7 +165,7 @@ impl World {
                     None => assert_eq!(self.desk.on(f).cloned(), before, "a press that does nothing changes nothing"),
                 }
             }
-            Step::Wait => self.now += 600,
+            Step::Wait => self.now += 1600,
             Step::RunEnds(f) => self.over.push(f),
             Step::CallerDies(id) => self.dead.push(id),
             Step::Quit => {

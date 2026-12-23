@@ -1173,7 +1173,7 @@ fn ask_endings() {
         assert_eq!(code, Some(1), "{said}");
         assert!(said.contains("already has a question open"), "{said}");
         let asked = live.rt.state.agent_rows.now_ms;
-        live.until("half a second", |s| s.agent_rows.now_ms > asked + 600);
+        live.until("the guard", |s| s.agent_rows.now_ms > asked + 1600);
         let clock = live.rt.state.agent_rows.now_ms as f64 / 1000.0;
         assert!(lointain::agent_rows::answer(&mut live.rt.state, fid, id, yes, clock));
         assert_eq!(live.end_of(ask), (Some(0), word.to_string()));
