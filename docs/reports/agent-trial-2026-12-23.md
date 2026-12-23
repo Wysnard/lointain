@@ -37,7 +37,12 @@ If Anthropic or OpenAI say no, that agent stays at "do not offer".
 7. **OpenCode's model:** pages go to whichever provider the person's OpenCode is set to, a key may
    cost money, and the free models ran out during this trial. Recommended: show the provider before
    a run.
-8. **A CLI fault found on the way:** `lointain click` does nothing on a tab never drawn and says it
+8. **How the page is read and clicked.** `lointain mcp` reads and clicks a page with scripts written
+   for it. Each review found new ways for them to misname a field or misreport a click; the ones
+   found are fixed and checked (`scripts/check-page-tools.sh`), and real sites will have more.
+   Recommended: before shipping, rebuild `read` and `click` on Chromium's own accessibility tree,
+   which names fields the way screen readers do.
+9. **A CLI fault found on the way:** `lointain click` does nothing on a tab never drawn and says it
    worked. Recommended: fix it in the app, as `lointain mcp` already does for itself.
 
 ## What a run looks like
@@ -199,7 +204,7 @@ private file (`--token-file`); `--token` is refused, and a token file others can
 | Tool | What it does |
 |---|---|
 | `open` | load a full web address in a new tab of the run's folder, or in one of its tabs; says when the page did not load |
-| `read` | the page's text, then its links, buttons and fields as `@e1`…, named by their labels. Both come in parts, and say how to get the next |
+| `read` | the page's text, then its links, buttons and fields as `@e1`…, named by their labels (a field with no label may have none). Both come in parts, and say how to get the next. A password is never read |
 | `click`, `type` | act on them (`type` can press Enter). The answer is what is then true: what the field holds, whether a box is ticked |
 | `scroll` | move the page; says when it is the end |
 | `screenshot` | a picture of the page |
@@ -210,8 +215,8 @@ private file (`--token-file`); `--token` is refused, and a token file others can
 
 Calls run one at a time in the order they arrive (a question waiting for you holds up nothing). A
 click on a disabled, hidden or covered element, or typing into something that is not a field, is an
-error. It cannot choose from a drop-down or fill a date field, it does not read inside frames, and
-`open` says "Opened" for a page that answers 404.
+error. It cannot choose from a drop-down, pick a file or fill a date field, it does not read inside
+frames, and `open` says "Opened" for a page that answers 404.
 
 From a terminal, with Lointain running:
 
@@ -328,6 +333,7 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 | Check | Result |
 |---|---|
 | Tests of what was touched | pass: all of `lointain-core`; the CLI's socket and process tests, `lointain mcp` among them; the trial driver's unit and lifecycle tests; the replay and UI flows on every commit (the repo's hook). No test calls a model. |
+| `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | 41 of 41. With the password fault put back it fails on that line |
 | `scripts/compare-scenes.sh origin/main` | 352 of 352 identical: nothing draws differently |
 | `scripts/check-live.sh` | **5 checks failed** with www.gnu.org down (it timed out), all in the runs that start on it or on a certificate test site. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
 | Property ledger (`verify/`) | all rows hold; 6 cover this work's permission rules (5 new), and every one of the 13 defects planted in the new code was caught |
