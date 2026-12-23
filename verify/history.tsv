@@ -5374,3 +5374,41 @@ ts	id	event	commit	hash	note	result
 2026-12-23T14:23:42Z	mcp-bounded	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
 2026-12-23T14:23:42Z	trial-ends-clean	sync	b8da703	8994021a26cb31ec	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
 2026-12-23T14:23:42Z	trial-fails-closed	sync	b8da703	49cb613aa0003cf1	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:40:55Z	mcp-run-token	mutate	3c988c4	bf31a4451c6b4835	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T14:41:12Z	mcp-no-token-out	mutate	3c988c4	bf31a4451c6b4835	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T14:41:27Z	mcp-bounded	mutate	3c988c4	bf31a4451c6b4835	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T14:44:31Z	trial-ends-clean	mutate	3c988c4	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T14:44:50Z	trial-fails-closed	mutate	3c988c4	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T14:44:50Z	seam-sweep	run	3c988c4	3eba4931e88dde79	exit 0, 17.6 s	holds
+2026-12-23T14:45:08Z	settings-parity	run	3c988c4	54819a42362e039d	exit 0, 5.4 s	holds
+2026-12-23T14:45:14Z	folder-app-flows	run	3c988c4	378be9b7b6f37eb6	exit 0, 2.7 s	holds
+2026-12-23T14:45:16Z	agent-run-tokens	run	3c988c4	18107e0929146c4c	exit 0, 6.4 s	holds
+2026-12-23T14:45:23Z	cli-space-name-cap	run	3c988c4	f527b3e8ff38e411	exit 0, 0.2 s	holds
+2026-12-23T14:45:23Z	agent-ask-never-hangs	run	3c988c4	3ecfdb398dc56cba	exit 0, 6 s	holds
+2026-12-23T14:45:29Z	mcp-run-token	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:29Z	mcp-no-token-out	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:30Z	mcp-bounded	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:30Z	trial-ends-clean	run	3c988c4	f3a6930cb8e51382	exit 0, 18.9 s	holds
+2026-12-23T14:45:49Z	trial-fails-closed	run	3c988c4	772f063216435236	exit 0, 0.9 s	holds
+2026-12-23T14:45:53Z	seam-sweep	run	3c988c4	3eba4931e88dde79	exit 0, 2.7 s	holds
+2026-12-23T14:45:56Z	seam-sweep	sync	3c988c4	3eba4931e88dde79	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:56Z	settings-parity	run	3c988c4	54819a42362e039d	exit 0, 0.8 s	holds
+2026-12-23T14:45:56Z	settings-parity	sync	3c988c4	54819a42362e039d	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:57Z	folder-app-flows	run	3c988c4	378be9b7b6f37eb6	exit 0, 0.8 s	holds
+2026-12-23T14:45:57Z	folder-app-flows	sync	3c988c4	378be9b7b6f37eb6	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:58Z	agent-run-tokens	run	3c988c4	18107e0929146c4c	exit 0, 6.1 s	holds
+2026-12-23T14:46:04Z	agent-run-tokens	sync	3c988c4	18107e0929146c4c	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:04Z	cli-space-name-cap	run	3c988c4	f527b3e8ff38e411	exit 0, 0.2 s	holds
+2026-12-23T14:46:04Z	cli-space-name-cap	sync	3c988c4	f527b3e8ff38e411	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:04Z	agent-ask-never-hangs	run	3c988c4	3ecfdb398dc56cba	exit 0, 5.9 s	holds
+2026-12-23T14:46:10Z	agent-ask-never-hangs	sync	3c988c4	3ecfdb398dc56cba	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:10Z	mcp-run-token	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:10Z	mcp-run-token	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	mcp-no-token-out	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:11Z	mcp-no-token-out	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	mcp-bounded	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:11Z	mcp-bounded	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	trial-ends-clean	run	3c988c4	f3a6930cb8e51382	exit 0, 18.9 s	holds
+2026-12-23T14:46:30Z	trial-ends-clean	sync	3c988c4	f3a6930cb8e51382	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:30Z	trial-fails-closed	run	3c988c4	772f063216435236	exit 0, 0.9 s	holds
+2026-12-23T14:46:31Z	trial-fails-closed	sync	3c988c4	772f063216435236	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds

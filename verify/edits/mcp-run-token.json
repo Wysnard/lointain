@@ -7,7 +7,7 @@
  },
  {
   "file": "crates/core/src/mcp.rs",
-  "find": "            Call::Read { tab, from } => {\n                self.loaded(tab, ACT_WAIT)?;",
+  "find": "            Call::Read { tab, from, elements_from } => {\n                self.loaded(tab, ACT_WAIT)?;",
   "replace": "            Call::Read { tab, from } => {\n                self.browser.send(IpcRequest::Tabs { space: None, all: true }, REQUEST_WAIT)?;\n                self.loaded(tab, ACT_WAIT)?;",
   "why": "a tool asks for every tab of the person's"
  },

@@ -1,19 +1,21 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle
-# defect: crates/trial/src/drive.rs:405 edit: a run the agent did not end is left going
+# defect: crates/trial/src/drive.rs:434 edit: a run the agent did not end is left going
 # exit: 101
-# digest: 821c9e4d57f4abff
-FAIL  trial-ends-clean. a planted defect made the check fail at crates/trial/src/drive.rs:405: edit: a run the agent did not end is left going (exit 101)
-running 11 tests
-... 3/11
+# digest: 2b649d44292532f9
+FAIL  trial-ends-clean. a planted defect made the check fail at crates/trial/src/drive.rs:434: edit: a run the agent did not end is left going (exit 101)
+running 12 tests
+....fake: working (Ctrl-C stops it)
+ 4/12
 an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so --- FAILED
+. 6/12
 an_answer_ends_the_run_with_its_first_sentence --- FAILED
-......
+.....
 failures:
 
 ---- an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so stdout ----
 
-thread 'an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so' (10091592) panicked at crates/trial/tests/lifecycle.rs:168:5:
+thread 'an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so' (10227540) panicked at crates/trial/tests/lifecycle.rs:169:5:
 assertion `left == right` failed
   left: (false, false, None)
  right: (true, true, Some("fake is not signed in."))
@@ -21,7 +23,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- an_answer_ends_the_run_with_its_first_sentence stdout ----
 
-thread 'an_answer_ends_the_run_with_its_first_sentence' (10091594) panicked at crates/trial/tests/lifecycle.rs:148:5:
+thread 'an_answer_ends_the_run_with_its_first_sentence' (10227542) panicked at crates/trial/tests/lifecycle.rs:149:5:
 assertion `left == right` failed
   left: (false, false, None)
  right: (true, false, Some("The ferry leaves at 17:45."))
@@ -31,6 +33,6 @@ failures:
     an_agent_that_is_not_signed_in_or_crashes_stops_the_run_and_says_so
     an_answer_ends_the_run_with_its_first_sentence
 
-test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.43s
+test result: FAILED. 10 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.24s
 
 error: test failed, to rerun pass `-p lointain-agent-trial --test lifecycle`

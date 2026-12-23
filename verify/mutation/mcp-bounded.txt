@@ -13,5 +13,5 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/mcp.rs:362  edit: a page that never loads is waited for far too long. exit 101
-  killed    crates/core/src/mcp.rs:367  edit: the wait counts almost nothing. exit 101
+  killed    crates/core/src/mcp.rs:381  edit: a page that never loads is waited for far too long. exit 101
+  killed    crates/core/src/mcp.rs:386  edit: the wait counts almost nothing. exit 101

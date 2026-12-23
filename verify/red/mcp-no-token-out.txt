@@ -1,16 +1,16 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::no_answer_of_a_tool
-# defect: crates/core/src/mcp.rs:383 edit: answers are not scrubbed
+# defect: crates/core/src/mcp.rs:402 edit: answers are not scrubbed
 # exit: 101
-# digest: 2f21141e3cee5519
-FAIL  mcp-no-token-out. a planted defect made the check fail at crates/core/src/mcp.rs:383: edit: answers are not scrubbed (exit 101)
+# digest: 49a08d1413041bd1
+FAIL  mcp-no-token-out. a planted defect made the check fail at crates/core/src/mcp.rs:402: edit: answers are not scrubbed (exit 101)
 warning: method `scrub` is never used
-   --> crates/core/src/mcp.rs:386:8
+   --> crates/core/src/mcp.rs:405:8
     |
-331 | impl<B: Browser> Run<B> {
+336 | impl<B: Browser> Run<B> {
     | ----------------------- method in this implementation
 ...
-386 |     fn scrub(&self, out: Out) -> Out {
+405 |     fn scrub(&self, out: Out) -> Out {
     |        ^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
@@ -23,7 +23,7 @@ failures:
 
 ---- mcp::tests::no_answer_of_a_tool_holds_the_token stdout ----
 
-thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (10084932) panicked at crates/core/src/mcp/tests.rs:121:13:
+thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (10220966) panicked at crates/core/src/mcp/tests.rs:121:13:
 open (fail: true): Error("broke near abababababababababababababababababababababababababababababababab"){"content":[{"text":"broke near abababababababababababababababababababababababababababababababab","type":"text"}],"isError":true}
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -31,6 +31,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     mcp::tests::no_answer_of_a_tool_holds_the_token
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 276 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 278 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-agent-trial --lib a_turn_over && sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle an_agent_that_shows_a_tool
-# defect: crates/trial/src/drive.rs:288 edit: a short turn with another tool is called a success
+# defect: crates/trial/src/drive.rs:307 edit: a short turn with another tool is called a success
 # exit: 101
-# digest: ff109643e6f60026
-FAIL  trial-fails-closed. a planted defect made the check fail at crates/trial/src/drive.rs:288: edit: a short turn with another tool is called a success (exit 101)
+# digest: 5dbdbeacc5f983f1
+FAIL  trial-fails-closed. a planted defect made the check fail at crates/trial/src/drive.rs:307: edit: a short turn with another tool is called a success (exit 101)
 running 1 test
 drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool --- FAILED
 
@@ -11,7 +11,7 @@ failures:
 
 ---- drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool stdout ----
 
-thread 'drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool' (10106426) panicked at crates/trial/src/drive.rs:441:13:
+thread 'drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool' (10242124) panicked at crates/trial/src/drive.rs:470:13:
 assertion `left == right` failed
   left: Answered
  right: Unlocked { tool: "Bash" }

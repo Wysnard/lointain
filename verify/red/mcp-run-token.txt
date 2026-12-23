@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::every_tool
-# defect: crates/core/src/mcp.rs:335 edit: a tool's request goes out as the person's, with no token
+# defect: crates/core/src/mcp.rs:340 edit: a tool's request goes out as the person's, with no token
 # exit: 101
-# digest: bd76389bdfe67963
-FAIL  mcp-run-token. a planted defect made the check fail at crates/core/src/mcp.rs:335: edit: a tool's request goes out as the person's, with no token (exit 101)
+# digest: f17c667602c25ed8
+FAIL  mcp-run-token. a planted defect made the check fail at crates/core/src/mcp.rs:340: edit: a tool's request goes out as the person's, with no token (exit 101)
 running 1 test
 mcp::tests::every_tool_goes_out_as_the_run_and_as_one_of_its_own_steps --- FAILED
 
@@ -11,7 +11,7 @@ failures:
 
 ---- mcp::tests::every_tool_goes_out_as_the_run_and_as_one_of_its_own_steps stdout ----
 
-thread 'mcp::tests::every_tool_goes_out_as_the_run_and_as_one_of_its_own_steps' (10081984) panicked at crates/core/src/mcp/tests.rs:28:54:
+thread 'mcp::tests::every_tool_goes_out_as_the_run_and_as_one_of_its_own_steps' (10219197) panicked at crates/core/src/mcp/tests.rs:28:54:
 sent without a token: Folder { cmd: Open { url: "http://x/" } }
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -19,6 +19,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     mcp::tests::every_tool_goes_out_as_the_run_and_as_one_of_its_own_steps
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 276 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 278 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`
