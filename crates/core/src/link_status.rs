@@ -498,6 +498,8 @@ mod tests {
         let bidi = format_link_url("https://example.com/\u{202E}fdp.exe").unwrap();
         assert_eq!(bidi.host, "example.com");
         assert!(!bidi.full_text().contains('\u{202E}'));
+        let bidi_host = format_link_url("https://\u{202E}moc.elppa.evil.com/login").unwrap();
+        assert!(!bidi_host.full_text().contains('\u{202E}'));
     }
 
     #[test]

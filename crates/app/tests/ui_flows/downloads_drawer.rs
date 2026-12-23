@@ -13,7 +13,9 @@ use lointain_core::theme::Theme;
 use lointain_core::{Browser, TabId};
 use lointain_engine::seam::{Command, Host, Replay, Step};
 use lointain_engine::{Download, DownloadState, Event};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime, Tx};
+
+use crate::common::{all_texts, assert_state_invariants, main_runtime, press, send_key, type_text};
 
 const TAB: u64 = 3;
 
@@ -595,4 +597,45 @@ fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
         }
     }
     assert!(replay.borrow().finished());
+}
+
+/// Scenario 5: a finished download whose file is no longer on disk.
+#[test]
+fn scenario_05_a_finished_download_whose_file_is_gone_shows_its_name_not_its_path() {
+    // Simulate a finished download whose file does not exist on disk in the UI
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    let mut tx = Tx::default();
+    rt.state.on_engine(
+        Event::Download(Download {
+            id: 77,
+            name: "cafe\u{0301} #1.pdf".into(),
+            url: "https://example.com/cafe%CC%81%20%231.pdf".into(),
+            path: "/tmp/lointain-nonexistent-file-for-break-test.pdf".into(),
+            received: 1024,
+            total: 1024,
+            speed: 0,
+            state: DownloadState::Done,
+            private: false,
+        }),
+        &mut tx,
+    );
+    // Open Downloads drawer via real Command Bar (Cmd+T -> "Downloads" -> Enter)
+    send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
+    type_text(&mut rt, "Downloads");
+    press(&mut rt, Key::Enter);
+    for _ in 0..20 {
+        rt.frame(1.0 / 30.0);
+    }
+    assert!(rt.state.downloads_drawer.open, "Downloads drawer must be open");
+    assert!(rt.state.downloads.iter().any(|d| d.id == 77 && d.state == DownloadState::Done));
+    let drawer_texts = all_texts(&rt);
+    assert!(
+        drawer_texts.iter().any(|t| t.contains("cafe\u{0301} #1.pdf")),
+        "Downloads drawer must render the filename, got: {drawer_texts:?}"
+    );
+    assert!(
+        !drawer_texts.iter().any(|t| t.contains("/tmp/lointain-nonexistent")),
+        "Downloads drawer must not leak raw local filesystem paths into UI text"
+    );
+    assert_state_invariants(&rt.state, "scenario_05");
 }

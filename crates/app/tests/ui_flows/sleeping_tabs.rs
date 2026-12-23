@@ -27,6 +27,8 @@ use lointain_engine::seam::{Command, Replay, Step, World};
 use lointain_engine::Event;
 use rune::{App, Color, ElementInfo, Env, Pixels, Runtime};
 
+use crate::common::assert_state_invariants;
+
 const HOME: &str = "http://127.0.0.1:47183/home.html";
 const NEXT: &str = "http://127.0.0.1:47183/next.html";
 const THIRD: &str = "http://127.0.0.1:47183/find.html";
@@ -1259,4 +1261,20 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
         "unexpected cap toast: {}",
         cap_toast.message
     );
+}
+
+/// Scenario 14: a tab closed while its busy question is out: the late answer changes nothing.
+#[test]
+fn scenario_14_a_late_busy_answer_for_a_closed_tab_does_nothing() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)], "the question is out");
+    rt.state.close(TabId(3));
+    settle(&mut rt);
+    let closed = mark(&replay);
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    assert_eq!(sent_since(&replay, closed), vec![]);
+    assert!(rt.state.b.tab(TabId(3)).is_none());
+    assert_state_invariants(&rt.state, "scenario_14");
 }

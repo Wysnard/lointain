@@ -667,6 +667,23 @@ mod tests {
     }
 
     #[test]
+    fn deep_nesting_garbage_and_unsafe_links_are_survived() {
+        let mut deep = String::from("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n");
+        for i in 0..500 {
+            deep.push_str(&format!("<DT><H3>Folder {i}</H3><DL><p>\n"));
+        }
+        for url in ["https://safe.example/deep", "javascript:alert(1)", "file:///etc/passwd", "lointain://settings"] {
+            deep.push_str(&format!("<DT><A HREF=\"{url}\">Link</A>\n"));
+        }
+        deep.push_str(&"</DL><p>\n".repeat(500));
+        let preview = group_bookmarks(parse_bookmarks_file_str("bookmarks.html", &deep).expect("no stack overflow"));
+        assert_eq!(preview.total_links(), 1, "only the web link is imported");
+        assert_eq!(preview.folders[0].bookmarks[0].url, "https://safe.example/deep");
+
+        assert!(parse_bookmarks_file_str("corrupt.json", "{not valid json\0\u{FFFF}").is_err());
+    }
+
+    #[test]
     fn apply_import_refuses_private_space() {
         let mut b = Browser::new("Personal");
         let (priv_sp, _) = b.open_private("Private");

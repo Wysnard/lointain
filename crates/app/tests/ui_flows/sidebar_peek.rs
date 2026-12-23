@@ -17,6 +17,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use lointain::copy_hint::{DOMAIN_KEY, TOOLTIP_KEY};
 use lointain::hover_preview::PreviewTarget;
 use lointain::sidebar_peek::{
     BOTTOM_INSET, CARD_RADIUS, EDGE_WIDTH, HIDE_DELAY_SECS, Phase, REVEAL_DELAY_SECS, SIDE_INSET, TOP_INSET,
@@ -28,7 +29,7 @@ use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Event, PeekSignal};
 use rune::{App, Env, Key, Mods, Runtime};
 
-use crate::common::{has_key, send_key};
+use crate::common::{assert_state_invariants, has_key, send_key};
 
 fn runtime_with(size: (f32, f32), env: Env, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
@@ -729,4 +730,57 @@ fn zero_persistent_polling_and_idle_redraws_in_focused_and_peeking_states() {
     assert_eq!(redraws, 0, "settled peek sidebar must do 0 idle redraws");
     assert_eq!(replay.borrow().host.len(), host_before, "settled peek sidebar must send 0 idle host calls");
     assert_eq!(replay.borrow().sent.len(), cmds_before, "settled peek sidebar must send 0 idle commands");
+}
+
+/// Scenario 19: the peek card, a tab's hover preview and the copy hint are on screen when ⌘S pins
+/// the peek or hides the docked sidebar; none stays behind.
+#[test]
+fn scenario_19_sidebar_peek_hover_and_copy_hint_trap() {
+    let hover = |rt: &mut Runtime<State>, key: &str| {
+        let r = rect_of(rt, key);
+        rt.pointer_move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        step_ms(rt, 900);
+    };
+    let nothing_left = |rt: &Runtime<State>, when: &str| {
+        assert!(!rt.state.peek.is_visible() && !has_key(rt, "sidebar-peek"), "{when}: peek stays");
+        assert!(!rt.state.hover_preview.is_visible() && !has_key(rt, "hover-preview"), "{when}: hover preview stays");
+        assert!(!rt.state.copy_hint.is_visible() && !has_key(rt, TOOLTIP_KEY), "{when}: copy hint stays");
+        assert_state_invariants(&rt.state, when);
+    };
+    for over in ["tab row", "address"] {
+        for docked in [false, true] {
+            let when = format!("{over}, docked={docked}");
+            let (mut rt, _) = runtime_with((1320.0, 860.0), Env::new(true, 1.0), |s| {
+                if docked {
+                    s.sidebar = true;
+                    s.sidebar_shown = 1.0;
+                }
+            });
+            if !docked {
+                rt.pointer_move(3.0, 300.0);
+                rt.frame(1.0 / 60.0);
+                step_ms(&mut rt, 600);
+                assert!(rt.state.peek.is_visible() && has_key(&rt, "sidebar-peek"), "{when}: the edge brings the peek");
+            }
+            if over == "tab row" {
+                let space = rt.state.b.current();
+                let row = space.tabs.iter().copied().find(|t| Some(*t) != space.active).unwrap();
+                hover(&mut rt, &format!("tab-{}", row.0));
+                assert!(rt.state.hover_preview.is_visible() && has_key(&rt, "hover-preview"), "{when}: the preview shows");
+            } else {
+                hover(&mut rt, DOMAIN_KEY);
+                assert!(rt.state.copy_hint.is_visible() && has_key(&rt, TOOLTIP_KEY), "{when}: the hint shows");
+            }
+            assert_eq!(rt.state.peek.is_visible(), !docked, "{when}: the peek is still there beside it");
+
+            send_key(&mut rt, Key::Command('s'), Mods { cmd: true, ..Mods::default() });
+            assert_eq!(rt.state.sidebar, !docked, "{when}: ⌘S pins the peek, hides the docked sidebar");
+            nothing_left(&rt, &format!("{when}, at once"));
+            rt.pointer_move(1000.0, 400.0);
+            rt.frame(1.0 / 60.0);
+            step_ms(&mut rt, 1000);
+            nothing_left(&rt, &format!("{when}, pointer away"));
+        }
+    }
 }

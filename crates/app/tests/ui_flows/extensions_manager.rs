@@ -14,14 +14,17 @@ use lointain::ext_manager::{
 use lointain::extensions::{Extension, read_all};
 use lointain::settings::Section;
 use lointain::state::State;
+use lointain::{INITIAL, SCENES, spec};
 use lointain_core::config::Config;
-use lointain_core::ext_manage::{ExtInfo, MANAGER_URL, Snapshot};
+use lointain_core::ext_manage::{ExtInfo, ExtOp, MANAGER_URL, Snapshot};
 use lointain_core::model::Browser;
 use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event, MANAGER};
 use lointain_engine::seam::Host;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+
+use crate::common::{assert_inside_x, find_el, maybe_el, rects_overlap, run_scene};
 
 fn click(rt: &mut Runtime<State>, key: &str) {
     let ([x, y, w, h], _) = rt.presented(key).unwrap_or_else(|| panic!("expected element {key:?} to be presented"));
@@ -269,21 +272,25 @@ fn a_refused_change_shows_chromiums_reason_and_keeps_its_state() {
 #[test]
 fn a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time() {
     let (mut st, replay) = live();
-    st.ext_bridge.page = Page::Ready;
+    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: MANAGER, .. })).count();
     let ublock = st.extensions[0].id.clone();
+    // Two requests: the first opens the page, and both wait on it.
     let (tx, rx) = std::sync::mpsc::channel();
-    st.ext_request(lointain_core::ext_manage::ExtOp::SetEnabled { id: ublock.clone(), on: false }, Some(tx));
+    st.ext_request(ExtOp::Refresh, None);
+    st.ext_request(ExtOp::SetEnabled { id: ublock.clone(), on: false }, Some(tx));
+    assert_eq!((st.ext_bridge.page, creates(&replay)), (Page::Loading, 1));
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 800.0), Env::new(true, 1.0));
     rt.update(|s, tx| {
+        s.on_engine(Event::Loading { tab: MANAGER, loading: false, back: false, forward: false, secure: true }, tx);
         s.on_engine(Event::Crashed(MANAGER), tx);
     });
     let r = rx.try_recv().expect("the CLI got an answer");
     assert!(!r.ok && r.error.unwrap().contains("stopped"), "the crash fails the change");
     assert_eq!(rt.state.ext_bridge.page, Page::Closed);
-    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: MANAGER, .. })).count();
-    let before = creates(&replay);
+    assert!(!rt.state.ext_bridge.waiting(), "nothing is left waiting");
     rt.update(|s, _| s.ext_refresh());
-    assert_eq!(creates(&replay), before + 1, "the next request opens the page again");
+    assert_eq!(creates(&replay), 2, "the next request opens the page again");
+    assert_eq!(rt.state.ext_bridge.page, Page::Loading);
 }
 
 #[test]
@@ -856,4 +863,108 @@ fn settings_matches_the_dock_and_one_unpin_removes_one() {
     let list = rt.state.config.sidebar.pinned_extensions.clone();
     assert_eq!(list, ids.iter().filter(|id| *id != &ids[3]).cloned().collect::<Vec<_>>(), "one unpin removes one, order kept");
     assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
+}
+
+fn heading_rect_of(els: &[ElementInfo]) -> [f32; 4] {
+    els.iter()
+        .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+        .map(|e| e.rect)
+        .expect("EXTENSIONS heading")
+}
+
+#[test]
+fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
+    for (scene, is_private) in [("settings-extensions", false), ("settings-private", true)] {
+        for (size, expect_stacked) in [
+            ((720.0, 480.0), true),   // compact nav, inner ~408pt < 600
+            ((930.0, 640.0), false),  // just below 680pt nav breakpoint, inner ~618pt >= 600
+            ((940.0, 640.0), true),   // just above 680pt nav breakpoint, side nav shrinks inner to ~379pt < 600
+            ((960.0, 640.0), true),   // side nav inner ~399pt < 600
+            ((1014.0, 640.0), true),  // inner ~453pt: three chips no longer fit beside the heading
+            ((1156.0, 640.0), true),  // adjacent below the 600pt inner threshold (inner ~595pt)
+            ((1166.0, 640.0), false), // adjacent above it (inner ~605pt)
+            ((1320.0, 860.0), false), // desktop full card (inner 648pt)
+        ] {
+            let rt = run_scene(scene, size, |s| {
+                if is_private {
+                    s.settings.section = Section::Extensions;
+                }
+            });
+            let els = rt.elements();
+            let card = find_el(&els, "settings-card-chrome-extensions").rect;
+            let toolbar_btn = find_el(&els, "settings-ext-devmode").rect;
+            let manage_btn = find_el(&els, "settings-ext-store").rect;
+            let keys_btn = find_el(&els, "settings-ext-shortcuts").rect;
+            assert_inside_x(&format!("{scene} {size:?} keys_btn"), card, keys_btn);
+            assert!(!rects_overlap(heading_rect_of(&els), keys_btn) && !rects_overlap(keys_btn, manage_btn) && !rects_overlap(keys_btn, toolbar_btn));
+            let heading = els
+                .iter()
+                .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+                .unwrap_or_else(|| panic!("{scene} {size:?}: missing EXTENSIONS heading"));
+
+            if let Some(ts) = heading.text_size {
+                assert!(
+                    heading.rect[2] + 1.0 >= ts[0],
+                    "{scene} {size:?}: EXTENSIONS squeezed to {}pt (needs {}pt)",
+                    heading.rect[2],
+                    ts[0]
+                );
+            }
+            assert_inside_x(&format!("{scene} {size:?} heading"), card, heading.rect);
+            assert_inside_x(&format!("{scene} {size:?} toolbar_btn"), card, toolbar_btn);
+            assert_inside_x(&format!("{scene} {size:?} manage_btn"), card, manage_btn);
+            assert!(!rects_overlap(heading.rect, toolbar_btn));
+            assert!(!rects_overlap(heading.rect, manage_btn));
+            assert!(!rects_overlap(toolbar_btn, manage_btn));
+            if expect_stacked {
+                assert!(
+                    heading.rect[1] + heading.rect[3] <= toolbar_btn[1] + 0.5,
+                    "{scene} {size:?}: expected stacked heading {:?} above {:?}",
+                    heading.rect,
+                    toolbar_btn
+                );
+            } else {
+                assert!(
+                    (heading.rect[1] - toolbar_btn[1]).abs() < 20.0,
+                    "{scene} {size:?}: expected inline heading {:?} beside {:?}",
+                    heading.rect,
+                    toolbar_btn
+                );
+            }
+
+            // P4 check: extension names must NOT truncate to ~5 letters between 940 and 1012px wide.
+            if !is_private {
+                for ext_name in ["Bitwarden", "uBlock Origin", "Reader"] {
+                    if let Some(name_el) = els.iter().find(|e| {
+                        !e.exiting
+                            && e.path.contains("settings-card-chrome-extensions")
+                            && e.text.as_deref() == Some(ext_name)
+                    }) {
+                        if let Some(ts) = name_el.text_size {
+                            assert!(
+                                name_el.rect[2] + 1.0 >= ts[0],
+                                "{scene} {size:?}: extension name '{ext_name}' truncated to {}pt (needs {}pt)",
+                                name_el.rect[2],
+                                ts[0]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Frame-0 single-card Settings width propagation (catches M27 for Settings).
+    let mut s = State::demo();
+    let (_, setup) = SCENES.iter().find(|(n, _)| *n == "settings-extensions").unwrap();
+    setup(&mut s);
+    s.slot = None;
+    INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let els = rt.elements();
+    assert!(
+        maybe_el(&els, "settings-nav-compact").is_some(),
+        "frame 0 single-card Settings at 720x480 must use compact nav via width_override"
+    );
 }

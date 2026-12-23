@@ -646,7 +646,7 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
 
 /// Whether the extension dock fits beside the chrome that comes first (and the upper
 /// workspace's gap). Only a window shorter than the 480pt minimum (under about 310pt) leaves it
-/// out, which the impossible-budget case of `design_audit_fixes` reaches; the command bar's
+/// out, which the impossible-budget case of `ui_flows/downloads_panel.rs` reaches; the command bar's
 /// Extensions scope still reaches every extension then.
 fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
     let gap = 10.0_f32;
