@@ -422,6 +422,8 @@ pub enum Kind {
     History,
     Command,
     Space,
+    /// Something to do to the tab on screen, on an empty bar ([`here_actions`]).
+    Here,
 }
 
 impl Kind {
@@ -434,6 +436,7 @@ impl Kind {
             Kind::History => "History",
             Kind::Command => "Commands",
             Kind::Space => "Spaces",
+            Kind::Here => "This tab",
         }
     }
 }
@@ -906,8 +909,40 @@ pub fn is_bulk_folder_action(a: Action) -> bool {
 pub const WORD: i64 = 10_000;
 pub const PREFIX: i64 = 20_000;
 
-/// Ranks every source for `query`. An empty query lists the current space's tabs, most recent
-/// first, then the commands.
+/// What an empty bar offers to do to the tab on screen, in short words chosen for the state it is
+/// in: nothing without a tab. `copyable`: its address can be copied (a page, not Settings).
+pub fn here_actions(b: &Browser, copyable: bool) -> Vec<Item> {
+    use crate::model::{Section, TabKind};
+    let sp = b.current();
+    let Some(t) = sp.active.and_then(|a| b.tab(a)) else { return vec![] };
+    let folder = sp.folder_of(t.id);
+    let mut out: Vec<(Action, &str)> = Vec::with_capacity(5);
+    match sp.tab_kind(t.id) {
+        // Unpinning is the way back for a pinned tab, as in its menu.
+        Some(TabKind::Pinned) => out.push((Action::PinTab, "Unpin")),
+        Some(TabKind::Kept) => {
+            if t.is_away() {
+                out.push((Action::ReturnToOriginal, "Return to original"));
+            }
+            out.push((Action::KeepTab, "Stop keeping"));
+        }
+        _ => out.push((Action::KeepTab, "Keep")),
+    }
+    match folder {
+        // An agent's folder that waits for an answer has rows of its own above.
+        Some(f) if f.section == Section::Regular && !f.owner.as_ref().is_some_and(|o| o.done) => out.push((Action::KeepFolder, "Keep folder")),
+        None if sp.tab_kind(t.id) != Some(TabKind::Pinned) && !t.is_away() => out.push((Action::PinTab, "Pin")),
+        _ => {}
+    }
+    out.push(if sp.split_of(t.id).is_some() { (Action::Unsplit, "Separate split") } else { (Action::NewTabInSplit, "Split") });
+    if copyable {
+        out.push((Action::CopyUrl, "Copy link"));
+    }
+    out.into_iter().map(|(a, title)| Item { kind: Kind::Here, title: title.into(), subtitle: String::new(), target: Target::Action(a), score: 0, hits: vec![] }).collect()
+}
+
+/// Ranks every source for `query`. An empty query lists the current space's open tabs, most recent
+/// first.
 pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q = query.trim();
     let mut out: Vec<Item> = vec![];

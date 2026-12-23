@@ -337,7 +337,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         (items, vec![], comp)
     };
     let count = if scoped.is_some() { followups.len() } else { items.len() };
-    let sel = s.bar.sel.min(count.saturating_sub(1));
+    // `count` when nothing is selected.
+    let sel = if scoped.is_some() { s.bar.sel.min(count.saturating_sub(1)) } else { s.picked(&items).unwrap_or(count) };
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
@@ -359,7 +360,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         },
     };
 
-    let active_row_key = (count > 0).then(|| if scoped.is_some() { followup_key(sel) } else { result_key(sel) });
+    let active_row_key = (sel < count).then(|| if scoped.is_some() { followup_key(sel) } else { result_key(sel) });
     let mut field = text_input(&s.bar.query, input_font.clone())
         .key(INPUT)
         .single_line()
@@ -378,7 +379,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             // Typing forward re-enables inline completion; deleting keeps it dismissed.
             s.bar.completion_dismissed = len < s.bar.last_len;
             s.bar.last_len = len;
-            s.bar.sel = 0;
+            s.bar.sel = s.first_sel();
             // Typing a non-target query inside SearchPicker clears any carried query so the chip
             // and rows never disagree (while filtering target names like "goog" keeps it carried).
             if matches!(s.bar.scope, Some(BarScope::SearchPicker))
@@ -531,8 +532,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         Vec::new()
     };
+    let here = items.iter().filter(|it| it.kind == Kind::Here).count();
+    let here_h = if bar_w < 560.0 && here > 3 { ui_bar::HERE_H * 2.0 + 6.0 } else { ui_bar::HERE_H };
     // Where each row starts in the list, headings and all, to know which are in view.
-    let tops = row_tops(s, &items, &followups, &dup_tabs, list_py, list_gap, row_h);
+    let tops = row_tops(s, &items, &followups, &dup_tabs, list_py, list_gap, row_h, here_h);
     let in_view = rows_in_view(&tops, row_h, s.bar.scrolled, room);
     let numbers = crate::bar_numbers::draw(s, &items, &followups, in_view);
     if scoped.is_some() {
@@ -606,6 +609,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
             let label: Cow<'static, str> = if is_dup {
                 Cow::Borrowed("Already open")
+            } else if !has_query && s.bar.mode != BarMode::SplitWith && matches!(item.kind, Kind::Tab | Kind::Command) {
+                // The only commands on an empty bar answer a folder an agent handed back.
+                Cow::Borrowed(if item.kind == Kind::Tab { "Recent" } else { "Waiting for you" })
             } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
                 Cow::Borrowed("Tabs and kept links")
             } else if is_suggestion(s, item) {
@@ -631,6 +637,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }));
                 extra_h += SECTION;
                 last_section = Some(Cow::Owned(label.to_string()));
+            }
+            if item.kind == Kind::Here {
+                // Drawn together, with the first of them.
+                if i == 0 || items[i - 1].kind != Kind::Here {
+                    list = list.child(here_row(s, &l, look_key, &items, sel, here_h));
+                    extra_h += here_h - (row_h + list_gap) * here as f32 + list_gap;
+                }
+                continue;
             }
             list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i]));
         }
@@ -687,6 +701,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 Target::Action(Action::RenameSpace) => "Rename",
                 _ => "Run",
             },
+            Some(i) if i.kind == Kind::Here => "Run",
             Some(i) if i.kind == Kind::Space => match i.target {
                 Target::Space(id) if id == s.b.active_space => "Show actions",
                 _ => "Switch to Space",
@@ -701,13 +716,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             _ => "Open",
         }
     };
-    let command_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Command);
+    let command_sel = scoped.is_none() && items.get(sel).is_some_and(|i| matches!(i.kind, Kind::Command | Kind::Here));
+    let here_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Here);
     let space_sel = scoped.is_none() && items.get(sel).is_some_and(|i| i.kind == Kind::Space);
     let tab_verb: Option<Cow<'static, str>> = if scoped.is_some() {
         None
     } else if completion.is_some() && sel == 0 {
         Some(Cow::Borrowed("Complete"))
-    } else if can_scope_mode && !(s.b.in_private() && space_sel) {
+    } else if can_scope_mode && !here_sel && !(s.b.in_private() && space_sel) {
         scope::tab_hint(items.get(sel), &s.bar.query.text, sel).map(upper_first)
     } else {
         None
@@ -716,7 +732,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         && count > 0
         && !s.b.in_private();
     let can_delete = followups.get(sel).is_some_and(|f| matches!(f.target, FollowupTarget::Restore(_)));
-    let show_unscoped_alt = scoped.is_none() && !splitting && !appearance_sel && !command_sel && !space_sel;
+    let show_unscoped_alt = scoped.is_none() && sel < count && !splitting && !appearance_sel && !command_sel && !space_sel;
     let show_unscoped_private = show_unscoped_alt && !s.b.in_private();
     let foot_sep = if l.dark { l.line } else { l.ink.alpha(0.055) };
     let foot = memo(
@@ -725,7 +741,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             look_key,
             count > 1,
             list_scrolls,
-            count > 0,
+            sel < count,
             enter_verb,
             (scoped.is_some(), s.bar.from_space_header),
             scoped_site_private,
@@ -745,7 +761,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             if count > 1 {
                 f = f.child(hint(&l, "↑↓", if list_scrolls { "Scroll" } else { "Move" }));
             }
-            if count > 0 {
+            if sel < count {
                 f = f.child(hint(&l, "↵", enter_verb));
             }
             if scoped.is_some() {
@@ -863,7 +879,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// The top of each row in the list, as [`view`] lays it out: a heading over each new group, and a
 /// hairline over each but the first.
 #[allow(clippy::too_many_arguments)]
-fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[TabId], pad: f32, gap: f32, row_h: f32) -> Vec<f32> {
+fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[TabId], pad: f32, gap: f32, row_h: f32, here_h: f32) -> Vec<f32> {
     let mut y = pad;
     let mut tops = Vec::with_capacity(items.len().max(followups.len()));
     if s.bar.scope.is_some() {
@@ -881,7 +897,13 @@ fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[T
     }
     let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
     let mut last: Option<(Kind, bool, bool)> = None;
+    let mut here_top = None;
     for (i, it) in items.iter().enumerate() {
+        // The buttons for this tab share a line, or two in a narrow bar.
+        if it.kind == Kind::Here && let Some(top) = here_top {
+            tops.push(top);
+            continue;
+        }
         // Suggestions and tabs already open at the typed address have headings of their own.
         let group = (it.kind, is_suggestion(s, it), matches!(it.target, Target::Tab(id) if dup_tabs.contains(&id)));
         if !(top_hit && i == 0) && last != Some(group) {
@@ -889,7 +911,12 @@ fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[T
             last = Some(group);
         }
         tops.push(y);
-        y += row_h + gap;
+        if it.kind == Kind::Here {
+            here_top = Some(y);
+            y += here_h + gap;
+        } else {
+            y += row_h + gap;
+        }
     }
     tops
 }
@@ -1113,6 +1140,30 @@ pub fn suggestions_heading(provider: &str) -> String {
     if provider.is_empty() { "Suggestions".to_string() } else { format!("{provider} suggestions") }
 }
 
+/// The buttons for the tab on screen, side by side: options of the list like its rows.
+fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f32) -> El {
+    let mut line = row().key("bar-here").w_full().h(h).px(5.0).gap(6.0).flex_wrap();
+    for (i, item) in items.iter().enumerate().filter(|(_, it)| it.kind == Kind::Here) {
+        let Target::Action(a) = item.target else { continue };
+        let keys = s.item_keys(item);
+        line = line.child(memo(result_key(i).as_ref(), (look_key, i, i == sel, a, item.title.as_str(), keys.as_str()), || {
+            let it = item.clone();
+            let mut p = ui_bar::here_pill(l, icons::for_action(a), &item.title, &keys, i == sel)
+                .role("option")
+                .label(item.title.clone())
+                .checked(i == sel)
+                .cursor(Cursor::Pointer)
+                .hover_fill(l.ink.alpha(0.09))
+                .on_press(move |s: &mut State, tx: &mut Tx| s.choose(Some(it.clone()), false, tx));
+            if !keys.is_empty() {
+                p = p.shortcut_hint(keys.clone());
+            }
+            p
+        }));
+    }
+    line
+}
+
 #[allow(clippy::too_many_arguments)]
 fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>, number: Option<usize>) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace | Action::ForgetUnusedLogins));
@@ -1225,7 +1276,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             Kind::Command if matches!(item.target, Target::Action(Action::Shelf)) => "Open",
             Kind::Command if matches!(item.target, Target::Action(Action::ArchiveSpace)) => "Review",
             Kind::Command if matches!(item.target, Target::Action(Action::RenameSpace)) => "Rename",
-            Kind::Command => "Run command",
+            Kind::Command | Kind::Here => "Run command",
             Kind::Space => if current_space { "Show actions" } else { "Switch to Space" },
         });
         let it = item.clone();
@@ -1593,11 +1644,17 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if n == 0 {
             s.bar.sel = 0;
         } else {
-            let step = if forward { 1 } else { n - 1 };
-            s.bar.sel = (s.bar.sel + step) % n;
+            s.bar.sel = step_sel(s, forward, ev.key == Key::Tab, n);
             let prefix = if scoped { "followup" } else { "result" };
             tx.scroll_into_view(format!("{prefix}-{}", s.bar.sel));
         }
+        tx.instant();
+        return true;
+    }
+    if plain && matches!(ev.key, Key::Left | Key::Right) && s.bar.query.text.is_empty() && !scoped
+        && let Some(to) = beside_here(s, ev.key == Key::Right)
+    {
+        s.bar.sel = to;
         tx.instant();
         return true;
     }
@@ -1682,8 +1739,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             let items = s.results();
-            let n = items.len();
-            let pick = items.get(s.bar.sel.min(n.saturating_sub(1))).cloned();
+            let pick = s.picked(&items).map(|i| items[i].clone());
+            if pick.is_none() && !items.is_empty() {
+                return true;
+            }
             if ev.mods.cmd && ev.mods.shift {
                 s.choose_private(pick, tx);
             } else {
@@ -1757,6 +1816,37 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tx.instant();
     true
+}
+
+/// Where the buttons for this tab are among the results, on an empty bar.
+fn here_range(s: &State) -> std::ops::Range<usize> {
+    if s.bar.scope.is_some() || !s.bar.query.text.trim().is_empty() {
+        return 0..0;
+    }
+    let items = s.results();
+    let first = items.iter().position(|it| it.kind == Kind::Here).unwrap_or(0);
+    first..first + items.iter().filter(|it| it.kind == Kind::Here).count()
+}
+
+/// The selection one step down or up of `n` results. The buttons for this tab are one line: the
+/// arrows step over it, and Tab walks along it.
+fn step_sel(s: &State, forward: bool, tab: bool, n: usize) -> usize {
+    let here = here_range(s);
+    if s.bar.sel >= n && here.len() == n {
+        return 0;
+    }
+    let sel = s.bar.sel.min(n - 1);
+    if !tab && here.contains(&sel) {
+        return if forward { here.end % n } else { (here.start + n - 1) % n };
+    }
+    let to = if forward { (sel + 1) % n } else { (sel + n - 1) % n };
+    if !tab && here.contains(&to) { here.start } else { to }
+}
+
+/// The button beside the selected one, if one is selected: the ends hold.
+fn beside_here(s: &State, right: bool) -> Option<usize> {
+    let here = here_range(s);
+    here.contains(&s.bar.sel).then(|| if right { (s.bar.sel + 1).min(here.end - 1) } else { s.bar.sel.saturating_sub(1).max(here.start) })
 }
 
 fn accept_completion(s: &mut State, host: &str) {
@@ -1900,11 +1990,13 @@ mod tests {
             }
             let n = if scope.is_some() { rt.state.scope_items().len() } else { rt.state.results().len() };
             assert!(n > 1);
+            let first = rt.state.bar.sel;
+            assert_eq!(first, if scope.is_some() { 0 } else { rt.state.first_sel() });
             rt.key(KeyEvent { key: Key::Tab, mods: rune::Mods { shift: true, ..Default::default() } });
             rt.frame(0.016);
-            assert_eq!(rt.state.bar.sel, n - 1);
+            assert_eq!(rt.state.bar.sel, (first + n - 1) % n);
             press(&mut rt, Key::Tab);
-            assert_eq!(rt.state.bar.sel, 0);
+            assert_eq!(rt.state.bar.sel, first);
             assert_eq!(rt.state.bar.scope, scope);
             assert!(rt.state.bar.query.text.is_empty());
         }
@@ -2346,8 +2438,8 @@ mod tests {
         let r2 = rt7.elements().into_iter().find(|e| e.key.as_deref() == Some("result-2")).unwrap().rect;
         rt7.pointer_move(r2[0] + 20.0, r2[1] + 10.0);
         rt7.frame(1.0 / 60.0);
-        // Return selection to row 0 via keyboard while leaving pointer resting on row 2, then press Right.
-        rt7.state.bar.sel = 0;
+        // Return selection to the first row via keyboard while leaving pointer resting on row 2, then press Right.
+        rt7.state.bar.sel = rt7.state.first_sel();
         rt7.frame(1.0 / 60.0);
         press(&mut rt7, Key::Right);
         assert_eq!(rt7.state.bar.scope, Some(BarScope::SearchPicker));

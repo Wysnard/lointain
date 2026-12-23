@@ -382,6 +382,8 @@ fn kind_mark(item: &Item, ul: &lointain_ui::Look, i: usize) -> El {
         Kind::History => "↺",
         Kind::Command => "⌘",
         Kind::Space => "●",
+        // The demo has no tab of its own to act on.
+        Kind::Here => "",
     };
     ui_bar::result_lead(text(glyph).font(ul.font(13.0, 500.0)).color(ui_bar::icon_ink(ul))).key(format!("mark-{i}"))
 }

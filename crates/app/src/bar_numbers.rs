@@ -11,7 +11,7 @@
 
 use std::cell::RefCell;
 
-use lointain_core::commands::{Action, Item, Target};
+use lointain_core::commands::{Action, Item, Kind, Target};
 use lointain_core::keys::{Chord, Key as K};
 use lointain_core::scope::{BarScope, CommandScope, FollowupItem, FollowupTarget};
 use rune::{Key, KeyEvent, Tx};
@@ -62,6 +62,10 @@ fn is_free(s: &State, n: usize) -> bool {
 /// Whether a row can be run by a number. Not one that destroys something: that takes ↵ on a row
 /// the person can see is selected. Nor one that only says how to go on typing.
 fn item_runs(it: &Item) -> bool {
+    // The buttons for this tab have keys of their own.
+    if it.kind == Kind::Here {
+        return false;
+    }
     match &it.target {
         Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace | Action::ForgetUnusedLogins) => false,
         Target::Mod(m) => !crate::appearance::is_hint(m) && !crate::settings::is_bar_error_row(m),
@@ -102,8 +106,10 @@ pub fn draw(s: &State, items: &[Item], followups: &[FollowupItem], in_view: std:
     };
     let mut out = vec![None; runs.len()];
     let mut slots: Vec<Option<Slot>> = vec![None; 10];
-    for (row, r) in runs.into_iter().enumerate().take(in_view.end).skip(in_view.start).take(9) {
-        let n = row - in_view.start + 1;
+    // The buttons above the rows are no rows: the first row under them is ⌘1.
+    let is_row = |i: usize| items.get(i).is_none_or(|it| it.kind != Kind::Here);
+    let rows = runs.into_iter().enumerate().take(in_view.end).skip(in_view.start).filter(|(i, _)| is_row(*i)).take(9);
+    for (n, (row, r)) in (1..).zip(rows) {
         let Some(runs) = r.filter(|_| is_free(s, n)) else { continue };
         out[row] = Some(n);
         slots[n] = Some(Slot { row, runs, moved: None });

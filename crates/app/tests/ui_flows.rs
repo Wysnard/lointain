@@ -27,6 +27,8 @@ mod downloads_drawer;
 mod downloads_panel;
 #[path = "ui_flows/duplicate_tabs.rs"]
 mod duplicate_tabs;
+#[path = "ui_flows/empty_bar.rs"]
+mod empty_bar;
 #[path = "ui_flows/empty_states.rs"]
 mod empty_states;
 #[path = "ui_flows/extensions_manager.rs"]
