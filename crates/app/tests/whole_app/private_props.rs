@@ -37,9 +37,10 @@ impl Rng {
 
 fn app(name: &str) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
-    let dir = std::env::temp_dir().join(format!("lointain-private-props-{name}"));
+    let dir = std::env::temp_dir().join(format!("lointain-private-props-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    let mut s = State::with(dir, Config::default(), Theme::default_theme(), Browser::first_run(&Config::default().spaces), vec![], Default::default(), engine);
+    s.bar_inline = true; // the bar draws in the main window, where the keys typed here reach it
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
     for _ in 0..3 {
@@ -64,16 +65,27 @@ fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
     rt.frame(1.0 / 60.0);
 }
 
-fn typed(rt: &mut Runtime<State>, text: &str) {
+/// Opens the bar or find with ⌘`key` (first closing what was open) and types `text` into it.
+fn typed(rt: &mut Runtime<State>, key: char, text: &str) {
+    if rt.state.bar.open {
+        press(rt, Key::Escape, Mods::default());
+        press(rt, Key::Escape, Mods::default());
+    }
+    press(rt, Key::Command(key), CMD);
+    if !rt.state.bar.open {
+        return; // a dialog on screen comes first, and so do Settings' and History's own fields
+    }
     for c in text.chars() {
         press(rt, Key::Text(c.to_string()), Mods::default());
     }
+    // Without this the steps that type could stop testing anything and nobody would see it.
+    assert_eq!(rt.state.bar.query.text, text, "typing reaches the field ⌘{key} opened");
 }
 
 const CMD: Mods = Mods { cmd: true, shift: false, alt: false, ctrl: false, logo: false };
 
 /// Every promise, after one step. `step` names it for the failure message.
-fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, ever_private: &mut Vec<u64>, was_open: &mut bool) {
+fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, was_open: &mut bool) {
     // The bar, as a person outside private browsing would search it: no private page shows.
     if !rt.state.b.in_private() && !rt.state.bar.open {
         let q = std::mem::replace(&mut rt.state.bar.query, rune::TextEdit::new("secret"));
@@ -99,43 +111,41 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, ever_pri
         }
     }
     let r = replay.borrow();
+    // The pages alive in the private jar, by key: a closed tab's page moves to a key of its own and
+    // from there to the tab it comes back in, so each is followed from key to key.
+    let mut private_pages: Vec<u64> = vec![];
     for c in &r.sent {
         match c {
-            Command::CreateTab { url, .. } => assert!(!url.contains("secret"), "after {step}: a private page was made in the normal cookie jar: {c:?}"),
+            Command::CreateTab { tab, url, .. } => {
+                assert!(!url.contains("secret"), "after {step}: a private page was made in the normal cookie jar: {c:?}");
+                private_pages.retain(|k| k != tab);
+            }
             Command::CreatePrivateTab { tab, url } => {
                 assert!(url.contains("secret"), "after {step}: a normal page was made in the private jar: {c:?}");
-                if !ever_private.contains(tab) {
-                    ever_private.push(*tab);
+                if !private_pages.contains(tab) {
+                    private_pages.push(*tab);
                 }
             }
+            Command::HoldTab { tab: from, hold: to, .. } | Command::PromoteTab { from, to } => {
+                if let Some(k) = private_pages.iter_mut().find(|k| *k == from) {
+                    *k = *to;
+                }
+            }
+            Command::CloseTab(t) => private_pages.retain(|k| k != t),
+            // A page still open now keeps the private jar, with its cookies, alive.
+            Command::EndPrivate => assert!(private_pages.is_empty(), "after {step}: private pages {private_pages:?} were still open in Chromium when private browsing ended"),
             Command::Navigate { tab, url } => {
-                assert_eq!(url.contains("secret"), ever_private.contains(tab), "after {step}: a page crossed the private line in place: {c:?}");
+                assert_eq!(url.contains("secret"), private_pages.contains(tab), "after {step}: a page crossed the private line in place: {c:?}");
             }
             _ => {}
         }
     }
     let open = s.b.private_space().is_some();
     if *was_open && !open {
-        // The session just ended: Chromium let its jar go after the last private page was made,
-        // every private page it made was closed, and nothing private is left to reopen.
+        // The session just ended: Chromium let its jar go after the last private page was made.
         let last_create = r.sent.iter().rposition(|c| matches!(c, Command::CreatePrivateTab { .. }));
         let last_end = r.sent.iter().rposition(|c| *c == Command::EndPrivate);
         assert!(last_end.is_some() && last_end > last_create, "after {step}: private browsing ended without EndPrivate after its last page");
-        // A closed tab's page may have waited behind Undo first, so follow each page from key to key.
-        let mut alive: Vec<u64> = vec![];
-        for c in &r.sent {
-            match c {
-                Command::CreatePrivateTab { tab, .. } if !alive.contains(tab) => alive.push(*tab),
-                Command::HoldTab { tab: from, hold: to, .. } | Command::PromoteTab { from, to } => {
-                    if let Some(k) = alive.iter_mut().find(|k| *k == from) {
-                        *k = *to;
-                    }
-                }
-                Command::CloseTab(t) => alive.retain(|k| k != t),
-                _ => {}
-            }
-        }
-        assert!(alive.is_empty(), "after {step}: private pages {alive:?} were never closed in Chromium");
     }
     if !open {
         assert!(!s.find.searched.contains("secret") && !s.bar.query.text.contains("secret"), "after {step}: words typed on a private page outlived it: find {:?}, bar {:?}", s.find.searched, s.bar.query.text);
@@ -175,14 +185,13 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
         let (mut rt, replay) = app(&format!("seed{seed}"));
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut n = 0u64;
-        let mut ever_private = vec![];
         let mut was_open = false;
         let mut log: Vec<String> = vec![];
         for _ in 0..STEPS {
             n += 1;
             let tabs: Vec<TabId> = rt.state.b.tabs.keys().copied().collect();
             let pick = |rng: &mut Rng| tabs.get(rng.below(tabs.len().max(1))).copied();
-            let step = match rng.below(20) {
+            let step = match rng.below(22) {
                 12 | 13 => {
                     // ⌘T, an address, then Enter, ⌘↵ or ⇧⌘↵. The address is one already open on
                     // either side, or a new one for this side, so a jump across the line shows.
@@ -194,8 +203,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                         Some(u) if u.contains("secret") == to_private => u.clone(),
                         _ => address(to_private, n),
                     };
-                    press(&mut rt, Key::Command('t'), CMD);
-                    typed(&mut rt, u.trim_start_matches("https://"));
+                    typed(&mut rt, 't', u.trim_start_matches("https://"));
                     let mods = match how { 0 => Mods::default(), 1 => CMD, _ => Mods { cmd: true, shift: true, ..Default::default() } };
                     press(&mut rt, Key::Enter, mods);
                     format!("bar {u} {}", ["↵", "⌘↵", "⇧⌘↵"][how])
@@ -204,15 +212,13 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                     // ⌘L on the active page, the same site again.
                     let Some(t) = rt.state.b.current().active else { continue };
                     let u = address(rt.state.b.is_private(t), n);
-                    press(&mut rt, Key::Command('l'), CMD);
-                    typed(&mut rt, u.trim_start_matches("https://"));
+                    typed(&mut rt, 'l', u.trim_start_matches("https://"));
                     press(&mut rt, Key::Enter, Mods::default());
                     format!("⌘L {u}")
                 }
                 15 => {
                     let w = if rt.state.b.in_private() { "secret words" } else { "open words" };
-                    press(&mut rt, Key::Command('f'), CMD);
-                    typed(&mut rt, w);
+                    typed(&mut rt, 'f', w);
                     press(&mut rt, Key::Escape, Mods::default());
                     format!("find {w}")
                 }
@@ -288,6 +294,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                         deliver(&mut rt, &replay, Event::Title(t.0, if secret { format!("secret title {n}") } else { format!("open title {n}") }));
                         deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: true, forward: false, secure: true });
                         deliver(&mut rt, &replay, Event::FaviconRgba(t.0, 1, 1, vec![255, 0, 0, 255]));
+                        deliver(&mut rt, &replay, Event::Loaded(t.0));
                         format!("{t:?} loads {u}")
                     }
                     None => "no load".into(),
@@ -305,10 +312,43 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                     Some(t) => {
                         let u = address(rt.state.b.is_private(t), n);
                         deliver(&mut rt, &replay, Event::LoadFailed(t.0, u.clone()));
-                        format!("{t:?} fails {u}")
+                        // Now and then a retry brings the page after all: its visit is due then.
+                        let back = rng.below(2) == 0;
+                        if back {
+                            deliver(&mut rt, &replay, Event::Url(t.0, u.clone()));
+                            deliver(&mut rt, &replay, Event::Loaded(t.0));
+                        }
+                        format!("{t:?} fails {u}{}", if back { ", then loads" } else { "" })
                     }
                     None => "no failure".into(),
                 },
+                20 => {
+                    // A closed tab's page says whether it holds typed text, and gives itself a title.
+                    let holds: Vec<u64> = replay.borrow().sent.iter().filter_map(|c| if let Command::HoldTab { hold, .. } = c { Some(*hold) } else { None }).collect();
+                    match holds.last().copied() {
+                        Some(tab) => {
+                            let busy = rng.below(3) > 0;
+                            if busy {
+                                deliver(&mut rt, &replay, Event::BusyReason { tab, req: 0, why: "typing".into() });
+                            }
+                            deliver(&mut rt, &replay, Event::Busy { tab, req: 0, busy });
+                            format!("closed page {tab} busy={busy}")
+                        }
+                        None => "no closed page".into(),
+                    }
+                }
+                21 => {
+                    // The active tab in a folder of its own, let go: to the shelf, never from private.
+                    let s = &mut rt.state;
+                    let (space, tab) = (s.b.active_space, s.b.current().active);
+                    match tab.and_then(|t| s.b.create_folder(space, if s.b.in_private() { "secret folder" } else { "folder" }, lointain_core::Section::Regular, &[t]).ok()) {
+                        Some(folder) => {
+                            s.let_go_folder(folder);
+                            format!("let go of a folder with {tab:?}")
+                        }
+                        None => "no folder".into(),
+                    }
+                }
                 _ => {
                     // Another app's link is never private, wherever you are.
                     let u = address(false, n);
@@ -319,7 +359,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
             rt.frame(1.0 / 60.0);
             log.push(step);
             let at = format!("seed {seed}: {}", log.join(" → "));
-            check(&mut rt, &replay, &at, &mut ever_private, &mut was_open);
+            check(&mut rt, &replay, &at, &mut was_open);
         }
     }
 }
