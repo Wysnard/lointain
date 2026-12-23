@@ -149,25 +149,27 @@ fn steps(s: &State, l: &Look, f: &Folder) -> Option<El> {
             Act::Again => format!("Run “{}” again", f.name),
             Act::SignIn | Act::Install => act.words().to_string(),
         };
+        // Accent only on what mends it. A run the person stopped, or one out of plan, is not
+        // pushed to go again.
+        let mends = matches!(act, Act::SignIn | Act::Install) || (act == Act::Again && agent_rows::unanswered(f).is_some_and(|o| o.next() == "Run this again."));
         let kind = match act {
-            Act::Stop => Pill::Quiet,
-            _ if failed && i == 0 => Pill::Main,
-            _ if failed => Pill::Quiet,
+            Act::Stop | Act::Copy => Pill::Quiet,
+            _ if failed && i == 0 && mends => Pill::Main,
+            _ if failed && i > 0 => Pill::Quiet,
             _ => Pill::Step,
         };
         let mut b = pill(s, l, format!("folder-act-{}-{}", act.name(), fid.0), label, act.words().into(), None, kind, on_keys, move |s, tx| {
             agent_rows::press(s, fid, act, tx);
         });
-        if act != Act::Stop {
+        // Stop and Copy are small: what the run says, and its answer, are the things to read.
+        let small = matches!(act, Act::Stop | Act::Copy);
+        if !small {
             b = b.w_full();
         }
         if !agent_rows::buttons_look_ready(s, fid) {
             b = b.opacity(0.45);
         }
-        list = list.child(match act {
-            Act::Stop => row().w_full().child(b),
-            _ => b,
-        });
+        list = list.child(if small { row().w_full().child(b) } else { b });
     }
     Some(list)
 }
@@ -222,7 +224,8 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         });
         let block = match f.task.is_some().then(|| ended(s, l, f)).flatten() {
             Some(why) => block.child(why),
-            None if f.task.is_some() => block.child(answer_line(l, format!("folder-result-{}", fid.0), line)),
+            // Folded, the folder shows two lines of its answer: enough to know it by.
+            None if f.task.is_some() => block.child(answer_line(l, format!("folder-result-{}", fid.0), line).max_lines(if f.open { usize::MAX } else { 2 })),
             None => block.child(words(l, format!("folder-result-{}", fid.0), line, said)),
         };
         let block = match steps(s, l, f) {
@@ -282,7 +285,12 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, Pill::Agents, keys(false), answer(false));
     // The agent's two answers stand one under the other, alike and the same width: its labels may
     // be long, and a button cut off by the sidebar's edge is one nobody can read.
-    let block = block.child(words(l, format!("folder-question-{}", fid.0), q.line, true)).child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no).on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
+    // On a task the question is as large as an answer: it is the one thing that needs the person.
+    let question = match f.task.is_some() {
+        true => answer_line(l, format!("folder-question-{}", fid.0), q.line),
+        false => words(l, format!("folder-question-{}", fid.0), q.line, true),
+    };
+    let block = block.child(question).child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no).on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
         // The wait before a press counts starts once both answers can be seen.
         agent_rows::buttons_in_view(s, fid, on);
         tx.live_only();

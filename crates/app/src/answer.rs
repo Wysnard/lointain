@@ -35,7 +35,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 .min_w(0.0)
                 .gap(1.0)
                 .child(text("Answer").key("answer-title").font(l.font(14.0, 620.0)).color(pal.ink).truncate().w_full())
-                .child(text(format!("{NAME} in {}", sp.name)).font(l.font(11.5, 450.0)).color(pal.muted).truncate().w_full()),
+                .child(text(format!("In {}", sp.name)).font(l.font(11.5, 450.0)).color(pal.muted).truncate().w_full()),
         );
     let asked = col()
         .w_full()
@@ -93,7 +93,8 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
         .py(18.0)
         .gap(12.0)
         .radius(15.0)
-        .fill(pal.bg)
+        // Solid: this card is read, and the sidebar's words behind it showed through.
+        .fill(pal.bg.alpha(1.0))
         .edge((1.0, pal.border))
         .shade(Some(pal.shadow))
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })

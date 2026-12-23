@@ -199,6 +199,24 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
     assert!(!all_texts(&rt).iter().any(|t| t.contains("has a question")));
 }
 
+#[test]
+fn a_question_put_out_of_sight_after_it_was_seen_gets_its_notice_too() {
+    let (mut rt, _, _rx) = asking(|_| {});
+    frames(&mut rt, 40, 1.0 / 60.0);
+    assert!(rt.state.visible_toast().is_none(), "seen on its row");
+    let hide = |rt: &mut Runtime<State>| {
+        rt.state.sidebar = false;
+        rt.state.sidebar_shown = 0.0;
+        frames(rt, 40, 1.0 / 60.0);
+    };
+    hide(&mut rt);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("claude has a question in “Hut availability”"));
+    // Put away by the person, it is not said again.
+    rt.state.dismiss_toast();
+    frames(&mut rt, 120, 1.0 / 60.0);
+    assert!(rt.state.visible_toast().is_none());
+}
+
 // The column only: the test runtime measures no real glyphs, so that a label wraps is seen in the
 // `agent-asks-long` scene's picture.
 #[test]

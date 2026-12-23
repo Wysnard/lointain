@@ -120,6 +120,10 @@ fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
     if t.kind == ToastKind::Error {
         return (icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error").shrink_by(0.0), 15.0);
     }
+    // First: an agent's words are in this one, and none of them may pick its mark.
+    if matches!(t.source, ToastSource::Answer(_)) {
+        return (icon(&icons::CHECK, 15.0).color(pal.muted).label("Answered").shrink_by(0.0), 15.0);
+    }
     if matches!(t.source, ToastSource::Download(_)) {
         let (ic, lbl) = if t.kind == ToastKind::Success {
             (&icons::CHECK, "Done")

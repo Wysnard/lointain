@@ -1344,7 +1344,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             None => icon_c,
         };
         let label = match &f.owner {
-            Some(o) if o.done => format!("{}, handed back by {}: keep it or let it go", f.name, o.agent),
+            Some(o) if o.done => match crate::agent_rows::unanswered(f) {
+                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
+                Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, o.agent),
+                None => format!("{}, handed back by {}: keep it or let it go", f.name, o.agent),
+            },
             Some(o) => format!("{}, {} is working in it", f.name, o.agent),
             None => f.name.clone(),
         };

@@ -38,6 +38,8 @@ pub struct AgentRows {
     pub now_ms: u64,
     /// Questions already announced by a notice, or seen on their row.
     told: BTreeSet<u64>,
+    /// Questions the person has had on screen. Put out of sight again, one gets its notice.
+    sighted: BTreeSet<u64>,
     /// What the person has just answered on a run's row, and when: the row says so for a
     /// moment, so a press is seen to have landed.
     answered: BTreeMap<FolderId, (String, u64)>,
@@ -218,7 +220,7 @@ pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
                 Fix::Install => Act::Install,
             });
             let again = (s.config.agents.ask).then_some(Act::Again).filter(|_| outcome.is_some());
-            fix.into_iter().chain(again).chain(read).collect()
+            fix.into_iter().chain(again).chain(read.filter(|_| f.open)).collect()
         }
         // Kept: the answer stays to read while the folder is open.
         None => read.filter(|_| f.open).into_iter().collect(),
@@ -326,6 +328,7 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
 /// Sends the one reply question `id`'s caller gets.
 fn tell(s: &mut State, id: u64, ending: Ending, label: Option<String>) {
     s.agent_rows.told.remove(&id);
+    s.agent_rows.sighted.remove(&id);
     if let Some(fid) = s.agent_rows.asked_in.remove(&id) {
         s.toast.clear_source(ToastSource::Question(fid.0));
         if can_answer_see(s, fid) {
@@ -509,7 +512,12 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
             // Seen: its notice has done its work.
             said |= s.toast.clear_source(ToastSource::Question(fid.0));
             s.agent_rows.told.insert(id);
+            s.agent_rows.sighted.insert(id);
             continue;
+        }
+        // Seen, and then the sidebar went away or the person left the Space: the run still waits.
+        if !row_reachable(s, fid) && s.agent_rows.sighted.remove(&id) {
+            s.agent_rows.told.remove(&id);
         }
         if s.agent_rows.told.contains(&id) {
             continue;

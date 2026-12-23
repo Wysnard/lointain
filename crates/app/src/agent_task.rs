@@ -67,6 +67,8 @@ pub struct Tasks {
     refused: BTreeSet<TabId>,
     /// Answers whose notice waits for its row to come into view.
     unseen: BTreeSet<FolderId>,
+    /// Answers whose notice is on a timer: it stays instead if the row goes out of sight first.
+    fresh: BTreeSet<FolderId>,
     /// The sign-in script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
 }
@@ -286,7 +288,10 @@ pub fn announce(s: &mut State, fid: FolderId) {
     };
     let note = format!("{}{}", lointain_core::agent_row::quoted(NAME, "", &shown), elsewhere(s, fid));
     let toast = match crate::agent_rows::row_reachable(s, fid) {
-        true => Toast::success(note).with_action(action),
+        true => {
+            s.tasks.fresh.insert(fid);
+            Toast::success(note).with_action(action)
+        }
         false => {
             s.tasks.unseen.insert(fid);
             let mut toast = Toast::persistent_info(note).with_action(action);
@@ -300,6 +305,7 @@ pub fn announce(s: &mut State, fid: FolderId) {
 /// The person has the answer of `fid` in front of them: its notice has done its work.
 pub fn seen(s: &mut State, fid: FolderId) -> bool {
     s.tasks.unseen.remove(&fid);
+    s.tasks.fresh.remove(&fid);
     s.toast.clear_source(ToastSource::Answer(fid.0))
 }
 
@@ -392,6 +398,19 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     sync_tabs(s);
+    if !s.tasks.fresh.is_empty() {
+        let up = match s.visible_toast().map(|t| t.source) {
+            Some(ToastSource::Answer(fid)) => Some(FolderId(fid)),
+            _ => None,
+        };
+        // A notice that has gone by itself was in front of the person long enough.
+        s.tasks.fresh.retain(|&f| up == Some(f));
+        if let Some(fid) = up.filter(|f| s.tasks.fresh.contains(f) && !crate::agent_rows::row_reachable(s, *f)) {
+            s.tasks.fresh.remove(&fid);
+            announce(s, fid);
+            changed = true;
+        }
+    }
     if !s.tasks.unseen.is_empty() {
         let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| crate::agent_rows::row_reachable(s, f) || folder(s, f).is_none()).collect();
         for fid in over {

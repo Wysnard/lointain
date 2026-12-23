@@ -220,6 +220,23 @@ fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
 }
 
 #[test]
+fn a_notice_whose_row_goes_out_of_sight_stays_until_the_row_is_back() {
+    let (mut rt, fid) = running();
+    say(&mut rt, fid, Msg::Over(Ok("It leaves at 17:45.".into())));
+    let said = "Claude Code: “It leaves at 17:45.”";
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
+    // The sidebar goes away while the notice is up: ten seconds on it is still there.
+    rt.state.sidebar = false;
+    rt.state.sidebar_shown = 0.0;
+    frames(&mut rt, 600);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
+    rt.state.sidebar = true;
+    rt.state.sidebar_shown = 1.0;
+    frames(&mut rt, 10);
+    assert!(rt.state.visible_toast().is_none(), "the row says it now");
+}
+
+#[test]
 fn the_keys_reach_stop_and_read_the_answer() {
     let mut rt = run_scene("ask-keys", STANDARD, |_| {});
     frames(&mut rt, 120);
