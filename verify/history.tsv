@@ -5513,3 +5513,133 @@ ts	id	event	commit	hash	note	result
 2026-12-23T17:30:22Z	claude-lock	mutate	b4ee2a2d	9dd08c27f2b11a30	killed 30, survived 0, invalid 0. 30 planted of 1065 possible, seed 1. Report in verify/mutation/claude-lock.txt	killed 30 of 30
 2026-12-23T17:37:22Z	task-run-tabs	mutate	b4ee2a2d	f481a17b9f8e40b6	killed 4, survived 4, invalid 0. 8 planted of 145 possible, seed 1. Report in verify/mutation/task-run-tabs.txt	killed 4 of 8
 2026-12-23T17:54:37Z	task-process	mutate	b4ee2a2d	5014383b22c886ea	killed 5 (1 by a timeout), survived 1, invalid 0. 6 planted of 335 possible, seed 1. Report in verify/mutation/task-process.txt	killed 5 of 6
+2026-12-23T18:35:03Z	model-invariants	run	288f61d2	f8bf248cced1eff5	exit 0, 0.3 s	holds
+2026-12-23T18:35:03Z	model-close-neighbour	run	288f61d2	b68caae92ff7808a	exit 0, 0.2 s	holds
+2026-12-23T18:35:03Z	model-liveness	run	288f61d2	b68caae92ff7808a	exit 0, 0.1 s	holds
+2026-12-23T18:35:03Z	rank-prefix	run	288f61d2	449ae07025e3c438	exit 0, 0.4 s	holds
+2026-12-23T18:35:04Z	keys-defaults	run	288f61d2	cabe26bc20f1b60b	exit 0, 0.2 s	holds
+2026-12-23T18:35:04Z	window-fit	run	288f61d2	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-23T18:35:04Z	theme-tokens	run	288f61d2	898cf4abe017a12d	exit 0, 0.1 s	holds
+2026-12-23T18:35:04Z	downloads-text	run	288f61d2	daf8c1d906244306	exit 0, 10.2 s	holds
+2026-12-23T18:35:14Z	seam-replay	run	288f61d2	6b70fbf6c0a3a3d5	exit 0, 0.5 s	holds
+2026-12-23T18:35:15Z	seam-open-page	run	288f61d2	80c8d639071d7a4f	exit 0, 0.3 s	holds
+2026-12-23T18:35:15Z	seam-check	run	288f61d2	6b70fbf6c0a3a3d5	exit 0, 0.3 s	holds
+2026-12-23T18:35:15Z	seam-find	run	288f61d2	c72a2995c17d1561	exit 0, 0.3 s	holds
+2026-12-23T18:35:15Z	seam-flows	run	288f61d2	a05663b39556f042	exit 0, 0.3 s	holds
+2026-12-23T18:35:16Z	seam-app-side	run	288f61d2	a8e580db7feec835	exit 0, 0.3 s	holds
+2026-12-23T18:35:16Z	seam-host	run	288f61d2	42f203366e629e02	exit 0, 0.3 s	holds
+2026-12-23T18:35:16Z	seam-events	run	288f61d2	7aaa5e035681398c	exit 0, 0.3 s	holds
+2026-12-23T18:35:17Z	seam-sweep	run	288f61d2	ad2e1cb4bc24ff77	exit 0, 3.2 s	holds
+2026-12-23T18:35:20Z	seam-events-sweep	run	288f61d2	ac78416881232909	exit 0, 3.1 s	holds
+2026-12-23T18:35:23Z	pump-liveness	run	288f61d2	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T18:35:23Z	pump-transitions	run	288f61d2	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T18:35:23Z	ui-idle-no-work	run	288f61d2	411d7843e967e7dc	exit 0, 0.6 s	holds
+2026-12-23T18:35:24Z	pointer-owner	run	288f61d2	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T18:35:24Z	session-titled	run	288f61d2	43d875fe12eab419	exit 0, 0.1 s	holds
+2026-12-23T18:35:24Z	site-script-transitions	run	288f61d2	eaff52e668171df4	exit 0, 13 s	holds
+2026-12-23T18:35:37Z	site-rest-and-colours	run	288f61d2	726fcab2bca11a2a	exit 0, 0.4 s	holds
+2026-12-23T18:35:38Z	split-invariants	run	288f61d2	f8bf248cced1eff5	exit 0, 0.2 s	holds
+2026-12-23T18:35:38Z	split-session	run	288f61d2	43d875fe12eab419	exit 0, 0.2 s	holds
+2026-12-23T18:35:38Z	split-layout	run	288f61d2	94e8b11e932b921f	exit 0, 0.3 s	holds
+2026-12-23T18:35:38Z	split-pointer-pick	run	288f61d2	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T18:35:38Z	split-flows	run	288f61d2	f8addfda1c8d4212	exit 0, 0.3 s	holds
+2026-12-23T18:35:39Z	model-place-tab	run	288f61d2	b68caae92ff7808a	exit 0, 0.2 s	holds
+2026-12-23T18:35:39Z	model-drop-undo	run	288f61d2	b68caae92ff7808a	exit 0, 0.2 s	holds
+2026-12-23T18:35:39Z	drag-flows	run	288f61d2	99fd228a4a48c455	exit 0, 0.7 s	holds
+2026-12-23T18:35:40Z	private-model	run	288f61d2	213069d11f49b735	exit 0, 0.2 s	holds
+2026-12-23T18:35:40Z	private-no-leak	run	288f61d2	4d8abedd521b8f6d	exit 0, 3.9 s	holds
+2026-12-23T18:35:44Z	private-flow	run	288f61d2	e6f7488a8f2daebc	exit 0, 0.3 s	holds
+2026-12-23T18:35:44Z	private-jars	run	288f61d2	ae51a8326e5549f1	exit 0, 12.9 s	holds
+2026-12-23T18:35:57Z	appearance-controls	run	288f61d2	cc4d2fc6bdb1c70c	exit 0, 1.4 s	holds
+2026-12-23T18:35:59Z	bar-scope	run	288f61d2	67ba9b81441bd7cd	exit 0, 0.8 s	holds
+2026-12-23T18:35:59Z	search-suggest	run	288f61d2	5ed555ccafa4857d	exit 0, 0.5 s	holds
+2026-12-23T18:36:00Z	settings-config-edit	run	288f61d2	c087007c59f0f5aa	exit 0, 0.9 s	holds
+2026-12-23T18:36:01Z	pdf-preview	run	288f61d2	0cccb5ba3295a5da	exit 0, 0.7 s	holds
+2026-12-23T18:36:02Z	minimal-icons	run	288f61d2	bcd21de6ed60ffa8	exit 0, 0.3 s	holds
+2026-12-23T18:36:02Z	toast-notifications	run	288f61d2	894b947f25f3edde	exit 0, 1.2 s	holds
+2026-12-23T18:36:03Z	settings-parity	run	288f61d2	b731824772cbc630	exit 0, 0.8 s	holds
+2026-12-23T18:36:04Z	extensions-tiles	run	288f61d2	77e9bf2863edffa6	exit 0, 1.1 s	holds
+2026-12-23T18:36:05Z	score-early-reject	run	288f61d2	449ae07025e3c438	exit 0, 0.2 s	holds
+2026-12-23T18:36:05Z	tab-row-memo	run	288f61d2	a495ffaf3b0eb435	exit 0, 0.3 s	holds
+2026-12-23T18:36:05Z	extensions-dock	run	288f61d2	3ec7ad7cc5595e37	exit 0, 1.1 s	holds
+2026-12-23T18:36:06Z	look-cache	run	288f61d2	4ba526f03422dbac	exit 0, 1.6 s	holds
+2026-12-23T18:36:08Z	rank-equivalence	run	288f61d2	7a2df466c4e89051	exit 0, 0.4 s	holds
+2026-12-23T18:36:08Z	ext-manage-core	run	288f61d2	380e02682e935227	exit 0, 0.1 s	holds
+2026-12-23T18:36:09Z	ext-settings-sole-manager	run	288f61d2	c9c39c9a9ceae1f2	exit 0, 0.4 s	holds
+2026-12-23T18:36:09Z	space-jars-apart	run	288f61d2	7615dbbd40558f03	exit 0, 0.2 s	holds
+2026-12-23T18:36:09Z	space-jar-folders	run	288f61d2	d72b0680d7364695	exit 0, 0.2 s	holds
+2026-12-23T18:36:09Z	jar-move-hint	run	288f61d2	5c79315ff888bd06	exit 0, 3.8 s	holds
+2026-12-23T18:36:13Z	folder-whole-steps	run	288f61d2	8f77ed02f331afc9	exit 0, 0.2 s	holds
+2026-12-23T18:36:13Z	folder-app-flows	run	288f61d2	fccd0130aa4481d1	exit 0, 0.9 s	holds
+2026-12-23T18:36:14Z	agent-run-tokens	run	288f61d2	ab05799070d42f99	exit 0, 6.1 s	holds
+2026-12-23T18:36:20Z	horizon-tour	run	288f61d2	5e8dfb049c05a5c0	exit 0, 0 s	holds
+2026-12-23T18:36:20Z	cmd-t-bar-overlay-and-battle-invariants	run	288f61d2	ad152335d4c00c55	exit 0, 1.8 s	holds
+2026-12-23T18:36:22Z	browser-break-scenarios	run	288f61d2	3c8dd80930e39571	exit 0, 1 s	holds
+2026-12-23T18:36:23Z	leave-site-dialogs	run	288f61d2	25270698babf98dd	exit 0, 0.3 s	holds
+2026-12-23T18:36:24Z	cli-space-name-cap	run	288f61d2	8f062e7d328ad9f4	exit 0, 0.3 s	holds
+2026-12-23T18:36:24Z	display-sync-resync	run	288f61d2	9a937ee6f625b8e2	exit 0, 0.2 s	holds
+2026-12-23T18:36:24Z	history-store	run	288f61d2	c51511ec06495d82	exit 0, 0.8 s	holds
+2026-12-23T18:36:25Z	history-timeline	run	288f61d2	00708147f562da4a	exit 0, 0.2 s	holds
+2026-12-23T18:36:25Z	history-expiry	run	288f61d2	dfd96524632b3091	exit 0, 0.3 s	holds
+2026-12-23T18:36:25Z	agent-question-ends	run	288f61d2	038da5b2fe51ab4d	exit 0, 0.6 s	holds
+2026-12-23T18:36:26Z	agent-ask-never-hangs	run	288f61d2	4f2705b086c25f2e	exit 0, 6 s	holds
+2026-12-23T18:36:32Z	mcp-run-token	run	288f61d2	e9b3d9e58ba2b455	exit 0, 0.2 s	holds
+2026-12-23T18:36:32Z	mcp-no-token-out	run	288f61d2	e9b3d9e58ba2b455	exit 0, 0.2 s	holds
+2026-12-23T18:36:32Z	mcp-bounded	run	288f61d2	e9b3d9e58ba2b455	exit 0, 0.2 s	holds
+2026-12-23T18:36:32Z	trial-ends-clean	run	288f61d2	f3a6930cb8e51382	exit 101, 11 s	broken
+2026-12-23T18:36:43Z	trial-fails-closed	run	288f61d2	772f063216435236	exit 101, 0.5 s	broken
+2026-12-23T18:36:44Z	trial-verdict-honest	run	288f61d2	9c915ccf444d0fcb	exit 101, 0.4 s	broken
+2026-12-23T18:36:44Z	claude-lock	run	288f61d2	9dd08c27f2b11a30	exit 0, 0.2 s	holds
+2026-12-23T18:36:44Z	task-words	run	288f61d2	d7974a03ddad2399	exit 0, 0.2 s	holds
+2026-12-23T18:36:45Z	task-process	run	288f61d2	5014383b22c886ea	exit 0, 4.7 s	holds
+2026-12-23T18:36:49Z	task-run-tabs	run	288f61d2	20aeb00a349ee47f	exit 0, 0.3 s	holds
+2026-12-23T18:38:01Z	trial-ends-clean	run	fcc554ee	f3a6930cb8e51382	exit 0, 21.7 s	holds
+2026-12-23T18:38:23Z	trial-fails-closed	run	fcc554ee	772f063216435236	exit 0, 1.9 s	holds
+2026-12-23T18:38:25Z	trial-verdict-honest	run	fcc554ee	9c915ccf444d0fcb	exit 0, 0.1 s	holds
+2026-12-23T18:38:26Z	model-invariants	sync	fcc554ee	f8bf248cced1eff5	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	model-close-neighbour	sync	fcc554ee	b68caae92ff7808a	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	model-liveness	sync	fcc554ee	b68caae92ff7808a	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-replay	sync	fcc554ee	6b70fbf6c0a3a3d5	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-open-page	sync	fcc554ee	80c8d639071d7a4f	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-check	sync	fcc554ee	6b70fbf6c0a3a3d5	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-flows	sync	fcc554ee	a05663b39556f042	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-app-side	sync	fcc554ee	a8e580db7feec835	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-host	sync	fcc554ee	42f203366e629e02	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-events	sync	fcc554ee	7aaa5e035681398c	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-sweep	sync	fcc554ee	ad2e1cb4bc24ff77	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:26Z	seam-events-sweep	sync	fcc554ee	ac78416881232909	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	ui-idle-no-work	sync	fcc554ee	411d7843e967e7dc	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	session-titled	sync	fcc554ee	43d875fe12eab419	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	site-rest-and-colours	sync	fcc554ee	726fcab2bca11a2a	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	split-invariants	sync	fcc554ee	f8bf248cced1eff5	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	split-session	sync	fcc554ee	43d875fe12eab419	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	split-flows	sync	fcc554ee	f8addfda1c8d4212	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	model-place-tab	sync	fcc554ee	b68caae92ff7808a	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	model-drop-undo	sync	fcc554ee	b68caae92ff7808a	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	drag-flows	sync	fcc554ee	99fd228a4a48c455	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	private-model	sync	fcc554ee	213069d11f49b735	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	private-no-leak	sync	fcc554ee	4d8abedd521b8f6d	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:27Z	private-flow	sync	fcc554ee	e6f7488a8f2daebc	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	private-jars	sync	fcc554ee	ae51a8326e5549f1	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	appearance-controls	sync	fcc554ee	cc4d2fc6bdb1c70c	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	bar-scope	sync	fcc554ee	67ba9b81441bd7cd	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	settings-config-edit	sync	fcc554ee	c087007c59f0f5aa	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	minimal-icons	sync	fcc554ee	bcd21de6ed60ffa8	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	toast-notifications	sync	fcc554ee	894b947f25f3edde	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	settings-parity	sync	fcc554ee	b731824772cbc630	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	tab-row-memo	sync	fcc554ee	a495ffaf3b0eb435	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	extensions-dock	sync	fcc554ee	3ec7ad7cc5595e37	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	jar-move-hint	sync	fcc554ee	5c79315ff888bd06	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	folder-whole-steps	sync	fcc554ee	8f77ed02f331afc9	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:28Z	folder-app-flows	sync	fcc554ee	fccd0130aa4481d1	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	agent-run-tokens	sync	fcc554ee	ab05799070d42f99	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	cmd-t-bar-overlay-and-battle-invariants	sync	fcc554ee	ad152335d4c00c55	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	browser-break-scenarios	sync	fcc554ee	3c8dd80930e39571	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	leave-site-dialogs	sync	fcc554ee	25270698babf98dd	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	cli-space-name-cap	sync	fcc554ee	8f062e7d328ad9f4	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	agent-ask-never-hangs	sync	fcc554ee	4f2705b086c25f2e	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	mcp-run-token	sync	fcc554ee	e9b3d9e58ba2b455	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	mcp-no-token-out	sync	fcc554ee	e9b3d9e58ba2b455	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	mcp-bounded	sync	fcc554ee	e9b3d9e58ba2b455	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	task-words	sync	fcc554ee	d7974a03ddad2399	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
+2026-12-23T18:38:29Z	task-run-tabs	sync	fcc554ee	20aeb00a349ee47f	Read the ask-your-agent changes to the covered files (task folders, run-tab downloads, toast actions, row and notice fixes); reran the check on 2026-12-23 and it passes	holds
