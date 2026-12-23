@@ -443,7 +443,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             for (sp, f) in s.b.spaces.iter().flat_map(|sp| sp.folders.iter().map(move |f| (sp, f))) {
                 let Some(t) = f.task.as_deref() else { continue };
                 eprintln!(
-                    "[poke] task space={:?} folder={:?} running={} stoppable={} outcome={:?} detail={:?} sentence={:?} answer_chars={:?} tabs={:?}",
+                    "[poke] task space={:?} folder={:?} running={} stoppable={} outcome={:?} detail={:?} sentence={:?} answer={:?} tabs={:?}",
                     sp.name,
                     f.name,
                     f.agent_running(),
@@ -451,7 +451,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                     t.outcome,
                     t.detail,
                     t.sentence,
-                    t.answer.as_ref().map(|a| a.chars().count()),
+                    t.answer,
                     f.tabs.iter().map(|&id| (id.0, s.b.tab(id).map(|x| x.url.clone()))).collect::<Vec<_>>(),
                 );
             }

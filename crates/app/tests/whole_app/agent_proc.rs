@@ -23,6 +23,13 @@ struct Ran {
     handle: agent_proc::Handle,
 }
 
+/// A test that failed part way leaves no process behind either.
+impl Drop for Ran {
+    fn drop(&mut self) {
+        self.handle.kill_now();
+    }
+}
+
 fn start(task: &str) -> Ran {
     let (tx, msgs) = mpsc::channel();
     let handle = agent_proc::start(job(task, fake()), move |m| {
