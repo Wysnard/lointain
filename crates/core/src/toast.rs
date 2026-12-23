@@ -36,6 +36,9 @@ pub enum ToastSource {
     Tab(u64),
     /// First-load macOS Keychain hint, cleared as soon as any page finishes loading.
     Keychain,
+    /// An agent's question the person cannot see, by its folder: cleared once it is answered,
+    /// seen or gone.
+    Question(u64),
 }
 
 /// Optional single action button rendered inside the toast pill.
@@ -56,6 +59,8 @@ pub enum ToastAction {
     /// Open `url` as a tab of Space `space` (by id), where the site is signed in (the
     /// cross-Space sign-in hint).
     OpenInSpace { space: u64, url: String },
+    /// Go to the question waiting on an agent's folder, with the sidebar's keys on its answers.
+    ShowQuestion(u64),
 }
 
 impl ToastAction {
@@ -69,6 +74,7 @@ impl ToastAction {
             ToastAction::OpenConfig => "Open",
             ToastAction::OpenSettings => "Open Settings",
             ToastAction::OpenInSpace { .. } => "Open there",
+            ToastAction::ShowQuestion(_) => "Show",
         }
     }
 }

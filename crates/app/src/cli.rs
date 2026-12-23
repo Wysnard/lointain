@@ -348,7 +348,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             Ok(0)
         }
         Cmd::Folders(fc) => {
-            let data = call_target(dir, parsed, &IpcRequest::Folder { cmd: fc.clone() }, timeout)?;
+            let req = IpcRequest::Folder { cmd: fc.clone() };
+            // `ask` waits for a person: the answer, or the app's word that none will come.
+            let timeout = req.waits_for_a_person().map_or(timeout, |wait| wait + Duration::from_secs(10));
+            let data = call_target(dir, parsed, &req, timeout)?;
             let line = |f: &FolderInfo| {
                 let agent = match (&f.agent, f.done) {
                     (Some(a), true) => format!(" [{a}, handed back]"),
@@ -359,6 +362,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                 let n = f.tabs.len();
                 format!("[{}] {} · {} · {}{color}{agent} ({n} tab{})", f.id, f.name, f.space, f.section, if n == 1 { "" } else { "s" })
             };
+            // Never an answer nobody gave.
+            if matches!(fc, FolderCmd::Ask { .. }) && data.get("answer").and_then(|v| v.as_str()).is_none() {
+                return Err("Lointain sent no answer".into());
+            }
             emit(json, &data, || match fc {
                 FolderCmd::List { .. } => {
                     if let Ok(list) = Vec::<FolderInfo>::deserialize(&data) {
@@ -394,6 +401,12 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         }
                     }
                 }
+                FolderCmd::Say { .. } => match data.get("say").and_then(|v| v.as_str()) {
+                    Some(words) => println!("saying: {words}"),
+                    None => println!("saying nothing: the row says what the tabs are doing"),
+                },
+                // `yes` or `no` alone, for a script to read.
+                FolderCmd::Ask { .. } => println!("{}", data["answer"].as_str().unwrap_or_default()),
                 FolderCmd::Shelf => {
                     let list = data.as_array().cloned().unwrap_or_default();
                     if list.is_empty() {

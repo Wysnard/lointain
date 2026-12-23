@@ -504,6 +504,7 @@ impl State {
         {
             let _ = self.b.hand_back_folder(sp, fid);
         }
+        crate::agent_rows::settle(self);
     }
 
     /// Hands back every folder that shows a run going with no live token (brought back by an
@@ -761,7 +762,8 @@ impl State {
         out
     }
 
-    /// The muted line under a waiting folder's bar row: whose run, how many tabs, and where.
+    /// The muted line under a waiting folder's bar row: whose run, how many tabs, and where. The
+    /// Keep row shows what the run found instead, when it left a sentence.
     pub fn handed_back_subtitle(&self, id: &str) -> String {
         let n = id.rsplit(':').next().and_then(|n| n.parse::<u64>().ok()).map(FolderId);
         let Some((sp, f)) = n.and_then(|fid| self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|s| s.folder(fid).map(|f| (s, f)))) else {
@@ -769,9 +771,16 @@ impl State {
         };
         let n = f.tabs.len();
         let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or("an agent");
+        let elsewhere = (sp.id != self.b.active_space).then_some(sp.name.as_str());
+        if id.starts_with(HANDED_KEEP)
+            && let Some(words) = f.owner.as_ref().and_then(|o| o.result.as_deref())
+        {
+            let said = lointain_core::agent_row::quoted(agent, "", words);
+            return elsewhere.map_or(said.clone(), |space| format!("{space} · {said}"));
+        }
         let mut sub = format!("From {agent} · {n} tab{}", if n == 1 { "" } else { "s" });
-        if sp.id != self.b.active_space {
-            sub.push_str(&format!(" · {}", sp.name));
+        if let Some(space) = elsewhere {
+            sub.push_str(&format!(" · {space}"));
         }
         sub
     }

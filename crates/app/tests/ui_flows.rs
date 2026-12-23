@@ -5,6 +5,8 @@ mod common;
 
 #[path = "ui_flows/address_pill.rs"]
 mod address_pill;
+#[path = "ui_flows/agent_rows.rs"]
+mod agent_rows;
 #[path = "ui_flows/archived_spaces.rs"]
 mod archived_spaces;
 #[path = "ui_flows/audio_tabs.rs"]

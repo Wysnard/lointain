@@ -25,7 +25,14 @@ LIVE BROWSER CONTROL:
                        shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       say <step>                what the folder's row says you are doing
+                       ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
+                                                 waits for a click and prints yes or no; exits 1 if the run
+                                                 ends first or --wait runs out (30 min by default, 24 h at
+                                                 most). Question 100 characters at most, label 24. The answer
+                                                 is to you only: Lointain enforces nothing from it
+                       done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -224,7 +231,7 @@ APP & CONFIG:
 ["folders", "new", "X", "--agent", "a", "--kept"]
   => Err("an agent's folder holds live tabs: leave out --kept")
 ["folders", "new"]
-  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|duplicate|split <folder> | color <folder> <space|name|#hex> | shelf | restore <shelf-id> | delete <shelf-id> | open <url>|tabs|done|stop --token TOKEN")
+  => Err("usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|duplicate|split <folder> | color <folder> <space|name|#hex> | shelf | restore <shelf-id> | delete <shelf-id> | open <url>|tabs|say <step>|ask <question>|done [sentence]|stop [sentence] --token TOKEN")
 ["folders", "open", "https://a.example", "--token", "t"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Folders(Open { url: "https://a.example" }) })
 ["folders", "open"]
@@ -240,15 +247,15 @@ APP & CONFIG:
 ["eval", "1", "--tab", "8", "--token", "t"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: Some(8), timeout_secs: 15.0, token: Some(<token>) }, cmd: Eval { url: None, expr: "1" } })
 ["eval", "1", "--token", "t"]
-  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+  => Err("an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["wait", "200", "--token", "t"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: Some(<token>) }, cmd: Wait(Ms { ms: 200 }) })
 ["status", "--token", "t"]
-  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+  => Err("an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["config", "get", "search.url", "--token", "t"]
-  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+  => Err("an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["folders", "keep", "Refs", "--token", "t"]
-  => Err("an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>")
+  => Err("an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>")
 ["--headless", "eval", "1", "--tab", "8", "--token", "t"]
   => Err("--token is for an agent run in the live browser, not --headless or --session")
 ["folders", "let-go", "Flights"]
@@ -256,7 +263,7 @@ APP & CONFIG:
 ["folders", "color", "7", "sand"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Color { folder: "7", color: "sand" }) })
 ["folders", "bogus"]
-  => Err("unknown folders subcommand 'bogus' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)")
+  => Err("unknown folders subcommand 'bogus' (expected list, new, open, tabs, say, ask, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)")
 ["folders", "archived"]
   => Ok(ParsedCli { global: GlobalOpts { json: false, headless: false, session: None, tab: None, timeout_secs: 15.0, token: None }, cmd: Folders(Shelf) })
 ["folders", "restore", "#12"]

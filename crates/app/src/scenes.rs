@@ -1276,6 +1276,76 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let last = *s.b.current().folder(agent).unwrap().tabs.last().unwrap();
         let _ = s.b.select_tab(last);
     }),
+    // The run's row (`agent_rows.rs`): what the agent says it is doing, a question with its two
+    // buttons, what it found, the question seen from another Space, the sidebar hidden, and from
+    // private browsing.
+    // Nothing said: the line comes from what a tab is doing.
+    ("agent-reading", |s| {
+        let (agent, _) = demo_folders(s, false);
+        let tab = s.b.current().folder(agent).unwrap().tabs[1];
+        if let Some(t) = s.b.tab_mut(tab) {
+            t.loading = true;
+        }
+    }),
+    ("agent-said", |s| {
+        let (agent, _) = demo_folders(s, false);
+        if let Some(log) = s.runs.log_mut(agent) {
+            log.said = Some("comparing prices for 15 July".into());
+        }
+    }),
+    ("agent-asks", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+    }),
+    // The longest words a run can put on its row, one of them with nowhere to break.
+    ("agent-asks-long", |s| {
+        let (agent, _) = demo_folders(s, false);
+        let (reply, _) = std::sync::mpsc::channel();
+        let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
+        crate::agent_rows::ask(s, agent, question, Some("WWWW WWWWWWWWW WWWW WWWW"), Some("全部サイトで許可しないでください今は"), 3600, 0.0, reply, Default::default());
+    }),
+    // Just answered: the row says which button the press landed on.
+    ("agent-answered", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
+        crate::agent_rows::answer(s, agent, id, true, 2.0);
+    }),
+    ("agent-asks-keys", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        sidebar_keys::show_on(s, sidebar_keys::Row::Button(agent, true));
+    }),
+    ("agent-handed-back", |s| {
+        let (agent, _) = demo_folders(s, true);
+        let id = s.b.current().folder(agent).unwrap().tabs[0];
+        let _ = s.b.select_tab(id);
+    }),
+    ("agent-handed-back-bar", |s| {
+        demo_folders(s, true);
+        demo_empty_bar(s);
+    }),
+    ("agent-handed-back-quiet", |s| {
+        let (agent, _) = demo_folders(s, true);
+        let _ = s.b.set_folder_result(s.b.active_space, agent, "");
+    }),
+    ("agent-asks-other-space", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        let other = s.b.spaces.iter().find(|x| x.id != s.b.active_space && !x.private).map(|x| x.id).unwrap();
+        s.switch_space(other);
+    }),
+    ("agent-asks-hidden", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
+    ("agent-asks-private", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        s.open_private();
+    }),
     ("folders-agent-done-menu", |s| {
         let (agent, _) = demo_folders(s, true);
         s.open_folder_menu_at(agent, tab_menu::Section::Root, [10.0, 330.0, 232.0, 34.0], format!("folder-{}", agent.0), false);
@@ -3466,6 +3536,26 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
     (away, kf_open, r1)
 }
 
+/// Makes folder `agent`'s run a live one, started `ago_ms` before the scene's first frame, its
+/// tabs its own.
+fn demo_run(s: &mut State, agent: lointain_core::FolderId, ago_ms: i64) {
+    s.runs.start(agent, &[7; 32]);
+    let tabs: Vec<_> = s.b.current().folder(agent).map(|f| f.tabs.clone()).unwrap_or_default();
+    for t in tabs {
+        s.runs.opened(agent, t);
+    }
+    if let Some(log) = s.runs.log_mut(agent) {
+        log.started_ms = -ago_ms;
+    }
+}
+
+/// The run of `demo_folders` with a question open, asked long enough ago to be answered.
+fn demo_question(s: &mut State, agent: lointain_core::FolderId) {
+    // The command that would be waiting: nobody reads its answer in a scene.
+    let (reply, _) = std::sync::mpsc::channel();
+    crate::agent_rows::ask(s, agent, "Fill in the dates on rifugionuvolau.it?", Some("Yes, fill them in"), Some("Not now"), 3600, 0.0, reply, Default::default());
+}
+
 /// The Markers space plus an agent's Regular folder ("Hut availability", by claude) holding three
 /// live tabs, its run on or handed back (`done`), and "Transit" in a lilac of its own with a
 /// second tab, the active tab inside it. Returns the agent's folder and Transit.
@@ -3487,6 +3577,9 @@ fn demo_folders(s: &mut State, done: bool) -> (lointain_core::FolderId, lointain
     }
     if done {
         let _ = s.b.hand_back_folder(sp, agent);
+        let _ = s.b.set_folder_result(sp, agent, "2 of 3 huts have beds on 15 July. Averau is full.");
+    } else {
+        demo_run(s, agent, 134_000);
     }
     let transit = s.b.current().folders.iter().find(|f| f.name == "Transit").map(|f| f.id).unwrap();
     let _ = s.b.set_folder_color(sp, transit, Some(lointain_core::SpaceColor::Palette(4)));

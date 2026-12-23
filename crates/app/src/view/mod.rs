@@ -10,6 +10,7 @@ use crate::icons;
 use crate::look::{Edges, Look};
 use crate::state::{BarMode, State};
 
+mod agent_row;
 mod pins;
 mod rows;
 mod sidebar;

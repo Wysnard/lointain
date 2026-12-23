@@ -6,6 +6,34 @@ fn without_controls(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
 }
 
+/// `name` as a person would read it: lower case, the Cyrillic and Greek letters that pass for
+/// Latin ones folded onto them, everything but letters and digits dropped.
+fn looks_like(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'а' | 'α' | 'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+            'і' | 'ι' | 'ı' | 'í' | 'ì' | 'î' | 'ï' | '1' => 'i',
+            'о' | 'ο' | 'ó' | 'ò' | 'ô' | 'ö' | 'õ' | '0' => 'o',
+            'ń' | 'ñ' => 'n',
+            'т' | 'τ' => 't',
+            'п' | 'ո' => 'n',
+            'ӏ' => 'l',
+            '\u{ff41}'..='\u{ff5a}' => char::from_u32(c as u32 - 0xff41 + u32::from('a')).unwrap_or(c),
+            c => c,
+        })
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// An agent's name as a folder keeps it. A run cannot call itself Lointain or "you": the lines
+/// its name opens would read as the browser's or the person's.
+pub(crate) fn agent_name(raw: &str) -> String {
+    let agent = crate::agent_row::agent_text(&without_controls(raw), MAX_AGENT_NAME);
+    let ours = looks_like(&agent).contains("lointain") || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
+    if agent.is_empty() || ours { "agent".to_string() } else { agent }
+}
+
 impl Browser {
     fn normalize_folder_name(name: &str) -> Result<String, Refused> {
         let clean = without_controls(name);
@@ -372,12 +400,11 @@ impl Browser {
     /// made free (`Research (2)`) rather than refused, since an agent cannot pick another.
     pub fn create_agent_folder(&mut self, space: SpaceId, name: &str, agent: &str) -> Result<FolderId, Refused> {
         let clean = Self::normalize_folder_name(name)?;
-        let agent: String = without_controls(agent).trim().chars().take(MAX_AGENT_NAME).collect();
-        let agent = if agent.is_empty() { "agent".to_string() } else { agent };
+        let agent = agent_name(agent);
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         let free = Self::unique_folder_name(s, &clean);
         let fid = self.create_folder(space, &free, Section::Regular, &[])?;
-        self.space_mut(space).expect("checked").folder_mut(fid).expect("made").owner = Some(FolderOwner { agent, done: false });
+        self.space_mut(space).expect("checked").folder_mut(fid).expect("made").owner = Some(FolderOwner { agent, done: false, result: None });
         Ok(fid)
     }
 
@@ -388,6 +415,17 @@ impl Browser {
         let f = s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;
         let owner = f.owner.as_mut().ok_or(Refused::NotOwned)?;
         owner.done = true;
+        Ok(())
+    }
+
+    /// The sentence a handed-back run leaves on its folder, cleaned as any agent's words are;
+    /// nothing for an empty one. Refused (`NotOwned`) on a folder no agent owns.
+    pub fn set_folder_result(&mut self, space: SpaceId, fid: FolderId, words: &str) -> Result<(), Refused> {
+        let s = self.space_mut(space).ok_or(Refused::NoSuchSpace)?;
+        let f = s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;
+        let owner = f.owner.as_mut().ok_or(Refused::NotOwned)?;
+        let words = crate::agent_row::agent_text(words, crate::agent_row::MAX_RESULT);
+        owner.result = (!words.is_empty()).then_some(words);
         Ok(())
     }
 

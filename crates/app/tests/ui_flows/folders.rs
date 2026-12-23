@@ -483,6 +483,20 @@ fn the_bar_keeps_or_lets_go_of_a_handed_back_folder_from_any_tab() {
     assert!(rt.state.b.current().folder(b).is_none());
 }
 
+/// The Keep row in the bar says what the run found, as the agent's words; Let go keeps the count.
+#[test]
+fn the_bar_shows_what_a_handed_back_run_found_on_its_keep_row() {
+    let (mut rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        let fid = agent_folder(s, "Flights", true).0;
+        s.b.set_folder_result(sp, fid, "Two fares under 90 euros.").unwrap();
+    });
+    press(&mut rt, Key::Command('t'), true);
+    let rows: Vec<(String, String)> = rt.state.results().into_iter().take(2).map(|it| (it.title, it.subtitle)).collect();
+    assert_eq!(rows[0], ("Keep “Flights”".to_string(), "claude: “Two fares under 90 euros.”".to_string()));
+    assert_eq!(rows[1], ("Let go of “Flights”".to_string(), "From claude · 2 tabs".to_string()));
+}
+
 /// After a hand-back, the careful answer is the easy one (review r2 F1, F2): an empty ⌘T leads
 /// with the waiting folder, "keep" and Enter keeps it (not the tab you are on), and the row
 /// itself carries Keep and Let go.

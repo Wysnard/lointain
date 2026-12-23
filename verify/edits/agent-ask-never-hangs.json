@@ -1,0 +1,44 @@
+[
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "Ok(0) => return None,",
+  "replace": "Ok(0) => {}",
+  "why": "an interrupted command is not noticed"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                        gone.store(true, Ordering::Release);",
+  "replace": "",
+  "why": "a gone caller's question stays on the row"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "!(live && s.runs.owns(fid))",
+  "replace": "{ let _ = live; false }",
+  "why": "a run that ended keeps its command waiting"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "    for (id, why) in s.agent_rows.desk.quit() {\n        tell(s, id, why, None);",
+  "replace": "    for (id, why) in s.agent_rows.desk.quit() {\n        let _ = (id, why);",
+  "why": "quit tells the waiting command nothing"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "        Ending::TimedOut => IpcResponse::err(\"nobody answered in time\"),",
+  "replace": "        Ending::TimedOut => return,",
+  "why": "a timeout sends nothing"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "let Some(w) = s.agent_rows.waiting.remove(&id) else { return };",
+  "replace": "let Some(w) = s.agent_rows.waiting.remove(&id) else { return };\n    if matches!(ending, Ending::Answered(_)) {\n        std::mem::forget(w);\n        return;\n    }",
+  "why": "an answer never reaches the command"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "    let question = s.runs.scrub(question);",
+  "replace": "    let question = question.to_string();",
+  "why": "a token in a question reaches the row"
+ }
+]
