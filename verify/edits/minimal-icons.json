@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/app/src/icons.rs",
+  "find": "h == \"github.com\" || h.ends_with(\".github.com\")",
+  "replace": "h == \"github.com\" || h.contains(\"github.\")",
+  "why": "docs sites get GitHub's icon"
+ },
+ {
+  "file": "crates/app/src/icons.rs",
+  "find": "\"github\" | \"gh\" => Some(px_github()),",
+  "replace": "\"gh\" => Some(px_github()),",
+  "why": "a search target has no icon"
+ }
+]

@@ -561,6 +561,10 @@ mod tests {
         assert_eq!(km3.hint("sidebar.toggle"), "⌘S");
         assert!(!s3.lines().any(|l| l.trim_start().starts_with("\"sidebar.toggle\"")));
 
+        // A line under a command's earlier id is its line: replaced, never left beside a second one.
+        let s5 = set_key_binding("\"folder.archive\" = \"ctrl+a\"\n", "folder.let_go", Some(&["ctrl+b".into()]));
+        assert_eq!(s5, "\"folder.let_go\" = \"ctrl+b\"\n");
+
         // Inserting into a keys.toml that uses a [table] section puts new keys before [table].
         let tabled = "[tab]\nclose = \"cmd+shift+w\"\n";
         let s4 = set_key_binding(tabled, "bar.open", Some(&["cmd+k".into()]));

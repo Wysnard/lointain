@@ -1,20 +1,65 @@
-# seeded defect: the bridge drops Chromium's read instead of showing it (crates/app/src/ext_bridge.rs, on_answer)
+# made by 100x verify mutate
 # command: cargo test -p lointain --test ui_flows -- extensions_manager::
+# defect: crates/app/src/ext_bridge.rs:244 edit: Chromium's read is dropped instead of shown
 # exit: 101
-FAIL  ext-settings-sole-manager. a seeded defect made the check fail: the bridge drops Chromium's read instead of showing it (crates/app/src/ext_bridge.rs, on_answer) (exit 101)
-test extensions_manager::toggle_pin_from_auto_mode_materializes_and_clears_cleanly ... ok
+# digest: 581de38650b028f5
+FAIL  ext-settings-sole-manager. a planted defect made the check fail at crates/app/src/ext_bridge.rs:244: edit: Chromium's read is dropped instead of shown (exit 101)
+Compiling lointain v0.2.2 (<project>/crates/app)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.71s
+     Running tests/ui_flows.rs (~/.t3/worktrees/lointain/chore-ledger-cleanup-5a11087f854eeb70/target/lc/slots/1/target/verify-copies/copy-0/debug/deps/ui_flows-197225f8403b5c3c)
+
+running 19 tests
 test extensions_manager::a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time ... ok
-test extensions_manager::the_manager_page_is_no_tab_and_its_events_change_nothing_on_screen ... ok
-test extensions_manager::the_cli_reaches_the_same_chromium_calls_by_name ... ok
-test extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read ... FAILED
-test extensions_manager::settings_matches_the_dock_and_one_unpin_removes_one ... ok
-test extensions_manager::opening_a_popup_from_settings_honours_the_corner ... ok
-test extensions_manager::a_refused_change_shows_chromiums_reason_and_keeps_its_state ... ok
-test extensions_manager::developer_tools_reload_inspect_and_errors_reach_chromium ... ok
-test extensions_manager::remove_asks_first_then_a_store_extension_goes_to_chromiums_store_page ... ok
-test extensions_manager::removing_a_startup_folder_drops_it_from_config_and_turns_it_off ... ok
-test extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls ... FAILED
-test extensions_manager::every_manager_address_and_button_opens_settings_extensions_never_chromium ... ok
 test extensions_manager::site_access_reads_real_manifest_and_chromium_profile_and_syncs_on_reload ... ok
+test extensions_manager::removing_a_startup_folder_asks_chromium_then_leaves_config ... ok
+test extensions_manager::load_unpacked_hands_chromium_the_folder_and_shows_it_at_once ... FAILED
+test extensions_manager::the_cli_reaches_the_same_chromium_calls_by_name ... ok
+test extensions_manager::the_manager_page_is_no_tab_and_its_events_change_nothing_on_screen ... ok
+test extensions_manager::toggle_pin_from_auto_mode_materializes_and_clears_cleanly ... ok
 test extensions_manager::pins_from_settings_update_the_dock_and_config ... ok
-test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 211 filtered out; finished in 0.05s
+test extensions_manager::opening_a_popup_from_settings_honours_the_corner ... ok
+test extensions_manager::settings_matches_the_dock_and_one_unpin_removes_one ... ok
+test extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read ... FAILED
+test extensions_manager::a_refused_change_shows_chromiums_reason_and_keeps_its_state ... ok
+test extensions_manager::keep_it_closes_chromiums_question_and_a_silent_dialog_times_out ... ok
+test extensions_manager::developer_tools_reload_inspect_and_errors_reach_chromium ... ok
+test extensions_manager::remove_asks_chromium_over_lointain_and_a_no_keeps_it ... FAILED
+test extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls ... FAILED
+test extensions_manager::shortcuts_open_from_chromes_address_and_are_set_by_pressing_them ... ok
+test extensions_manager::every_manager_address_and_button_opens_settings_extensions_never_chromium ... ok
+test extensions_manager::settings_extensions_heading_never_overlaps_buttons_across_breakpoint ... ok
+
+failures:
+
+---- extensions_manager::load_unpacked_hands_chromium_the_folder_and_shows_it_at_once stdout ----
+
+thread 'extensions_manager::load_unpacked_hands_chromium_the_folder_and_shows_it_at_once' (5436786) panicked at crates/app/tests/ui_flows/extensions_manager.rs:556:5:
+in the dock now, no restart: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read stdout ----
+
+thread 'extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read' (5436860) panicked at crates/app/tests/ui_flows/extensions_manager.rs:234:5:
+the rows are Chromium's now
+
+---- extensions_manager::remove_asks_chromium_over_lointain_and_a_no_keeps_it stdout ----
+
+thread 'extensions_manager::remove_asks_chromium_over_lointain_and_a_no_keeps_it' (5436789) panicked at crates/app/tests/ui_flows/extensions_manager.rs:444:5:
+its row went
+
+---- extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls stdout ----
+
+thread 'extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls' (5436794) panicked at crates/app/tests/ui_flows/extensions_manager.rs:354:5:
+assertion failed: rt.presented("settings-ext-load-unpacked").is_some() &&
+    rt.presented("settings-ext-update").is_some()
+
+
+failures:
+    extensions_manager::load_unpacked_hands_chromium_the_folder_and_shows_it_at_once
+    extensions_manager::remove_asks_chromium_over_lointain_and_a_no_keeps_it
+    extensions_manager::site_access_private_browsing_and_developer_mode_are_chromiums_own_calls
+    extensions_manager::turning_an_extension_off_asks_chromium_and_shows_its_read
+
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 352 filtered out; finished in 0.23s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -1,0 +1,20 @@
+$ cargo test -p lointain --test ui_flows -- extensions_manager::
+mutate ext-settings-sole-manager
+files crates/app/src/ext_bridge.rs, crates/app/src/ext_manager.rs, crates/app/src/settings/extensions.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/ext_bridge.rs:244  edit: Chromium's read is dropped instead of shown. exit 101
+  killed    crates/app/src/ext_bridge.rs:223  edit: another question's answer is taken for this one. exit 101
+  killed    crates/app/src/ext_manager.rs:584  edit: Chrome's shortcuts address opens the plain list. exit 101
+  killed    crates/app/src/settings/extensions.rs:360  edit: the on/off switch asks Chromium nothing. exit 101
+  killed    crates/app/src/ext_manager.rs:668  edit: Load unpacked does not turn on Developer mode. exit 101

@@ -1,18 +1,11 @@
-$ cargo test -q -p lointain --test engine_replay -- private bar_around
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- private bar_around
 mutate private-flow
-files crates/app/src/state.rs (lines 455 to 540)
-planted 10 of 11 possible edits (sampled, seed 1, at most 10).
-killed    7 (3 by a timeout). The check failed on a planted defect.
-survived  3. The check passed with the defect in place.
+files crates/app/src/state/tabs.rs, crates/app/src/state/actions.rs
+planted 7 edits from the list you wrote.
+killed    7. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     7 of 10 caught of the defects that ran, 70%. Without the 3 that only ran out of time: 4 of 10, 40%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/state.rs:530  number: 0 becomes 1
-  crates/app/src/state.rs:531  number: 1 becomes 0
-  crates/app/src/state.rs:534  boolean: true becomes false
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     7 of 7 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -20,13 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state.rs:459  logic: || becomes &&. exit 101
-  killed    crates/app/src/state.rs:474  boolean: true becomes false. timed out after 300 s
-  killed    crates/app/src/state.rs:479  arithmetic: - becomes +. timed out after 300 s
-  killed    crates/app/src/state.rs:479  compare: > becomes >=. timed out after 300 s
-  killed    crates/app/src/state.rs:489  compare: < becomes <=. exit 101
-  killed    crates/app/src/state.rs:489  compare: > becomes >=. exit 101
-  killed    crates/app/src/state.rs:521  compare: != becomes ==. exit 101
-  survived  crates/app/src/state.rs:530  number: 0 becomes 1
-  survived  crates/app/src/state.rs:531  number: 1 becomes 0
-  survived  crates/app/src/state.rs:534  boolean: true becomes false
+  killed    crates/app/src/state/tabs.rs:591  edit: ⇧⌘↵ opens a normal page. exit 101
+  killed    crates/app/src/state/tabs.rs:644  edit: ending never tells Chromium. exit 101
+  killed    crates/app/src/state/tabs.rs:401  edit: the last ⌘W leaves the session open. exit 101
+  killed    crates/app/src/state/tabs.rs:544  edit: ⇧⌘N inside does not step back out. exit 101
+  killed    crates/app/src/state/actions.rs:34  edit: Delete this space inside asks about the private Space instead of ending it. exit 101
+  killed    crates/app/src/state/tabs.rs:643  edit: a closed private page kept for its text outlives the session. exit 101
+  killed    crates/app/src/state/tabs.rs:634  edit: the session's open pages are never closed. exit 101

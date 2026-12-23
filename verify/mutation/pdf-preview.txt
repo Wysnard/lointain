@@ -1,0 +1,20 @@
+$ sh verify/cargo-test.sh -q -p lointain-core -- url::tests commands::tests::local_pdf_row && sh verify/cargo-test.sh -q -p lointain --lib downloads::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- pdf_ clicking_finished_pdf typing_local_pdf
+mutate pdf-preview
+files crates/core/src/url.rs, crates/app/src/downloads.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/url.rs:148  edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs. exit 101
+  killed    crates/core/src/url.rs:263  edit: plant defect: stop resolving local POSIX/tilde paths in interpret. exit 101
+  killed    crates/app/src/downloads.rs:453  edit: plant defect: stop previewing finished PDF download cards in a tab. exit 101
+  killed    crates/core/src/url.rs:162  edit: plant defect: break file_path_from_url decoding. exit 101
+  killed    crates/core/src/url.rs:94  edit: never recognize .pdf paths. exit 101

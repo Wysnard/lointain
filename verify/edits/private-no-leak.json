@@ -1,5 +1,56 @@
 [
- {"file": "crates/app/src/state/events.rs", "find": "                    if !self.b.is_private(id) {\n                        self.record_visit(&u, \"\");", "replace": "                    if true {\n                        self.record_visit(&u, \"\");", "why": "a private page's address reaches history"},
- {"file": "crates/app/src/state/events.rs", "find": "                    if !private {\n                        session::retitle(&mut self.history, &u, &title);", "replace": "                    if true {\n                        session::retitle(&mut self.history, &u, &title);", "why": "a private page's title reaches history"},
- {"file": "crates/app/src/state/events.rs", "find": "                    if self.b.is_private(TabId(k)) {\n                        let clean", "replace": "                    if false {\n                        let clean", "why": "a private site's icon is kept"}
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                    if self.b.is_private(TabId(k)) {\n                        let clean",
+  "replace": "                    if false {\n                        let clean",
+  "why": "a private site's icon is kept"
+ },
+ {
+  "file": "crates/app/src/history_store.rs",
+  "find": "        let Some(jar) = self.b.tab_jar(id) else { return };\n        if !session::recordable",
+  "replace": "        let jar = self.b.tab_jar(id).unwrap_or_default();\n        if !session::recordable",
+  "why": "a private page that loads after a failure is recorded as a visit"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.release_held_private();\n",
+  "replace": "",
+  "why": "closed private pages kept for their text outlive the session"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.closed.retain(|c| c.tab.space != pid);\n",
+  "replace": "",
+  "why": "⇧⌘T can bring a private page back after the session"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.engine.send(Command::EndPrivate);\n",
+  "replace": "",
+  "why": "Chromium is never told to drop the private jar"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.find = Default::default();\n        // The bar may",
+  "replace": "        // The bar may",
+  "why": "words searched on a private page stay for the next find"
+ },
+ {
+  "file": "crates/app/src/jars.rs",
+  "find": "            None if self.b.is_private(id) => Command::CreatePrivateTab { tab: id.0, url },\n",
+  "replace": "",
+  "why": "a private page is made in the original profile"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                let space = if private {\n                    opener.or(self.b.private_space())",
+  "replace": "                let space = if false {\n                    opener.or(self.b.private_space())",
+  "why": "a private popup's link opens in a normal Space"
+ },
+ {
+  "file": "crates/app/src/held.rs",
+  "find": "        self.release_held_if(|h| h.jar.is_none());",
+  "replace": "        self.release_held_if(|h| h.jar.is_none() && h.busy);",
+  "why": "a private page that has not answered yet is left behind"
+ }
 ]

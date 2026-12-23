@@ -1,11 +1,11 @@
-$ cargo test -q -p lointain --test engine_replay -- switching_tabs a_link_opens a_link_from a_shortcut closes_itself failed_load_and named_favicon deleting_a_space picked_again find_closed_from
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- switching_tabs a_link_opens a_link_from a_shortcut closes_itself failed_load_and named_favicon deleting_a_space picked_again find_closed_from
 mutate seam-events
-files crates/app/src/state/events.rs, crates/app/src/state/actions.rs, crates/app/src/extensions.rs, crates/app/src/find.rs
-planted 6 edits from the list you wrote.
-killed    6. The check failed on a planted defect.
+files crates/app/src/state/events.rs, crates/app/src/extensions.rs, crates/app/src/state/actions.rs, crates/app/src/find.rs
+planted 7 edits from the list you wrote.
+killed    7. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     6 of 6 caught of the defects that ran, 100%.
+score     7 of 7 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,9 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:257  edit: a shortcut pressed in the page is ignored. exit 101
-  killed    crates/app/src/state/events.rs:478  edit: a link from another app does not bring Lointain forward. exit 101
-  killed    crates/app/src/state/events.rs:208  edit: a named favicon is never fetched. exit 101
-  killed    crates/app/src/state/actions.rs:51  edit: a deleted space's pages stay open in Chromium. exit 101
-  killed    crates/app/src/extensions.rs:416  edit: a second pick does not close the popup in Chromium. exit 101
+  killed    crates/app/src/state/events.rs:326  edit: a shortcut pressed in the page is ignored. exit 101
+  killed    crates/app/src/state/events.rs:548  edit: a link from another app does not bring Lointain forward. exit 101
+  killed    crates/app/src/state/events.rs:244  edit: a named favicon is never fetched. exit 101
+  killed    crates/app/src/extensions.rs:437  edit: a second pick does not close the popup in Chromium. exit 101
+  killed    crates/app/src/state/actions.rs:344  edit: a deleted space's pages stay open in Chromium. exit 101
   killed    crates/app/src/find.rs:96  edit: find closed from outside keeps the highlights. exit 101
+  killed    crates/app/src/state/events.rs:596  edit: a page that closed itself keeps its tab. exit 101

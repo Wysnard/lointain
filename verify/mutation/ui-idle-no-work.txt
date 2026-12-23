@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain --test perf_gate
+$ sh verify/cargo-test.sh -q -p lointain --test perf_gate
 mutate ui-idle-no-work
 files crates/app/src/state/events.rs, crates/app/src/lib.rs
 planted 3 edits from the list you wrote.
@@ -13,6 +13,6 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:151  edit: the same loading state again redraws. exit 101
-  killed    crates/app/src/lib.rs:769  edit: the page window is placed again every frame. exit 101
-  killed    crates/app/src/lib.rs:420  edit: every frame asks for a redraw. exit 101
+  killed    crates/app/src/state/events.rs:185  edit: the same loading state again redraws. exit 101
+  killed    crates/app/src/lib.rs:1166  edit: the page window is placed again every frame. exit 101
+  killed    crates/app/src/lib.rs:678  edit: every frame asks for a redraw. exit 101

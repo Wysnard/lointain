@@ -1,18 +1,18 @@
-# planted defect (throwaway copy, git archive HEAD): crates/core/src/config_edit.rs: set_config_key drops inline_comment(l)
+# made by 100x verify mutate
 # command: cargo test -q -p lointain-core config_edit::tests && cargo test -q -p lointain --lib settings::tests && cargo test -q -p lointain --test engine_replay -- settings_
+# defect: crates/core/src/config_edit.rs:209 edit: the comment after a value is lost
 # exit: 101
-FAIL  settings-config-edit. a planted defect made the check fail at crates/core/src/config_edit.rs: set_config_key drops inline_comment(l) (exit 101)
-
-
-running 5 tests
-. 1/5
+# digest: b6055b2574a7e897
+FAIL  settings-config-edit. a planted defect made the check fail at crates/core/src/config_edit.rs:209: edit: the comment after a value is lost (exit 101)
+running 6 tests
+... 3/6
 config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf --- FAILED
-...
+..
 failures:
 
 ---- config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf stdout ----
 
-thread 'config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf' (9034140) panicked at crates/core/src/config_edit.rs:341:9:
+thread 'config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf' (5457294) panicked at crates/core/src/config_edit.rs:454:9:
 assertion failed: s6.contains("transparency = \"high\" # my glass\r\n")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     config_edit::tests::patches_top_level_and_nested_table_keys_preserving_comments_and_crlf
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 0.00s
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 242 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1,15 +1,36 @@
-# seeded defect: convert_folder to Kept no longer clears the owner (crates/core/src/model/folders.rs)
+# made by 100x verify mutate
 # command: cargo test -q -p lointain-core --lib -- model::tests::keeping_a_folder model::tests::archiving_a_folder model::tests::a_folder_restores model::tests::duplicating_a_folder model::tests::splitting_in_a_folder model::tests::an_agent_folder model::tests::a_folder_colour model::tests::invariants_hold session::tests::folder_colour_owner
+# defect: crates/core/src/model/folders.rs:126 edit: keeping a folder leaves its agent run going
 # exit: 101
-FAIL  folder-whole-steps. a planted defect made the check fail at crates/core/src/model/folders.rs: convert_folder to Kept keeps the agent owner (exit 101)
-model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run --- FAILED
+# digest: 414eadb45f6b4003
+FAIL  folder-whole-steps. a planted defect made the check fail at crates/core/src/model/folders.rs:126: edit: keeping a folder leaves its agent run going (exit 101)
+running 9 tests
+...... 6/9
 model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go --- FAILED
-thread 'model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run' (24726967) panicked at crates/core/src/model/tests.rs:813:5:
-assertion `left == right` failed: kept means the person's
-  left: Some(FolderOwner { agent: "claude", done: true })
- right: None
-thread 'model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go' (24726963) panicked at crates/core/src/model/tests.rs:931:5:
+model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run --- FAILED
+.
+failures:
+
+---- model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go stdout ----
+
+thread 'model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go' (5348793) panicked at crates/core/src/model/tests.rs:995:5:
 assertion `left == right` failed
   left: Some(FolderOwner { agent: "claude", done: true })
  right: None
-test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 180 filtered out; finished in 0.05s
+
+---- model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run stdout ----
+
+thread 'model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run' (5348797) panicked at crates/core/src/model/tests.rs:867:5:
+assertion `left == right` failed: kept means the person's
+  left: Some(FolderOwner { agent: "claude", done: true })
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go
+    model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run
+
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 239 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

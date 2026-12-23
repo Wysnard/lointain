@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay -- page_window_sits window_comes_back
-# defect: crates/app/src/lib.rs:555 edit: the page does not follow a hidden sidebar
+# defect: crates/app/src/lib.rs:877 edit: the page does not follow a hidden sidebar
 # exit: 101
-# digest: dd0482d0eb5aafcc
-FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:555: edit: the page does not follow a hidden sidebar (exit 101)
+# digest: 23bad6c5648cceb2
+FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:877: edit: the page does not follow a hidden sidebar (exit 101)
 running 2 tests
 . 1/2
 core_flows::the_page_window_sits_on_the_card --- FAILED
@@ -13,14 +13,14 @@ failures:
 ---- core_flows::the_page_window_sits_on_the_card stdout ----
 rune: unkeyed sibling shift under "inline-root/main-layer" (3 -> 2 unkeyed children; reused "inline-root/main-layer/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
 
-thread 'core_flows::the_page_window_sits_on_the_card' (18709858) panicked at crates/app/tests/engine_replay/core_flows.rs:182:5:
-hiding the sidebar widens the page: [253.0, 9.0, 1058.0, 842.0] -> [261.0, 39.0, 1050.0, 812.0]
+thread 'core_flows::the_page_window_sits_on_the_card' (5001868) panicked at crates/app/tests/engine_replay/core_flows.rs:183:5:
+hiding the sidebar widens the page: [252.0, 8.0, 1060.0, 844.0] -> [260.0, 38.0, 1052.0, 814.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     core_flows::the_page_window_sits_on_the_card
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 173 filtered out; finished in 0.06s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 228 filtered out; finished in 0.11s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

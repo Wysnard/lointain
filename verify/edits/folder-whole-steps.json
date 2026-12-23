@@ -1,0 +1,68 @@
+[
+ {
+  "file": "crates/core/src/model/folders.rs",
+  "find": "        if preserved {\n            f.owner = None;\n        }",
+  "replace": "",
+  "why": "keeping a folder leaves its agent run going"
+ },
+ {
+  "file": "crates/core/src/model/folders.rs",
+  "find": "        af.owner = None;\n",
+  "replace": "",
+  "why": "a copy belongs to the agent too"
+ },
+ {
+  "file": "crates/core/src/model/folders.rs",
+  "find": "            (open[i], open[(i + 1) % open.len()])",
+  "replace": "            (open[i], open[i])",
+  "why": "a folder splits a tab with itself"
+ },
+ {
+  "file": "crates/core/src/model/folders.rs",
+  "find": "        owner.done = true;\n",
+  "replace": "",
+  "why": "handing back changes nothing"
+ },
+ {
+  "file": "crates/core/src/model/folders.rs",
+  "find": "        s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?.color = color;",
+  "replace": "        let _ = color; s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;",
+  "why": "a folder never takes a colour"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let removed = self.remove_folder_and_tabs(space, fid)?;\n        let id = ArchiveId(self.fresh());",
+  "replace": "        let removed: Vec<TabId> = vec![];\n        let id = ArchiveId(self.fresh());",
+  "why": "a folder let go stays in the sidebar"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let entry = self.archived_folders.remove(pos);\n        // Back",
+  "replace": "        let entry = self.archived_folders[pos].clone();\n        // Back",
+  "why": "a restored folder stays on the shelf too"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let at = (into == origin).then_some(entry.position);",
+  "replace": "        let at = None;",
+  "why": "a restored folder goes to the end"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "            let saved_url = preserved.then(|| at.saved_url.clone().unwrap_or_else(|| at.url.clone()));",
+  "replace": "            let saved_url = preserved.then(|| at.url.clone());",
+  "why": "kept origins are lost"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let into = if self.space(origin).is_some_and(|s| !s.private) {\n            origin\n        } else if self.space(fallback).is_some_and(|s| !s.private) {",
+  "replace": "        let into = if self.space(origin).is_some_and(|s| !s.private) {\n            origin\n        } else if true {",
+  "why": "a folder is restored into private browsing"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let name = Self::unique_folder_name(s, &base);\n        let folder = Folder { id: fid",
+  "replace": "        let name = base;\n        let folder = Folder { id: fid",
+  "why": "a restored folder takes a name in use"
+ }
+]

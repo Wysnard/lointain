@@ -1,9 +1,9 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure
-# defect: crates/app/src/state/events.rs:179 edit: every page gets the lock
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure
+# defect: crates/app/src/state/events.rs:215 edit: every page gets the lock
 # exit: 101
-# digest: b300a3339613051a
-FAIL  seam-flows. a planted defect made the check fail at crates/app/src/state/events.rs:179: edit: every page gets the lock (exit 101)
+# digest: 3844b7370576c500
+FAIL  seam-flows. a planted defect made the check fail at crates/app/src/state/events.rs:215: edit: every page gets the lock (exit 101)
 running 3 tests
 core_flows::the_address_says_not_secure_only_when_chromium_does --- FAILED
 ..
@@ -11,7 +11,7 @@ failures:
 
 ---- core_flows::the_address_says_not_secure_only_when_chromium_does stdout ----
 
-thread 'core_flows::the_address_says_not_secure_only_when_chromium_does' (18609165) panicked at crates/app/tests/engine_replay/core_flows.rs:162:5:
+thread 'core_flows::the_address_says_not_secure_only_when_chromium_does' (4679985) panicked at crates/app/tests/engine_replay/core_flows.rs:162:5:
 an insecure page is not marked
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -19,6 +19,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     core_flows::the_address_says_not_secure_only_when_chromium_does
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 172 filtered out; finished in 0.05s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 227 filtered out; finished in 0.15s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

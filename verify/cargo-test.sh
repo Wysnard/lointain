@@ -5,8 +5,8 @@
 # Plain `cargo test` there builds all ~580 crates and CEF from scratch, once per copy, and the
 # copies after the first do it inside their first planted defect, which then "dies" by timeout.
 # Here a copy builds into its own folder under the project's target/ (seeded once as an APFS
-# clone of target/debug, so it starts warm) with the project's CEF, so only the lointain crates
-# rebuild. Outside a copy this is plain `cargo test`.
+# clone of target/debug, so it starts warm; -p keeps the folders' times, which build scripts watch)
+# with the project's CEF, so only the lointain crates rebuild. Outside a copy this is plain `cargo test`.
 set -eu
 
 case "$PWD" in
@@ -37,10 +37,14 @@ fi
 target="$root/target/verify-copies/$(basename "$PWD")"
 if [ ! -d "$target/debug" ]; then
   mkdir -p "$target"
-  cp -c -R "$root/target/debug" "$target/debug.tmp" 2>/dev/null || cp -R "$root/target/debug" "$target/debug.tmp"
+  cp -c -Rp "$root/target/debug" "$target/debug.tmp" 2>/dev/null || cp -Rp "$root/target/debug" "$target/debug.tmp"
   mv "$target/debug.tmp" "$target/debug"
 fi
 export CARGO_TARGET_DIR="$target"
+# Tests make folders with fixed names in the temp folder. Copies run side by side, and a test whose
+# folder another copy just emptied would fail and count as a caught defect: each has its own.
+export TMPDIR="/tmp/lointain-verify-$(id -u)-$(printf %s "$target" | cksum | cut -d' ' -f1)"
+mkdir -p "$TMPDIR"
 # CEF_PATH comes from the copy's .cargo/config.toml: one absolute path, the same as the project's,
 # so CEF's build script does not rerun.
 exec cargo test "$@"

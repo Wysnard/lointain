@@ -1,44 +1,62 @@
 [
-  {
-    "file": "crates/core/src/scope.rs",
-    "find": "    if empty && sel == 0 {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
-    "replace": "    if (empty && sel == 0) || selected.is_some_and(|r| r.kind == Kind::Search) {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
-    "why": "entering search picker on a typed search query violates empty-bar-only precondition"
-  },
-  {
-    "file": "crates/core/src/scope.rs",
-    "find": "    if current_scope.is_some() || has_completion {\n        return None;\n    }",
-    "replace": "    if current_scope.is_some() {\n        return None;\n    }",
-    "why": "ignoring inline completion lets Tab scope steal completion acceptance"
-  },
-  {
-    "file": "crates/core/src/scope.rs",
-    "find": "        BarScope::SearchQuery { .. } => {\n            let kept = if !active_input.trim().is_empty() {\n                active_input.to_string()\n            } else {\n                saved_query.to_string()\n            };\n            Some((Some(BarScope::SearchPicker), String::new(), kept))\n        }",
-    "replace": "        BarScope::SearchQuery { .. } => Some((Some(BarScope::SearchPicker), String::new(), String::new())),",
-    "why": "pop_scope discards typed words when backing out to SearchPicker"
-  },
-  {
-    "file": "crates/core/src/scope.rs",
-    "find": "    let mut matched: Vec<FollowupItem> = rows\n        .iter()\n        .filter(|it| target_title_matches(&q_lower, it))\n        .cloned()\n        .collect();",
-    "replace": "    let mut matched = filter_followups(rows.clone(), q);",
-    "why": "fuzzy-matching subtitles hijacks 'rust' onto Search privately"
-  },
-  {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "            FollowupTarget::Search(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
-    "replace": "            FollowupTarget::Search(u) => {\n                if false && private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
-    "why": "ignoring private modifier on Shift+Cmd+Enter in SearchQuery opens a normal tab instead of private"
-  },
-  {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "            FollowupTarget::SearchSplit(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else {\n                    self.open_in_split(&u);\n                }\n            }",
-    "replace": "            FollowupTarget::SearchSplit(u) => self.open_tab(&u),",
-    "why": "SearchSplit opening a regular tab fails to split beside the active page"
-  },
-  {
-    "file": "crates/app/src/state/bar.rs",
-    "find": "            FollowupTarget::SearchPrivate(u) => {\n                if !self.b.in_private() {\n                    self.enter_private();\n                }\n                self.open_tab(&u);\n            }",
-    "replace": "            FollowupTarget::SearchPrivate(u) => self.open_tab(&u),",
-    "why": "SearchPrivate opening in the current normal space leaks a private search"
-  }
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "    if empty && sel == 0 {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+  "replace": "    if (empty && sel == 0) || selected.is_some_and(|r| r.kind == Kind::Search) {\n        return Some((BarScope::SearchPicker, String::new()));\n    }",
+  "why": "entering search picker on a typed search query violates empty-bar-only precondition"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "    if current_scope.is_some() || has_completion {\n        return None;\n    }",
+  "replace": "    if current_scope.is_some() {\n        return None;\n    }",
+  "why": "ignoring inline completion lets Tab scope steal completion acceptance"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "        BarScope::SearchQuery { .. } => {\n            let kept = if !active_input.trim().is_empty() {\n                active_input.to_string()\n            } else {\n                saved_query.to_string()\n            };\n            Some((Some(BarScope::SearchPicker), String::new(), kept))\n        }",
+  "replace": "        BarScope::SearchQuery { .. } => Some((Some(BarScope::SearchPicker), String::new(), String::new())),",
+  "why": "pop_scope discards typed words when backing out to SearchPicker"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "    let mut matched: Vec<FollowupItem> = rows\n        .iter()\n        .filter(|it| target_title_matches(&q_lower, it))\n        .cloned()\n        .collect();",
+  "replace": "    let mut matched = filter_followups(rows.clone(), q);",
+  "why": "fuzzy-matching subtitles hijacks 'rust' onto Search privately"
+ },
+ {
+  "file": "crates/app/src/state/bar.rs",
+  "find": "            FollowupTarget::Search(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
+  "replace": "            FollowupTarget::Search(u) => {\n                if false && private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else if matches!(mode, BarMode::SplitWith | BarMode::NewSplit) {",
+  "why": "ignoring private modifier on Shift+Cmd+Enter in SearchQuery opens a normal tab instead of private"
+ },
+ {
+  "file": "crates/app/src/state/bar.rs",
+  "find": "            FollowupTarget::SearchSplit(u) => {\n                if private {\n                    if !self.b.in_private() {\n                        self.enter_private();\n                    }\n                    self.open_tab(&u);\n                } else {\n                    self.open_in_split(&u);\n                }\n            }",
+  "replace": "            FollowupTarget::SearchSplit(u) => self.open_tab(&u),",
+  "why": "SearchSplit opening a regular tab fails to split beside the active page"
+ },
+ {
+  "file": "crates/app/src/state/bar.rs",
+  "find": "            FollowupTarget::SearchPrivate(u) => {\n                if !self.b.in_private() {\n                    self.enter_private();\n                }\n                self.open_tab(&u);\n            }",
+  "replace": "            FollowupTarget::SearchPrivate(u) => self.open_tab(&u),",
+  "why": "SearchPrivate opening in the current normal space leaks a private search"
+ },
+ {
+  "file": "crates/core/src/scope.rs",
+  "find": "confirm_rows(confirmed, end, back_row(\"Cancel\", \"Keep private browsing open\"))",
+  "replace": "{ let _ = confirmed; vec![end] }",
+  "why": "ending private browsing offers no Cancel"
+ },
+ {
+  "file": "crates/app/src/bar.rs",
+  "find": "            } else if !s.enter_bar_scope() {\n                return false;\n            }",
+  "replace": "            } else {\n                return false;\n            }",
+  "why": "Right opens no options"
+ },
+ {
+  "file": "crates/app/src/bar.rs",
+  "find": "        Key::Tab if !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl => Some(!ev.mods.shift),\n",
+  "replace": "        Key::Tab if !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl => Some(true),\n",
+  "why": "Shift-Tab goes forward"
+ }
 ]

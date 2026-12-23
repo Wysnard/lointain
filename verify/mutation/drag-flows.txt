@@ -1,11 +1,11 @@
 $ cargo test -q -p lointain --test engine_replay -- drag drop wobble escape no_dead_zone moving_a_tab a_pin_moved new_tab_row full_row still_hand toolbar by_key undone empty_list lifted_card last_tab_away keeps_up follow_the_tab undo_after scrolled_list && cargo test -q -p lointain --lib drag::
 mutate drag-flows
 files crates/app/src/drag.rs
-planted 7 edits from the list you wrote.
-killed    7. The check failed on a planted defect.
+planted 8 edits from the list you wrote.
+killed    8. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     7 of 7 caught of the defects that ran, 100%.
+score     8 of 8 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,9 +14,10 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/drag.rs:15  edit: a wobble starts a drag. exit 101
-  killed    crates/app/src/drag.rs:391  edit: halves swapped: the slot is on the wrong side. exit 101
-  killed    crates/app/src/drag.rs:405  edit: moving down lands one place too low. exit 101
-  killed    crates/app/src/drag.rs:725  edit: after a drop the page on screen does not get the keys back. exit 101
-  killed    crates/app/src/drag.rs:284  edit: the toolbar does not forget the last slot. exit 101
-  killed    crates/app/src/drag.rs:384  edit: a point past the last pin picks a gap beyond the list. exit 101
-  killed    crates/app/src/drag.rs:822  edit: undo from the new space leaves its page without the keys. exit 101
+  killed    crates/app/src/drag.rs:395  edit: halves swapped: the slot is on the wrong side. exit 101
+  killed    crates/app/src/drag.rs:409  edit: moving down lands one place too low. exit 101
+  killed    crates/app/src/drag.rs:756  edit: after a drop the page on screen does not get the keys back. exit 101
+  killed    crates/app/src/drag.rs:388  edit: a point past the last pin picks a gap beyond the list. exit 101
+  killed    crates/app/src/drag.rs:869  edit: undo from the new space leaves its page without the keys. exit 101
+  killed    crates/app/src/drag.rs:1380  edit: the toolbar does not forget the last slot. exit 101
+  killed    crates/app/src/drag.rs:1422  edit: the mark does not follow rows scrolled under a still hand. exit 101

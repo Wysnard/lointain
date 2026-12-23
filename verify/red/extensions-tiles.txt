@@ -1,28 +1,40 @@
-# command: cargo test -q -p lointain --lib extensions::tests && cargo test -q -p lointain --test engine_replay -- extension
-# defect: crates/app/src/extensions.rs: open_or_focus_tab always calls s.open_tab(url) instead of reusing existing_tab_in_space
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --lib extensions::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- extension
+# defect: crates/app/src/extensions.rs:406 edit: Ignore sidebar.extension_open = popover setting
 # exit: 101
-FAIL  extensions-tiles. planted defect caught (open_or_focus_tab duplicated tab instead of reusing, exit 101)
+# digest: e74059fe2c9badba
+FAIL  extensions-tiles. a planted defect made the check fail at crates/app/src/extensions.rs:406: edit: Ignore sidebar.extension_open = popover setting (exit 101)
+running 25 tests
+.........................
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 208 filtered out; finished in 1.27s
 
 
-running 8 tests
-.... 4/8
-extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line --- FAILED
-...
+running 7 tests
+core_flows::an_extension_popup_opens_over_the_page --- FAILED
+core_flows::an_extension_popup_picked_again_closes --- FAILED
+.....
 failures:
 
----- extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line stdout ----
+---- core_flows::an_extension_popup_opens_over_the_page stdout ----
 
-thread 'extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line' (13103523) panicked at crates/app/src/extensions.rs:769:9:
-assertion `left == right` failed
-  left: Some(TabId(12))
- right: Some(TabId(11))
+thread 'core_flows::an_extension_popup_opens_over_the_page' (4997500) panicked at crates/app/tests/engine_replay/core_flows.rs:240:5:
+assertion `left == right` failed: the popup is open over tab 3
+  left: None
+ right: Some("abcdefghijklmnopabcdefghijklmnop")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
+---- core_flows::an_extension_popup_picked_again_closes stdout ----
+
+thread 'core_flows::an_extension_popup_picked_again_closes' (4997501) panicked at crates/app/tests/engine_replay/core_flows.rs:469:5:
+assertion `left == right` failed
+  left: None
+ right: Some("abcdefghijklmnopabcdefghijklmnop")
+
 
 failures:
-    extensions::tests::extension_command_prefix_ranks_top_and_tab_reuse_respects_private_line
+    core_flows::an_extension_popup_opens_over_the_page
+    core_flows::an_extension_popup_picked_again_closes
 
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 61 filtered out; finished in 0.03s
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 223 filtered out; finished in 0.15s
 
-error: test failed, to rerun pass `-p lointain --lib`
-EXIT=101
+error: test failed, to rerun pass `-p lointain --test engine_replay`

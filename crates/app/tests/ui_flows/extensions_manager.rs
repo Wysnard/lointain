@@ -261,6 +261,12 @@ fn a_refused_change_shows_chromiums_reason_and_keeps_its_state() {
     answer(&mut rt, &replay, &snap, None);
 
     click(&mut rt, &format!("settings-ext-access-{readwise}-all"));
+    // An answer to an earlier question settles nothing.
+    let (id, _) = calls(&replay).pop().unwrap();
+    rt.update(move |s, tx| {
+        s.on_engine(Event::CdpResult { id: id + 1_000, tab: MANAGER, ok: false, result: "late".into() }, tx);
+    });
+    assert_eq!(rt.state.ext_bridge.error, None);
     answer(&mut rt, &replay, &snap, Some("Cannot change host permissions: blocked by policy"));
     assert_eq!(rt.state.ext_bridge.error.as_deref(), Some("Cannot change host permissions: blocked by policy"));
     assert!(rt.presented("settings-ext-error").is_some());

@@ -1,0 +1,209 @@
+$ node site/check-tour.cjs
+mutate horizon-tour
+files site/horizon/tour.js
+planted 117 edits, every one this command can make here.
+killed    44. The check failed on a planted defect.
+survived  73. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     44 of 117 caught of the defects that ran, 37.6%.
+
+survivors. Each is a defect the check did not notice.
+  site/horizon/tour.js:6  number: 1 becomes 0
+  site/horizon/tour.js:11  arithmetic: - becomes +
+  site/horizon/tour.js:11  number: 1 becomes 0
+  site/horizon/tour.js:12  condition: selected !== current becomes true
+  site/horizon/tour.js:12  condition: selected !== current becomes false
+  site/horizon/tour.js:12  compare: !== becomes ===
+  site/horizon/tour.js:12  word: 'night' becomes '--slide'
+  site/horizon/tour.js:12  word: 'night' becomes 'vw'
+  site/horizon/tour.js:12  word: 'night' becomes '--caption'
+  site/horizon/tour.js:12  word: 'night' becomes '--sky'
+  site/horizon/tour.js:12  word: 'night' becomes 'hidden'
+  site/horizon/tour.js:12  word: 'night' becomes '--zoom'
+  site/horizon/tour.js:12  compare: === becomes !==
+  site/horizon/tour.js:12  arithmetic: - becomes +
+  site/horizon/tour.js:12  number: 1 becomes 0
+  site/horizon/tour.js:16  condition: selected !== current becomes true
+  site/horizon/tour.js:22  arithmetic: * becomes /
+  site/horizon/tour.js:22  arithmetic: * becomes /
+  site/horizon/tour.js:22  arithmetic: * becomes /
+  site/horizon/tour.js:22  number: 3 becomes 4
+  site/horizon/tour.js:22  arithmetic: - becomes +
+  site/horizon/tour.js:22  number: 2 becomes 3
+  site/horizon/tour.js:22  arithmetic: * becomes /
+  site/horizon/tour.js:23  word: '--slide' becomes 'night'
+  site/horizon/tour.js:23  word: '--slide' becomes 'vw'
+  site/horizon/tour.js:23  word: '--slide' becomes '--caption'
+  site/horizon/tour.js:23  word: '--slide' becomes '--sky'
+  site/horizon/tour.js:23  word: '--slide' becomes 'hidden'
+  site/horizon/tour.js:23  word: '--slide' becomes '--zoom'
+  site/horizon/tour.js:23  arithmetic: * becomes /
+  site/horizon/tour.js:23  number: 100 becomes 101
+  site/horizon/tour.js:23  arithmetic: + becomes -
+  site/horizon/tour.js:23  word: 'vw' becomes 'night'
+  site/horizon/tour.js:23  word: 'vw' becomes '--slide'
+  site/horizon/tour.js:23  word: 'vw' becomes '--caption'
+  site/horizon/tour.js:23  word: 'vw' becomes '--sky'
+  site/horizon/tour.js:23  word: 'vw' becomes 'hidden'
+  site/horizon/tour.js:23  word: 'vw' becomes '--zoom'
+  site/horizon/tour.js:24  word: '--caption' becomes 'night'
+  site/horizon/tour.js:24  word: '--caption' becomes '--slide'
+  site/horizon/tour.js:24  word: '--caption' becomes 'vw'
+  site/horizon/tour.js:24  word: '--caption' becomes '--sky'
+  site/horizon/tour.js:24  word: '--caption' becomes 'hidden'
+  site/horizon/tour.js:24  word: '--caption' becomes '--zoom'
+  site/horizon/tour.js:24  number: 0 becomes 1
+  site/horizon/tour.js:24  number: 1 becomes 0
+  site/horizon/tour.js:24  arithmetic: - becomes +
+  site/horizon/tour.js:24  arithmetic: * becomes /
+  site/horizon/tour.js:24  number: 2 becomes 3
+  site/horizon/tour.js:25  word: '--sky' becomes 'night'
+  site/horizon/tour.js:25  word: '--sky' becomes '--slide'
+  site/horizon/tour.js:25  word: '--sky' becomes 'vw'
+  site/horizon/tour.js:25  word: '--sky' becomes '--caption'
+  site/horizon/tour.js:25  word: '--sky' becomes 'hidden'
+  site/horizon/tour.js:25  word: '--sky' becomes '--zoom'
+  site/horizon/tour.js:25  number: 1 becomes 0
+  site/horizon/tour.js:25  arithmetic: - becomes +
+  site/horizon/tour.js:25  number: 0 becomes 1
+  site/horizon/tour.js:28  compare: === becomes !==
+  site/horizon/tour.js:28  number: 1 becomes 0
+  site/horizon/tour.js:29  word: '--zoom' becomes 'night'
+  site/horizon/tour.js:29  word: '--zoom' becomes '--slide'
+  site/horizon/tour.js:29  word: '--zoom' becomes 'vw'
+  site/horizon/tour.js:29  word: '--zoom' becomes '--caption'
+  site/horizon/tour.js:29  word: '--zoom' becomes '--sky'
+  site/horizon/tour.js:29  word: '--zoom' becomes 'hidden'
+  site/horizon/tour.js:29  number: 1.035 becomes 2.035
+  site/horizon/tour.js:29  arithmetic: + becomes -
+  site/horizon/tour.js:29  number: 1 becomes 0
+  site/horizon/tour.js:29  number: 1 becomes 0
+  site/horizon/tour.js:29  arithmetic: * becomes /
+  site/horizon/tour.js:36  number: 0 becomes 1
+  site/horizon/tour.js:41  boolean: true becomes false
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  site/horizon/tour.js:6  number: 1 becomes 0
+  killed    site/horizon/tour.js:10  arithmetic: - becomes +. exit 1
+  killed    site/horizon/tour.js:10  number: 1 becomes 0. exit 1
+  killed    site/horizon/tour.js:10  number: 0 becomes 1. exit 1
+  killed    site/horizon/tour.js:10  arithmetic: / becomes *. exit 1
+  survived  site/horizon/tour.js:11  arithmetic: - becomes +
+  survived  site/horizon/tour.js:11  number: 1 becomes 0
+  survived  site/horizon/tour.js:12  condition: selected !== current becomes true
+  survived  site/horizon/tour.js:12  condition: selected !== current becomes false
+  survived  site/horizon/tour.js:12  compare: !== becomes ===
+  survived  site/horizon/tour.js:12  word: 'night' becomes '--slide'
+  survived  site/horizon/tour.js:12  word: 'night' becomes 'vw'
+  survived  site/horizon/tour.js:12  word: 'night' becomes '--caption'
+  survived  site/horizon/tour.js:12  word: 'night' becomes '--sky'
+  survived  site/horizon/tour.js:12  word: 'night' becomes 'hidden'
+  survived  site/horizon/tour.js:12  word: 'night' becomes '--zoom'
+  survived  site/horizon/tour.js:12  compare: === becomes !==
+  survived  site/horizon/tour.js:12  arithmetic: - becomes +
+  survived  site/horizon/tour.js:12  number: 1 becomes 0
+  killed    site/horizon/tour.js:14  arithmetic: - becomes +. exit 1
+  killed    site/horizon/tour.js:15  compare: === becomes !==. exit 1
+  survived  site/horizon/tour.js:16  condition: selected !== current becomes true
+  killed    site/horizon/tour.js:16  condition: selected !== current becomes false. exit 1
+  killed    site/horizon/tour.js:16  compare: !== becomes ===. exit 1
+  killed    site/horizon/tour.js:17  logic: && becomes ||. exit 1
+  killed    site/horizon/tour.js:21  number: 1 becomes 0. exit 1
+  survived  site/horizon/tour.js:22  arithmetic: * becomes /
+  survived  site/horizon/tour.js:22  arithmetic: * becomes /
+  survived  site/horizon/tour.js:22  arithmetic: * becomes /
+  survived  site/horizon/tour.js:22  number: 3 becomes 4
+  survived  site/horizon/tour.js:22  arithmetic: - becomes +
+  survived  site/horizon/tour.js:22  number: 2 becomes 3
+  survived  site/horizon/tour.js:22  arithmetic: * becomes /
+  survived  site/horizon/tour.js:23  word: '--slide' becomes 'night'
+  survived  site/horizon/tour.js:23  word: '--slide' becomes 'vw'
+  survived  site/horizon/tour.js:23  word: '--slide' becomes '--caption'
+  survived  site/horizon/tour.js:23  word: '--slide' becomes '--sky'
+  survived  site/horizon/tour.js:23  word: '--slide' becomes 'hidden'
+  survived  site/horizon/tour.js:23  word: '--slide' becomes '--zoom'
+  survived  site/horizon/tour.js:23  arithmetic: * becomes /
+  survived  site/horizon/tour.js:23  number: 100 becomes 101
+  survived  site/horizon/tour.js:23  arithmetic: + becomes -
+  survived  site/horizon/tour.js:23  word: 'vw' becomes 'night'
+  survived  site/horizon/tour.js:23  word: 'vw' becomes '--slide'
+  survived  site/horizon/tour.js:23  word: 'vw' becomes '--caption'
+  survived  site/horizon/tour.js:23  word: 'vw' becomes '--sky'
+  survived  site/horizon/tour.js:23  word: 'vw' becomes 'hidden'
+  survived  site/horizon/tour.js:23  word: 'vw' becomes '--zoom'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes 'night'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes '--slide'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes 'vw'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes '--sky'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes 'hidden'
+  survived  site/horizon/tour.js:24  word: '--caption' becomes '--zoom'
+  survived  site/horizon/tour.js:24  number: 0 becomes 1
+  survived  site/horizon/tour.js:24  number: 1 becomes 0
+  survived  site/horizon/tour.js:24  arithmetic: - becomes +
+  survived  site/horizon/tour.js:24  arithmetic: * becomes /
+  survived  site/horizon/tour.js:24  number: 2 becomes 3
+  survived  site/horizon/tour.js:25  word: '--sky' becomes 'night'
+  survived  site/horizon/tour.js:25  word: '--sky' becomes '--slide'
+  survived  site/horizon/tour.js:25  word: '--sky' becomes 'vw'
+  survived  site/horizon/tour.js:25  word: '--sky' becomes '--caption'
+  survived  site/horizon/tour.js:25  word: '--sky' becomes 'hidden'
+  survived  site/horizon/tour.js:25  word: '--sky' becomes '--zoom'
+  survived  site/horizon/tour.js:25  number: 1 becomes 0
+  survived  site/horizon/tour.js:25  arithmetic: - becomes +
+  survived  site/horizon/tour.js:25  number: 0 becomes 1
+  killed    site/horizon/tour.js:26  logic: && becomes ||. exit 1
+  killed    site/horizon/tour.js:26  compare: >= becomes >. exit 1
+  killed    site/horizon/tour.js:26  number: 1 becomes 0. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes 'night'. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes '--slide'. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes 'vw'. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes '--caption'. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes '--sky'. exit 1
+  killed    site/horizon/tour.js:26  word: 'hidden' becomes '--zoom'. exit 1
+  survived  site/horizon/tour.js:28  compare: === becomes !==
+  survived  site/horizon/tour.js:28  number: 1 becomes 0
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes 'night'
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes '--slide'
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes 'vw'
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes '--caption'
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes '--sky'
+  survived  site/horizon/tour.js:29  word: '--zoom' becomes 'hidden'
+  survived  site/horizon/tour.js:29  number: 1.035 becomes 2.035
+  survived  site/horizon/tour.js:29  arithmetic: + becomes -
+  survived  site/horizon/tour.js:29  number: 1 becomes 0
+  survived  site/horizon/tour.js:29  number: 1 becomes 0
+  survived  site/horizon/tour.js:29  arithmetic: * becomes /
+  killed    site/horizon/tour.js:35  number: 1 becomes 0. exit 1
+  survived  site/horizon/tour.js:36  number: 0 becomes 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes 'night'. exit 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes '--slide'. exit 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes 'vw'. exit 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes '--caption'. exit 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes '--sky'. exit 1
+  killed    site/horizon/tour.js:38  word: 'tour' becomes 'hidden'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes 'night'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes '--slide'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes 'vw'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes '--caption'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes '--sky'. exit 1
+  killed    site/horizon/tour.js:41  word: 'scroll' becomes 'hidden'. exit 1
+  survived  site/horizon/tour.js:41  boolean: true becomes false
+  killed    site/horizon/tour.js:42  word: 'resize' becomes 'night'. exit 1
+  killed    site/horizon/tour.js:42  word: 'resize' becomes '--slide'. exit 1
+  killed    site/horizon/tour.js:42  word: 'resize' becomes 'vw'. exit 1
+  killed    site/horizon/tour.js:42  word: 'resize' becomes '--caption'. exit 1
+  killed    site/horizon/tour.js:42  word: 'resize' becomes '--sky'. exit 1
+  killed    site/horizon/tour.js:42  word: 'resize' becomes 'hidden'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes 'night'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes '--slide'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes 'vw'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes '--caption'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes '--sky'. exit 1
+  killed    site/horizon/tour.js:43  word: 'change' becomes 'hidden'. exit 1

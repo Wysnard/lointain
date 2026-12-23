@@ -1,6 +1,6 @@
-$ cargo test -q -p lointain --lib look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
+$ sh verify/cargo-test.sh -q -p lointain -p lointain-ui --lib look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
 mutate look-cache
-files crates/app/src/look.rs
+files crates/ui/src/look.rs
 planted 2 edits from the list you wrote.
 killed    2. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -13,5 +13,5 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/look.rs:91  edit: look.rs: a cache hit ignores the theme (Air's tokens under Private Night). exit 101
-  killed    crates/app/src/look.rs:91  edit: look.rs: a cache hit ignores the space colour. exit 101
+  killed    crates/ui/src/look.rs:80  edit: look.rs: a cache hit ignores the theme (Air's tokens under a dark theme). exit 101
+  killed    crates/ui/src/look.rs:80  edit: look.rs: a cache hit ignores the space colour. exit 101

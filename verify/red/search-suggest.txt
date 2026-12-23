@@ -1,7 +1,9 @@
-# command: cargo test -q -p lointain-core suggest::tests && cargo test -q -p lointain --lib suggest::tests
-# defect: crates/core/src/suggest.rs: leaks search suggestions during private browsing
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core suggest::tests && sh verify/cargo-test.sh -q -p lointain --lib suggest::tests
+# defect: crates/core/src/suggest.rs:42 edit: leaks search suggestions during private browsing
 # exit: 101
-FAIL  search-suggest. planted defect caught (leaks search suggestions during private browsing, exit 101)
+# digest: 816a591efe4e1690
+FAIL  search-suggest. a planted defect made the check fail at crates/core/src/suggest.rs:42: edit: leaks search suggestions during private browsing (exit 101)
 running 4 tests
 ... 3/4
 suggest::tests::request_gates_on_search_privacy_and_template --- FAILED
@@ -10,7 +12,7 @@ failures:
 
 ---- suggest::tests::request_gates_on_search_privacy_and_template stdout ----
 
-thread 'suggest::tests::request_gates_on_search_privacy_and_template' (8864535) panicked at crates/core/src/suggest.rs:143:9:
+thread 'suggest::tests::request_gates_on_search_privacy_and_template' (4813927) panicked at crates/core/src/suggest.rs:147:9:
 assertion `left == right` failed
   left: Some(("https://duckduckgo.com/ac/?q=rust+async&type=list", "rust async"))
  right: None
@@ -20,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     suggest::tests::request_gates_on_search_privacy_and_template
 
-test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.00s
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 243 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

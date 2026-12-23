@@ -25,12 +25,6 @@
  },
  {
   "file": "crates/app/src/drag.rs",
-  "find": "                None if h.over() => None,",
-  "replace": "                None if h.over() => d.last,",
-  "why": "the toolbar does not forget the last slot"
- },
- {
-  "file": "crates/app/src/drag.rs",
   "find": "    let col = ((x / w).floor().max(0.0) as usize).min(k - 1);\n    row * per + gap_at(",
   "replace": "    let col = ((x / w).floor().max(0.0) as usize).min(k);\n    row * per + gap_at(",
   "why": "a point past the last pin picks a gap beyond the list"
@@ -40,5 +34,17 @@
   "find": "                self.landed = Some(tab);\n                self.keys_to_page(had_page);",
   "replace": "                self.landed = Some(tab);\n    ",
   "why": "undo from the new space leaves its page without the keys"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "            None if over => None,\n",
+  "replace": "            None if over => d.last,\n",
+  "why": "the toolbar does not forget the last slot"
+ },
+ {
+  "file": "crates/app/src/drag.rs",
+  "find": "        self.mark_drag_over(d.item, next, true, None, tx)\n",
+  "replace": "        let _ = next; false\n",
+  "why": "the mark does not follow rows scrolled under a still hand"
  }
 ]

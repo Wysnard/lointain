@@ -19,8 +19,8 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {",
-  "replace": "        if !lointain_core::url::is_sign_in_page(&t.url) {",
+  "find": "        if self.b.is_private(id) || !lointain_core::url::is_sign_in_page(&t.url) {\n            return;\n        }\n        let Some(host) = lointain_core::url::host(&t.url) else { return };\n        let Some(own) = self.b.tab_jar(id) else { return };\n",
+  "replace": "        if !lointain_core::url::is_sign_in_page(&t.url) {\n            return;\n        }\n        let Some(host) = lointain_core::url::host(&t.url) else { return };\n        let own = self.b.tab_jar(id).unwrap_or_default();\n",
   "why": "private sign-in pages ask the other Spaces"
  },
  {
@@ -184,5 +184,11 @@
   "find": "    UnixStream::connect(sock).is_ok()",
   "replace": "    sock.exists()",
   "why": "a stale socket file counts as a running app (targeted review, finding 3)"
+ },
+ {
+  "file": "crates/app/src/files.rs",
+  "find": "                        Ok(SaverMsg::Flush(answer)) => (Some(answer), false),",
+  "replace": "                        Ok(SaverMsg::Flush(answer)) => { let _ = answer.send(()); continue; }",
+  "why": "a flush answers before anything is written"
  }
 ]

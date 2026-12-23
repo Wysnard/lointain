@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "    let lead = footer.dot_inset();",
+  "replace": "    let lead = 0.0; let _ = &footer;",
+  "why": "the dock ignores the Spaces footer's overflow arrow"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "(w.offset as isize + dir).clamp(0, max)",
+  "replace": "(w.offset as isize + 2 * dir).clamp(0, max)",
+  "why": "a step moves two icons"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "is_some_and(|i| w.range().contains(&i) && !after.contains(&i))",
+  "replace": "is_some_and(|i| !after.contains(&i))",
+  "why": "a popup whose button was out of view already closes on a step"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "set_dock_offset(s, if i < w.offset { i } else { i + 1 - w.visible })",
+  "replace": "set_dock_offset(s, i)",
+  "why": "revealing an icon scrolls further than it must"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "    if ev.precise && ev.momentum {\n        return true;\n    }\n",
+  "replace": "",
+  "why": "a swipe's momentum goes on scrolling the dock"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "        Some(id) if popup_changed => Some(id),\n",
+  "replace": "        Some(_) if popup_changed => None,\n",
+  "why": "opening a popup does not scroll to its button"
+ }
+]

@@ -1,15 +1,23 @@
-FAIL  planted backslash authority defect in crates/core/src/url.rs (test_result: FAILED)
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test ui_flows -- ::scenario_ ::stretch_seeded && cargo test -q -p lointain-core --lib -- url:: link_preview:: link_status::
+# defect: crates/core/src/url.rs:382 edit: Reintroduce backslash authority confusion in url::host_str
+# exit: 101
+# digest: 71acc342e5cb80d5
+FAIL  browser-break-scenarios. a planted defect made the check fail at crates/core/src/url.rs:382: edit: Reintroduce backslash authority confusion in url::host_str (exit 101)
+running 17 tests
+.................
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 1.11s
 
 
-running 5 tests
-.... 4/5
+running 18 tests
+................. 17/18
 url::tests::hosts_and_search --- FAILED
 
 failures:
 
 ---- url::tests::hosts_and_search stdout ----
 
-thread 'url::tests::hosts_and_search' (883868) panicked at crates/core/src/url.rs:537:9:
+thread 'url::tests::hosts_and_search' (5749607) panicked at crates/core/src/url.rs:531:9:
 assertion `left == right` failed
   left: Some("apple.com")
  right: Some("evil.com")
@@ -19,5 +27,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     url::tests::hosts_and_search
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 221 filtered out; finished in 0.00s
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.00s
 
+error: test failed, to rerun pass `-p lointain-core --lib`

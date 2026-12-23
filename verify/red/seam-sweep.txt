@@ -1,30 +1,39 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
-# defect: crates/app/src/appearance.rs:551 edit: crates/app/src/appearance.rs:551 set_colour(s, SpaceColor::Palette(i)) does nothing
+# defect: crates/app/src/agent_rows.rs:392 edit: crates/app/src/agent_rows.rs:392 s.push_toast(toast) does nothing
 # exit: 101
-# digest: 1c45f456ec3d7e46
-FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/appearance.rs:551: edit: crates/app/src/appearance.rs:551 set_colour(s, SpaceColor::Palette(i)) does nothing (exit 101)
-running 176 tests
-.................... 20/176
-arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves --- FAILED
-...............................................The file /nonexistent-lointain-test/Quarterly Report.pdf does not exist.
-......................The file /nonexistent-lointain-test/My Doc.pdf does not exist.
-.................. 108/176
-....................................................................
+# digest: 1e9ad66b74b2ab8b
+FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/agent_rows.rs:392: edit: crates/app/src/agent_rows.rs:392 s.push_toast(toast) does nothing (exit 101)
+running 230 tests
+....................................................................................... 87/230
+............The file /nonexistent-lointain-test/Quarterly Report.pdf does not exist.
+.......................The file /nonexistent-lointain-test/My Doc.pdf does not exist.
+.................................................... 174/230
+........................................................
+test result: ok. 230 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+
+running 381 tests
+agent_rows::a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space --- FAILED
+....................................................................................... 88/381
+....................................................................................... 175/381
+....................................................................................... 262/381
+....................................................................................... 349/381
+................................
 failures:
 
----- arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves stdout ----
+---- agent_rows::a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space stdout ----
 
-thread 'arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves' (20358903) panicked at crates/app/tests/engine_replay/arguments_and_aftermath.rs:374:5:
+thread 'agent_rows::a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space' (7996405) panicked at crates/app/tests/ui_flows/agent_rows.rs:182:5:
 assertion `left == right` failed
-  left: 6
- right: 2
+  left: None
+ right: Some("claude has a question in “Hut availability” (Dolomites)")
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves
+    agent_rows::a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space
 
-test result: FAILED. 175 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.97s
+test result: FAILED. 380 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
 
-error: test failed, to rerun pass `-p lointain --test engine_replay`
+error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/core/src/toast.rs",
+  "find": "            toast.remaining_ms = None;\n            self.held = None;",
+  "replace": "            toast.remaining_ms = Some(PLAIN_MS);\n            self.held = None;",
+  "why": "an error goes away by itself"
+ },
+ {
+  "file": "crates/core/src/toast.rs",
+  "find": "        if t.is_paused() {\n            return false;\n        }\n        let Some(rem)",
+  "replace": "        let Some(rem)",
+  "why": "hovering a notice does not pause it"
+ },
+ {
+  "file": "crates/core/src/toast.rs",
+  "find": "            self.active = self.held.take();\n            true",
+  "replace": "            self.active = None;\n            true",
+  "why": "an unread error is lost behind a confirmation"
+ },
+ {
+  "file": "crates/core/src/toast.rs",
+  "find": "pub const ACTION_MS: u64 = 7_000;",
+  "replace": "pub const ACTION_MS: u64 = 4_000;",
+  "why": "Undo is offered for less time"
+ },
+ {
+  "file": "crates/app/src/toast.rs",
+  "find": "            muted: color(\"#48464F\"),",
+  "replace": "            muted: color(\"#8A8890\"),",
+  "why": "muted text falls under 4.5:1"
+ }
+]

@@ -1,16 +1,58 @@
-# space-jar-folders: planted defect 1 (crates/engine/src/jars.rs): jar 0 is not the original profile
-# command: cargo test -q -p lointain-engine --lib jars::
-# exit 101
-FAIL  space-jar-folders. a planted defect made the check fail at crates/engine/src/jars.rs: jar 0 is not the original profile (exit 101)
-jars::tests::jar_folders_sit_beside_the_original_profile --- FAILED
-jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches --- FAILED
-jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go --- FAILED
-jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions --- FAILED
-thread 'jars::tests::jar_folders_sit_beside_the_original_profile' (27899774) panicked at crates/engine/src/jars.rs:206:9:
+# made by 100x verify mutate
+# command: cargo test -p lointain-engine --lib jars::
+# defect: crates/engine/src/jars.rs:44 edit: jar 0 is not the original profile
+# exit: 101
+# digest: 97d918c3c6cba1c9
+FAIL  space-jar-folders. a planted defect made the check fail at crates/engine/src/jars.rs:44: edit: jar 0 is not the original profile (exit 101)
+Compiling lointain-engine v0.2.2 (<project>/crates/engine)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.93s
+     Running unittests src/lib.rs (~/.t3/worktrees/lointain/chore-ledger-cleanup-5a11087f854eeb70/target/lc/slots/1/target/verify-copies/copy-0/debug/deps/lointain_engine-58d9e4ebe91cce40)
+
+running 9 tests
+test jars::tests::jar_folders_sit_beside_the_original_profile ... FAILED
+test jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go ... FAILED
+test jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches ... FAILED
+test jars::tests::a_seed_for_a_jar_the_session_does_not_keep_is_ignored ... ok
+test jars::tests::chromiums_saved_sessions_go_from_every_profile_and_nothing_else_does ... ok
+test jars::tests::the_jar_folders_on_disk_are_listed ... ok
+test jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions ... FAILED
+test jars::tests::a_dropped_jar_folder_goes_and_every_other_stays ... ok
+test jars::tests::a_removed_jar_leaves_chromiums_list_of_profiles ... ok
+
+failures:
+
+---- jars::tests::jar_folders_sit_beside_the_original_profile stdout ----
+
+thread 'jars::tests::jar_folders_sit_beside_the_original_profile' (4526573) panicked at crates/engine/src/jars.rs:272:9:
 assertion `left == right` failed
-thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (27899773) panicked at crates/engine/src/jars.rs:231:9:
+  left: "/p/Jar-0"
+ right: "/p/Default"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go stdout ----
+
+thread 'jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go' (4526575) panicked at crates/engine/src/jars.rs:317:9:
+logins and caches go
+
+---- jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches stdout ----
+
+thread 'jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches' (4526571) panicked at crates/engine/src/jars.rs:297:9:
 assertion `left == right` failed
-thread 'jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go' (27899776) panicked at crates/engine/src/jars.rs:251:9:
-thread 'jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions' (27899771) panicked at crates/engine/src/jars.rs:272:13:
-test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.01s
+  left: []
+ right: [1]
+
+---- jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions stdout ----
+
+thread 'jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions' (4526569) panicked at crates/engine/src/jars.rs:338:13:
+Login Data goes
+
+
+failures:
+    jars::tests::a_reset_of_the_original_profiles_space_empties_it_and_keeps_extensions
+    jars::tests::an_upgraded_space_starts_with_the_original_logins_once_and_without_caches
+    jars::tests::jar_folders_sit_beside_the_original_profile
+    jars::tests::the_original_profiles_site_logins_go_only_once_it_is_let_go
+
+test result: FAILED. 5 passed; 4 failed; 0 ignored; 0 measured; 93 filtered out; finished in 0.01s
+
 error: test failed, to rerun pass `-p lointain-engine --lib`

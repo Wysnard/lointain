@@ -1,4 +1,14 @@
 [
- {"file": "crates/app/src/state/events.rs", "find": "                self.secure.insert(id, secure);", "replace": "                self.secure.insert(id, true);", "why": "every page gets the lock"},
- {"file": "crates/app/src/state/tabs.rs", "find": "                if !was_native {\n                    self.engine.send(Command::CloseTab(id.0));", "replace": "                if !was_native {\n        ", "why": "a closed tab's page stays in Chromium"}
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                self.secure.insert(id, secure);",
+  "replace": "                self.secure.insert(id, true);",
+  "why": "every page gets the lock"
+ },
+ {
+  "file": "crates/app/src/held.rs",
+  "find": "        self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq });",
+  "replace": "",
+  "why": "a closed tab's page stays in Chromium"
+ }
 ]

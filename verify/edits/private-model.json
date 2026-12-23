@@ -1,0 +1,62 @@
+[
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "        if let Some(id) = self.private_space() {\n            self.active_space = id;\n            return (id, false);\n        }\n",
+  "replace": "",
+  "why": "a second private Space opens beside the first"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "        let i = self.spaces.iter().position(|s| s.private).ok_or(Refused::NoSuchSpace)?;\n        let s = self.spaces.remove(i);\n        let closed: Vec<TabId> = s.ordered().collect();\n        for t in &closed {\n            self.tabs.remove(t);\n        }",
+  "replace": "        let i = self.spaces.iter().position(|s| s.private).ok_or(Refused::NoSuchSpace)?;\n        let s = self.spaces.remove(i);\n        let closed: Vec<TabId> = s.ordered().collect();",
+  "why": "private tabs stay in the map after the session"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "back.unwrap_or(self.spaces[0].id)",
+  "replace": "self.spaces[0].id",
+  "why": "ending goes to the first Space, not the one it was opened from"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "        if private && !self.in_private() {\n            self.private_return",
+  "replace": "        if false && private {\n            self.private_return",
+  "why": "switching into the session forgets where it came from"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "        if self.private_return == Some(id) {",
+  "replace": "        if false {",
+  "why": "the session returns to a deleted Space"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "        if self.spaces.iter().filter(|s| !s.private).count() == 1 {\n            return Err(Refused::LastSpace);\n        }\n        let i",
+  "replace": "        if self.spaces.len() == 1 {\n            return Err(Refused::LastSpace);\n        }\n        let i",
+  "why": "the last normal Space can go while a private one is open"
+ },
+ {
+  "file": "crates/core/src/session.rs",
+  "find": "    let normal: Vec<_> = b.spaces.iter().filter(|s| !s.private).collect();\n    let current",
+  "replace": "    let normal: Vec<_> = b.spaces.iter().collect();\n    let current",
+  "why": "the private Space is saved"
+ },
+ {
+  "file": "crates/core/src/model/mod.rs",
+  "find": "            if src.private != dst_private {",
+  "replace": "            if false {",
+  "why": "tabs dragged together cross the private line"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        let sp = self.space(space).ok_or(Refused::NoSuchSpace)?;\n        if sp.private {\n            return Err(Refused::AcrossPrivate);\n        }\n        let f = sp.folder(fid)",
+  "replace": "        let sp = self.space(space).ok_or(Refused::NoSuchSpace)?;\n        let f = sp.folder(fid)",
+  "why": "a private folder can go to the shelf, which is saved"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "        if self.space(id).ok_or(Refused::NoSuchSpace)?.private {\n            return Err(Refused::AcrossPrivate);\n        }",
+  "replace": "        self.space(id).ok_or(Refused::NoSuchSpace)?;",
+  "why": "the private Space can go to the shelf, which is saved"
+ }
+]

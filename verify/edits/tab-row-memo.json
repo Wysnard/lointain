@@ -1,0 +1,26 @@
+[
+ {
+  "file": "crates/app/src/view/rows.rs",
+  "find": "        &t.url,\n        &t.title,\n        t.saved_url",
+  "replace": "        &t.url,\n        t.saved_url",
+  "why": "a row keeps an old title"
+ },
+ {
+  "file": "crates/app/src/view/rows.rs",
+  "find": "        &t.url,\n        &t.title,\n        t.saved_url",
+  "replace": "        &t.title,\n        t.saved_url",
+  "why": "a row keeps an old address"
+ },
+ {
+  "file": "crates/app/src/view/rows.rs",
+  "find": "        s.icon(id).map(|px| px.signature()),\n",
+  "replace": "",
+  "why": "a row keeps an old icon"
+ },
+ {
+  "file": "crates/app/src/view/rows.rs",
+  "find": "        | (u32::from(t.loading) << 7)\n",
+  "replace": "",
+  "why": "a row goes on loading"
+ }
+]

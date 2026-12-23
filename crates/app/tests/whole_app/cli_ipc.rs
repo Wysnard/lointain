@@ -134,6 +134,32 @@ fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go(
     assert!(rt.state.undo.is_none(), "no Undo taken by the agent's steps");
 }
 
+/// An agent that repeats its own token in what it says, asks, offers as an answer or hands back
+/// with puts it neither on its row nor in the saved session.
+#[test]
+fn a_run_that_says_its_own_token_does_not_show_or_save_it() {
+    let mut rt = make_app();
+    let new = IpcRequest::Folder { cmd: FolderCmd::New { name: "Leaky".into(), agent: Some("claude".into()), space: None, kept: false } };
+    let data = ipc::handle_sync_request(&mut rt.state, &mut rune::Tx::default(), new).0.data.unwrap();
+    let token = data["token"].as_str().unwrap().to_string();
+    let fid = lointain_core::FolderId(data["id"].as_u64().unwrap());
+    let words = format!("key {token} end");
+
+    let resp = agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::Say { words: words.clone() } });
+    assert_eq!(resp.data.unwrap()["say"], "key … end");
+    assert_eq!(rt.state.runs.log(fid).unwrap().said.as_deref(), Some("key … end"));
+
+    let (reply, _answer) = std::sync::mpsc::channel();
+    lointain::agent_rows::ask(&mut rt.state, fid, &words, Some(&words), Some(&words), 60, 0.0, reply, Default::default());
+    let q = rt.state.agent_rows.desk.on(fid).expect("the question is open");
+    assert_eq!([&q.text, &q.yes, &q.no], ["key … end"; 3]);
+
+    let resp = agent(&mut rt, &token, IpcRequest::Folder { cmd: FolderCmd::DoneWith { result: words } });
+    assert_eq!(resp.data.unwrap()["result"], "key … end");
+    let saved = serde_json::to_string(&lointain_core::session::save(&rt.state.b)).unwrap();
+    assert!(saved.contains("key … end") && !saved.contains(&token), "{saved}");
+}
+
 /// Sends `req` as an agent run holding `token`, and returns the app's answer.
 fn agent(rt: &mut Runtime<State>, token: &str, req: IpcRequest) -> lointain_core::cli::IpcResponse {
     let wrapped = IpcRequest::AsAgent { token: token.into(), req: Box::new(req) };

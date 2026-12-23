@@ -1,4 +1,25 @@
-# Manual summary of the seeded regression run during the Rune upgrade.
-# command: cargo test -p lointain --test engine_replay tab_rows_never_go_stale
-# defect: omit the title from the sidebar row version in crates/app/src/view.rs
-FAIL  tab-row-memo. Strict memo verification detected a stale row after the title changed.
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_rows_never_go_stale
+# defect: crates/app/src/view/rows.rs:262 edit: a row keeps an old title
+# exit: 101
+# digest: 61d3e140b11665d3
+FAIL  tab-row-memo. a planted defect made the check fail at crates/app/src/view/rows.rs:262: edit: a row keeps an old title (exit 101)
+running 1 test
+arguments_and_aftermath::tab_rows_never_go_stale --- FAILED
+
+failures:
+
+---- arguments_and_aftermath::tab_rows_never_go_stale stdout ----
+rune: stale memo "tab-cell-3" reused at /tab-cell-3/tab-3 (label: Some("The GNU Operating System and the Free Software Movement") -> Some("Free Software Foundation")) [crates/app/src/view/rows.rs:268]: version matched while rebuilt subtree differed. Include every input the closure reads in version (set RUNE_VERIFY_MEMO=panic to panic).
+
+thread 'arguments_and_aftermath::tab_rows_never_go_stale' (5461437) panicked at ~/.cargo/git/checkouts/rune-c9b805e9ed8a3730/0b316f3/crates/rune-el/src/memo/verify.rs:522:9:
+rune: stale memo "tab-cell-3" reused at /tab-cell-3/tab-3 (label: Some("The GNU Operating System and the Free Software Movement") -> Some("Free Software Foundation")) [crates/app/src/view/rows.rs:268]: version matched while rebuilt subtree differed. Include every input the closure reads in version (set RUNE_VERIFY_MEMO=panic to panic).
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    arguments_and_aftermath::tab_rows_never_go_stale
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 229 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

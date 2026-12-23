@@ -64,5 +64,17 @@
   "find": "const ORIGINAL_RESET_DATA: &[&str] = &[\n",
   "replace": "const ORIGINAL_RESET_DATA: &[&str] = &[\n    \"Local Storage\",\n    \"IndexedDB\",\n",
   "why": "a reset takes the storage extensions share with sites (finding 3)"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "        forget_profiles(root, &removed);",
+  "replace": "",
+  "why": "Chromium opens a removed jar again, as logins no Space uses"
+ },
+ {
+  "file": "crates/engine/src/jars.rs",
+  "find": "        known.retain(|name, _| !jar_of(name).is_some_and(|j| jars.contains(&j)));",
+  "replace": "        known.retain(|name, _| jar_of(name).is_none());",
+  "why": "the profiles of Spaces that stay leave Chromium's list"
  }
 ]

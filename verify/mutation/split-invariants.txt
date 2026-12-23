@@ -13,11 +13,11 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/model/mod.rs:1144  edit: a tab can be in two splits. exit 101
-  killed    crates/core/src/model/mod.rs:1130  edit: a tab split with itself. exit 101
-  killed    crates/core/src/model/mod.rs:1133  edit: a split across two spaces. exit 101
-  killed    crates/core/src/model/mod.rs:1145  edit: left and top drops land on the right. exit 101
-  killed    crates/core/src/model/mod.rs:1147  edit: the dropped tab does not get the keys. exit 101
-  killed    crates/core/src/model/mod.rs:1190  edit: flip does nothing. exit 101
-  killed    crates/core/src/model/mod.rs:1211  edit: divider past the limits. exit 101
-  killed    crates/core/src/model/mod.rs:1189  edit: flip on no split reports success. exit 101
+  killed    crates/core/src/model/mod.rs:1243  edit: a tab can be in two splits. exit 101
+  killed    crates/core/src/model/mod.rs:1229  edit: a tab split with itself. exit 101
+  killed    crates/core/src/model/mod.rs:1232  edit: a split across two spaces. exit 101
+  killed    crates/core/src/model/mod.rs:1244  edit: left and top drops land on the right. exit 101
+  killed    crates/core/src/model/mod.rs:1246  edit: the dropped tab does not get the keys. exit 101
+  killed    crates/core/src/model/mod.rs:1289  edit: flip does nothing. exit 101
+  killed    crates/core/src/model/mod.rs:1310  edit: divider past the limits. exit 101
+  killed    crates/core/src/model/mod.rs:1288  edit: flip on no split reports success. exit 101

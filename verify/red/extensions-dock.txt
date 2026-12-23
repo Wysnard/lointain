@@ -1,11 +1,25 @@
-# Typed by hand (100x verify mutate could not copy .claude/skills/deep-research/ into its temp tree).
-# Defect seeded in crates/app/src/extensions.rs dock_window: `let lead = 0.0;` (ignore the Spaces footer's overflow arrow).
-# command: cargo test -q -p lointain --lib extensions:: && cargo test -q -p lointain --test engine_replay the_dock
-# defect: crates/app/src/extensions.rs: dock_window sets `let lead = 0.0;` (ignores the Spaces footer's overflow arrow)
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --lib extensions:: && sh verify/cargo-test.sh -q -p lointain --test engine_replay the_dock
+# defect: crates/app/src/extensions.rs:694 edit: the dock ignores the Spaces footer's overflow arrow
 # exit: 101
-FAIL  extensions-dock. planted defect caught (first dock centre off the first Space dot, exit 101)
-thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' panicked at crates/app/src/extensions.rs:1220:25:
-sidebar=252 size=(1320.0, 860.0) count=1 spaces=9: first centre [10.0, 780.0, 28.0, 28.0] vs dot [28.0, 820.0, 28.0, 28.0]
-test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 160 filtered out
-# Second defect: step_dock moves `2 * dir` -> every_extension_is_reachable_one_icon_at_a_time panicked (assertion `left == right` failed, crates/app/src/extensions.rs:1262).
-# Third defect: ClosePopover in step_dock planted as a no-op -> engine_replay the_dock_scrolls_to_hidden_extensions: "ext-dock-scroll: the trace was not played to its end; next expected: Some(ClosePopover)".
+# digest: 1491ddd790000526
+FAIL  extensions-dock. a planted defect made the check fail at crates/app/src/extensions.rs:694: edit: the dock ignores the Spaces footer's overflow arrow (exit 101)
+running 25 tests
+............... 15/25
+extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots --- FAILED
+.........
+failures:
+
+---- extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots stdout ----
+
+thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' (4847336) panicked at crates/app/src/extensions.rs:1532:25:
+sidebar=252 size=(1320.0, 860.0) count=1 spaces=9: first centre [10.0, 780.0, 28.0, 28.0] vs dot [34.0, 820.0, 28.0, 28.0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots
+
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.15s
+
+error: test failed, to rerun pass `-p lointain --lib`

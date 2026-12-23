@@ -1,14 +1,14 @@
 $ cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
 mutate private-model
-files crates/core/src/model.rs (lines 262 to 353)
-planted 25 of 47 possible edits (sampled, seed 1, at most 25).
-killed    24. The check failed on a planted defect.
+files crates/core/src/model/mod.rs, crates/core/src/session.rs, crates/core/src/model/archive.rs
+planted 10 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
 survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     24 of 25 caught of the defects that ran, 96%.
+score     9 of 10 caught of the defects that ran, 90%.
 
 survivors. Each is a defect the check did not notice.
-  crates/core/src/model.rs:320  number: 0 becomes 1
+  crates/core/src/model/mod.rs:960  edit: tabs dragged together cross the private line
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -18,28 +18,13 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/model.rs:262  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:262  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:267  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:272  arithmetic: - becomes +. exit 101
-  killed    crates/core/src/model.rs:279  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:285  boolean: false becomes true. exit 101
-  killed    crates/core/src/model.rs:291  boolean: true becomes false. exit 101
-  killed    crates/core/src/model.rs:297  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:297  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:300  compare: < becomes <=. exit 101
-  killed    crates/core/src/model.rs:300  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:305  logic: || becomes &&. exit 101
-  killed    crates/core/src/model.rs:306  number: 0 becomes 1. exit 101
-  killed    crates/core/src/model.rs:311  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:311  compare: < becomes <=. exit 101
-  survived  crates/core/src/model.rs:320  number: 0 becomes 1
-  killed    crates/core/src/model.rs:326  arithmetic: - becomes +. exit 101
-  killed    crates/core/src/model.rs:326  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:326  compare: < becomes <=. exit 101
-  killed    crates/core/src/model.rs:326  compare: > becomes >=. exit 101
-  killed    crates/core/src/model.rs:332  number: 1 becomes 0. exit 101
-  killed    crates/core/src/model.rs:335  compare: == becomes !=. exit 101
-  killed    crates/core/src/model.rs:342  arithmetic: - becomes +. exit 101
-  killed    crates/core/src/model.rs:342  number: 1 becomes 0. exit 101
-  killed    crates/core/src/model.rs:348  compare: == becomes !=. exit 101
+  killed    crates/core/src/model/mod.rs:1409  edit: a second private Space opens beside the first. exit 101
+  killed    crates/core/src/model/mod.rs:1438  edit: private tabs stay in the map after the session. exit 101
+  killed    crates/core/src/model/mod.rs:1446  edit: ending goes to the first Space, not the one it was opened from. exit 101
+  killed    crates/core/src/model/mod.rs:1460  edit: switching into the session forgets where it came from. exit 101
+  killed    crates/core/src/model/mod.rs:1497  edit: the session returns to a deleted Space. exit 101
+  killed    crates/core/src/model/mod.rs:1481  edit: the last normal Space can go while a private one is open. exit 101
+  killed    crates/core/src/session.rs:380  edit: the private Space is saved. exit 101
+  survived  crates/core/src/model/mod.rs:960  edit: tabs dragged together cross the private line
+  killed    crates/core/src/model/archive.rs:471  edit: a private folder can go to the shelf, which is saved. exit 101
+  killed    crates/core/src/model/archive.rs:214  edit: the private Space can go to the shelf, which is saved. exit 101
