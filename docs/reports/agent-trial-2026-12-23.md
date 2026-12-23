@@ -343,14 +343,15 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 
 | Check | Result |
 |---|---|
-| Tests of what was touched | pass: all of `lointain-core`; the CLI's socket and process tests, `lointain mcp` among them; the trial driver's unit and lifecycle tests; the replay and UI flows on every commit (the repo's hook). No test calls a model. |
-| `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | all pass. With the password fault put back it fails on that line, and it failed on the build before the last fixes |
+| Tests, the way CI runs them: `cargo test --workspace --locked` | 1,290 passed, 0 failed, 1 ignored. No test calls a model. |
+| The trial's own tests (not run by CI) | 22 passed, against a stand-in agent |
+| `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | all 62 pass |
 | `scripts/compare-scenes.sh origin/main` | 352 of 352 identical: nothing draws differently |
-| `scripts/check-live.sh` | **5 checks failed** with www.gnu.org down (it timed out), all in the runs that start on it or on a certificate test site. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
-| Property ledger (`verify/`) | all rows hold; 6 cover this work's permission rules (5 new), and every one of the 13 defects planted in the new code was caught |
+| `scripts/check-live.sh` | **4 checks failed** with www.gnu.org down (it timed out), all in the two runs that start on it. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
+| Property ledger (`verify/`) | all 75 rows hold; 5 are new, and each of the 13 defects planted in the new code was caught |
 | Lint (clippy) | no warning in a changed file; the warnings left are older |
 | Code map | every new file named |
-| Outside review | two polish reviews, then review rounds of the code and of the interface, by Claude Opus 5.6. They found false successes in the tools, an all-clear printed when the canary had left in another form, and tools that lost their way on real forms. Fixed. |
+| Outside review, by Claude Opus 5.6 | two polish reviews, the three planned rounds (45 findings, all fixed), then five short looks at later fixes. Most faults in those later looks were in the click rules written for the page tools. Their two minor ones left open are under `lointain mcp`. |
 
 ## Not run
 
@@ -358,4 +359,6 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 - OpenCode's free models after their limit: `scripts/agent-trial.sh run --agent opencode`.
 - A link with another app's scheme, and what a page's `alert()` shows on your screen.
 - Settings an administrator can force on these programs (managed settings).
+- The last two small edits (the trial script builds without `--locked`; the documented test
+  command): the last reviewer asked for them and no one looked at them afterwards.
 - Nothing was deployed and nothing pushed; the site was not touched.
