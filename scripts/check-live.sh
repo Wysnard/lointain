@@ -447,7 +447,7 @@ run_17() {
   LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 \
     launch 22 "2:ask=log $said; open $site/index.html; click #dl; click #script; click #popup; click #tab; sleep 3; read; finish Done; answer Two boats.,11:tasks?,12:state?,13:select=4,15:$person,17:ask=pids $pids; child; grandchild; hang,19.5:task=stop,20.5:tasks?"
   kill $srv 2>/dev/null
-  expect "the run has Lointain's tools only" 'init tools=["mcp__lointain__ask"'
+  if grep -F '[claude] init tools=[' "$log" | grep -v 'tools=\[\("mcp__lointain__[a-z]*",\?\)*\] ' >/dev/null || ! grep -qF '[claude] init tools=[' "$log"; then bad "the run has Lointain's tools only"; else ok "the run has Lointain's tools only"; fi
   expect "it ran to its answer" 'sentence=Some("Done") answer=Some("Two boats.")'
   if grep -qF 'download Done' <<<"$(sed -n '1,/\[poke\] tasks?/p' "$log")"; then bad "a run's page saved a file"; else ok "nothing was saved while it ran"; fi
   if grep -qF 'Downloads are blocked in your tabs' "$said" 2>/dev/null; then ok "the agent is told why"; else bad "the agent was not told"; fi
