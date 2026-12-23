@@ -16,9 +16,9 @@ use lointain_core::theme::Theme;
 use lointain_core::{Browser, Side, TabId};
 use lointain_engine::seam::{Command, Host, Replay, Step, World};
 use lointain_engine::Event;
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime, Tx};
 
-use crate::common::rect_of;
+use crate::common::{assert_state_invariants, rect_of, replay_state, runtime_for, send_key};
 
 const TAB: u64 = 3;
 const SITE: &str = "https://fieldnotes.travel/dolomites";
@@ -324,4 +324,54 @@ fn compact_720x480_focused_mode_private_night_and_zero_idle_work() {
     drt.frame(1.0 / 60.0);
     assert!(rect_of(&drt, "recovery-view-3").is_some());
     assert!(rect_of(&drt, "recovery-horizon-3").is_none(), "custom dark theme must not mount light Alpine horizon");
+}
+
+/// Scenario 15: Renderer crash & load-error recovery + Reload + Zoom + Space switch.
+#[test]
+fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
+    let (s, replay, _guard) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    let mut tx = Tx::default();
+
+    rt.state.open_tab("https://unstable.example/app");
+    let tab = rt.state.b.current().active.unwrap();
+    rt.frame(1.0 / 60.0);
+
+    // Deliver load failure, then renderer crash
+    rt.state.on_engine(
+        Event::LoadFailed(tab.0, "https://unstable.example/app".into()),
+        &mut tx,
+    );
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.is_recovery_tab(tab), "LoadFailed must show recovery state");
+
+    rt.state.on_engine(Event::Crashed(tab.0), &mut tx);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.is_recovery_tab(tab), "Crashed must stay in recovery state");
+
+    // Adjust zoom and trigger Reload (Cmd+R) repeatedly -> must emit both Zoom and Reload/Retry commands
+    let sent_before_reload = replay.borrow().sent.len();
+    send_key(&mut rt, Key::Command('='), Mods { cmd: true, ..Mods::default() });
+    send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
+    send_key(&mut rt, Key::Command('r'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    {
+        let cmds = &replay.borrow().sent[sent_before_reload..];
+        assert!(
+            cmds.iter().any(|c| matches!(c, Command::Zoom { tab: k, .. } if *k == tab.0)),
+            "Cmd+= must emit Command::Zoom, got: {cmds:?}"
+        );
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, Command::Reload(k) | Command::Navigate { tab: k, .. } | Command::CreateTab { tab: k, .. } if *k == tab.0)),
+            "Cmd+R on recovery tab must trigger a reload/retry command"
+        );
+    }
+
+    // Subsequent successful navigation clears recovery
+    rt.state.on_engine(Event::Url(tab.0, "https://stable.example/".into()), &mut tx);
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.is_recovery_tab(tab), "navigating to new URL must clear recovery");
+    assert!(!replay.borrow().sent.is_empty());
+    assert_state_invariants(&rt.state, "scenario_15");
 }

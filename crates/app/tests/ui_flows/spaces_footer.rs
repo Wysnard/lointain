@@ -17,7 +17,7 @@ use lointain_core::commands::Action;
 use lointain_core::{Section, SpaceId, TabKind};
 use rune::{GesturePhase, Key, KeyEvent, Mods, Runtime, WheelEvent};
 
-use crate::common::{info_of, rect_of, redraws, runtime_for};
+use crate::common::{COMPACT, STANDARD, info_of, maybe_el, rect_of, redraws, runtime_for, settled_scene};
 
 const CMD_ALT: Mods = Mods { cmd: true, alt: true, ctrl: false, shift: false, logo: false };
 
@@ -859,4 +859,28 @@ fn space_dot_keyboard_option_arrows_overflow_edge_scroll_right_compact_peek_and_
         rt.frame(1.0 / 120.0);
     }
     assert_eq!(redraws() - before_idle, 0, "120 idle frames after Space reorder must produce 0 redraws");
+}
+
+#[test]
+fn active_space_dot_wears_a_separated_selection_ring() {
+    for scene in ["spaces-overflow-10", "spaces-overflow-private"] {
+        for size in [COMPACT, STANDARD] {
+            let rt = settled_scene(scene, size);
+            let els = rt.elements();
+            let active = rt.state.b.active_space;
+            let ring = maybe_el(&els, &format!("space-ring-{}", active.0)).unwrap_or_else(|| panic!("{scene} {size:?}: ring"));
+            let button = maybe_el(&els, &format!("space-{}", active.0)).expect("dot button");
+            assert!((button.rect[2] - 28.0).abs() < 0.5 && (button.rect[3] - 28.0).abs() < 0.5, "button keeps its 28pt size");
+            // Inside the button (the focus ring goes around the button), with room to spare.
+            assert!(ring.rect[0] >= button.rect[0] + 1.0 && ring.rect[0] + ring.rect[2] <= button.rect[0] + button.rect[2] - 1.0);
+            if !rt.state.b.in_private() {
+                let dot = maybe_el(&els, &format!("space-dot-{}", active.0)).expect("dot");
+                assert!(dot.path.starts_with(&ring.path), "the dot sits in its ring");
+                assert!(ring.rect[2] - dot.rect[2] >= 6.0, "a visible gap between ring and dot");
+            }
+            // Only the active Space wears one.
+            let rings = els.iter().filter(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("space-ring-"))).count();
+            assert_eq!(rings, 1, "{scene} {size:?}");
+        }
+    }
 }

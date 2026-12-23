@@ -6,9 +6,9 @@
 
 use lointain::space_swipe;
 use lointain::state::State;
-use rune::{GesturePhase, Runtime, WheelEvent};
+use rune::{GesturePhase, Key, Mods, PhysicalInput, Runtime, WheelEvent};
 
-use crate::common::{rect_of, runtime_for};
+use crate::common::{assert_state_invariants, click_point, main_runtime, rect_of, runtime_for, send_key};
 
 const SIZE: (f32, f32) = (1100.0, 760.0);
 
@@ -430,4 +430,49 @@ fn a_touchdown_right_after_the_lift_is_a_swipe_though_rune_calls_it_coasting() {
     replay.borrow_mut().world.finger_touchdowns = Some(2);
     quick(&mut rt);
     assert_eq!(active_name(&rt), "Reading", "the chained swipe switched too");
+}
+
+/// Scenario 12: Two-finger Space swipe colliding with multi-tab selection and coasting momentum.
+#[test]
+fn scenario_12_space_swipe_and_multiselection_collision() {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    // Ensure at least 3 spaces exist
+    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
+    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
+    let first_sp = rt.state.b.spaces[0].id;
+    while rt.state.b.active_space != first_sp {
+        send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    }
+    rt.frame(1.0 / 60.0);
+
+    // Multi-select a regular tab row in Space 0 via real Cmd-click (must find & select it!)
+    let t = rt.state.b.current().tabs[0];
+    let r = rect_of(&rt, &format!("tab-{}", t.0)).expect("regular tab row must be visible in sidebar");
+    rt.physical_input(PhysicalInput::Modifiers(Mods { cmd: true, ..Mods::default() }));
+    rt.frame(0.0);
+    click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
+    rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
+    rt.frame(0.0);
+    assert!(rt.state.is_tab_selected(t), "Cmd-click must select the tab row");
+
+    // Fire a sideways trackpad swipe over the sidebar followed immediately by momentum coasting
+    let swipe_events = [
+        WheelEvent::new(-40.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Began),
+        WheelEvent::new(-120.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Moved),
+        WheelEvent::new(-10.0, 0.0).at(120.0, 300.0).precise(true).phase(GesturePhase::Ended),
+        // Late momentum coasting must NOT trigger a second Space switch
+        WheelEvent::new(-100.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Moved),
+        WheelEvent::new(-100.0, 0.0).at(120.0, 300.0).precise(true).momentum(true).phase(GesturePhase::Ended),
+    ];
+    for ev in swipe_events {
+        rt.wheel_event(ev);
+        rt.frame(1.0 / 60.0);
+    }
+    // Must advance to spaces[1] (proving swipe worked) and NEVER skip to spaces[2]
+    assert_eq!(
+        rt.state.b.active_space,
+        rt.state.b.spaces[1].id,
+        "one trackpad swipe with coasting must advance exactly one Space (to spaces[1])"
+    );
+    assert_state_invariants(&rt.state, "scenario_12");
 }

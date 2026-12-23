@@ -11,10 +11,13 @@ use lointain::settings::Section as SettingsSection;
 use lointain::state::State;
 use lointain::view::view;
 use lointain_core::Section as TabSection;
+use lointain_core::bookmark_import as core_bm;
 use lointain_core::bookmark_import::{BookmarkImportError, apply_bookmark_import};
 use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, apply_import};
 use lointain_engine::seam::{Command as EngineCmd, Replay};
-use rune::{Env, Runtime};
+use rune::{Env, Key, Mods, Runtime};
+
+use crate::common::{assert_state_invariants, main_runtime, send_key};
 
 fn temp_fixture_dir(tag: &str) -> PathBuf {
     let stamp = std::time::SystemTime::now()
@@ -289,4 +292,37 @@ fn onboarding_apply_import_remains_intact() {
     assert_eq!(summary.pinned_added, 1);
     assert_eq!(b.current().pinned.len(), 1);
     let _ = EngineCmd::ClosePopover;
+}
+
+/// Scenario 17: Bookmark import malformed/deeply-nested HTML & `javascript:` XSS filtering.
+#[test]
+fn scenario_17_bookmark_import_malformed_and_xss_filtering() {
+    // 500-level deeply nested Netscape HTML must not stack-overflow
+    let mut deep = String::from("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n");
+    for i in 0..500 {
+        deep.push_str(&format!("<DT><H3>Folder {i}</H3><DL><p>\n"));
+    }
+    deep.push_str("<DT><A HREF=\"https://safe.example/deep\">Safe</A>\n");
+    deep.push_str("<DT><A HREF=\"javascript:alert(1)\">XSS</A>\n");
+    deep.push_str("<DT><A HREF=\"file:///etc/passwd\">Local</A>\n");
+    deep.push_str("<DT><A HREF=\"lointain://settings\">Internal</A>\n");
+    for _ in 0..500 {
+        deep.push_str("</DL><p>\n");
+    }
+
+    let raw = core_bm::parse_bookmarks_file_str("bookmarks.html", &deep).expect("deep HTML parses without stack overflow");
+    let preview = core_bm::group_bookmarks(raw);
+    assert_eq!(preview.total_links(), 1, "only https://safe.example/deep should survive import filter");
+    assert_eq!(preview.folders[0].bookmarks[0].url, "https://safe.example/deep");
+
+    // Binary/garbage file must return Err, never panic
+    assert!(core_bm::parse_bookmarks_file_str("corrupt.json", "{not valid json\0\u{FFFF}").is_err());
+
+    // Applying import into a Private Space must be refused
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, shift: true, ..Mods::default() });
+    let priv_sp = rt.state.b.active_space;
+    let err = core_bm::apply_bookmark_import(&mut rt.state.b, priv_sp, "test", &preview);
+    assert_eq!(err, Err(core_bm::BookmarkImportError::PrivateSpace));
+    assert_state_invariants(&rt.state, "scenario_17");
 }

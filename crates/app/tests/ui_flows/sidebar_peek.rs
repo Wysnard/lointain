@@ -28,7 +28,7 @@ use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Event, PeekSignal};
 use rune::{App, Env, Key, Mods, Runtime};
 
-use crate::common::{has_key, send_key};
+use crate::common::{assert_state_invariants, has_key, main_runtime, send_key};
 
 fn runtime_with(size: (f32, f32), env: Env, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
@@ -729,4 +729,28 @@ fn zero_persistent_polling_and_idle_redraws_in_focused_and_peeking_states() {
     assert_eq!(redraws, 0, "settled peek sidebar must do 0 idle redraws");
     assert_eq!(replay.borrow().host.len(), host_before, "settled peek sidebar must send 0 idle host calls");
     assert_eq!(replay.borrow().sent.len(), cmds_before, "settled peek sidebar must send 0 idle commands");
+}
+
+/// Scenario 19: Sidebar Peek, Hover Preview & Copy Hint dismiss cleanly on Sidebar toggle / resize.
+#[test]
+fn scenario_19_sidebar_peek_hover_and_copy_hint_trap() {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    // Hide sidebar (Cmd+S)
+    send_key(&mut rt, Key::Command('s'), Mods { cmd: true, ..Mods::default() });
+    assert!(!rt.state.sidebar, "Cmd+S hides sidebar");
+
+    // Move pointer to left edge to trigger peek, then straight out / toggle sidebar / resize
+    rt.pointer_move(2.0, 200.0);
+    rt.frame(0.1);
+    rt.pointer_move(1000.0, 400.0);
+    rt.frame(0.5);
+
+    // Toggle sidebar back on -> peek, hover preview, and copy hint must never stay trapped
+    send_key(&mut rt, Key::Command('s'), Mods { cmd: true, ..Mods::default() });
+    assert!(rt.state.sidebar);
+    assert!(!rt.state.peek.is_visible(), "restoring sidebar must hide peek drawer");
+    assert!(!rt.state.hover_preview.is_visible(), "hover preview must not stay trapped");
+    assert!(!rt.state.copy_hint.is_visible(), "copy hint must not stay trapped");
+    rt.frame(1.0 / 60.0);
+    assert_state_invariants(&rt.state, "scenario_19");
 }

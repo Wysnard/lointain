@@ -7,9 +7,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lointain::drag::{Drag, Spot};
-use lointain::history::{HistoryModal, RowContextMenu, seed_demo_scene};
+use lointain::history::{HistoryModal, RowContextMenu, ToolbarMenu, seed_demo_scene};
 use lointain::state::State;
-use lointain_core::commands::HistoryEntry;
+use lointain::{INITIAL, SCENES, spec};
+use lointain_core::commands::{Action, HistoryEntry};
 use lointain_core::config::Config;
 use lointain_core::history::{
     ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistorySort,
@@ -23,7 +24,9 @@ use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
-use crate::common::all_texts;
+use crate::common::{
+    COMPACT, STANDARD, all_texts, assert_inside, click_key_at, find_el, maybe_el, press_key_at, rects_overlap, run_scene, settled_scene,
+};
 
 fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -635,4 +638,334 @@ fn idle_frames_on_history_tab_trigger_zero_redraws_and_zero_engine_traffic() {
     rt.state.b.split(web, hist, Side::Right).unwrap();
     rt.frame(t + 0.1);
     assert!(!rt.state.created.contains(&hist));
+}
+
+#[test]
+fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
+    // 1. Adjacent 410pt breakpoint checks (catches M12, M13, M14).
+    let rt_below = run_scene("history-split", (1084.0, 480.0), |_| {}); // pane_w = 408 < 410
+    let els_below = rt_below.elements();
+    let root_below = find_el(&els_below, "history-root").rect;
+    assert!(root_below[2] < 410.0 && root_below[2] >= 400.0, "expected pane ~408pt, got {}", root_below[2]);
+    assert!(maybe_el(&els_below, "history-filters-btn").is_some(), "408pt pane must stack toolbar");
+
+    let rt_above = run_scene("history-split", (1092.0, 480.0), |_| {}); // pane_w = 412 >= 410
+    let els_above = rt_above.elements();
+    let root_above = find_el(&els_above, "history-root").rect;
+    assert!(root_above[2] >= 410.0 && root_above[2] <= 420.0, "expected pane ~412pt, got {}", root_above[2]);
+    assert!(maybe_el(&els_above, "history-filters-btn").is_none(), "412pt pane must keep inline dropdowns");
+    assert!(maybe_el(&els_above, "history-date-btn").is_some());
+    assert!(maybe_el(&els_above, "history-sort-btn").is_some());
+    assert!(maybe_el(&els_above, "history-group-btn").is_some());
+
+    // 2. Narrow side-by-side splits (720×480 = 226pt pane, 800×520 = 266pt pane):
+    //    both axes (X & Y), Filters count badge (0, 1, 2, 3 -> catches M19), keyboard nav in
+    //    Filters (Down/Up/Tab/Enter/Escape), narrow by-website select headings, and ALL 4 dialogs.
+    for size in [(720.0, 480.0), (800.0, 520.0)] {
+        // Default filters -> no count badge.
+        let mut rt = run_scene("history-split", size, |_| {});
+        let mut t = 0.1;
+        assert!(maybe_el(&rt.elements(), "history-filters-count").is_none());
+
+        // Keyboard flow in Filters menu: open with Enter on filters button, navigate options with Down/Tab, pick with Enter, and Escape closes.
+        let mut reached = false;
+        for _ in 0..80 {
+            press_key_at(&mut rt, Key::Tab, &mut t);
+            if rt.elements().iter().any(|e| e.key.as_deref() == Some("history-filters-btn") && e.focused) {
+                reached = true;
+                break;
+            }
+        }
+        assert!(reached, "{size:?}: Tab must reach history-filters-btn");
+        press_key_at(&mut rt, Key::Enter, &mut t);
+        assert_eq!(rt.state.history_ui.open_menu, Some(ToolbarMenu::Filters));
+        // Opening via keyboard focuses the first menu option immediately; Down moves to "Today".
+        assert_eq!(
+            rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.as_deref()),
+            Some("history-date-opt-All dates")
+        );
+        press_key_at(&mut rt, Key::Down, &mut t);
+        assert_eq!(
+            rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.as_deref()),
+            Some("history-date-opt-Today")
+        );
+        press_key_at(&mut rt, Key::Enter, &mut t);
+        assert_eq!(rt.state.history_ui.date, DateFilter::Today);
+        assert_eq!(rt.state.history_ui.open_menu, None);
+        // Count badge now shows "1".
+        let badge_txt = rt
+            .elements()
+            .iter()
+            .find(|e| e.path.contains("history-filters-count") && e.text.is_some())
+            .and_then(|e| e.text.clone());
+        assert_eq!(badge_txt.as_deref(), Some("1"));
+        // Reopen with Enter, navigate with Tab, then Escape closes it cleanly.
+        press_key_at(&mut rt, Key::Enter, &mut t);
+        assert_eq!(rt.state.history_ui.open_menu, Some(ToolbarMenu::Filters));
+        press_key_at(&mut rt, Key::Tab, &mut t);
+        assert!(
+            rt.elements()
+                .iter()
+                .find(|e| e.focused)
+                .and_then(|e| e.key.as_deref())
+                .is_some_and(|k| k.contains("-opt-")),
+            "{size:?}: Tab inside open Filters menu must step across menu options"
+        );
+        press_key_at(&mut rt, Key::Escape, &mut t);
+        assert_eq!(rt.state.history_ui.open_menu, None);
+
+        // Now test with all 3 longest filter values active (badge = "3").
+        let mut rt = run_scene("history-split", size, |s| {
+            s.history_ui.date = DateFilter::Custom;
+            s.history_ui.sort = HistorySort::MostVisited;
+            s.history_ui.group = HistoryGroup::ByWebsite;
+        });
+        let mut t = 0.1;
+        let els = rt.elements();
+        let root = find_el(&els, "history-root").rect;
+        let badge = find_el(&els, "history-header-badge").rect;
+        let search = find_el(&els, "history-search-box").rect;
+        let clear = find_el(&els, "history-clear-btn").rect;
+        let filters = find_el(&els, "history-filters-btn").rect;
+        let select = find_el(&els, "history-select-btn").rect;
+        let from_in = find_el(&els, "history-from-input").rect;
+        let to_in = find_el(&els, "history-to-input").rect;
+        let count_txt = els
+            .iter()
+            .find(|e| e.path.contains("history-filters-count") && e.text.is_some())
+            .and_then(|e| e.text.clone());
+        assert_eq!(count_txt.as_deref(), Some("3"));
+
+        assert!(search[1] >= badge[1] + badge[3] - 0.5);
+        for (name, r) in [
+            ("badge", badge),
+            ("search", search),
+            ("clear", clear),
+            ("filters", filters),
+            ("select", select),
+            ("from", from_in),
+            ("to", to_in),
+        ] {
+            assert_inside(&format!("{size:?} {name}"), root, r);
+        }
+        assert!(!rects_overlap(filters, select));
+        assert!(!rects_overlap(badge, clear));
+
+        // Open Filters menu and verify Date, Sort, Group options & BOTH X/Y bounds.
+        click_key_at(&mut rt, "history-filters-btn", &mut t);
+        let els = rt.elements();
+        let menu = find_el(&els, "history-toolbar-menu").rect;
+        assert_inside(&format!("{size:?} filters-menu"), root, menu);
+        assert!(maybe_el(&els, "history-date-opt-Last 7 days").is_some());
+        assert!(maybe_el(&els, "history-sort-opt-A–Z").is_some());
+        assert!(maybe_el(&els, "history-group-opt-By date").is_some());
+        click_key_at(&mut rt, "history-sort-opt-A–Z", &mut t);
+        assert_eq!(rt.state.history_ui.sort, HistorySort::AZ);
+        assert_eq!(rt.state.history_ui.open_menu, None);
+
+        // Select mode with ByWebsite: narrow by-site headings must stay legible (>= 90pt wide) beside page count, not truncated to "github.c…".
+        click_key_at(&mut rt, "history-select-btn", &mut t);
+        click_key_at(&mut rt, "history-select-all", &mut t);
+        let els = rt.elements();
+        let done_btn = find_el(&els, "history-select-btn");
+        assert_eq!(done_btn.label.as_deref(), Some("Done"));
+        assert_inside(&format!("{size:?} done"), root, done_btn.rect);
+        for key in ["history-select-all", "history-bulk-remove", "history-bulk-keep"] {
+            assert_inside(&format!("{size:?} {key}"), root, find_el(&els, key).rect);
+        }
+        assert!(!rects_overlap(
+            find_el(&els, "history-bulk-remove").rect,
+            find_el(&els, "history-bulk-keep").rect
+        ));
+        if let Some(gh) = els.iter().find(|e| {
+            !e.exiting && e.path.contains("history-group-") && e.text.as_deref() == Some("github.com")
+        }) {
+            if let Some(ts) = gh.text_size {
+                assert!(
+                    gh.rect[2] + 1.0 >= ts[0],
+                    "{size:?}: by-website heading 'github.com' truncated to {}pt (needs {}pt)",
+                    gh.rect[2],
+                    ts[0]
+                );
+            }
+        }
+
+        // Test ALL 4 dialogs inside the narrow pane on BOTH X and Y axes.
+        // Dialog 1: ConfirmRemove
+        click_key_at(&mut rt, "history-bulk-remove", &mut t);
+        let els = rt.elements();
+        assert_inside(&format!("{size:?} confirm-remove"), root, find_el(&els, "history-modal").rect);
+        assert_inside(&format!("{size:?} confirm-remove cancel"), root, find_el(&els, "history-modal-cancel").rect);
+        assert_inside(&format!("{size:?} confirm-remove ok"), root, find_el(&els, "history-confirm-remove").rect);
+        click_key_at(&mut rt, "history-modal-cancel", &mut t);
+
+        // Dialog 2: KeepInSpace -> Dialog 3: NewSpace
+        click_key_at(&mut rt, "history-bulk-keep", &mut t);
+        let els = rt.elements();
+        assert_inside(&format!("{size:?} keep-in-space"), root, find_el(&els, "history-modal").rect);
+        assert_inside(&format!("{size:?} keep cancel"), root, find_el(&els, "history-modal-cancel").rect);
+        click_key_at(&mut rt, "history-keep-new-space", &mut t);
+        let els = rt.elements();
+        assert_inside(&format!("{size:?} new-space"), root, find_el(&els, "history-modal").rect);
+        assert_inside(&format!("{size:?} new-space input"), root, find_el(&els, "history-new-space-input").rect);
+        assert_inside(&format!("{size:?} new-space submit"), root, find_el(&els, "history-new-space-submit").rect);
+        click_key_at(&mut rt, "history-modal-cancel", &mut t);
+
+        // Dialog 4: ClearHistory + range list open
+        click_key_at(&mut rt, "history-clear-btn", &mut t);
+        click_key_at(&mut rt, "history-clear-range-btn", &mut t);
+        let els = rt.elements();
+        assert_inside(&format!("{size:?} clear-modal"), root, find_el(&els, "history-modal").rect);
+        assert_inside(&format!("{size:?} clear-range-list"), root, find_el(&els, "history-clear-range-list").rect);
+        assert_inside(&format!("{size:?} clear cancel"), root, find_el(&els, "history-modal-cancel").rect);
+        assert_inside(&format!("{size:?} clear confirm"), root, find_el(&els, "history-clear-confirm").rect);
+    }
+
+    // 3. Short stacked (top/bottom) split at 720×480 (~228pt tall History pane, P2 & P3):
+    //    all menus + all options + all 4 dialogs + buttons stay inside the 228pt pane,
+    //    Sort & Group anchor directly under their buttons, and history-list stays >= 80pt tall.
+    let mut rt = run_scene("history-split", (720.0, 480.0), |s| {
+        s.run(Action::FlipSplit, &mut rune::Tx::default());
+        s.history_ui.date = DateFilter::Custom;
+        s.history_ui.sort = HistorySort::MostVisited;
+        s.history_ui.group = HistoryGroup::ByWebsite;
+    });
+    let mut t = 0.1;
+    let els = rt.elements();
+    let root = find_el(&els, "history-root").rect;
+    assert!(root[3] <= 240.0, "expected short stacked pane ~228pt, got {}", root[3]);
+    // Check Date, Sort, Group menu anchoring & complete visibility of all options inside 228pt pane.
+    for (btn, expect_opt) in [
+        ("history-date-btn", "history-date-opt-Custom range"),
+        ("history-sort-btn", "history-sort-opt-A–Z"),
+        ("history-group-btn", "history-group-opt-By website"),
+    ] {
+        click_key_at(&mut rt, btn, &mut t);
+        let els = rt.elements();
+        let b = find_el(&els, btn).rect;
+        let menu = find_el(&els, "history-toolbar-menu").rect;
+        let opt = find_el(&els, expect_opt).rect;
+        assert_inside(&format!("stacked-480 {btn} menu"), root, menu);
+        assert_inside(&format!("stacked-480 {btn} opt"), menu, opt);
+        assert_inside(&format!("stacked-480 {btn} opt in root"), root, opt);
+        assert!(
+            (menu[0] - b[0]).abs() <= 4.0,
+            "stacked-480 {btn}: menu x={} must anchor directly under button x={}",
+            menu[0],
+            b[0]
+        );
+        press_key_at(&mut rt, Key::Escape, &mut t);
+        assert_eq!(rt.state.history_ui.open_menu, None);
+    }
+    // Check bulk select + list height >= 80pt + KeepInSpace & ClearHistory+range dialogs inside 228pt pane.
+    click_key_at(&mut rt, "history-select-btn", &mut t);
+    click_key_at(&mut rt, "history-select-all", &mut t);
+    let els = rt.elements();
+    let list = find_el(&els, "history-list").rect;
+    assert!(list[3] >= 80.0, "stacked-480 history-list height {}pt crushed below 80pt", list[3]);
+
+    click_key_at(&mut rt, "history-bulk-keep", &mut t);
+    let els = rt.elements();
+    assert_inside("stacked-480 keep modal", root, find_el(&els, "history-modal").rect);
+    assert_inside("stacked-480 keep cancel", root, find_el(&els, "history-modal-cancel").rect);
+    assert_inside("stacked-480 keep new-space", root, find_el(&els, "history-keep-new-space").rect);
+    press_key_at(&mut rt, Key::Escape, &mut t);
+
+    click_key_at(&mut rt, "history-clear-btn", &mut t);
+    click_key_at(&mut rt, "history-clear-range-btn", &mut t);
+    let els = rt.elements();
+    assert_inside("stacked-480 clear modal", root, find_el(&els, "history-modal").rect);
+    assert_inside("stacked-480 clear range list", root, find_el(&els, "history-clear-range-list").rect);
+    assert_inside("stacked-480 clear cancel", root, find_el(&els, "history-modal-cancel").rect);
+    assert_inside("stacked-480 clear confirm", root, find_el(&els, "history-clear-confirm").rect);
+    for opt_lbl in ["Last hour", "Today", "Last 7 days", "All history"] {
+        assert_inside(
+            &format!("stacked-480 clear opt {opt_lbl}"),
+            root,
+            find_el(&els, &format!("history-clear-opt-{opt_lbl}")).rect,
+        );
+    }
+
+    // 4. Desktop & wide inline panes keep separate Date/Sort/Group anchored under their buttons.
+    for (scene, size) in [
+        ("history", (1320.0, 860.0)),
+        ("history-split", (1320.0, 860.0)),
+        ("history", (720.0, 480.0)),
+    ] {
+        let mut rt = run_scene(scene, size, |s| {
+            s.history_ui.date = DateFilter::Custom;
+            s.history_ui.sort = HistorySort::MostVisited;
+            s.history_ui.group = HistoryGroup::ByWebsite;
+        });
+        let mut t = 0.1;
+        let els = rt.elements();
+        let root = find_el(&els, "history-root").rect;
+        let date = find_el(&els, "history-date-btn").rect;
+        let sort = find_el(&els, "history-sort-btn").rect;
+        let group = find_el(&els, "history-group-btn").rect;
+        let select = find_el(&els, "history-select-btn").rect;
+        let clear = find_el(&els, "history-clear-btn").rect;
+        for (name, r) in [
+            ("date", date),
+            ("sort", sort),
+            ("group", group),
+            ("select", select),
+            ("clear", clear),
+        ] {
+            assert_inside(&format!("{scene} {size:?} {name}"), root, r);
+        }
+        assert!(!rects_overlap(date, sort));
+        assert!(!rects_overlap(sort, group));
+        assert!(!rects_overlap(group, select));
+        for btn in ["history-sort-btn", "history-group-btn"] {
+            click_key_at(&mut rt, btn, &mut t);
+            let els = rt.elements();
+            let b = find_el(&els, btn).rect;
+            let menu = find_el(&els, "history-toolbar-menu").rect;
+            assert!(
+                (menu[0] - b[0]).abs() <= 4.0,
+                "{scene} {size:?} {btn}: menu x={} off from button x={}",
+                menu[0],
+                b[0]
+            );
+            press_key_at(&mut rt, Key::Escape, &mut t);
+        }
+    }
+
+    // 5. Frame-0 single-card width propagation (catches M27 when s.slot is None on the first frame).
+    let mut s = State::demo();
+    let (_, setup) = SCENES.iter().find(|(n, _)| *n == "history").unwrap();
+    setup(&mut s);
+    s.slot = None;
+    s.history_ui.card_size.set([1040.0, 840.0]);
+    INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(spec()).headless_runtime((640.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert!(
+        maybe_el(&rt.elements(), "history-filters-btn").is_some(),
+        "frame 0 single-card History at 640x480 (380pt card) must receive card_w from single_card"
+    );
+}
+
+#[test]
+fn private_history_names_its_scope_and_the_dialog_does_too() {
+    for size in [COMPACT, STANDARD] {
+        let mut rt = settled_scene("history-private", size);
+        let all = all_texts(&rt);
+        assert!(all.iter().any(|t| t == "History from regular browsing"), "{size:?}: heading");
+        assert!(all.iter().any(|t| t == "Private visits aren’t saved."), "{size:?}: subline");
+        assert!(!all.iter().any(|t| t.contains("Private tabs stay out of your history")), "{size:?}: old copy gone");
+
+        rt.update(|s, _| {
+            s.history_ui.modal = Some(lointain::history::HistoryModal::ClearHistory {
+                range: lointain_core::history::ClearRange::ALL[0],
+                range_open: false,
+            });
+        });
+        rt.frame(2.0);
+        rt.frame(2.5);
+        let summary = maybe_el(&rt.elements(), "history-clear-summary").and_then(|e| e.text.clone()).expect("summary");
+        assert!(summary.contains("of regular browsing history"), "{size:?}: {summary}");
+        assert!(summary.contains("Private visits aren’t saved."), "{size:?}: {summary}");
+    }
 }

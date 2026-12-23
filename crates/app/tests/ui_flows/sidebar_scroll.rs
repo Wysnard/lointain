@@ -269,3 +269,26 @@ fn empty_space_and_each_section_keep_their_drop_and_menu() {
     let kept = rect(&rt, "kept-zone");
     assert_eq!(menu_at(&mut rt, kept[0] + 100.0, kept[1] + 0.4), Some(MenuTarget::Sidebar(Some(Section::Kept))));
 }
+
+#[test]
+fn downloads_open_leaves_the_active_tab_in_view_clear_of_the_fade() {
+    for size in [COMPACT, STANDARD] {
+        let rt = settled_scene("toast-light-error", size);
+        let els = rt.elements();
+        let list = maybe_el(&els, "sidebar-scroll").expect("the sidebar's list").rect;
+        let active = rt.state.b.current().active.expect("active tab");
+        let row = maybe_el(&els, &format!("tab-{}", active.0)).expect("active row").rect;
+        let offset = rt.scroll_offset_f64("sidebar-scroll").map_or(0.0, |o| o.1);
+        let max = rt.scroll_max_f64("sidebar-scroll").map_or(0.0, |m| m.1);
+        // Rows hidden above or below leave under a 16pt fade: the tab you are on stays out of it.
+        let top = if offset > 0.5 { 16.0 } else { 0.0 };
+        let bottom = if max - offset > 0.5 { 16.0 } else { 0.0 };
+        assert!(
+            row[1] >= list[1] + top - 1.0 && row[1] + row[3] <= list[1] + list[3] - bottom + 1.0,
+            "{size:?}: active row {row:?} not clear in the list {list:?} (scrolled {offset} of {max})"
+        );
+        if size == COMPACT {
+            assert!(max > 0.5, "720×480: the list overflows");
+        }
+    }
+}

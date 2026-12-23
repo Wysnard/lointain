@@ -23,6 +23,8 @@ use lointain_engine::seam::{Host, Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Pixels, Runtime};
 
+use crate::common::{assert_state_invariants, main_runtime, press, send_key};
+
 fn make_app(
     size: (f32, f32),
     tweak: impl FnOnce(&mut State) -> Vec<TabId>,
@@ -311,4 +313,32 @@ fn desktop_is_horizontal_grid_and_compact_is_vertical_stack() {
     assert!(cc0[1] < cc1[1], "compact cards stack vertically");
     assert!((cc0[0] - cc1[0]).abs() < 2.0, "compact cards align left");
     assert!((t0[2] - 95.0).abs() < 2.0 && (t0[3] - 65.0).abs() < 2.0, "compact thumb is 95x65, got {t0:?}");
+}
+
+/// Scenario 13: `Ctrl+Tab` switcher when target tab closes mid-switch or Escape cancels.
+#[test]
+fn scenario_13_ctrl_tab_switcher_tab_close_and_cancel() {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    let sp = rt.state.b.active_space;
+    let t1 = rt.state.b.new_tab(sp, "https://one.example/").unwrap();
+    let t2 = rt.state.b.new_tab(sp, "https://two.example/").unwrap();
+    let _ = rt.state.b.select_tab(t1);
+    rt.frame(1.0 / 60.0);
+
+    // Trigger Ctrl+Tab and hold past HOLD_DELAY_SECS so switcher becomes visible
+    send_key(&mut rt, Key::Tab, Mods { ctrl: true, ..Mods::default() });
+    for _ in 0..15 {
+        rt.frame(0.02);
+    }
+    assert!(rt.state.switcher.is_active(), "Ctrl+Tab must activate switcher");
+
+    // Background tab t2 closes itself while switcher is active!
+    rt.state.close(t2);
+    rt.frame(1.0 / 60.0);
+    assert_state_invariants(&rt.state, "scenario_13 after close during switch");
+
+    // Pressing Escape must always dismiss switcher without panic
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.switcher.is_active(), "Escape must cancel switcher");
+    assert_state_invariants(&rt.state, "scenario_13 end");
 }

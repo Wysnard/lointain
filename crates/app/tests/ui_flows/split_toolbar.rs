@@ -5,11 +5,14 @@
 //! - Accessible tooltips on hover (and suppressed during drag)
 //! - Active pane outer outline geometry preserving 1pt-inset real page placement
 //! - Compact (720×480) Air & Private Night layout and Sidebar Peek parity.
+//! - Rapid flips, closing one half, and both panes usable in the smallest window.
 
 use lointain::split::{BTN_SEPARATE, BTN_SIDE_BY_SIDE, BTN_STACK, BTN_SWAP, CONTROLS, PANE_A, PANE_B};
 use lointain::state::State;
 use lointain_core::{Axis, Side};
-use rune::{Env, Runtime};
+use rune::{Env, Key, Mods, Runtime};
+
+use crate::common::{assert_state_invariants, main_runtime, replay_state, runtime_for, send_key};
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {
     let (r, _) = rt.presented(key).unwrap_or_else(|| panic!("missing element {key}"));
@@ -292,4 +295,49 @@ fn focus_other_side_of_split_goes_across_and_back() {
     s.select(tabs[2]);
     s.focus_other_split();
     assert_eq!(s.b.current().active, Some(tabs[2]), "no split here: stays put");
+}
+
+/// Scenario 11: Split View stress — rapid flip, close active half, and narrow viewport resize.
+#[test]
+fn scenario_11_split_view_flip_close_and_narrow_resize() {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    let sp = rt.state.b.active_space;
+    let t1 = rt.state.b.new_tab(sp, "https://left.example/").unwrap();
+    let t2 = rt.state.b.new_tab(sp, "https://right.example/").unwrap();
+    let _ = rt.state.b.select_tab(t1);
+    rt.state.b.split(t1, t2, Side::Right).expect("split created");
+    rt.frame(1.0 / 60.0);
+
+    // Rapidly flip split 20 times via real Opt+Cmd+\ shortcut
+    for i in 0..20 {
+        send_key(&mut rt, Key::Command('\\'), Mods { cmd: true, alt: true, ..Mods::default() });
+        assert_state_invariants(&rt.state, &format!("split flip {i}"));
+    }
+
+    // Open Find in split view, close active half via Cmd+W -> split must dissolve cleanly
+    send_key(&mut rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() });
+    send_key(&mut rt, Key::Command('w'), Mods { cmd: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.b.current().splits.is_empty(), "closing one split half must dissolve the split");
+    assert_state_invariants(&rt.state, "scenario_11 after close");
+
+    // Recreate split with live engine at minimum window size (720x480) -> both split panes must get real positive rects
+    let (mut ns, _nr, _ng) = replay_state();
+    ns.sidebar = false;
+    let mut narrow = runtime_for(ns, (720.0, 480.0));
+    narrow.state.open_tab("https://narrow-a.example/");
+    let a = narrow.state.b.current().active.unwrap();
+    narrow.state.open_tab("https://narrow-b.example/");
+    let b = narrow.state.b.current().active.unwrap();
+    narrow.state.b.split(a, b, Side::Right).expect("split created");
+    narrow.frame(1.0 / 60.0);
+    let (primary, left_rect, secondary) = lointain::split::place(&narrow.state, [0.0, 0.0, 720.0, 480.0]);
+    let (_, right_rect) = secondary.expect("split must place a second pane at 720x480");
+    assert!(primary.is_some());
+    assert!(left_rect[2] >= 200.0 && right_rect[2] >= 200.0, "both split panes must have positive usable widths: left={left_rect:?}, right={right_rect:?}");
+    assert!(
+        (left_rect[0] + left_rect[2] <= right_rect[0] + 1.0) || (right_rect[0] + right_rect[2] <= left_rect[0] + 1.0),
+        "split panes must not overlap: left={left_rect:?}, right={right_rect:?}"
+    );
+    assert_state_invariants(&narrow.state, "scenario_11 min window");
 }

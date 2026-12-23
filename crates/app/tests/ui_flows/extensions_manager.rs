@@ -14,14 +14,17 @@ use lointain::ext_manager::{
 use lointain::extensions::{Extension, read_all};
 use lointain::settings::Section;
 use lointain::state::State;
+use lointain::{INITIAL, SCENES, spec};
 use lointain_core::config::Config;
-use lointain_core::ext_manage::{ExtInfo, MANAGER_URL, Snapshot};
+use lointain_core::ext_manage::{ExtInfo, ExtOp, MANAGER_URL, Snapshot};
 use lointain_core::model::Browser;
 use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event, MANAGER};
 use lointain_engine::seam::Host;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, Tx};
+
+use crate::common::{assert_inside_x, assert_state_invariants, find_el, maybe_el, rects_overlap, replay_state, run_scene, runtime_for};
 
 fn click(rt: &mut Runtime<State>, key: &str) {
     let ([x, y, w, h], _) = rt.presented(key).unwrap_or_else(|| panic!("expected element {key:?} to be presented"));
@@ -856,4 +859,141 @@ fn settings_matches_the_dock_and_one_unpin_removes_one() {
     let list = rt.state.config.sidebar.pinned_extensions.clone();
     assert_eq!(list, ids.iter().filter(|id| *id != &ids[3]).cloned().collect::<Vec<_>>(), "one unpin removes one, order kept");
     assert_eq!(label(&rt, &ids[3]), "Pin Extension 3 to dock");
+}
+
+fn heading_rect_of(els: &[ElementInfo]) -> [f32; 4] {
+    els.iter()
+        .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+        .map(|e| e.rect)
+        .expect("EXTENSIONS heading")
+}
+
+/// Scenario 9: Extension bridge (`ext_bridge`) crash & queue recovery when manager page dies mid-flight.
+#[test]
+fn scenario_09_extension_bridge_crash_and_recovery() {
+    let (s, replay, _guard) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    let mut tx = Tx::default();
+
+    // Queue two extension operations -> triggers hidden MANAGER page creation
+    rt.state.ext_request(ExtOp::Refresh, None);
+    rt.state.ext_request(ExtOp::SetEnabled { id: "fakeext".into(), on: false }, None);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Loading);
+    assert!(
+        replay.borrow().sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == lointain_engine::MANAGER)),
+        "ext_request must create hidden MANAGER page"
+    );
+
+    // Manager page finishes loading, then crashes mid-flight!
+    rt.state.on_engine(
+        Event::Loading { tab: lointain_engine::MANAGER, loading: false, back: false, forward: false, secure: true },
+        &mut tx,
+    );
+    rt.state.on_engine(Event::Crashed(lointain_engine::MANAGER), &mut tx);
+    rt.frame(1.0 / 60.0);
+
+    // Bridge must not deadlock: page resets to Closed and a new request recovers cleanly
+    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Closed);
+    assert!(!rt.state.ext_bridge.waiting(), "crashed manager must fail/drain inflight & queued ops, not hang");
+    rt.state.ext_request(ExtOp::Refresh, None);
+    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Loading);
+    assert_state_invariants(&rt.state, "scenario_09");
+}
+
+#[test]
+fn settings_extensions_heading_never_overlaps_buttons_across_breakpoint() {
+    for (scene, is_private) in [("settings-extensions", false), ("settings-private", true)] {
+        for (size, expect_stacked) in [
+            ((720.0, 480.0), true),   // compact nav, inner ~408pt < 600
+            ((930.0, 640.0), false),  // just below 680pt nav breakpoint, inner ~618pt >= 600
+            ((940.0, 640.0), true),   // just above 680pt nav breakpoint, side nav shrinks inner to ~379pt < 600
+            ((960.0, 640.0), true),   // side nav inner ~399pt < 600
+            ((1014.0, 640.0), true),  // inner ~453pt: three chips no longer fit beside the heading
+            ((1156.0, 640.0), true),  // adjacent below the 600pt inner threshold (inner ~595pt)
+            ((1166.0, 640.0), false), // adjacent above it (inner ~605pt)
+            ((1320.0, 860.0), false), // desktop full card (inner 648pt)
+        ] {
+            let rt = run_scene(scene, size, |s| {
+                if is_private {
+                    s.settings.section = Section::Extensions;
+                }
+            });
+            let els = rt.elements();
+            let card = find_el(&els, "settings-card-chrome-extensions").rect;
+            let toolbar_btn = find_el(&els, "settings-ext-devmode").rect;
+            let manage_btn = find_el(&els, "settings-ext-store").rect;
+            let keys_btn = find_el(&els, "settings-ext-shortcuts").rect;
+            assert_inside_x(&format!("{scene} {size:?} keys_btn"), card, keys_btn);
+            assert!(!rects_overlap(heading_rect_of(&els), keys_btn) && !rects_overlap(keys_btn, manage_btn) && !rects_overlap(keys_btn, toolbar_btn));
+            let heading = els
+                .iter()
+                .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
+                .unwrap_or_else(|| panic!("{scene} {size:?}: missing EXTENSIONS heading"));
+
+            if let Some(ts) = heading.text_size {
+                assert!(
+                    heading.rect[2] + 1.0 >= ts[0],
+                    "{scene} {size:?}: EXTENSIONS squeezed to {}pt (needs {}pt)",
+                    heading.rect[2],
+                    ts[0]
+                );
+            }
+            assert_inside_x(&format!("{scene} {size:?} heading"), card, heading.rect);
+            assert_inside_x(&format!("{scene} {size:?} toolbar_btn"), card, toolbar_btn);
+            assert_inside_x(&format!("{scene} {size:?} manage_btn"), card, manage_btn);
+            assert!(!rects_overlap(heading.rect, toolbar_btn));
+            assert!(!rects_overlap(heading.rect, manage_btn));
+            assert!(!rects_overlap(toolbar_btn, manage_btn));
+            if expect_stacked {
+                assert!(
+                    heading.rect[1] + heading.rect[3] <= toolbar_btn[1] + 0.5,
+                    "{scene} {size:?}: expected stacked heading {:?} above {:?}",
+                    heading.rect,
+                    toolbar_btn
+                );
+            } else {
+                assert!(
+                    (heading.rect[1] - toolbar_btn[1]).abs() < 20.0,
+                    "{scene} {size:?}: expected inline heading {:?} beside {:?}",
+                    heading.rect,
+                    toolbar_btn
+                );
+            }
+
+            // P4 check: extension names must NOT truncate to ~5 letters between 940 and 1012px wide.
+            if !is_private {
+                for ext_name in ["Bitwarden", "uBlock Origin", "Reader"] {
+                    if let Some(name_el) = els.iter().find(|e| {
+                        !e.exiting
+                            && e.path.contains("settings-card-chrome-extensions")
+                            && e.text.as_deref() == Some(ext_name)
+                    }) {
+                        if let Some(ts) = name_el.text_size {
+                            assert!(
+                                name_el.rect[2] + 1.0 >= ts[0],
+                                "{scene} {size:?}: extension name '{ext_name}' truncated to {}pt (needs {}pt)",
+                                name_el.rect[2],
+                                ts[0]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Frame-0 single-card Settings width propagation (catches M27 for Settings).
+    let mut s = State::demo();
+    let (_, setup) = SCENES.iter().find(|(n, _)| *n == "settings-extensions").unwrap();
+    setup(&mut s);
+    s.slot = None;
+    INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(spec()).headless_runtime((720.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let els = rt.elements();
+    assert!(
+        maybe_el(&els, "settings-nav-compact").is_some(),
+        "frame 0 single-card Settings at 720x480 must use compact nav via width_override"
+    );
 }

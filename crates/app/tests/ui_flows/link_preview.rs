@@ -7,10 +7,13 @@ use std::rc::Rc;
 use lointain::state::State;
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
+use lointain_core::url as core_url;
 use lointain_core::{Browser, TabId};
 use lointain_engine::seam::{Command, Host, Replay, Step};
 use lointain_engine::{Event, LINK_PREVIEW_BASE};
-use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, Env, Key, KeyEvent, Mods, Runtime, Tx};
+
+use crate::common::{assert_state_invariants, replay_state, runtime_for, send_key};
 
 fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -377,4 +380,126 @@ fn quick_window_follows_its_page_and_closes_on_the_pages_escape() {
     deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: k0 });
     assert!(rt.state.quick_preview.is_none(), "the page's Escape closes the quick window");
     assert!(replay.borrow().sent.contains(&Command::CloseTab(k0)));
+}
+
+/// Scenario 1: Private Night -> Normal Space promotion via Link Preview must never leak private
+/// URLs into history, recents, or a normal Space's RequestContext.
+#[test]
+fn scenario_01_private_night_link_preview_isolation() {
+    let (s, replay, _guard) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+
+    // Open Private Night via Shift+Cmd+N
+    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, shift: true, ..Mods::default() });
+    assert!(rt.state.b.in_private(), "Shift+Cmd+N must enter Private Night");
+
+    let mut tx = Tx::default();
+    rt.state.open_tab("https://secret-bank.example/dashboard");
+    let priv_tab = rt.state.b.current().active.expect("private tab created");
+    rt.state.open_link_preview(Some(priv_tab), "https://secret-partner.example/oauth", true, &mut tx);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.link_preview.as_ref().is_some_and(|p| p.private));
+
+    // End Private Night while Link Preview is still open
+    rt.state.end_private();
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.b.in_private(), "Private Night ended");
+    assert!(rt.state.link_preview.is_none(), "ending Private Night must dismiss private Link Preview");
+
+    // Promote should now be a no-op; history must contain neither private URL
+    assert!(rt.state.promote_link_preview(&mut tx).is_none());
+    for h in &rt.state.history {
+        assert!(!h.url.contains("secret-bank.example"), "private tab leaked into history");
+        assert!(!h.url.contains("secret-partner.example"), "private preview leaked into history");
+    }
+    let sent = &replay.borrow().sent;
+    assert!(sent.iter().any(|c| matches!(c, Command::CreatePrivateTab { .. })));
+    assert!(sent.iter().any(|c| matches!(c, Command::EndPrivate)));
+    assert_state_invariants(&rt.state, "scenario_01");
+}
+
+/// Scenario 2: External App URL handoff (`QuickPreview`) while Private Night is active must stay
+/// in a normal Space's cookie jar and never promote into Private Night.
+#[test]
+fn scenario_02_external_url_handoff_while_private_active() {
+    let (s, replay, _guard) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    let normal_sp = rt.state.b.active_space;
+    let normal_jar = rt.state.b.space_jar(normal_sp).unwrap();
+
+    // Enter Private Night
+    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, shift: true, ..Mods::default() });
+    assert!(rt.state.b.in_private());
+
+    // Deliver external macOS Open URL event
+    let mut tx = Tx::default();
+    rt.state.open_quick_preview("https://external-docs.example/guide", &mut tx);
+    rt.frame(1.0 / 60.0);
+    let q = rt.state.quick_preview.as_ref().expect("QuickPreview opened");
+    assert_eq!(q.jar, normal_jar.0, "QuickPreview must use normal Space's jar, never private");
+
+    // Promote QuickPreview -> must land in normal Space, not Private Space
+    let promoted = rt.state.promote_quick_preview(&mut tx).expect("QuickPreview promoted");
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.b.is_private(promoted), "promoted external link must not be private");
+    assert_eq!(rt.state.b.tab(promoted).unwrap().space, normal_sp);
+    assert!(
+        !replay.borrow().sent.iter().any(|c| matches!(c, Command::CreatePrivateTab { url, .. } if url.contains("external-docs.example"))),
+        "external URL must never open in Private RequestContext"
+    );
+    assert_state_invariants(&rt.state, "scenario_02");
+}
+
+/// Scenario 7: Untrusted web page navigation to internal `lointain://` or `chrome://extensions`
+/// must be blocked or safely redirected without exposing raw Chromium extension internals.
+#[test]
+fn scenario_07_internal_scheme_boundary() {
+    let (s, _replay, _guard) = replay_state();
+    let mut rt = runtime_for(s, (1320.0, 860.0));
+    let mut tx = Tx::default();
+    rt.state.open_tab("https://untrusted.example/");
+    let tab = rt.state.b.current().active.expect("tab created");
+    let count_before = rt.state.b.tabs.len();
+
+    // Untrusted page tries window.open("lointain://settings") -> must be ignored
+    rt.state.on_engine(
+        Event::OpenTab {
+            from: tab.0,
+            url: "lointain://settings".into(),
+            foreground: true,
+            private: false,
+        },
+        &mut tx,
+    );
+    assert_eq!(rt.state.b.tabs.len(), count_before, "web page must not open lointain://settings");
+
+    // Untrusted page tries to open Link Preview to lointain://settings or file:///etc/passwd
+    rt.state.open_link_preview(Some(tab), "lointain://settings", false, &mut tx);
+    assert!(rt.state.link_preview.is_none(), "Link Preview must reject lointain://");
+    rt.state.open_link_preview(Some(tab), "file:///etc/passwd", false, &mut tx);
+    assert!(rt.state.link_preview.is_none(), "Link Preview must reject file://");
+
+    // Even if a live Link Preview tries to redirect to lointain://settings, E::Url must not adopt it
+    // and promoting it must stay on the original web URL.
+    rt.state.open_link_preview(Some(tab), "https://untrusted.example/start", false, &mut tx);
+    let lp_key = rt.state.link_preview.as_ref().unwrap().key;
+    rt.state.on_engine(Event::Url(lp_key, "lointain://settings".into()), &mut tx);
+    assert!(
+        !core_url::is_internal(&rt.state.link_preview.as_ref().unwrap().url),
+        "Link Preview must not adopt internal lointain:// URL on navigation"
+    );
+    let promoted_lp = rt.state.promote_link_preview(&mut tx).expect("web preview promotes");
+    assert_eq!(rt.state.b.tab(promoted_lp).unwrap().url, "https://untrusted.example/start");
+
+    // Same for QuickPreview
+    rt.state.open_quick_preview("https://untrusted.example/start", &mut tx);
+    let qp_key = rt.state.quick_preview.as_ref().unwrap().key;
+    rt.state.on_engine(Event::Url(qp_key, "lointain://settings".into()), &mut tx);
+    assert!(
+        !core_url::is_internal(&rt.state.quick_preview.as_ref().unwrap().url),
+        "QuickPreview must not adopt internal lointain:// URL on navigation"
+    );
+    let promoted_qp = rt.state.promote_quick_preview(&mut tx).expect("web quick preview promotes");
+    assert_eq!(rt.state.b.tab(promoted_qp).unwrap().url, "https://untrusted.example/start");
+    assert_state_invariants(&rt.state, "scenario_07");
 }
