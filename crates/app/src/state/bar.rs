@@ -866,6 +866,9 @@ impl State {
     /// that are not commands or have no key.
     pub fn item_keys(&self, it: &Item) -> String {
         let id = match &it.target {
+            // Keep is a toggle: "Stop keeping" is the same key pressed again.
+            Target::Action(Action::ReleaseTab) => Some(Action::KeepTab.id()),
+            Target::Action(Action::ReleaseFolder) => Some(Action::KeepFolder.id()),
             Target::Action(a) => Some(a.id()),
             Target::Mod(m) if m == KEYS_COMMAND => Some("keys.open"),
             _ => None,

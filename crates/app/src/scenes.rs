@@ -1220,6 +1220,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, true);
         s.open_folder_menu_at(agent, tab_menu::Section::Root, [10.0, 330.0, 232.0, 34.0], format!("folder-{}", agent.0), false);
     }),
+    // The menu of the folder holding the tab on screen: the only one that shows the folder keys.
+    ("folders-current-menu", |s| {
+        let (_, transit) = demo_folders(s, true);
+        let tab = s.b.current().folder(transit).unwrap().tabs[0];
+        let _ = s.b.select_tab(tab);
+        s.open_folder_menu_at(transit, tab_menu::Section::Root, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
+    }),
     ("folders-colour-menu", |s| {
         let (_, transit) = demo_folders(s, true);
         s.open_folder_menu_at(transit, tab_menu::Section::FolderColour, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
