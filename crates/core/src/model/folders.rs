@@ -6,11 +6,30 @@ fn without_controls(s: &str) -> String {
     s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect()
 }
 
+/// `name` as a person would read it: lower case, the Cyrillic and Greek letters that pass for
+/// Latin ones folded onto them, everything but letters and digits dropped.
+fn looks_like(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'а' | 'α' => 'a',
+            'і' | 'ι' | 'ı' => 'i',
+            'о' | 'ο' => 'o',
+            'т' | 'τ' => 't',
+            'п' | 'ո' => 'n',
+            'ӏ' => 'l',
+            '\u{ff41}'..='\u{ff5a}' => char::from_u32(c as u32 - 0xff41 + u32::from('a')).unwrap_or(c),
+            c => c,
+        })
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
 /// An agent's name as a folder keeps it. A run cannot call itself Lointain or "you": the lines
 /// its name opens would read as the browser's or the person's.
 pub(crate) fn agent_name(raw: &str) -> String {
     let agent = crate::agent_row::agent_text(&without_controls(raw), MAX_AGENT_NAME);
-    let ours = agent.to_lowercase().contains("lointain") || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
+    let ours = looks_like(&agent).contains("lointain") || ["you", "answered"].iter().any(|w| agent.eq_ignore_ascii_case(w));
     if agent.is_empty() || ours { "agent".to_string() } else { agent }
 }
 

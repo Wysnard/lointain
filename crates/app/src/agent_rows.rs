@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use lointain_core::agent_row::{self, AskRefused, Desk, Ending, Verb};
 use lointain_core::cli::IpcResponse;
+use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId, url};
 use rune::Tx;
 
@@ -39,6 +40,8 @@ pub struct AgentRows {
     /// What the person has just answered on a run's row, and when: the row says so for a
     /// moment, so a press is seen to have landed.
     answered: BTreeMap<FolderId, (String, u64)>,
+    /// The folder of each open question, to take its notice down when it ends.
+    asked_in: BTreeMap<u64, FolderId>,
 }
 
 /// The app's clock in milliseconds.
@@ -162,6 +165,7 @@ pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: 
         Ok(id) => {
             s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
             s.agent_rows.waiting.insert(id, Waiting { reply, gone });
+            s.agent_rows.asked_in.insert(id, fid);
         }
         Err(AskRefused::AlreadyOpen) => {
             let _ = reply.send(IpcResponse::err("this run already has a question open: wait for its answer"));
@@ -197,6 +201,9 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
 /// Sends the one reply question `id`'s caller gets.
 fn tell(s: &mut State, id: u64, ending: Ending, label: Option<String>) {
     s.agent_rows.told.remove(&id);
+    if let Some(fid) = s.agent_rows.asked_in.remove(&id) {
+        s.toast.clear_source(ToastSource::Question(fid.0));
+    }
     let Some(w) = s.agent_rows.waiting.remove(&id) else { return };
     let resp = match ending {
         Ending::Answered(yes) => IpcResponse::ok(serde_json::json!({ "answer": if yes { "yes" } else { "no" }, "label": label })),
@@ -321,11 +328,13 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     let open: Vec<FolderId> = s.agent_rows.desk.folders().collect();
     for fid in open {
         let Some((id, asked)) = s.agent_rows.desk.on(fid).map(|q| (q.id, q.asked_ms)) else { continue };
-        if s.agent_rows.told.contains(&id) {
+        if in_view(s, fid) {
+            // Seen: its notice has done its work.
+            said |= s.toast.clear_source(ToastSource::Question(fid.0));
+            s.agent_rows.told.insert(id);
             continue;
         }
-        if in_view(s, fid) {
-            s.agent_rows.told.insert(id);
+        if s.agent_rows.told.contains(&id) {
             continue;
         }
         if now < asked + SETTLE_MS {
@@ -336,18 +345,31 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         let Some(f) = sp.folder(fid) else { continue };
         let mut note = format!("{} has a question in “{}”", name(f), f.name);
         if sp.id != s.b.active_space {
-            note.push_str(&format!(" · in the {} Space", sp.name));
-        } else if !sidebar_showing(s) {
-            let key = s.keymap.hint("sidebar.toggle");
-            if !key.is_empty() {
-                note.push_str(&format!(" · {key} shows the sidebar"));
-            }
+            note.push_str(&format!(" ({})", sp.name));
         }
         s.agent_rows.told.insert(id);
-        s.notify(note);
+        // It stays until the question is seen, answered or gone: the run is waiting.
+        let mut toast = Toast::persistent_info(note).with_action(ToastAction::ShowQuestion(fid.0)).with_source(ToastSource::Question(fid.0)).with_private(s.b.in_private());
+        toast.remaining_ms = None; // an action would otherwise put it on a timer
+        s.push_toast(toast);
         said = true;
     }
     said
+}
+
+/// The notice's "Show": the question's row, wherever it is, with the sidebar's keys on it.
+pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) {
+    let Some(space) = s.b.folder_space(fid) else { return };
+    if s.agent_rows.desk.on(fid).is_none() {
+        return;
+    }
+    if space != s.b.active_space {
+        s.switch_space(space);
+    }
+    if s.sidebar_keys.is_on() {
+        crate::sidebar_keys::leave(s, tx);
+    }
+    crate::sidebar_keys::toggle(s, tx);
 }
 
 /// Whether a run in space `sp` waits on a question: its dot says so, quietly.

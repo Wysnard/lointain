@@ -2529,19 +2529,19 @@ $ lointain folders let-go Refs --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain status --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain eval document.title --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain folders done
 exit: Some(1)

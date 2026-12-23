@@ -1002,6 +1002,10 @@ fn folder_and_agent_names_drop_control_and_bidi_characters() {
     let folder = b.current().folder(f).unwrap();
     assert_eq!(folder.name, "EvilName");
     assert_eq!(folder.owner.as_ref().unwrap().agent, "agent");
+    for posing in ["Lointain.", "Lоintain", "ｌointain security", "you"] {
+        let p = b.create_agent_folder(s, "Posing", posing).unwrap();
+        assert_eq!(b.current().folder(p).unwrap().owner.as_ref().unwrap().agent, "agent", "{posing}");
+    }
     assert_eq!(b.create_folder(s, "\n\u{7}", Section::Regular, &[]), Err(Refused::EmptyFolderName));
 }
 

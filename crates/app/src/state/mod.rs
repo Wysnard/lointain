@@ -962,6 +962,10 @@ impl State {
                 self.dismiss_toast();
                 self.open_in_space(lointain_core::SpaceId(*space), url, tx);
             }
+            lointain_core::toast::ToastAction::ShowQuestion(folder) => {
+                self.dismiss_toast();
+                crate::agent_rows::show(self, lointain_core::FolderId(*folder), tx);
+            }
         }
     }
 

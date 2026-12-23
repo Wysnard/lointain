@@ -20,7 +20,7 @@ pub const REFUSED: &str = "this run token does not reach that (wrong or expired 
 /// What a request answers when its shape is outside any agent run's reach, whatever the token
 /// (so it says nothing about the token either).
 pub const AGENT_REACH: &str =
-    "an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>";
+    "an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>";
 
 /// What an agent may open: web pages, never Lointain's or Chromium's own.
 pub const AGENT_ADDRESSES: &str = "an agent run opens web pages only (http, https or about:blank)";

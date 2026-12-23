@@ -3553,7 +3553,7 @@ fn demo_run(s: &mut State, agent: lointain_core::FolderId, ago_ms: i64) {
 fn demo_question(s: &mut State, agent: lointain_core::FolderId) {
     // The command that would be waiting: nobody reads its answer in a scene.
     let (reply, _) = std::sync::mpsc::channel();
-    crate::agent_rows::ask(s, agent, "Fill in the dates on rifugionuvolau.it?", Some("Allow on this site"), Some("No"), 3600, 0.0, reply, Default::default());
+    crate::agent_rows::ask(s, agent, "Fill in the dates on rifugionuvolau.it?", Some("Yes, fill them in"), Some("Not now"), 3600, 0.0, reply, Default::default());
 }
 
 /// The Markers space plus an agent's Regular folder ("Hut availability", by claude) holding three

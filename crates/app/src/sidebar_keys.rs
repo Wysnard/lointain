@@ -170,6 +170,11 @@ fn row_of(s: &State, key: &str) -> Option<Row> {
 fn start_row(s: &State) -> Option<Row> {
     let sp = s.b.current();
     let all = rows(s);
+    // An agent waiting for an answer comes before the tab on screen: it is one Return away.
+    let asking = all.iter().find(|r| matches!(r, Row::Button(f, true) if s.agent_rows.desk.on(*f).is_some()));
+    if let Some(r) = asking {
+        return Some(*r);
+    }
     let here = sp.active.and_then(|a| {
         let folder = sp.folder_of(a).map(|f| Row::Folder(f.id));
         [Some(Row::Tab(a)), folder].into_iter().flatten().find(|r| all.contains(r))

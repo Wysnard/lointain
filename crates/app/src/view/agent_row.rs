@@ -109,10 +109,10 @@ fn pill(s: &State, l: &Look, key: String, label: String, word: String, cap: Opti
 }
 
 /// A line of words under the folder's name, at most `lines` long.
-fn words(l: &Look, key: String, line: String, strong: bool, whole: bool) -> El {
+fn words(l: &Look, key: String, line: String, strong: bool) -> El {
     let t = text(line.clone()).key(key).label(line).font(l.font(11.5, 440.0)).color(if strong { l.ink.alpha(0.86) } else { l.muted }).w_full();
     // An address has nowhere to break: it breaks where the column ends rather than run past it.
-    if whole { t.wrap().wrap_anywhere() } else { t.truncate() }
+    t.wrap().wrap_anywhere()
 }
 
 /// Everything under an agent folder's header; `None` for a folder with no run to speak of.
@@ -132,17 +132,18 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             s.let_go_folder(fid);
             tx.animated();
         });
-        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said, true)).child(buttons(keep, let_go)));
+        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said)).child(buttons(keep, let_go)));
     }
     let run = run?;
     let Some(q) = run.question else {
         // What the person pressed, marked as Lointain's: a check no agent's line carries.
         if run.answered {
-            let line = words(l, format!("folder-say-{}", fid.0), run.line, false, true);
+            let line = words(l, format!("folder-say-{}", fid.0), run.line, false);
             let check = icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0);
-            return Some(block.child(row().w_full().gap(5.0).center_y().child(check).child(line.grow(1.0).min_w(0.0))));
+            // The check follows the words, so they start on the column every line does.
+            return Some(block.child(row().w_full().gap(5.0).center_y().child(line.grow(1.0).min_w(0.0)).child(check)));
         }
-        return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said, run.answered)));
+        return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said)));
     };
     let id = q.id;
     let answer = move |yes: bool| {
@@ -163,7 +164,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         .wrap();
     let yes = pill(s, l, format!("folder-yes-{}", fid.0), format!("Answer {}: {}", q.line, q.yes), q.yes, None, Pill::Agents, keys(true), answer(true));
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, Pill::Agents, keys(false), answer(false));
-    Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true, true))// The agent's two answers stand one under the other, alike and the same width: its
+    Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true))// The agent's two answers stand one under the other, alike and the same width: its
         // labels may be long, and a button cut off by the sidebar's edge is one nobody can read.
-        .child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no))).child(note))
+        .child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no))))
 }

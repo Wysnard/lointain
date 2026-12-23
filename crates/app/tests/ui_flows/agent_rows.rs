@@ -116,18 +116,7 @@ fn the_sidebar_keys_reach_the_answers() {
     frames(&mut rt, 120, 1.0 / 60.0);
     lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
     frames(&mut rt, 4, 1.0 / 60.0);
-    // From the tab on screen down to the agent's folder.
-    for _ in 0..20 {
-        if rt.state.sidebar_keys.row() == Some(Row::Folder(fid)) {
-            break;
-        }
-        press(&mut rt, Key::Down);
-        frames(&mut rt, 2, 1.0 / 60.0);
-    }
-    frames(&mut rt, 60, 1.0 / 60.0);
-    press(&mut rt, Key::Down);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)), "a waiting question comes first");
     press(&mut rt, Key::Right);
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
@@ -187,13 +176,18 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
         s.switch_space(other);
     });
     frames(&mut rt, 40, 1.0 / 60.0);
-    let said = "claude has a question in “Hut availability” · in the Dolomites Space";
+    let said = "claude has a question in “Hut availability” (Dolomites)";
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
     let dolomites = rt.state.b.spaces.iter().find(|s| s.name == "Dolomites").unwrap().id;
     assert!(has_key(&rt, &format!("space-asks-{}", dolomites.0)));
     assert_eq!(info_of(&rt, &format!("space-{}", dolomites.0)).unwrap().label.as_deref(), Some("Space Dolomites, an agent has a question"));
-    // Once: dismissed or lapsed, it does not come back.
+    // It stays while the run waits, and its Show goes there, keys on the first answer.
     frames(&mut rt, 600, 1.0 / 30.0);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
+    click(&mut rt, "toast-action");
+    frames(&mut rt, 20, 1.0 / 30.0);
+    assert_eq!(rt.state.b.active_space, dolomites);
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(folder(&rt.state), true)));
     assert!(rt.state.visible_toast().is_none());
 
     // On screen, there is nothing to announce.
