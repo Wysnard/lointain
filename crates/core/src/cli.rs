@@ -130,6 +130,9 @@ pub enum FolderCmd {
     DoneWith { result: String },
     /// `stop` with one sentence.
     StopWith { result: String },
+    /// `done` or `stop` with one sentence and, behind it, the whole answer in several lines
+    /// (`lointain mcp`'s `finish`; the CLI has no words for it).
+    FinishWith { result: String, answer: String, stopped: bool },
     Keep { folder: String },
     Release { folder: String },
     Close { folder: String },
@@ -493,7 +496,7 @@ fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
         cmd,
         Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
     );
-    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. }));
+    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { .. }));
     // `lointain mcp` uses the token from the environment for every request it sends.
     if matches!(cmd, Cmd::Help(_) | Cmd::Version | Cmd::Mcp { .. }) {
         return Ok(());

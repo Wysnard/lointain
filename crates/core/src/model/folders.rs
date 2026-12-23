@@ -97,6 +97,7 @@ impl Browser {
             tabs: vec![],
             color: None,
             owner: None,
+            task: None,
         });
         for (idx, &tid) in initial_tabs.iter().enumerate() {
             self.place_tab_at(tid, space, Placement::Folder(fid), idx)?;
@@ -152,6 +153,7 @@ impl Browser {
         f.section = section;
         // Keeping a folder makes it the person's: an agent's run over it ends there.
         if preserved {
+            stop_task(f);
             f.owner = None;
         }
         Ok(())
@@ -490,6 +492,7 @@ impl Browser {
             self.snapshot_archived_folder(f)
         };
         af.owner = None;
+        af.task = None;
         if af.section == Section::Kept {
             for t in &mut af.tabs {
                 // A copy starts at the kept link, not where its page wandered.
@@ -548,5 +551,16 @@ impl Browser {
     pub fn put_back_folder(&mut self, space: SpaceId, af: &ArchivedFolder, position: usize) -> Result<(FolderId, Vec<TabId>), Refused> {
         self.space(space).ok_or(Refused::NoSuchSpace)?;
         Ok(self.insert_folder_copy_at(space, af, Some(position)))
+    }
+}
+
+/// Marks the task of a folder whose run is still going as stopped, before the run is taken away.
+pub(super) fn stop_task(f: &mut Folder) {
+    let running = f.owner.as_ref().is_some_and(|o| !o.done);
+    if let Some(t) = f.task.as_mut()
+        && running
+        && t.outcome.is_none()
+    {
+        t.outcome = Some(crate::agent_task::Outcome::Stopped);
     }
 }

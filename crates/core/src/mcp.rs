@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::agent_row::{MAX_ANSWER, MAX_QUESTION, MAX_RESULT, MAX_STEP};
+use crate::agent_task::MAX_FULL_ANSWER;
 use crate::cli::{FolderCmd, IpcRequest, IpcResponse, PAGE_TIMEOUT, RunToken, SNAPSHOT_CAP, ScrollDir, SnapshotResult, format_snapshot_human};
 
 /// The protocol versions answered as asked; any other gets [`PROTOCOL_LATEST`].
@@ -48,6 +49,9 @@ pub const DEFAULT_ASK_SECS: u64 = 300;
 /// The longest `ask` may be told to wait: an agent's own tool timeout is usually far shorter.
 pub const MAX_ASK_SECS: u64 = 1800;
 
+/// Added to a tool's answer when a page tried to download a file.
+pub const DOWNLOAD_REFUSED: &str = "A page tried to download a file. Downloads are blocked in your tabs, so nothing was saved: read what the page shows instead, or say that the file is there for the person to download.";
+
 /// What a tool says of a tab that is not the run's, and of any tool once the run is over.
 pub const NOT_YOUR_TAB: &str = "that tab is not one of yours: use `tabs` to see yours.";
 pub const RUN_OVER: &str = "this run is over (finished, stopped or let go): no tool works any more. Stop and tell the person.";
@@ -69,7 +73,7 @@ pub enum Call {
     Tabs,
     Say { step: String },
     Ask { question: String, yes: Option<String>, no: Option<String>, wait_secs: u64 },
-    Finish { result: String, stopped: bool },
+    Finish { result: String, answer: Option<String>, stopped: bool },
 }
 
 impl Call {
@@ -159,8 +163,8 @@ pub fn tools() -> Value {
         tool(
             "finish",
             "Finish the task",
-            format!("End the run with one sentence (at most {MAX_RESULT} characters) the person reads: the answer, or why you stopped. After this no other tool works, so call it last and once."),
-            json!({ "result": { "type": "string", "description": "One sentence: the answer, or why you could not." }, "stopped": { "type": "boolean", "description": "True when you could not do the task." } }),
+            format!("End the run with what the person reads: `result` is one sentence (at most {MAX_RESULT} characters), the answer or why you stopped. When one sentence is not enough, put the whole answer in `answer` as well (plain text, at most {MAX_FULL_ANSWER} characters). After this no other tool works, so call it last and once."),
+            json!({ "result": { "type": "string", "description": "One sentence: the answer, or why you could not." }, "answer": { "type": "string", "description": "The whole answer, in plain text without Markdown, when the sentence is not enough." }, "stopped": { "type": "boolean", "description": "True when you could not do the task." } }),
             &["result"],
         ),
     ])
@@ -198,7 +202,7 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
         "tabs" => &[],
         "say" => &["step"],
         "ask" => &["question", "yes", "no", "wait_seconds"],
-        "finish" => &["result", "stopped"],
+        "finish" => &["result", "answer", "stopped"],
         _ => return Err(format!("there is no tool `{name}`: the tools are {}", TOOL_NAMES.join(", "))),
     };
     if let Some(extra) = args.keys().find(|k| !known.contains(&k.as_str())) {
@@ -247,7 +251,7 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
                 Some(v) => number(v).filter(|n| (1..=MAX_ASK_SECS).contains(n)).ok_or_else(|| format!("`wait_seconds` is 1 to {MAX_ASK_SECS}"))?,
             },
         },
-        "finish" => Call::Finish { result: text("result")?, stopped: flag("stopped", false)? },
+        "finish" => Call::Finish { result: text("result")?, answer: opt_text("answer")?.filter(|a| !a.trim().is_empty()), stopped: flag("stopped", false)? },
         _ => unreachable!("every known name is matched"),
     })
 }
@@ -312,6 +316,9 @@ pub trait Browser {
 pub struct Run<B> {
     pub token: RunToken,
     pub browser: B,
+    /// A page of the run's tried to download a file and was refused, and the agent has not been
+    /// told yet.
+    pub refused_download: bool,
 }
 
 /// `error` with what an agent should do about it, where the error alone does not say.
@@ -374,6 +381,7 @@ impl<B: Browser> Run<B> {
             let found = data["tabs"].as_array().and_then(|tabs| tabs.iter().find(|t| t["id"].as_u64() == Some(tab)));
             let Some(found) = found else { return Ok((true, String::new())) };
             let url = found["url"].as_str().unwrap_or_default().to_string();
+            self.refused_download |= found["download_refused"] == true;
             if found["loading"].as_bool() != Some(true) {
                 return Ok((true, url));
             }
@@ -398,7 +406,17 @@ impl<B: Browser> Run<B> {
 
     /// Runs `call`. The answer never holds the token, whatever the browser or a page said.
     pub fn run(&mut self, call: Call) -> Out {
-        let out = self.run_inner(call).unwrap_or_else(Out::Error);
+        let acts = matches!(call, Call::Open { .. } | Call::Click { .. } | Call::Type { .. } | Call::Read { .. });
+        // Heard by the look each of these takes at the run's tabs: a download a click started is
+        // refused once the server answers, so the next of them says so.
+        let mut out = self.run_inner(call).unwrap_or_else(Out::Error);
+        if acts && std::mem::take(&mut self.refused_download) {
+            out = match out {
+                Out::Text(t) => Out::Text(format!("{t}\n{DOWNLOAD_REFUSED}")),
+                Out::Error(t) => Out::Error(format!("{t}\n{DOWNLOAD_REFUSED}")),
+                image => image,
+            };
+        }
         self.scrub(out)
     }
 
@@ -509,7 +527,7 @@ impl<B: Browser> Run<B> {
                 let answer = data["answer"].as_str().ok_or("Lointain sent no answer")?;
                 Out::Text(format!("The person answered {answer} (\"{}\").", data["label"].as_str().unwrap_or(answer)))
             }
-            Call::Finish { result, stopped } => {
+            Call::Finish { result, answer, stopped } => {
                 if result.trim().is_empty() {
                     return Err("`finish` needs one sentence in `result`".into());
                 }
@@ -518,7 +536,14 @@ impl<B: Browser> Run<B> {
                 if whole.chars().count() > MAX_RESULT {
                     return Err(format!("say it shorter: `result` is one sentence of at most {MAX_RESULT} characters, and yours has {}. The run is still going.", result.chars().count()));
                 }
-                let cmd = if stopped { FolderCmd::StopWith { result } } else { FolderCmd::DoneWith { result } };
+                if let Some(n) = answer.as_ref().map(|a| a.chars().count()).filter(|&n| n > MAX_FULL_ANSWER) {
+                    return Err(format!("say it shorter: `answer` is at most {MAX_FULL_ANSWER} characters, and yours has {n}. The run is still going."));
+                }
+                let cmd = match answer {
+                    Some(answer) => FolderCmd::FinishWith { result, answer, stopped },
+                    None if stopped => FolderCmd::StopWith { result },
+                    None => FolderCmd::DoneWith { result },
+                };
                 self.folder(cmd, REQUEST_WAIT)?;
                 Out::Text("The run is over. No other tool works now; end your reply.".into())
             }
