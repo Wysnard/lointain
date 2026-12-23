@@ -297,8 +297,7 @@ impl State {
             }
             Some(id) => {
                 self.hover_preview.on_tab_navigated(id);
-                self.failed.remove(&id);
-                self.recovery.remove(&id);
+                self.leave_failed_load(id);
                 self.ensure_engine_tab(id); // sweep: allow, defensive: the active tab has its page once Chromium is ready (Ready, select, open, close, switch, delete make it)
                 self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
                 // The tab's address changes when Chromium reports the page took it (that is
