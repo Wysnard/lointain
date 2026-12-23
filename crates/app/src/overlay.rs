@@ -314,8 +314,11 @@ mod bar_overlay_tests {
             assert_eq!(close_fx.host_overlay, Some((42, false)), "close must detach/orderOut natively right away");
             assert!(!close_fx.rune_hide, "close must defer async w.hide() during spam window");
             assert!(!st.shown_native && st.rune_shown && st.hide_due.is_some());
+            // A frame drawn before the reopen is still inside the grace.
+            clock += 0.015;
+            assert!(!step_bar_overlay(&mut st, false, true, Some(42), Some(clock), true, false).rune_hide, "hidden before the grace is over");
 
-            clock += 0.03;
+            clock += 0.015;
             let open_fx = step_bar_overlay(&mut st, true, true, Some(42), Some(clock), true, false);
             assert_eq!(open_fx.host_overlay, Some((42, true)), "reopen must attach/orderIn natively right away");
             assert!(!open_fx.rune_show && !open_fx.rune_hide, "Rune window stayed warm; no async show/hide race");

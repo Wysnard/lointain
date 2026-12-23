@@ -1174,6 +1174,8 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
     });
     let running = mark(&replay);
     pass(&mut rt, 700.0);
+    rt.update(|s, _| s.sleep.mark_stale()); // the limit is looked at once its last question is long given up
+    pass(&mut rt, 1.0);
     assert!(asks_since(running).iter().all(|(t, _)| *t != 3), "a running agent's tab is never asked to sleep");
     rt.update(|s, _| {
         let (sp, f) = folder.unwrap();
