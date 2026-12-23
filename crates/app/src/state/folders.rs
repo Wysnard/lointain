@@ -67,8 +67,7 @@ impl State {
     pub fn return_to_original(&mut self, id: TabId) {
         let Ok(orig) = self.b.return_to_original(id) else { return };
         self.hover_preview.on_tab_navigated(id);
-        self.failed.remove(&id);
-        self.recovery.remove(&id);
+        self.leave_failed_load(id);
         self.close_site_info();
         if self.created.contains(&id) {
             let engine_url = url::with_pdf_navpanes_hidden(&orig);

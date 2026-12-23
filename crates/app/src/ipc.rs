@@ -1219,8 +1219,7 @@ fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core
 /// Loads `url` in tab `id` without selecting it: an agent's page changes out of the person's way.
 fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     let clean = url::strip_pdf_navpanes(url);
-    s.failed.remove(&id);
-    s.recovery.remove(&id);
+    s.leave_failed_load(id);
     s.ensure_engine_tab(id);
     s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
     s.pending.insert(id, clean);

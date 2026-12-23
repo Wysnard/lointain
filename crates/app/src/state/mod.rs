@@ -713,6 +713,17 @@ impl State {
         !self.is_native_tab(id) && self.recovery.contains_key(&id)
     }
 
+    /// Forgets `id`'s failed load, now that it was sent somewhere else. A crash screen stays: the
+    /// dead page is still there until another takes its place (`Event::Loaded`, or `Event::Url`
+    /// with another address), and a download, an empty answer or Stop never brings one.
+    pub(crate) fn leave_failed_load(&mut self, id: TabId) {
+        if self.created.contains(&id) && self.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+            return;
+        }
+        self.failed.remove(&id);
+        self.recovery.remove(&id);
+    }
+
     /// Retries a failed or crashed tab in place using a real engine reload/navigation.
     /// Keeps the recovery view visible in a `Loading…` state until Chromium actually succeeds.
     pub fn retry_recovery(&mut self, id: TabId) {

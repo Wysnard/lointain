@@ -13,6 +13,7 @@
 #   4. a sign-in popup is its own window and can report back to the page
 #   5. a tab you leave goes to the background, and its prompts wait for it
 #   6. the lock follows Chromium on a certificate error, the address follows the page, a crash is marked
+#      and stays marked until another page takes the dead one's place
 #   7. tabs and the window's place come back after quit and relaunch
 #   8. split view: two pages on their cards, side by side and stacked, restored after a relaunch
 #   9. the drag overlay attaches over the page edge and detaches when the drag ends
@@ -176,15 +177,25 @@ run_5() {
 run_6() {
   echo "run 6: the lock follows Chromium, the address follows the page, a crash shows recovery and recovers on reload"
   rm -rf "$home"
-  LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 34 "6:dump,7:go=https://expired.badssl.com/,13:dump,14:go=http://http.badssl.com/,20:dump,21:go=chrome://crash,25:dump,26:retry-recovery,32:dump" "$wiki"
+  # The page that crashes is a local one, settled: a badssl page that failed at first is retried by
+  # Chromium, and the page its retry brings rightly takes the crash screen's place.
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I "$PWD/scripts/download-server.py" "$port" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  dl="$PWD/target/check-crash-downloads"; rm -rf "$dl"; mkdir -p "$dl"
+  local page="http://127.0.0.1:$port/"
+  LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 launch 33 "6:dump,7:go=https://expired.badssl.com/,13:dump,14:go=http://http.badssl.com/,20:dump,21:go=$page,23:go=chrome://crash,25:dump,25.5:go=${page}file.zip,27.5:dump,28:retry-recovery,31:dump" "$wiki"
+  kill $srv 2>/dev/null
   expect "a valid https page gets the lock" 'secure=Some(true) pending=None failed=false'
   expect "a certificate error gets no lock and is marked" 'url=https://expired.badssl.com/'
   if grep -A2 'url=https://expired.badssl.com/' "$log" | grep -q 'secure=Some(false)'; then ok "no lock on a certificate error"; else bad "lock state on a certificate error"; fi
   if grep -A2 'url=https://expired.badssl.com/' "$log" | grep -q 'recovery none'; then ok "certificate interstitial is not replaced by recovery"; else bad "certificate error triggered recovery"; fi
   expect "an http page takes its address" 'url=http://http.badssl.com/'
   expect "a crashed page shows native recovery" 'recovery kind=Crashed heading="This tab stopped working" retrying=false'
+  after_download=$(awk '/\[poke\] go=.*file.zip/{p=1} /\[poke\] retry-recovery/{exit} p' "$log")
+  if printf '%s\n' "$after_download" | grep -qF 'recovery kind=Crashed'; then ok "a download asked from a crashed tab leaves its recovery"; else bad "the crash screen went, with no page in its place"; fi
   after_retry=$(awk '/\[poke\] retry-recovery/{p=1; next} p' "$log")
-  if printf '%s\n' "$after_retry" | grep -qF 'url=http://http.badssl.com/' \
+  if printf '%s\n' "$after_retry" | grep -qF "url=$page" \
     && printf '%s\n' "$after_retry" | grep -qF 'failed=false' \
     && printf '%s\n' "$after_retry" | grep -qF 'recovery none'; then
     ok "crashed page recovers to live page on reload"

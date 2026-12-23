@@ -375,3 +375,62 @@ fn scenario_15_crash_recovery_reload_and_zoom_reentrancy() {
     assert!(!replay.borrow().sent.is_empty());
     assert_state_invariants(&rt.state, "scenario_15");
 }
+
+/// A dead page keeps its screen until another page takes its place: asking for one is not enough.
+/// The answers are the ones Chromium gave (2026-12-23): a download, an empty answer (204) and Stop
+/// end the load with no `Url` and no `Loaded`, and the dead page is still there.
+#[test]
+fn a_crash_screen_stays_until_another_page_replaces_the_dead_one() {
+    let loading = |loading| Event::Loading { tab: TAB, loading, back: false, forward: false, secure: false };
+    let ways: [(&str, fn(&mut State, &str)); 2] = [
+        ("typed address", |s, u| s.navigate_active(u)),
+        ("back to the saved address", |s, _| s.return_to_original(TabId(TAB))),
+    ];
+    for (way, go) in ways {
+        const NEXT: &str = "https://files.example/next";
+        let mut extra = vec![Command::Navigate { tab: TAB, url: NEXT.into() }];
+        if way == "typed address" {
+            extra.push(Command::FocusPage(TAB));
+        }
+        let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&extra), |s| {
+            if let Some(t) = s.b.tab_mut(TabId(TAB)) {
+                t.saved_url = Some(NEXT.into());
+            }
+        });
+        deliver(&mut rt, &replay, Event::Crashed(TAB));
+        assert!(rect_of(&rt, "recovery-view-3").is_some(), "{way}");
+
+        rt.update(|s, _| go(s, NEXT));
+        deliver(&mut rt, &replay, loading(true));
+        assert!(rect_of(&rt, "recovery-view-3").is_some(), "{way}: nothing has replaced the dead page yet");
+        deliver(&mut rt, &replay, loading(false));
+        assert!(rect_of(&rt, "recovery-view-3").is_some(), "{way}: the load ended with no page");
+        assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"), "{way}");
+        assert!(texts(&rt).iter().any(|t| t == "Reload"), "{way}: and Reload still works");
+        assert!(matches!(replay.borrow().host.last(), Some(Host::Show(None, _, None))), "{way}: the dead page stays hidden");
+
+        // The next page arrives: the screen goes, and the page shows.
+        deliver(&mut rt, &replay, Event::Url(TAB, NEXT.into()));
+        assert!(rect_of(&rt, "recovery-view-3").is_none(), "{way}");
+        assert!(!rt.state.failed.contains(&TabId(TAB)), "{way}");
+        assert!(matches!(replay.borrow().host.last(), Some(Host::Show(Some(TAB), _, None))), "{way}");
+    }
+}
+
+/// A page on its way when the old one crashes, in the order Chromium reports it (an error page it
+/// is retrying, 2026-12-23): the crash screen shows, then gives way to the page that arrived.
+#[test]
+fn a_page_arriving_after_the_crash_takes_the_screens_place() {
+    let (mut rt, replay) = make_app((1280.0, 1024.0), started_steps(&[]), |_| {});
+    // The dead page's own last news (its address again, the load over) leaves the screen alone.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    deliver(&mut rt, &replay, Event::Url(TAB, SITE.into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: false });
+    assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
+    // Crashed again behind the screen: still one screen.
+    deliver(&mut rt, &replay, Event::Crashed(TAB));
+    assert!(texts(&rt).iter().any(|t| t == "This tab stopped working"));
+    deliver(&mut rt, &replay, Event::Loaded(TAB));
+    assert!(rect_of(&rt, "recovery-view-3").is_none(), "a live page is never covered");
+    assert_replay_clean(&replay);
+}
