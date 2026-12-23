@@ -4626,3 +4626,143 @@ ts	id	event	commit	hash	note	result
 2026-12-23T06:09:00Z	ui-idle-no-work	sync	73d95f5	ca470deff6cec13b	passed on a quiet Mac	holds
 2026-12-23T06:09:00Z	toast-notifications	run	73d95f5	e54d27514cf0fd7b	exit 0, 1.6 s	holds
 2026-12-23T06:09:01Z	toast-notifications	sync	73d95f5	e54d27514cf0fd7b	passed on a quiet Mac	holds
+2026-12-23T06:20:29Z	model-invariants	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	model-close-neighbour	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	model-liveness	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	rank-prefix	run	f1753ae	4e217b0c88fadfef	exit 0, 0.3 s	holds
+2026-12-23T06:20:30Z	keys-defaults	run	f1753ae	cabe26bc20f1b60b	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	window-fit	run	f1753ae	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	theme-tokens	run	f1753ae	898cf4abe017a12d	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	downloads-text	run	f1753ae	daf8c1d906244306	exit 0, 0.3 s	holds
+2026-12-23T06:20:30Z	seam-replay	run	f1753ae	e929d6e9bf615119	exit 0, 1.9 s	holds
+2026-12-23T06:20:32Z	seam-open-page	run	f1753ae	33f6076b6e77cce7	exit 0, 0.9 s	holds
+2026-12-23T06:20:33Z	seam-check	run	f1753ae	e929d6e9bf615119	exit 0, 0.3 s	holds
+2026-12-23T06:20:33Z	seam-find	run	f1753ae	c72a2995c17d1561	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-flows	run	f1753ae	3a02ad21a9ad38c2	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-app-side	run	f1753ae	3546f217993292d6	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-host	run	f1753ae	35c273e041ed581f	exit 0, 0.3 s	holds
+2026-12-23T06:20:35Z	seam-events	run	f1753ae	abbd6a0609785ab1	exit 0, 0.4 s	holds
+2026-12-23T06:20:35Z	seam-sweep	run	f1753ae	17ff4cdd90fa538e	exit 0, 2.9 s	holds
+2026-12-23T06:20:38Z	seam-events-sweep	run	f1753ae	0938ed591ba329c6	exit 0, 3 s	holds
+2026-12-23T06:20:41Z	pump-liveness	run	f1753ae	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T06:20:41Z	pump-transitions	run	f1753ae	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T06:20:41Z	ui-idle-no-work	run	f1753ae	60701d12b7bb3e73	exit 0, 0.5 s	holds
+2026-12-23T06:20:42Z	pointer-owner	run	f1753ae	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T06:20:42Z	session-titled	run	f1753ae	f2f1abb2fbd4dda4	exit 0, 0.2 s	holds
+2026-12-23T06:20:42Z	site-script-transitions	run	f1753ae	eaff52e668171df4	exit 0, 3.3 s	holds
+2026-12-23T06:20:46Z	site-rest-and-colours	run	f1753ae	b6754bc583c337e2	exit 0, 0.4 s	holds
+2026-12-23T06:20:46Z	split-invariants	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:46Z	split-session	run	f1753ae	f2f1abb2fbd4dda4	exit 0, 0.2 s	holds
+2026-12-23T06:20:46Z	split-layout	run	f1753ae	94e8b11e932b921f	exit 0, 0.3 s	holds
+2026-12-23T06:20:47Z	split-pointer-pick	run	f1753ae	6671cd43d98bd281	exit 0, 0.4 s	holds
+2026-12-23T06:20:47Z	split-flows	run	f1753ae	127d1c7edf37cc43	exit 0, 0.3 s	holds
+2026-12-23T06:20:47Z	model-place-tab	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:47Z	model-drop-undo	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:48Z	drag-flows	run	f1753ae	36771f9dbabaf872	exit 0, 0.7 s	holds
+2026-12-23T06:20:48Z	private-model	run	f1753ae	80253f2cdfda92f1	exit 0, 0.2 s	holds
+2026-12-23T06:20:49Z	private-no-leak	run	f1753ae	911bc3fc11dacf09	exit 0, 2.3 s	holds
+2026-12-23T06:20:51Z	private-flow	run	f1753ae	18d43ce3a0cd6f06	exit 0, 0.4 s	holds
+2026-12-23T06:20:51Z	private-jars	run	f1753ae	4bed4d4fd8ce4fb0	exit 0, 10.5 s	holds
+2026-12-23T06:21:02Z	appearance-controls	run	f1753ae	cb10b960790af1c7	exit 0, 1.4 s	holds
+2026-12-23T06:21:03Z	bar-scope	run	f1753ae	ea29fb8f3dafaed5	exit 0, 0.8 s	holds
+2026-12-23T06:21:04Z	search-suggest	run	f1753ae	5ed555ccafa4857d	exit 0, 0.6 s	holds
+2026-12-23T06:21:05Z	settings-config-edit	run	f1753ae	5f3b6c9c515360a6	exit 0, 0.9 s	holds
+2026-12-23T06:21:06Z	pdf-preview	run	f1753ae	0cccb5ba3295a5da	exit 0, 0.8 s	holds
+2026-12-23T06:21:06Z	minimal-icons	run	f1753ae	2e728bb572ff24c0	exit 0, 0.3 s	holds
+2026-12-23T06:21:07Z	toast-notifications	run	f1753ae	78b0d0293582e3a5	exit 0, 1.4 s	holds
+2026-12-23T06:21:08Z	settings-parity	run	f1753ae	5e4cd36ac7ebd54f	exit 0, 0.9 s	holds
+2026-12-23T06:21:09Z	extensions-tiles	run	f1753ae	cc14b91f1ea77ed5	exit 0, 1 s	holds
+2026-12-23T06:21:10Z	score-early-reject	run	f1753ae	4e217b0c88fadfef	exit 0, 0.2 s	holds
+2026-12-23T06:21:10Z	tab-row-memo	run	f1753ae	ca89e86c869bd238	exit 0, 0.3 s	holds
+2026-12-23T06:21:10Z	extensions-dock	run	f1753ae	56ca396bc4c4de3a	exit 0, 1 s	holds
+2026-12-23T06:21:11Z	look-cache	run	f1753ae	4ba526f03422dbac	exit 0, 1.4 s	holds
+2026-12-23T06:21:13Z	rank-equivalence	run	f1753ae	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T06:21:13Z	ext-manage-core	run	f1753ae	2abcab20a6448197	exit 0, 0.2 s	holds
+2026-12-23T06:21:13Z	ext-settings-sole-manager	run	f1753ae	c9c39c9a9ceae1f2	exit 0, 0.5 s	holds
+2026-12-23T06:21:14Z	space-jars-apart	run	f1753ae	7615dbbd40558f03	exit 0, 0.2 s	holds
+2026-12-23T06:21:14Z	space-jar-folders	run	f1753ae	d72b0680d7364695	exit 0, 0.2 s	holds
+2026-12-23T06:21:14Z	jar-move-hint	run	f1753ae	e3e7148c2101f837	exit 0, 3.8 s	holds
+2026-12-23T06:21:18Z	folder-whole-steps	run	f1753ae	dd57e65ea057b4b4	exit 0, 0.2 s	holds
+2026-12-23T06:21:18Z	folder-app-flows	run	f1753ae	4718380d7fd7803e	exit 0, 1 s	holds
+2026-12-23T06:21:19Z	agent-run-tokens	run	f1753ae	56e0bf10a637c7dc	exit 0, 5.7 s	holds
+2026-12-23T06:21:25Z	horizon-tour	run	f1753ae	5e8dfb049c05a5c0	exit 0, 0 s	holds
+2026-12-23T06:21:25Z	cmd-t-bar-overlay-and-battle-invariants	run	f1753ae	6cde1f56936824db	exit 0, 1.8 s	holds
+2026-12-23T06:21:27Z	browser-break-scenarios	run	f1753ae	17400e55b2c0c4b6	exit 0, 0.9 s	holds
+2026-12-23T06:21:28Z	leave-site-dialogs	run	f1753ae	38cede76f2d56b2d	exit 0, 0.4 s	holds
+2026-12-23T06:21:28Z	cli-space-name-cap	run	f1753ae	20dd298021a528a9	exit 0, 0.2 s	holds
+2026-12-23T06:21:28Z	display-sync-resync	run	f1753ae	9a937ee6f625b8e2	exit 0, 0.2 s	holds
+2026-12-23T06:21:29Z	history-store	run	f1753ae	345273a8129695e1	exit 0, 0.7 s	holds
+2026-12-23T06:21:29Z	history-timeline	run	f1753ae	00708147f562da4a	exit 0, 0.2 s	holds
+2026-12-23T06:21:29Z	history-expiry	run	f1753ae	a3cdc08f9382ff86	exit 0, 0.3 s	holds
+2026-12-23T06:21:30Z	agent-question-ends	run	f1753ae	b807110dfdd98030	exit 0, 0.3 s	holds
+2026-12-23T06:21:30Z	agent-ask-never-hangs	run	f1753ae	99735f146b3203cc	exit 0, 4.4 s	holds
+2026-12-23T06:21:35Z	model-invariants	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	model-close-neighbour	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	model-liveness	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	rank-prefix	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	keys-defaults	sync	f1753ae	cabe26bc20f1b60b	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	window-fit	sync	f1753ae	887c9a66aab023cd	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	theme-tokens	sync	f1753ae	898cf4abe017a12d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	downloads-text	sync	f1753ae	daf8c1d906244306	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-replay	sync	f1753ae	e929d6e9bf615119	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-open-page	sync	f1753ae	33f6076b6e77cce7	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-check	sync	f1753ae	e929d6e9bf615119	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-find	sync	f1753ae	c72a2995c17d1561	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-flows	sync	f1753ae	3a02ad21a9ad38c2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-app-side	sync	f1753ae	3546f217993292d6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-host	sync	f1753ae	35c273e041ed581f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-events	sync	f1753ae	abbd6a0609785ab1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-sweep	sync	f1753ae	17ff4cdd90fa538e	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-events-sweep	sync	f1753ae	0938ed591ba329c6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pump-liveness	sync	f1753ae	2df8794cc0abe7da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pump-transitions	sync	f1753ae	2df8794cc0abe7da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	ui-idle-no-work	sync	f1753ae	60701d12b7bb3e73	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pointer-owner	sync	f1753ae	6671cd43d98bd281	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	session-titled	sync	f1753ae	f2f1abb2fbd4dda4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	site-script-transitions	sync	f1753ae	eaff52e668171df4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	site-rest-and-colours	sync	f1753ae	b6754bc583c337e2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-invariants	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-session	sync	f1753ae	f2f1abb2fbd4dda4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-layout	sync	f1753ae	94e8b11e932b921f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-pointer-pick	sync	f1753ae	6671cd43d98bd281	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-flows	sync	f1753ae	127d1c7edf37cc43	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	model-place-tab	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	model-drop-undo	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	drag-flows	sync	f1753ae	36771f9dbabaf872	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-model	sync	f1753ae	80253f2cdfda92f1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-no-leak	sync	f1753ae	911bc3fc11dacf09	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-flow	sync	f1753ae	18d43ce3a0cd6f06	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-jars	sync	f1753ae	4bed4d4fd8ce4fb0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	appearance-controls	sync	f1753ae	cb10b960790af1c7	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	bar-scope	sync	f1753ae	ea29fb8f3dafaed5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	search-suggest	sync	f1753ae	5ed555ccafa4857d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	settings-config-edit	sync	f1753ae	5f3b6c9c515360a6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	pdf-preview	sync	f1753ae	0cccb5ba3295a5da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	minimal-icons	sync	f1753ae	2e728bb572ff24c0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	toast-notifications	sync	f1753ae	78b0d0293582e3a5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	settings-parity	sync	f1753ae	5e4cd36ac7ebd54f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	extensions-tiles	sync	f1753ae	cc14b91f1ea77ed5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	score-early-reject	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	tab-row-memo	sync	f1753ae	ca89e86c869bd238	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	extensions-dock	sync	f1753ae	56ca396bc4c4de3a	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	look-cache	sync	f1753ae	4ba526f03422dbac	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	rank-equivalence	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	ext-manage-core	sync	f1753ae	2abcab20a6448197	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	ext-settings-sole-manager	sync	f1753ae	c9c39c9a9ceae1f2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	space-jars-apart	sync	f1753ae	7615dbbd40558f03	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	space-jar-folders	sync	f1753ae	d72b0680d7364695	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	jar-move-hint	sync	f1753ae	e3e7148c2101f837	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	folder-whole-steps	sync	f1753ae	dd57e65ea057b4b4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	folder-app-flows	sync	f1753ae	4718380d7fd7803e	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	agent-run-tokens	sync	f1753ae	56e0bf10a637c7dc	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	horizon-tour	sync	f1753ae	5e8dfb049c05a5c0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	f1753ae	6cde1f56936824db	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	browser-break-scenarios	sync	f1753ae	17400e55b2c0c4b6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	leave-site-dialogs	sync	f1753ae	38cede76f2d56b2d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	cli-space-name-cap	sync	f1753ae	20dd298021a528a9	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	display-sync-resync	sync	f1753ae	9a937ee6f625b8e2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-store	sync	f1753ae	345273a8129695e1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-timeline	sync	f1753ae	00708147f562da4a	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-expiry	sync	f1753ae	a3cdc08f9382ff86	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	agent-question-ends	sync	f1753ae	b807110dfdd98030	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	agent-ask-never-hangs	sync	f1753ae	99735f146b3203cc	re-run after the review fixes; check passed; diff read	holds
