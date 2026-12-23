@@ -4622,3 +4622,7 @@ ts	id	event	commit	hash	note	result
 2026-12-23T05:58:34Z	look-cache	amend	80f259a	4ba526f03422dbac	was {"property":"Look::new's thread-local 8-slot cache returns the same colours, bar tones, fingerprint and theme as a fresh Look::build across Air, Private Night, a custom theme, several space colours and eviction","covers":"crates/ui/src/look.rs","command":"cargo test -q -p lointain-ui look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction","level":"bounded"} evidence: cargo test -p lointain-ui alone does not compile, on untouched origin/main too: rune needs the app's features	unchecked
 2026-12-23T05:58:34Z	look-cache	run	80f259a	4ba526f03422dbac	exit 0, 0.3 s	holds
 2026-12-23T05:58:34Z	look-cache	sync	80f259a	4ba526f03422dbac	command changed so it compiles; check passed	holds
+2026-12-23T06:08:59Z	ui-idle-no-work	run	73d95f5	ca470deff6cec13b	exit 0, 0.6 s	holds
+2026-12-23T06:09:00Z	ui-idle-no-work	sync	73d95f5	ca470deff6cec13b	passed on a quiet Mac	holds
+2026-12-23T06:09:00Z	toast-notifications	run	73d95f5	e54d27514cf0fd7b	exit 0, 1.6 s	holds
+2026-12-23T06:09:01Z	toast-notifications	sync	73d95f5	e54d27514cf0fd7b	passed on a quiet Mac	holds
