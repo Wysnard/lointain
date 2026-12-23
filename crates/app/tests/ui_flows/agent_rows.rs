@@ -124,6 +124,13 @@ fn the_sidebar_keys_reach_the_answers() {
     press(&mut rt, Key::Right);
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
+    // Stacked as they are, up and down step between them too.
+    press(&mut rt, Key::Up);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)));
+    press(&mut rt, Key::Down);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
     // Letters that act on rows do nothing to a question.
     for c in ["k", "l"] {
         press(&mut rt, Key::Text(c.into()));
@@ -187,4 +194,19 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
     frames(&mut rt, 40, 1.0 / 60.0);
     assert!(rt.state.visible_toast().is_none());
     assert!(!all_texts(&rt).iter().any(|t| t.contains("has a question")));
+}
+
+// The column only: the test runtime measures no real glyphs, so that a label wraps is seen in the
+// `agent-asks-long` scene's picture.
+#[test]
+fn the_longest_answers_stay_whole_inside_the_sidebar_one_under_the_other() {
+    let rt = run_scene("agent-asks-long", STANDARD, |_| {});
+    let fid = folder(&rt.state);
+    let row = rect_of(&rt, &format!("folder-run-{}", fid.0)).unwrap();
+    let [yes, no] = ["yes", "no"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
+    for button in [yes, no] {
+        assert!(button[0] >= row[0] && button[0] + button[2] <= row[0] + row[2], "{button:?} leaves {row:?}");
+    }
+    assert!(no[1] >= yes[1] + yes[3], "stacked");
+    assert_eq!(yes[2], no[2], "and alike");
 }

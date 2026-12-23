@@ -1279,6 +1279,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // The run's row (`agent_rows.rs`): what the agent says it is doing, a question with its two
     // buttons, what it found, the question seen from another Space, the sidebar hidden, and from
     // private browsing.
+    // Nothing said: the line comes from what a tab is doing.
+    ("agent-reading", |s| {
+        let (agent, _) = demo_folders(s, false);
+        let tab = s.b.current().folder(agent).unwrap().tabs[1];
+        if let Some(t) = s.b.tab_mut(tab) {
+            t.loading = true;
+        }
+    }),
     ("agent-said", |s| {
         let (agent, _) = demo_folders(s, false);
         if let Some(log) = s.runs.log_mut(agent) {
@@ -1294,7 +1302,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, false);
         let (reply, _) = std::sync::mpsc::channel();
         let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
-        crate::agent_rows::ask(s, agent, question, Some("Allow on this site only"), Some("No, leave it to me"), 3600, 0.0, reply, Default::default());
+        crate::agent_rows::ask(s, agent, question, Some("WWWW WWWWWWWWW WWWW WWWW"), Some("全部サイトで許可しないでください今は"), 3600, 0.0, reply, Default::default());
     }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
