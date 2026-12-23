@@ -359,6 +359,9 @@ impl State {
                 if engine::is_preview_key(k) {
                     return false;
                 }
+                if self.engine.page_is_key(k) && crate::sidebar_keys::page_took_keys(self, tx) {
+                    return false;
+                }
                 // The bar covers the page, so a page taking focus while it is open is Chromium
                 // grabbing it for a load: let the bar settle it (take it back or close).
                 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) {

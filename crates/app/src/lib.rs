@@ -42,6 +42,7 @@ pub mod selection_drag;
 pub mod settings;
 pub mod shelf;
 mod scenes;
+pub mod sidebar_keys;
 pub mod sidebar_peek;
 pub mod site_info;
 pub mod sleep;
@@ -548,6 +549,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= tab_menu::settle_focus(s, clock, tx);
     changed |= page_menu::settle_focus(s, clock, tx);
     changed |= sidebar_peek::poll(s, clock, tx);
+    changed |= sidebar_keys::poll(s, tx);
     changed |= s.poll_pending_move(clock, tx);
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);
@@ -1314,6 +1316,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if (s.settings.recording_key.is_some() || s.ext_manager.recording_shortcut.is_some()) && settings::on_key(s, ev, tx) {
         return true;
     }
+    if sidebar_keys::on_key(s, ev, tx) {
+        return true;
+    }
     if site_info::on_key(s, ev, tx) {
         return true;
     }
@@ -1420,6 +1425,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// Lointain loses app activation.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     if !focused {
+        sidebar_keys::on_window_blur(s, tx);
         if s.link_status.clear() {
             tx.instant();
         }

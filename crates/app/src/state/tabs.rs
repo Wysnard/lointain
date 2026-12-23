@@ -315,6 +315,7 @@ impl State {
     }
 
     pub fn select(&mut self, id: TabId) {
+        crate::sidebar_keys::end(self);
         self.link_status.clear();
         self.tab_selection.clear();
         self.tab_selection.anchor = Some(id);
@@ -444,10 +445,22 @@ impl State {
     /// Explicitly removes any tab (regular, kept, or pinned — open or closed) from its Space,
     /// closing its CEF page if open and offering Undo.
     pub fn remove_tab(&mut self, id: TabId) {
+        self.take_off_sidebar(id, "Removed from Space".into());
+    }
+
+    /// [`State::remove_tab`] as L in the sidebar does it to a kept or pinned tab: the link leaves
+    /// for the shelf. In private browsing, which has none, it closes.
+    pub fn let_go_tab(&mut self, id: TabId) {
+        let Some(name) = self.b.tab(id).map(|t| t.label()) else { return };
+        let verb = if self.b.is_private(id) { "Closed" } else { "Let go of" };
+        self.take_off_sidebar(id, format!("{verb} “{name}”"));
+    }
+
+    fn take_off_sidebar(&mut self, id: TabId, note: String) {
         let was_private = self.b.is_private(id);
         let was_native = self.is_native_tab(id);
         let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
-        let snap = self.snapshot_undo("Removed from Space", Some(id));
+        let snap = self.snapshot_undo(note.clone(), Some(id));
         if self.b.close_tab(id).is_ok() {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
@@ -464,7 +477,7 @@ impl State {
                 return;
             }
             self.undo = Some(snap);
-            self.notify_undo("Removed from Space");
+            self.notify_undo(note);
             self.sync_focus_after_close(was_native);
             self.dirty = true;
         }

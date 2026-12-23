@@ -896,6 +896,7 @@ impl State {
         if self.bar.open && self.bar.mode == BarMode::Find && mode != BarMode::Find {
             crate::find::stop_active(self);
         }
+        crate::sidebar_keys::end(self);
         self.close_link_preview_quiet();
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();

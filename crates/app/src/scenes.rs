@@ -1176,6 +1176,31 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let _ = s.b.set_folder_open(sp, fid, false);
         }
     }),
+    // The keys in the sidebar (⌥⌘S): on a tab beside the one on screen, on a kept folder, on the tab
+    // on screen itself, on a pinned tile, and in private browsing.
+    ("sidebar-keys", |s| {
+        demo_folders(s, false);
+        let row = s.b.current().tabs.iter().copied().find(|t| Some(*t) != s.b.current().active).unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-folder", |s| {
+        let (_, kf, _) = demo_markers(s);
+        sidebar_keys::show_on(s, sidebar_keys::Row::Folder(kf));
+    }),
+    ("sidebar-keys-current", |s| {
+        demo_markers(s);
+        let row = s.b.current().active.unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-pin", |s| {
+        let row = s.b.current().pinned[0];
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-private", |s| {
+        demo_markers_private(s);
+        let row = s.b.current().tabs.iter().copied().find(|t| Some(*t) != s.b.current().active).unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
     ("markers-folder-menu", |s| {
         let (_, kf, _) = demo_markers(s);
         s.open_folder_menu_at(kf, tab_menu::Section::Root, [10.0, 218.0, 232.0, 34.0], format!("folder-{}", kf.0), false);

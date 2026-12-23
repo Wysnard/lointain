@@ -397,6 +397,8 @@ pub struct State {
     pub spaces_footer: crate::spaces_footer::SpacesFooterState,
     /// A sideways swipe on the sidebar changing Space (`space_swipe.rs`).
     pub space_swipe: crate::space_swipe::SpaceSwipe,
+    /// The keys in the sidebar: the selected row, and where they go back to (`sidebar_keys.rs`).
+    pub sidebar_keys: crate::sidebar_keys::SidebarKeys,
     /// Hidden-sidebar auto-reveal ("peek") floating overlay state.
     pub peek: crate::sidebar_peek::SidebarPeek,
     /// Sleeping tabs: when each tab left view, and what the sleep rules wait for (`sleep.rs`).
@@ -654,6 +656,7 @@ impl State {
             spaces_footer: Default::default(),
             space_swipe: Default::default(),
             tab_selection: Default::default(),
+            sidebar_keys: Default::default(),
             peek: Default::default(),
             sleep: Default::default(),
             audio: Default::default(),

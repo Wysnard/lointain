@@ -61,6 +61,8 @@ mod recovery;
 mod selection_drag;
 #[path = "ui_flows/settings.rs"]
 mod settings;
+#[path = "ui_flows/sidebar_keys.rs"]
+mod sidebar_keys;
 #[path = "ui_flows/sidebar_peek.rs"]
 mod sidebar_peek;
 #[path = "ui_flows/sidebar_scroll.rs"]

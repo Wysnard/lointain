@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live checks that need the app to be the active app, so they TAKE FOCUS (about 35 s): only
+# The live checks that need the app to be the active app, so they TAKE FOCUS (about 45 s): only
 # what real focus and real keys can show. Everything else live runs in the background, with no
 # focus taken: scripts/check-live.sh.
 #   1. keys.toml rebinds live: a real ⌘S reaches the page once freed, and a typo keeps the last good keys
@@ -12,6 +12,8 @@
 #      top-left traffic light buttons (both fullscreen and windowed)
 #   6. page-first keys in a page that really has the keyboard: ⌃W in a text field lets go of
 #      nothing, on a page that leaves it the folder goes (break-live 57 and 58 have every other case)
+#   7. ⌥⌘S pressed in a page that has the keyboard: the sidebar's row gets the letters and the page
+#      none, Escape gives the page its keys back, and so does a click in it
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
 set -uo pipefail
@@ -100,6 +102,21 @@ keys_url="file://$PWD/crates/app/tests/pages/keys.html"
 LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=$keys_url?m=input,3.5:folder=Field,5:click-page,5.5:press=ctrl+w,6.2:kept?,6.5:open=$keys_url?m=plain,7:folder=Plain,8.5:click-page,9:hold=ctrl+w,10:focus?,10.2:kept?"
 expect "typing in a field, the folder stays" 'folder=Some(("Field", false)) shelf=0'
 expect "on a page that leaves the key, one folder goes" 'shelf=1 confirm=false'
+quit
+
+echo "run 7: ⌥⌘S takes the keys from the page to the sidebar and back, and no letter goes astray"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 15 "1:front,3:open=$keys_url?m=plain,4:open=$keys_url?m=input,5.5:click-page,5.8:title-from=again(),6:type-page=ab,7:press=cmd+alt+s,7.6:sidebar-keys?,7.8:press-window=k,8.4:sidebar-keys?,8.6:hold-window=k,9.2:sidebar-keys?,9.4:press-window=esc,9.9:sidebar-keys?,10:press-window=l,10.6:title-from=state(),11:dump,11.2:press=cmd+alt+s,11.8:sidebar-keys?,12:click-page,12.6:sidebar-keys?,12.8:press-window=l,13.4:title-from=state(),13.8:dump"
+said() { grep '\[poke\] sidebar-keys row=' "$log" | sed -n "$1p"; }
+has() { case "$(said "$2")" in *"$3"*) ok "$1";; *) bad "$1: $(said "$2")";; esac; }
+has "the row has the keys, the page does not" 1 'row=Some(Tab(TabId(5))) focused=Some("tab-5") page_is_key=false'
+has "K kept the tab" 2 'kept=1'
+has "K held down let it go again once" 3 'kept=0'
+has "Escape gives the page its keys" 4 'row=None focused=None page_is_key=true'
+expect "the page's field has what was typed in it, and the letter after Escape" 'active title="PAGE:input [a press:97 b press:98 l press:108]'
+has "⌥⌘S again takes them" 5 'page_is_key=false'
+has "a click in the page gives them back" 6 'row=None'
+expect "and its letters go to it" 'active title="PAGE:input [a press:97 b press:98 l press:108 l press:108]'
 quit
 
 echo

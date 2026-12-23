@@ -171,6 +171,13 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         }
                         return true;
                     }
+                    "sidebar.focus" => {
+                        if !tx.key_repeat() {
+                            close(s, tx);
+                            crate::sidebar_keys::toggle(s, tx);
+                        }
+                        return true;
+                    }
                     "bar.open" => {
                         if !tx.key_repeat() {
                             stop_active(s);

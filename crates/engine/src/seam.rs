@@ -266,6 +266,12 @@ pub trait Engine {
     fn finger_touchdowns(&self) -> Option<u64> {
         None
     }
+    /// Seconds since a mouse button last went down in one of the app's windows, or None when none
+    /// has. It tells a page that took the keys because the person clicked it from one Chromium
+    /// focused by itself.
+    fn pressed_ago(&self) -> Option<f64> {
+        None
+    }
     /// The browser window's frame on screen, top-left origin.
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
@@ -410,6 +416,10 @@ impl Engine for Cef {
         crate::finger_touchdowns()
     }
 
+    fn pressed_ago(&self) -> Option<f64> {
+        crate::pressed_ago()
+    }
+
     fn window_frame(&self) -> Option<[f64; 4]> {
         crate::window_frame()
     }
@@ -523,11 +533,13 @@ pub struct World {
     pub system_dark: bool,
     /// What [`Engine::finger_touchdowns`] answers (default None: not known).
     pub finger_touchdowns: Option<u64>,
+    /// What [`Engine::pressed_ago`] answers (default None: no button pressed).
+    pub pressed_ago: Option<f64>,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None }
     }
 }
 
@@ -635,6 +647,10 @@ impl Engine for SharedReplay {
         self.0.borrow().finger_touchdowns()
     }
 
+    fn pressed_ago(&self) -> Option<f64> {
+        self.0.borrow().pressed_ago()
+    }
+
     fn window_frame(&self) -> Option<[f64; 4]> {
         self.0.borrow().window_frame()
     }
@@ -704,6 +720,10 @@ impl Engine for Replay {
 
     fn finger_touchdowns(&self) -> Option<u64> {
         self.world.finger_touchdowns
+    }
+
+    fn pressed_ago(&self) -> Option<f64> {
+        self.world.pressed_ago
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -796,6 +816,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn finger_touchdowns(&self) -> Option<u64> {
         self.inner.finger_touchdowns()
+    }
+
+    fn pressed_ago(&self) -> Option<f64> {
+        self.inner.pressed_ago()
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {

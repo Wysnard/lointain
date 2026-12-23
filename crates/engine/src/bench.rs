@@ -250,6 +250,15 @@ pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
     mac::on_main_after(150, send_pending_key);
 }
 
+/// A real key into whichever of the app's windows has the keys (the browser window when none has,
+/// as in a background run), through AppKit, held down for `repeats` repeats. Live checks only.
+pub fn press_in_key_window(mac: u16, ch: char, mods: u32, repeats: u32) {
+    #[cfg(target_os = "macos")]
+    if let Some(w) = mac::key_window().or_else(parent) {
+        mac::post_key(&w, mac, ch, mods, repeats);
+    }
+}
+
 thread_local! {
     static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<(TabKey, u16, char, u32, u32)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }

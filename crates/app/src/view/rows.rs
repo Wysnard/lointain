@@ -135,6 +135,9 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     } else {
         r.hover_fill(if l.dark { l.wash(0.08) } else { Color::WHITE.alpha(0.52) })
     };
+    if s.sidebar_keys.on_tab(id) {
+        r = ui_sidebar::keys_on(r, l, active);
+    }
     if selected {
         r = r.child(crate::tab_selection::selected_marker(s, l, (s.theme.layout.row_height - 4.0).max(20.0)));
     }
@@ -248,7 +251,8 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.landed == Some(id)) << 17)
         | (u32::from(s.hover_preview.needs_anchor(id)) << 18)
         | (u32::from(s.hover_preview.highlights(id)) << 19)
-        | (u32::from(s.failed.contains(&id)) << 20);
+        | (u32::from(s.failed.contains(&id)) << 20)
+        | (u32::from(s.sidebar_keys.on_tab(id)) << 21);
     let version = (
         look_key,
         s.theme.layout.row_height.to_bits(),
@@ -348,6 +352,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         r = ui_sidebar::tab_row_fill(r, l, RowFill::Highlighted);
     } else {
         r = ui_sidebar::tab_row_fill(r, l, RowFill::Rest);
+    }
+    if s.sidebar_keys.on_tab(id) {
+        r = ui_sidebar::keys_on(r, l, active);
     }
     if selected {
         r = r.child(crate::tab_selection::selected_marker(s, l, s.theme.layout.row_height));

@@ -76,6 +76,7 @@ impl State {
                 self.sidebar_anim = None;
                 self.appearance_revealed_sidebar = false;
             }
+            Action::FocusSidebar => crate::sidebar_keys::toggle(self, tx),
             Action::Appearance => {
                 self.hover_preview.dismiss_hard();
                 self.close_site_info();

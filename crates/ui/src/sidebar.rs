@@ -75,6 +75,19 @@ pub fn tab_row_fill(r: El, l: &Look, fill: RowFill) -> El {
     }
 }
 
+/// The row (or tile) the keyboard is on while the sidebar has the keys: a 2pt accent frame, which
+/// nothing else in the sidebar wears, over a wash. `current` keeps the look of the tab on screen
+/// under the frame, so the two stay apart and one row can be both.
+pub fn keys_on(r: El, l: &Look, current: bool) -> El {
+    let r = if current { r } else { r.fill(l.ink.alpha(if l.dark { 0.10 } else { 0.06 })) };
+    r.border(2.0, l.accent)
+}
+
+/// One key and its word, in the key list at the sidebar's foot.
+pub fn key_hint(l: &Look, keys: &str, word: &str) -> El {
+    row().gap(5.0).center_y().shrink_by(0.0).child(crate::bar::key_cap(l, keys)).child(text(word.to_string()).font(l.font(11.5, 450.0)).color(l.muted))
+}
+
 /// The leading 21×23 mark button (keep, release, return to the original address) around `glyph`.
 pub fn mark_button(l: &Look, glyph: El) -> El {
     row()

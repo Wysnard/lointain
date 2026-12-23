@@ -425,6 +425,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("page.zoom_out", "Zoom out", &["cmd+-"]),
     ("page.zoom_reset", "Actual size", &["cmd+0"]),
     ("sidebar.toggle", "Show or hide the sidebar", &["cmd+s"]),
+    ("sidebar.focus", "Move the keys to the sidebar", &["cmd+alt+s"]),
     ("tab.next", "Next tab", &["cmd+alt+down", "ctrl+tab"]),
     ("tab.prev", "Previous tab", &["cmd+alt+up", "ctrl+shift+tab"]),
     ("tab.move_down", "Move tab down", &["cmd+alt+shift+down"]),
@@ -465,7 +466,7 @@ pub fn page_first(id: &str) -> bool {
 /// Commands that run once for a press, however long the key is held: toggles, which a repeat would
 /// undo, and what lets go of a folder or a Space, which a repeat would do to the next one.
 pub fn once_per_press(id: &str) -> bool {
-    page_first(id) || matches!(current_id(id), "bar.open" | "space.let_go")
+    page_first(id) || matches!(current_id(id), "bar.open" | "space.let_go" | "sidebar.focus")
 }
 
 /// Ids keys.toml accepts beyond [`BINDINGS`]: every command bar action (`page.zoom_in`).

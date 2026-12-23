@@ -26,6 +26,8 @@ pub enum Action {
     NextSpace,
     PrevSpace,
     ToggleSidebar,
+    /// Gives the keys to the sidebar's rows (arrows move, K keeps, L lets go), or takes them back.
+    FocusSidebar,
     /// The colour and transparency panel at the foot of the sidebar.
     Appearance,
     /// The full native Settings screen inside the page card.
@@ -110,7 +112,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 61] = [
+    pub const ALL: [Action; 62] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -123,6 +125,7 @@ impl Action {
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
+        Action::FocusSidebar,
         Action::Appearance,
         Action::Settings,
         Action::Welcome,
@@ -190,6 +193,7 @@ impl Action {
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
+            Action::FocusSidebar => "sidebar.focus",
             Action::Appearance => "appearance.open",
             Action::Settings => "settings.open",
             Action::Welcome => "welcome.open",
@@ -262,6 +266,7 @@ impl Action {
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
+            Action::FocusSidebar => "Move the keys to the sidebar",
             Action::Appearance => "Colour and transparency",
             Action::Settings => "Settings",
             Action::Welcome => "Welcome and setup",
@@ -342,6 +347,7 @@ impl Action {
             Action::ForgetUnusedLogins => "forget unused kept old logins cookies jars site data renamed deleted space",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
+            Action::FocusSidebar => "focus keyboard navigate arrows rows tabs list",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser",

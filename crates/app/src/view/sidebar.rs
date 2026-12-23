@@ -457,6 +457,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .pb(if peeking { 6.0 } else { 10.0 })
         .gap(10.0)
         .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| crate::space_swipe::on_wheel(s, ev, reduced_motion, tx));
+    if s.sidebar_keys.is_on() {
+        c = c.on_key(crate::sidebar_keys::on_key);
+    }
     if peeking {
         c = c.pt(8.0);
     } else {
@@ -575,7 +578,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // The row of horizontal space dots keeps its exact resting geometry during drag; a generous
     // wrapper resolves the small gaps and vertical margins around eligible target dots without
     // shifting layout, while non-eligible areas return None so drops there go nowhere.
-    let spaces_el = spaces_bar(s, l, reduced_motion, has_ext_dock);
+    // While the sidebar has the keys, its foot lists them.
+    let spaces_el = if s.sidebar_keys.is_on() { crate::sidebar_keys::legend(s, l) } else { spaces_bar(s, l, reduced_motion, has_ext_dock) };
     let dots = if s.drag.is_some() {
         drag::item_target(
             s,
@@ -632,7 +636,8 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
     let pb = if peeking { 6.0 } else { 10.0 };
-    let mut outer = pt + pb + crate::spaces_footer::FOOTER_HEIGHT;
+    let foot = if s.sidebar_keys.is_on() { crate::sidebar_keys::LEGEND_HEIGHT } else { crate::spaces_footer::FOOTER_HEIGHT };
+    let mut outer = pt + pb + foot;
     if has_tray {
         outer += 36.0 + gap;
     }
@@ -1427,6 +1432,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             row_el = row_el.fill(if l.dark { l.wash(0.08) } else { l.ink.alpha(0.055) });
         } else {
             row_el = row_el.hover_fill(if l.dark { l.wash(0.06) } else { sidebar_hover(l) });
+        }
+        if s.sidebar_keys.on_folder(fid) {
+            row_el = lointain_ui::sidebar::keys_on(row_el, l, false);
         }
 
         row_el = row_el

@@ -194,6 +194,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘N` / `⇧⌘N` | New Space / toggle Private browsing |
 | `⌥⌘T` / `⌥⌘\` | New tab in a split / toggle side-by-side vs. stacked split |
 | `⌘S` | Show or hide sidebar (pause at window edge to peek) |
+| `⌥⌘S` | Move the keys to the sidebar: `↑` `↓` move, `↵` opens, `K` keeps or stops keeping, `L` closes a tab or lets go of a folder or kept link (with Undo), `←` `→` close and open a folder, `Esc` or `⌥⌘S` goes back |
 | `⌘,` / `⌘Y` | Open Settings (`lointain://settings`) / History (`lointain://history`) |
 | `⌘R`, `⌘[`, `⌘]` | Reload, back, forward |
 | `⌘=` / `⌘-` / `⌘0` | Zoom in / out / reset |
@@ -261,6 +262,8 @@ Each line maps a command name to one chord, a list of chords, or `""` to unbind 
 ```
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `cmd`, `ctrl`, or `alt` (function keys `f1`–`f20` can stand alone), so plain typing stays free. Chords match exact modifiers (`⇧⌘1` passes through to the page).
+
+The letters and arrows that act while the keys are in the sidebar (`sidebar.focus`, `⌥⌘S`) are fixed.
 
 Run `lointain keys list` to see every bindable command and its current key (such as `bar.open`, `sidebar.toggle`, `split.focus_other`, and `extension.popup`).
 

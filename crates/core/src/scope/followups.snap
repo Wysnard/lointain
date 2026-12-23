@@ -3362,6 +3362,7 @@ Command | Zoom in | page.zoom_in · ⌘= | Rebind | EnterScope(ShortcutEdit("pag
 Command | Zoom out | page.zoom_out · ⌘- | Rebind | EnterScope(ShortcutEdit("page.zoom_out")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Actual size | page.zoom_reset · ⌘0 | Rebind | EnterScope(ShortcutEdit("page.zoom_reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Move the keys to the sidebar | sidebar.focus · ⌥⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Next tab | tab.next · ⌥⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.next")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Previous tab | tab.prev · ⌥⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move tab down | tab.move_down · ⌥⇧⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.move_down")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3435,6 +3436,7 @@ Command | Let go of the waiting folder | folder.let_go_waiting · Unbound | Rebi
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "sidebar"
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Move the keys to the sidebar | sidebar.focus · ⌥⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
 ## shortcuts "zzzz"
 ## shortcut_edit bar.open ""
 Command | Unbind Command bar | Clears ⌘T | Unbind | SetShortcut { id: "bar.open", chords: Some([]), replace: false } | None | Some("ACTIONS") | false

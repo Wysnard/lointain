@@ -1658,6 +1658,13 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         }
                         return true;
                     }
+                    "sidebar.focus" => {
+                        if !tx.key_repeat() {
+                            s.close_bar(tx);
+                            crate::sidebar_keys::toggle(s, tx);
+                        }
+                        return true;
+                    }
                     "find.open" => {
                         if !tx.key_repeat() {
                             if s.settings_active() || s.history_active() {

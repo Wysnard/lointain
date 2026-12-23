@@ -351,6 +351,9 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     } else {
         tile = tile.hover_fill(if half && !l.dark { Color::WHITE.alpha(0.52) } else { ui_sidebar::pin_hover(l) });
     }
+    if s.sidebar_keys.on_tab(id) {
+        tile = ui_sidebar::keys_on(tile, l, active);
+    }
     if s.dragging() == Some(id) {
         tile = tile.opacity(0.35);
     }

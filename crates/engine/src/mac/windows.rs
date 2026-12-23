@@ -232,6 +232,11 @@ pub fn focus(window: &NSWindow) {
     }
 }
 
+/// The window with the keys, if one of ours has them.
+pub fn key_window() -> Option<Retained<NSWindow>> {
+    NSApp(MainThreadMarker::new()?).keyWindow()
+}
+
 pub fn is_key(window: &NSWindow) -> bool {
     window.isKeyWindow()
 }

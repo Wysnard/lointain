@@ -277,6 +277,7 @@ space.forget-unused  Forget unused logins…
 space.next           Next space
 space.prev           Previous space
 sidebar.toggle       Toggle sidebar
+sidebar.focus        Move the keys to the sidebar
 appearance.open      Colour and transparency
 settings.open        Settings
 welcome.open         Welcome and setup
@@ -379,6 +380,10 @@ stdout:
   {
     "id": "sidebar.toggle",
     "title": "Toggle sidebar"
+  },
+  {
+    "id": "sidebar.focus",
+    "title": "Move the keys to the sidebar"
   },
   {
     "id": "appearance.open",
@@ -1296,6 +1301,7 @@ page.zoom_in           ⌘=             Zoom in
 page.zoom_out          ⌘-             Zoom out
 page.zoom_reset        ⌘0             Actual size
 sidebar.toggle         ⌘S             Show or hide the sidebar
+sidebar.focus          ⌥⌘S            Move the keys to the sidebar
 tab.next               ⌥⌘↓            Next tab
 tab.prev               ⌥⌘↑            Previous tab
 tab.move_down          ⌥⇧⌘↓           Move tab down
@@ -1499,6 +1505,14 @@ stdout:
     "glyphs": "⌘S",
     "id": "sidebar.toggle",
     "title": "Show or hide the sidebar"
+  },
+  {
+    "chords": [
+      "alt+cmd+s"
+    ],
+    "glyphs": "⌥⌘S",
+    "id": "sidebar.focus",
+    "title": "Move the keys to the sidebar"
   },
   {
     "chords": [
