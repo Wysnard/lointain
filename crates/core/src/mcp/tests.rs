@@ -55,6 +55,17 @@ fn args(name: &str) -> Value {
 }
 
 #[test]
+fn every_argument_is_described_and_only_the_looking_tools_are_read_only() {
+    for t in tools().as_array().unwrap() {
+        let name = t["name"].as_str().unwrap();
+        for (arg, v) in t["inputSchema"]["properties"].as_object().unwrap() {
+            assert!(v["description"].as_str().is_some_and(|d| !d.is_empty()), "{name}.{arg} has no description");
+        }
+        assert_eq!(t["annotations"]["readOnlyHint"].as_bool(), Some(["read", "screenshot", "tabs"].contains(&name)), "{name}");
+    }
+}
+
+#[test]
 fn the_listed_tools_are_the_ten_names_and_each_parses() {
     let listed: Vec<String> = tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
     assert_eq!(listed, TOOL_NAMES);
@@ -120,8 +131,20 @@ fn a_refused_token_says_so_and_to_stop_and_a_browser_that_is_gone_says_that() {
     }
     let mut gone = run(|_| Err("Lointain closed the connection without an answer: did it quit?".into()));
     let out = gone.run(Call::Tabs);
-    assert_eq!(out, Out::Error("Lointain closed the connection without an answer: did it quit?".into()));
+    assert_eq!(out, Out::Error("Lointain closed the connection without an answer: did it quit? This run cannot go on: stop and tell the person.".into()));
     assert_eq!(out.result()["isError"], true);
+}
+
+#[test]
+fn an_error_says_what_to_do_next() {
+    for (error, next) in [
+        ("Lointain is not running", "Lointain is not running. This run cannot go on: stop and tell the person."),
+        ("element not found: @e9", "element not found: @e9. Read the page again: references change when a page does."),
+        ("timed out waiting for page response", "timed out waiting for page response. The page may be busy or still loading: read it again in a moment."),
+        ("that folder is full", "that folder is full"),
+    ] {
+        assert_eq!(next_step(error), next);
+    }
 }
 
 #[test]
