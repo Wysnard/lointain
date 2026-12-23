@@ -16,7 +16,7 @@
 #      none, Escape gives the page its keys back, and so does a click in it
 #   8. ⌘2 pressed in the open bar runs its second row, not tab 2
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
-# Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
+# Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/e2e-guard.sh
@@ -27,6 +27,8 @@ fails=0
 ok() { echo "  ok    $1"; }
 bad() { echo "  FAIL  $1"; fails=$((fails + 1)); }
 expect() { if grep -qF -- "$2" "$log"; then ok "$1"; else bad "$1 (no \"$2\" in log)"; fi; }
+only=" $* "
+want() { [ "$only" = "  " ] || case "$only" in *" $1 "*) ;; *) false;; esac; }
 runs=0
 quit() { runs=$((runs + 1)); cp "$log" "target/check-focus-run-$runs.log" 2>/dev/null; osascript -e "tell application \"$PWD/dist/Lointain.app\" to quit" >/dev/null 2>&1; sleep 3; pkill -f "^$PWD/dist/Lointain.app/Contents/MacOS/lointain$" 2>/dev/null; sleep 1; }
 launch() { # seconds poke [url]
@@ -35,8 +37,10 @@ launch() { # seconds poke [url]
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }
+keys_url="file://$PWD/crates/app/tests/pages/keys.html"
 wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"
 
+if want 1; then
 echo "run 1: keys.toml rebinds live: a real ⌘S into the page, before and after freeing it, and a typo keeps the last good keys"
 rm -rf "$home"
 b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
@@ -53,7 +57,9 @@ expect "a keys.toml typo is shown" 'problem shown: keys.toml: sidebar.toggle'
 last=$(grep 'keys: bar=' "$log" | tail -1)
 case "$last" in *'sidebar=""'*) ok "the last good keys stay after a typo";; *) bad "keys after a typo: $last";; esac
 quit
+fi
 
+if want 2; then
 echo "run 2: the bar opens fast, and ⌘T holds while the app starts and while a page loads"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 13 "1:front,2:bar,2.3:type=exa,4.5:dump,5:esc,7:front,7.2:go=https://en.wikipedia.org/wiki/Chromium_(web_browser),7.35:bar,7.6:type=chr,10.5:dump,11:esc" "$wiki"
@@ -66,7 +72,9 @@ if grep -qF 'bar open=true query="chr"' "$log"; then ok "bar stays open during a
 elif [ "$(grep -c 'settle app_active=false -> close' "$log")" -ge 2 ]; then echo "  skip  bar stays open during a page load (another app took focus, so closing was right; rerun with the machine idle)"
 else bad "bar stays open during a page load"; fi
 quit
+fi
 
+if want 3; then
 echo "run 3: split view: a real click in the other page gives it the keys, and a real key goes there"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 12 "1:front,4:split-open=https://www.gnu.org/,8:split?,8.5:click-partner,9.5:split?,10:focus?" "$wiki"
@@ -74,7 +82,9 @@ expect "the new page has the keys at first" 'split axis=Row a=3 Some([253.0, 9.0
 expect "a click on the left page moves the keys there" 'split axis=Row a=3 Some([253.0, 9.0, 524.0, 842.0]) b=4 Some([787.0, 9.0, 524.0, 842.0]) active=Some(3)'
 expect "its window is key" 'focus tab=Some(3) page_is_key=true'
 quit
+fi
 
+if want 4; then
 echo "run 4: swiping between Spaces on the sidebar, again and again, without the pointer moving, while the page takes the keys"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=about:blank,3.8:point-real,4:point,5:swipe=-9,6.2:space?,6.6:swipe=9,7.8:space?,8.2:swipe=-9,9.4:space?,9.6:swipe=9,10.8:space?"
@@ -82,7 +92,9 @@ expect "the page had the keys when the swipe landed on it" 'space Personal dx=0 
 if [ "$(grep -c '\[poke\] space Work' "$log")" -eq 2 ] && [ "$(grep -c '\[poke\] space Personal' "$log")" -eq 2 ]; then ok "every swipe switched (Work, Personal, Work, Personal)"
 else bad "every swipe switched (got: $(grep '\[poke\] space ' "$log" | awk '{print $3}' | tr '\n' ' '))"; fi
 quit
+fi
 
+if want 5; then
 echo "run 5: HTML5 fullscreen + Escape keeps Lointain in macOS Full Screen and preserves all three traffic lights"
 rm -rf "$home"
 fs_url="file://$PWD/crates/app/tests/pages/fullscreen.html"
@@ -96,21 +108,24 @@ else bad "HTML5 fullscreen enter in windowed parent"; fi
 if [ "$(grep -c '\[poke\] fs parent_fs=false html_fs=None lights=\[true, true, true\] ' "$log")" -eq 2 ]; then ok "all three traffic light buttons stayed visible after exiting both fullscreens"
 else bad "traffic light buttons after fullscreen exit"; fi
 quit
+fi
 
+if want 6; then
 echo "run 6: ⌃W reaches the page first, in a window that is key"
 rm -rf "$home"
-keys_url="file://$PWD/crates/app/tests/pages/keys.html"
 LOINTAIN_EXTENSIONS="" launch 12 "1:front,3:open=$keys_url?m=input,3.5:folder=Field,5:click-page,5.5:press=ctrl+w,6.2:kept?,6.5:open=$keys_url?m=plain,7:folder=Plain,8.5:click-page,9:hold=ctrl+w,10:focus?,10.2:kept?"
 expect "typing in a field, the folder stays" 'folder=Some(("Field", false)) shelf=0'
 expect "on a page that leaves the key, one folder goes" 'shelf=1 confirm=false'
 quit
+fi
 
+if want 7; then
 echo "run 7: ⌥⌘S takes the keys from the page to the sidebar and back, and no letter goes astray"
 rm -rf "$home"
 LOINTAIN_EXTENSIONS="" launch 15 "1:front,3:open=$keys_url?m=plain,4:open=$keys_url?m=input,5.5:click-page,5.8:title-from=again(),6:type-page=ab,7:press=cmd+alt+s,7.6:sidebar-keys?,7.8:press-window=k,8.4:sidebar-keys?,8.6:hold-window=k,9.2:sidebar-keys?,9.4:press-window=esc,9.9:sidebar-keys?,10:press-window=l,10.6:title-from=state(),11:dump,11.2:press=cmd+alt+s,11.8:sidebar-keys?,12:click-page,12.6:sidebar-keys?,12.8:press-window=l,13.4:title-from=state(),13.8:dump"
 said() { grep '\[poke\] sidebar-keys row=' "$log" | sed -n "$1p"; }
 has() { case "$(said "$2")" in *"$3"*) ok "$1";; *) bad "$1: $(said "$2")";; esac; }
-has "the row has the keys, the page does not" 1 'row=Some(Tab(TabId(5))) focused=Some("tab-5") page_is_key=false'
+has "the row has the keys, the page does not" 1 'row=Some(Tab(TabId(4))) focused=Some("tab-4") page_is_key=false'
 has "K kept the tab" 2 'kept=1'
 has "K held down let it go again once" 3 'kept=0'
 has "Escape gives the page its keys" 4 'row=None focused=None page_is_key=true'
@@ -119,14 +134,17 @@ has "⌥⌘S again takes them" 5 'page_is_key=false'
 has "a click in the page gives them back" 6 'row=None'
 expect "and its letters go to it" 'active title="PAGE:input [a press:97 b press:98 l press:108 l press:108]'
 quit
+fi
 
+if want 8; then
 echo "run 8: a real ⌘2 in the open bar runs its second row, and goes to a tab once the bar is closed"
 rm -rf "$home"
-LOINTAIN_EXTENSIONS="" launch 13 "1:front,3:open=$keys_url?m=plain,4:open=$keys_url?m=input,6:bar,6.8:dump,7:press-window=cmd+2,8:state?,8.6:press=cmd+1,9.4:state?"
-row2=$(grep -E '\[poke\]  +1 ' "$log" | head -1)
-actives=$(grep -o 'state space=.* active=Some([0-9]*)' "$log" | grep -o '[0-9]*)$' | tr -d ')\n' )
-case "$actives" in 3?|4?) ok "⌘2 left the tab on screen for the second row ($row2), then ⌘1 went to tab 1 ($actives)";; *) bad "actives $actives, row $row2";; esac
+LOINTAIN_EXTENSIONS="" launch 14 "1:front,2.5:open=$keys_url?m=plain,3.5:open=$keys_url?m=input,4.5:open=$keys_url?m=textarea,6.5:bar,7.5:press-window=cmd+2,8.5:state?,9:press=cmd+3,10:state?"
+# Three tabs, 3 4 5, on the last: the recent rows are 4 then 3, and tab 2 is 4.
+actives=$(grep -o 'state space=.* active=Some([0-9]*)' "$log" | grep -o '[0-9]*)$' | tr '\n' ' ')
+if [ "$actives" = "3) 5) " ]; then ok "⌘2 ran the second row, not tab 2; ⌘3 then went to tab 3"; else bad "the tabs on screen after ⌘2 and ⌘3: $actives"; fi
 quit
+fi
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all focus checks passed"; else echo "$fails focus check(s) failed"; exit 1; fi

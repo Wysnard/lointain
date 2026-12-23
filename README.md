@@ -19,10 +19,11 @@ Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-l
 
 ### One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **61 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **62 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
+- **Starts where you are.** Before you type, the bar offers what fits this tab (keep, pin, split, copy its link), then your recent tabs. Press **⌘1**…**⌘9** to run a numbered row.
 - **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete space*, *End private*). **⌘K** stays free for web apps.
 
 ### Spaces with their own logins
