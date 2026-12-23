@@ -77,7 +77,7 @@ variant = "Agent run"
 scene = "folders-agent"
 key = "folder-25"
 source = "crates/app/src/view/sidebar.rs"
-about = "A regular folder an agent made for its run: a spark and the agent's name while it runs; once handed back, a check, and Keep and Let go on hover or focus."
+about = "A regular folder an agent made for its run: the time and a spark while it runs; once handed back, a check."
 
 [[component]]
 group = "Sidebar"
@@ -85,7 +85,7 @@ name = "Agent mark"
 scene = "folders-agent"
 key = "folder-agent-25"
 source = "crates/app/src/view/sidebar.rs"
-about = "While the run is on: a spark in the command tone and the agent's name (collapsed: the spark alone)."
+about = "While the run is on: the time it has taken and a spark in the command tone."
 
 [[component]]
 group = "Sidebar"
@@ -94,7 +94,33 @@ variant = "Handed back"
 scene = "folders-colour-menu"
 key = "folder-agent-25"
 source = "crates/app/src/view/sidebar.rs"
-about = "A handed-back run: a check in the command tone and the agent's name; Keep and Let go take its place on hover or focus."
+about = "A handed-back run: a check in the command tone."
+
+[[component]]
+group = "Sidebar"
+name = "Agent row"
+scene = "agent-said"
+key = "folder-run-25"
+source = "crates/app/src/view/agent_row.rs"
+about = "Under a running folder's name: the step, quoted as the agent's own words, or what its tabs are doing."
+
+[[component]]
+group = "Sidebar"
+name = "Agent row"
+variant = "Question"
+scene = "agent-asks"
+key = "folder-run-25"
+source = "crates/app/src/view/agent_row.rs"
+about = "The agent asks: its question and two answer buttons, the first in the command tone. An answer goes to the agent only; Lointain enforces nothing from it."
+
+[[component]]
+group = "Sidebar"
+name = "Agent row"
+variant = "Handed back"
+scene = "agent-handed-back"
+key = "folder-run-25"
+source = "crates/app/src/view/agent_row.rs"
+about = "What the run found, with Keep and Let go always visible; their keys show only when they would act on this folder."
 
 [[component]]
 group = "Sidebar"

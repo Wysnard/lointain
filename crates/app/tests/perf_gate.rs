@@ -104,6 +104,32 @@ fn an_idle_browser_does_no_work() {
     assert_eq!(r.host.len(), host, "240 idle frames made {} window or setting calls, first {:?}", r.host.len() - host, r.host.get(host));
 }
 
+/// An agent's run has a clock, the one thing in the sidebar that changes by itself: two seconds
+/// of frames redraw it when its time reads differently, not every frame.
+#[test]
+fn a_running_agents_clock_redraws_only_when_its_time_changes() {
+    let (mut rt, replay) = page_open();
+    let sp = rt.state.b.active_space;
+    let fid = rt.state.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    rt.state.runs.start(fid, &[7; 32]);
+    // One frame the folder's row is built in, as the run's command would have asked for.
+    rt.state.reload_files = true;
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    let sent = replay.borrow().sent.len();
+    let before = redraws();
+    for _ in 0..240 {
+        if planted() {
+            rt.state.reload_files = true;
+        }
+        rt.frame(1.0 / 120.0);
+    }
+    let drawn = redraws() - before;
+    assert!((1..=3).contains(&drawn), "two seconds of a running agent asked for {drawn} redraws");
+    assert_eq!(replay.borrow().sent.len(), sent, "and sent nothing to Chromium");
+}
+
 /// Two pages on screen (a split) cost nothing more at rest: idle frames send nothing, place no
 /// window and redraw nothing, and Chromium focusing a page whose window is not key (it does so
 /// for a page it has just made) costs no redraw.

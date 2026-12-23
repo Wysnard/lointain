@@ -849,7 +849,7 @@ fn foldered() -> (Browser, SpaceId, FolderId, FolderId, Vec<TabId>) {
 #[test]
 fn keeping_a_folder_converts_its_tabs_and_ends_an_agents_run() {
     let (mut b, s, task, _, ids) = foldered();
-    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "claude".into(), done: true });
+    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "claude".into(), done: true, result: None });
     b.convert_folder(s, task, Section::Kept).unwrap();
     let f = b.current().folder(task).unwrap();
     assert_eq!(f.section, Section::Kept);
@@ -917,7 +917,7 @@ fn a_folder_restores_into_the_current_space_when_its_own_is_gone_and_never_into_
 #[test]
 fn duplicating_a_folder_copies_its_links_under_a_free_name() {
     let (mut b, s, task, refs, ids) = foldered();
-    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "codex".into(), done: false });
+    b.space_mut(s).unwrap().folder_mut(task).unwrap().owner = Some(FolderOwner { agent: "codex".into(), done: false, result: None });
     let (copy, tabs) = b.duplicate_folder(s, task).unwrap();
     let sp = b.current();
     let f = sp.folder(copy).unwrap();
@@ -958,7 +958,7 @@ fn an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go() {
     let folder = b.current().folder(f).unwrap();
     assert_eq!(folder.name, "Task (2)", "an agent never gets refused a name");
     assert_eq!(folder.section, Section::Regular);
-    assert_eq!(folder.owner, Some(FolderOwner { agent: "claude".into(), done: false }));
+    assert_eq!(folder.owner, Some(FolderOwner { agent: "claude".into(), done: false, result: None }));
     let t1 = b.new_tab_in_folder(s, f, "https://x.example").unwrap();
     let t2 = b.new_tab_in_folder(s, f, "https://y.example").unwrap();
     assert_eq!(b.current().folder(f).unwrap().tabs, vec![t1, t2]);

@@ -10,23 +10,28 @@
 //! `State::runs` only: never saved, never logged, and gone when the run is handed back, stopped,
 //! taken over by the person, or the browser quits.
 //!
+//! A run's words and question (`folders say|ask|done|stop`) go through the same gate. `ask` holds
+//! its connection until a person answers (`wait_for_a_person`); every other way it ends is in
+//! `agent_rows`, and a caller that goes takes its question with it.
+//!
 //! Idle frames pay only two atomic loads (zero locks, zero syscalls, zero redraws), keeping the
 //! perf gate completely untouched.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use lointain_core::cli::{
     CdpKeySpec, FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
     resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
 };
+use lointain_core::agent_row::Verb;
 use lointain_core::commands::Action;
 use lointain_core::url::{self, Typed};
 use lointain_core::{SpaceColor, TabId};
@@ -270,6 +275,8 @@ pub fn session_profile_dir(config_dir: &Path, name: &str) -> PathBuf {
 struct PendingReq {
     req: IpcRequest,
     reply: mpsc::Sender<IpcResponse>,
+    /// Set when the caller of a request that waits for a person goes away.
+    gone: Arc<AtomicBool>,
 }
 
 static IPC_PENDING: AtomicBool = AtomicBool::new(false);
@@ -312,7 +319,7 @@ pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'stati
     }
     *SERVER_SOCKET.lock().unwrap() = Some(socket_path);
 
-    let wake = std::sync::Arc::new(wake);
+    let wake = Arc::new(wake);
     let _ = std::thread::Builder::new().name("lointain-ipc".into()).spawn(move || {
         for stream in listener.incoming().flatten() {
             let wake = wake.clone();
@@ -352,15 +359,53 @@ fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
         None => return,
         Some(Ok(req)) => {
             let (tx, rx) = mpsc::channel();
-            INBOX.lock().unwrap().push_back(PendingReq { req, reply: tx });
+            let gone = Arc::new(AtomicBool::new(false));
+            let person = req.waits_for_a_person();
+            INBOX.lock().unwrap().push_back(PendingReq { req, reply: tx, gone: gone.clone() });
             IPC_PENDING.store(true, Ordering::Release);
             wake();
-            rx.recv_timeout(Duration::from_secs(60))
-                .unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain"))
+            match person {
+                None => rx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| IpcResponse::err("timed out waiting for Lointain")),
+                Some(wait) => match wait_for_a_person(&stream, &rx, wait + Duration::from_secs(5)) {
+                    Some(resp) => resp,
+                    None => {
+                        // The caller was interrupted: its question comes off the row.
+                        gone.store(true, Ordering::Release);
+                        wake();
+                        return;
+                    }
+                },
+            }
         }
         Some(Err(resp)) => resp,
     };
     write_response(&mut stream, &resp);
+}
+
+/// Waits for an answer that needs a person, watching the connection: `None` when the caller has
+/// gone (it closed its end, so a read finds end of file).
+fn wait_for_a_person(stream: &UnixStream, rx: &mpsc::Receiver<IpcResponse>, wait: Duration) -> Option<IpcResponse> {
+    const LOOK: Duration = Duration::from_millis(200);
+    let end = Instant::now() + wait;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1)));
+    loop {
+        match rx.recv_timeout(LOOK) {
+            Ok(resp) => return Some(resp),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Some(IpcResponse::err("Lointain quit before anyone answered")),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if Instant::now() >= end {
+            return Some(IpcResponse::err("nobody answered in time"));
+        }
+        // A client sends nothing more after its line: end of file, or a broken socket, is gone.
+        let mut byte = [0u8; 1];
+        match (&*stream).read(&mut byte) {
+            Ok(0) => return None,
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+            Err(_) => return None,
+        }
+    }
 }
 
 /// Reads one request line from a client, for the live app and the `--session` daemon: `None`
@@ -394,6 +439,9 @@ pub fn send_request(socket_path: &Path, req: &IpcRequest, timeout: Duration) -> 
     stream.flush().map_err(|e| format!("IPC flush failed: {e}"))?;
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).map_err(|e| format!("IPC read failed: {e}"))?;
+    if line.is_empty() {
+        return Err("Lointain closed the connection without an answer: did it quit?".into());
+    }
     serde_json::from_str::<IpcResponse>(line.trim()).map_err(|e| format!("invalid IPC response: {e}"))
 }
 
@@ -477,6 +525,8 @@ thread_local! {
     static OPS: std::cell::RefCell<Vec<(RunTag, ActiveOp)>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The run the request being dispatched serves, so the ops it starts carry it.
     static SERVING: std::cell::RefCell<RunTag> = const { std::cell::RefCell::new(None) };
+    /// The caller flag of the request being dispatched, when it came over the socket.
+    static CALLER: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The run a request is being dispatched for, set for the length of one scope: dropped on every
@@ -571,7 +621,9 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             s.runs.prune(&s.b);
         }
         for item in batch {
+            CALLER.with(|c| *c.borrow_mut() = Some(item.gone));
             changed |= dispatch_request(s, tx, item.req, item.reply);
+            CALLER.with(|c| *c.borrow_mut() = None);
         }
     }
     if HAS_ACTIVE_OPS.load(Ordering::Acquire) {
@@ -735,9 +787,20 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     return false;
                 }
             };
+            // What the run's row says it is doing while it has said nothing itself.
+            if let Some(verb) = verb_of(&req)
+                && let Some(tab) = tab
+            {
+                crate::agent_rows::note(s, fid, tab, verb, tx.clock());
+            }
             match *req {
+                IpcRequest::Folder { cmd: FolderCmd::Ask { question, yes, no, wait_secs } } => {
+                    let gone = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
+                    crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);
+                    true
+                }
                 IpcRequest::Folder { cmd } => {
-                    let (resp, changed) = agent_folder(s, fid, cmd);
+                    let (resp, changed) = agent_folder(s, fid, cmd, tx.clock());
                     let _ = reply.send(resp);
                     changed
                 }
@@ -1114,13 +1177,16 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 ),
             }
         }
-        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => (
-            IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN"),
+        IpcRequest::Folder {
+            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. },
+        } => (
+            IpcResponse::err("`folders open|tabs|say|ask|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN"),
             false,
         ),
         IpcRequest::Folder { cmd } => {
-            let out = folder_request(s, cmd);
+            let out = folder_request(s, cmd, crate::agent_rows::ms(tx.clock()));
             s.runs.prune(&s.b);
+            crate::agent_rows::settle(s);
             out
         }
         IpcRequest::AsAgent { .. } => (IpcResponse::err(lointain_core::agent_run::REFUSED), false),
@@ -1172,17 +1238,18 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
         }),
         agent: f.owner.as_ref().map(|o| o.agent.clone()),
         done: f.owner.as_ref().is_some_and(|o| o.done),
+        result: f.owner.as_ref().and_then(|o| o.result.clone()),
     })
 }
 
 /// `lointain folders …`, the person's commands: make a folder (or start an agent's run), keep it,
 /// let it go, or act on it whole. An agent run's own steps are `agent_folder`'s.
-fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+fn folder_request(s: &mut State, cmd: FolderCmd, now_ms: u64) -> (IpcResponse, bool) {
     // A command from the terminal is not a gesture in the window: it leaves the window's Undo
     // (what the person last did there) and toasts as they were.
     // Pages it closes with typed text wait for ⇧⌘T or the shelf, as any.
     let (undo, toast, offer) = (s.undo.take(), s.toast.clone(), s.held.offer());
-    let out = folder_step(s, cmd);
+    let out = folder_step(s, cmd, now_ms);
     s.held.seal();
     s.held.set_offer(offer);
     s.undo = undo;
@@ -1195,7 +1262,9 @@ fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
 fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core::FolderId, Option<TabId>), &'static str> {
     use lointain_core::agent_run::REFUSED;
     let tab = match req {
-        IpcRequest::Folder { cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop } => None,
+        IpcRequest::Folder {
+            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. },
+        } => None,
         IpcRequest::Wait { spec: WaitSpec::Ms { .. }, .. } => None,
         IpcRequest::Goto { tab: Some(t), .. }
         | IpcRequest::Snapshot { tab: Some(t), .. }
@@ -1216,6 +1285,19 @@ fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core
     }
 }
 
+/// What a page command does, as the run's row words it.
+fn verb_of(req: &IpcRequest) -> Option<Verb> {
+    Some(match req {
+        IpcRequest::Goto { .. } => Verb::Open,
+        IpcRequest::Snapshot { .. } | IpcRequest::Eval { .. } | IpcRequest::Text { .. } | IpcRequest::Screenshot { .. } => Verb::Read,
+        IpcRequest::Click { .. } => Verb::Click,
+        IpcRequest::Type { .. } | IpcRequest::Press { .. } => Verb::Type,
+        IpcRequest::Scroll { .. } => Verb::Scroll,
+        IpcRequest::Wait { .. } => Verb::Wait,
+        _ => return None,
+    })
+}
+
 /// Loads `url` in tab `id` without selecting it: an agent's page changes out of the person's way.
 fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     let clean = url::strip_pdf_navpanes(url);
@@ -1230,7 +1312,7 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
 }
 
 /// An agent run's own folder steps, on folder `fid` its token reaches (checked by `agent_gate`).
-fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> (IpcResponse, bool) {
+fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clock: f64) -> (IpcResponse, bool) {
     let Some(sid) = s.b.folder_space(fid) else { return (IpcResponse::err(lointain_core::agent_run::REFUSED), false) };
     match cmd {
         FolderCmd::Open { url } => {
@@ -1248,6 +1330,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
                     s.runs.opened(fid, id);
+                    crate::agent_rows::note(s, fid, id, Verb::Open, clock);
                     // The page loads out of view: the agent can drive it, the person keeps their tab.
                     s.ensure_engine_tab(id);
                     s.dirty = true;
@@ -1261,10 +1344,18 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
             let tabs: Vec<TabInfo> = info.iter().flat_map(|f| f.tabs.iter()).filter_map(|&t| tab_info(s, TabId(t))).collect();
             (IpcResponse::ok(serde_json::json!({ "folder": info, "tabs": tabs })), false)
         }
-        FolderCmd::Done | FolderCmd::Stop => {
-            let stopped = matches!(cmd, FolderCmd::Stop);
+        FolderCmd::Say { words } => {
+            let said = crate::agent_rows::say(s, fid, &words);
+            (IpcResponse::ok(serde_json::json!({ "say": said })), true)
+        }
+        FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } => {
+            let stopped = matches!(cmd, FolderCmd::Stop | FolderCmd::StopWith { .. });
             let _ = s.b.hand_back_folder(sid, fid);
+            if let FolderCmd::DoneWith { result } | FolderCmd::StopWith { result } = &cmd {
+                let _ = s.b.set_folder_result(sid, fid, &s.runs.scrub(result));
+            }
             s.runs.end(fid);
+            crate::agent_rows::settle(s);
             s.dirty = true;
             let info = folder_info(s, fid);
             if let Some(f) = &info {
@@ -1278,7 +1369,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd) -> 
     }
 }
 
-fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
+fn folder_step(s: &mut State, cmd: FolderCmd, now_ms: u64) -> (IpcResponse, bool) {
     use lointain_core::Section;
     let changed = |s: &State, fid| match folder_info(s, fid) {
         Some(info) => (IpcResponse::ok(info), true),
@@ -1339,6 +1430,9 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                     s.dirty = true;
                     let Some(secret) = secret else { return changed(s, fid) };
                     let token = s.runs.start(fid, &secret);
+                    if let Some(log) = s.runs.log_mut(fid) {
+                        log.started_ms = now_ms as i64;
+                    }
                     let mut data = serde_json::to_value(folder_info(s, fid)).unwrap_or_default();
                     data["token"] = serde_json::Value::String(token);
                     (IpcResponse::ok(data), true)

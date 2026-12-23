@@ -32,6 +32,9 @@ const CLICK_SECS: f64 = 0.5;
 pub enum Row {
     Tab(TabId),
     Folder(FolderId),
+    /// One of the two buttons under an agent's folder (`true` the first): an answer to its
+    /// question, or Keep and Let go once it is handed back.
+    Button(FolderId, bool),
 }
 
 /// Where the keys were, to give them back.
@@ -79,18 +82,27 @@ impl SidebarKeys {
     pub fn on_folder(&self, id: FolderId) -> bool {
         self.row() == Some(Row::Folder(id))
     }
+
+    pub fn on_button(&self, id: FolderId, first: bool) -> bool {
+        self.row() == Some(Row::Button(id, first))
+    }
 }
 
 // ---- The rows -----------------------------------------------------------------------------------
 
 /// Every row the keys stop on, top to bottom as drawn: pinned tiles, kept links, kept folders and
-/// what is open in them, regular folders, loose tabs. Each half of a split is a stop.
-pub fn rows(sp: &Space) -> Vec<Row> {
+/// what is open in them, regular folders, loose tabs. Each half of a split is a stop, and so is
+/// each button under an agent's folder.
+pub fn rows(s: &State) -> Vec<Row> {
+    let sp = s.b.current();
     let mut out: Vec<Row> = pin_stops(sp).into_iter().map(Row::Tab).collect();
     out.extend(sp.kept.iter().copied().map(Row::Tab));
     for section in [Section::Kept, Section::Regular] {
         for f in sp.folders_in(section) {
             out.push(Row::Folder(f.id));
+            if crate::agent_rows::has_buttons(s, f) {
+                out.extend([Row::Button(f.id, true), Row::Button(f.id, false)]);
+            }
             if f.open {
                 out.extend(f.tabs.iter().copied().map(Row::Tab));
             }
@@ -116,16 +128,33 @@ fn pin_stops(sp: &Space) -> Vec<TabId> {
 }
 
 /// The key of the element that draws `row`.
-fn element_key(sp: &Space, row: Row) -> String {
+fn element_key(s: &State, row: Row) -> String {
+    let sp = s.b.current();
     match row {
         Row::Folder(f) => format!("folder-{}", f.0),
+        Row::Button(f, first) => {
+            let handed = sp.folder(f).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done));
+            let word = match (handed, first) {
+                (true, true) => "keep",
+                (true, false) => "let-go",
+                (false, true) => "yes",
+                (false, false) => "no",
+            };
+            format!("folder-{word}-{}", f.0)
+        }
         Row::Tab(t) if pin_stops(sp).contains(&t) => format!("pin-{}", t.0),
         Row::Tab(t) => format!("tab-{}", t.0),
     }
 }
 
 /// The row an element key draws: a row itself, never a button inside one.
-fn row_of(sp: &Space, key: &str) -> Option<Row> {
+fn row_of(s: &State, key: &str) -> Option<Row> {
+    let button = [("folder-keep-", true), ("folder-let-go-", false), ("folder-yes-", true), ("folder-no-", false)]
+        .iter()
+        .find_map(|&(prefix, first)| Some(Row::Button(FolderId(key.strip_prefix(prefix)?.parse().ok()?), first)));
+    if let Some(r) = button {
+        return rows(s).contains(&r).then_some(r);
+    }
     let (kind, n) = key.split_once('-')?;
     let n: u64 = n.parse().ok()?;
     let r = match kind {
@@ -133,13 +162,14 @@ fn row_of(sp: &Space, key: &str) -> Option<Row> {
         "folder" => Row::Folder(FolderId(n)),
         _ => return None,
     };
-    rows(sp).contains(&r).then_some(r)
+    rows(s).contains(&r).then_some(r)
 }
 
 /// Where the keys start: the tab on screen, the header of the closed folder holding it, or the
 /// first row.
-fn start_row(sp: &Space) -> Option<Row> {
-    let all = rows(sp);
+fn start_row(s: &State) -> Option<Row> {
+    let sp = s.b.current();
+    let all = rows(s);
     let here = sp.active.and_then(|a| {
         let folder = sp.folder_of(a).map(|f| Row::Folder(f.id));
         [Some(Row::Tab(a)), folder].into_iter().flatten().find(|r| all.contains(r))
@@ -159,7 +189,7 @@ pub fn toggle(s: &mut State, tx: &mut Tx) {
     if s.welcome.open || s.confirm.is_some() {
         return;
     }
-    let Some(row) = start_row(s.b.current()) else {
+    let Some(row) = start_row(s) else {
         s.notify("No tabs in the sidebar yet");
         return;
     };
@@ -256,7 +286,8 @@ fn focus_row(s: &mut State, tx: &mut Tx) {
     let Some(on) = s.sidebar_keys.0.as_mut() else { return };
     on.asked = true;
     on.asked_again = false;
-    let key = element_key(s.b.current(), on.row);
+    let row = on.row;
+    let key = element_key(s, row);
     tx.scroll_into_view(key.clone());
     // No ring of Rune's: the row draws its own from the state (`lointain_ui::sidebar::keys_on`).
     tx.focus_when_shown(key, false);
@@ -282,10 +313,15 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         }
         return false;
     }
-    let all = rows(s.b.current());
+    let all = rows(s);
     if !all.contains(&on.row) {
-        // It left the list by itself (an agent closed it): the keys go to the tab on screen.
-        match start_row(s.b.current()) {
+        // It left the list by itself (an agent closed it): the keys go to the tab on screen. A
+        // button that went (its question answered or withdrawn) leaves them on its folder.
+        let next = match on.row {
+            Row::Button(f, _) if all.contains(&Row::Folder(f)) => Some(Row::Folder(f)),
+            _ => start_row(s),
+        };
+        match next {
             Some(r) => {
                 select(s, r, tx);
             }
@@ -295,7 +331,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     }
     let focused = tx.focused().map(str::to_string);
     let elsewhere = focused.is_some() && !tx.focus_within("sidebar");
-    let at = focused.as_deref().and_then(|k| row_of(s.b.current(), k));
+    let at = focused.as_deref().and_then(|k| row_of(s, k));
     let Some(on) = s.sidebar_keys.0.as_mut() else { return false };
     if at == Some(on.row) {
         on.asked = false;
@@ -357,7 +393,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(on) = s.sidebar_keys.0.as_ref().filter(|on| !on.asked)
         && let Some(k) = tx.focused()
     {
-        match row_of(s.b.current(), k) {
+        match row_of(s, k) {
             Some(r) if r != on.row => {
                 if let Some(on) = s.sidebar_keys.0.as_mut() {
                     on.row = r;
@@ -369,7 +405,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     let Some(row) = s.sidebar_keys.row() else { return false };
-    let all = rows(s.b.current());
+    let all = rows(s);
     let i = all.iter().position(|r| *r == row).unwrap_or(0);
     let last = all.len().saturating_sub(1);
     let go = match &ev.key {
@@ -400,8 +436,19 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Text(t) => {
             match letter(t, tx) {
-                Some('k') => keep(s, row, tx),
-                Some('l') => let_go(s, row, tx),
+                Some(c @ ('k' | 'l')) => {
+                    // On a handed-back folder's buttons the letters are the folder's; on a
+                    // question's they are nothing: keeping would end the run unanswered.
+                    let row = match row {
+                        Row::Button(f, _) => s.b.current().folder(f).filter(|f| f.owner.as_ref().is_some_and(|o| o.done)).map(|f| Row::Folder(f.id)),
+                        other => Some(other),
+                    };
+                    match row {
+                        Some(r) if c == 'k' => keep(s, r, tx),
+                        Some(r) => let_go(s, r, tx),
+                        None => {}
+                    }
+                }
                 // Any other letter does nothing, here or anywhere else.
                 _ => {}
             }
@@ -441,6 +488,13 @@ fn select(s: &mut State, r: Row, tx: &mut Tx) {
 fn sideways(s: &mut State, row: Row, right: bool, tx: &mut Tx) {
     let sp = s.b.current();
     match row {
+        Row::Button(f, first) => {
+            if right && first {
+                select(s, Row::Button(f, false), tx);
+            } else if !right {
+                select(s, if first { Row::Folder(f) } else { Row::Button(f, true) }, tx);
+            }
+        }
         Row::Folder(f) => {
             let Some(folder) = sp.folder(f) else { return };
             if folder.open != right {
@@ -473,8 +527,30 @@ fn sideways(s: &mut State, row: Row, right: bool, tx: &mut Tx) {
     }
 }
 
+/// Return on one of the two buttons: the same as a click on it.
+fn press(s: &mut State, f: FolderId, first: bool, tx: &mut Tx) {
+    let handed = s.b.current().folder(f).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done));
+    if !handed {
+        if let Some(id) = s.agent_rows.desk.on(f).map(|q| q.id) {
+            let clock = tx.clock();
+            if crate::agent_rows::answer(s, f, id, first, clock) {
+                select(s, Row::Folder(f), tx);
+            }
+        }
+    } else if first {
+        s.convert_folder(f, Section::Kept);
+        if let Some(on) = s.sidebar_keys.0.as_mut() {
+            on.row = Row::Folder(f);
+        }
+        acted(s, tx);
+    } else {
+        let_go(s, Row::Folder(f), tx);
+    }
+}
+
 fn open(s: &mut State, row: Row, tx: &mut Tx) {
     match row {
+        Row::Button(f, first) => press(s, f, first, tx),
         Row::Folder(f) => {
             s.toggle_folder(f);
             acted(s, tx);
@@ -490,6 +566,7 @@ fn open(s: &mut State, row: Row, tx: &mut Tx) {
 
 fn keep(s: &mut State, row: Row, tx: &mut Tx) {
     match row {
+        Row::Button(..) => return,
         Row::Folder(f) => s.toggle_keep_folder(f),
         Row::Tab(t) => s.toggle_keep(t),
     }
@@ -500,8 +577,9 @@ fn keep(s: &mut State, row: Row, tx: &mut Tx) {
 /// L takes the row off the sidebar, with Undo. A folder and a kept link are let go; a regular tab
 /// simply closes. The keys go to the row that takes its place.
 fn let_go(s: &mut State, row: Row, tx: &mut Tx) {
-    let i = rows(s.b.current()).iter().position(|r| *r == row).unwrap_or(0);
+    let i = rows(s).iter().position(|r| *r == row).unwrap_or(0);
     match row {
+        Row::Button(..) => return,
         Row::Folder(f) => s.let_go_folder(f),
         Row::Tab(t) if s.b.current().tab_kind(t) == Some(TabKind::Regular) => s.close(t),
         Row::Tab(t) => s.let_go_tab(t),
@@ -512,7 +590,7 @@ fn let_go(s: &mut State, row: Row, tx: &mut Tx) {
         tx.animated();
         return;
     }
-    let all = rows(s.b.current());
+    let all = rows(s);
     match all.get(i.min(all.len().saturating_sub(1))) {
         Some(&r) => {
             if let Some(on) = s.sidebar_keys.0.as_mut() {
@@ -544,7 +622,7 @@ fn acted(s: &mut State, tx: &mut Tx) {
 fn words(s: &State, row: Row) -> (&'static str, &'static str) {
     let sp = s.b.current();
     let kept = match row {
-        Row::Folder(f) => sp.folder(f).is_some_and(|f| f.section == Section::Kept),
+        Row::Folder(f) | Row::Button(f, _) => sp.folder(f).is_some_and(|f| f.section == Section::Kept),
         Row::Tab(t) => sp.tab_kind(t) == Some(TabKind::Kept),
     };
     let closes = sp.private || matches!(row, Row::Tab(t) if sp.tab_kind(t) == Some(TabKind::Regular));
@@ -558,6 +636,7 @@ pub fn legend(s: &State, l: &Look) -> El {
     let open = match on.row {
         Row::Folder(f) if s.b.current().folder(f).is_some_and(|f| f.open) => "Collapse",
         Row::Folder(_) => "Expand",
+        Row::Button(..) => "Press",
         Row::Tab(_) => "Open",
     };
     let back = if on.back == Back::Page && s.b.current().active.is_some_and(|t| !s.is_native_tab(t)) { "Page" } else { "Back" };
@@ -573,5 +652,8 @@ pub fn legend(s: &State, l: &Look) -> El {
         .gap(6.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], l.line)
         .child(line().child(hint("↑↓", "Move")).child(hint("↵", open)).child(hint("esc", back)))
-        .child(line().child(hint("K", keep)).child(hint("L", let_go)))
+        .child(match on.row {
+            Row::Button(f, _) if !s.b.current().folder(f).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)) => line().child(hint("←→", "Other answer")),
+            _ => line().child(hint("K", keep)).child(hint("L", let_go)),
+        })
 }

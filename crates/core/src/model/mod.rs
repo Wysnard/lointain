@@ -65,6 +65,8 @@ pub struct FolderOwner {
     pub agent: String,
     /// The run is over and the folder waits for the person to keep it or let it go.
     pub done: bool,
+    /// The sentence the run handed back with (`agent_row::agent_text`).
+    pub result: Option<String>,
 }
 
 /// Maximum character length of an agent's name on a folder.

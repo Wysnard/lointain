@@ -116,6 +116,15 @@ pub enum FolderCmd {
     /// Agent run (needs `--token`): the run stops early; the folder waits for the person as
     /// after `done`. The token stops working.
     Stop,
+    /// Agent run: what the folder's row says the agent is doing. Empty words take it back.
+    Say { words: String },
+    /// Agent run: one question on the folder's row, answered when the person presses a button, or
+    /// with an error when the run ends, the wait runs out or Lointain quits.
+    Ask { question: String, yes: Option<String>, no: Option<String>, wait_secs: u64 },
+    /// `done` with one sentence that stays on the row until the person answers.
+    DoneWith { result: String },
+    /// `stop` with one sentence.
+    StopWith { result: String },
     Keep { folder: String },
     Release { folder: String },
     Close { folder: String },
@@ -152,6 +161,9 @@ pub struct FolderInfo {
     pub agent: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub done: bool,
+    /// The sentence its run handed back with.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub result: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -451,7 +463,7 @@ fn token_use(global: &GlobalOpts, cmd: &Cmd) -> Result<(), String> {
         cmd,
         Cmd::Goto { .. } | Cmd::Snapshot { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Press { .. } | Cmd::Scroll { .. } | Cmd::Eval { .. } | Cmd::Text { .. } | Cmd::Screenshot { .. } | Cmd::Wait(_)
     );
-    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Done | FolderCmd::Stop));
+    let own = matches!(cmd, Cmd::Folders(FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. }));
     if matches!(cmd, Cmd::Help(_) | Cmd::Version) {
         return Ok(());
     }
@@ -591,7 +603,43 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
 
 // ---- Folders: agent runs and whole-folder commands ---------------------------------------------
 
-const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|duplicate|split <folder> | color <folder> <space|name|#hex> | shelf | restore <shelf-id> | delete <shelf-id> | open <url>|tabs|done|stop --token TOKEN";
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|duplicate|split <folder> | color <folder> <space|name|#hex> | shelf | restore <shelf-id> | delete <shelf-id> | open <url>|tabs|say <step>|ask <question>|done [sentence]|stop [sentence] --token TOKEN";
+
+const ASK_USAGE: &str = "usage: lointain folders ask <question> [--yes LABEL] [--no LABEL] [--wait SECS] --token <run-token>";
+
+/// The one sentence `done` and `stop` may carry; more words without quotes is a mistake, not a
+/// sentence with its end lost.
+fn hand_back_words(args: &[String]) -> Result<Option<String>, String> {
+    match args {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        _ => Err("hand back with one sentence, in quotes: lointain folders done \"…\" --token <run-token>".into()),
+    }
+}
+
+fn parse_ask(args: &[String]) -> Result<FolderCmd, String> {
+    let (mut question, mut yes, mut no, mut wait_secs) = (None, None, None, crate::agent_row::DEFAULT_WAIT_SECS);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--yes" => yes = Some(arg_at(args, i + 1, "--yes requires a label")?),
+            "--no" => no = Some(arg_at(args, i + 1, "--no requires a label")?),
+            "--wait" => {
+                let v = arg_at(args, i + 1, "--wait requires seconds")?;
+                wait_secs = v.parse().ok().filter(|s| (1..=crate::agent_row::MAX_WAIT_SECS).contains(s)).ok_or_else(|| format!("--wait takes 1 to {} seconds, not {v}", crate::agent_row::MAX_WAIT_SECS))?;
+            }
+            a if a.starts_with("--") => return Err(format!("unknown flag for folders ask: {a}")),
+            a if question.is_none() => {
+                question = Some(a.to_string());
+                i += 1;
+                continue;
+            }
+            _ => return Err(ASK_USAGE.into()),
+        }
+        i += 2;
+    }
+    Ok(FolderCmd::Ask { question: question.ok_or(ASK_USAGE)?, yes, no, wait_secs })
+}
 
 /// A folder's id on the shelf, as `folders shelf` prints it (`12` or `#12`).
 fn shelf_id(v: &str) -> Result<u64, String> {
@@ -640,8 +688,13 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
         }
         Some("open") => Ok(FolderCmd::Open { url: arg_at(args, 1, "usage: lointain folders open <url> --token <run-token>")? }),
         Some("tabs") => Ok(FolderCmd::Tabs),
-        Some("done" | "hand-back") => Ok(FolderCmd::Done),
-        Some("stop") => Ok(FolderCmd::Stop),
+        Some("say") => match &args[1..] {
+            [words] => Ok(FolderCmd::Say { words: words.clone() }),
+            _ => Err("usage: lointain folders say \"what you are doing\" --token <run-token>".into()),
+        },
+        Some("ask") => parse_ask(&args[1..]),
+        Some("done" | "hand-back") => Ok(hand_back_words(&args[1..])?.map_or(FolderCmd::Done, |result| FolderCmd::DoneWith { result })),
+        Some("stop") => Ok(hand_back_words(&args[1..])?.map_or(FolderCmd::Stop, |result| FolderCmd::StopWith { result })),
         Some("keep") => Ok(FolderCmd::Keep { folder: folder()? }),
         Some("release") => Ok(FolderCmd::Release { folder: folder()? }),
         Some("close") => Ok(FolderCmd::Close { folder: folder()? }),
@@ -654,7 +707,7 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
         Some("restore") => Ok(FolderCmd::Restore { archive: shelf_id(&folder()?)? }),
         Some("delete" | "forget") => Ok(FolderCmd::Delete { archive: shelf_id(&folder()?)? }),
         Some(other) => Err(format!(
-            "unknown folders subcommand '{other}' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)"
+            "unknown folders subcommand '{other}' (expected list, new, open, tabs, say, ask, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)"
         )),
     }
 }
@@ -1054,7 +1107,12 @@ LIVE BROWSER CONTROL:
                        shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       say <step>                what the folder's row says you are doing
+                       ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
+                                                 waits for a click on the row, prints yes or no
+                                                 (an answer to you only: Lointain enforces nothing)
+                       done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -1138,6 +1196,18 @@ pub struct IpcResponse {
     pub data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+impl IpcRequest {
+    /// How long this request may wait for its answer beyond the usual: `folders ask` waits for a
+    /// person, and ends early when the caller goes away.
+    pub fn waits_for_a_person(&self) -> Option<std::time::Duration> {
+        match self {
+            IpcRequest::AsAgent { req, .. } => req.waits_for_a_person(),
+            IpcRequest::Folder { cmd: FolderCmd::Ask { wait_secs, .. } } => Some(std::time::Duration::from_secs((*wait_secs).min(crate::agent_row::MAX_WAIT_SECS))),
+            _ => None,
+        }
+    }
 }
 
 impl IpcResponse {

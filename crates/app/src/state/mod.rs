@@ -203,6 +203,8 @@ pub struct State {
     pub colour_folder: Option<FolderId>,
     /// Live agent runs and their tokens (`ipc.rs`): memory only, never saved or logged.
     pub runs: lointain_core::agent_run::Runs,
+    /// What the runs' rows show, and the `folders ask` commands waiting on a click.
+    pub agent_rows: crate::agent_rows::AgentRows,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
     pub tab_menu: Option<crate::tab_menu::TabMenu>,
     /// Open web page or link context menu (`page_menu.rs`).
@@ -556,6 +558,7 @@ impl State {
             drag_folder_hover: None,
             colour_folder: None,
             runs: Default::default(),
+            agent_rows: Default::default(),
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

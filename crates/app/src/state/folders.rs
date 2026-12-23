@@ -504,6 +504,7 @@ impl State {
         {
             let _ = self.b.hand_back_folder(sp, fid);
         }
+        crate::agent_rows::settle(self);
     }
 
     /// Hands back every folder that shows a run going with no live token (brought back by an

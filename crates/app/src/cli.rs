@@ -348,7 +348,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             Ok(0)
         }
         Cmd::Folders(fc) => {
-            let data = call_target(dir, parsed, &IpcRequest::Folder { cmd: fc.clone() }, timeout)?;
+            let req = IpcRequest::Folder { cmd: fc.clone() };
+            // `ask` waits for a person: the answer, or the app's word that none will come.
+            let timeout = req.waits_for_a_person().map_or(timeout, |wait| wait + Duration::from_secs(10));
+            let data = call_target(dir, parsed, &req, timeout)?;
             let line = |f: &FolderInfo| {
                 let agent = match (&f.agent, f.done) {
                     (Some(a), true) => format!(" [{a}, handed back]"),
@@ -394,6 +397,12 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         }
                     }
                 }
+                FolderCmd::Say { .. } => match data.get("say").and_then(|v| v.as_str()) {
+                    Some(words) => println!("saying: {words}"),
+                    None => println!("saying nothing: the row says what the tabs are doing"),
+                },
+                // `yes` or `no` alone, for a script to read.
+                FolderCmd::Ask { .. } => println!("{}", data.get("answer").and_then(|v| v.as_str()).unwrap_or("no")),
                 FolderCmd::Shelf => {
                     let list = data.as_array().cloned().unwrap_or_default();
                     if list.is_empty() {

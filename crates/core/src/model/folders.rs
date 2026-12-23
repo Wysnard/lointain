@@ -372,12 +372,13 @@ impl Browser {
     /// made free (`Research (2)`) rather than refused, since an agent cannot pick another.
     pub fn create_agent_folder(&mut self, space: SpaceId, name: &str, agent: &str) -> Result<FolderId, Refused> {
         let clean = Self::normalize_folder_name(name)?;
-        let agent: String = without_controls(agent).trim().chars().take(MAX_AGENT_NAME).collect();
-        let agent = if agent.is_empty() { "agent".to_string() } else { agent };
+        let agent = crate::agent_row::agent_text(&without_controls(agent), MAX_AGENT_NAME);
+        // A run cannot call itself Lointain: its words would read as the browser's.
+        let agent = if agent.is_empty() || agent.eq_ignore_ascii_case("lointain") { "agent".to_string() } else { agent };
         let s = self.space(space).ok_or(Refused::NoSuchSpace)?;
         let free = Self::unique_folder_name(s, &clean);
         let fid = self.create_folder(space, &free, Section::Regular, &[])?;
-        self.space_mut(space).expect("checked").folder_mut(fid).expect("made").owner = Some(FolderOwner { agent, done: false });
+        self.space_mut(space).expect("checked").folder_mut(fid).expect("made").owner = Some(FolderOwner { agent, done: false, result: None });
         Ok(fid)
     }
 
@@ -388,6 +389,17 @@ impl Browser {
         let f = s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;
         let owner = f.owner.as_mut().ok_or(Refused::NotOwned)?;
         owner.done = true;
+        Ok(())
+    }
+
+    /// The sentence a handed-back run leaves on its folder, cleaned as any agent's words are;
+    /// nothing for an empty one. Refused (`NotOwned`) on a folder no agent owns.
+    pub fn set_folder_result(&mut self, space: SpaceId, fid: FolderId, words: &str) -> Result<(), Refused> {
+        let s = self.space_mut(space).ok_or(Refused::NoSuchSpace)?;
+        let f = s.folder_mut(fid).ok_or(Refused::NoSuchFolder)?;
+        let owner = f.owner.as_mut().ok_or(Refused::NotOwned)?;
+        let words = crate::agent_row::agent_text(words, crate::agent_row::MAX_RESULT);
+        owner.result = (!words.is_empty()).then_some(words);
         Ok(())
     }
 
