@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 
 use lointain_core::commands::{Action, Item, Kind, Target};
+use lointain_core::TabId;
 use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Shadow, Span, Spring, Transition, Tx, col, el, icon, memo, rich, row, text, text_input};
@@ -524,6 +525,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let mut list = col().w_full().px(8.0).py(list_py).gap(list_gap).role("listbox").label("Results");
     let mut extra_h: f32 = list_py * 2.0;
     let mut selected_destination = None;
+    // Only rows that are tabs can say "Already open": with none, there is nothing to look up.
+    let dup_tabs = if s.bar.mode != BarMode::SplitWith && items.iter().skip(usize::from(s.bar_top_hit())).any(|it| matches!(it.target, Target::Tab(_))) {
+        lointain_core::duplicate::already_open_ids(&s.b, &s.bar.query.text, s.bar.mode == BarMode::Edit)
+    } else {
+        Vec::new()
+    };
+    // Where each row starts in the list, headings and all, to know which are in view.
+    let tops = row_tops(s, &items, &followups, &dup_tabs, list_py, list_gap, row_h);
+    let in_view = rows_in_view(&tops, row_h, s.bar.scrolled, room);
+    let numbers = crate::bar_numbers::draw(s, &items, &followups, in_view);
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last_group: Option<&'static str> = None;
@@ -556,7 +567,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 extra_h += 22.0;
                 last_group = Some(g);
             }
-            list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone));
+            list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone, numbers[i]));
         }
         if followups.is_empty() {
             let msg = if matches!(scoped, Some(BarScope::Command(CommandScope::Shelf))) {
@@ -573,12 +584,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // each subsequent kind gets a divider and uppercase heading.
         let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
         let has_query = !s.bar.query.text.trim().is_empty();
-        // Only rows that are tabs can say "Already open": with none, there is nothing to look up.
-        let dup_tabs = if s.bar.mode != BarMode::SplitWith && items.iter().skip(usize::from(top_hit)).any(|it| matches!(it.target, Target::Tab(_))) {
-            lointain_core::duplicate::already_open_ids(&s.b, &s.bar.query.text, s.bar.mode == BarMode::Edit)
-        } else {
-            Vec::new()
-        };
         let mut last_section: Option<Cow<'static, str>> = None;
         for (i, item) in items.iter().enumerate() {
             let is_dup = matches!(item.target, Target::Tab(id) if dup_tabs.contains(&id));
@@ -596,7 +601,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 selected_destination = destination;
             }
             if top_hit && i == 0 {
-                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination));
+                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i]));
                 continue;
             }
             let label: Cow<'static, str> = if is_dup {
@@ -627,7 +632,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 extra_h += SECTION;
                 last_section = Some(Cow::Owned(label.to_string()));
             }
-            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination));
+            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i]));
         }
         if items.is_empty() {
             list = list.child(row().key("empty-results").h(ROW).px(12.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
@@ -636,7 +641,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let content_h = (count as f32) * (row_h + list_gap) + extra_h;
     let list_scrolls = content_h > room;
-    let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).child(list);
+    let list = col().w_full().max_h(room).scroll(rune::ScrollSpec::default()).on_scroll_offset_state(move |s: &mut State, at: rune::ScrollPos, tx: &mut Tx| {
+        // The numbers follow the rows in view: redrawn only when those change.
+        let view = |y: f32| rows_in_view(&tops, row_h, y, room);
+        if view(at.offset[1]) == view(s.bar.scrolled) {
+            tx.live_only();
+        } else {
+            s.bar.scrolled = at.offset[1];
+            tx.instant();
+        }
+    }).child(list);
     let splitting = matches!(s.bar.mode, BarMode::SplitWith | BarMode::NewSplit);
     let appearance_sel = if scoped.is_some() {
         followups.get(sel).is_some_and(|it| matches!(&it.target, FollowupTarget::Mod(m) if crate::appearance::is_row(m)))
@@ -844,6 +858,47 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .items_center()
         .pt(top)
         .child(panel)
+}
+
+/// The top of each row in the list, as [`view`] lays it out: a heading over each new group, and a
+/// hairline over each but the first.
+#[allow(clippy::too_many_arguments)]
+fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[TabId], pad: f32, gap: f32, row_h: f32) -> Vec<f32> {
+    let mut y = pad;
+    let mut tops = Vec::with_capacity(items.len().max(followups.len()));
+    if s.bar.scope.is_some() {
+        let unfiltered = s.bar.query.text.trim().is_empty();
+        let mut last = None;
+        for it in followups {
+            if unfiltered && it.group.is_some() && it.group != last {
+                y += if last.is_some() { 7.0 + gap } else { 0.0 } + 22.0 + gap;
+                last = it.group;
+            }
+            tops.push(y);
+            y += row_h + gap;
+        }
+        return tops;
+    }
+    let top_hit = s.bar_top_hit() && s.bar.mode != BarMode::SplitWith;
+    let mut last: Option<(Kind, bool, bool)> = None;
+    for (i, it) in items.iter().enumerate() {
+        // Suggestions and tabs already open at the typed address have headings of their own.
+        let group = (it.kind, is_suggestion(s, it), matches!(it.target, Target::Tab(id) if dup_tabs.contains(&id)));
+        if !(top_hit && i == 0) && last != Some(group) {
+            y += if i > 0 { 13.0 + gap } else { 0.0 } + SECTION + gap;
+            last = Some(group);
+        }
+        tops.push(y);
+        y += row_h + gap;
+    }
+    tops
+}
+
+/// The rows wholly in view with the list scrolled by `y` in a viewport `room` tall.
+fn rows_in_view(tops: &[f32], row_h: f32, y: f32, room: f32) -> std::ops::Range<usize> {
+    let first = tops.iter().position(|t| *t >= y - 1.0).unwrap_or(tops.len());
+    let end = tops.iter().rposition(|t| t + row_h <= y + room + 1.0).map_or(first, |i| i + 1);
+    first..end.max(first)
 }
 
 // ---- Key caps, hints & the scope chip -----------------------------------------------------------
@@ -1059,7 +1114,7 @@ pub fn suggestions_heading(provider: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>) -> El {
+fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>, number: Option<usize>) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace | Action::ForgetUnusedLogins));
     let danger_tone = danger.then(|| l.danger_tone());
     let tint = if let Some(dt) = danger_tone {
@@ -1126,7 +1181,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let row_version = (
         look_key,
         i,
-        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs, destination),
+        (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs, destination, number),
         keys.as_str(),
         item.kind as u8,
         item.title.as_str(),
@@ -1213,6 +1268,13 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         if !keys.is_empty() {
             r = r.child(key_cap(l, &keys).key(result_keys_key(i).as_ref()).shrink_by(0.0));
         }
+        if let Some(n) = number {
+            r = r.shortcut_hint(format!("⌘{n}"));
+            // The selected row says ↵ there instead.
+            if !selected {
+                r = r.child(ui_bar::row_number(l, n));
+            }
+        }
         if selected {
             r = ui_bar::select_row(r, l, danger_tone);
             if can_tab {
@@ -1248,7 +1310,8 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     })
 }
 
-fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>) -> El {
+#[allow(clippy::too_many_arguments)]
+fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>, number: Option<usize>) -> El {
     let danger_tone = item.danger.then(|| l.danger_tone());
     let tone = if item.danger {
         danger_tone
@@ -1373,7 +1436,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
     let row_version = (
         look_key,
         i,
-        (selected, item.danger, current, item.kind as u8),
+        (selected, item.danger, current, item.kind as u8, number),
         tone.map(tone_key),
         item.title.as_str(),
         item.subtitle.as_str(),
@@ -1448,6 +1511,12 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
                 }));
             }
         }
+        if let Some(n) = number {
+            r = r.shortcut_hint(format!("⌘{n}"));
+            if !selected {
+                r = r.child(ui_bar::row_number(l, n));
+            }
+        }
         if let FollowupTarget::Restore(id) = item.target {
             let dt = l.danger_tone();
             let which = match id {
@@ -1501,6 +1570,10 @@ fn delete_selected(s: &mut State, tx: &mut Tx) -> bool {
 /// Tab and Shift-Tab cycle like Down and Up. At the end of the input, Right accepts
 /// a completion or opens the selected follow-up. Escape goes back or closes the bar.
 fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if crate::bar_numbers::on_key(s, ev, tx) {
+        tx.instant();
+        return true;
+    }
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
     let ctrl_only = ev.mods.ctrl && !ev.mods.cmd && !ev.mods.alt && !ev.mods.shift;
     let scoped = s.bar.scope.is_some();

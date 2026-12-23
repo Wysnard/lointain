@@ -4,6 +4,7 @@ pub mod ai;
 pub mod appearance;
 pub mod audio;
 pub mod bar;
+pub mod bar_numbers;
 pub mod bookmark_import;
 pub mod cli;
 pub mod confirm;
@@ -543,6 +544,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.shown = None;
     }
     follow_theme_appearance(s, tx);
+    bar_numbers::poll(s, clock);
     changed |= bar::settle_focus(s, clock, tx);
     bar::sync_card_rect(s);
     changed |= switcher::poll(s, clock, tx);
@@ -667,6 +669,10 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     s.save_session();
+    if changed && s.bar.open {
+        // Rows that moved are stamped on the next frame (`bar_numbers::poll`).
+        tx.wake_after(Duration::ZERO);
+    }
     if changed {
         tx.animated();
     }

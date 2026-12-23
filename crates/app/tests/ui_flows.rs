@@ -9,6 +9,8 @@ mod address_pill;
 mod archived_spaces;
 #[path = "ui_flows/audio_tabs.rs"]
 mod audio_tabs;
+#[path = "ui_flows/bar_numbers.rs"]
+mod bar_numbers;
 #[path = "ui_flows/bookmark_import.rs"]
 mod bookmark_import;
 #[path = "ui_flows/close_and_undo.rs"]

@@ -72,6 +72,12 @@ pub fn return_cap(l: &Look, danger: bool) -> El {
     cap(bg, border, icon(&icons::RETURN, 12.0).color(ink))
 }
 
+/// The digit that runs a row ("⌘3"), at its trailing edge: plain and in one column, so it never
+/// reads as the command's own shortcut, which is a key cap.
+pub fn row_number(l: &Look, n: usize) -> El {
+    row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, 450.0).features("'tnum' 1")).color(meta(l, false)))
+}
+
 /// A footer hint: a key cap and what it does.
 pub fn hint(l: &Look, keys: &str, what: &str) -> El {
     row()

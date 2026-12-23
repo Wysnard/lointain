@@ -183,11 +183,12 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘L` | Edit the current address in the command bar |
 | `Tab` / `⇧Tab`, `→` | In the bar: cycle results / accept completion or open follow-up options |
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private browsing |
+| `⌘1`…`⌘9` | In the bar: run the numbered row (rows that just moved, and rows that delete something, don't answer to a number) |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
 | `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
 | `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
-| `⌘1`…`⌘8`, `⌘9` | Jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
+| `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
 | `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar) |

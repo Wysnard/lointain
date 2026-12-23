@@ -943,6 +943,8 @@ impl State {
             last_pointer: self.bar.last_pointer,
             card_rect: None,
             sent_card_rect: self.bar.sent_card_rect,
+            scrolled: 0.0,
+            drawn: Default::default(),
         };
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();

@@ -86,6 +86,10 @@ pub struct Bar {
     pub card_rect: Option<[f32; 4]>,
     /// Last `Host::BarCardRect` sent to the engine (avoids idle host calls).
     pub sent_card_rect: Option<[f64; 4]>,
+    /// How far the list is scrolled, as far as it changes which rows are in view.
+    pub scrolled: f32,
+    /// The rows wearing ⌘1 to ⌘9, as last drawn (`bar_numbers.rs`).
+    pub drawn: crate::bar_numbers::Drawn,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -539,6 +543,8 @@ impl State {
                 last_pointer: None,
                 card_rect: None,
                 sent_card_rect: None,
+                scrolled: 0.0,
+                drawn: Default::default(),
             },
             hovered: None,
             hovered_folder: None,

@@ -152,7 +152,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             }
         }
         // A real key into whichever window has the keys: "press-window=l", "press-window=esc",
-        // "hold-window=l" (kept down for five repeats).
+        // "press-window=cmd+2", "hold-window=l" (kept down for five repeats).
         "press-window" | "hold-window" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
             let (mac, ch) = match arg {
@@ -160,12 +160,17 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 "enter" => (36, '\r'),
                 "down" => (125, '\u{F701}'),
                 "up" => (126, '\u{F700}'),
+                _ if arg.contains('+') => match lointain_core::keys::Chord::parse(arg) {
+                    Ok(lointain_core::keys::Chord { key: lointain_core::keys::Key::Char(c), .. }) => (MAC.find(c).unwrap_or(0) as u16, c),
+                    _ => return eprintln!("[poke] {name} {arg}: no such chord"),
+                },
                 _ => match arg.chars().next().and_then(|c| Some((MAC.find(c)? as u16, c))) {
                     Some(k) => k,
                     None => return eprintln!("[poke] {name} {arg}: no such key"),
                 },
             };
-            engine::press_in_key_window(mac, ch, 0, if name == "hold-window" { 5 } else { 0 });
+            let mods = lointain_core::keys::Chord::parse(arg).map_or(0, |c| c.flags());
+            engine::press_in_key_window(mac, ch, mods, if name == "hold-window" { 5 } else { 0 });
         }
         // The row the keys are on in the sidebar, whether the page has them instead, and how many
         // tabs and shelved folders there are.

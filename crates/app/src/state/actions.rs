@@ -878,6 +878,11 @@ impl State {
         if self.confirm.is_some() && (lointain_core::keys::page_first(id) || id == "space.let_go") {
             return;
         }
+        // The open bar's digits run its rows (`bar_numbers.rs`). One that reaches here was pressed
+        // while Chromium held the keys for a moment: it goes to no tab.
+        if self.bar.open && self.bar.mode != BarMode::Find && tab_number(id).is_some() {
+            return;
+        }
         match id {
             "folder.keep" | "folder.let_go" if self.bar_folder().is_none() => {
                 if self.b.current().active.is_some() {
@@ -928,7 +933,7 @@ impl State {
                 self.open_settings_section(crate::settings::Section::Shortcuts);
                 tx.focus_when_shown("settings-search", false);
             }
-            n if n.starts_with("tab.") && n[4..].parse::<u8>().is_ok_and(|n| (1..=9).contains(&n)) => self.nth_tab(n[4..].parse().unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
+            n if tab_number(n).is_some() => self.nth_tab(tab_number(n).unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
             other => match Action::from_id(other) {
                 Some(a) => self.run(a, tx),
                 None => eprintln!("lointain: no command {other:?} for a key"),
@@ -1016,6 +1021,11 @@ impl State {
             (None, None) => {}
         }
     }
+}
+
+/// The number in `tab.1` to `tab.9`.
+fn tab_number(id: &str) -> Option<u8> {
+    id.strip_prefix("tab.")?.parse().ok().filter(|n| (1..=9).contains(n))
 }
 
 /// Chromium's `~/…` (its prettified path) as a full path.

@@ -14,6 +14,7 @@
 #      nothing, on a page that leaves it the folder goes (break-live 57 and 58 have every other case)
 #   7. ⌥⌘S pressed in a page that has the keyboard: the sidebar's row gets the letters and the page
 #      none, Escape gives the page its keys back, and so does a click in it
+#   8. ⌘2 pressed in the open bar runs its second row, not tab 2
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh
 set -uo pipefail
@@ -117,6 +118,14 @@ expect "the page's field has what was typed in it, and the letter after Escape" 
 has "⌥⌘S again takes them" 5 'page_is_key=false'
 has "a click in the page gives them back" 6 'row=None'
 expect "and its letters go to it" 'active title="PAGE:input [a press:97 b press:98 l press:108 l press:108]'
+quit
+
+echo "run 8: a real ⌘2 in the open bar runs its second row, and goes to a tab once the bar is closed"
+rm -rf "$home"
+LOINTAIN_EXTENSIONS="" launch 13 "1:front,3:open=$keys_url?m=plain,4:open=$keys_url?m=input,6:bar,6.8:dump,7:press-window=cmd+2,8:state?,8.6:press=cmd+1,9.4:state?"
+row2=$(grep -E '\[poke\]  +1 ' "$log" | head -1)
+actives=$(grep -o 'state space=.* active=Some([0-9]*)' "$log" | grep -o '[0-9]*)$' | tr -d ')\n' )
+case "$actives" in 3?|4?) ok "⌘2 left the tab on screen for the second row ($row2), then ⌘1 went to tab 1 ($actives)";; *) bad "actives $actives, row $row2";; esac
 quit
 
 echo
