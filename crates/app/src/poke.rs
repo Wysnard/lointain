@@ -151,6 +151,38 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 }
             }
         }
+        // A real key into whichever window has the keys: "press-window=l", "press-window=esc",
+        // "press-window=cmd+2", "hold-window=l" (kept down for five repeats).
+        "press-window" | "hold-window" => {
+            const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
+            let (mac, ch) = match arg {
+                "esc" => (53, '\x1b'),
+                "enter" => (36, '\r'),
+                "down" => (125, '\u{F701}'),
+                "up" => (126, '\u{F700}'),
+                _ if arg.contains('+') => match lointain_core::keys::Chord::parse(arg) {
+                    Ok(lointain_core::keys::Chord { key: lointain_core::keys::Key::Char(c), .. }) => (MAC.find(c).unwrap_or(0) as u16, c),
+                    _ => return eprintln!("[poke] {name} {arg}: no such chord"),
+                },
+                _ => match arg.chars().next().and_then(|c| Some((MAC.find(c)? as u16, c))) {
+                    Some(k) => k,
+                    None => return eprintln!("[poke] {name} {arg}: no such key"),
+                },
+            };
+            let mods = lointain_core::keys::Chord::parse(arg).map_or(0, |c| c.flags());
+            engine::press_in_key_window(mac, ch, mods, if name == "hold-window" { 5 } else { 0 });
+        }
+        // The row the keys are on in the sidebar, whether the page has them instead, and how many
+        // tabs and shelved folders there are.
+        "sidebar-keys?" => eprintln!(
+            "[poke] sidebar-keys row={:?} focused={:?} page_is_key={} sidebar={} tabs={} kept={}",
+            s.sidebar_keys.row(),
+            tx.focused(),
+            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0)),
+            s.sidebar,
+            s.b.current().tabs.len(),
+            s.b.current().kept.len()
+        ),
         // Real typing into the page, through AppKit: "type-page=hello" (lower-case letters).
         "type-page" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";

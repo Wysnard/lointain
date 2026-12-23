@@ -13,11 +13,15 @@
 # Commands with a default key:
 #   bar.open ⌘T   bar.edit ⌘L   find.open ⌘F   tab.close ⌘W   tab.reopen ⇧⌘T
 #   tab.keep ⌘D   folder.keep ⌃D   folder.let_go ⌃W   space.let_go ⇧⌘W   (⌘ the tab, ⌃ its folder, ⇧⌘ the Space)
-#   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   page.zoom_in ⌘= ⌘+   page.zoom_out ⌘-   page.zoom_reset ⌘0   sidebar.toggle ⌘S
+#   page.reload ⌘R   page.back ⌘[   page.forward ⌘]   page.copy_url ⇧⌘C   page.zoom_in ⌘= ⌘+   page.zoom_out ⌘-   page.zoom_reset ⌘0   sidebar.toggle ⌘S   sidebar.focus ⌥⌘S
 #   tab.next ⌥⌘↓ ⌃⇥   tab.prev ⌥⌘↑ ⌃⇧⇥   tab.move_down ⌥⇧⌘↓   tab.move_up ⌥⇧⌘↑
 #   space.next ⌥⌘→   space.prev ⌥⌘←   space.new ⌘N   private.open ⇧⌘N   split.new_tab ⌥⌘T   split.flip ⌥⌘\   settings.open ⌘,   history.open ⌘Y   toast.dismiss ⌃⌘.   tab.1 … tab.9 ⌘1 … ⌘9 (a split is one number; press it again for its other side)
+# With the command bar open, ⌘1 … ⌘9 run its numbered rows, wherever you put tab.1 … tab.9. Only a
+# digit you give to bar.open, bar.edit, find.open or sidebar.focus keeps that command there.
 # tab.keep, folder.keep and folder.let_go leave their key to the page first, whatever key you give
 # them: in a text field or a web terminal ⌃D and ⌃W do what they always did.
+# With the keys in the sidebar (sidebar.focus): up and down move, enter opens, K keeps, L lets go, left and
+# right close and open a folder, esc goes back. Those keys are fixed.
 # With no key until you give one: extension.popup, keys.open, and every command bar
 # action: page.print, page.dev_tools, tab.pin,
 # space.delete, private.end, appearance.open, config.open,

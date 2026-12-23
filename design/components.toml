@@ -116,6 +116,23 @@ about = "Any other tab: no fill until hovered."
 
 [[component]]
 group = "Sidebar"
+name = "Tab row"
+variant = "Has the keys"
+scene = "sidebar-keys"
+key = "tab-23"
+source = "crates/ui/src/sidebar.rs"
+about = "The row the keyboard is on after ⌥⌘S: a 2pt accent frame over a wash, never the white card of the tab on screen."
+
+[[component]]
+group = "Sidebar"
+name = "Key list"
+scene = "sidebar-keys"
+key = "sidebar-keys"
+source = "crates/app/src/sidebar_keys.rs"
+about = "What the keys do to the selected row, at the foot of the sidebar in the Spaces bar's place while the sidebar has the keys."
+
+[[component]]
+group = "Sidebar"
 name = "Extension dock button"
 scene = "extensions"
 key = "ext-reader"
@@ -216,6 +233,23 @@ scene = "bar"
 key = "result-2"
 source = "crates/app/src/bar.rs"
 about = "Any other result."
+
+[[component]]
+group = "Command bar"
+name = "This tab button"
+scene = "bar-empty"
+key = "result-0"
+source = "crates/ui/src/bar.rs"
+about = "One thing to do to the tab on screen, on an empty bar: glyph, a word or two, its key."
+
+[[component]]
+group = "Command bar"
+name = "This tab button"
+variant = "Selected"
+scene = "bar-empty-action"
+key = "result-1"
+source = "crates/ui/src/bar.rs"
+about = "The keys are on it: a 1.5pt accent frame and a semibold word."
 
 [[component]]
 group = "Command bar"
@@ -364,6 +398,15 @@ scene = "private"
 key = "tab-13"
 source = "crates/app/src/private.rs"
 about = "The selected tab on the dark frame."
+
+[[component]]
+group = "Private Night"
+name = "Tab row"
+variant = "Private, has the keys"
+scene = "sidebar-keys-private"
+key = "tab-21"
+source = "crates/ui/src/sidebar.rs"
+about = "The row the keyboard is on, framed in lavender on the dark frame."
 
 [[component]]
 group = "Private Night"

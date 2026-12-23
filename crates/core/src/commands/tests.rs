@@ -827,3 +827,48 @@ fn folder_commands_never_outrank_the_safe_choice() {
     assert!(at(Action::SearchInFolder) < at(Action::LetGoFolder));
     assert_eq!(first_command("close"), Some(Target::Action(Action::CloseTab)));
 }
+
+/// The empty bar's actions fit the tab on screen: its kind, its folder, a split, an address to copy.
+#[test]
+fn the_empty_bar_offers_what_fits_the_tab_on_screen() {
+    use crate::model::{Section, Side};
+    let mut b = browser();
+    let s = b.active_space;
+    let t: Vec<TabId> = b.current().tabs.clone();
+    b.select_tab(t[0]).unwrap();
+    let got = |b: &Browser| here_actions(b, true).into_iter().map(|i| i.title).collect::<Vec<_>>();
+    assert_eq!(got(&b), ["Keep", "Pin", "Split", "Copy link"]);
+    assert!(here_actions(&b, false).iter().all(|i| i.target != Target::Action(Action::CopyUrl)), "Settings has no link to copy");
+
+    b.split(t[0], t[1], Side::Right).unwrap();
+    assert_eq!(got(&b), ["Keep", "Pin", "Separate split", "Copy link"]);
+    b.unsplit(t[0]).unwrap();
+    b.select_tab(t[0]).unwrap();
+
+    b.pin(t[0]).unwrap();
+    assert_eq!(got(&b), ["Unpin", "Split", "Copy link"]);
+    b.unpin(t[0]).unwrap();
+
+    b.keep_tab(t[0]).unwrap();
+    assert_eq!(got(&b), ["Stop keeping", "Pin", "Split", "Copy link"]);
+    b.tab_mut(t[0]).unwrap().url = "https://elsewhere.example/".into();
+    assert_eq!(got(&b), ["Return to original", "Stop keeping", "Split", "Copy link"], "a kept link that moved on");
+
+    // In a folder the folder's own Keep takes Pin's place; a kept folder has nothing left to keep.
+    b.create_folder(s, "Trip", Section::Regular, &[t[1]]).unwrap();
+    b.select_tab(t[1]).unwrap();
+    assert_eq!(got(&b), ["Keep", "Keep folder", "Split", "Copy link"]);
+    let f = b.active_folder().unwrap().id;
+    b.convert_folder(s, f, Section::Kept).unwrap();
+    assert_eq!(got(&b), ["Stop keeping", "Split", "Copy link"]);
+    // One an agent handed back asks its question in rows of its own.
+    let g = b.create_agent_folder(s, "Huts", "claude").unwrap();
+    let a = b.new_tab_in_folder(s, g, "https://a.example/").unwrap();
+    b.select_tab(a).unwrap();
+    assert_eq!(got(&b), ["Keep", "Keep folder", "Split", "Copy link"]);
+    b.hand_back_folder(s, g).unwrap();
+    assert_eq!(got(&b), ["Keep", "Split", "Copy link"]);
+
+    b.open_private("Private");
+    assert!(got(&b).is_empty(), "no tab, nothing to do to it");
+}

@@ -10,6 +10,9 @@ use crate::{Look, ModeTone, icons};
 /// A result row: one line, the detail beside the title.
 pub const RESULT_ROW: f32 = 43.0;
 
+/// The height of the small buttons for the tab on screen.
+pub const HERE_H: f32 = 30.0;
+
 /// Subtle hairline used inside the command bar (header bottom, section dividers).
 pub fn line(l: &Look) -> Color {
     if l.dark { l.line } else { l.ink.alpha(0.07) }
@@ -72,6 +75,12 @@ pub fn return_cap(l: &Look, danger: bool) -> El {
     cap(bg, border, icon(&icons::RETURN, 12.0).color(ink))
 }
 
+/// The digit that runs a row ("⌘3"), at its trailing edge: plain and in one column, so it never
+/// reads as the command's own shortcut, which is a key cap.
+pub fn row_number(l: &Look, n: usize) -> El {
+    row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, 450.0).features("'tnum' 1")).color(meta(l, false)))
+}
+
 /// A footer hint: a key cap and what it does.
 pub fn hint(l: &Look, keys: &str, what: &str) -> El {
     row()
@@ -92,6 +101,26 @@ pub fn result_row(bar_radius: f32) -> El {
 /// The 20×20 slot the row's icon sits in.
 pub fn result_lead(icon: El) -> El {
     row().size(20.0, 20.0).shrink_by(0.0).center().child(icon)
+}
+
+/// A small button in the bar for one thing to do to the tab on screen: its glyph, a word or two and
+/// its key. `on` when the keys are on it.
+pub fn here_pill(l: &Look, glyph: &'static rune::Icon, word: &str, keys: &str, on: bool) -> El {
+    let mut p = row()
+        .h(HERE_H)
+        .px(10.0)
+        .gap(7.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(8.0)
+        .fill(l.ink.alpha(if on { 0.10 } else { 0.05 }))
+        .border(1.5, if on { l.accent } else { Color::TRANSPARENT })
+        .child(icon(glyph, 14.0).color(if on { l.ink } else { icon_ink(l) }).shrink_by(0.0))
+        .child(text(word.to_string()).font(l.font(13.0, if on { 600.0 } else { 500.0 })).color(l.ink));
+    if !keys.is_empty() {
+        p = p.child(text(keys.to_string()).font(l.font(11.5, 450.0)).color(meta(l, false)));
+    }
+    p
 }
 
 /// The title's type: semibold on the selected row.

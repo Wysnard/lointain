@@ -24,6 +24,8 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && !alt && !ctrl && code == 0xBB => "page.zoom_in",
         _ if cmd && !shift && !alt && !ctrl && code == 0xBD => "page.zoom_out",
         _ if cmd && !shift && !alt && !ctrl && code == 0x30 => "page.zoom_reset",
+        // Added with the keys in the sidebar: ⌥⌘S, on a chord the old table gave ⌘S.
+        _ if cmd && alt && !shift && !ctrl && key('S') => "sidebar.focus",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",

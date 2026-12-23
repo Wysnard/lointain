@@ -9,6 +9,8 @@ mod address_pill;
 mod archived_spaces;
 #[path = "ui_flows/audio_tabs.rs"]
 mod audio_tabs;
+#[path = "ui_flows/bar_numbers.rs"]
+mod bar_numbers;
 #[path = "ui_flows/bookmark_import.rs"]
 mod bookmark_import;
 #[path = "ui_flows/close_and_undo.rs"]
@@ -25,6 +27,8 @@ mod downloads_drawer;
 mod downloads_panel;
 #[path = "ui_flows/duplicate_tabs.rs"]
 mod duplicate_tabs;
+#[path = "ui_flows/empty_bar.rs"]
+mod empty_bar;
 #[path = "ui_flows/empty_states.rs"]
 mod empty_states;
 #[path = "ui_flows/extensions_manager.rs"]
@@ -61,6 +65,8 @@ mod recovery;
 mod selection_drag;
 #[path = "ui_flows/settings.rs"]
 mod settings;
+#[path = "ui_flows/sidebar_keys.rs"]
+mod sidebar_keys;
 #[path = "ui_flows/sidebar_peek.rs"]
 mod sidebar_peek;
 #[path = "ui_flows/sidebar_scroll.rs"]

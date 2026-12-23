@@ -2991,10 +2991,19 @@ pub fn keep_popover_open(on: bool) {
     POP_STICKY.store(on, Ordering::SeqCst);
 }
 
+/// When a mouse button last went down in one of the app's windows.
+static PRESSED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Seconds since then (see [`seam::Engine::pressed_ago`]).
+pub fn pressed_ago() -> Option<f64> {
+    PRESSED_AT.lock().unwrap().map(|t| t.elapsed().as_secs_f64())
+}
+
 /// A mouse button went down in the window numbered `n` (from the app's `sendEvent:`, so it
 /// is a click, a person's or a test's). Clicking anywhere but the popup panel closes it, as
 /// clicking away from Chrome's popup does.
 pub(crate) fn mouse_down_in(n: isize) {
+    *PRESSED_AT.lock().unwrap() = Some(std::time::Instant::now());
     #[cfg(target_os = "macos")]
     {
         let inside = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.as_ref().map(|ns| ns.windowNumber() == n)));

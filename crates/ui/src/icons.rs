@@ -135,7 +135,7 @@ pub fn for_kind(kind: Kind) -> &'static Icon {
         Kind::Open => &ARROW_UP_RIGHT,
         Kind::Search => &SEARCH,
         Kind::History => &HISTORY,
-        Kind::Command => &COMMAND,
+        Kind::Command | Kind::Here => &COMMAND,
         Kind::Space => &SPACE,
     }
 }

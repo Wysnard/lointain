@@ -181,7 +181,7 @@ impl State {
             return false;
         }
         let items = self.results();
-        let selected = items.get(self.bar.sel.min(items.len().saturating_sub(1)));
+        let selected = self.picked(&items).map(|i| &items[i]);
         if self.b.in_private() && selected.is_some_and(|it| it.kind == commands::Kind::Space) {
             return false;
         }
@@ -352,8 +352,9 @@ impl State {
             self.bar.sel = scope::restore_picker_sel(&items, prev_target);
         } else if self.bar.scope.is_none() {
             let prev_sel = std::mem::take(&mut self.bar.saved_sel);
-            let n = self.results().len();
-            self.bar.sel = prev_sel.min(n.saturating_sub(1));
+            let items = self.results();
+            self.bar.sel = prev_sel;
+            self.bar.sel = self.picked(&items).unwrap_or(items.len());
         }
         crate::suggest::sync(self);
         true
@@ -801,11 +802,13 @@ impl State {
         self.lead_with_waiting_folders(&mut items);
         let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
-            // Nothing typed: the tabs you were just on, then a few things to do.
-            for a in [Action::Appearance, Action::NewSpace, Action::OpenConfig] {
-                items.push(Item { kind: commands::Kind::Command, title: a.title().into(), subtitle: "Command".into(), target: Target::Action(a), score: 0, hits: vec![] });
-            }
+            // Nothing typed: what to do with this tab, then the tabs you were just on. Only where
+            // a pick is about this Space, not when it opens beside the tab on screen.
             items.truncate(9);
+            if matches!(self.bar.mode, BarMode::NewTab | BarMode::Edit) {
+                let at = items.iter().take_while(|it| it.kind == commands::Kind::Command).count();
+                items.splice(at..at, commands::here_actions(&self.b, !self.native_active() && crate::copy_hint::active_copyable_url(self).is_some()));
+            }
         } else {
             if !self.bar.suggestions.is_empty() && !self.b.in_private() {
                 commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config.search.url, &self.config.search.name);
@@ -856,6 +859,26 @@ impl State {
         (commands::group_by_kind(items, self.bar_top_hit()), completion)
     }
 
+    /// Where the selection starts: on an empty bar the first row, past the buttons for this tab, so
+    /// ⌘T then ↵ goes to the last tab as it always did. With no row, past the end: nothing is
+    /// selected until an arrow picks a button ([`State::picked`]).
+    pub fn first_sel(&self) -> usize {
+        if self.bar.scope.is_some() || !self.bar.query.text.trim().is_empty() {
+            return 0;
+        }
+        let items = self.results();
+        items.iter().position(|it| it.kind != commands::Kind::Here).unwrap_or(items.len())
+    }
+
+    /// The selected one of `items`, if any: a selection past the end is the last row, unless there
+    /// are only the buttons for this tab.
+    pub fn picked(&self, items: &[Item]) -> Option<usize> {
+        if self.bar.sel >= items.len() && items.iter().all(|it| it.kind == commands::Kind::Here) {
+            return None;
+        }
+        Some(self.bar.sel.min(items.len() - 1))
+    }
+
     /// Whether the bar's first row stands apart as the top hit: when something is typed (with
     /// nothing typed the rows are simply the recent tabs, then commands).
     pub fn bar_top_hit(&self) -> bool {
@@ -896,6 +919,7 @@ impl State {
         if self.bar.open && self.bar.mode == BarMode::Find && mode != BarMode::Find {
             crate::find::stop_active(self);
         }
+        crate::sidebar_keys::end(self);
         self.close_link_preview_quiet();
         self.peek.hide_now();
         self.hover_preview.dismiss_hard();
@@ -942,7 +966,10 @@ impl State {
             last_pointer: self.bar.last_pointer,
             card_rect: None,
             sent_card_rect: self.bar.sent_card_rect,
+            scrolled: 0.0,
+            drawn: Default::default(),
         };
+        self.bar.sel = self.first_sel();
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
     }

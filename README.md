@@ -19,10 +19,11 @@ Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-l
 
 ### One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **61 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **62 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
+- **Starts where you are.** Before you type, the bar offers what fits this tab (keep, pin, split, copy its link), then your recent tabs. Press **⌘1**…**⌘9** to run a numbered row.
 - **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete space*, *End private*). **⌘K** stays free for web apps.
 
 ### Spaces with their own logins
@@ -183,17 +184,19 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘L` | Edit the current address in the command bar |
 | `Tab` / `⇧Tab`, `→` | In the bar: cycle results / accept completion or open follow-up options |
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private browsing |
+| `⌘1`…`⌘9` | In the bar: run the numbered row (rows that just moved, and rows that delete something, don't answer to a number) |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
 | `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
 | `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
-| `⌘1`…`⌘8`, `⌘9` | Jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
+| `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
 | `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar) |
 | `⌘N` / `⇧⌘N` | New Space / toggle Private browsing |
 | `⌥⌘T` / `⌥⌘\` | New tab in a split / toggle side-by-side vs. stacked split |
 | `⌘S` | Show or hide sidebar (pause at window edge to peek) |
+| `⌥⌘S` | Move the keys to the sidebar: `↑` `↓` move, `↵` opens, `K` keeps or stops keeping, `L` closes a tab or lets go of a folder or kept link (with Undo), `←` `→` close and open a folder, `Esc` or `⌥⌘S` goes back |
 | `⌘,` / `⌘Y` | Open Settings (`lointain://settings`) / History (`lointain://history`) |
 | `⌘R`, `⌘[`, `⌘]` | Reload, back, forward |
 | `⌘=` / `⌘-` / `⌘0` | Zoom in / out / reset |
@@ -262,6 +265,8 @@ Each line maps a command name to one chord, a list of chords, or `""` to unbind 
 ```
 
 Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `cmd`, `ctrl`, or `alt` (function keys `f1`–`f20` can stand alone), so plain typing stays free. Chords match exact modifiers (`⇧⌘1` passes through to the page).
+
+The letters and arrows that act while the keys are in the sidebar (`sidebar.focus`, `⌥⌘S`) are fixed.
 
 Run `lointain keys list` to see every bindable command and its current key (such as `bar.open`, `sidebar.toggle`, `split.focus_other`, and `extension.popup`).
 

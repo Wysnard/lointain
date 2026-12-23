@@ -26,6 +26,8 @@ pub enum Action {
     NextSpace,
     PrevSpace,
     ToggleSidebar,
+    /// Gives the keys to the sidebar's rows (arrows move, K keeps, L lets go), or takes them back.
+    FocusSidebar,
     /// The colour and transparency panel at the foot of the sidebar.
     Appearance,
     /// The full native Settings screen inside the page card.
@@ -110,7 +112,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 61] = [
+    pub const ALL: [Action; 62] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -123,6 +125,7 @@ impl Action {
         Action::NextSpace,
         Action::PrevSpace,
         Action::ToggleSidebar,
+        Action::FocusSidebar,
         Action::Appearance,
         Action::Settings,
         Action::Welcome,
@@ -190,6 +193,7 @@ impl Action {
             Action::NextSpace => "space.next",
             Action::PrevSpace => "space.prev",
             Action::ToggleSidebar => "sidebar.toggle",
+            Action::FocusSidebar => "sidebar.focus",
             Action::Appearance => "appearance.open",
             Action::Settings => "settings.open",
             Action::Welcome => "welcome.open",
@@ -262,6 +266,7 @@ impl Action {
             Action::NextSpace => "Next space",
             Action::PrevSpace => "Previous space",
             Action::ToggleSidebar => "Toggle sidebar",
+            Action::FocusSidebar => "Move the keys to the sidebar",
             Action::Appearance => "Colour and transparency",
             Action::Settings => "Settings",
             Action::Welcome => "Welcome and setup",
@@ -342,6 +347,7 @@ impl Action {
             Action::ForgetUnusedLogins => "forget unused kept old logins cookies jars site data renamed deleted space",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
             Action::ToggleSidebar => "hide show collapse",
+            Action::FocusSidebar => "focus keyboard navigate arrows rows tabs list",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
             Action::Welcome => "onboarding setup migrate import browser",
@@ -416,6 +422,8 @@ pub enum Kind {
     History,
     Command,
     Space,
+    /// Something to do to the tab on screen, on an empty bar ([`here_actions`]).
+    Here,
 }
 
 impl Kind {
@@ -428,6 +436,7 @@ impl Kind {
             Kind::History => "History",
             Kind::Command => "Commands",
             Kind::Space => "Spaces",
+            Kind::Here => "This tab",
         }
     }
 }
@@ -900,8 +909,40 @@ pub fn is_bulk_folder_action(a: Action) -> bool {
 pub const WORD: i64 = 10_000;
 pub const PREFIX: i64 = 20_000;
 
-/// Ranks every source for `query`. An empty query lists the current space's tabs, most recent
-/// first, then the commands.
+/// What an empty bar offers to do to the tab on screen, in short words chosen for the state it is
+/// in: nothing without a tab. `copyable`: its address can be copied (a page, not Settings).
+pub fn here_actions(b: &Browser, copyable: bool) -> Vec<Item> {
+    use crate::model::{Section, TabKind};
+    let sp = b.current();
+    let Some(t) = sp.active.and_then(|a| b.tab(a)) else { return vec![] };
+    let folder = sp.folder_of(t.id);
+    let mut out: Vec<(Action, &str)> = Vec::with_capacity(5);
+    match sp.tab_kind(t.id) {
+        // Unpinning is the way back for a pinned tab, as in its menu.
+        Some(TabKind::Pinned) => out.push((Action::PinTab, "Unpin")),
+        Some(TabKind::Kept) => {
+            if t.is_away() {
+                out.push((Action::ReturnToOriginal, "Return to original"));
+            }
+            out.push((Action::KeepTab, "Stop keeping"));
+        }
+        _ => out.push((Action::KeepTab, "Keep")),
+    }
+    match folder {
+        // An agent's folder that waits for an answer has rows of its own above.
+        Some(f) if f.section == Section::Regular && !f.owner.as_ref().is_some_and(|o| o.done) => out.push((Action::KeepFolder, "Keep folder")),
+        None if sp.tab_kind(t.id) != Some(TabKind::Pinned) && !t.is_away() => out.push((Action::PinTab, "Pin")),
+        _ => {}
+    }
+    out.push(if sp.split_of(t.id).is_some() { (Action::Unsplit, "Separate split") } else { (Action::NewTabInSplit, "Split") });
+    if copyable {
+        out.push((Action::CopyUrl, "Copy link"));
+    }
+    out.into_iter().map(|(a, title)| Item { kind: Kind::Here, title: title.into(), subtitle: String::new(), target: Target::Action(a), score: 0, hits: vec![] }).collect()
+}
+
+/// Ranks every source for `query`. An empty query lists the current space's open tabs, most recent
+/// first.
 pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q = query.trim();
     let mut out: Vec<Item> = vec![];

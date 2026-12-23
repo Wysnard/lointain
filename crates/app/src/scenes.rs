@@ -319,9 +319,40 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let t = s.b.current().tabs[2];
         s.drag = Some(drag::Drag { at: Some([128.0, 224.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: false, gap: 0 }) });
     }),
-    ("bar-empty", |s| {
-        s.bar.open = true;
-        s.bar_inline = true;
+    // The empty bar: this tab's own actions, then recent tabs. After it: the keys on an action, a
+    // kept tab that moved on, a tab in a folder beside one an agent handed back, a split, Settings,
+    // private browsing, and a first run with nothing open.
+    ("bar-empty", demo_empty_bar),
+    ("bar-empty-action", |s| {
+        demo_empty_bar(s);
+        s.bar.sel = 1;
+    }),
+    ("bar-empty-kept", |s| {
+        demo_markers(s);
+        demo_empty_bar(s);
+    }),
+    ("bar-empty-folder", |s| {
+        let (_, transit) = demo_folders(s, true);
+        let tab = s.b.current().folder(transit).unwrap().tabs[0];
+        let _ = s.b.select_tab(tab);
+        demo_empty_bar(s);
+    }),
+    ("bar-empty-split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        demo_empty_bar(s);
+    }),
+    ("bar-empty-settings", |s| {
+        s.open_settings();
+        demo_empty_bar(s);
+    }),
+    ("bar-empty-private", |s| {
+        demo_private(s);
+        demo_empty_bar(s);
+    }),
+    ("bar-empty-first-run", |s| {
+        s.b = lointain_core::Browser::first_run(&s.config.spaces);
+        demo_empty_bar(s);
     }),
     // ---- Split view -----------------------------------------------------------------------------
     // Split view: Hacker News (active, right) beside the Wikipedia page.
@@ -1179,6 +1210,31 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         for fid in fids {
             let _ = s.b.set_folder_open(sp, fid, false);
         }
+    }),
+    // The keys in the sidebar (⌥⌘S): on a tab beside the one on screen, on a kept folder, on the tab
+    // on screen itself, on a pinned tile, and in private browsing.
+    ("sidebar-keys", |s| {
+        demo_folders(s, false);
+        let row = s.b.current().tabs.iter().copied().find(|t| Some(*t) != s.b.current().active).unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-folder", |s| {
+        let (_, kf, _) = demo_markers(s);
+        sidebar_keys::show_on(s, sidebar_keys::Row::Folder(kf));
+    }),
+    ("sidebar-keys-current", |s| {
+        demo_markers(s);
+        let row = s.b.current().active.unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-pin", |s| {
+        let row = s.b.current().pinned[0];
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
+    }),
+    ("sidebar-keys-private", |s| {
+        demo_markers_private(s);
+        let row = s.b.current().tabs.iter().copied().find(|t| Some(*t) != s.b.current().active).unwrap();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Tab(row));
     }),
     ("markers-folder-menu", |s| {
         let (_, kf, _) = demo_markers(s);
@@ -3103,6 +3159,13 @@ fn demo_sleeping(s: &mut State) -> (lointain_core::TabId, lointain_core::TabId) 
 }
 
 /// The bar open with `text` typed.
+/// The bar opened with nothing typed, its selection where it starts.
+fn demo_empty_bar(s: &mut State) {
+    s.bar.open = true;
+    s.bar_inline = true;
+    s.bar.sel = s.first_sel();
+}
+
 fn demo_type(s: &mut State, text: &str) {
     s.bar.open = true;
     s.bar_inline = true;
