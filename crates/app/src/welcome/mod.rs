@@ -729,10 +729,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) {
         }
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
-                let now = lointain_core::session::unix_now_secs();
-                s.tick = s.tick.max(now);
                 let space = personal_space_id(s);
-                let summary = apply_import(&mut s.b, space, &mut s.history, &bundle, 4, 2000, now);
+                let summary = apply_import(&mut s.b, space, &mut s.history, &bundle, 4);
                 s.dirty = true;
                 s.welcome.last_imported = Some(kind);
                 s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only });

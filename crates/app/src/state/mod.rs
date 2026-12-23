@@ -754,7 +754,7 @@ impl State {
     pub(crate) fn record_visit(&mut self, url: &str, title: &str) {
         let now = session::unix_now_secs();
         self.tick = self.tick.max(now);
-        session::visit(&mut self.history, url, title, now, 5000);
+        session::visit(&mut self.history, url, title, now, session::HISTORY_CAP);
     }
 
     /// Closes the inline custom picker and discards any transient draft, releasing mouse capture
