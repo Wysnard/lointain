@@ -599,7 +599,8 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
                 Some(SettingKind::EndpointUrl) => "Type http://… or leave empty to clear…",
                 Some(SettingKind::Minutes(_)) => "Choose, or type minutes (90, 3 h, never)…",
                 Some(SettingKind::Count(_)) => "Choose, or type a tab limit (5, 8, no limit)…",
-                Some(SettingKind::Days(_)) => "Choose, or type days (30, 2 weeks, never)…",
+                Some(SettingKind::Days(_, "Forever")) => "Choose, or type a time (45 days, 3 months, forever)…",
+                Some(SettingKind::Days(..)) => "Choose, or type days (30, 2 weeks, never)…",
                 _ => "Type a new value…",
             },
             CommandScope::Shortcuts => "Filter commands or keys…",
@@ -1234,7 +1235,7 @@ pub fn settings_followups(cfg: &Config, filter: &str) -> Vec<FollowupItem> {
                     },
                 )
             }
-            SettingKind::Enum(_) | SettingKind::Minutes(_) | SettingKind::Count(_) | SettingKind::Days(_) => {
+            SettingKind::Enum(_) | SettingKind::Minutes(_) | SettingKind::Count(_) | SettingKind::Days(..) => {
                 ("Choose", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key)))
             }
             _ => ("Edit", FollowupTarget::EnterScope(CommandScope::SettingEdit(spec.key))),
@@ -1345,7 +1346,7 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
                 }
             }
         }
-        SettingKind::Days(choices) => {
+        SettingKind::Days(choices, zero) => {
             let current = match settings::value_of(cfg, spec) {
                 TomlValue::Int(n) => n,
                 _ => 0,
@@ -1357,24 +1358,25 @@ pub fn setting_edit_followups(cfg: &Config, key: &'static str, filter: &str) -> 
             };
             let mut rows: Vec<FollowupItem> = choices.iter().map(|(days, label)| row(*days, (*label).to_string(), false)).collect();
             if !choices.iter().any(|(d, _)| *d == current) {
-                let at = choices.iter().position(|(d, _)| *d > current).unwrap_or(choices.len());
-                rows.insert(at, row(current, settings::days_label(current), true));
+                // "Forever" is the longest, and last.
+                let at = choices.iter().position(|(d, _)| *d > current || (*d == 0 && zero == "Forever")).unwrap_or(choices.len());
+                rows.insert(at, row(current, settings::days_label(current, zero), true));
             }
             if let Some(reset) = default_reset_row() {
                 rows.push(reset);
             }
-            match settings::parse_days(q) {
+            match settings::parse_days(q, zero) {
                 Some(typed) if !q.is_empty() => {
                     let listed = rows.iter().position(|r| r.target == FollowupTarget::SetConfig { key: spec.key, raw: typed.to_string() } && r.group.is_none());
                     match listed {
                         Some(i) => vec![rows.remove(i)],
-                        None => vec![row(typed, settings::days_label(typed), true)],
+                        None => vec![row(typed, settings::days_label(typed, zero), true)],
                     }
                 }
                 _ => {
                     let narrowed = filter_followups(rows, q);
                     if narrowed.is_empty() {
-                        let subtitle = "Type whole days (30), weeks (2 weeks), or never";
+                        let subtitle = format!("Type whole days (30), weeks (2 weeks), or {}", zero.to_lowercase());
                         vec![FollowupItem::command(format!("Invalid value for {}", spec.key), subtitle, "Fix input", FollowupTarget::Prompt).badge("Invalid")]
                     } else {
                         narrowed
@@ -2092,7 +2094,7 @@ mod tests {
                 SettingKind::Enum(choices) => choices.last().map(|(c, _)| c.to_string()).unwrap_or_default(),
                 SettingKind::Minutes(_) => "45".into(),
                 SettingKind::Count(_) => "6".into(),
-                SettingKind::Days(_) => "14".into(),
+                SettingKind::Days(..) => "14".into(),
                 SettingKind::Suggest => "off".into(),
                 SettingKind::StringList { .. } => "[\"one\",\"two\",\"three\"]".into(),
                 SettingKind::SearchUrl => "https://kagi.com/search?q={}".into(),

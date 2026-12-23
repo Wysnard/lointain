@@ -1680,6 +1680,7 @@ mod tests {
             ("tabs.sleep_after", "45"),
             ("tabs.max_awake", "8"),
             ("shelf.keep_days", "2 weeks"),
+            ("history.keep_days", "forever"),
         ];
         assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
 
@@ -1729,6 +1730,7 @@ mod tests {
         assert_eq!(loaded.config.tabs.sleep_after, 45);
         assert_eq!(loaded.config.tabs.max_awake, 8);
         assert_eq!(loaded.config.shelf.keep_days, 14);
+        assert_eq!(loaded.config.history.keep_days, 0);
 
         // Sleeping tabs from the CLI: any whole number of minutes, `never`, or a number with a unit.
         for (raw, minutes) in [("0", 0), ("never", 0), ("7", 7), ("2h", 120), ("720", 720)] {

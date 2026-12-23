@@ -368,7 +368,10 @@ fn history_on_disk_never_holds_up_the_browser_ui() {
     let (mut rt, replay) = ready_app();
     let dir = rt.state.dir.clone();
     std::fs::create_dir_all(&dir).unwrap();
-    rt.update(|s, _| s.use_history(HistoryStore::open(&dir)));
+    rt.update(|s, _| {
+        s.use_history(HistoryStore::open(&dir));
+        s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(365));
+    });
     let other = rusqlite::Connection::open(dir.join("history.db")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
     let (_, _, _, ms, _) = cost(&mut rt, &replay, 20, |rt, i| {

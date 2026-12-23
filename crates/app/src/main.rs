@@ -216,11 +216,13 @@ fn main() {
     }
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
+    let keep_history = loaded.config_ok.then_some(loaded.config.history.keep_days);
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, vec![], mods, engine::seam::live());
     state.use_history(history);
     problems.extend(state.history_store.problem());
     state.saver = Some(files::Saver::new(&dir));
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
+    state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
     // jars.json as this start wrote it: every save of the session rewrites it from here.
     state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not

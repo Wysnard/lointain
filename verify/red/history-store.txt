@@ -1,52 +1,63 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib history_store::tests
-# defect: crates/app/src/history_store.rs:665 edit: a second visit is not counted
+# defect: crates/app/src/history_store.rs:695 edit: a second visit is not counted
 # exit: 101
-# digest: 092b2c64845d1768
-FAIL  history-store. a planted defect made the check fail at crates/app/src/history_store.rs:665: edit: a second visit is not counted (exit 101)
-running 13 tests
-history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once --- FAILED
-.. 3/13
-history_store::tests::any_sequence_agrees_with_a_plain_list --- FAILED
-history_store::tests::a_failed_visit_goes_alone --- FAILED
+# digest: b6841fe81593b7a8
+FAIL  history-store. a planted defect made the check fail at crates/app/src/history_store.rs:695: edit: a second visit is not counted (exit 101)
+running 17 tests
+.. 2/17
 history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept --- FAILED
-.......
+history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none --- FAILED
+history_store::tests::a_failed_visit_goes_alone --- FAILED
+... 8/17
+history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once --- FAILED
+.. 11/17
+history_store::tests::any_sequence_agrees_with_a_plain_list --- FAILED
+.....
 failures:
 
----- history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once stdout ----
+---- history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept stdout ----
 
-thread 'history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once' (3347389) panicked at crates/app/src/history_store.rs:863:9:
-assertion `left == right` failed
-  left: [HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 1, last: 1797118007 }]
- right: [HistoryEntry { url: "https://a.example", title: "A", visits: 2, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 2, last: 1797118007 }]
+thread 'history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept' (3934953) panicked at crates/app/src/history_store.rs:1424:9:
+[HistoryEntry { url: "https://a.example/", title: "", visits: 2, last: 1797998801 }]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- history_store::tests::any_sequence_agrees_with_a_plain_list stdout ----
+---- history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none stdout ----
 
-thread 'history_store::tests::any_sequence_agrees_with_a_plain_list' (3347388) panicked at crates/app/src/history_store.rs:1116:17:
-assertion `left == right` failed: round 0, step 4 (4)
-  left: [HistoryEntry { url: "https://2.example/", title: "Two", visits: 3, last: 1797119800 }, HistoryEntry { url: "https://5.example", title: "One", visits: 1, last: 1797120700 }]
- right: [HistoryEntry { url: "https://2.example/", title: "Two", visits: 3, last: 1797119800 }, HistoryEntry { url: "https://5.example", title: "One", visits: 2, last: 1797120700 }]
+thread 'history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none' (3934955) panicked at crates/app/src/history_store.rs:1050:9:
+assertion `left == right` failed
+  left: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
+ right: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://visited-bookmark.example", title: "V", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
 
 ---- history_store::tests::a_failed_visit_goes_alone stdout ----
 
-thread 'history_store::tests::a_failed_visit_goes_alone' (3347378) panicked at crates/app/src/history_store.rs:884:9:
+thread 'history_store::tests::a_failed_visit_goes_alone' (3934945) panicked at crates/app/src/history_store.rs:975:9:
 assertion `left == right` failed: a is as it was, the bookmark has no date again, b left no trace
   left: [HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118000 }]
  right: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118000 }]
 
----- history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept stdout ----
+---- history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once stdout ----
 
-thread 'history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept' (3347385) panicked at crates/app/src/history_store.rs:1240:9:
-[HistoryEntry { url: "https://a.example/", title: "", visits: 2, last: 1797994952 }]
+thread 'history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once' (3934964) panicked at crates/app/src/history_store.rs:954:9:
+assertion `left == right` failed
+  left: [HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 1, last: 1797118007 }]
+ right: [HistoryEntry { url: "https://a.example", title: "A", visits: 2, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 2, last: 1797118007 }]
+
+---- history_store::tests::any_sequence_agrees_with_a_plain_list stdout ----
+
+thread 'history_store::tests::any_sequence_agrees_with_a_plain_list' (3934959) panicked at crates/app/src/history_store.rs:1298:17:
+assertion `left == right` failed: round 0, step 11 (4)
+  left: [HistoryEntry { url: "https://0.example/", title: "Bookmark", visits: 1, last: 1 }, HistoryEntry { url: "https://2.example/", title: "Two", visits: 2, last: 1797125200 }, HistoryEntry { url: "https://5.example/", title: "Two", visits: 1, last: 1797124300 }]
+ right: [HistoryEntry { url: "https://0.example/", title: "Bookmark", visits: 1, last: 1 }, HistoryEntry { url: "https://2.example/", title: "Two", visits: 3, last: 1797125200 }, HistoryEntry { url: "https://5.example/", title: "Two", visits: 1, last: 1797124300 }]
 
 
 failures:
     history_store::tests::a_failed_visit_goes_alone
     history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept
+    history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none
     history_store::tests::any_sequence_agrees_with_a_plain_list
     history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once
 
-test result: FAILED. 9 passed; 4 failed; 0 ignored; 0 measured; 215 filtered out; finished in 0.10s
+test result: FAILED. 12 passed; 5 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.16s
 
 error: test failed, to rerun pass `-p lointain --lib`

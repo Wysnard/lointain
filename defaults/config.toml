@@ -52,6 +52,11 @@ max_awake = 0
 # deleted for good, a Space with its logins. 0 = never. Closed tabs stay there until you quit.
 keep_days = 30
 
+[history]
+# Pages you visited longer ago than this many whole days are deleted for good. 0 = forever.
+# A change takes effect the next time Lointain starts, or about a day later if it stays open.
+keep_days = 365
+
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
 # own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).

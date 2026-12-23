@@ -651,6 +651,11 @@ max_awake = 0
 # deleted for good, a Space with its logins. 0 = never. Closed tabs stay there until you quit.
 keep_days = 30
 
+[history]
+# Pages you visited longer ago than this many whole days are deleted for good. 0 = forever.
+# A change takes effect the next time Lointain starts, or about a day later if it stays open.
+keep_days = 365
+
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
 # own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).
@@ -727,6 +732,9 @@ stdout:
   },
   "shelf": {
     "keep_days": 30
+  },
+  "history": {
+    "keep_days": 365
   }
 }
 stderr:
@@ -755,6 +763,7 @@ home                     None                     [string]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
 tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
 shelf.keep_days          30 days                  [days (whole number, 0 = never)]
+history.keep_days        1 year                   [days (whole number, 0 = forever)]
 spaces                   Personal, Work           [list (1+ items)]
 sidebar.pinned_extensions None                     [list]
 mods.enabled             On                       [bool (true|false)]
@@ -955,6 +964,15 @@ stdout:
     "value": 30
   },
   {
+    "description": "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
+    "display": "1 year",
+    "key": "history.keep_days",
+    "section": "GENERAL",
+    "title": "Keep history for",
+    "type": "days (whole number, 0 = forever)",
+    "value": 365
+  },
+  {
     "description": "Spaces created on first run (at least one required)",
     "display": "Personal, Work",
     "key": "spaces",
@@ -1018,12 +1036,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1048,6 +1066,9 @@ stdout:
       "sidebar": true
     },
     "extensions": [],
+    "history": {
+      "keep_days": 365
+    },
     "home": "",
     "icon_labels": false,
     "mods": {
@@ -1135,6 +1156,9 @@ stdout:
     "extensions": [
       "<HOME>/my-ext"
     ],
+    "history": {
+      "keep_days": 365
+    },
     "home": "",
     "icon_labels": false,
     "mods": {
@@ -1183,7 +1207,7 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 25 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
 
 $ lointain --json config reset
 exit: Some(0)
@@ -1203,6 +1227,9 @@ stdout:
     "extensions": [
       "<HOME>/my-ext"
     ],
+    "history": {
+      "keep_days": 365
+    },
     "home": "",
     "icon_labels": false,
     "mods": {
