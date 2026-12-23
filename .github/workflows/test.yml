@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26 # macos-15 got no runner twice (2026-12-23)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
