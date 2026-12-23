@@ -63,6 +63,10 @@ pub enum SpaceConfirm {
         jars: Vec<(String, u64)>,
         return_focus: Option<String>,
     },
+    /// Not a question: the full answer of a task's run, to read and copy (`answer.rs`).
+    Answer {
+        folder: lointain_core::FolderId,
+    },
 }
 
 /// Heading and copy for forgetting kept logins: "Forget the logins Side used?"
@@ -378,6 +382,23 @@ impl State {
         self.show_confirm_overlay(tx);
     }
 
+    /// Opens the answer of the task on `fid` over the page.
+    pub(crate) fn open_answer_popup(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::Answer { folder: fid });
+        self.engine.send(lointain_engine::Command::FocusUi);
+        crate::sync_bar_overlay(self, None, false, tx);
+        tx.focus_when_shown("answer-copy", false);
+        tx.animated();
+    }
+
+    /// Copies the whole answer of the task on `fid`.
+    pub(crate) fn copy_answer(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
+        let Some(text) = self.b.folder_space(fid).and_then(|sp| self.b.space(sp)?.folder(fid)?.task.as_deref().map(crate::agent_task::answer_text)) else { return };
+        tx.copy(text);
+        self.notify_success("Answer copied");
+    }
+
     fn prepare_for_confirm(&mut self, tx: &mut Tx) {
         if self.bar.open {
             self.close_bar(tx);
@@ -428,6 +449,7 @@ impl State {
                     self.keys_to_page(self.b.current().active.is_some());
                 }
             }
+            SpaceConfirm::Answer { .. } => self.keys_to_page(self.b.current().active.is_some()),
             // Nothing moved: the keys go back to the page on screen.
             SpaceConfirm::MoveBusy { .. } => {
                 self.keys_to_page(self.b.current().active.is_some());
@@ -481,6 +503,7 @@ impl State {
                 }
             }
             SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),
+            SpaceConfirm::Answer { folder } => self.copy_answer(folder, tx),
         }
         // Moves that waited their turn behind any confirmation run now.
         self.next_queued_move(tx);
@@ -592,6 +615,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let Some(confirm) = s.confirm.as_ref() else {
         return el().w_full().h_full();
     };
+    if let SpaceConfirm::Answer { folder } = confirm {
+        return crate::answer::view(s, cx, *folder);
+    }
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = if s.b.in_private() {
@@ -656,6 +682,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let (t, b) = forget_jars_copy(jars);
             (t, paragraph(b), "Forget", true, "Unused logins".to_string(), pal.muted)
         }
+        SpaceConfirm::Answer { .. } => return el().w_full().h_full(),
     };
 
     let primary_label = if resetting { format!("Reset {space_name}") } else { primary_label.to_owned() };

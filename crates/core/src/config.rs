@@ -31,6 +31,20 @@ pub struct Config {
     pub tabs: Tabs,
     pub shelf: Shelf,
     pub history: History,
+    pub agents: Agents,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Agents {
+    /// ⌥↵ in the command bar hands what you typed to your own agent (it runs Claude Code).
+    pub ask: bool,
+}
+
+impl Default for Agents {
+    fn default() -> Self {
+        Agents { ask: true }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -245,6 +259,7 @@ impl Default for Config {
             tabs: Tabs::default(),
             shelf: Shelf::default(),
             history: History::default(),
+            agents: Agents::default(),
         }
     }
 }

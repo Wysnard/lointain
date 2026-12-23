@@ -25,6 +25,8 @@ pub const WORK_LIMIT_MS: u64 = 15 * 60 * 1000;
 pub struct Task {
     /// The person's words.
     pub words: String,
+    /// The one sentence it answered with, kept when the person keeps the folder.
+    pub sentence: Option<String>,
     /// The agent's whole answer, when it says more than its one sentence.
     pub answer: Option<String>,
     /// Why it did not answer; `None` while it runs and when it did.

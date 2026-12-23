@@ -1,0 +1,464 @@
+//! Tasks handed to the person's own agent from the command bar, on the app's side: making the
+//! run and its folder, starting and stopping its process (`agent_proc.rs`), what its ending
+//! leaves on the folder, and which pages may not save files because a run works in them.
+//!
+//! The words and the outcomes are `lointain_core::agent_task`; the lock and what Claude Code
+//! prints are `lointain_core::claude_code`; the row is drawn by `view/agent_row.rs`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::claude_code::{self, NAME};
+use lointain_core::{Folder, FolderId, TabId};
+use lointain_engine::seam::Host;
+use rune::Tx;
+
+use crate::agent_proc::{self, Job, Msg};
+use crate::agent_rows::ms;
+use crate::state::State;
+
+/// The longest the clock counts between two looks: a Mac that slept did no work.
+const MAX_STEP_MS: u64 = 10_000;
+/// How long a program that was told its run is over has to end by itself.
+const CLOSE_MS: u64 = 60_000;
+
+/// What starts a real process. None in tests and headless scenes: tasks are made, nothing runs.
+#[derive(Clone, Debug)]
+pub struct Starter {
+    /// `claude`, when it is not to be looked for.
+    pub program: Option<PathBuf>,
+    /// This program, which serves the tools as `lointain mcp`.
+    pub lointain: PathBuf,
+    /// Whether Terminal may be opened: not by a run that stays in the background.
+    pub terminal: bool,
+}
+
+struct Live {
+    generation: u64,
+    handle: Option<agent_proc::Handle>,
+    /// It listed its tools.
+    started: bool,
+    worked_ms: u64,
+    last_ms: u64,
+    /// When it said it was done, while its process still ends.
+    finished_ms: Option<u64>,
+}
+
+#[derive(Default)]
+pub struct Tasks {
+    pub starter: Option<Starter>,
+    live: BTreeMap<FolderId, Live>,
+    inbox: Option<(mpsc::Sender<(u64, FolderId, Msg)>, mpsc::Receiver<(u64, FolderId, Msg)>)>,
+    generation: u64,
+    /// What was handed over, newest last.
+    pub handed: Vec<(FolderId, String)>,
+    /// Pages a run works in, and ones it left that were not looked at since: they save nothing.
+    tabs: BTreeMap<TabId, FolderId>,
+    /// The list as the engine was last told it.
+    told: Vec<u64>,
+    /// Pages refused a download that their agent has not heard of.
+    refused: BTreeSet<TabId>,
+    /// The sign-in script made last, when Terminal was not to be opened.
+    pub sign_in: Option<PathBuf>,
+}
+
+/// Whether the bar offers to hand words over: the setting is on, and this is not private
+/// browsing, which a run never enters.
+pub fn offered(s: &State) -> bool {
+    s.config.agents.ask && !s.b.in_private()
+}
+
+fn folder(s: &State, fid: FolderId) -> Option<&Folder> {
+    s.b.space(s.b.folder_space(fid)?)?.folder(fid)
+}
+
+/// Whether a run is going over `fid` with its token still good.
+fn running(s: &State, fid: FolderId) -> bool {
+    s.runs.owns(fid) && folder(s, fid).is_some_and(Folder::agent_running)
+}
+
+fn running_tasks(s: &State) -> usize {
+    s.tasks.live.iter().filter(|(fid, l)| l.finished_ms.is_none() && running(s, **fid)).count()
+}
+
+/// Whether the row of `f` has a Stop button: a task of the bar's that is going.
+pub fn stoppable(s: &State, fid: FolderId) -> bool {
+    running(s, fid) && folder(s, fid).is_some_and(|f| f.task.is_some())
+}
+
+/// Whether the program of the task over `fid` has listed its tools.
+pub fn started(s: &State, fid: FolderId) -> bool {
+    s.tasks.live.get(&fid).is_some_and(|l| l.started)
+}
+
+// ---- Starting -----------------------------------------------------------------------------------
+
+/// What ⌥↵ in the bar would hand over now: what was typed, in the bar's own modes. `None` in a
+/// follow-up scope, when choosing a split, for an address ⌘L put there, and where a run is not
+/// offered at all.
+pub fn words_in_bar(s: &State) -> Option<&str> {
+    use crate::state::BarMode;
+    let words = s.bar.query.text.trim();
+    let untouched = s.bar.mode == BarMode::Edit && s.b.active_tab().is_some_and(|t| t.url == words);
+    (s.bar.open && s.bar.scope.is_none() && matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit) && !words.is_empty() && !untouched && offered(s)).then_some(words)
+}
+
+/// Hands over what is typed in the bar and closes it: the person is back on their page, and the
+/// run is in the sidebar. With as many tasks going as may, the bar stays open with its words.
+pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
+    let Some(words) = words_in_bar(s).map(str::to_string) else { return };
+    if running_tasks(s) >= MAX_RUNNING {
+        busy(s);
+        return;
+    }
+    s.close_bar(tx);
+    if let Some(fid) = ask(s, &words, tx.clock()) {
+        tx.scroll_into_view(format!("folder-{}", fid.0));
+        if !s.sidebar {
+            let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
+            s.notify(format!("{NAME} is on it: “{name}” in the sidebar"));
+        }
+    }
+    tx.animated();
+}
+
+fn busy(s: &mut State) {
+    s.notify(format!("{NAME} is already busy with {MAX_RUNNING} tasks. Stop one, or wait for one to finish."));
+}
+
+/// Hands `words` to the person's agent as a new run in the Space on screen. The tab on screen,
+/// and the keys, stay where they are. `None` when nothing was started.
+pub fn ask(s: &mut State, words: &str, clock: f64) -> Option<FolderId> {
+    let words = task::clean_task(words);
+    if words.is_empty() || !offered(s) {
+        return None;
+    }
+    if running_tasks(s) >= MAX_RUNNING {
+        busy(s);
+        return None;
+    }
+    let Some(secret) = crate::ipc::run_secret() else {
+        s.warn("Lointain could not draw a run token from the system");
+        return None;
+    };
+    let sp = s.b.active_space;
+    let fid = s.b.create_agent_folder(sp, &task::folder_name(&words), NAME).ok()?;
+    s.b.set_task(fid, Task::new(&words)).ok()?;
+    start(s, fid, &secret, words, clock);
+    Some(fid)
+}
+
+/// Runs the task of a handed-back folder again, in that folder.
+pub fn run_again(s: &mut State, fid: FolderId, clock: f64) -> bool {
+    let Some(sid) = s.b.folder_space(fid) else { return false };
+    let private = s.b.space(sid).is_none_or(|x| x.private);
+    let waits = folder(s, fid).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done) && f.task.is_some());
+    if private || !waits || !s.config.agents.ask {
+        return false;
+    }
+    if running_tasks(s) >= MAX_RUNNING {
+        busy(s);
+        return false;
+    }
+    let Some(secret) = crate::ipc::run_secret() else { return false };
+    let Some(words) = s.b.restart_task(fid) else { return false };
+    start(s, fid, &secret, words, clock);
+    true
+}
+
+fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64) {
+    // A process of an earlier run of this folder ends first.
+    end_process(s, fid);
+    let token = s.runs.start(fid, secret);
+    let now = ms(clock);
+    if let Some(log) = s.runs.log_mut(fid) {
+        log.started_ms = now as i64;
+    }
+    s.agent_rows.now_ms = s.agent_rows.now_ms.max(now);
+    s.tasks.generation += 1;
+    let generation = s.tasks.generation;
+    s.tasks.handed.push((fid, words.clone()));
+    let handle = s.tasks.starter.clone().map(|starter| {
+        let tell = s.tasks.inbox.get_or_insert_with(mpsc::channel).0.clone();
+        let job = Job { program: starter.program, lointain: starter.lointain, home: s.dir.clone(), token, task: words };
+        agent_proc::start(job, move |msg| {
+            if tell.send((generation, fid, msg)).is_ok() {
+                crate::hover_preview::wake_ui();
+            }
+        })
+    });
+    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None });
+    s.dirty = true;
+}
+
+// ---- Ending -------------------------------------------------------------------------------------
+
+fn end_process(s: &mut State, fid: FolderId) {
+    if let Some(h) = s.tasks.live.remove(&fid).and_then(|l| l.handle) {
+        h.stop();
+    }
+}
+
+/// The person pressed Stop on the task over `fid`.
+pub fn stop(s: &mut State, fid: FolderId) {
+    end(s, fid, Outcome::Stopped, None);
+}
+
+/// Ends a task that has no answer: the folder waits for the person with why on it.
+fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
+    let was_running = running(s, fid);
+    end_process(s, fid);
+    if !was_running {
+        return;
+    }
+    let detail = detail.map(|d| s.runs.scrub(&d));
+    if let Some(t) = s.b.task_mut(fid) {
+        t.outcome = Some(outcome);
+        t.detail = detail;
+    }
+    let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
+    s.end_run(fid);
+    crate::agent_rows::vacate(s, fid);
+    s.dirty = true;
+    if outcome != Outcome::Stopped {
+        s.notify(format!("{} See “{name}” in the sidebar.", outcome.line(NAME)));
+    }
+}
+
+/// The agent ended its run itself (`finish`, or `folders done` with its token): keeps the sentence
+/// the folder now holds and `answer`, the whole of it.
+pub fn handed_back(s: &mut State, fid: FolderId, answer: Option<&str>) {
+    let sentence = folder(s, fid).and_then(|f| f.owner.as_ref()).and_then(|o| o.result.clone());
+    let answer = answer.map(|a| task::agent_block(&s.runs.scrub(a), MAX_FULL_ANSWER)).filter(|a| !a.is_empty() && Some(a) != sentence.as_ref());
+    if let Some(t) = s.b.task_mut(fid) {
+        t.sentence = sentence;
+        t.answer = answer;
+    }
+    let now = s.agent_rows.now_ms;
+    if folder(s, fid).is_some_and(|f| f.task.is_some()) {
+        crate::agent_rows::vacate(s, fid);
+    }
+    if let Some(l) = s.tasks.live.get_mut(&fid) {
+        l.finished_ms = Some(now);
+    }
+}
+
+/// The turn ended with `words` and the agent never called `finish`.
+fn answered(s: &mut State, fid: FolderId, words: &str) {
+    if !running(s, fid) {
+        return;
+    }
+    let words = s.runs.scrub(words);
+    let sentence = task::first_sentence(&words);
+    if sentence.is_empty() {
+        return end(s, fid, Outcome::Failed, Some("It ended without an answer.".into()));
+    }
+    let Some(sid) = s.b.folder_space(fid) else { return };
+    let _ = s.b.hand_back_folder(sid, fid);
+    let _ = s.b.set_folder_result(sid, fid, &sentence);
+    handed_back(s, fid, Some(&words));
+    s.runs.end(fid);
+    crate::agent_rows::settle(s);
+    crate::agent_rows::vacate(s, fid);
+    s.dirty = true;
+    let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
+    s.notify(format!("{NAME} handed back “{name}”"));
+}
+
+fn deliver(s: &mut State, generation: u64, fid: FolderId, msg: Msg) {
+    // A run that was stopped or started again has nothing more to say.
+    let current = s.tasks.live.get(&fid).is_some_and(|l| l.generation == generation);
+    match msg {
+        Msg::Locked if current => {
+            if let Some(l) = s.tasks.live.get_mut(&fid) {
+                l.started = true;
+            }
+        }
+        Msg::Over(Ok(words)) if current => answered(s, fid, &words),
+        Msg::Over(Err((outcome, detail))) if current => end(s, fid, outcome, detail),
+        Msg::Gone { alive } => {
+            if !alive.is_empty() {
+                eprintln!("lointain: processes of a task would not end: {alive:?}");
+            }
+            if current {
+                // It ended without a word on how: a crash.
+                end(s, fid, Outcome::Crashed, None);
+                s.tasks.live.remove(&fid);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Lets a test or a scene say what a task's program said.
+pub fn tell(s: &mut State, fid: FolderId, msg: Msg) {
+    let Some(generation) = s.tasks.live.get(&fid).map(|l| l.generation) else { return };
+    deliver(s, generation, fid, msg);
+}
+
+/// Lointain is quitting: every task's processes end now. Their folders are saved as they are,
+/// and come back saying that Lointain quit.
+pub fn quit(s: &mut State) {
+    for (_, l) in std::mem::take(&mut s.tasks.live) {
+        if let Some(h) = l.handle {
+            h.kill_now();
+        }
+    }
+}
+
+// ---- The frame loop -----------------------------------------------------------------------------
+
+/// Every frame. With no task and no run's page it does nothing.
+pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    while let Some(Ok((generation, fid, msg))) = s.tasks.inbox.as_ref().map(|(_, rx)| rx.try_recv()) {
+        deliver(s, generation, fid, msg);
+        changed = true;
+    }
+    if !s.tasks.live.is_empty() {
+        let now = ms(clock);
+        let fids: Vec<FolderId> = s.tasks.live.keys().copied().collect();
+        for fid in fids {
+            let going = running(s, fid);
+            let asking = s.agent_rows.desk.on(fid).is_some();
+            let Some(l) = s.tasks.live.get_mut(&fid) else { continue };
+            let step = now.saturating_sub(l.last_ms).min(MAX_STEP_MS);
+            l.last_ms = now;
+            if let Some(at) = l.finished_ms {
+                if now >= at.saturating_add(CLOSE_MS) {
+                    end_process(s, fid);
+                }
+                continue;
+            }
+            if !going {
+                // Kept, let go, ungrouped or removed by the person while it ran.
+                end_process(s, fid);
+                changed = true;
+                continue;
+            }
+            if !asking {
+                l.worked_ms += step;
+            }
+            if l.worked_ms >= WORK_LIMIT_MS {
+                end(s, fid, Outcome::TimedOut, None);
+                changed = true;
+            }
+        }
+        if !s.tasks.live.is_empty() {
+            tx.wake_after(Duration::from_millis(MAX_STEP_MS / 2));
+        }
+    }
+    sync_tabs(s);
+    changed
+}
+
+// ---- Pages a run works in -----------------------------------------------------------------------
+
+/// Tab `id` is a page run `fid` works in, from before its page is made.
+pub fn block(s: &mut State, id: TabId, fid: FolderId) {
+    s.tasks.tabs.insert(id, fid);
+    tell_engine(s);
+}
+
+/// The run that works in `id`'s page, while it goes.
+pub fn run_of(s: &State, id: TabId) -> Option<FolderId> {
+    s.tasks.tabs.get(&id).copied().filter(|fid| s.runs.owns(*fid))
+}
+
+/// Takes in the runs' tabs, lets go of the ones a finished run left once the person has looked at
+/// them, and of closed ones, and tells the engine when the list changed.
+pub fn sync_tabs(s: &mut State) {
+    if s.tasks.tabs.is_empty() && s.runs.is_empty() && s.tasks.told.is_empty() {
+        return;
+    }
+    let live: Vec<FolderId> = s.b.spaces.iter().flat_map(|sp| sp.folders.iter()).filter(|f| f.agent_running() && s.runs.owns(f.id)).map(|f| f.id).collect();
+    for &fid in &live {
+        for t in s.runs.tabs_of(fid).collect::<Vec<_>>() {
+            s.tasks.tabs.insert(t, fid);
+        }
+    }
+    let seen = crate::sleep::in_view(s);
+    let (b, runs) = (&s.b, &s.runs);
+    s.tasks.tabs.retain(|id, fid| b.tab(*id).is_some() && (runs.owns(*fid) || !seen.contains(&Some(*id))));
+    s.tasks.refused.retain(|id| s.tasks.tabs.contains_key(id));
+    tell_engine(s);
+}
+
+fn tell_engine(s: &mut State) {
+    let now: Vec<u64> = s.tasks.tabs.keys().map(|t| t.0).collect();
+    if now != s.tasks.told {
+        s.tasks.told = now.clone();
+        s.engine.host(Host::RunTabs(now));
+    }
+}
+
+/// A run's page tried to save a file and was refused.
+pub fn refused(s: &mut State, id: TabId) {
+    if !s.tasks.tabs.contains_key(&id) {
+        return;
+    }
+    s.tasks.refused.insert(id);
+    if crate::sleep::in_view(s).contains(&Some(id)) {
+        s.notify("Not saved: this tab downloads nothing while an agent works in it");
+    }
+}
+
+/// Whether the agent has yet to hear that `id`'s page was refused a download; once.
+pub fn take_refused(s: &mut State, id: TabId) -> bool {
+    s.tasks.refused.remove(&id)
+}
+
+// ---- What the row's buttons do ------------------------------------------------------------------
+
+/// The page that says how to install Claude Code, in a tab of the person's.
+pub fn get_claude(s: &mut State) {
+    s.open_tab(claude_code::INSTALL_URL);
+}
+
+/// Hands over to Claude Code's own sign-in, in Terminal, so the person sees who is asking.
+/// Lointain takes no part in it and reads nothing of it.
+pub fn sign_in(s: &mut State) {
+    let program = agent_proc::find(s.tasks.starter.as_ref().and_then(|x| x.program.as_deref()));
+    let Some(program) = program.filter(|_| s.tasks.starter.is_some()).or_else(|| s.tasks.starter.is_none().then(|| PathBuf::from("claude"))) else {
+        s.notify(Outcome::NotInstalled.line(NAME));
+        return;
+    };
+    let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
+    let script = claude_code::sign_in_script(&program, config.as_deref());
+    let written = || -> std::io::Result<PathBuf> {
+        let name = crate::ipc::run_secret().map(|b| b[..6].iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!("lointain-sign-in-{name}"));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let path = dir.join("Claude Code sign-in.command");
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+        std::io::Write::write_all(&mut file, script.as_bytes())?;
+        Ok(path)
+    };
+    if s.tasks.starter.as_ref().is_none_or(|x| !x.terminal) {
+        // Tests, scenes and background runs: the script is made, Terminal is not opened.
+        s.tasks.sign_in = written().ok();
+        eprintln!("lointain: sign-in asked for; Terminal is not opened here");
+        return;
+    }
+    let opened = written().and_then(|path| std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(path).status());
+    if !opened.is_ok_and(|st| st.success()) {
+        s.warn("Terminal did not open. Run “claude auth login” there yourself.");
+    }
+}
+
+/// Opens the answer of the task on `fid` to read in full.
+pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
+    if folder(s, fid).and_then(|f| f.task.as_ref()).is_none_or(|t| t.sentence.is_none()) {
+        return;
+    }
+    s.open_answer_popup(fid, tx);
+}
+
+/// The answer as it is copied: the whole of it, or the sentence when that is all.
+pub fn answer_text(t: &Task) -> String {
+    t.answer.clone().or_else(|| t.sentence.clone()).unwrap_or_default()
+}

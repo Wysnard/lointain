@@ -70,7 +70,7 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
 }
 
 /// 32 bytes from the OS's random source, for an agent run's token.
-fn run_secret() -> Option<[u8; 32]> {
+pub(crate) fn run_secret() -> Option<[u8; 32]> {
     let mut buf = [0u8; 32];
     #[allow(unsafe_code)]
     {
@@ -1228,7 +1228,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
             }
         }
         IpcRequest::Folder {
-            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. },
+            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { .. },
         } => (
             IpcResponse::err("`folders open|tabs|say|ask|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN"),
             false,
@@ -1313,7 +1313,7 @@ fn agent_gate(s: &State, token: &str, req: &IpcRequest) -> Result<(lointain_core
     use lointain_core::agent_run::REFUSED;
     let tab = match req {
         IpcRequest::Folder {
-            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. },
+            cmd: FolderCmd::Open { .. } | FolderCmd::Tabs | FolderCmd::Say { .. } | FolderCmd::Ask { .. } | FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { .. },
         } => None,
         IpcRequest::Wait { spec: WaitSpec::Ms { .. }, .. } => None,
         IpcRequest::Goto { tab: Some(t), .. }
@@ -1380,6 +1380,8 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
                     s.runs.opened(fid, id);
+                    // Before its page is made: a first load that is a download is refused too.
+                    crate::agent_task::block(s, id, fid);
                     crate::agent_rows::note(s, fid, id, Verb::Open, clock);
                     // The page loads out of view: the agent can drive it, the person keeps their tab.
                     s.ensure_engine_tab(id);
@@ -1391,19 +1393,35 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
         }
         FolderCmd::Tabs => {
             let info = folder_info(s, fid);
-            let tabs: Vec<TabInfo> = info.iter().flat_map(|f| f.tabs.iter()).filter_map(|&t| tab_info(s, TabId(t))).collect();
+            let tabs: Vec<serde_json::Value> = info
+                .iter()
+                .flat_map(|f| f.tabs.iter())
+                .filter_map(|&t| {
+                    let mut tab = serde_json::to_value(tab_info(s, TabId(t))?).ok()?;
+                    // Said once, to the run that works there (`lointain mcp` passes it on).
+                    if crate::agent_task::take_refused(s, TabId(t)) {
+                        tab["download_refused"] = true.into();
+                    }
+                    Some(tab)
+                })
+                .collect();
             (IpcResponse::ok(serde_json::json!({ "folder": info, "tabs": tabs })), false)
         }
         FolderCmd::Say { words } => {
             let said = crate::agent_rows::say(s, fid, &words);
             (IpcResponse::ok(serde_json::json!({ "say": said })), true)
         }
-        FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } => {
-            let stopped = matches!(cmd, FolderCmd::Stop | FolderCmd::StopWith { .. });
+        FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { .. } => {
+            let stopped = matches!(cmd, FolderCmd::Stop | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { stopped: true, .. });
             let _ = s.b.hand_back_folder(sid, fid);
-            if let FolderCmd::DoneWith { result } | FolderCmd::StopWith { result } = &cmd {
+            if let FolderCmd::DoneWith { result } | FolderCmd::StopWith { result } | FolderCmd::FinishWith { result, .. } = &cmd {
                 let _ = s.b.set_folder_result(sid, fid, &s.runs.scrub(result));
             }
+            let answer = match &cmd {
+                FolderCmd::FinishWith { answer, .. } => Some(answer.as_str()),
+                _ => None,
+            };
+            crate::agent_task::handed_back(s, fid, answer);
             s.runs.end(fid);
             crate::agent_rows::settle(s);
             s.dirty = true;

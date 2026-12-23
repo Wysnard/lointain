@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lointain_core::agent_row::{self, AskRefused, Desk, Ending, Verb};
+use lointain_core::agent_task::{Fix, Outcome};
 use lointain_core::cli::IpcResponse;
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId, url};
@@ -114,7 +115,12 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
             let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
             let newest = own.last().and_then(|&t| host(s, t));
-            (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false)
+            // A task from the bar that has opened nothing yet is not idle: say what it is at.
+            match f.task.is_some() && own.is_empty() && loading.is_none() {
+                true if !crate::agent_task::started(s, f.id) => (format!("Starting {agent}…"), false),
+                true => (format!("{agent} is thinking"), false),
+                false => (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false),
+            }
         }
     };
     let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: q.armed(now) });
@@ -149,6 +155,89 @@ pub fn buttons_look_ready(s: &State, fid: FolderId) -> bool {
 /// is when the tab on screen is in it.
 pub fn folder_keys(s: &State, fid: FolderId) -> Option<(String, String)> {
     (s.bar_folder() == Some(fid)).then(|| (s.keymap.hint("folder.keep"), s.keymap.hint("folder.let_go")))
+}
+
+// ---- A task's buttons ----------------------------------------------------------------------------
+
+/// What can be pressed on the folder of a task from the bar, besides Keep and Let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Stop,
+    Read,
+    SignIn,
+    Install,
+    Again,
+}
+
+impl Act {
+    /// The end of its element's key.
+    pub fn name(self) -> &'static str {
+        match self {
+            Act::Stop => "stop",
+            Act::Read => "read",
+            Act::SignIn => "signin",
+            Act::Install => "install",
+            Act::Again => "again",
+        }
+    }
+
+    pub const ALL: [Act; 5] = [Act::Stop, Act::Read, Act::SignIn, Act::Install, Act::Again];
+
+    pub fn words(self) -> &'static str {
+        match self {
+            Act::Stop => "Stop",
+            Act::Read => "Read answer",
+            Act::SignIn => "Sign in with Claude Code",
+            Act::Install => "How to install it",
+            Act::Again => "Run again",
+        }
+    }
+}
+
+/// The buttons `f` shows now, top to bottom.
+pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
+    let Some(t) = f.task.as_deref() else { return vec![] };
+    let read = t.sentence.as_ref().map(|_| Act::Read);
+    match &f.owner {
+        Some(o) if !o.done => crate::agent_task::stoppable(s, f.id).then_some(Act::Stop).into_iter().collect(),
+        Some(_) => {
+            // A task that left neither a sentence nor a reason was stopped.
+            let outcome = t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped));
+            let fix = outcome.and_then(Outcome::fix).map(|fix| match fix {
+                Fix::SignIn => Act::SignIn,
+                Fix::Install => Act::Install,
+            });
+            let again = (s.config.agents.ask).then_some(Act::Again).filter(|_| outcome.is_some());
+            fix.into_iter().chain(again).chain(read).collect()
+        }
+        // Kept: the answer stays to read while the folder is open.
+        None => read.filter(|_| f.open).into_iter().collect(),
+    }
+}
+
+/// The person pressed `act` on folder `fid`.
+pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
+    if !buttons_ready(s, fid, tx.clock()) {
+        return;
+    }
+    match act {
+        Act::Stop => crate::agent_task::stop(s, fid),
+        Act::Read => return crate::agent_task::open_answer(s, fid, tx),
+        Act::SignIn => crate::agent_task::sign_in(s),
+        Act::Install => crate::agent_task::get_claude(s),
+        Act::Again => {
+            if crate::agent_task::run_again(s, fid, tx.clock()) {
+                vacate(s, fid);
+            }
+        }
+    }
+    tx.animated();
+}
+
+/// Buttons on `fid` are about to be replaced by others: the new ones take no press for a moment,
+/// so one meant for the old ones does nothing.
+pub fn vacate(s: &mut State, fid: FolderId) {
+    s.agent_rows.vacated.insert(fid, None);
 }
 
 // ---- The run's steps ----------------------------------------------------------------------------

@@ -581,6 +581,12 @@ const SLEEP_AFTER_KEYS: [&str; 6] = ["0", "30", "60", "120", "240", "720"];
 /// The "Keep awake tabs" choices as the segmented control keys them, matching `MAX_AWAKE_CHOICES`.
 const MAX_AWAKE_KEYS: [&str; 5] = ["0", "3", "5", "8", "12"];
 
+pub fn toggle_ask_agent(s: &mut State) {
+    s.config.agents.ask = !s.config.agents.ask;
+    let on = s.config.agents.ask;
+    persist_config(s, Some("agents"), "ask", &TomlValue::Bool(on), if on { "Ask your agent is on" } else { "Ask your agent is off" });
+}
+
 pub fn toggle_icon_labels(s: &mut State) {
     s.config.icon_labels = !s.config.icon_labels;
     let on = s.config.icon_labels;

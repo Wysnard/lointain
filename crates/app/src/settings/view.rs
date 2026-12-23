@@ -1590,6 +1590,17 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         ));
     }
 
+    if matches_query(query, "ask your agent claude code command bar option return task general") {
+        startup_rows.push(compact_toggle_row(
+            l,
+            "Ask your agent (⌥↵, runs Claude Code)",
+            toggle_switch(l, "settings-toggle-ask-agent", "Ask your agent from the command bar", s.config.agents.ask, |s, tx| {
+                toggle_ask_agent(s);
+                tx.animated();
+            }),
+        ));
+    }
+
     if matches_query(query, "sidebar visible show hide launch default general") {
         startup_rows.push(compact_toggle_row(
             l,

@@ -33,14 +33,14 @@ wrap_client! {
             Some(LointainDownloads::new(self.key.clone()))
         }
         fn dialog_handler(&self) -> Option<DialogHandler> {
-            // Only the hidden extension manager page and a closed tab's kept page: pages on
-            // screen keep Chromium's own file picker.
+            // Only the hidden extension manager page, a closed tab's kept page and an agent's page
+            // out of view: pages on screen keep Chromium's own file picker.
             let k = key_of(&self.key);
-            if is_held_key(k) { Some(HeldFileDialogs::new()) } else { (k == MANAGER).then(LointainManagerDialogs::new) }
+            if asks_nobody(k) { Some(HeldFileDialogs::new()) } else { (k == MANAGER).then(LointainManagerDialogs::new) }
         }
         fn permission_handler(&self) -> Option<PermissionHandler> {
             // A page on screen keeps Chromium's own prompts.
-            is_held_key(key_of(&self.key)).then(HeldPermissions::new)
+            asks_nobody(key_of(&self.key)).then(HeldPermissions::new)
         }
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
             Some(LointainJsDialogs::new(self.key.clone()))
@@ -80,7 +80,7 @@ wrap_jsdialog_handler! {
             suppress_message: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             if let Some(suppress) = suppress_message
-                && is_held_key(key_of(&self.key))
+                && asks_nobody(key_of(&self.key))
             {
                 *suppress = 1;
             }
@@ -110,6 +110,13 @@ wrap_jsdialog_handler! {
             1
         }
     }
+}
+
+/// Whether whatever `key`'s page asks the person for is refused with nothing shown: a closed
+/// tab's kept page, and a page an agent's run works in while it is out of view (an `alert()` would
+/// otherwise jam the agent's tab, and a prompt would appear over whatever the person is doing).
+fn asks_nobody(key: TabKey) -> bool {
+    is_held_key(key) || (is_run_tab(key) && out_of_view(key))
 }
 
 /// Whether a page's "Leave site?" is to be answered Leave without asking: its tab is an ordinary
@@ -214,6 +221,21 @@ wrap_dialog_handler! {
             cb.cancel();
             1
         }
+    }
+}
+
+thread_local! {
+    /// Downloads refused to an agent's page, by id: they are never shown.
+    static REFUSED_DOWNLOADS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
+}
+
+/// Notes a download refused to `key`'s page and says so once.
+fn refuse_download(key: TabKey, id: u32) {
+    if REFUSED_DOWNLOADS.with(|d| d.borrow_mut().insert(id)) {
+        if debug() {
+            eprintln!("[download] refused id={id} of an agent's tab {key}");
+        }
+        emit(Event::DownloadRefused { tab: key });
     }
 }
 
@@ -387,10 +409,22 @@ wrap_download_handler! {
     }
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
+            let key = key_of(&self.key);
+            if is_run_tab(key) {
+                // No item yet, so no id: the app hears of it from the event alone.
+                emit(Event::DownloadRefused { tab: key });
+                return 0;
+            }
             1
         }
         fn on_before_download(&self, browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, suggested_name: Option<&CefString>, callback: Option<&mut BeforeDownloadCallback>) -> i32 {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
+            // An agent's page saves nothing: handled, with the callback never run, cancels it.
+            // An extension's package too: a run installs nothing.
+            if is_run_tab(key_of(&self.key)) {
+                refuse_download(key_of(&self.key), item.id());
+                return 1;
+            }
             if item_is_extension(item) {
                 // Chrome's installer installs the package once it is saved. Saved out of sight,
                 // not in Downloads, and never through Chrome's default handling: that hands the
@@ -418,6 +452,18 @@ wrap_download_handler! {
         fn on_download_updated(&self, _browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
             let Some(item) = item else { return };
             let id = item.id();
+            // Refused, or about to be: it never reaches the Downloads list. One that was running
+            // before its page became a run's is the person's and is left alone.
+            let key = key_of(&self.key);
+            if REFUSED_DOWNLOADS.with(|d| d.borrow().contains(&id)) || (is_run_tab(key) && !DOWNLOADS.with(|d| d.borrow().contains_key(&id))) {
+                if item.is_in_progress() != 0 {
+                    refuse_download(key, id);
+                    if let Some(cb) = callback {
+                        cb.cancel();
+                    }
+                }
+                return;
+            }
             if item_is_extension(item) {
                 if item.is_in_progress() == 0 {
                     EXTENSION_DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
@@ -715,6 +761,15 @@ wrap_life_span_handler! {
                 return 1;
             }
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            // An agent's page opens tabs only: a popup or preview window of its own would appear
+            // over whatever the person is doing, and could save files.
+            if is_run_tab(key) {
+                if !is_spa_placeholder_url(&url) {
+                    let private = browser.is_some_and(in_private);
+                    emit(Event::OpenTab { from: key, url, foreground: target_disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB, private });
+                }
+                return 1;
+            }
             let frame_name = target_frame_name.map(|n| n.to_string()).unwrap_or_default();
             let unnamed_blank = frame_name.is_empty() || frame_name.eq_ignore_ascii_case("_blank");
             // SPAs (e.g. ticket and invoice portals) open an unnamed blank tab synchronously in a

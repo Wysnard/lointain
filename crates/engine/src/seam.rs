@@ -186,6 +186,9 @@ pub enum Host {
     ExcludeFromParent(u32),
     /// Page windows attach to the key window, once it exists.
     ParentFromKeyWindowOnce,
+    /// The pages agents' runs work in (all of them, each time): downloads refused, no window of
+    /// their own, and nothing asked of the person while out of view.
+    RunTabs(Vec<TabKey>),
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
@@ -386,6 +389,7 @@ impl Engine for Cef {
             Host::SwitcherActive(active) => crate::set_switcher_active(active),
             Host::ManagerConsent(on) => crate::manager_consent(on),
             Host::ManagerFolder(folder) => crate::set_manager_folder(folder),
+            Host::RunTabs(tabs) => crate::set_run_tabs(tabs),
         }
     }
 

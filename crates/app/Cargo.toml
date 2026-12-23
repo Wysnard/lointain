@@ -32,6 +32,8 @@ rune = { workspace = true, features = ["apple-private-apis"] }
 mlua = { version = "0.12", features = ["luau", "vendored"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Signals to an agent's process group (`agent_proc.rs`).
+libc = "0.2"
 # History (`history_store.rs`): SQLite built in, the same version on every Mac.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 sha2 = "0.11"

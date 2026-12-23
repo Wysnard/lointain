@@ -193,6 +193,16 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 crate::agent_rows::buttons_in_view(s, fid, true);
             }
         }
+        // Presses the first (`reply=yes`) or second answer of every open question, as a click
+        // does; after `answers-seen` and the wait it starts.
+        "reply" => {
+            let open: Vec<_> = s.agent_rows.desk.folders().filter_map(|f| Some((f, s.agent_rows.desk.on(f)?.id))).collect();
+            for (fid, id) in open {
+                let clock = tx.clock();
+                eprintln!("[poke] answered: {}", crate::agent_rows::answer(s, fid, id, arg != "no", clock));
+                tx.animated();
+            }
+        }
         // Real typing into the page, through AppKit: "type-page=hello" (lower-case letters).
         "type-page" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
@@ -412,6 +422,39 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 eprintln!("[poke]   tab {} space={sp:?} jar={:?} page_jar={:?} title={:?} url={}", t.id.0, s.b.tab_jar(t.id).map(|j| j.0), s.page_jars.get(&t.id).map(|j| j.map(|j| j.0)), t.title, t.url);
             }
             eprintln!("[poke]   toast={:?}", s.visible_toast().map(|t| (t.message.clone(), t.action.clone())));
+        }
+        // Words handed to the person's agent as ⌥↵ hands them over (a comma is written %2C).
+        "ask" => {
+            s.open_bar(crate::state::BarMode::NewTab, tx);
+            let words = arg.replace("%2C", ",");
+            let mut q = TextEdit::new(&words);
+            q.set_selection(words.len(), words.len());
+            s.bar.query = q;
+            crate::agent_task::ask_from_bar(s, tx);
+        }
+        // Presses a button of the newest task's folder: stop, again, read, signin, install.
+        "task" => {
+            let newest = s.tasks.handed.last().map(|h| h.0);
+            if let (Some(fid), Some(act)) = (newest, crate::agent_rows::Act::ALL.into_iter().find(|a| a.name() == arg)) {
+                crate::agent_rows::press(s, fid, act, tx);
+            }
+        }
+        "tasks?" => {
+            for (sp, f) in s.b.spaces.iter().flat_map(|sp| sp.folders.iter().map(move |f| (sp, f))) {
+                let Some(t) = f.task.as_deref() else { continue };
+                eprintln!(
+                    "[poke] task space={:?} folder={:?} running={} stoppable={} outcome={:?} detail={:?} sentence={:?} answer_chars={:?} tabs={:?}",
+                    sp.name,
+                    f.name,
+                    f.agent_running(),
+                    crate::agent_task::stoppable(s, f.id),
+                    t.outcome,
+                    t.detail,
+                    t.sentence,
+                    t.answer.as_ref().map(|a| a.chars().count()),
+                    f.tabs.iter().map(|&id| (id.0, s.b.tab(id).map(|x| x.url.clone()))).collect::<Vec<_>>(),
+                );
+            }
         }
         "back" => s.run(lointain_core::commands::Action::Back, tx),
         "retry-recovery" => {

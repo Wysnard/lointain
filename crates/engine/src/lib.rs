@@ -105,6 +105,35 @@ pub fn is_held_key(key: TabKey) -> bool {
     (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)
 }
 
+/// The pages an agent's run works in ([`seam::Host::RunTabs`]): they download nothing, open no
+/// window of their own, and out of view ask the person for nothing. The second set holds the
+/// kept pages of closed ones, which the app's list does not name.
+static RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
+static HELD_RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
+
+pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
+    *RUN_TABS.lock().unwrap() = tabs.into_iter().collect();
+}
+
+/// Whether an agent's run works in `key`'s page.
+pub fn is_run_tab(key: TabKey) -> bool {
+    RUN_TABS.lock().unwrap().contains(&key) || HELD_RUN_TABS.lock().unwrap().contains(&key)
+}
+
+/// A page that takes another key takes being a run's with it.
+fn rekey_run_tab(from: TabKey, to: TabKey) {
+    let was = is_run_tab(from);
+    HELD_RUN_TABS.lock().unwrap().remove(&from);
+    if was && is_held_key(to) {
+        HELD_RUN_TABS.lock().unwrap().insert(to);
+    }
+}
+
+/// Whether `key`'s page is off screen, or has no page window yet.
+pub(crate) fn out_of_view(key: TabKey) -> bool {
+    TABS.with(|t| t.try_borrow().ok().and_then(|t| t.get(&key).map(|w| !w.visible))).unwrap_or(true)
+}
+
 /// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
 pub fn is_preview_key(key: TabKey) -> bool {
     (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER && key != SWEEPER
@@ -220,6 +249,10 @@ pub enum Event {
     PopoverClosed,
     /// A download started or moved on.
     Download(Download),
+    /// A page an agent's run works in tried to download a file, and was refused.
+    DownloadRefused {
+        tab: TabKey,
+    },
     /// The JSON response to a [`Command::Cdp`] call.
     CdpResult { id: u64, tab: TabKey, ok: bool, result: String },
     /// Real origin-bound permission state read from `tab`'s CEF RequestContext.
@@ -1663,6 +1696,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     });
     // A question asked under the old key would be answered with it.
     forget_busy_questions(from);
+    rekey_run_tab(from, to);
     if is_held_key(from) {
         set_frozen(from, false);
         eval(from, LET_PRINT);

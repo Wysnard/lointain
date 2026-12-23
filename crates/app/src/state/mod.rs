@@ -209,6 +209,8 @@ pub struct State {
     pub runs: lointain_core::agent_run::Runs,
     /// What the runs' rows show, and the `folders ask` commands waiting on a click.
     pub agent_rows: crate::agent_rows::AgentRows,
+    /// Tasks handed to the person's own agent from the bar.
+    pub tasks: crate::agent_task::Tasks,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
     pub tab_menu: Option<crate::tab_menu::TabMenu>,
     /// Open web page or link context menu (`page_menu.rs`).
@@ -565,6 +567,7 @@ impl State {
             colour_folder: None,
             runs: Default::default(),
             agent_rows: Default::default(),
+            tasks: Default::default(),
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

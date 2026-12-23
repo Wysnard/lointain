@@ -299,6 +299,8 @@ pub struct SavedFolder {
 pub struct SavedTask {
     pub words: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub sentence: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
     /// [`crate::agent_task::Outcome::code`]; absent when it answered or is still running.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -330,7 +332,7 @@ impl SavedFolder {
             agent: owner.as_ref().map(|o| o.agent.clone()),
             agent_done: owner.as_ref().is_some_and(|o| o.done),
             agent_result: owner.as_ref().and_then(|o| o.result.clone()),
-            task: task.as_ref().map(|t| SavedTask { words: t.words.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
+            task: task.as_ref().map(|t| SavedTask { words: t.words.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
         }
     }
 
@@ -339,6 +341,7 @@ impl SavedFolder {
         use crate::agent_task::{MAX_DETAIL, MAX_FULL_ANSWER, Outcome, agent_block};
         let saved = self.task.as_ref()?;
         let mut task = Task::new(&saved.words);
+        task.sentence = saved.sentence.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
         task.answer = saved.answer.as_deref().map(|a| agent_block(a, MAX_FULL_ANSWER)).filter(|a| !a.is_empty());
         task.outcome = saved.outcome.as_deref().map(|c| Outcome::from_code(c).unwrap_or(Outcome::Failed));
         task.detail = saved.detail.as_deref().map(|d| crate::agent_row::agent_text(d, MAX_DETAIL)).filter(|d| !d.is_empty());
