@@ -126,7 +126,7 @@ fn words(l: &Look, key: String, line: String, strong: bool) -> El {
 
 /// What a task answered: the thing to read, so the largest words under the name.
 fn answer_line(l: &Look, key: String, line: String) -> El {
-    let t = text(line.clone()).key(key).label(line).font(l.font(13.0, 560.0).lh(18.0)).color(l.ink).w_full();
+    let t = text(line.clone()).key(key).label(line).font(l.font(13.0, 500.0).lh(18.0)).color(l.ink).w_full();
     t.wrap().wrap_anywhere()
 }
 
