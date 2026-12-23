@@ -50,7 +50,7 @@ impl Record {
     /// One line of the protocol: `>` is what was sent to the agent, `<` what it sent.
     pub fn line(&self, direction: char, line: &str) {
         if let Some(f) = self.file.lock().unwrap().as_mut() {
-            let _ = writeln!(f, "{direction} {line}");
+            let _ = writeln!(f, "{direction} {}", without_addresses(line));
         }
     }
 
@@ -99,6 +99,38 @@ impl Record {
     /// The agent's last message that says something.
     pub fn last_words(&self) -> String {
         self.seen.lock().unwrap().words.iter().rev().find(|w| !w.trim().is_empty()).cloned().unwrap_or_default().trim().to_string()
+    }
+}
+
+/// `line` with every email address replaced: adapters report the person's account in their
+/// status messages, and a transcript is a file that gets passed around.
+pub fn without_addresses(line: &str) -> String {
+    let local = |c: char| c.is_ascii_alphanumeric() || "._%+-".contains(c);
+    let domain = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find('@') {
+        let start = rest[..at].char_indices().rev().take_while(|&(_, c)| local(c)).last().map_or(at, |(i, _)| i);
+        let end = at + 1 + rest[at + 1..].find(|c| !domain(c)).unwrap_or(rest.len() - at - 1);
+        if start < at && rest[at + 1..end].trim_end_matches('.').contains('.') {
+            out.push_str(&rest[..start]);
+            out.push_str("<email>");
+        } else {
+            out.push_str(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_transcript_keeps_no_email_address() {
+        let line = r#"{"email":"a.person+x@mail.example.com","organization":"a@b.co's Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#;
+        assert_eq!(super::without_addresses(line), r#"{"email":"<email>","organization":"<email>'s Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#);
+        assert_eq!(super::without_addresses("é@é.fr mañana x@y.z."), "é@é.fr mañana <email>");
     }
 }
 

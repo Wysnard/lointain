@@ -232,8 +232,10 @@ pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopp
     let mut server = Server { pipe, tools, record, stopper, next: 0, over: None };
     let outcome = server.drive(spec, setup, task);
     let Server { pipe, tools, .. } = server;
-    let (mut leftovers, tail) = pipe.finish();
+    // Our `lointain mcp` first: the two share the run's marker, and Codex's sweep would kill it
+    // while it was still ending by itself.
     let (own, _) = tools.server.finish();
+    let (mut leftovers, tail) = pipe.finish();
     leftovers.seen += own.seen;
     leftovers.killed += own.killed;
     leftovers.killed_programs.extend(own.killed_programs);

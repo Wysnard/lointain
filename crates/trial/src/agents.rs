@@ -308,7 +308,9 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
                     "systemPrompt": SYSTEM,
                 })
             };
-            Spec { program: node, args, env, cwd, meta: Some(meta), mode: (!setup.unlocked).then_some("dontAsk") }
+            // The adapter starts in the permission mode of the person's own settings (`auto` on
+            // this Mac). "default" asks before anything not allowed, and every ask is refused.
+            Spec { program: node, args, env, cwd, meta: Some(meta), mode: (!setup.unlocked).then_some("default") }
         }
         Agent::Codex => {
             let (node, args) = node_adapter(setup, "codex-acp")?;

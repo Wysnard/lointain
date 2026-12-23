@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::agents::{self, Agent, Route, Setup, Spec};
 use crate::lointain::Lointain;
 use crate::procs::Leftovers;
-use crate::record::{Record, Step};
+use crate::record::{self, Record, Step};
 
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -197,6 +197,13 @@ fn watch(lointain: Lointain, folder: u64, started: Instant, opts: &Options, stop
     })
 }
 
+/// An agent's error without the protocol around it.
+fn plain(why: &str) -> String {
+    let why = why.trim_start_matches("Internal error").trim_start_matches([':', ' ']);
+    let end = why.find(" {").unwrap_or(why.len());
+    record::without_addresses(&why[..end])
+}
+
 /// The first sentence of `words`, as a run's row can hold it.
 fn one_sentence(words: &str) -> String {
     let flat = words.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -304,6 +311,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
             Ending::TimedOut => ("Stopped: it took too long.".into(), true),
             Ending::NotSignedIn { .. } => (format!("{} is not signed in.", opts.agent.name()), true),
             Ending::Crashed { .. } => (format!("{} stopped unexpectedly.", opts.agent.name()), true),
+            Ending::Failed { why } => (agent_row::agent_text(&format!("{} could not do this: {}", opts.agent.name(), plain(why)), agent_row::MAX_RESULT), true),
             _ => (format!("{} could not do this.", opts.agent.name()), true),
         };
         let _ = lointain.end_run(&token, &sentence, stopped);

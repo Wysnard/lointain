@@ -148,14 +148,15 @@ pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopp
         let ended = |status: std::io::Result<std::process::ExitStatus>| Failure::Crashed(format!("the agent ended: {}", status.map_or_else(|e| e.to_string(), |s| s.to_string())));
         match future::select(Box::pin(connection), Box::pin(child.status())).await {
             Either::Left((Ok(()), _)) => Ok(()),
-            Either::Left((Err(e), status)) => match failure(&e) {
-                // The connection broke: if the process went with it, that is the news.
-                Failure::Failed(why) => match future::select(status, async_io::Timer::after(Duration::from_secs(2))).await {
+            // The connection broke under a request: the process going is the news. Any other
+            // error is the agent's own answer.
+            Either::Left((Err(e), status)) if agent_client_protocol::is_incoming_transport_closed(&e) => {
+                match future::select(status, async_io::Timer::after(Duration::from_secs(2))).await {
                     Either::Left((status, _)) => Err(ended(status)),
-                    Either::Right(_) => Err(Failure::Failed(why)),
-                },
-                other => Err(other),
-            },
+                    Either::Right(_) => Err(failure(&e)),
+                }
+            }
+            Either::Left((Err(e), _)) => Err(failure(&e)),
             Either::Right((status, connection)) => {
                 // What it wrote before it ended is still read.
                 match future::select(connection, async_io::Timer::after(Duration::from_secs(2))).await {
