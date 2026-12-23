@@ -1426,7 +1426,10 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             crate::agent_rows::settle(s);
             s.dirty = true;
             let info = folder_info(s, fid);
-            if let Some(f) = &info {
+            // A task from the bar says its answer; a run from the command line, that it is back.
+            if s.b.task_mut(fid).is_some_and(|t| t.sentence.is_some()) {
+                crate::agent_task::announce(s, fid);
+            } else if let Some(f) = &info {
                 let agent = f.agent.clone().unwrap_or_else(|| "The agent".into());
                 let verb = if stopped { "stopped" } else { "handed back" };
                 s.notify(format!("{agent} {verb} “{}”: Keep or Let go on its row, or in ⌘T", f.name));

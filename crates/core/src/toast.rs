@@ -61,6 +61,8 @@ pub enum ToastAction {
     OpenInSpace { space: u64, url: String },
     /// Go to the question waiting on an agent's folder, with the sidebar's keys on its answers.
     ShowQuestion(u64),
+    /// Open the whole answer of the task on an agent's folder.
+    ReadAnswer(u64),
 }
 
 impl ToastAction {
@@ -75,6 +77,7 @@ impl ToastAction {
             ToastAction::OpenSettings => "Open Settings",
             ToastAction::OpenInSpace { .. } => "Open there",
             ToastAction::ShowQuestion(_) => "Show",
+            ToastAction::ReadAnswer(_) => "Read",
         }
     }
 }

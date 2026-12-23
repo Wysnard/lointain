@@ -1374,6 +1374,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry to Morrowmere leaves at 17:45.".into())));
         demo_task_over(s);
     }),
+    // The notice an answer arrives with, over whatever the person is doing.
+    ("ask-notice", |s| {
+        let fid = demo_task_at_work(s);
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry to Morrowmere leaves at 17:45.".into())));
+        crate::agent_rows::settle_buttons(s);
+        s.bar_inline = true;
+    }),
     ("ask-answered-long", |s| {
         demo_long_answer(s);
     }),

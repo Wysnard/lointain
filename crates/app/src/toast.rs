@@ -247,6 +247,7 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
             ToastAction::OpenSettings => "Open Settings",
             ToastAction::OpenInSpace { .. } => "Open this page in the Space where you are signed in",
             ToastAction::ShowQuestion(_) => "Show the agent's question",
+            ToastAction::ReadAnswer(_) => "Read the whole answer",
         };
         p = p.child(
             row()

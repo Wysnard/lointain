@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, Outcome, Task, WORK_LIMIT_MS};
 use lointain_core::claude_code::{self, NAME};
+use lointain_core::toast::{Toast, ToastAction};
 use lointain_core::{Folder, FolderId, TabId};
 use lointain_engine::seam::Host;
 use rune::Tx;
@@ -21,6 +22,8 @@ use crate::agent_proc::{self, Job, Msg};
 use crate::agent_rows::ms;
 use crate::state::State;
 
+/// How much of an answer's sentence its notice shows.
+const TOAST_CHARS: usize = 72;
 /// The longest the clock counts between two looks: a Mac that slept did no work.
 const MAX_STEP_MS: u64 = 10_000;
 /// How long a program that was told its run is over has to end by itself.
@@ -266,9 +269,16 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     crate::agent_rows::settle(s);
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
-    let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
-    let place = elsewhere(s, fid);
-    s.notify(format!("{NAME} handed back “{name}”{place}"));
+    announce(s, fid);
+}
+
+/// The answer itself, wherever the person is, with one press to read it whole.
+pub fn announce(s: &mut State, fid: FolderId) {
+    let Some(sentence) = folder(s, fid).and_then(|f| f.task.as_ref()?.sentence.clone()) else { return };
+    let said = lointain_core::agent_row::quoted(NAME, "", &lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS));
+    let note = format!("{said}{}", elsewhere(s, fid));
+    let toast = Toast::success(note).with_action(ToastAction::ReadAnswer(fid.0)).with_private(s.b.in_private());
+    s.push_toast(toast);
 }
 
 /// " (Work)" for a folder in another Space than the one on screen; nothing for this one.

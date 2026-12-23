@@ -186,6 +186,14 @@ fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
     let (mut rt, fid) = running();
     let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
     say(&mut rt, fid, Msg::Over(Ok(answer.into())));
+    // The notice says the answer and reads it whole from anywhere.
+    let toast = rt.state.visible_toast().cloned().unwrap();
+    assert_eq!(toast.message, "Claude Code: “The last ferry leaves at 17:45.”");
+    rt.update(|s, tx| s.run_toast_action(&toast.action.unwrap(), tx));
+    frames(&mut rt, 5);
+    assert!(rt.state.confirm.is_some(), "Read opens it");
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
     assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Claude Code: “The last ferry leaves at 17:45.”"]);
     click(&mut rt, &format!("folder-act-read-{}", fid.0));
     assert_eq!(texts_in(&rt, "answer-task"), [TASK]);
