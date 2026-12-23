@@ -1,4 +1,4 @@
-$ sh verify/cargo-test.sh -q -p lointain-agent-trial --lib a_turn_over && sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle an_agent_that_shows_a_tool
+$ sh verify/cargo-test.sh -q --manifest-path crates/trial/Cargo.toml --lib a_turn_over && sh verify/cargo-test.sh -q --manifest-path crates/trial/Cargo.toml --test lifecycle an_agent_that_shows_a_tool
 mutate trial-fails-closed
 files crates/trial/src/drive.rs, crates/trial/src/record.rs
 planted 2 edits from the list you wrote.
