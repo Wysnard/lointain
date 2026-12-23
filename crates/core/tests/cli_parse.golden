@@ -845,15 +845,19 @@ resolve_target_js("@e1")
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // The first of its boxes: the middle of a link that wraps may be on neither line.
-  const r = el.getClientRects()[0] || el.getBoundingClientRect();
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  // A click lands on whatever is on top there, which may be something else.
-  const hit = el.getRootNode().elementFromPoint(x, y);
-  const label = hit && hit.closest('label');
-  if (hit && hit !== el && !el.contains(hit) && !(label && (label.control === el || label.contains(el)))) {
-    return { ok: false, error: 'something else is on top of that element (a ' + hit.tagName.toLowerCase() + '): close it or click it first' };
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...el.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  let x, y, over = null;
+  for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const hit = el.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) ? null : hit;
+    if (!over) break;
   }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   return {
     ok: true,
     x,
@@ -936,15 +940,19 @@ resolve_target_js("e12")
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // The first of its boxes: the middle of a link that wraps may be on neither line.
-  const r = el.getClientRects()[0] || el.getBoundingClientRect();
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  // A click lands on whatever is on top there, which may be something else.
-  const hit = el.getRootNode().elementFromPoint(x, y);
-  const label = hit && hit.closest('label');
-  if (hit && hit !== el && !el.contains(hit) && !(label && (label.control === el || label.contains(el)))) {
-    return { ok: false, error: 'something else is on top of that element (a ' + hit.tagName.toLowerCase() + '): close it or click it first' };
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...el.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  let x, y, over = null;
+  for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const hit = el.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) ? null : hit;
+    if (!over) break;
   }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   return {
     ok: true,
     x,
@@ -1027,15 +1035,19 @@ resolve_target_js("#q \"x\"")
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { ok: false, error: 'that element is disabled: a click does nothing' };
-  // The first of its boxes: the middle of a link that wraps may be on neither line.
-  const r = el.getClientRects()[0] || el.getBoundingClientRect();
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  // A click lands on whatever is on top there, which may be something else.
-  const hit = el.getRootNode().elementFromPoint(x, y);
-  const label = hit && hit.closest('label');
-  if (hit && hit !== el && !el.contains(hit) && !(label && (label.control === el || label.contains(el)))) {
-    return { ok: false, error: 'something else is on top of that element (a ' + hit.tagName.toLowerCase() + '): close it or click it first' };
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...el.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  let x, y, over = null;
+  for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const hit = el.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) ? null : hit;
+    if (!over) break;
   }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
   return {
     ok: true,
     x,

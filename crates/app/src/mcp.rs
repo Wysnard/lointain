@@ -8,7 +8,7 @@
 //! command line, and is written nowhere: not to stdout (every answer is scrubbed of it) nor to
 //! stderr.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
@@ -24,8 +24,9 @@ use crate::ipc;
 
 /// The most tool calls at once.
 const MAX_CALLS: usize = 16;
-/// How long calls already running are given to finish after stdin closes.
-const DRAIN: Duration = Duration::from_secs(5);
+/// How long calls already queued are given to finish after stdin closes. Each has its own limit
+/// inside this one.
+const DRAIN: Duration = Duration::from_secs(90);
 
 /// The run token from `file`, which only its owner may read, else from `from_env`.
 pub fn token(file: Option<&str>, from_env: Option<RunToken>) -> Result<RunToken, String> {
@@ -55,6 +56,8 @@ struct Socket {
     path: PathBuf,
     id: String,
     running: Running,
+    /// Pages waited for in vain, for the life of the server.
+    stuck: Arc<Mutex<HashSet<String>>>,
 }
 
 impl mcp::Browser for Socket {
@@ -84,6 +87,14 @@ impl mcp::Browser for Socket {
     fn sleep(&mut self, time: Duration) {
         std::thread::sleep(time);
     }
+
+    fn stuck(&mut self, page: &str) -> bool {
+        self.stuck.lock().unwrap().contains(page)
+    }
+
+    fn now_stuck(&mut self, page: &str) {
+        self.stuck.lock().unwrap().insert(page.to_string());
+    }
 }
 
 fn write(out: &Mutex<std::io::Stdout>, line: &serde_json::Value) -> bool {
@@ -98,27 +109,37 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let answer = {
         let (running, out, socket, token) = (running.clone(), out.clone(), socket.clone(), token.clone());
+        let stuck: Arc<Mutex<HashSet<String>>> = Arc::default();
         Arc::new(move |key: String, id: serde_json::Value, call: Call| {
             // Cancelled while it waited its turn: not run.
             if !running.lock().unwrap().contains_key(&key) {
                 return;
             }
-            let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone() } };
+            let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone(), stuck: stuck.clone() } };
             let result = run.run(call);
-            // A cancelled request gets no reply.
-            if running.lock().unwrap().remove(&key).is_some() {
-                write(&out, &mcp::reply(id, result.result()));
+            // A cancelled request gets no reply. With nobody reading, what is still queued is
+            // not run: it would act on pages with no one to hear of it.
+            let wanted = running.lock().unwrap().remove(&key).is_some();
+            if wanted && !write(&out, &mcp::reply(id, result.result())) {
+                running.lock().unwrap().clear();
             }
         })
     };
     let (turns, queue) = mpsc::channel::<(String, serde_json::Value, Call)>();
-    let mut calls = vec![{
+    let queued = {
         let answer = answer.clone();
         std::thread::spawn(move || queue.into_iter().for_each(|(key, id, call)| answer(key, id, call)))
-    }];
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        match mcp::read_message(&line, env!("CARGO_PKG_VERSION")) {
+    };
+    let mut asks: Vec<serde_json::Value> = Vec::new();
+    // Read as bytes: a line that is not UTF-8 gets "not JSON", not the end of the server.
+    let mut input = std::io::stdin().lock();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        if input.read_until(b'\n', &mut bytes).unwrap_or(0) == 0 {
+            break;
+        }
+        match mcp::read_message(&String::from_utf8_lossy(&bytes), env!("CARGO_PKG_VERSION")) {
             Message::None => {}
             Message::Reply(value) => {
                 if !write(&out, &value) {
@@ -131,7 +152,6 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
                 }
             }
             Message::Call { id, call } => {
-                calls.retain(|c| !c.is_finished());
                 let key = id.to_string();
                 if running.lock().unwrap().len() >= MAX_CALLS {
                     write(&out, &mcp::reply(id, Out::Error("too many tools are waiting: wait for one to finish".into()).result()));
@@ -140,7 +160,8 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
                 running.lock().unwrap().insert(key.clone(), None);
                 if call.waits_for_a_person() {
                     let answer = answer.clone();
-                    calls.push(std::thread::spawn(move || answer(key, id, call)));
+                    asks.push(id.clone());
+                    std::thread::spawn(move || answer(key, id, call));
                 } else {
                     let _ = turns.send((key, id, call));
                 }
@@ -148,11 +169,31 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
         }
     }
     drop(turns);
-    // The client is gone: a question of its own has no one to hear the answer, and the rest get a
-    // short while so a script piped in still reads its replies.
+    // The input is closed. A question has nobody left to hear its answer, so its connection is
+    // cut (the browser sees its caller go and takes the question back). What was queued is
+    // finished, as a script piped in expects. What could not be finished is said, not dropped.
+    let closed = |id: serde_json::Value| write(&out, &mcp::reply(id, Out::Error("lointain mcp's input closed before this finished".into()).result()));
+    let mut unfinished = 0;
+    for id in asks {
+        if let Some(stream) = running.lock().unwrap().remove(&id.to_string()) {
+            if let Some(stream) = stream {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+            closed(id);
+            unfinished += 1;
+        }
+    }
     let end = Instant::now() + DRAIN;
-    while calls.iter().any(|c| !c.is_finished()) && Instant::now() < end {
+    while !queued.is_finished() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(20));
+    }
+    let left: Vec<String> = running.lock().unwrap().drain().map(|(key, _)| key).collect();
+    for id in left.iter().filter_map(|key| serde_json::from_str(key).ok()) {
+        closed(id);
+        unfinished += 1;
+    }
+    if unfinished > 0 {
+        return Err(format!("{unfinished} call(s) were not finished before the input closed"));
     }
     Ok(())
 }

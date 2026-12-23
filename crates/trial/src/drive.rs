@@ -156,6 +156,8 @@ pub fn catch_signals() {
     unsafe {
         libc::signal(libc::SIGINT, handler);
         libc::signal(libc::SIGTERM, handler);
+        // The terminal closing: the agent would otherwise go on without anyone.
+        libc::signal(libc::SIGHUP, handler);
     }
 }
 
@@ -301,6 +303,10 @@ fn one_sentence(words: &str) -> String {
 
 pub fn run(opts: &Options) -> Result<Report, String> {
     let started = Instant::now();
+    // Claude has no stand-in model: going on would start the real one on the person's plan.
+    if opts.stub.is_some() && opts.agent == Agent::Claude {
+        return Err("--stub: there is no stand-in model for Claude, so nothing was started".into());
+    }
     std::fs::create_dir_all(&opts.out).map_err(|e| format!("cannot make {}: {e}", opts.out.display()))?;
     let transcript = opts.out.join("transcript.jsonl");
     let empty = |ending: Ending| Report {

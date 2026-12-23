@@ -25,6 +25,11 @@ impl Lointain {
         Ok(Lointain { socket: status.socket.into() })
     }
 
+    #[cfg(test)]
+    pub fn at(socket: std::path::PathBuf) -> Lointain {
+        Lointain { socket }
+    }
+
     pub fn send(&self, req: &IpcRequest) -> Result<IpcResponse, String> {
         let gone = |e: std::io::Error| format!("Lointain is gone: {e}");
         let mut stream = UnixStream::connect(&self.socket).map_err(gone)?;

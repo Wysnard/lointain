@@ -17,11 +17,24 @@ die() { echo "agent-trial: $1" >&2; exit "${2:-2}"; }
 
 install_adapters() {
   mkdir -p "$adapters"
-  [ -f "$adapters/package.json" ] || printf '{"name":"agent-trial-adapters","private":true}\n' >"$adapters/package.json"
-  # Exact versions, no install scripts, and not the two 340-400 MB program binaries they would
-  # otherwise bring: the person's own claude and codex are used.
-  (cd "$adapters" && npm install --ignore-scripts --omit=optional --save-exact --no-audit --no-fund \
-    @agentclientprotocol/claude-agent-acp@0.119.2 @agentclientprotocol/codex-acp@2.17.0)
+  cp scripts/agent-trial-adapters/package.json scripts/agent-trial-adapters/package-lock.json "$adapters/"
+  # What the committed lock names, checked against its hashes: no install scripts, and not the
+  # two 340-400 MB program binaries the adapters would otherwise bring (the person's own claude
+  # and codex are used).
+  (cd "$adapters" && npm ci --ignore-scripts --omit=optional --no-audit --no-fund)
+}
+
+# Only Claude and Codex over ACP (the route when none is named) need them, and Node with them.
+needs_adapters() {
+  local agent="" route=acp
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --agent) agent=${2:-} ;;
+      --route) route=${2:-} ;;
+    esac
+    shift
+  done
+  [ "$route" = acp ] && { [ "$agent" = claude ] || [ "$agent" = codex ]; }
 }
 
 case "${1:-}" in
@@ -29,11 +42,14 @@ case "${1:-}" in
   run | probe)
     sub=$1
     shift
-    [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
+    if [ "$sub" = run ] && needs_adapters "$@"; then
+      cmp -s scripts/agent-trial-adapters/package-lock.json "$adapters/package-lock.json" &&
+        [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
+    fi
     cargo build -q -p lointain-agent-trial
     downloads=$(mktemp -d)
     name=$(LOINTAIN_DOWNLOADS="$downloads" scripts/session.sh start 2>/dev/null) || die "no hidden session: run scripts/bundle.sh first"
-    trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM
+    trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM HUP
     home=$(scripts/session.sh home "$name")
     status=0
     LOINTAIN_HOME="$home" LOINTAIN_DOWNLOADS="$downloads" target/debug/agent-trial "$sub" --home "$home" "$@" || status=$?

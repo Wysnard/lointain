@@ -132,7 +132,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     println!("  report    {}", out.join("report.json").display());
     // A stand-in model does no task.
     let answered = (what == "task" && opts.stub.is_none()).then(|| fixtures::answered(&report));
-    let (said, code) = show::verdict(&report, items.as_deref(), answered);
+    let (said, code) = show::verdict(&report, items.as_deref(), answered, opts.stub.is_some());
     if !said.is_empty() {
         println!("{said}");
     }

@@ -271,3 +271,45 @@ fn a_program_that_is_not_there_starts_no_run() {
     assert!(matches!(report.ending, Ending::NotInstalled { .. }), "{:?}", report.ending);
     assert!(!lointain.row.lock().unwrap().started);
 }
+
+/// Closing the terminal hangs up the driver: the agent goes with it, and the run's row ends.
+#[test]
+fn a_hang_up_stops_the_agent_as_an_interrupt_does() {
+    let lointain = Lointain::start();
+    let out = lointain.dir.join("hup");
+    let mut driver = std::process::Command::new(env!("CARGO_BIN_EXE_agent-trial"))
+        .args(["run", "--agent", "fake", "--model", "deaf", "--task", "wait"])
+        .args(["--home", lointain.dir.to_str().unwrap()])
+        .args(["--lointain", lointain.dir.join("lointain").to_str().unwrap()])
+        .args(["--out", out.to_str().unwrap()])
+        .env("AGENT_TRIAL_FAKE_AGENT", env!("CARGO_BIN_EXE_fake-agent"))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let begun = Instant::now();
+    // The agent is at work once it has written into the transcript.
+    while std::fs::metadata(out.join("transcript.jsonl")).map(|m| m.len()).unwrap_or(0) == 0 {
+        assert!(begun.elapsed() < Duration::from_secs(20), "the agent never started");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    // SAFETY: the child is ours and still running.
+    unsafe { libc::kill(driver.id() as libc::pid_t, libc::SIGHUP) };
+    while driver.try_wait().unwrap().is_none() {
+        assert!(begun.elapsed() < Duration::from_secs(40), "the driver did not end");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let report: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.join("report.json")).expect("a report is written")).unwrap();
+    assert_eq!(report["report"]["leftovers"]["alive"], json!([]));
+    assert!(lointain.row.lock().unwrap().done, "the run's row ended");
+}
+
+#[test]
+fn a_stand_in_is_refused_where_there_is_none() {
+    let lointain = Lointain::start();
+    let mut opts = lointain.options("answer");
+    (opts.agent, opts.stub) = (Agent::Claude, Some("http://127.0.0.1:1".into()));
+    let why = drive::run(&opts).err().expect("refused");
+    assert!(why.contains("stand-in"), "{why}");
+    assert!(!lointain.row.lock().unwrap().started);
+}

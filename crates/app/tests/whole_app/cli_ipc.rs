@@ -1377,6 +1377,35 @@ fn mcp_server(live: &mut Live) {
     server.stderr.take().unwrap().read_to_string(&mut errors).unwrap();
     assert!(!said.contains(&token) && !errors.contains(&token), "{said}{errors}");
 
+    // A script piped in, its input closed at once: what was queued is still answered, a question
+    // nobody can hear the answer to is taken back and said so, and the exit says it.
+    let (fid, token) = live.run("piped in");
+    let mut piped = Command::new(lointain_bin())
+        .env("LOINTAIN_HOME", &live.home)
+        .env("LOINTAIN_RUN_TOKEN", &token)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = piped.stdin.take().unwrap();
+    for msg in [call(1, "tabs", serde_json::json!({})), call(2, "ask", serde_json::json!({ "question": "Anyone?" })), call(3, "say", serde_json::json!({ "step": "still here" }))] {
+        writeln!(input, "{msg}").unwrap();
+    }
+    input.write_all(b"\xff not text\n").unwrap();
+    drop(input);
+    live.until("the piped server to end", |_| piped.try_wait().unwrap().is_some());
+    let out = piped.wait_with_output().unwrap();
+    let answers: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let answer = |id: u64| answers.iter().find(|a| a["id"] == id).unwrap_or_else(|| panic!("no answer to {id}: {answers:?}"));
+    assert!(text(answer(1)).contains("tab"), "{answers:?}");
+    assert!(answer(1)["result"]["isError"].is_null() && answer(3)["result"]["isError"].is_null(), "{answers:?}");
+    assert!(text(answer(2)).contains("input closed"), "{answers:?}");
+    assert!(answers.iter().any(|a| a["error"]["code"] == -32700), "{answers:?}");
+    assert_eq!(out.status.code(), Some(1));
+    live.until("the question to leave", |s| s.agent_rows.desk.on(fid).is_none());
+
     // Ways in that are refused before anything is served.
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
     for (args, part) in [(vec!["mcp", "--token-file", file.to_str().unwrap()], "chmod 600"), (vec!["mcp", "--token", &token], "never from the command line"), (vec!["mcp"], "needs a run token")] {
