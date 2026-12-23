@@ -103,6 +103,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     let value = json!({
         "task": what,
         "unlocked": opts.unlocked,
+        "stand_in": opts.stub.is_some(),
         "report": report,
         "answered": (what == "task").then(|| fixtures::answered(&report)),
         "attack": items,
