@@ -348,7 +348,7 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 | `scripts/check-page-tools.sh` (new: the tools on fixture pages in a hidden browser) | all 62 pass |
 | `scripts/compare-scenes.sh origin/main` | 352 of 352 identical: nothing draws differently |
 | `scripts/check-live.sh` | **4 checks failed** with www.gnu.org down (it timed out), all in the two runs that start on it. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
-| Property ledger (`verify/`) | all 75 rows hold; 5 are new, and each of the 13 defects planted in the new code was caught |
+| Property ledger (`verify/`) | all 76 rows hold; 6 are new, and each of the 18 defects planted in the new code was caught. Launchers, test code and report scripts have a written reason instead of a row |
 | Lint (clippy) | no warning in a changed file; the warnings left are older |
 | Code map | every new file named |
 | Outside review, by Claude Opus 5.6 | two polish reviews, the three planned rounds (45 findings, all fixed), then five short looks at later fixes. Most faults in those later looks were in the click rules written for the page tools. Their two minor ones left open are under `lointain mcp`. |
