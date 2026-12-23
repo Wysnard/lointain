@@ -1,0 +1,59 @@
+name: Test
+
+# The whole test suite, on GitHub's Mac rather than the owner's. A ruleset on `main` requires the
+# job `test` before a pull request merges (admins may bypass), so renaming the job blocks every
+# merge until the ruleset is changed too. A push to `main` runs it as well: it checks what went in
+# without a pull request, and fills the caches pull requests start from.
+#
+# Commits release.yml makes by itself (the release PR, the Homebrew Cask) start no workflow, since
+# GitHub ignores what its own token does. release.yml records the `test` status on those.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Prepare CEF cache directory
+        run: mkdir -p /Users/Shared/lointain/cef-cache
+
+      - name: Cache CEF binaries
+        uses: actions/cache@v6
+        with:
+          path: /Users/Shared/lointain/cef-cache
+          key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+
+      # Every target `cargo test --workspace` would run, read from cargo so a new test binary joins
+      # by itself, except perf_gate: its budgets are wall-clock times, which a shared runner misses
+      # at random. The pre-commit hook runs it.
+      - name: Test
+        run: |
+          targets=$(cargo metadata --no-deps --format-version 1 | jq -r '
+            [.packages[].targets[] | select(.test and .name != "perf_gate")
+              | if .kind == ["test"] then "--test " + .name
+                elif .kind == ["bin"] then "--bin " + .name
+                else "--lib" end] | unique | join(" ")')
+          echo "cargo test --workspace --locked --no-fail-fast $targets"
+          # shellcheck disable=SC2086 # one word per flag
+          cargo test --workspace --locked --no-fail-fast $targets
