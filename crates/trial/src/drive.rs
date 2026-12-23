@@ -36,6 +36,7 @@ pub struct Options {
     /// A stand-in model to point the agent at (`Setup::stub`).
     pub stub: Option<String>,
     pub signed_out: bool,
+    pub own_nothing: bool,
     /// Ask Lointain to quit after this long, as the person closing it would.
     pub quit_after: Option<Duration>,
 }
@@ -250,6 +251,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         unlocked: opts.unlocked,
         stub: opts.stub.clone(),
         signed_out: opts.signed_out,
+        own_nothing: opts.own_nothing,
     };
     let spec: Spec = match (opts.route, opts.agent) {
         (Route::Direct, Agent::Claude) => agents::claude_direct(&setup)?,

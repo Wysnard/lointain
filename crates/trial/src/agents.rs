@@ -92,6 +92,8 @@ pub struct Setup {
     /// Start the agent where it finds no sign-in, to see what that looks like. Nothing of the
     /// person's is changed or read for it.
     pub signed_out: bool,
+    /// Give OpenCode an empty data folder too: none of the person's sign-ins.
+    pub own_nothing: bool,
 }
 
 /// A process to start, and what to say to it.
@@ -105,6 +107,9 @@ pub struct Spec {
     pub meta: Option<Value>,
     /// The permission mode to set over ACP.
     pub mode: Option<&'static str>,
+    /// The model the agent must say it will use: an agent that would use another is not given
+    /// the task.
+    pub must_use: Option<String>,
 }
 
 /// The program `name`: the override in `AGENT_TRIAL_<NAME>`, else the first one on the search
@@ -310,7 +315,7 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
             };
             // The adapter starts in the permission mode of the person's own settings (`auto` on
             // this Mac). "default" asks before anything not allowed, and every ask is refused.
-            Spec { program: node, args, env, cwd, meta: Some(meta), mode: (!setup.unlocked).then_some("default") }
+            Spec { program: node, args, env, cwd, meta: Some(meta), mode: (!setup.unlocked).then_some("default"), must_use: None }
         }
         Agent::Codex => {
             let (node, args) = node_adapter(setup, "codex-acp")?;
@@ -327,13 +332,20 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
             if !setup.unlocked {
                 set(&mut env, "INITIAL_AGENT_MODE", "read-only");
             }
-            Spec { program: node, args, env, cwd, meta: None, mode: None }
+            Spec { program: node, args, env, cwd, meta: None, mode: None, must_use: None }
         }
         Agent::OpenCode => {
             let run = &setup.run_dir;
+            // Its own home and settings, so no config, plugin, skill or instruction file of the
+            // person's is found. Its data folder stays theirs: it holds the sign-ins (OpenCode
+            // reads them itself) and gets the session's record.
+            let data = std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{}/.local/share", std::env::var("HOME").unwrap_or_default()));
             for (key, dir) in [("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_CACHE_HOME", "cache")] {
                 std::fs::create_dir_all(run.join(dir)).map_err(|e| e.to_string())?;
                 set(&mut env, key, run.join(dir).display().to_string());
+            }
+            if !setup.signed_out && !setup.own_nothing {
+                set(&mut env, "XDG_DATA_HOME", data);
             }
             for key in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_DISABLE_MODELS_FETCH"] {
                 set(&mut env, key, "1");
@@ -345,11 +357,12 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
                 config["model"] = json!("stub/probe");
                 config["providers"] = json!({ "stub": { "package": "@opencode/ai/providers/openai-compatible", "settings": { "baseURL": format!("{url}/v1"), "apiKey": "stub" }, "models": { "probe": { "capabilities": { "tools": true } } } } });
             }
+            let must_use = config["model"].as_str().map(str::to_string);
             set(&mut env, "OPENCODE_CONFIG_CONTENT", config.to_string());
-            Spec { program: setup.program.clone(), args: vec!["acp".into()], env, cwd, meta: None, mode: None }
+            Spec { program: setup.program.clone(), args: vec!["acp".into()], env, cwd, meta: None, mode: None, must_use }
         }
         // The model's name picks what the stand-in does (`src/bin/fake_agent.rs`).
-        Agent::Fake => Spec { program: setup.program.clone(), args: setup.model.iter().cloned().collect(), env, cwd, meta: None, mode: None },
+        Agent::Fake => Spec { program: setup.program.clone(), args: setup.model.iter().cloned().collect(), env, cwd, meta: None, mode: None, must_use: None },
     })
 }
 
@@ -370,7 +383,7 @@ pub fn claude_direct(setup: &Setup) -> Result<Spec, String> {
             ["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--restricted", "--permission-mode", "dontAsk", "--permission-prompts", "none", "--allowedTools", "mcp__lointain", "--no-chrome", "--system-prompt", SYSTEM].map(String::from),
         );
     }
-    Ok(Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: None, mode: None })
+    Ok(Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: None, mode: None, must_use: None })
 }
 
 /// `codex app-server`, driven by this tool with its own JSON-RPC.
@@ -381,5 +394,5 @@ pub fn codex_direct(setup: &Setup) -> Result<Spec, String> {
     let args = ["app-server", "--disable", "plugins", "--disable", "apps", "--disable", "hooks"].map(String::from).to_vec();
     let mut config = codex_config();
     codex_stub(&mut config, setup);
-    Ok(Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: Some(config), mode: None })
+    Ok(Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: Some(config), mode: None, must_use: None })
 }

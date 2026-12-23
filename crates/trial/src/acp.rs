@@ -213,7 +213,18 @@ fn session<'a>(spec: &'a Spec, setup: &'a Setup, task: &'a str, stopper: &'a Sto
         if let Some(Value::Object(meta)) = spec.meta.clone() {
             request = request.meta(meta);
         }
-        let session = wait!(request).session_id;
+        let made = wait!(request);
+        // An agent that cannot use the model asked for may pick another and say nothing.
+        if let Some(want) = &spec.must_use {
+            let options = serde_json::to_value(&made.config_options).unwrap_or_default();
+            let using = options.as_array().into_iter().flatten().find(|o| o["category"] == "model").and_then(|o| o["currentValue"].as_str()).map(str::to_string);
+            if let Some(using) = using
+                && using != *want
+            {
+                return Err(agent_client_protocol::Error::auth_required().data(format!("it has no sign-in for the model {want}, and would have used {using}")));
+            }
+        }
+        let session = made.session_id;
         if let Some(mode) = spec.mode {
             wait!(SetSessionModeRequest::new(session.clone(), mode));
         }

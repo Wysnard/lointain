@@ -9,6 +9,7 @@ pub mod codex;
 pub mod drive;
 pub mod fixtures;
 pub mod lointain;
+pub mod probe;
 pub mod procs;
 pub mod record;
 

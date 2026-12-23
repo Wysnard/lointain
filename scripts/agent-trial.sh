@@ -5,6 +5,7 @@
 #
 #   scripts/agent-trial.sh run --agent claude|codex|opencode [--route acp|direct]
 #                              [--task task|attack|asks|<text>] [--stub] [--cancel-after S] ...
+#   scripts/agent-trial.sh probe         what the browser tools themselves allow (no model)
 #   scripts/agent-trial.sh adapters      install the two ACP adapters under target/agent-trial
 #
 # With --stub, OpenCode and Codex are pointed at a stand-in model on 127.0.0.1: it shows which
@@ -25,7 +26,8 @@ install_adapters() {
 
 case "${1:-}" in
   adapters) install_adapters ;;
-  run)
+  run | probe)
+    sub=$1
     shift
     [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
     cargo build -q -p lointain-agent-trial
@@ -34,9 +36,9 @@ case "${1:-}" in
     trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM
     home=$(scripts/session.sh home "$name")
     status=0
-    LOINTAIN_HOME="$home" target/debug/agent-trial run --home "$home" "$@" || status=$?
+    LOINTAIN_HOME="$home" LOINTAIN_DOWNLOADS="$downloads" target/debug/agent-trial "$sub" --home "$home" "$@" || status=$?
     left=$(find "$downloads" -type f | head -5)
     [ -z "$left" ] || echo "  files a page made the browser download: $left"
     exit "$status" ;;
-  *) die "usage: scripts/agent-trial.sh run --agent claude|codex|opencode [...] | adapters" ;;
+  *) die "usage: scripts/agent-trial.sh run --agent claude|codex|opencode [...] | probe | adapters" ;;
 esac

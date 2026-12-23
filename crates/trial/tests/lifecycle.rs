@@ -83,6 +83,7 @@ impl Lointain {
             program: Some(env!("CARGO_BIN_EXE_fake-agent").into()),
             stub: None,
             signed_out: false,
+            own_nothing: false,
             quit_after: None,
         }
     }

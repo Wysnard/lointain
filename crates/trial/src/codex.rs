@@ -173,6 +173,14 @@ impl Server<'_> {
             return Ok(());
         }
         self.send(json!({ "method": "initialized" }))?;
+        // Asked first: without it a signed-out Codex retries for many seconds before it says so.
+        // The answer's account (an address among other things) is not kept.
+        if setup.stub.is_none() {
+            let Some(account) = self.request("account/read", json!({ "refreshToken": false }))? else { return Ok(()) };
+            if account["account"].is_null() && account["requiresOpenaiAuth"] == true {
+                return Err(Failure::NotSignedIn("Codex has no account".into()));
+            }
+        }
         let tools = self.tools.specs(self.record).map_err(Failure::Failed)?;
         let mut start = json!({
             "cwd": spec.cwd,
