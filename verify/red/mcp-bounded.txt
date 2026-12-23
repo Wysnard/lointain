@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::a_page_still_loading
 # defect: crates/core/src/mcp.rs:381 edit: a page that never loads is waited for far too long
 # exit: 101
-# digest: ed37d320bb46c00e
+# digest: cbb331174f415c36
 FAIL  mcp-bounded. a planted defect made the check fail at crates/core/src/mcp.rs:381: edit: a page that never loads is waited for far too long (exit 101)
 warning: unused variable: `wait`
    --> crates/core/src/mcp.rs:370:36
@@ -20,7 +20,7 @@ failures:
 
 ---- mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever stdout ----
 
-thread 'mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever' (10447035) panicked at crates/core/src/mcp/tests.rs:210:5:
+thread 'mcp::tests::a_page_still_loading_is_waited_for_and_not_for_ever' (10616690) panicked at crates/core/src/mcp/tests.rs:210:5:
 2000.1s
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

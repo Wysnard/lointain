@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::no_answer_of_a_tool
 # defect: crates/core/src/mcp.rs:402 edit: answers are not scrubbed
 # exit: 101
-# digest: 7994cae7a1eb3dc7
+# digest: 45e81eba817900e6
 FAIL  mcp-no-token-out. a planted defect made the check fail at crates/core/src/mcp.rs:402: edit: answers are not scrubbed (exit 101)
 warning: method `scrub` is never used
    --> crates/core/src/mcp.rs:405:8
@@ -23,7 +23,7 @@ failures:
 
 ---- mcp::tests::no_answer_of_a_tool_holds_the_token stdout ----
 
-thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (10445427) panicked at crates/core/src/mcp/tests.rs:121:13:
+thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (10614404) panicked at crates/core/src/mcp/tests.rs:121:13:
 open (fail: true): Error("broke near abababababababababababababababababababababababababababababababab"){"content":[{"text":"broke near abababababababababababababababababababababababababababababababab","type":"text"}],"isError":true}
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

@@ -5448,3 +5448,28 @@ ts	id	event	commit	hash	note	result
 2026-12-23T15:35:04Z	settings-parity	sync	56c754a	0474f751dbd94260	Page script fixes from the last look. Check run and passed.	holds
 2026-12-23T15:35:04Z	agent-run-tokens	run	56c754a	41af6b3d9a013b80	exit 0, 12.3 s	holds
 2026-12-23T15:35:16Z	agent-run-tokens	sync	56c754a	41af6b3d9a013b80	Page script fixes from the last look. Check run and passed.	holds
+2026-12-23T15:46:13Z	seam-sweep	run	2f010d5	de428bf9d250c22d	exit 0, 17.7 s	holds
+2026-12-23T15:46:30Z	seam-sweep	sync	2f010d5	de428bf9d250c22d	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:30Z	settings-parity	run	2f010d5	69f48df6f7d24c2e	exit 0, 9.5 s	holds
+2026-12-23T15:46:40Z	settings-parity	sync	2f010d5	69f48df6f7d24c2e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:40Z	jar-move-hint	run	2f010d5	9ae73ea0a340c22e	exit 0, 3.7 s	holds
+2026-12-23T15:46:44Z	jar-move-hint	sync	2f010d5	9ae73ea0a340c22e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:44Z	folder-app-flows	run	2f010d5	2626aff082823cf6	exit 0, 2.8 s	holds
+2026-12-23T15:46:47Z	folder-app-flows	sync	2f010d5	2626aff082823cf6	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:47Z	agent-run-tokens	run	2f010d5	4defdf8a24f75141	exit 0, 6.4 s	holds
+2026-12-23T15:46:53Z	agent-run-tokens	sync	2f010d5	4defdf8a24f75141	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:53Z	cli-space-name-cap	run	2f010d5	8070e648e01c1f3e	exit 0, 0.2 s	holds
+2026-12-23T15:46:54Z	cli-space-name-cap	sync	2f010d5	8070e648e01c1f3e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:54Z	agent-ask-never-hangs	run	2f010d5	cf184e7b75e90de9	exit 0, 5.9 s	holds
+2026-12-23T15:47:00Z	agent-ask-never-hangs	sync	2f010d5	cf184e7b75e90de9	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-run-token	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:00Z	mcp-run-token	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-no-token-out	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:00Z	mcp-no-token-out	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-bounded	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:01Z	mcp-bounded	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:21Z	mcp-run-token	mutate	2f010d5	b752b6f0212e5bfa	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T15:47:37Z	mcp-no-token-out	mutate	2f010d5	b752b6f0212e5bfa	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T15:47:53Z	mcp-bounded	mutate	2f010d5	b752b6f0212e5bfa	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T15:51:00Z	trial-ends-clean	mutate	2f010d5	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T15:51:21Z	trial-fails-closed	mutate	2f010d5	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
