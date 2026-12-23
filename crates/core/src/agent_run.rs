@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::agent_row::Verb;
 use crate::model::{Browser, FolderId, TabId};
 
 /// What a refused agent step answers, whatever the reason: it never says whether a folder or a
@@ -19,7 +20,7 @@ pub const REFUSED: &str = "this run token does not reach that (wrong or expired 
 /// What a request answers when its shape is outside any agent run's reach, whatever the token
 /// (so it says nothing about the token either).
 pub const AGENT_REACH: &str =
-    "an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>";
+    "an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>";
 
 /// What an agent may open: web pages, never Lointain's or Chromium's own.
 pub const AGENT_ADDRESSES: &str = "an agent run opens web pages only (http, https or about:blank)";
@@ -40,6 +41,17 @@ pub struct Runs {
     /// The tabs each run opened itself (its `folders open`, the tabs its pages opened): the only
     /// tabs it reaches. A tab the person drags into the folder stays the person's.
     opened: BTreeMap<FolderId, BTreeSet<TabId>>,
+    /// What each run's row says about it.
+    logs: BTreeMap<FolderId, RunLog>,
+}
+
+/// What a live run's row is drawn from, besides its tabs: when it started, what it last said it
+/// was doing, and its last page command. Times are the app's clock in milliseconds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunLog {
+    pub started_ms: i64,
+    pub said: Option<String>,
+    pub last: Option<(Verb, TabId, u64)>,
 }
 
 /// Prints the folders only: a token must never reach a log through `{:?}`.
@@ -58,6 +70,7 @@ impl Runs {
         self.tokens.retain(|_, f| *f != fid);
         self.tokens.insert(token.clone(), fid);
         self.opened.insert(fid, BTreeSet::new());
+        self.logs.insert(fid, RunLog::default());
         token
     }
 
@@ -66,6 +79,32 @@ impl Runs {
         if let Some(tabs) = self.opened.get_mut(&fid) {
             tabs.insert(tab);
         }
+    }
+
+    /// The log of the run over folder `fid`, while it is live.
+    pub fn log(&self, fid: FolderId) -> Option<&RunLog> {
+        self.logs.get(&fid)
+    }
+
+    pub fn log_mut(&mut self, fid: FolderId) -> Option<&mut RunLog> {
+        self.logs.get_mut(&fid)
+    }
+
+    /// The tabs the run over `fid` opened itself.
+    pub fn tabs_of(&self, fid: FolderId) -> impl Iterator<Item = TabId> + '_ {
+        self.opened.get(&fid).into_iter().flatten().copied()
+    }
+
+    /// `words` without any live token in it: an agent that says its own token by mistake must not
+    /// put it on screen or into the saved session.
+    pub fn scrub(&self, words: &str) -> String {
+        let mut out = words.to_string();
+        for t in self.tokens.keys() {
+            while let Some((from, to)) = find_token(&out, t) {
+                out.replace_range(from..to, "…");
+            }
+        }
+        out
     }
 
     /// The folder `token` may act on, if the token is live and its run still owns a running
@@ -97,6 +136,7 @@ impl Runs {
     pub fn end(&mut self, fid: FolderId) {
         self.tokens.retain(|_, f| *f != fid);
         self.opened.remove(&fid);
+        self.logs.remove(&fid);
     }
 
     /// Forgets every token whose run is over in `b` (the folder is gone, handed back or kept).
@@ -104,6 +144,7 @@ impl Runs {
         self.tokens.retain(|_, fid| b.folder_space(*fid).and_then(|s| b.space(s)).and_then(|s| s.folder(*fid)).is_some_and(|f| f.agent_running()));
         let live: BTreeSet<FolderId> = self.tokens.values().copied().collect();
         self.opened.retain(|fid, _| live.contains(fid));
+        self.logs.retain(|fid, _| live.contains(fid));
     }
 
     /// Whether a live token runs folder `fid`.
@@ -142,6 +183,17 @@ fn same(a: &[u8], b: &[u8]) -> bool {
         return false;
     }
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Where `token` stands in `words`, whatever is wedged between its characters: only ASCII
+/// letters and digits are compared, so an invisible character, an accent mark or a space, which
+/// drawing the words would drop or hide, does not carry a token past. Byte range in `words`.
+fn find_token(words: &str, token: &str) -> Option<(usize, usize)> {
+    let kept: Vec<(usize, char)> = words.char_indices().filter(|(_, c)| c.is_ascii_alphanumeric()).collect();
+    let compact: String = kept.iter().map(|(_, c)| c.to_ascii_lowercase()).collect();
+    let at = compact.find(&token.to_ascii_lowercase()).filter(|_| !token.is_empty())?;
+    let end = kept[at + token.len() - 1].0 + 1;
+    Some((kept[at].0, end))
 }
 
 #[cfg(test)]
@@ -272,6 +324,39 @@ mod tests {
         let (_, runs, (_, ka, _), (_, kb, _), _) = two_runs();
         let shown = format!("{runs:?}");
         assert!(!shown.contains(&ka) && !shown.contains(&kb), "{shown}");
+    }
+
+    #[test]
+    fn a_token_is_found_whatever_is_wedged_into_it() {
+        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let sp = b.active_space;
+        let fid = b.create_agent_folder(sp, "F", "claude").unwrap();
+        let mut runs = Runs::default();
+        let token = runs.start(fid, &[0xab; 32]);
+        let (a, z) = token.split_at(32);
+        for wedge in ["", "\u{200b}", "\u{ad}", "\u{2060}", "\u{34f}", " ", "-\n"] {
+            let out = runs.scrub(&format!("key {a}{wedge}{z}, done"));
+            assert_eq!(out, "key …, done", "{wedge:?}");
+        }
+        assert_eq!(runs.scrub(&format!("é {} é", token.to_uppercase())), "é … é");
+        assert_eq!(runs.scrub("abab is not a token"), "abab is not a token");
+    }
+
+    #[test]
+    fn a_runs_log_starts_with_it_and_ends_with_it_and_never_holds_a_token() {
+        let (mut b, mut runs, (fa, ka, ta), (fb, kb, _), _) = two_runs();
+        assert_eq!(runs.log(fa), Some(&RunLog::default()));
+        runs.log_mut(fa).unwrap().said = Some("reading".into());
+        assert_eq!(runs.tabs_of(fa).collect::<Vec<_>>(), [ta]);
+        let said = format!("using {ka} and {} now", kb.to_uppercase());
+        assert_eq!(runs.scrub(&said), "using … and … now");
+        assert_eq!(runs.scrub("plain words"), "plain words");
+        runs.end(fa);
+        assert_eq!(runs.log(fa), None);
+        let s = b.active_space;
+        b.hand_back_folder(s, fb).unwrap();
+        runs.prune(&b);
+        assert_eq!(runs.log(fb), None);
     }
 
     #[test]

@@ -725,19 +725,19 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::SpaceNew { name } => IpcResponse::ok(serde_json::json!({ "space_id": 3, "name": name })),
                 IpcRequest::SpaceDelete { .. } => IpcResponse::ok(serde_json::json!({ "deleted": 2, "closed_tabs": 1 })),
                 IpcRequest::Folder { cmd: FolderCmd::List { .. } } => IpcResponse::ok(vec![
-                    FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8, 9], color: None, agent: Some("claude".into()), done: false },
-                    FolderInfo { id: 10, name: "Refs".into(), space: "Personal".into(), section: "kept".into(), tabs: vec![11], color: Some("Sand".into()), agent: None, done: false },
+                    FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8, 9], color: None, agent: Some("claude".into()), done: false, result: None },
+                    FolderInfo { id: 10, name: "Refs".into(), space: "Personal".into(), section: "kept".into(), tabs: vec![11], color: Some("Sand".into()), agent: None, done: false, result: None },
                 ]),
                 IpcRequest::AsAgent { token, .. } if token.0 != "run-token-7" || handed_back => IpcResponse::err(lointain_core::agent_run::REFUSED),
                 IpcRequest::AsAgent { req, .. } => match *req {
                     IpcRequest::Folder { cmd: FolderCmd::Open { .. } } => IpcResponse::ok(tab(8, "Opened", false, false)),
                     IpcRequest::Folder { cmd: FolderCmd::Tabs } => IpcResponse::ok(serde_json::json!({
-                        "folder": FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false },
+                        "folder": FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false, result: None },
                         "tabs": [tab(8, "Opened", false, false)],
                     })),
                     IpcRequest::Folder { cmd: FolderCmd::Done | FolderCmd::Stop } => {
                         handed_back = true;
-                        IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: true })
+                        IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: true, result: None })
                     }
                     IpcRequest::Eval { tab: Some(8), .. } => IpcResponse::ok(serde_json::json!({ "value": "Opened" })),
                     IpcRequest::Eval { tab: Some(_), .. } => IpcResponse::err(lointain_core::agent_run::REFUSED),
@@ -747,14 +747,14 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                     IpcResponse::err("`folders open|tabs|done|stop` belong to an agent run: pass the token `folders new --agent` printed, with --token TOKEN")
                 }
                 IpcRequest::Folder { cmd: FolderCmd::New { agent: Some(_), .. } } => {
-                    let mut v = serde_json::to_value(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![], color: None, agent: Some("claude".into()), done: false }).unwrap();
+                    let mut v = serde_json::to_value(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![], color: None, agent: Some("claude".into()), done: false, result: None }).unwrap();
                     v["token"] = "run-token-7".into();
                     IpcResponse::ok(v)
                 }
                 IpcRequest::Folder { cmd: FolderCmd::LetGo { .. } } => IpcResponse::ok(serde_json::json!({ "folder": 7, "removed": true })),
                 IpcRequest::Folder { cmd: FolderCmd::Keep { folder } } if folder == "nope" => IpcResponse::err("folder 'nope' not found"),
                 IpcRequest::Folder { .. } => {
-                    IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false })
+                    IpcResponse::ok(FolderInfo { id: 7, name: "Flights".into(), space: "Personal".into(), section: "regular".into(), tabs: vec![8], color: None, agent: Some("claude".into()), done: false, result: None })
                 }
                 IpcRequest::SpaceSignOut { .. } => IpcResponse::ok(serde_json::json!({ "signed_out": 2 })),
                 IpcRequest::JarForget { jar } => IpcResponse::ok(serde_json::json!({ "forgot": jar })),
@@ -1079,4 +1079,229 @@ fn cli_binary_transcript_matches_golden() {
         let got_line = transcript.lines().nth(first.unwrap_or(0)).unwrap_or("");
         panic!("CLI transcript changed at line {first:?}: {got_line:?}; bless with `LOINTAIN_BLESS=1 cargo test -p lointain --test whole_app -- cli_ipc::` if intended");
     }
+}
+
+// ---- `folders ask` over the real socket ---------------------------------------------------------
+
+/// The app, its real socket and the real CLI as separate processes: every way a waiting
+/// `folders ask` ends, and none hangs. It runs in a process of its own, because the socket's
+/// inbox is one per process and this binary's other apps would take its requests.
+#[test]
+fn every_way_a_waiting_ask_ends_reaches_its_command() {
+    const CHILD: &str = "LOINTAIN_ASK_SOCKET_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return ask_endings();
+    }
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command", "--exact", "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .expect("run the test in its own process");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && said.contains("1 passed"), "{said}");
+}
+
+struct Live {
+    rt: Runtime<State>,
+    home: PathBuf,
+}
+
+impl Live {
+    /// A new run: its folder and its token.
+    fn run(&mut self, name: &str) -> (lointain_core::FolderId, String) {
+        let cmd = FolderCmd::New { name: name.into(), agent: Some("claude".into()), space: None, kept: false };
+        let data = self.person(cmd).data.unwrap();
+        (lointain_core::FolderId(data["id"].as_u64().unwrap()), data["token"].as_str().unwrap().to_string())
+    }
+
+    fn person(&mut self, cmd: FolderCmd) -> lointain_core::cli::IpcResponse {
+        ipc::handle_sync_request(&mut self.rt.state, &mut rune::Tx::default(), IpcRequest::Folder { cmd }).0
+    }
+
+    fn cli(&self, token: &str, args: &[&str]) -> std::process::Child {
+        use std::process::Stdio;
+        Command::new(lointain_bin())
+            .env("LOINTAIN_HOME", &self.home)
+            .env("LOINTAIN_RUN_TOKEN", token)
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("run lointain cli")
+    }
+
+    /// Runs frames, as the app does, until `done`.
+    fn until(&mut self, what: &str, mut done: impl FnMut(&mut State) -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !done(&mut self.rt.state) {
+            assert!(std::time::Instant::now() < end, "still waiting for {what}");
+            self.rt.frame(0.05);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// The command's end: its exit code and what it printed.
+    fn end_of(&mut self, mut child: std::process::Child) -> (Option<i32>, String) {
+        self.until("a command to end", |_| child.try_wait().unwrap().is_some());
+        let out = child.wait_with_output().unwrap();
+        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        (out.status.code(), said.trim().to_string())
+    }
+
+    /// `folders ask`, once its question is on the row.
+    fn ask(&mut self, fid: lointain_core::FolderId, token: &str) -> std::process::Child {
+        let child = self.cli(token, &["folders", "ask", "Fill in the dates?"]);
+        self.until("the question", |s| s.agent_rows.desk.on(fid).is_some());
+        child
+    }
+}
+
+fn ask_endings() {
+    let home = temp_home("ask");
+    let rt = make_app();
+    ipc::start_server(ipc::live_socket_path(&home), || {});
+    let mut live = Live { rt, home };
+
+    // Answered: the word, and only the word, on stdout.
+    for (yes, word) in [(true, "yes"), (false, "no")] {
+        let (fid, token) = live.run(&format!("answer {word}"));
+        let ask = live.ask(fid, &token);
+        let id = live.rt.state.agent_rows.desk.on(fid).unwrap().id;
+        // A second question while one is open is refused at once.
+        let second = live.cli(&token, &["folders", "ask", "And another?"]);
+        let (code, said) = live.end_of(second);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(said.contains("already has a question open"), "{said}");
+        let asked = live.rt.state.agent_rows.now_ms;
+        live.until("the guard", |s| s.agent_rows.now_ms > asked + 1600);
+        let clock = live.rt.state.agent_rows.now_ms as f64 / 1000.0;
+        assert!(lointain::agent_rows::answer(&mut live.rt.state, fid, id, yes, clock));
+        assert_eq!(live.end_of(ask), (Some(0), word.to_string()));
+    }
+
+    // The run ends while the question waits: by the agent, or by the person.
+    let by_agent: [&[&str]; 3] = [&["folders", "done"], &["folders", "stop"], &["folders", "done", "Two huts have beds."]];
+    for (n, args) in by_agent.into_iter().enumerate() {
+        let (fid, token) = live.run(&format!("agent ends {n}"));
+        let ask = live.ask(fid, &token);
+        let end = live.cli(&token, args);
+        assert_eq!(live.end_of(end).0, Some(0));
+        let (code, said) = live.end_of(ask);
+        assert_eq!(code, Some(1), "{args:?}: {said}");
+        assert!(said.contains("the run ended"), "{args:?}: {said}");
+    }
+    for n in 0..2 {
+        let name = format!("person ends {n}");
+        let (fid, token) = live.run(&name);
+        let ask = live.ask(fid, &token);
+        let cmd = match n {
+            0 => FolderCmd::Keep { folder: name },
+            _ => FolderCmd::LetGo { folder: name },
+        };
+        let resp = live.person(cmd);
+        assert!(resp.ok, "ending {n}: {resp:?}");
+        let (code, said) = live.end_of(ask);
+        assert_eq!(code, Some(1), "ending {n}: {said}");
+        assert!(said.contains("the run ended"), "ending {n}: {said}");
+    }
+
+    // Closing the folder's tabs is not ending the run: the question stays for the person.
+    let (fid, token) = live.run("closed tabs");
+    let open = live.cli(&token, &["folders", "open", "https://a.example"]);
+    assert_eq!(live.end_of(open).0, Some(0));
+    let mut ask = live.ask(fid, &token);
+    assert!(live.person(FolderCmd::Close { folder: "closed tabs".into() }).ok);
+    for _ in 0..10 {
+        live.rt.frame(0.05);
+    }
+    assert!(ask.try_wait().unwrap().is_none(), "still waiting");
+    let row = live.rt.state.b.current().folder(fid).expect("the folder stays, empty");
+    assert!(row.tabs.is_empty() && row.agent_running());
+    assert!(live.person(FolderCmd::LetGo { folder: "closed tabs".into() }).ok);
+    assert_eq!(live.end_of(ask).0, Some(1));
+
+    // Nobody answers in time.
+    let (fid, token) = live.run("too long");
+    let ask = live.cli(&token, &["folders", "ask", "Still there?", "--wait", "1"]);
+    let (code, said) = live.end_of(ask);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("nobody answered in time"), "{said}");
+    assert!(live.rt.state.agent_rows.desk.on(fid).is_none());
+
+    // The command is interrupted: the question leaves the row, and the run may ask again.
+    let (fid, token) = live.run("interrupted");
+    let mut ask = live.ask(fid, &token);
+    ask.kill().unwrap();
+    ask.wait().unwrap();
+    live.until("the question to leave", |s| s.agent_rows.desk.on(fid).is_none());
+    let again = live.ask(fid, &token);
+
+    // Another run's token, a made-up one and a handed-back one all get the usual refusal.
+    let (_, gone) = live.run("handed back");
+    let end = live.cli(&gone, &["folders", "done"]);
+    live.end_of(end);
+    let refused = lointain_core::agent_run::REFUSED;
+    for bad in ["0".repeat(64), gone] {
+        let tries: [&[&str]; 4] = [&["folders", "say", "hello"], &["folders", "ask", "may I?"], &["folders", "done", "all good"], &["folders", "stop", "enough"]];
+        for args in tries {
+            let child = live.cli(&bad, args);
+            let (code, said) = live.end_of(child);
+            assert_eq!(code, Some(1), "{args:?}: {said}");
+            assert!(said.contains(refused), "{args:?}: {said}");
+        }
+    }
+
+    // A token pasted into the words never reaches the row or the saved session.
+    let say = live.cli(&token, &["folders", "say", &format!("my token is {token}")]);
+    let (code, said) = live.end_of(say);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains(&token), "{said}");
+    assert!(!live.rt.state.runs.log(fid).unwrap().said.clone().unwrap().contains(&token));
+
+    // Nor does one pasted into a question.
+    let (other, asker) = live.run("asks with a token");
+    let question = format!("Use {asker}?");
+    let mut ask = live.cli(&asker, &["folders", "ask", &question]);
+    live.until("the question", |s| s.agent_rows.desk.on(other).is_some());
+    assert!(!live.rt.state.agent_rows.desk.on(other).unwrap().text.contains(&asker));
+    ask.kill().unwrap();
+    ask.wait().unwrap();
+    live.until("the question to leave", |s| s.agent_rows.desk.on(other).is_none());
+
+    // The app quits.
+    lointain::agent_rows::quit(&mut live.rt.state);
+    let (code, said) = live.end_of(again);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("quit before anyone answered"), "{said}");
+
+    let done = live.cli(&token, &["folders", "done", &format!("found it, {token}")]);
+    assert_eq!(live.end_of(done).0, Some(0));
+    let saved = serde_json::to_string(&lointain_core::session::save(&live.rt.state.b)).unwrap();
+    assert!(saved.contains("found it"), "the sentence is kept");
+    assert!(!saved.contains(&token), "a run token is never saved");
+}
+
+/// The app gone without a word (a crash, or quitting before the answer was written): the waiting
+/// command ends with an error instead of waiting.
+#[test]
+fn an_ask_ends_when_the_app_goes_without_answering() {
+    use std::io::{BufRead, BufReader};
+    let home = temp_home("askgone");
+    let sock = ipc::live_socket_path(&home);
+    ipc::ensure_socket_parent(&sock).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+    });
+    let out = Command::new(lointain_bin())
+        .env("LOINTAIN_HOME", &home)
+        .env("LOINTAIN_RUN_TOKEN", "run-token")
+        .args(["folders", "ask", "Still there?"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("did it quit?"), "{said}");
 }

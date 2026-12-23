@@ -285,11 +285,14 @@ pub struct SavedFolder {
     /// That run handed the folder back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agent_done: bool,
+    /// The sentence that run handed back with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_result: Option<String>,
 }
 
 impl Default for SavedFolder {
     fn default() -> Self {
-        Self { name: String::new(), regular: false, open: true, tabs: vec![], hue: None, color: None, agent: None, agent_done: false }
+        Self { name: String::new(), regular: false, open: true, tabs: vec![], hue: None, color: None, agent: None, agent_done: false, agent_result: None }
     }
 }
 
@@ -309,6 +312,7 @@ impl SavedFolder {
             color,
             agent: owner.as_ref().map(|o| o.agent.clone()),
             agent_done: owner.as_ref().is_some_and(|o| o.done),
+            agent_result: owner.as_ref().and_then(|o| o.result.clone()),
         }
     }
 
@@ -322,9 +326,11 @@ impl SavedFolder {
     }
 
     fn folder_owner(&self) -> Option<FolderOwner> {
-        let agent: String = self.agent.as_deref()?.trim().chars().take(crate::model::MAX_AGENT_NAME).collect();
+        // The file is the person's to edit: names and sentences are cleaned again.
+        let agent = crate::model::agent_name(self.agent.as_deref().filter(|a| !a.trim().is_empty())?);
         // A run cannot outlive the browser: after a restart its folder waits for an answer.
-        (!agent.is_empty()).then_some(FolderOwner { agent, done: true })
+        let result = self.agent_result.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
+        Some(FolderOwner { agent, done: true, result })
     }
 }
 
@@ -797,6 +803,7 @@ mod tests {
         let f = b.create_agent_folder(s1, "Run", "claude").unwrap();
         b.new_tab_in_folder(s1, f, "https://x.example").unwrap();
         b.hand_back_folder(s1, f).unwrap();
+        b.set_folder_result(s1, f, "Two fares found.").unwrap();
         b.set_folder_color(s1, f, Some(SpaceColor::Own("#aabbcc".into()))).unwrap();
         let k = b.create_folder(s1, "Keep", Section::Kept, &[a]).unwrap();
         b.set_folder_color(s1, k, Some(SpaceColor::Palette(2))).unwrap();
@@ -809,7 +816,7 @@ mod tests {
         assert!(r.check().is_empty(), "{:?}", r.check());
         let sp = r.current();
         let run = sp.folders.iter().find(|x| x.name == "Run").unwrap();
-        assert_eq!(run.owner, Some(FolderOwner { agent: "claude".into(), done: true }));
+        assert_eq!(run.owner, Some(FolderOwner { agent: "claude".into(), done: true, result: Some("Two fares found.".into()) }));
         assert_eq!(run.color, Some(SpaceColor::Own("#aabbcc".into())));
         let keep = sp.folders.iter().find(|x| x.name == "Keep").unwrap();
         assert_eq!((keep.color.clone(), keep.owner.clone()), (Some(SpaceColor::Palette(2)), None));
@@ -824,7 +831,7 @@ mod tests {
         let rf = running.create_agent_folder(rs, "Live run", "codex").unwrap();
         let after = restore(&serde_json::from_str(&serde_json::to_string(&save(&running)).unwrap()).unwrap()).unwrap();
         let live = after.current().folders.iter().find(|f| f.name == "Live run").unwrap();
-        assert_eq!(live.owner, Some(FolderOwner { agent: "codex".into(), done: true }));
+        assert_eq!(live.owner, Some(FolderOwner { agent: "codex".into(), done: true, result: None }));
         let _ = rf;
 
         // A space renamed after archiving still finds its folder after a restart.
@@ -862,7 +869,7 @@ mod tests {
         assert_eq!(folders, [("Reading", Section::Kept, 2, 0, true), ("Trip", Section::Regular, 2, 1, true), ("Agent run", Section::Regular, 1, 1, true)]);
         assert_eq!(b.archived_folders[0].folder.tabs[1].saved_title.as_deref(), Some("Home"), "a link keeps its origin");
         assert_eq!(b.archived_folders[1].folder.color, Some(SpaceColor::Own("#aabbcc".into())));
-        assert_eq!(b.archived_folders[2].folder.owner, Some(FolderOwner { agent: "claude".into(), done: true }));
+        assert_eq!(b.archived_folders[2].folder.owner, Some(FolderOwner { agent: "claude".into(), done: true, result: None }));
 
         assert_eq!(save(&b), saved, "and an older build reads back what it wrote");
 

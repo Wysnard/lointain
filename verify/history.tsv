@@ -4469,3 +4469,441 @@ ts	id	event	commit	hash	note	result
 2026-12-23T04:07:16Z	history-store	mutate	eb2daef	345273a8129695e1	killed 30, survived 1, invalid 0. 31 planted. Report in verify/mutation/history-store.txt	killed 30 of 31
 2026-12-23T04:07:22Z	history-expiry	run	6975eb1	a3cdc08f9382ff86	exit 0, 21.3 s	holds
 2026-12-23T04:07:43Z	history-store	run	6975eb1	345273a8129695e1	exit 0, 5 s	holds
+2026-12-23T05:33:38Z	agent-question-ends	add	262b7c7	90f01d88c28c0713	A run's question ends exactly once, whatever the order of presses, answers, a second ask, the run ending, the caller going, time passing and quit; after each of those that can end it, none stays open; a press in its first half second or on an old question answers nothing; words that would be cut are refused; an agent's words come out on one line, capped, without control, invisible or direction characters, and quoted as its own	unchecked
+2026-12-23T05:35:48Z	agent-ask-never-hangs	add	262b7c7	f1fc11cb93054ea0	A waiting folders ask always ends with an answer or a reason, and its question leaves the row: answered; the run done, stopped, kept or let go by agent or person; its time up; the command interrupted or killed; Lointain quitting or gone without a word; a second question while one is open and a bad or handed-back token are refused at once; closing the folder's tabs is not ending the run	unchecked
+2026-12-23T05:43:46Z	agent-question-ends	run	c46f204	b807110dfdd98030	exit 0, 21.6 s	holds
+2026-12-23T05:44:07Z	agent-ask-never-hangs	run	c46f204	44a3f81ffe9d14c8	exit 0, 7.4 s	holds
+2026-12-23T05:49:07Z	agent-question-ends	sync	1da40cf	b807110dfdd98030	read the diff: guard raised to 1.5 s, labels refused when cut; 12 of 12 planted defects caught by script	holds
+2026-12-23T05:49:07Z	agent-ask-never-hangs	sync	1da40cf	44a3f81ffe9d14c8	read agent_rows.rs and ipc.rs ask paths; 7 of 7 planted defects caught by script on a copy	holds
+2026-12-23T05:49:24Z	agent-question-ends	amend	bd99238	b807110dfdd98030	was {"property":"A run's question ends exactly once, whatever the order of presses, answers, a second ask, the run ending, the caller going, time passing and quit; after each of those that can end it, none stays open; a press in its first half second or on an old question answers nothing; words that would be cut are refused; an agent's words come out on one line, capped, without control, invisible or direction characters, and quoted as its own","covers":"crates/core/src/agent_row.rs","command":"cargo test -q -p lointain-core --lib agent_row::","level":"bounded"} evidence: the guard was raised from 0.5 s to 1.5 s after the second judge: buttons appear where tabs were	unchecked
+2026-12-23T05:50:03Z	model-invariants	run	bd99238	ca3447bcfe536d3c	exit 0, 10.8 s	holds
+2026-12-23T05:50:13Z	model-close-neighbour	run	bd99238	ca3447bcfe536d3c	exit 0, 0.4 s	holds
+2026-12-23T05:50:14Z	model-liveness	run	bd99238	ca3447bcfe536d3c	exit 0, 0.5 s	holds
+2026-12-23T05:50:14Z	rank-prefix	run	bd99238	4e217b0c88fadfef	exit 101, 0.9 s	broken
+2026-12-23T05:50:15Z	keys-defaults	run	bd99238	cabe26bc20f1b60b	exit 0, 0.5 s	holds
+2026-12-23T05:50:15Z	window-fit	run	bd99238	887c9a66aab023cd	exit 0, 0.3 s	holds
+2026-12-23T05:50:16Z	theme-tokens	run	bd99238	898cf4abe017a12d	exit 0, 0.3 s	holds
+2026-12-23T05:50:16Z	downloads-text	run	bd99238	daf8c1d906244306	exit 0, 6 s	holds
+2026-12-23T05:50:22Z	seam-replay	run	bd99238	e929d6e9bf615119	exit 0, 4.5 s	holds
+2026-12-23T05:50:27Z	seam-open-page	run	bd99238	f577d373c700b6fb	exit 0, 2.6 s	holds
+2026-12-23T05:50:29Z	seam-check	run	bd99238	e929d6e9bf615119	exit 0, 0.9 s	holds
+2026-12-23T05:50:30Z	seam-find	run	bd99238	c72a2995c17d1561	exit 0, 0.8 s	holds
+2026-12-23T05:50:31Z	seam-flows	run	bd99238	2959a2cd20259891	exit 0, 0.4 s	holds
+2026-12-23T05:50:31Z	seam-app-side	run	bd99238	c3520f6f95802a20	exit 0, 0.6 s	holds
+2026-12-23T05:50:32Z	seam-host	run	bd99238	35c273e041ed581f	exit 0, 0.6 s	holds
+2026-12-23T05:50:32Z	seam-events	run	bd99238	9ceba62534c2eea8	exit 0, 0.6 s	holds
+2026-12-23T05:50:33Z	seam-sweep	run	bd99238	0a0efe8a9098df97	exit 0, 5.9 s	holds
+2026-12-23T05:50:39Z	seam-events-sweep	run	bd99238	2d5c1857ec790582	exit 0, 14 s	holds
+2026-12-23T05:50:53Z	pump-liveness	run	bd99238	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-23T05:50:53Z	pump-transitions	run	bd99238	2df8794cc0abe7da	exit 0, 0.4 s	holds
+2026-12-23T05:50:54Z	ui-idle-no-work	run	bd99238	ca470deff6cec13b	exit 101, 1.6 s	broken
+2026-12-23T05:50:55Z	pointer-owner	run	bd99238	6671cd43d98bd281	exit 0, 0.5 s	holds
+2026-12-23T05:50:56Z	session-titled	run	bd99238	ffcdde01dfbb2ce8	exit 0, 0.3 s	holds
+2026-12-23T05:50:56Z	site-script-transitions	run	bd99238	eaff52e668171df4	exit 0, 284.2 s	holds
+2026-12-23T05:55:40Z	site-rest-and-colours	run	bd99238	b6754bc583c337e2	exit 0, 0.5 s	holds
+2026-12-23T05:55:41Z	split-invariants	run	bd99238	ca3447bcfe536d3c	exit 0, 0.3 s	holds
+2026-12-23T05:55:41Z	split-session	run	bd99238	ffcdde01dfbb2ce8	exit 0, 0.2 s	holds
+2026-12-23T05:55:41Z	split-layout	run	bd99238	94e8b11e932b921f	exit 0, 0.5 s	holds
+2026-12-23T05:55:42Z	split-pointer-pick	run	bd99238	6671cd43d98bd281	exit 0, 0.4 s	holds
+2026-12-23T05:55:42Z	split-flows	run	bd99238	5c5346224923c0ba	exit 0, 0.6 s	holds
+2026-12-23T05:55:43Z	model-place-tab	run	bd99238	ca3447bcfe536d3c	exit 0, 0.3 s	holds
+2026-12-23T05:55:43Z	model-drop-undo	run	bd99238	ca3447bcfe536d3c	exit 0, 0.4 s	holds
+2026-12-23T05:55:44Z	drag-flows	run	bd99238	36771f9dbabaf872	exit 0, 1.3 s	holds
+2026-12-23T05:55:45Z	private-model	run	bd99238	05d4a2dc097b5aaf	exit 0, 0.3 s	holds
+2026-12-23T05:55:45Z	private-no-leak	run	bd99238	6dae49b746d789a6	exit 0, 8 s	holds
+2026-12-23T05:55:53Z	private-flow	run	bd99238	aeca730872c5b9f8	exit 0, 0.7 s	holds
+2026-12-23T05:55:54Z	private-jars	run	bd99238	4bed4d4fd8ce4fb0	exit 0, 19.3 s	holds
+2026-12-23T05:56:13Z	appearance-controls	run	bd99238	1895cba4dcb8e6d8	exit 0, 3 s	holds
+2026-12-23T05:56:16Z	bar-scope	run	bd99238	4d8f01a0b437e041	exit 0, 3.9 s	holds
+2026-12-23T05:56:20Z	search-suggest	run	bd99238	5ed555ccafa4857d	exit 0, 0.9 s	holds
+2026-12-23T05:56:21Z	settings-config-edit	run	bd99238	5f3b6c9c515360a6	exit 0, 3.2 s	holds
+2026-12-23T05:56:24Z	pdf-preview	run	bd99238	0cccb5ba3295a5da	exit 0, 1.7 s	holds
+2026-12-23T05:56:26Z	minimal-icons	run	bd99238	2e728bb572ff24c0	exit 0, 0.5 s	holds
+2026-12-23T05:56:26Z	toast-notifications	run	bd99238	e54d27514cf0fd7b	exit 101, 2.9 s	broken
+2026-12-23T05:56:29Z	settings-parity	run	bd99238	58d615f5088b0e6e	exit 0, 1.7 s	holds
+2026-12-23T05:56:31Z	extensions-tiles	run	bd99238	cc14b91f1ea77ed5	exit 0, 3 s	holds
+2026-12-23T05:56:34Z	score-early-reject	run	bd99238	4e217b0c88fadfef	exit 0, 0.5 s	holds
+2026-12-23T05:56:35Z	tab-row-memo	run	bd99238	ca89e86c869bd238	exit 0, 0.9 s	holds
+2026-12-23T05:56:35Z	extensions-dock	run	bd99238	56ca396bc4c4de3a	exit 0, 4.9 s	holds
+2026-12-23T05:56:40Z	look-cache	run	bd99238	4ba526f03422dbac	exit 101, 17.9 s	broken
+2026-12-23T05:56:58Z	rank-equivalence	run	bd99238	4e217b0c88fadfef	exit 101, 0.9 s	broken
+2026-12-23T05:56:59Z	ext-manage-core	run	bd99238	2abcab20a6448197	exit 0, 0.6 s	holds
+2026-12-23T05:57:00Z	ext-settings-sole-manager	run	bd99238	c9c39c9a9ceae1f2	exit 0, 1.1 s	holds
+2026-12-23T05:57:01Z	space-jars-apart	run	bd99238	7615dbbd40558f03	exit 0, 0.3 s	holds
+2026-12-23T05:57:01Z	space-jar-folders	run	bd99238	d72b0680d7364695	exit 0, 0.4 s	holds
+2026-12-23T05:57:02Z	jar-move-hint	run	bd99238	e3e7148c2101f837	exit 0, 5.2 s	holds
+2026-12-23T05:57:07Z	folder-whole-steps	run	bd99238	40a7460751e4cc6a	exit 0, 0.4 s	holds
+2026-12-23T05:57:07Z	folder-app-flows	run	bd99238	456059cf9e29cb6a	exit 0, 1.5 s	holds
+2026-12-23T05:57:09Z	agent-run-tokens	run	bd99238	6b719ebcb5ee06ad	exit 101, 0.9 s	broken
+2026-12-23T05:57:10Z	horizon-tour	run	bd99238	5e8dfb049c05a5c0	exit 0, 0.1 s	holds
+2026-12-23T05:57:10Z	cmd-t-bar-overlay-and-battle-invariants	run	bd99238	633679e780f69506	exit 0, 3.2 s	holds
+2026-12-23T05:57:13Z	browser-break-scenarios	run	bd99238	17400e55b2c0c4b6	exit 0, 1.4 s	holds
+2026-12-23T05:57:14Z	leave-site-dialogs	run	bd99238	38cede76f2d56b2d	exit 0, 0.4 s	holds
+2026-12-23T05:57:15Z	cli-space-name-cap	run	bd99238	20dd298021a528a9	exit 0, 0.4 s	holds
+2026-12-23T05:57:15Z	display-sync-resync	run	bd99238	9a937ee6f625b8e2	exit 0, 0.5 s	holds
+2026-12-23T05:57:16Z	history-store	run	bd99238	345273a8129695e1	exit 0, 1.4 s	holds
+2026-12-23T05:57:17Z	history-timeline	run	bd99238	00708147f562da4a	exit 0, 0.3 s	holds
+2026-12-23T05:57:17Z	history-expiry	run	bd99238	a3cdc08f9382ff86	exit 0, 0.4 s	holds
+2026-12-23T05:57:18Z	agent-question-ends	run	bd99238	b807110dfdd98030	exit 0, 0.5 s	holds
+2026-12-23T05:57:18Z	agent-ask-never-hangs	run	bd99238	44a3f81ffe9d14c8	exit 0, 5.8 s	holds
+2026-12-23T05:57:57Z	agent-run-tokens	run	80f259a	6b719ebcb5ee06ad	exit 0, 10.5 s	holds
+2026-12-23T05:58:07Z	rank-prefix	run	80f259a	4e217b0c88fadfef	exit 0, 0.5 s	holds
+2026-12-23T05:58:08Z	rank-equivalence	run	80f259a	4e217b0c88fadfef	exit 101, 0.5 s	broken
+2026-12-23T05:58:08Z	agent-question-ends	run	80f259a	b807110dfdd98030	exit 0, 0.5 s	holds
+2026-12-23T05:58:12Z	model-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed; diff read	holds
+2026-12-23T05:58:15Z	agent-ask-never-hangs	sync	80f259a	44a3f81ffe9d14c8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	agent-question-ends	sync	80f259a	b807110dfdd98030	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	agent-run-tokens	sync	80f259a	6b719ebcb5ee06ad	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:15Z	appearance-controls	sync	80f259a	1895cba4dcb8e6d8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	bar-scope	sync	80f259a	4d8f01a0b437e041	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	browser-break-scenarios	sync	80f259a	17400e55b2c0c4b6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	cli-space-name-cap	sync	80f259a	20dd298021a528a9	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	cmd-t-bar-overlay-and-battle-invariants	sync	80f259a	633679e780f69506	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	display-sync-resync	sync	80f259a	9a937ee6f625b8e2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	downloads-text	sync	80f259a	daf8c1d906244306	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:16Z	drag-flows	sync	80f259a	36771f9dbabaf872	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	ext-manage-core	sync	80f259a	2abcab20a6448197	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	ext-settings-sole-manager	sync	80f259a	c9c39c9a9ceae1f2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	extensions-dock	sync	80f259a	56ca396bc4c4de3a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	extensions-tiles	sync	80f259a	cc14b91f1ea77ed5	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	folder-app-flows	sync	80f259a	456059cf9e29cb6a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	folder-whole-steps	sync	80f259a	40a7460751e4cc6a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:17Z	history-expiry	sync	80f259a	a3cdc08f9382ff86	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	history-store	sync	80f259a	345273a8129695e1	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	history-timeline	sync	80f259a	00708147f562da4a	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	horizon-tour	sync	80f259a	5e8dfb049c05a5c0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	jar-move-hint	sync	80f259a	e3e7148c2101f837	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	keys-defaults	sync	80f259a	cabe26bc20f1b60b	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	leave-site-dialogs	sync	80f259a	38cede76f2d56b2d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	minimal-icons	sync	80f259a	2e728bb572ff24c0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-close-neighbour	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-drop-undo	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:18Z	model-liveness	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	model-place-tab	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pdf-preview	sync	80f259a	0cccb5ba3295a5da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pointer-owner	sync	80f259a	6671cd43d98bd281	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-flow	sync	80f259a	aeca730872c5b9f8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-jars	sync	80f259a	4bed4d4fd8ce4fb0	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-model	sync	80f259a	05d4a2dc097b5aaf	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	private-no-leak	sync	80f259a	6dae49b746d789a6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pump-liveness	sync	80f259a	2df8794cc0abe7da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	pump-transitions	sync	80f259a	2df8794cc0abe7da	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:19Z	rank-prefix	sync	80f259a	4e217b0c88fadfef	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	score-early-reject	sync	80f259a	4e217b0c88fadfef	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-app-side	sync	80f259a	c3520f6f95802a20	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-check	sync	80f259a	e929d6e9bf615119	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-events	sync	80f259a	9ceba62534c2eea8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-events-sweep	sync	80f259a	2d5c1857ec790582	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-find	sync	80f259a	c72a2995c17d1561	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-flows	sync	80f259a	2959a2cd20259891	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-host	sync	80f259a	35c273e041ed581f	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-open-page	sync	80f259a	f577d373c700b6fb	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-replay	sync	80f259a	e929d6e9bf615119	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	seam-sweep	sync	80f259a	0a0efe8a9098df97	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:20Z	search-suggest	sync	80f259a	5ed555ccafa4857d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	session-titled	sync	80f259a	ffcdde01dfbb2ce8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	settings-config-edit	sync	80f259a	5f3b6c9c515360a6	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	settings-parity	sync	80f259a	58d615f5088b0e6e	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	site-rest-and-colours	sync	80f259a	b6754bc583c337e2	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	site-script-transitions	sync	80f259a	eaff52e668171df4	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	space-jar-folders	sync	80f259a	d72b0680d7364695	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	space-jars-apart	sync	80f259a	7615dbbd40558f03	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-flows	sync	80f259a	5c5346224923c0ba	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-invariants	sync	80f259a	ca3447bcfe536d3c	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-layout	sync	80f259a	94e8b11e932b921f	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:21Z	split-pointer-pick	sync	80f259a	6671cd43d98bd281	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	split-session	sync	80f259a	ffcdde01dfbb2ce8	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	tab-row-memo	sync	80f259a	ca89e86c869bd238	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	theme-tokens	sync	80f259a	898cf4abe017a12d	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	window-fit	sync	80f259a	887c9a66aab023cd	agent rows changed covered files; check passed on this change; diff read: run verbs, sidebar row, keys on its two buttons	holds
+2026-12-23T05:58:22Z	rank-equivalence	run	80f259a	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T05:58:27Z	rank-equivalence	sync	80f259a	4e217b0c88fadfef	failed once under load, passed on rerun; diff read	holds
+2026-12-23T05:58:34Z	look-cache	amend	80f259a	4ba526f03422dbac	was {"property":"Look::new's thread-local 8-slot cache returns the same colours, bar tones, fingerprint and theme as a fresh Look::build across Air, Private Night, a custom theme, several space colours and eviction","covers":"crates/ui/src/look.rs","command":"cargo test -q -p lointain-ui look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction","level":"bounded"} evidence: cargo test -p lointain-ui alone does not compile, on untouched origin/main too: rune needs the app's features	unchecked
+2026-12-23T05:58:34Z	look-cache	run	80f259a	4ba526f03422dbac	exit 0, 0.3 s	holds
+2026-12-23T05:58:34Z	look-cache	sync	80f259a	4ba526f03422dbac	command changed so it compiles; check passed	holds
+2026-12-23T06:08:59Z	ui-idle-no-work	run	73d95f5	ca470deff6cec13b	exit 0, 0.6 s	holds
+2026-12-23T06:09:00Z	ui-idle-no-work	sync	73d95f5	ca470deff6cec13b	passed on a quiet Mac	holds
+2026-12-23T06:09:00Z	toast-notifications	run	73d95f5	e54d27514cf0fd7b	exit 0, 1.6 s	holds
+2026-12-23T06:09:01Z	toast-notifications	sync	73d95f5	e54d27514cf0fd7b	passed on a quiet Mac	holds
+2026-12-23T06:20:29Z	model-invariants	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	model-close-neighbour	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	model-liveness	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:29Z	rank-prefix	run	f1753ae	4e217b0c88fadfef	exit 0, 0.3 s	holds
+2026-12-23T06:20:30Z	keys-defaults	run	f1753ae	cabe26bc20f1b60b	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	window-fit	run	f1753ae	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	theme-tokens	run	f1753ae	898cf4abe017a12d	exit 0, 0.2 s	holds
+2026-12-23T06:20:30Z	downloads-text	run	f1753ae	daf8c1d906244306	exit 0, 0.3 s	holds
+2026-12-23T06:20:30Z	seam-replay	run	f1753ae	e929d6e9bf615119	exit 0, 1.9 s	holds
+2026-12-23T06:20:32Z	seam-open-page	run	f1753ae	33f6076b6e77cce7	exit 0, 0.9 s	holds
+2026-12-23T06:20:33Z	seam-check	run	f1753ae	e929d6e9bf615119	exit 0, 0.3 s	holds
+2026-12-23T06:20:33Z	seam-find	run	f1753ae	c72a2995c17d1561	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-flows	run	f1753ae	3a02ad21a9ad38c2	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-app-side	run	f1753ae	3546f217993292d6	exit 0, 0.3 s	holds
+2026-12-23T06:20:34Z	seam-host	run	f1753ae	35c273e041ed581f	exit 0, 0.3 s	holds
+2026-12-23T06:20:35Z	seam-events	run	f1753ae	abbd6a0609785ab1	exit 0, 0.4 s	holds
+2026-12-23T06:20:35Z	seam-sweep	run	f1753ae	17ff4cdd90fa538e	exit 0, 2.9 s	holds
+2026-12-23T06:20:38Z	seam-events-sweep	run	f1753ae	0938ed591ba329c6	exit 0, 3 s	holds
+2026-12-23T06:20:41Z	pump-liveness	run	f1753ae	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T06:20:41Z	pump-transitions	run	f1753ae	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T06:20:41Z	ui-idle-no-work	run	f1753ae	60701d12b7bb3e73	exit 0, 0.5 s	holds
+2026-12-23T06:20:42Z	pointer-owner	run	f1753ae	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T06:20:42Z	session-titled	run	f1753ae	f2f1abb2fbd4dda4	exit 0, 0.2 s	holds
+2026-12-23T06:20:42Z	site-script-transitions	run	f1753ae	eaff52e668171df4	exit 0, 3.3 s	holds
+2026-12-23T06:20:46Z	site-rest-and-colours	run	f1753ae	b6754bc583c337e2	exit 0, 0.4 s	holds
+2026-12-23T06:20:46Z	split-invariants	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:46Z	split-session	run	f1753ae	f2f1abb2fbd4dda4	exit 0, 0.2 s	holds
+2026-12-23T06:20:46Z	split-layout	run	f1753ae	94e8b11e932b921f	exit 0, 0.3 s	holds
+2026-12-23T06:20:47Z	split-pointer-pick	run	f1753ae	6671cd43d98bd281	exit 0, 0.4 s	holds
+2026-12-23T06:20:47Z	split-flows	run	f1753ae	127d1c7edf37cc43	exit 0, 0.3 s	holds
+2026-12-23T06:20:47Z	model-place-tab	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:47Z	model-drop-undo	run	f1753ae	1fc5c5ada0e1f610	exit 0, 0.2 s	holds
+2026-12-23T06:20:48Z	drag-flows	run	f1753ae	36771f9dbabaf872	exit 0, 0.7 s	holds
+2026-12-23T06:20:48Z	private-model	run	f1753ae	80253f2cdfda92f1	exit 0, 0.2 s	holds
+2026-12-23T06:20:49Z	private-no-leak	run	f1753ae	911bc3fc11dacf09	exit 0, 2.3 s	holds
+2026-12-23T06:20:51Z	private-flow	run	f1753ae	18d43ce3a0cd6f06	exit 0, 0.4 s	holds
+2026-12-23T06:20:51Z	private-jars	run	f1753ae	4bed4d4fd8ce4fb0	exit 0, 10.5 s	holds
+2026-12-23T06:21:02Z	appearance-controls	run	f1753ae	cb10b960790af1c7	exit 0, 1.4 s	holds
+2026-12-23T06:21:03Z	bar-scope	run	f1753ae	ea29fb8f3dafaed5	exit 0, 0.8 s	holds
+2026-12-23T06:21:04Z	search-suggest	run	f1753ae	5ed555ccafa4857d	exit 0, 0.6 s	holds
+2026-12-23T06:21:05Z	settings-config-edit	run	f1753ae	5f3b6c9c515360a6	exit 0, 0.9 s	holds
+2026-12-23T06:21:06Z	pdf-preview	run	f1753ae	0cccb5ba3295a5da	exit 0, 0.8 s	holds
+2026-12-23T06:21:06Z	minimal-icons	run	f1753ae	2e728bb572ff24c0	exit 0, 0.3 s	holds
+2026-12-23T06:21:07Z	toast-notifications	run	f1753ae	78b0d0293582e3a5	exit 0, 1.4 s	holds
+2026-12-23T06:21:08Z	settings-parity	run	f1753ae	5e4cd36ac7ebd54f	exit 0, 0.9 s	holds
+2026-12-23T06:21:09Z	extensions-tiles	run	f1753ae	cc14b91f1ea77ed5	exit 0, 1 s	holds
+2026-12-23T06:21:10Z	score-early-reject	run	f1753ae	4e217b0c88fadfef	exit 0, 0.2 s	holds
+2026-12-23T06:21:10Z	tab-row-memo	run	f1753ae	ca89e86c869bd238	exit 0, 0.3 s	holds
+2026-12-23T06:21:10Z	extensions-dock	run	f1753ae	56ca396bc4c4de3a	exit 0, 1 s	holds
+2026-12-23T06:21:11Z	look-cache	run	f1753ae	4ba526f03422dbac	exit 0, 1.4 s	holds
+2026-12-23T06:21:13Z	rank-equivalence	run	f1753ae	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T06:21:13Z	ext-manage-core	run	f1753ae	2abcab20a6448197	exit 0, 0.2 s	holds
+2026-12-23T06:21:13Z	ext-settings-sole-manager	run	f1753ae	c9c39c9a9ceae1f2	exit 0, 0.5 s	holds
+2026-12-23T06:21:14Z	space-jars-apart	run	f1753ae	7615dbbd40558f03	exit 0, 0.2 s	holds
+2026-12-23T06:21:14Z	space-jar-folders	run	f1753ae	d72b0680d7364695	exit 0, 0.2 s	holds
+2026-12-23T06:21:14Z	jar-move-hint	run	f1753ae	e3e7148c2101f837	exit 0, 3.8 s	holds
+2026-12-23T06:21:18Z	folder-whole-steps	run	f1753ae	dd57e65ea057b4b4	exit 0, 0.2 s	holds
+2026-12-23T06:21:18Z	folder-app-flows	run	f1753ae	4718380d7fd7803e	exit 0, 1 s	holds
+2026-12-23T06:21:19Z	agent-run-tokens	run	f1753ae	56e0bf10a637c7dc	exit 0, 5.7 s	holds
+2026-12-23T06:21:25Z	horizon-tour	run	f1753ae	5e8dfb049c05a5c0	exit 0, 0 s	holds
+2026-12-23T06:21:25Z	cmd-t-bar-overlay-and-battle-invariants	run	f1753ae	6cde1f56936824db	exit 0, 1.8 s	holds
+2026-12-23T06:21:27Z	browser-break-scenarios	run	f1753ae	17400e55b2c0c4b6	exit 0, 0.9 s	holds
+2026-12-23T06:21:28Z	leave-site-dialogs	run	f1753ae	38cede76f2d56b2d	exit 0, 0.4 s	holds
+2026-12-23T06:21:28Z	cli-space-name-cap	run	f1753ae	20dd298021a528a9	exit 0, 0.2 s	holds
+2026-12-23T06:21:28Z	display-sync-resync	run	f1753ae	9a937ee6f625b8e2	exit 0, 0.2 s	holds
+2026-12-23T06:21:29Z	history-store	run	f1753ae	345273a8129695e1	exit 0, 0.7 s	holds
+2026-12-23T06:21:29Z	history-timeline	run	f1753ae	00708147f562da4a	exit 0, 0.2 s	holds
+2026-12-23T06:21:29Z	history-expiry	run	f1753ae	a3cdc08f9382ff86	exit 0, 0.3 s	holds
+2026-12-23T06:21:30Z	agent-question-ends	run	f1753ae	b807110dfdd98030	exit 0, 0.3 s	holds
+2026-12-23T06:21:30Z	agent-ask-never-hangs	run	f1753ae	99735f146b3203cc	exit 0, 4.4 s	holds
+2026-12-23T06:21:35Z	model-invariants	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	model-close-neighbour	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	model-liveness	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	rank-prefix	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	keys-defaults	sync	f1753ae	cabe26bc20f1b60b	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	window-fit	sync	f1753ae	887c9a66aab023cd	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	theme-tokens	sync	f1753ae	898cf4abe017a12d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	downloads-text	sync	f1753ae	daf8c1d906244306	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-replay	sync	f1753ae	e929d6e9bf615119	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-open-page	sync	f1753ae	33f6076b6e77cce7	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-check	sync	f1753ae	e929d6e9bf615119	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-find	sync	f1753ae	c72a2995c17d1561	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:35Z	seam-flows	sync	f1753ae	3a02ad21a9ad38c2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-app-side	sync	f1753ae	3546f217993292d6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-host	sync	f1753ae	35c273e041ed581f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-events	sync	f1753ae	abbd6a0609785ab1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-sweep	sync	f1753ae	17ff4cdd90fa538e	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	seam-events-sweep	sync	f1753ae	0938ed591ba329c6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pump-liveness	sync	f1753ae	2df8794cc0abe7da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pump-transitions	sync	f1753ae	2df8794cc0abe7da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	ui-idle-no-work	sync	f1753ae	60701d12b7bb3e73	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	pointer-owner	sync	f1753ae	6671cd43d98bd281	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	session-titled	sync	f1753ae	f2f1abb2fbd4dda4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	site-script-transitions	sync	f1753ae	eaff52e668171df4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:36Z	site-rest-and-colours	sync	f1753ae	b6754bc583c337e2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-invariants	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-session	sync	f1753ae	f2f1abb2fbd4dda4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-layout	sync	f1753ae	94e8b11e932b921f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-pointer-pick	sync	f1753ae	6671cd43d98bd281	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	split-flows	sync	f1753ae	127d1c7edf37cc43	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	model-place-tab	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	model-drop-undo	sync	f1753ae	1fc5c5ada0e1f610	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	drag-flows	sync	f1753ae	36771f9dbabaf872	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-model	sync	f1753ae	80253f2cdfda92f1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-no-leak	sync	f1753ae	911bc3fc11dacf09	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-flow	sync	f1753ae	18d43ce3a0cd6f06	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:37Z	private-jars	sync	f1753ae	4bed4d4fd8ce4fb0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	appearance-controls	sync	f1753ae	cb10b960790af1c7	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	bar-scope	sync	f1753ae	ea29fb8f3dafaed5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	search-suggest	sync	f1753ae	5ed555ccafa4857d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	settings-config-edit	sync	f1753ae	5f3b6c9c515360a6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	pdf-preview	sync	f1753ae	0cccb5ba3295a5da	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	minimal-icons	sync	f1753ae	2e728bb572ff24c0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	toast-notifications	sync	f1753ae	78b0d0293582e3a5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	settings-parity	sync	f1753ae	5e4cd36ac7ebd54f	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	extensions-tiles	sync	f1753ae	cc14b91f1ea77ed5	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	score-early-reject	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	tab-row-memo	sync	f1753ae	ca89e86c869bd238	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	extensions-dock	sync	f1753ae	56ca396bc4c4de3a	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:38Z	look-cache	sync	f1753ae	4ba526f03422dbac	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	rank-equivalence	sync	f1753ae	4e217b0c88fadfef	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	ext-manage-core	sync	f1753ae	2abcab20a6448197	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	ext-settings-sole-manager	sync	f1753ae	c9c39c9a9ceae1f2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	space-jars-apart	sync	f1753ae	7615dbbd40558f03	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	space-jar-folders	sync	f1753ae	d72b0680d7364695	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	jar-move-hint	sync	f1753ae	e3e7148c2101f837	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	folder-whole-steps	sync	f1753ae	dd57e65ea057b4b4	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	folder-app-flows	sync	f1753ae	4718380d7fd7803e	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	agent-run-tokens	sync	f1753ae	56e0bf10a637c7dc	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	horizon-tour	sync	f1753ae	5e8dfb049c05a5c0	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	f1753ae	6cde1f56936824db	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:39Z	browser-break-scenarios	sync	f1753ae	17400e55b2c0c4b6	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	leave-site-dialogs	sync	f1753ae	38cede76f2d56b2d	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	cli-space-name-cap	sync	f1753ae	20dd298021a528a9	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	display-sync-resync	sync	f1753ae	9a937ee6f625b8e2	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-store	sync	f1753ae	345273a8129695e1	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-timeline	sync	f1753ae	00708147f562da4a	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	history-expiry	sync	f1753ae	a3cdc08f9382ff86	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	agent-question-ends	sync	f1753ae	b807110dfdd98030	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:21:40Z	agent-ask-never-hangs	sync	f1753ae	99735f146b3203cc	re-run after the review fixes; check passed; diff read	holds
+2026-12-23T06:29:54Z	model-invariants	run	1658ac7	0b6f19292155e6e5	exit 0, 0.2 s	holds
+2026-12-23T06:29:55Z	model-close-neighbour	run	1658ac7	0b6f19292155e6e5	exit 0, 0.1 s	holds
+2026-12-23T06:29:55Z	model-liveness	run	1658ac7	0b6f19292155e6e5	exit 0, 0.1 s	holds
+2026-12-23T06:29:55Z	rank-prefix	run	1658ac7	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T06:29:55Z	keys-defaults	run	1658ac7	cabe26bc20f1b60b	exit 0, 0.2 s	holds
+2026-12-23T06:29:55Z	window-fit	run	1658ac7	887c9a66aab023cd	exit 0, 0.2 s	holds
+2026-12-23T06:29:56Z	theme-tokens	run	1658ac7	898cf4abe017a12d	exit 0, 0.2 s	holds
+2026-12-23T06:29:56Z	downloads-text	run	1658ac7	daf8c1d906244306	exit 0, 0.3 s	holds
+2026-12-23T06:29:56Z	seam-replay	run	1658ac7	e929d6e9bf615119	exit 0, 2.9 s	holds
+2026-12-23T06:29:59Z	seam-open-page	run	1658ac7	c9b06803c2734cce	exit 0, 0.9 s	holds
+2026-12-23T06:30:00Z	seam-check	run	1658ac7	e929d6e9bf615119	exit 0, 0.3 s	holds
+2026-12-23T06:30:00Z	seam-find	run	1658ac7	c72a2995c17d1561	exit 0, 0.3 s	holds
+2026-12-23T06:30:01Z	seam-flows	run	1658ac7	3a02ad21a9ad38c2	exit 0, 0.3 s	holds
+2026-12-23T06:30:01Z	seam-app-side	run	1658ac7	3546f217993292d6	exit 0, 0.4 s	holds
+2026-12-23T06:30:01Z	seam-host	run	1658ac7	35c273e041ed581f	exit 0, 0.4 s	holds
+2026-12-23T06:30:02Z	seam-events	run	1658ac7	abbd6a0609785ab1	exit 0, 0.3 s	holds
+2026-12-23T06:30:02Z	seam-sweep	run	1658ac7	44f477d989752771	exit 0, 3.1 s	holds
+2026-12-23T06:30:05Z	seam-events-sweep	run	1658ac7	0938ed591ba329c6	exit 0, 3 s	holds
+2026-12-23T06:30:08Z	pump-liveness	run	1658ac7	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2026-12-23T06:30:08Z	pump-transitions	run	1658ac7	2df8794cc0abe7da	exit 0, 0.3 s	holds
+2026-12-23T06:30:08Z	ui-idle-no-work	run	1658ac7	60701d12b7bb3e73	exit 0, 0.5 s	holds
+2026-12-23T06:30:09Z	pointer-owner	run	1658ac7	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T06:30:09Z	session-titled	run	1658ac7	f2f1abb2fbd4dda4	exit 0, 0.2 s	holds
+2026-12-23T06:30:09Z	site-script-transitions	run	1658ac7	eaff52e668171df4	exit 0, 5.5 s	holds
+2026-12-23T06:30:15Z	site-rest-and-colours	run	1658ac7	b6754bc583c337e2	exit 0, 0.4 s	holds
+2026-12-23T06:30:15Z	split-invariants	run	1658ac7	0b6f19292155e6e5	exit 0, 0.2 s	holds
+2026-12-23T06:30:15Z	split-session	run	1658ac7	f2f1abb2fbd4dda4	exit 0, 0.1 s	holds
+2026-12-23T06:30:16Z	split-layout	run	1658ac7	94e8b11e932b921f	exit 0, 0.2 s	holds
+2026-12-23T06:30:16Z	split-pointer-pick	run	1658ac7	6671cd43d98bd281	exit 0, 0.2 s	holds
+2026-12-23T06:30:16Z	split-flows	run	1658ac7	127d1c7edf37cc43	exit 0, 0.3 s	holds
+2026-12-23T06:30:16Z	model-place-tab	run	1658ac7	0b6f19292155e6e5	exit 0, 0.2 s	holds
+2026-12-23T06:30:16Z	model-drop-undo	run	1658ac7	0b6f19292155e6e5	exit 0, 0.2 s	holds
+2026-12-23T06:30:17Z	drag-flows	run	1658ac7	36771f9dbabaf872	exit 0, 0.6 s	holds
+2026-12-23T06:30:17Z	private-model	run	1658ac7	87aaa7fdeb962deb	exit 0, 0.2 s	holds
+2026-12-23T06:30:18Z	private-no-leak	run	1658ac7	911bc3fc11dacf09	exit 0, 2.3 s	holds
+2026-12-23T06:30:20Z	private-flow	run	1658ac7	18d43ce3a0cd6f06	exit 0, 0.4 s	holds
+2026-12-23T06:30:20Z	private-jars	run	1658ac7	4bed4d4fd8ce4fb0	exit 0, 11.3 s	holds
+2026-12-23T06:30:31Z	appearance-controls	run	1658ac7	188ab58bd8595cfa	exit 0, 1.3 s	holds
+2026-12-23T06:30:33Z	bar-scope	run	1658ac7	ea29fb8f3dafaed5	exit 0, 0.8 s	holds
+2026-12-23T06:30:34Z	search-suggest	run	1658ac7	5ed555ccafa4857d	exit 0, 0.5 s	holds
+2026-12-23T06:30:34Z	settings-config-edit	run	1658ac7	5f3b6c9c515360a6	exit 0, 0.9 s	holds
+2026-12-23T06:30:35Z	pdf-preview	run	1658ac7	0cccb5ba3295a5da	exit 0, 0.7 s	holds
+2026-12-23T06:30:36Z	minimal-icons	run	1658ac7	2e728bb572ff24c0	exit 0, 0.3 s	holds
+2026-12-23T06:30:36Z	toast-notifications	run	1658ac7	78b0d0293582e3a5	exit 0, 1.2 s	holds
+2026-12-23T06:30:37Z	settings-parity	run	1658ac7	5e4cd36ac7ebd54f	exit 0, 0.8 s	holds
+2026-12-23T06:30:38Z	extensions-tiles	run	1658ac7	cc14b91f1ea77ed5	exit 0, 1 s	holds
+2026-12-23T06:30:39Z	score-early-reject	run	1658ac7	4e217b0c88fadfef	exit 0, 0.2 s	holds
+2026-12-23T06:30:39Z	tab-row-memo	run	1658ac7	ca89e86c869bd238	exit 0, 0.2 s	holds
+2026-12-23T06:30:39Z	extensions-dock	run	1658ac7	56ca396bc4c4de3a	exit 0, 0.9 s	holds
+2026-12-23T06:30:40Z	look-cache	run	1658ac7	4ba526f03422dbac	exit 0, 1.4 s	holds
+2026-12-23T06:30:42Z	rank-equivalence	run	1658ac7	4e217b0c88fadfef	exit 0, 0.4 s	holds
+2026-12-23T06:30:42Z	ext-manage-core	run	1658ac7	2abcab20a6448197	exit 0, 0.2 s	holds
+2026-12-23T06:30:42Z	ext-settings-sole-manager	run	1658ac7	c9c39c9a9ceae1f2	exit 0, 0.4 s	holds
+2026-12-23T06:30:43Z	space-jars-apart	run	1658ac7	7615dbbd40558f03	exit 0, 0.2 s	holds
+2026-12-23T06:30:43Z	space-jar-folders	run	1658ac7	d72b0680d7364695	exit 0, 0.2 s	holds
+2026-12-23T06:30:43Z	jar-move-hint	run	1658ac7	e3e7148c2101f837	exit 0, 3.7 s	holds
+2026-12-23T06:30:47Z	folder-whole-steps	run	1658ac7	58969991042925a5	exit 0, 0.2 s	holds
+2026-12-23T06:30:47Z	folder-app-flows	run	1658ac7	4718380d7fd7803e	exit 0, 0.8 s	holds
+2026-12-23T06:30:48Z	agent-run-tokens	run	1658ac7	56e0bf10a637c7dc	exit 0, 5.6 s	holds
+2026-12-23T06:30:53Z	horizon-tour	run	1658ac7	5e8dfb049c05a5c0	exit 0, 0 s	holds
+2026-12-23T06:30:53Z	cmd-t-bar-overlay-and-battle-invariants	run	1658ac7	6cde1f56936824db	exit 0, 1.7 s	holds
+2026-12-23T06:30:55Z	browser-break-scenarios	run	1658ac7	17400e55b2c0c4b6	exit 0, 1 s	holds
+2026-12-23T06:30:56Z	leave-site-dialogs	run	1658ac7	38cede76f2d56b2d	exit 0, 0.3 s	holds
+2026-12-23T06:30:56Z	cli-space-name-cap	run	1658ac7	20dd298021a528a9	exit 0, 0.2 s	holds
+2026-12-23T06:30:57Z	display-sync-resync	run	1658ac7	9a937ee6f625b8e2	exit 0, 0.2 s	holds
+2026-12-23T06:30:57Z	history-store	run	1658ac7	345273a8129695e1	exit 0, 0.6 s	holds
+2026-12-23T06:30:57Z	history-timeline	run	1658ac7	00708147f562da4a	exit 0, 0.2 s	holds
+2026-12-23T06:30:58Z	history-expiry	run	1658ac7	a3cdc08f9382ff86	exit 0, 0.3 s	holds
+2026-12-23T06:30:58Z	agent-question-ends	run	1658ac7	038da5b2fe51ab4d	exit 0, 0.5 s	holds
+2026-12-23T06:30:58Z	agent-ask-never-hangs	run	1658ac7	8d7b1ac60774c427	exit 0, 5.1 s	holds
+2026-12-23T06:31:04Z	model-invariants	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	model-close-neighbour	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	model-liveness	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	rank-prefix	sync	1658ac7	4e217b0c88fadfef	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	keys-defaults	sync	1658ac7	cabe26bc20f1b60b	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	window-fit	sync	1658ac7	887c9a66aab023cd	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	theme-tokens	sync	1658ac7	898cf4abe017a12d	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	downloads-text	sync	1658ac7	daf8c1d906244306	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	seam-replay	sync	1658ac7	e929d6e9bf615119	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	seam-open-page	sync	1658ac7	c9b06803c2734cce	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	seam-check	sync	1658ac7	e929d6e9bf615119	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:04Z	seam-find	sync	1658ac7	c72a2995c17d1561	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-flows	sync	1658ac7	3a02ad21a9ad38c2	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-app-side	sync	1658ac7	3546f217993292d6	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-host	sync	1658ac7	35c273e041ed581f	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-events	sync	1658ac7	abbd6a0609785ab1	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-sweep	sync	1658ac7	44f477d989752771	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	seam-events-sweep	sync	1658ac7	0938ed591ba329c6	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	pump-liveness	sync	1658ac7	2df8794cc0abe7da	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	pump-transitions	sync	1658ac7	2df8794cc0abe7da	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	ui-idle-no-work	sync	1658ac7	60701d12b7bb3e73	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	pointer-owner	sync	1658ac7	6671cd43d98bd281	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	session-titled	sync	1658ac7	f2f1abb2fbd4dda4	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	site-script-transitions	sync	1658ac7	eaff52e668171df4	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:05Z	site-rest-and-colours	sync	1658ac7	b6754bc583c337e2	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	split-invariants	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	split-session	sync	1658ac7	f2f1abb2fbd4dda4	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	split-layout	sync	1658ac7	94e8b11e932b921f	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	split-pointer-pick	sync	1658ac7	6671cd43d98bd281	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	split-flows	sync	1658ac7	127d1c7edf37cc43	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	model-place-tab	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	model-drop-undo	sync	1658ac7	0b6f19292155e6e5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	drag-flows	sync	1658ac7	36771f9dbabaf872	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	private-model	sync	1658ac7	87aaa7fdeb962deb	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	private-no-leak	sync	1658ac7	911bc3fc11dacf09	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	private-flow	sync	1658ac7	18d43ce3a0cd6f06	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	private-jars	sync	1658ac7	4bed4d4fd8ce4fb0	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:06Z	appearance-controls	sync	1658ac7	188ab58bd8595cfa	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	bar-scope	sync	1658ac7	ea29fb8f3dafaed5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	search-suggest	sync	1658ac7	5ed555ccafa4857d	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	settings-config-edit	sync	1658ac7	5f3b6c9c515360a6	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	pdf-preview	sync	1658ac7	0cccb5ba3295a5da	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	minimal-icons	sync	1658ac7	2e728bb572ff24c0	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	toast-notifications	sync	1658ac7	78b0d0293582e3a5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	settings-parity	sync	1658ac7	5e4cd36ac7ebd54f	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	extensions-tiles	sync	1658ac7	cc14b91f1ea77ed5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	score-early-reject	sync	1658ac7	4e217b0c88fadfef	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	tab-row-memo	sync	1658ac7	ca89e86c869bd238	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	extensions-dock	sync	1658ac7	56ca396bc4c4de3a	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	look-cache	sync	1658ac7	4ba526f03422dbac	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:07Z	rank-equivalence	sync	1658ac7	4e217b0c88fadfef	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	ext-manage-core	sync	1658ac7	2abcab20a6448197	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	ext-settings-sole-manager	sync	1658ac7	c9c39c9a9ceae1f2	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	space-jars-apart	sync	1658ac7	7615dbbd40558f03	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	space-jar-folders	sync	1658ac7	d72b0680d7364695	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	jar-move-hint	sync	1658ac7	e3e7148c2101f837	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	folder-whole-steps	sync	1658ac7	58969991042925a5	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	folder-app-flows	sync	1658ac7	4718380d7fd7803e	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	agent-run-tokens	sync	1658ac7	56e0bf10a637c7dc	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	horizon-tour	sync	1658ac7	5e8dfb049c05a5c0	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	cmd-t-bar-overlay-and-battle-invariants	sync	1658ac7	6cde1f56936824db	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	browser-break-scenarios	sync	1658ac7	17400e55b2c0c4b6	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	leave-site-dialogs	sync	1658ac7	38cede76f2d56b2d	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:08Z	cli-space-name-cap	sync	1658ac7	20dd298021a528a9	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	display-sync-resync	sync	1658ac7	9a937ee6f625b8e2	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	history-store	sync	1658ac7	345273a8129695e1	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	history-timeline	sync	1658ac7	00708147f562da4a	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	history-expiry	sync	1658ac7	a3cdc08f9382ff86	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	agent-question-ends	sync	1658ac7	038da5b2fe51ab4d	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:31:09Z	agent-ask-never-hangs	sync	1658ac7	8d7b1ac60774c427	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:35:33Z	waived-crates-core-src-agent-row-tests-rs	waive	137c067		test code: it is the check for agent_row.rs, proven by the planted defects in verify/red/agent-question-ends.txt	waived

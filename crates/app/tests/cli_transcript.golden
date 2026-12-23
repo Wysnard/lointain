@@ -27,7 +27,14 @@ LIVE BROWSER CONTROL:
                        shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       say <step>                what the folder's row says you are doing
+                       ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
+                                                 waits for a click and prints yes or no; exits 1 if the run
+                                                 ends first or --wait runs out (30 min by default, 24 h at
+                                                 most). Question 100 characters at most, label 24. The answer
+                                                 is to you only: Lointain enforces nothing from it
+                       done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -91,7 +98,14 @@ LIVE BROWSER CONTROL:
                        shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       say <step>                what the folder's row says you are doing
+                       ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
+                                                 waits for a click and prints yes or no; exits 1 if the run
+                                                 ends first or --wait runs out (30 min by default, 24 h at
+                                                 most). Question 100 characters at most, label 24. The answer
+                                                 is to you only: Lointain enforces nothing from it
+                       done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -155,7 +169,14 @@ LIVE BROWSER CONTROL:
                        shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
-                       open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
+                       say <step>                what the folder's row says you are doing
+                       ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
+                                                 waits for a click and prints yes or no; exits 1 if the run
+                                                 ends first or --wait runs out (30 min by default, 24 h at
+                                                 most). Question 100 characters at most, label 24. The answer
+                                                 is to you only: Lointain enforces nothing from it
+                       done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
@@ -2508,19 +2529,19 @@ $ lointain folders let-go Refs --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain status --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain eval document.title --token run-token-7
 exit: Some(2)
 stdout:
 stderr:
-error: an agent run's token reaches only `folders open|tabs|done|stop` and page commands with --tab <one of its folder's tabs>
+error: an agent run's token reaches only `folders open|tabs|say|ask|done|stop` and page commands with --tab <one of its folder's tabs>
 
 $ lointain folders done
 exit: Some(1)
@@ -2575,7 +2596,7 @@ $ lointain folders fly
 exit: Some(2)
 stdout:
 stderr:
-error: unknown folders subcommand 'fly' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)
+error: unknown folders subcommand 'fly' (expected list, new, open, tabs, say, ask, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)
 
 $ lointain open example.com --space Work --private --background
 exit: Some(0)

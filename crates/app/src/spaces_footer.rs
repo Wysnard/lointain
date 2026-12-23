@@ -1160,6 +1160,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         } else {
             format!("Space {}", sp.name)
         };
+        // A run in another Space waiting on an answer: a still dot on that Space's dot, no more.
+        let asks = !current && crate::agent_rows::space_asks(s, id);
+        let label = if asks { format!("{label}, an agent has a question") } else { label };
         let tip = if sp.private { "Private browsing" } else { sp.name.as_str() };
         let motion = if reduced_motion {
             rune::Curve::Instant.into()
@@ -1206,6 +1209,15 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                 .edge(dot_border)
                 .scale(if over { 1.32 } else { 1.0 })
                 .scale_motion(motion)
+        };
+        let inner = if asks {
+            el()
+                .key(format!("space-asks-{}", id.0))
+                .size(16.0, 16.0)
+                .child(row().size(16.0, 16.0).center().child(inner).absolute(0.0, 0.0))
+                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.page).absolute(10.0, 0.0))
+        } else {
+            inner
         };
         let mut dot = row()
             .key(format!("space-{}", id.0))

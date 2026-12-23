@@ -612,5 +612,5 @@ impl Browser {
 /// (and the run's token, which reaches only the folder's old id) ended when it went away, so it
 /// waits for the person rather than showing a run with no agent behind it.
 fn handed_back(owner: &Option<FolderOwner>) -> Option<FolderOwner> {
-    owner.as_ref().map(|o| FolderOwner { agent: o.agent.clone(), done: true })
+    owner.as_ref().map(|o| FolderOwner { agent: o.agent.clone(), done: true, result: o.result.clone() })
 }

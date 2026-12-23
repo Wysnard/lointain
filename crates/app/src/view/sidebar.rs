@@ -7,6 +7,7 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::{BarMode, State};
 
+use super::agent_row;
 use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, space_dot_near_item};
 use super::rows::{kept_tab_row, row_slot, split_row};
 use super::{address_cow, chord, hand, icon_button, nav_sidebar_button, sidebar_hover, sidebar_icon, sidebar_ink, sidebar_on_right, sidebar_regular};
@@ -1448,85 +1449,16 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     .child(icon(&icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
                     .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)),
             );
-        // An agent's folder: while the run is on, a spark in the command tone (the same in every
-        // space) and the agent's name; once handed back, the question is asked right on the row,
-        // with Keep and Let go.
-        if let Some(o) = &f.owner {
+        // An agent's folder: the time and a spark while its run is on, a check once handed back.
+        // What it is doing, asking or found is under the header (`agent_row.rs`).
+        let run = crate::agent_rows::running(s, f);
+        let going = run.is_some();
+        if let Some(mark) = agent_row::mark(l, fid, f, run.as_ref()) {
             let edge = if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 };
-            // Handed back: a quiet check and the agent's name; on hover or keyboard focus, the two
-            // answers. The name stays readable and two waiting folders stay apart.
-            let answering = (hovered || chosen || focused) && !dragging;
-            if o.done && !answering {
-                let mut mark = row()
-                    .key(format!("folder-agent-{}", fid.0))
-                    .label(format!("Handed back: {}", o.agent))
-                    .gap(3.0)
-                    .center_y()
-                    .shrink_by(0.0)
-                    .mr(if is_open { edge } else { 8.0 })
-                    .child(icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0));
-                if is_open {
-                    mark = mark.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate());
-                }
-                row_el = row_el.child(mark);
-            } else if o.done {
-                let pill = |key: String, label: String, word: &'static str, keep: bool| {
-                    row()
-                        .key(key)
-                        .role("button")
-                        .focusable(true)
-                        .press_on_return()
-                        .label(label)
-                        .h(20.0)
-                        .px(7.0)
-                        .center()
-                        .radius(6.0)
-                        .shrink_by(0.0)
-                        .fill(l.ink.alpha(if keep { 0.075 } else { 0.04 }))
-                        .hover_fill(l.ink.alpha(0.12))
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut State, tx: &mut Tx| {
-                            if keep {
-                                s.convert_folder(fid, Section::Kept);
-                            } else {
-                                s.let_go_folder(fid);
-                            }
-                            tx.animated();
-                        })
-                        .child(text(word).font(l.font(11.0, if keep { 600.0 } else { 500.0 })).color(if keep { ink } else { l.muted }))
-                };
-                row_el = row_el.child(
-                    row()
-                        .key(format!("folder-answer-{}", fid.0))
-                        .label(format!("Handed back: {}", o.agent))
-                        .gap(4.0)
-                        .center_y()
-                        .shrink_by(0.0)
-                        .mr(edge)
-                        .child(pill(format!("folder-keep-{}", fid.0), format!("Keep “{}”", f.name), "Keep", true))
-                        .child(pill(format!("folder-let-go-{}", fid.0), format!("Let go of “{}”", f.name), "Let go", false)),
-                );
-            } else {
-                let mut mark = row()
-                    .key(format!("folder-agent-{}", fid.0))
-                    .label(format!("Agent working: {}", o.agent))
-                    .gap(3.0)
-                    .center_y()
-                    .shrink_by(0.0)
-                    .mr(if is_open { edge } else { 8.0 })
-                    .child(icon(&icons::SPARK, 11.0).color(l.command_tone().ink).shrink_by(0.0));
-                // Collapsed, the spark alone: the name would run into the tab count.
-                if is_open {
-                    mark = mark.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate());
-                }
-                row_el = row_el.child(mark);
-            }
+            row_el = row_el.child(mark.mr(if is_open { edge } else { 6.0 }));
         }
 
-        // While a handed-back folder shows its two answers on hover, its menu is a right-click
-        // away; from the keyboard, focus still brings the "…" button.
-        let asks = f.owner.as_ref().is_some_and(|o| o.done) && (hovered || chosen) && !focused;
-        if (hovered || chosen || (focused && is_open)) && !dragging && !asks {
+        if (hovered || chosen || (focused && is_open)) && !dragging {
             let more = row()
                 .key(format!("folder-more-{}", fid.0))
                 .role("button")
@@ -1542,7 +1474,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx))
                 .child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted));
             row_el = row_el.child(more);
-        } else if !is_open {
+        } else if !is_open && !going {
             row_el = row_el.child(
                 text(member_count.to_string())
                     .key(format!("folder-count-{}", fid.0))
@@ -1598,6 +1530,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     };
 
     let mut block = col().key(format!("folder-block-{}", fid.0)).w_full().child(header);
+    if !renaming_this
+        && let Some(under) = agent_row::under(s, l, f, crate::agent_rows::running(s, f))
+    {
+        block = block.child(if dragging_this { under.opacity(0.4) } else { under });
+    }
     if is_open {
         let drag_over = s.drag.and_then(|d| d.over);
         let mut child_els: Vec<El> = Vec::new();

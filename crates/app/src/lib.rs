@@ -1,5 +1,6 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
+pub mod agent_rows;
 pub mod ai;
 pub mod appearance;
 pub mod audio;
@@ -565,6 +566,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         tx.focus(key, ring);
     }
     changed |= ipc::poll(s, tx);
+    changed |= agent_rows::poll(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
@@ -689,6 +691,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// what changed in its last half second is kept too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     ipc::stop_server();
+    agent_rows::quit(s);
     // The save thread ends with the process: what changed in the last half second goes now.
     s.save_session();
     if let Some(saver) = &s.saver {
