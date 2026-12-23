@@ -176,6 +176,8 @@ pub enum Action {
     SwitchToSpace(SpaceId),
     RenameSpace(SpaceId),
     ChangeSpaceColour(SpaceId),
+    /// The shelf, in the command bar.
+    OpenShelf,
     ArchiveSpace(SpaceId),
     DeleteSpace(SpaceId),
     // Multi-tab selection actions
@@ -388,13 +390,22 @@ fn space_entries(s: &State, sid: SpaceId) -> Vec<Entry> {
     out
 }
 
+/// Letting the Space go, the shelf it goes to, and deleting it. The shelf is there for the last
+/// Space too: folders are let go from it.
 fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
-    if s.b.in_private() || !s.b.can_archive_normal() {
+    if s.b.in_private() {
+        return;
+    }
+    let mut shelf = entry("Shelf", Lead::Icon(&icons::ARCHIVE), Action::OpenShelf);
+    if !s.b.can_archive_normal() {
+        shelf.sep_before = true;
+        out.push(shelf);
         return;
     }
     let mut archive = entry("Let go of Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
     archive.sep_before = true;
     out.push(archive);
+    out.push(shelf);
     let mut delete = entry("Delete Space…", Lead::Icon(&icons::TRASH), Action::DeleteSpace(sid));
     delete.danger = true;
     out.push(delete);
@@ -1432,6 +1443,7 @@ impl State {
             Action::ArchiveSpace(sid) => {
                 self.open_archive_space_popup(sid, None, tx);
             }
+            Action::OpenShelf => self.open_shelf(tx),
             Action::DeleteSpace(sid) => {
                 self.open_delete_space_popup(sid, None, tx);
             }

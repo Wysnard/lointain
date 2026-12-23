@@ -15,6 +15,7 @@ use lointain::confirm::SpaceConfirm;
 use lointain::state::State;
 use lointain_core::commands::Action as CoreAction;
 use lointain_core::SpaceColor;
+use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Key, Runtime};
 
 use crate::common::{main_runtime, press_key, right_click_key};
@@ -38,6 +39,32 @@ fn click_rect(rt: &mut Runtime<State>, r: [f32; 4]) {
 
 fn visible_texts(rt: &Runtime<State>) -> Vec<String> {
     rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect()
+}
+
+/// The way to the shelf for someone who does not know the command: a click in the Space's menu, for
+/// the last Space too (its folders go there), with no count. Never in private browsing.
+#[test]
+fn the_space_menu_opens_the_shelf() {
+    let on_shelf = |rt: &Runtime<State>| rt.state.bar.open && rt.state.bar.scope == Some(BarScope::Command(CommandScope::Shelf));
+    for spaces in [2, 1] {
+        let mut rt = main_runtime(
+            |s| {
+                while s.b.spaces.len() > spaces {
+                    let last = s.b.spaces.last().unwrap().id;
+                    s.b.close_space(last).unwrap(); // sweep: allow, test set-up
+                }
+            },
+            (1280.0, 1024.0),
+        );
+        right_click_key(&mut rt, "space-title");
+        let row = rect_of_text(&rt, "Shelf").expect("a Shelf row, and nothing else on it");
+        assert_eq!(rect_of_text(&rt, "Let go of Space…").is_some(), spaces == 2);
+        click_rect(&mut rt, row);
+        assert!(rt.state.tab_menu.is_none() && on_shelf(&rt), "{spaces} Spaces");
+    }
+    let mut rt = main_runtime(|s| s.open_private(), (1280.0, 1024.0));
+    right_click_key(&mut rt, "space-title");
+    assert!(rect_of_text(&rt, "Shelf").is_none());
 }
 
 #[test]
