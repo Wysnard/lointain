@@ -181,8 +181,56 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "if done.visits > 0 {",
-    "replace": "if done.visits > usize::MAX - 1 {",
+    "find": "            if done.went() {\n                self.empty_log()?;\n            }",
+    "replace": "",
     "why": "expired addresses stay in the log"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        if self.b.in_private() || typed.is_empty()",
+    "replace": "        if typed.is_empty()",
+    "why": "what is typed in private browsing is learned"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "            tx.execute_batch(TABLES_2)?;",
+    "replace": "            tx.execute_batch(TABLES_2)?;\n            tx.execute_batch(\"DELETE FROM visit\")?;",
+    "why": "the upgrade loses the visits"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "            picked = ids(\"SELECT DISTINCT page FROM pick WHERE at >= ?1 AND at < ?2\", &span)?;",
+    "replace": "            picked = vec![];",
+    "why": "a pick of an open tab outlives the range it was made in"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        drop_picks.execute([id, span[0], span[1]])?;\n        p.visits",
+    "replace": "        p.visits",
+    "why": "clearing a range leaves what was typed in it, for a page visited before too"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "    tx.prepare_cached(\"DELETE FROM pick WHERE at < ?1\")?.execute([cutoff])?;\n",
+    "replace": "",
+    "why": "an expiry leaves old picks"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        if faded > 0 {\n            self.empty_log()?;\n        }\n",
+    "replace": "",
+    "why": "what faded stays readable in the log"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "    p.picks.iter().try_for_each(|(typed, at)| add_pick(tx, page, typed, *at))\n}",
+    "replace": "    Ok(())\n}",
+    "why": "Undo brings back the page without what led to it"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        self.picks.retain(|p| !named.contains(p.page.as_str())",
+    "replace": "        self.picks.retain(|p| named.contains(p.page.as_str())",
+    "why": "the list in memory keeps the picks of a removed page"
   }
 ]

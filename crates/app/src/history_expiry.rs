@@ -102,8 +102,10 @@ impl State {
         }
         if done.visits > 0 {
             eprintln!("lointain: {} visits older than {} days deleted from the history ([history] keep_days)", done.visits, done.days);
+        }
+        if done.went() {
             self.history_expired();
         }
-        done.visits > 0
+        done.went()
     }
 }

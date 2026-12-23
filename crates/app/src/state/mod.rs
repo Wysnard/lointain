@@ -48,6 +48,8 @@ pub struct Bar {
     pub sel: usize,
     /// When it opened (app clock, seconds), for the key-to-frame timing.
     pub opened_at: Option<std::time::Instant>,
+    /// The same in unix seconds; 0 before it first opened.
+    pub opened_secs: u64,
     pub first_frame_ms: Option<f64>,
     /// When the bar's window last lost focus while open. Chromium takes focus for itself while a
     /// page loads or a tab switches, so the bar waits a moment and then either takes focus back
@@ -122,6 +124,8 @@ pub struct State {
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
     pub history: Vec<HistoryEntry>,
+    /// The newest picks in the bar, as the database has them. Changed only in `history_store.rs`.
+    pub picks: Vec<lointain_core::picks::Pick>,
     pub history_store: crate::history_store::HistoryStore,
     pub created: HashSet<TabId>,
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
@@ -504,6 +508,7 @@ impl State {
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),
             history,
+            picks: vec![],
             created: HashSet::new(),
             page_jars: HashMap::new(),
             held: Default::default(),
@@ -532,6 +537,7 @@ impl State {
                 query: TextEdit::new(""),
                 sel: 0,
                 opened_at: None,
+                opened_secs: 0,
                 first_frame_ms: None,
                 blurred: None,
                 completion_dismissed: false,

@@ -3,6 +3,8 @@
 use std::sync::OnceLock;
 
 use crate::model::{Browser, SpaceId, TabId};
+use crate::picks::{self, Pick};
+use crate::session;
 use crate::url::{self, Typed};
 
 // ---- Actions: ids, titles & keywords ------------------------------------------------------------
@@ -494,6 +496,10 @@ pub struct ModCommand {
 pub struct Sources<'a> {
     pub browser: &'a Browser,
     pub history: &'a [HistoryEntry],
+    /// The time (unix seconds) that [`HistoryEntry::last`] is compared with.
+    pub now: u64,
+    /// The pages picked before, and for what.
+    pub picks: &'a [Pick],
     pub mods: &'a [ModCommand],
     pub search_template: &'a str,
     pub search_name: &'a str,
@@ -651,6 +657,11 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
     if !pq.ascii_subseq_ok(tb) {
         return None;
     }
+    strong_ascii(pq, tb, need_hits).or_else(|| fuzzy_ascii(pq, tb, need_hits))
+}
+
+/// The query starts the text, or a word of it.
+fn strong_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, Vec<usize>)> {
     let qlb = &pq.ql_bytes;
     let qlen = qlb.len();
     // Prefix of the whole text.
@@ -693,11 +704,10 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
     // Prefix of a word.
     if tb.len() >= qlen {
         let first = qlb[0];
-        for ci in 0..=tb.len() - qlen {
-            let b = tb[ci];
-            if (ci == 0 || !tb[ci - 1].is_ascii_alphanumeric())
+        for (ci, b) in tb[..=tb.len() - qlen].iter().enumerate() {
+            if b.to_ascii_lowercase() == first
+                && (ci == 0 || !tb[ci - 1].is_ascii_alphanumeric())
                 && b.is_ascii_alphanumeric()
-                && b.to_ascii_lowercase() == first
                 && tb[ci + 1..ci + qlen].iter().zip(&qlb[1..]).all(|(a, c)| a.to_ascii_lowercase() == *c)
             {
                 let hits = if need_hits { (ci..ci + qlen).collect() } else { Vec::new() };
@@ -705,7 +715,11 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
             }
         }
     }
-    // Subsequence, rewarding runs and word starts.
+    None
+}
+
+/// The query's letters in order, rewarding runs and word starts.
+fn fuzzy_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, Vec<usize>)> {
     let qb = &pq.q_nospace_bytes;
     let mut hits = if need_hits { Vec::with_capacity(qb.len()) } else { Vec::new() };
     let mut qi = 0usize;
@@ -941,8 +955,79 @@ pub fn here_actions(b: &Browser, copyable: bool) -> Vec<Item> {
     out.into_iter().map(|(a, title)| Item { kind: Kind::Here, title: title.into(), subtitle: String::new(), target: Target::Action(a), score: 0, hits: vec![] }).collect()
 }
 
-/// Ranks every source for `query`. An empty query lists the current space's open tabs, most recent
-/// first.
+/// A page's visits lose half their weight in this many seconds without one.
+const HABIT_HALF_LIFE: f64 = 30.0 * 86_400.0;
+/// More visits than this count for no more.
+const HABIT_VISITS: u32 = 200;
+/// What each doubling of a page's habit is worth, beside a text match's 0 to 100 for its place.
+const HABIT_POINTS: f64 = 60.0;
+/// More than [`habit_points`] ever gives.
+const HABIT_MOST: i64 = 460;
+/// How far a title or address that starts with the query is ahead of one with a later word that
+/// does, between two pages of the history.
+const START_LEAD: i64 = 150;
+
+/// How much a page is used now: its visits, fading since the last one. One dated in the future
+/// (the clock was wrong) is as doubtful as an old one.
+fn habit(h: &HistoryEntry, now: u64) -> f64 {
+    f64::from(h.visits.clamp(1, HABIT_VISITS)) * (-(now.abs_diff(h.last) as f64) / HABIT_HALF_LIFE).exp2()
+}
+
+fn habit_points(habit: f64) -> i64 {
+    (HABIT_POINTS * (1.0 + habit).log2()) as i64
+}
+
+/// A text match's score as pages of the history are compared with each other: a page in daily use
+/// may pass one whose title merely starts with the query. A fuzzy match stays below both.
+fn page_match(text: i64) -> i64 {
+    // An address scores up to 40 lower than a title, so its tiers start lower too.
+    if text >= PREFIX - 100 { text - PREFIX + WORD + START_LEAD } else { text }
+}
+
+/// The place of a page that has the query's words, but apart: under every tab, command and Space
+/// that matches the query as it was typed, a command's keyword (`WORD - 200`) included.
+const WORDS_APART: i64 = WORD - 300;
+
+/// The words of a query of several, for [`words_apart`]: those with something to match, the
+/// longest first, as most pages lack it.
+fn words_of(pq: &PreparedQuery) -> Vec<PreparedQuery> {
+    let mut words: Vec<&str> = pq.ql.split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).collect();
+    words.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    words.into_iter().map(PreparedQuery::new).collect()
+}
+
+/// The match of a word the text has, whole or as the start of one of its words.
+fn has_word(word: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64, Vec<usize>)> {
+    if word.is_ascii && text.is_ascii() {
+        return strong_ascii(word, text.as_bytes(), need_hits);
+    }
+    score_prepared(word, text, need_hits).filter(|(s, _)| *s >= WORD)
+}
+
+/// How well a page matches `words` in any order, in its title or its address: each must be a
+/// whole word there, or start one. On the scale of [`page_match`], a little under the same words
+/// side by side.
+fn words_apart(words: &[PreparedQuery], title: &str, disp: &str) -> Option<i64> {
+    let strong = |w: &PreparedQuery, text: &str| has_word(w, text, false).map(|(s, _)| s);
+    let mut total = 0;
+    for w in words {
+        total += page_match(strong(w, title).max(strong(w, disp).map(|s| s - 40))?);
+    }
+    Some(total / words.len() as i64 - START_LEAD)
+}
+
+/// Where `words` are in `title`, those that are.
+fn word_hits(words: &[PreparedQuery], title: &str) -> Vec<usize> {
+    let mut hits: Vec<usize> = words.iter().filter_map(|w| has_word(w, title, true)).flat_map(|(_, hits)| hits).collect();
+    hits.sort_unstable();
+    hits.dedup();
+    hits
+}
+
+/// Ranks every source for `query`. Pages of the history take the places their words alone earn
+/// them among tabs, commands and Spaces; how much and how lately each was used, and what was
+/// picked for this before, only decides which page gets which of those places. An empty query
+/// lists the current space's open tabs, most recent first.
 pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q = query.trim();
     let mut out: Vec<Item> = vec![];
@@ -1092,52 +1177,89 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             PageKey(scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
         }
         // Build `open_urls` lazily only on the first matching history row, and keep only the
-        // top 9 history rows by `(Reverse(score), title)` before allocating `Item` strings/hits.
+        // 9 best pages and the 9 best places before allocating `Item` strings/hits.
         let mut open_urls: Option<std::collections::HashSet<PageKey<'_>>> = None;
-        let mut top_hist: Vec<(i64, &str, &HistoryEntry, &str, bool)> = Vec::with_capacity(10);
+        #[derive(Clone, Copy, PartialEq)]
+        enum By {
+            Title,
+            Address,
+            /// The query's words, apart.
+            Words,
+        }
+        struct Found<'a> {
+            /// Higher first, then the title.
+            order: (i64, u32),
+            title: &'a str,
+            disp: &'a str,
+            page: &'a HistoryEntry,
+            by: By,
+        }
+        let mut found: Vec<Found> = Vec::with_capacity(10);
+        let mut places: Vec<i64> = Vec::with_capacity(10);
+        let learned = picks::learned(q, src.picks, src.now);
+        let learned_most = learned.values().copied().max().unwrap_or(0);
+        let words = if query_words.len() >= 2 { words_of(&pq) } else { Vec::new() };
         for h in src.history {
             let disp = url::display_str(&h.url);
             let title_str = if h.title.is_empty() { disp } else { h.title.as_str() };
             let title_match = score_prepared(&pq, title_str, false).filter(|(s, _)| pq.dense(*s)).map(|(s, _)| s);
             // With no title the title is the address, which then always outscores itself less 40.
             let disp_match = if h.title.is_empty() { None } else { score_prepared(&pq, disp, false).map(|(s, _)| s - 40).filter(|s| pq.dense(*s)) };
-            let (s, from_title) = match (title_match, disp_match) {
+            let whole = match (title_match, disp_match) {
                 // On a tie the address wins, as `max_by_key` (the last of equal maxima) did.
-                (Some(ts), Some(ds)) if ds >= ts => (ds, false),
-                (Some(ts), _) => (ts, true),
-                (None, Some(ds)) => (ds, false),
-                (None, None) => continue,
+                (Some(ts), Some(ds)) if ds >= ts => Some((ds, By::Address)),
+                (Some(ts), _) => Some((ts, By::Title)),
+                (None, Some(ds)) => Some((ds, By::Address)),
+                (None, None) => None,
             };
-            let total = s + (h.visits.min(50) as i64) * 4;
-            if top_hist.len() == 9 {
-                let last = top_hist[8];
-                if total < last.0 || (total == last.0 && title_str >= last.1) {
-                    continue;
-                }
+            let full = found.len() == 9;
+            let points = std::cell::LazyCell::new(|| {
+                let picked = if learned.is_empty() { 0 } else { learned.get(session::page_key(&h.url)).copied().unwrap_or(0) };
+                habit_points(habit(h, src.now)) + picked
+            });
+            // The words apart give this much at most.
+            let apart = words.len() >= 2 && !(full && WORDS_APART <= places[8] && WORD + 100 + *points < found[8].order.0);
+            let (text, matched, by) = match whole {
+                Some((s, by)) if s >= WORD - 40 => (s, page_match(s), by),
+                _ => match apart.then(|| words_apart(&words, title_str, disp)).flatten() {
+                    Some(m) => (WORDS_APART, m, By::Words),
+                    None => match whole {
+                        Some((s, by)) => (s, page_match(s), by),
+                        None => continue,
+                    },
+                },
+            };
+            let placed = !full || text > places[8];
+            if !placed && matched + HABIT_MOST + learned_most < found[8].order.0 {
+                continue;
+            }
+            let order = (matched + *points, h.visits);
+            let listed = !full || (order, std::cmp::Reverse(title_str)) > (found[8].order, std::cmp::Reverse(found[8].title));
+            if !placed && !listed {
+                continue;
             }
             let open = open_urls.get_or_insert_with(|| same_side(b).map(|t| page_key(&t.url)).collect());
             if open.contains(&page_key(&h.url)) {
                 continue;
             }
-            let pos = top_hist.partition_point(|e| e.0 > total || (e.0 == total && e.1 < title_str));
-            if pos < 9 {
-                top_hist.insert(pos, (total, title_str, h, disp, from_title));
-                top_hist.truncate(9);
-            }
+            places.insert(places.partition_point(|p| *p >= text), text);
+            places.truncate(9);
+            let at = found.partition_point(|f| f.order > order || (f.order == order && f.title <= title_str));
+            found.insert(at, Found { order, title: title_str, disp, page: h, by });
+            found.truncate(9);
         }
-        for (total, title_str, h, disp, from_title) in top_hist {
-            let hits = if from_title {
-                score_prepared(&pq, title_str, true).map(|(_, hits)| hits).unwrap_or_default()
-            } else {
-                Vec::new()
+        for (f, place) in found.into_iter().zip(places) {
+            let hits = match f.by {
+                By::Title => score_prepared(&pq, f.title, true).map(|(_, hits)| hits).unwrap_or_default(),
+                By::Address => Vec::new(),
+                By::Words => word_hits(&words, f.title),
             };
-            let title = if h.title.is_empty() { disp.to_string() } else { h.title.clone() };
             out.push(Item {
                 kind: Kind::History,
-                title,
-                subtitle: disp.to_string(),
-                target: Target::Open(h.url.clone()),
-                score: total,
+                title: f.title.to_string(),
+                subtitle: f.disp.to_string(),
+                target: Target::Open(f.page.url.clone()),
+                score: place,
                 hits,
             });
         }
@@ -1277,7 +1399,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
     }
 
-    out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then(a.title.cmp(&b.title)));
+    // Pages of the history are in their order already.
+    let by_title = |a: &Item, b: &Item| if a.kind == Kind::History { std::cmp::Ordering::Equal } else { a.title.cmp(&b.title) };
+    out.sort_by(|a, b| b.score.cmp(&a.score).then(a.kind.cmp(&b.kind)).then_with(|| by_title(a, b)));
     out.truncate(9);
 
     match typed {
@@ -1431,10 +1555,10 @@ pub struct Completion {
     pub url: String,
 }
 
-/// Completes `query` from the start of a visited `http`/`https` host, ranked by visits and
-/// recency. Never completes empty input, input with whitespace, exact matches (empty suffix), or
+/// Completes `query` from the start of a visited `http`/`https` host, ranked by how much its
+/// pages are used at `now` ([`habit`]). Never completes empty input, input with whitespace, exact matches (empty suffix), or
 /// matches in the middle of a host.
-pub fn inline_completion(query: &str, history: &[HistoryEntry]) -> Option<Completion> {
+pub fn inline_completion(query: &str, history: &[HistoryEntry], now: u64) -> Option<Completion> {
     if query.is_empty()
         || history.is_empty()
         || query.chars().any(char::is_whitespace)
@@ -1443,8 +1567,7 @@ pub fn inline_completion(query: &str, history: &[HistoryEntry]) -> Option<Comple
         return None;
     }
     let ql = query.to_lowercase();
-    let newest = history.iter().map(|h| h.last).max().unwrap_or(0);
-    let mut by_host: std::collections::HashMap<String, (u32, u64, bool)> = std::collections::HashMap::new();
+    let mut by_host: std::collections::HashMap<String, (f64, u32, u64, bool)> = std::collections::HashMap::new();
     for h in history {
         let https = if h.url.starts_with("https://") {
             true
@@ -1458,19 +1581,14 @@ pub fn inline_completion(query: &str, history: &[HistoryEntry]) -> Option<Comple
         if !host.starts_with(&ql) || host.len() <= ql.len() {
             continue;
         }
-        let entry = by_host.entry(host).or_insert((0, 0, false));
-        entry.0 = entry.0.saturating_add(h.visits.max(1));
-        entry.1 = entry.1.max(h.last);
-        entry.2 |= https;
+        let entry = by_host.entry(host).or_insert((0.0, 0, 0, false));
+        entry.0 += habit(h, now);
+        entry.1 = entry.1.saturating_add(h.visits.max(1));
+        entry.2 = entry.2.max(h.last);
+        entry.3 |= https;
     }
-    let (host, (_, _, https)) = by_host.into_iter().max_by(|(ha, (va, la, _)), (hb, (vb, lb, _))| {
-        let rank_score = |v: u32, l: u64| (v as u64).saturating_mul(4) + 20u64.saturating_sub(newest.saturating_sub(l));
-        rank_score(*va, *la)
-            .cmp(&rank_score(*vb, *lb))
-            .then(va.cmp(vb))
-            .then(la.cmp(lb))
-            .then(hb.len().cmp(&ha.len()))
-            .then(hb.cmp(ha))
+    let (host, (.., https)) = by_host.into_iter().max_by(|(ha, (ua, va, la, _)), (hb, (ub, vb, lb, _))| {
+        ua.total_cmp(ub).then(va.cmp(vb)).then(la.cmp(lb)).then(hb.len().cmp(&ha.len())).then(hb.cmp(ha))
     })?;
     let suffix = host.strip_prefix(&ql)?.to_string();
     let url = format!("{}://{host}", if https { "https" } else { "http" });
@@ -1551,6 +1669,8 @@ fn mod_score_prepared(pq: &PreparedQuery, title: &str, keywords: &str) -> Option
     command_score_prepared(pq, title, &title_lower, &words_lower)
 }
 
+#[cfg(test)]
+mod ranking_cases;
 #[cfg(test)]
 mod tests;
 

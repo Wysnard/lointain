@@ -1,27 +1,37 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-core commands::tests
-# defect: crates/core/src/commands.rs:615 edit: prefix loses its bonus
+# defect: crates/core/src/commands.rs:771 edit: prefix loses its bonus
 # exit: 101
-# digest: 14067f70d44d0d63
-FAIL  rank-prefix. a planted defect made the check fail at crates/core/src/commands.rs:615: edit: prefix loses its bonus (exit 101)
-running 30 tests
-...................... 22/30
+# digest: 32875e50c9e75531
+FAIL  rank-prefix. a planted defect made the check fail at crates/core/src/commands.rs:771: edit: prefix loses its bonus (exit 101)
+running 39 tests
+................i.. 19/39
+commands::tests::old_words_and_old_ids_lead_to_let_go_and_the_shelf --- FAILED
+.. 22/39
 commands::tests::score_skips_only_what_cannot_match_on_real_titles --- FAILED
-.......
+................
 failures:
+
+---- commands::tests::old_words_and_old_ids_lead_to_let_go_and_the_shelf stdout ----
+
+thread 'commands::tests::old_words_and_old_ids_lead_to_let_go_and_the_shelf' (5412590) panicked at crates/core/src/commands/tests.rs:900:13:
+assertion `left == right` failed: let go: LetGoFolder in [ArchiveSpace, Shelf]
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- commands::tests::score_skips_only_what_cannot_match_on_real_titles stdout ----
 
-thread 'commands::tests::score_skips_only_what_cannot_match_on_real_titles' (18368004) panicked at crates/core/src/commands/tests.rs:428:9:
+thread 'commands::tests::score_skips_only_what_cannot_match_on_real_titles' (5412599) panicked at crates/core/src/commands/tests.rs:439:9:
 assertion `left == right` failed: "set" in "Settings"
   left: Some((20092, [0, 1, 2]))
  right: Some((92, [0, 1, 2]))
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
+    commands::tests::old_words_and_old_ids_lead_to_let_go_and_the_shelf
     commands::tests::score_skips_only_what_cannot_match_on_real_titles
 
-test result: FAILED. 29 passed; 1 failed; 0 ignored; 0 measured; 140 filtered out; finished in 0.20s
+test result: FAILED. 36 passed; 2 failed; 1 ignored; 0 measured; 218 filtered out; finished in 1.20s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

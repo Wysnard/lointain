@@ -6,7 +6,7 @@ use crate::common::*;
 use lointain::state::{BarMode, State};
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::url as core_url;
-use rune::{Key, Mods, Tx};
+use rune::{Key, Mods, Runtime, Tx};
 
 #[test]
 fn bar_window_on_key_does_not_swallow_cmd_t_when_bar_is_closed() {
@@ -204,4 +204,80 @@ fn suggestions_name_their_provider_once() {
         let rows = rt.state.results();
         assert!(rows.iter().filter(|r| r.kind == lointain_core::commands::Kind::Search).count() >= 5);
     }
+}
+
+/// What a person picks for what they typed comes first for it next time, once they have picked it
+/// a few times; only pages are remembered, none in private browsing, and clearing history
+/// forgets them.
+#[test]
+fn the_page_picked_for_a_query_comes_first_next_time() {
+    use lointain::history_store::HistoryStore;
+    use lointain_core::commands::{Item, Kind, Target};
+    use lointain_core::session::unix_now_secs;
+
+    let mut s = State::demo();
+    s.bar_inline = true;
+    let page = |n: u32, visits| lointain_core::commands::HistoryEntry { url: format!("https://zebra{n}.example/"), title: format!("Zebra {n}"), visits, last: unix_now_secs() };
+    s.use_history(HistoryStore::in_memory(&[page(1, 40), page(2, 20), page(3, 1)]));
+    let mut rt = Runtime::new(s, lointain::bar::view, (1280.0, 1024.0), rune::Env::new(true, 1.0));
+    rt.frame(0.0);
+    let open = |rt: &mut Runtime<State>, typed: &str| {
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt.frame(1.0);
+        type_text(rt, typed);
+    };
+    let pages = |rt: &Runtime<State>| rt.state.results().into_iter().filter(|i| i.kind == Kind::History).map(|i| i.title).collect::<Vec<_>>();
+    let choose = |rt: &mut Runtime<State>, target: Target| {
+        let at = rt.state.results().iter().position(|i| i.target == target).unwrap_or_else(|| panic!("{target:?} is listed"));
+        (rt.state.bar.sel..at).for_each(|_| press(rt, Key::Down));
+        press(rt, Key::Enter);
+    };
+    let third = || Target::Open("https://zebra3.example/".into());
+
+    open(&mut rt, "Zeb");
+    // The first row completes the most visited one.
+    assert_eq!(pages(&rt), ["Zebra 2", "Zebra 3"]);
+    for _ in 0..4 {
+        choose(&mut rt, third());
+        // Closed again, or its open tab stands for it.
+        rt.update(|s, _| s.close(s.b.current().active.unwrap()));
+        open(&mut rt, "zeb");
+    }
+    assert_eq!(pages(&rt), ["Zebra 3", "Zebra 2"]);
+    assert_eq!(rt.state.inline_completion().map(|c| c.host).as_deref(), Some("zebra1.example"), "the completion goes by visits alone");
+    let zeb = ("zeb".to_string(), "https://zebra3.example".to_string());
+    let picks = |rt: &Runtime<State>| rt.state.picks.iter().map(|p| (p.typed.clone(), p.page.clone())).collect::<Vec<_>>();
+    assert_eq!(picks(&rt), vec![zeb.clone(); 4]);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
+
+    // A search, a command, and an address typed in full are no picks.
+    let search = rt.state.results().into_iter().find(|i| i.kind == Kind::Search).unwrap().target;
+    choose(&mut rt, search);
+    open(&mut rt, "zebra2.example");
+    press(&mut rt, Key::Enter);
+    open(&mut rt, "reload");
+    press(&mut rt, Key::Enter);
+    // Nor is another page chosen while ⌘L still shows this one's address.
+    rt.update(|s, tx| {
+        s.open_bar(BarMode::Edit, tx);
+        assert!(s.bar.query.text.contains("zebra2"));
+        let other = Item { kind: Kind::History, title: String::new(), subtitle: String::new(), target: third(), score: 0, hits: vec![] };
+        s.choose(Some(other), true, tx);
+        s.close(s.b.current().active.unwrap());
+    });
+    assert_eq!(picks(&rt).len(), 4);
+    // An open tab is a page too.
+    let tab = rt.state.b.tabs.values().find(|t| t.url.contains("zebra2")).unwrap().id;
+    open(&mut rt, "ze");
+    choose(&mut rt, Target::Tab(tab));
+    assert_eq!(picks(&rt).last(), Some(&("ze".into(), "https://zebra2.example".into())));
+
+    rt.update(|s, _| s.open_private());
+    open(&mut rt, "zeb");
+    choose(&mut rt, third());
+    assert_eq!(picks(&rt).len(), 5, "nothing typed in private browsing is kept");
+    rt.update(|s, _| s.remove_history_urls(vec!["https://zebra2.example".into()]));
+    assert_eq!(picks(&rt), vec![zeb; 4]);
+    rt.update(|s, _| s.clear_history(lointain_core::history::ClearRange::All));
+    assert_eq!((picks(&rt), rt.state.check_history()), (vec![], vec![]));
 }
