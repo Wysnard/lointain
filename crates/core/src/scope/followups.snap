@@ -3350,6 +3350,10 @@ Command | Edit the address | bar.edit · ⌘L | Rebind | EnterScope(ShortcutEdit
 Command | Find in page | find.open · ⌘F | Rebind | EnterScope(ShortcutEdit("find.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Close tab | tab.close · ⌘W | Rebind | EnterScope(ShortcutEdit("tab.close")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reopen closed tab | tab.reopen · ⇧⌘T | Rebind | EnterScope(ShortcutEdit("tab.reopen")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Keep tab | tab.keep · ⌘D | Rebind | EnterScope(ShortcutEdit("tab.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Keep this folder | folder.keep · ⌃D | Rebind | EnterScope(ShortcutEdit("folder.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of this folder | folder.let_go · ⌃W | Rebind | EnterScope(ShortcutEdit("folder.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Let go of this Space | space.let_go · ⇧⌘W | Rebind | EnterScope(ShortcutEdit("space.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go back | page.back · ⌘[ | Rebind | EnterScope(ShortcutEdit("page.back")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Go forward | page.forward · ⌘] | Rebind | EnterScope(ShortcutEdit("page.forward")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3385,21 +3389,17 @@ Command | Keyboard shortcuts | keys.open · Unbound | Rebind | EnterScope(Shortc
 Command | Rename Space | space.rename · Unbound | Rebind | EnterScope(ShortcutEdit("space.rename")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | End private browsing | private.end · Unbound | Rebind | EnterScope(ShortcutEdit("private.end")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Delete this space | space.delete · Unbound | Rebind | EnterScope(ShortcutEdit("space.delete")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Let go of this Space | space.let_go · Unbound | Rebind | EnterScope(ShortcutEdit("space.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Shelf | shelf.open · Unbound | Rebind | EnterScope(ShortcutEdit("shelf.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Forget unused logins… | space.forget-unused · Unbound | Rebind | EnterScope(ShortcutEdit("space.forget-unused")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Colour and transparency | appearance.open · Unbound | Rebind | EnterScope(ShortcutEdit("appearance.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Welcome and setup | welcome.open · Unbound | Rebind | EnterScope(ShortcutEdit("welcome.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Pin or unpin tab | tab.pin · Unbound | Rebind | EnterScope(ShortcutEdit("tab.pin")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Keep tab | tab.keep · Unbound | Rebind | EnterScope(ShortcutEdit("tab.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Return to original URL | tab.return_original · Unbound | Rebind | EnterScope(ShortcutEdit("tab.return_original")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Update saved URL | tab.update_saved · Unbound | Rebind | EnterScope(ShortcutEdit("tab.update_saved")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New kept folder | folder.new_kept · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_kept")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New regular folder | folder.new_regular · Unbound | Rebind | EnterScope(ShortcutEdit("folder.new_regular")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Keep this folder | folder.keep · Unbound | Rebind | EnterScope(ShortcutEdit("folder.keep")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Close tabs in this folder | folder.close_tabs · Unbound | Rebind | EnterScope(ShortcutEdit("folder.close_tabs")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Let go of this folder | folder.let_go · Unbound | Rebind | EnterScope(ShortcutEdit("folder.let_go")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Split two tabs in this folder | folder.split · Unbound | Rebind | EnterScope(ShortcutEdit("folder.split")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Duplicate this folder | folder.duplicate · Unbound | Rebind | EnterScope(ShortcutEdit("folder.duplicate")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Search in this folder | folder.search · Unbound | Rebind | EnterScope(ShortcutEdit("folder.search")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3566,29 +3566,29 @@ Command | Reset Reopen closed tab to default | Removes custom override for tab.r
 Command | Reset Reopen closed tab to default | Removes custom override for tab.reopen | Reset | SetShortcut { id: "tab.reopen", chords: None, replace: false } | None | Some("ACTIONS") | false
 ## shortcut_edit tab.reopen "clear"
 Command | Unbind Reopen closed tab | Clears ⇧⌘T | Unbind | SetShortcut { id: "tab.reopen", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload ""
-Command | Unbind Reload page | Clears ⌘R | Unbind | SetShortcut { id: "page.reload", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-Command | Reset Reload page to default | Removes custom override for page.reload | Reset | SetShortcut { id: "page.reload", chords: None, replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload "cmd+b"
-Command | Bind Reload page to ⌘B | page.reload = cmd+b | Save | SetShortcut { id: "page.reload", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
-## shortcut_edit page.reload "cmd+q"
+## shortcut_edit tab.keep ""
+Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Reset Keep tab to default | Removes custom override for tab.keep | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+## shortcut_edit tab.keep "cmd+b"
+Command | Bind Keep tab to ⌘B | tab.keep = cmd+b | Save | SetShortcut { id: "tab.keep", chords: Some(["cmd+b"]), replace: false } | None | Some("NEW SHORTCUT") | false
+## shortcut_edit tab.keep "cmd+q"
 Command | Invalid chord “cmd+q” | ⌘Q is reserved by macOS (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-## shortcut_edit page.reload "cmd+t"
-Command | Replace Command bar and bind Reload page to ⌘T | ⌘T is currently used by Command bar | Replace | SetShortcut { id: "page.reload", chords: Some(["cmd+t"]), replace: true } | Some("Conflict") | Some("NEW SHORTCUT") | true
-## shortcut_edit page.reload "cmd+shift+y, f5"
-Command | Bind Reload page to ⇧⌘Y / F5 | page.reload = shift+cmd+y, f5 | Save | SetShortcut { id: "page.reload", chords: Some(["shift+cmd+y", "f5"]), replace: false } | None | Some("NEW SHORTCUT") | false
-## shortcut_edit page.reload "bogus+"
+## shortcut_edit tab.keep "cmd+t"
+Command | Replace Command bar and bind Keep tab to ⌘T | ⌘T is currently used by Command bar | Replace | SetShortcut { id: "tab.keep", chords: Some(["cmd+t"]), replace: true } | Some("Conflict") | Some("NEW SHORTCUT") | true
+## shortcut_edit tab.keep "cmd+shift+y, f5"
+Command | Bind Keep tab to ⇧⌘Y / F5 | tab.keep = shift+cmd+y, f5 | Save | SetShortcut { id: "tab.keep", chords: Some(["shift+cmd+y", "f5"]), replace: false } | None | Some("NEW SHORTCUT") | false
+## shortcut_edit tab.keep "bogus+"
 Command | Invalid chord “bogus+” | "bogus+" ends in + with no key (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-## shortcut_edit page.reload ","
-## shortcut_edit page.reload "un"
+## shortcut_edit tab.keep ","
+## shortcut_edit tab.keep "un"
 Command | Invalid chord “un” | "un" is not a key name in "un" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Unbind Reload page | Clears ⌘R | Unbind | SetShortcut { id: "page.reload", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload "unbind"
-Command | Unbind Reload page | Clears ⌘R | Unbind | SetShortcut { id: "page.reload", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload "re"
+Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+## shortcut_edit tab.keep "unbind"
+Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+## shortcut_edit tab.keep "re"
 Command | Invalid chord “re” | "re" is not a key name in "re" (example: cmd+b, ctrl+shift+k, f5) | Keep typing | Prompt | Some("Invalid") | Some("NEW SHORTCUT") | false
-Command | Reset Reload page to default | Removes custom override for page.reload | Reset | SetShortcut { id: "page.reload", chords: None, replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload "reset"
-Command | Reset Reload page to default | Removes custom override for page.reload | Reset | SetShortcut { id: "page.reload", chords: None, replace: false } | None | Some("ACTIONS") | false
-## shortcut_edit page.reload "clear"
-Command | Unbind Reload page | Clears ⌘R | Unbind | SetShortcut { id: "page.reload", chords: Some([]), replace: false } | None | Some("ACTIONS") | false
+Command | Reset Keep tab to default | Removes custom override for tab.keep | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+## shortcut_edit tab.keep "reset"
+Command | Reset Keep tab to default | Removes custom override for tab.keep | Reset | SetShortcut { id: "tab.keep", chords: None, replace: false } | None | Some("ACTIONS") | false
+## shortcut_edit tab.keep "clear"
+Command | Unbind Keep tab | Clears ⌘D | Unbind | SetShortcut { id: "tab.keep", chords: Some([]), replace: false } | None | Some("ACTIONS") | false

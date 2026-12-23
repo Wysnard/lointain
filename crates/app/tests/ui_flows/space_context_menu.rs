@@ -59,6 +59,7 @@ fn the_space_menu_opens_the_shelf() {
         right_click_key(&mut rt, "space-title");
         let row = rect_of_text(&rt, "Shelf").expect("a Shelf row, and nothing else on it");
         assert_eq!(rect_of_text(&rt, "Let go of Space…").is_some(), spaces == 2);
+        assert_eq!(rect_of_text(&rt, "⇧⌘W").is_some(), spaces == 2, "its key, on the Space on screen");
         click_rect(&mut rt, row);
         assert!(rt.state.tab_menu.is_none() && on_shelf(&rt), "{spaces} Spaces");
     }

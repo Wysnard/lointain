@@ -956,7 +956,7 @@ pub fn fade_in(w: &NSWindow, seconds: f64) {
 /// Sends a key press (down and up) to `w` through AppKit, as the keyboard would: it goes through
 /// the app's key equivalents, then the window, then Chromium. Test runs only. `flags` are
 /// Chromium's modifier bits (shift 2, ctrl 4, alt 8, cmd 128); `code` is the macOS key code.
-pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
+pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32, repeats: u32) {
     use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
     let Some(mtm) = MainThreadMarker::new() else { return };
     let mut m = M::empty();
@@ -973,14 +973,19 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32) {
         m |= M::Command;
     }
     let s = objc2_foundation::NSString::from_str(&ch.to_string());
+    // With ⌃ held, macOS reports a letter as its control character (⌃D is U+0004).
+    let typed = if m.contains(M::Control) && ch.is_ascii_alphabetic() { (ch as u8 & 0x1F) as char } else { ch };
+    let typed = objc2_foundation::NSString::from_str(&typed.to_string());
+    let now = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
     let app = NSApp(mtm);
-    for ty in [T::KeyDown, T::KeyUp] {
+    let downs = (0..=repeats).map(|n| (T::KeyDown, n > 0));
+    for (ty, repeat) in downs.chain([(T::KeyUp, false)]) {
         let e = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-            ty, NSPoint::new(0.0, 0.0), m, 0.0, w.windowNumber(), None, &s, &s, false, code,
+            ty, NSPoint::new(0.0, 0.0), m, now, w.windowNumber(), None, &typed, &s, repeat, code,
         );
         let Some(e) = e else { continue };
         // What the app class takes before any window, as with a real key (⌘Q).
-        if quit_key(&e) {
+        if quit_key(&e) || switcher_page_key(&e) || page_shortcut_key(&e) {
             continue;
         }
         // A key equivalent (⌘ chords) goes to the window's views first, as AppKit does with a

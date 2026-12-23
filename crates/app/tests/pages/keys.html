@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>keys</title>
+<!-- A fixed page for the page-first keys (⌘D, ⌃D, ⌃W): ?m= picks what has the keys and what it does
+     with them. `state()` says what the page heard and what is left of its text. -->
+<style>html,body{margin:0;height:100%}input,textarea,iframe,#edit{box-sizing:border-box;width:100%;height:100%;border:0;font:20px monospace}</style>
+<body>
+<script>
+const mode = new URLSearchParams(location.search).get('m') || 'plain';
+const heard = [];
+const name = e => (e.metaKey ? 'cmd+' : '') + (e.ctrlKey ? 'ctrl+' : '') + e.key;
+const busy = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+const add = html => { document.body.insertAdjacentHTML('beforeend', html); return document.body.lastElementChild; };
+let field = null, at = 0;
+const caret = n => { at = n; field.focus(); field.setSelectionRange(n, n); };
+// The caret back where the page put it (a click moved it), and nothing heard yet.
+window.again = () => { heard.length = 0; if (field && field.setSelectionRange) caret(at); else if (field) getSelection().collapse(field.firstChild, at); return 'again'; };
+addEventListener('keydown', e => heard.push(name(e)), true);
+addEventListener('keypress', e => heard.push('press:' + e.charCode), true);
+// text fields, the caret with text after it, and at the end with nothing left to delete
+if (mode === 'input') { field = add('<input value="one two">'); caret(3); }
+if (mode === 'input-end') { field = add('<input value="one two">'); caret(7); }
+if (mode === 'input-empty') { field = add('<input>'); caret(0); }
+if (mode === 'readonly') { field = add('<input readonly value="one two">'); caret(3); }
+if (mode === 'password') { field = add('<input type="password" value="one two">'); caret(3); }
+if (mode === 'textarea') { field = add('<textarea>one two</textarea>'); caret(3); }
+if (mode === 'textarea-end') { field = add('<textarea>one two</textarea>'); caret(7); }
+if (mode === 'editable' || mode === 'editable-end') {
+  field = add('<div id="edit" contenteditable>one two</div>'); field.focus();
+  at = mode === 'editable' ? 3 : 7; getSelection().collapse(field.firstChild, at);
+}
+// a page that takes every chord, and one that listens and leaves them
+if (mode === 'prevent') addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) e.preventDefault(); });
+// a web terminal: a hidden field with the keys, ⌃ chords sent to the shell from keydown
+if (mode === 'term') { field = add('<textarea></textarea>'); caret(0); field.onkeydown = e => { if (e.ctrlKey) { heard.push('sent'); e.preventDefault(); } }; }
+// an old one, with no field, that reads the control character from keypress
+if (mode === 'term-press') addEventListener('keypress', e => { heard.push('sent'); e.preventDefault(); });
+// a page that answers late, and one that never does
+if (mode === 'slow') addEventListener('keydown', () => busy(3000));
+if (mode === 'laggy') addEventListener('keydown', () => busy(400));
+if (mode === 'hang') addEventListener('keydown', () => { while (true); });
+// a frame of the same site, and of another one, with ?in= inside
+if (mode === 'frame' || mode === 'frame-other') {
+  const host = mode === 'frame' ? location.host : 'localhost:' + location.port;
+  const f = add(`<iframe src="http://${host}${location.pathname}?m=${new URLSearchParams(location.search).get('in') || 'plain'}"></iframe>`);
+  f.onload = () => f.focus();
+}
+window.state = () => `${mode} [${heard.join(' ')}] ${field ? '"' + (field.value ?? field.textContent) + '"' : ''}`;
+</script>

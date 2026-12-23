@@ -1284,6 +1284,10 @@ bar.edit               ⌘L             Edit the address
 find.open              ⌘F             Find in page
 tab.close              ⌘W             Close tab
 tab.reopen             ⇧⌘T            Reopen closed tab
+tab.keep               ⌘D             Keep tab
+folder.keep            ⌃D             Keep this folder
+folder.let_go          ⌃W             Let go of this folder
+space.let_go           ⇧⌘W            Let go of this Space
 page.reload            ⌘R             Reload page
 page.back              ⌘[             Go back
 page.forward           ⌘]             Go forward
@@ -1319,21 +1323,17 @@ keys.open              (unbound)      Keyboard shortcuts
 space.rename           (unbound)      Rename Space
 private.end            (unbound)      End private browsing
 space.delete           (unbound)      Delete this space
-space.let_go           (unbound)      Let go of this Space
 shelf.open             (unbound)      Shelf
 space.reset            (unbound)      Reset this space's logins and site data
 space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
-tab.keep               (unbound)      Keep tab
 tab.return_original    (unbound)      Return to original URL
 tab.update_saved       (unbound)      Update saved URL
 folder.new_kept        (unbound)      New kept folder
 folder.new_regular     (unbound)      New regular folder
-folder.keep            (unbound)      Keep this folder
 folder.close_tabs      (unbound)      Close tabs in this folder
-folder.let_go          (unbound)      Let go of this folder
 folder.split           (unbound)      Split two tabs in this folder
 folder.duplicate       (unbound)      Duplicate this folder
 folder.search          (unbound)      Search in this folder
@@ -1402,6 +1402,38 @@ stdout:
     "glyphs": "⇧⌘T",
     "id": "tab.reopen",
     "title": "Reopen closed tab"
+  },
+  {
+    "chords": [
+      "cmd+d"
+    ],
+    "glyphs": "⌘D",
+    "id": "tab.keep",
+    "title": "Keep tab"
+  },
+  {
+    "chords": [
+      "ctrl+d"
+    ],
+    "glyphs": "⌃D",
+    "id": "folder.keep",
+    "title": "Keep this folder"
+  },
+  {
+    "chords": [
+      "ctrl+w"
+    ],
+    "glyphs": "⌃W",
+    "id": "folder.let_go",
+    "title": "Let go of this folder"
+  },
+  {
+    "chords": [
+      "shift+cmd+w"
+    ],
+    "glyphs": "⇧⌘W",
+    "id": "space.let_go",
+    "title": "Let go of this Space"
   },
   {
     "chords": [
@@ -1679,12 +1711,6 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "space.let_go",
-    "title": "Let go of this Space"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
     "id": "shelf.open",
     "title": "Shelf"
   },
@@ -1721,12 +1747,6 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "tab.keep",
-    "title": "Keep tab"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
     "id": "tab.return_original",
     "title": "Return to original URL"
   },
@@ -1751,20 +1771,8 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "folder.keep",
-    "title": "Keep this folder"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
     "id": "folder.close_tabs",
     "title": "Close tabs in this folder"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "folder.let_go",
-    "title": "Let go of this folder"
   },
   {
     "chords": [],

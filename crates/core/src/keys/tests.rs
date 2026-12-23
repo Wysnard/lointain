@@ -46,6 +46,11 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && shift && !alt && !ctrl && key('N') => "private.open",
         // And ⌘N its normal counterpart: a new space.
         _ if cmd && !shift && !alt && !ctrl && key('N') => "space.new",
+        // And the keys for keeping and letting go: ⌘ the tab, ⌃ its folder, ⇧⌘ the Space.
+        _ if cmd && !shift && !alt && !ctrl && key('D') => "tab.keep",
+        _ if ctrl && !cmd && !shift && !alt && key('D') => "folder.keep",
+        _ if ctrl && !cmd && !shift && !alt && key('W') => "folder.let_go",
+        _ if cmd && shift && !alt && !ctrl && key('W') => "space.let_go",
         _ if cmd && (0x31..=0x39).contains(&code) => ["tab.1", "tab.2", "tab.3", "tab.4", "tab.5", "tab.6", "tab.7", "tab.8", "tab.9"][(code - 0x31) as usize],
         _ => return None,
     })
@@ -272,4 +277,17 @@ fn keys_named_by_an_earlier_id_run_todays_command() {
     assert!(next.contains("\"folder.let_go\" = \"ctrl+shift+l\"") && !next.contains("folder.archive\"") && next.starts_with("# mine"), "{next}");
     let none = crate::config_edit::reset_key_bindings(src);
     assert_eq!(Keymap::parse(&none, &actions).unwrap(), Keymap::default(), "{none}");
+}
+
+/// A keys.toml that already used one of the keys for keeping and letting go, or gave those
+/// commands others, is kept as it is. Page-first follows the command to its new key.
+#[test]
+fn a_persons_own_keys_win_over_the_keep_and_let_go_defaults() {
+    let actions: Vec<&str> = crate::commands::Action::ALL.iter().map(|a| a.id()).collect();
+    let run = |km: &Keymap, k: &str| km.lookup(&Chord::parse(k).unwrap()).map(str::to_string);
+    let mine = Keymap::parse("\"tab.pin\" = \"cmd+d\"\n\"page.reload\" = \"ctrl+w\"\n\"folder.archive\" = \"cmd+alt+w\"\n\"space.let_go\" = \"\"\n", &actions).unwrap();
+    assert_eq!((run(&mine, "cmd+d").as_deref(), run(&mine, "ctrl+w").as_deref()), (Some("tab.pin"), Some("page.reload")));
+    assert_eq!((mine.hint("tab.keep"), run(&mine, "cmd+shift+w")), (String::new(), None));
+    assert_eq!((run(&mine, "cmd+alt+w").as_deref(), mine.hint("folder.keep").as_str()), (Some("folder.let_go"), "⌃D"));
+    assert!(page_first("folder.let_go") && page_first("folder.archive") && !page_first("space.let_go") && !page_first("tab.close"));
 }

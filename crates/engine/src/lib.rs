@@ -55,6 +55,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use lointain_core::keys::{once_per_press, page_first};
 use cef::*;
 
 // ---- Tab keys, reserved keys & stray popups -----------------------------------------------------
@@ -576,10 +577,11 @@ pub(crate) fn quit_key(code: i32, mods: u32) -> bool {
 
 /// A page key Lointain takes before Chromium (`mac::page_shortcut_key`): runs the keys.toml
 /// binding for `code` (Windows key code) and `mods` (Lointain's modifier bits), if there is one.
-/// True when there was. Key-repeats of `bar.open` are consumed without re-toggling the bar.
+/// True when there was. Key-repeats of what runs once a press (`bar.open`) are consumed without
+/// running it again. A page-first command's key is left to the page ([`left_by_page`]).
 pub(crate) fn page_shortcut(code: i32, mods: u32, repeat: bool) -> bool {
-    let Some(id) = shortcut_for(code, mods) else { return false };
-    if repeat && id == "bar.open" {
+    let Some(id) = shortcut_for(code, mods).filter(|id| !page_first(id)) else { return false };
+    if repeat && once_per_press(&id) {
         return true;
     }
     if debug() {
@@ -587,6 +589,44 @@ pub(crate) fn page_shortcut(code: i32, mods: u32, repeat: bool) -> bool {
     }
     emit(Event::Shortcut(id));
     true
+}
+
+/// A key press as macOS reported it, read back when the page has answered.
+pub(crate) struct KeyPress {
+    /// Its (Windows key code, modifier bits), when keys.toml can name it.
+    pub chord: Option<(i32, u32)>,
+    pub repeat: bool,
+    /// When it was pressed, and now, in seconds since the Mac started.
+    pub pressed: f64,
+    pub now: f64,
+}
+
+/// How long a page may take over a key before its press no longer counts: past this the person
+/// has seen nothing happen and moved on, and a folder going then would come from nowhere.
+const PAGE_ANSWER_SECS: f64 = 2.0;
+
+/// When the last page-first command ran (seconds since the Mac started).
+static LEFT_AT: Mutex<f64> = Mutex::new(0.0);
+
+/// Whether a page-first key the page left unused runs its command. Not for a held key's repeats,
+/// not when the page answered too late, and not for a press made before the last such command ran
+/// (⌃W pressed twice at a slow page means one folder, not the next one too). `in_field`: a text
+/// field of the page has the keys. Chromium has no use for ⌃W there, but someone typing may well
+/// mean "delete a word", so nothing is let go of.
+pub(crate) fn left_by_page(id: &str, in_field: bool, press: &KeyPress) -> bool {
+    let mut last = LEFT_AT.lock().unwrap();
+    let runs = !press.repeat
+        && press.now - press.pressed <= PAGE_ANSWER_SECS
+        && press.pressed > *last
+        && !(in_field && id == "folder.let_go");
+    if runs {
+        *last = press.now;
+    }
+    if debug() {
+        let held = if runs { "" } else { ", not run" };
+        eprintln!("[key] page left {id} (field={in_field} repeat={} after {:.2} s){held}", press.repeat, press.now - press.pressed);
+    }
+    runs
 }
 
 /// The app's Quit command, as keys.toml names it.
@@ -3512,6 +3552,35 @@ mod tests {
         let got: Vec<_> = take_events().into_iter().filter_map(|e| if let Event::Shortcut(id) = e { Some(id) } else { None }).collect();
         assert_eq!(got, ["space.prev", "space.next"]);
         set_page_keys(vec![]);
+    }
+
+    /// A page-first command's key is never taken before the page, on any chord; one the page left
+    /// runs once a press, soon after it, and lets go of nothing while someone types.
+    #[test]
+    fn page_first_keys_wait_for_the_page() {
+        let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        set_page_keys(vec![
+            ('W' as i32, CTRL, "folder.let_go".into()),
+            ('K' as i32, CMD | SHIFT, "folder.keep".into()),
+            ('W' as i32, CMD | SHIFT, "space.let_go".into()),
+        ]);
+        let _ = take_events();
+        assert!(!page_shortcut('W' as i32, CTRL, false) && !page_shortcut('K' as i32, CMD | SHIFT, false));
+        assert!(page_shortcut('W' as i32, CMD | SHIFT, false) && page_shortcut('W' as i32, CMD | SHIFT, true));
+        let got = take_events().into_iter().filter(|e| matches!(e, Event::Shortcut(_))).count();
+        assert_eq!(got, 1, "a held ⇧⌘W asks once");
+        set_page_keys(vec![]);
+
+        let press = |pressed: f64, now: f64, repeat: bool| KeyPress { chord: None, repeat, pressed, now };
+        *LEFT_AT.lock().unwrap() = 0.0;
+        assert!(!left_by_page("folder.let_go", false, &press(10.0, 10.1, true)), "held down");
+        assert!(!left_by_page("folder.let_go", false, &press(10.0, 13.0, false)), "a page that hung for 3 s");
+        assert!(!left_by_page("folder.let_go", true, &press(10.0, 10.1, false)), "typing");
+        assert!(left_by_page("tab.keep", true, &press(10.0, 10.1, false)), "keeping takes nothing away");
+        assert!(left_by_page("folder.let_go", false, &press(20.0, 21.0, false)));
+        assert!(!left_by_page("folder.let_go", false, &press(20.5, 21.1, false)), "pressed again while the page was slow");
+        assert!(left_by_page("folder.let_go", false, &press(21.5, 21.6, false)));
+        *LEFT_AT.lock().unwrap() = 0.0;
     }
 
     /// The page's answer to "is anything playing?": only a boolean counts; a script that threw

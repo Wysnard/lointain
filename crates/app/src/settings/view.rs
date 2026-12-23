@@ -2483,7 +2483,7 @@ fn interleave_dividers(l: &Look, items: Vec<El>) -> Vec<El> {
 // ---- Shortcuts section --------------------------------------------------------------------------
 
 fn shortcut_group(id: &str) -> &'static str {
-    if id.starts_with("tab.") || id.starts_with("bar.") {
+    if id.starts_with("tab.") || id.starts_with("folder.") || id.starts_with("bar.") {
         "Tabs & Command bar"
     } else if id.starts_with("page.") || id.starts_with("find.") || id.starts_with("zoom.") {
         "Page & Find"

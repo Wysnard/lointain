@@ -412,6 +412,11 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("find.open", "Find in page", &["cmd+f"]),
     ("tab.close", "Close tab", &["cmd+w"]),
     ("tab.reopen", "Reopen closed tab", &["cmd+shift+t"]),
+    // ⌘ acts on the tab, ⌃ on its folder, ⇧⌘ on the Space.
+    ("tab.keep", "Keep tab", &["cmd+d"]),
+    ("folder.keep", "Keep this folder", &["ctrl+d"]),
+    ("folder.let_go", "Let go of this folder", &["ctrl+w"]),
+    ("space.let_go", "Let go of this Space", &["cmd+shift+w"]),
     ("page.reload", "Reload page", &["cmd+r"]),
     ("page.back", "Go back", &["cmd+["]),
     ("page.forward", "Go forward", &["cmd+]"]),
@@ -445,6 +450,23 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("extension.popup", "Open the first extension's popup", &[]),
     ("keys.open", "Keyboard shortcuts", &[]),
 ];
+
+/// The commands whose key the page gets first, whatever chord they have: Lointain runs them only
+/// when the page or its text field left the key unused. Their default chords already mean something
+/// inside pages (⌃D deletes forward and ends a shell, ⌃W deletes a word there, ⌘D is some web
+/// apps' own), and a folder must never go because someone was typing.
+pub const PAGE_FIRST: [&str; 3] = ["tab.keep", "folder.keep", "folder.let_go"];
+
+/// Whether the page gets this command's key first ([`PAGE_FIRST`]).
+pub fn page_first(id: &str) -> bool {
+    PAGE_FIRST.contains(&current_id(id))
+}
+
+/// Commands that run once for a press, however long the key is held: toggles, which a repeat would
+/// undo, and what lets go of a folder or a Space, which a repeat would do to the next one.
+pub fn once_per_press(id: &str) -> bool {
+    page_first(id) || matches!(current_id(id), "bar.open" | "space.let_go")
+}
 
 /// Ids keys.toml accepts beyond [`BINDINGS`]: every command bar action (`page.zoom_in`).
 pub fn known(id: &str, actions: &[&str]) -> bool {

@@ -403,6 +403,10 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
         return;
     }
     let mut archive = entry("Let go of Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
+    // The key acts on the Space on screen, so only that Space's menu shows it.
+    if sid == s.b.active_space {
+        archive.shortcut = s.keymap.hint("space.let_go");
+    }
     archive.sep_before = true;
     out.push(archive);
     out.push(shelf);
@@ -458,10 +462,16 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             // Keep is one row, checked while it holds.
             let mut keep = entry("Keep", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(if reg { FolderSection::Kept } else { FolderSection::Regular }));
             keep.checked = !reg;
+            // ⌃D and ⌃W act on the folder of the tab on screen, so only its menu shows them.
+            // Letting go says how many tabs leave where it has no key to show.
+            let current = s.bar_folder() == Some(fid);
+            let key = |id: &str| if current { s.keymap.hint(id) } else { String::new() };
+            let go_key = Some(key("folder.let_go")).filter(|k| !k.is_empty()).unwrap_or_else(|| count(n));
+            keep.shortcut = key("folder.keep");
             out.push(keep);
             if let Some(owner) = &f.owner {
                 let mut go = entry(if owner.done { "Let go" } else { "Stop and let go" }, Lead::Icon(&icons::ARCHIVE), Action::LetGoFolder);
-                go.shortcut = count(n);
+                go.shortcut = go_key.clone();
                 out.push(go);
             }
             let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
@@ -506,11 +516,11 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             if sp.private {
                 let mut go = entry("Close folder for good", Lead::Icon(&icons::TRASH), Action::LetGoFolder);
                 go.danger = true;
-                go.shortcut = count(n);
+                go.shortcut = go_key;
                 out.push(go);
             } else if f.owner.is_none() {
                 let mut go = entry("Let go", Lead::Icon(&icons::ARCHIVE), Action::LetGoFolder);
-                go.shortcut = count(n);
+                go.shortcut = go_key;
                 out.push(go);
             }
             out
@@ -567,6 +577,7 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             if !pinned {
                 let mut keep = entry("Keep", Lead::Icon(&icons::BOOKMARK), if preserved { Action::ReleaseTab } else { Action::KeepTab });
                 keep.checked = preserved;
+                keep.shortcut = s.keymap.hint("tab.keep");
                 out.push(keep);
             }
 
@@ -1829,6 +1840,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .min_w(0.0)
             .shrink();
 
+        let hinted = !item.submenu && (item.checked || !item.shortcut.is_empty());
         let mut r = row()
             .key(format!("tab-menu-item-{idx}"))
             .role("menuitem")
@@ -1841,19 +1853,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .radius(7.0)
             .fill(row_bg)
             .child(lead_el)
-            .child(label_el);
+            // The label takes the room itself: a spacer would cost the row a second gap, and cut
+            // “Let go of Space…” short of its key.
+            .child(if hinted { label_el.grow(1.0) } else { label_el });
 
         if item.submenu {
             r = r.child(spacer()).child(icon(&icons::FORWARD, 13.0).color(pal.muted).shrink_by(0.0));
-        } else if item.checked {
-            r = r.child(spacer()).child(icon(&icons::CHECK, 13.0).color(pal.muted).shrink_by(0.0));
-        } else if !item.shortcut.is_empty() {
-            r = r.child(spacer()).child(
-                text(item.shortcut.clone())
-                    .font(l.font(12.0, 400.0))
-                    .color(if selected && item.danger { pal.danger_ink.alpha(0.85) } else { pal.muted })
-                    .shrink_by(0.0),
-            );
+        } else if hinted {
+            // A toggle that is on shows its check and the key that turns it off.
+            if item.checked {
+                r = r.child(icon(&icons::CHECK, 13.0).color(pal.muted).shrink_by(0.0));
+            }
+            if !item.shortcut.is_empty() {
+                r = r.child(
+                    text(item.shortcut.clone())
+                        .font(l.font(12.0, 400.0))
+                        .color(if selected && item.danger { pal.danger_ink.alpha(0.85) } else { pal.muted })
+                        .shrink_by(0.0),
+                );
+            }
         }
 
         if item.enabled {

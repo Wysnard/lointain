@@ -239,22 +239,23 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
 /// Sends a key press to `key`'s page as if typed (test runs): through AppKit's event path, so
 /// the browser's own shortcuts get it first, exactly as with a real keyboard. `mac` is the macOS
 /// key code, `ch` the character, `mods` Chromium's modifier bits.
-pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32) {
+/// `repeats`: how many times the key repeats before it is let go (a held key).
+pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
     focus_page(key);
     // Chromium gives its view the keys a moment after the focus call; a key sent at once can
     // reach the bare window instead and be lost.
     // Queued in order (a word typed at once keeps every letter), each 150 ms after its focus call.
-    PENDING_KEY.with(|p| p.borrow_mut().push_back((key, mac, ch, mods)));
+    PENDING_KEY.with(|p| p.borrow_mut().push_back((key, mac, ch, mods, repeats)));
     #[cfg(target_os = "macos")]
     mac::on_main_after(150, send_pending_key);
 }
 
 thread_local! {
-    static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<(TabKey, u16, char, u32)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+    static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<(TabKey, u16, char, u32, u32)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
 extern "C" fn send_pending_key(_: *mut c_void) {
-    let Some((key, code, ch, mods)) = PENDING_KEY.with(|p| p.borrow_mut().pop_front()) else { return };
+    let Some((key, code, ch, mods, repeats)) = PENDING_KEY.with(|p| p.borrow_mut().pop_front()) else { return };
     #[cfg(target_os = "macos")]
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -266,7 +267,7 @@ extern "C" fn send_pending_key(_: *mut c_void) {
     let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
     if let Some(ns) = ns {
         ns.makeKeyWindow();
-        mac::post_key(&ns, code, ch, mods);
+        mac::post_key(&ns, code, ch, mods, repeats);
     }
 }
 

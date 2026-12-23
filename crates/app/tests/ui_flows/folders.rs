@@ -15,7 +15,7 @@ use lointain_engine::Command;
 use lointain_engine::seam::{Replay, Step, World};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{click_point, hold, rect_of};
+use crate::common::{click_point, cmd, cmd_shift, hold, rect_of, texts_in};
 
 fn harness(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
@@ -851,4 +851,145 @@ fn archived_folders_and_spaces_keep_their_jars() {
     assert_eq!(sp.jar, wjar, "the Space keeps its jar");
     let tabs = &sp.folders.iter().find(|x| x.name == "Research").unwrap().tabs;
     assert!(tabs.iter().all(|&t| rt.state.b.tab_jar(t) == Some(wjar)));
+}
+
+// ---- The keys for keeping and letting go --------------------------------------------------------
+
+/// ⌃ with a letter, as macOS sends it to a Lointain window.
+fn ctrl(c: char) -> KeyEvent {
+    KeyEvent { key: Key::Text(c.to_string()), mods: Mods { ctrl: true, ..Mods::default() } }
+}
+
+/// A press held long enough to repeat three times.
+fn hold_down(rt: &mut Runtime<State>, ev: KeyEvent) {
+    rt.key(ev.clone());
+    for _ in 0..3 {
+        rt.repeat_key(ev.clone());
+    }
+    frames(rt);
+}
+
+/// Two folders of one loose tab's Space: "Trip" (two tabs, the first on screen) and "Work notes".
+fn two_folders() -> (Runtime<State>, FolderId, FolderId, TabId) {
+    let (mut trip, mut notes, mut loose) = (FolderId(0), FolderId(0), TabId(0));
+    let (rt, _) = harness(|s| {
+        let sp = s.b.active_space;
+        loose = open_tab(s, sp, "https://loose.example", "Loose");
+        let t: Vec<TabId> = ["https://a.example", "https://b.example", "https://c.example"].map(|u| open_tab(s, sp, u, u)).to_vec();
+        trip = s.b.create_folder(sp, "Trip", Section::Regular, &t[..2]).unwrap();
+        notes = s.b.create_folder(sp, "Work notes", Section::Regular, &t[2..]).unwrap();
+        s.b.select_tab(t[0]).unwrap();
+    });
+    (rt, trip, notes, loose)
+}
+
+/// ⌘ acts on the tab, ⌃ on its folder, ⇧⌘ on the Space; each once, however long it is held.
+#[test]
+fn the_keep_and_let_go_keys_act_once_on_the_tab_its_folder_and_the_space() {
+    let (mut rt, trip, notes, loose) = two_folders();
+    let section = |rt: &Runtime<State>, f: FolderId| rt.state.b.current().folder(f).map(|f| f.section);
+    hold_down(&mut rt, ctrl('d'));
+    assert_eq!((section(&rt, trip), section(&rt, notes)), (Some(Section::Kept), Some(Section::Regular)));
+    hold_down(&mut rt, ctrl('d'));
+    assert_eq!(section(&rt, trip), Some(Section::Regular), "a toggle");
+
+    hold_down(&mut rt, ctrl('w'));
+    assert_eq!((section(&rt, trip), section(&rt, notes)), (None, Some(Section::Regular)), "one folder, not the next one too");
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()).as_deref(), Some("Let go of “Trip”"));
+    rt.state.undo_move();
+    assert!(rt.state.b.current().folders.iter().any(|f| f.name == "Trip"), "with Undo");
+
+    // A loose tab: the folder keys say so and touch nothing.
+    rt.state.b.select_tab(loose).unwrap();
+    let before = rt.state.b.clone();
+    for c in ['d', 'w'] {
+        rt.key(ctrl(c));
+        frames(&mut rt);
+        assert_eq!(rt.state.b, before);
+        assert_eq!(rt.state.visible_toast().map(|t| t.message.clone()).as_deref(), Some("This tab is not in a folder"));
+    }
+    let kept = |rt: &Runtime<State>| rt.state.b.current().tab_kind(loose) == Some(TabKind::Kept);
+    hold_down(&mut rt, cmd('d'));
+    assert!(kept(&rt));
+    hold_down(&mut rt, cmd('d'));
+    assert!(!kept(&rt), "a toggle");
+
+    // ⇧⌘W asks. Nothing goes until the answer, and no key acts under the question.
+    let spaces = rt.state.b.spaces.len();
+    hold_down(&mut rt, cmd_shift('w'));
+    assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::Archive { .. })));
+    let asked = rt.state.b.clone();
+    rt.key(cmd('d'));
+    rt.key(ctrl('w'));
+    frames(&mut rt);
+    assert_eq!((rt.state.b.spaces.len(), &rt.state.b), (spaces, &asked));
+}
+
+/// While someone types in one of Lointain's own fields, ⌃D deletes forward and none of the three
+/// keys touches a tab or a folder.
+#[test]
+fn the_page_first_keys_are_left_to_lointains_own_text_fields() {
+    let (mut rt, ..) = two_folders();
+    let before = rt.state.b.clone();
+    let three = |rt: &mut Runtime<State>| {
+        for ev in [ctrl('d'), ctrl('w'), cmd('d')] {
+            rt.key(ev);
+            frames(rt);
+        }
+    };
+    // The bar.
+    press(&mut rt, Key::Command('t'), true);
+    type_str(&mut rt, "one");
+    press(&mut rt, Key::Left, false);
+    press(&mut rt, Key::Left, false);
+    three(&mut rt);
+    assert!(rt.state.bar.open);
+    assert_eq!(rt.state.bar.query.text, "oe", "⌃D deleted the next letter, the others nothing");
+    press(&mut rt, Key::Escape, false);
+    // Find in page.
+    press(&mut rt, Key::Command('f'), true);
+    type_str(&mut rt, "xy");
+    three(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "xy");
+    press(&mut rt, Key::Escape, false);
+    assert_eq!(rt.state.b, before);
+    // Renaming a folder.
+    let trip = rt.state.b.current().folders[0].id;
+    right_click(&mut rt, &format!("folder-{}", trip.0));
+    click_text(&mut rt, "Rename folder");
+    three(&mut rt);
+    assert!(rt.state.folder_editor.is_some());
+    press(&mut rt, Key::Escape, false);
+    assert_eq!(rt.state.b, before);
+    // Settings' search.
+    press(&mut rt, Key::Command(','), true);
+    frames(&mut rt);
+    let before = rt.state.b.clone();
+    three(&mut rt);
+    assert_eq!(rt.state.b, before);
+}
+
+/// The menus show each key where it acts: the folder keys on the current tab's folder only.
+#[test]
+fn the_menus_show_the_keep_and_let_go_keys_where_they_act() {
+    let (mut rt, trip, notes, _) = two_folders();
+    let shown = |rt: &mut Runtime<State>, on: &str| {
+        right_click(rt, on);
+        let texts = texts_in(rt, "tab-menu");
+        press(rt, Key::Escape, false);
+        texts
+    };
+    let has = |texts: &[String], t: &str| texts.iter().any(|x| x == t);
+    let mine = shown(&mut rt, &format!("folder-{}", trip.0));
+    assert!(has(&mine, "⌃D") && has(&mine, "⌃W"), "{mine:?}");
+    let other = shown(&mut rt, &format!("folder-{}", notes.0));
+    assert!(!has(&other, "⌃D") && !has(&other, "⌃W") && has(&other, "1 tab"), "{other:?}");
+    let tab = rt.state.b.current().active.unwrap();
+    let tab = shown(&mut rt, &format!("tab-{}", tab.0));
+    assert!(has(&tab, "⌘D"), "{tab:?}");
+    // Kept, the check does not hide the key that undoes it.
+    rt.key(ctrl('d'));
+    frames(&mut rt);
+    let kept = shown(&mut rt, &format!("folder-{}", trip.0));
+    assert!(has(&kept, "⌃D"), "{kept:?}");
 }
