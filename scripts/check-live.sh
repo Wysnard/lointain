@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The live checks that need real Chromium and AppKit but not focus: the whole bundled app runs
 # (muted, scratch profile) in the background (LOINTAIN_BACKGROUND=1: no Dock icon, never the
-# active app, its window kept behind every other window and deaf to the mouse), driven by
-# LOINTAIN_POKE steps, and each step is checked from its log. Agents may run it. Every run must
-# end saying it never became the active app (`background: took_focus=false`).
+# active app, its windows kept under the desktop picture, on no display to see, and deaf to the
+# mouse), driven by LOINTAIN_POKE steps, and each step is checked from its log. Agents may run it. Every run must
+# end saying it never became the active app and never showed a window
+# (`background: took_focus=false showed_window=false`).
 #   1. an extension's content script runs, and its popup opens over the page, knows its tab,
 #      follows the page, closes when picked again and on a click in the page
 #   2. the page window lands exactly on the card, sidebar shown and collapsed; with no
@@ -86,7 +87,8 @@ launch() {
     bad "the app did not quit by itself"
   fi
   runs=$((runs + 1)); cp "$log" "$out/run-$id-$runs.log" 2>/dev/null; log="$out/run-$id-$runs.log"
-  if grep -qF 'background: took_focus=false' "$log"; then :
+  if grep -qF 'background: took_focus=false showed_window=false' "$log"; then :
+  elif grep -qF 'showed_window=true' "$log"; then bad "a window showed on screen (it must stay under the desktop picture)"
   elif grep -qF 'background: took_focus=true' "$log"; then bad "the app became the active app (it must stay in the background)"
   else bad "the run ended without its background line (crashed or killed?)"; fi
 }
@@ -344,4 +346,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (13 checks, $runs launches, no focus taken)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (13 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

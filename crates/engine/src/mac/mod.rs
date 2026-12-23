@@ -1675,6 +1675,72 @@ pub fn stay_in_background() {
     }
 }
 
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGWindowLevelForKey(key: i32) -> i32;
+}
+
+/// A window level under the desktop picture's: a window there is drawn, sized and placed as
+/// usual, yet the wallpaper covers it on every display. macOS 26 draws the wallpaper one level
+/// below `kCGDesktopWindowLevel` (measured), so this leaves some room.
+fn under_desktop_level() -> isize {
+    const DESKTOP_WINDOW_LEVEL_KEY: i32 = 2; // kCGDesktopWindowLevelKey
+    unsafe { CGWindowLevelForKey(DESKTOP_WINDOW_LEVEL_KEY) as isize - 10 }
+}
+
+/// Puts every window this process makes (Rune's, Chromium's, AppKit's own) under the desktop
+/// picture from the moment it exists, and keeps it there. Behind every other window is not
+/// enough: it shows wherever no other window covers it (a second display's bare desktop), and
+/// Rune orders its window to the front as it opens. Background runs only, before any window.
+pub fn keep_windows_under_desktop() {
+    use objc2::ClassType;
+    use objc2::runtime::{Imp, Sel};
+    use objc2::sel;
+    type Init = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, NSRect, usize, usize, Bool) -> *mut AnyObject;
+    type SetLevel = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, isize);
+    static INIT: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    static SET_LEVEL: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
+    if INIT.get().is_some() {
+        return;
+    }
+    let cls = NSWindow::class();
+    let (init_sel, level_sel) = (sel!(initWithContentRect:styleMask:backing:defer:), sel!(setLevel:));
+    let (Some(init), Some(level)) = (cls.instance_method(init_sel), cls.instance_method(level_sel)) else {
+        eprintln!("background: no NSWindow methods to hook; windows may show");
+        return;
+    };
+    unsafe extern "C-unwind" fn set_level(this: *mut AnyObject, cmd: Sel, _asked: isize) {
+        if let Some(imp) = SET_LEVEL.get() {
+            let f: SetLevel = unsafe { std::mem::transmute(*imp) };
+            unsafe { f(this, cmd, under_desktop_level()) };
+        }
+    }
+    unsafe extern "C-unwind" fn init_under(this: *mut AnyObject, cmd: Sel, rect: NSRect, style: usize, backing: usize, defer: Bool) -> *mut AnyObject {
+        let Some(imp) = INIT.get() else { return std::ptr::null_mut() };
+        let f: Init = unsafe { std::mem::transmute(*imp) };
+        let made = unsafe { f(this, cmd, rect, style, backing, defer) };
+        if !made.is_null() {
+            unsafe { set_level(made, sel!(setLevel:), 0) };
+        }
+        made
+    }
+    // The originals first: the hooks read them.
+    let _ = INIT.set(init.implementation());
+    let _ = SET_LEVEL.set(level.implementation());
+    unsafe {
+        level.set_implementation(std::mem::transmute::<SetLevel, Imp>(set_level));
+        init.set_implementation(std::mem::transmute::<Init, Imp>(init_under));
+    }
+}
+
+/// A window of this process that is on screen above the desktop picture, if any: a background
+/// run must have none.
+pub fn window_over_desktop() -> Option<String> {
+    let app = NSApp(MainThreadMarker::new()?);
+    let under = under_desktop_level();
+    app.windows().iter().find(|w| w.isVisible() && w.level() > under).map(|w| format!("#{} {:?} level {}", w.windowNumber(), w.title().to_string(), w.level()))
+}
+
 /// Keeps macOS from napping this process (App Nap): an app that is not active and whose windows
 /// are all covered gets its timers and network slowed to a crawl after a few seconds, which
 /// stalls a background check's steps and its pages. For the whole process; background runs only.

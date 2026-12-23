@@ -68,6 +68,7 @@ launch() {
   [ "$st" -gt 128 ] && echo "CRASH: exit status $st (signal $((st - 128)))" >>"$dir/verdict"
   grep -n "panicked at" "$log" | head -3 | sed 's/^/PANIC: /' >>"$dir/verdict"
   grep -q 'background: took_focus=true' "$log" && echo "FOCUS: the app became the active app" >>"$dir/verdict"
+  grep -q 'showed_window=true' "$log" && echo "SHOWN: a window showed above the desktop picture" >>"$dir/verdict"
   grep -q 'background: took_focus=' "$log" || echo "NO-END: the run ended without its background line" >>"$dir/verdict"
   grep -F '[poke] check BAD' "$log" | head -5 | sed 's/^/INVARIANT: /' >>"$dir/verdict"
   # The plan's last step is the quit the harness adds, and only it says "[poke] quit": a run

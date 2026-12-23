@@ -632,7 +632,7 @@ pub struct Options {
     /// The perf bench: pages keep drawing while their window sits behind every other window.
     pub bench: bool,
     /// The live checks (`LOINTAIN_BACKGROUND=1`, scripts/check-live.sh): the whole app runs, but
-    /// its window stays behind every other window, ignores the mouse, and never activates, so
+    /// its windows stay under the desktop picture (on no display to see), ignore the mouse, and never activate, so
     /// it takes no focus from the people and agents using the Mac. Pages keep drawing.
     pub background: bool,
     /// Space cookie jars to tidy before Chromium starts (`None`: leave every jar folder alone,
@@ -667,6 +667,8 @@ static HIDDEN: AtomicBool = AtomicBool::new(false);
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 /// A background run became the active app (it must not: see [`Options::background`]).
 static INTRUDED: AtomicBool = AtomicBool::new(false);
+/// A background run had a window above the desktop picture, where a person could see it.
+static SHOWED: AtomicBool = AtomicBool::new(false);
 
 /// The first thing `main` calls. Loads the CEF framework, and when this process is one of
 /// Chromium's helpers (renderer, GPU, …) runs it and exits. Returns in the browser process.
@@ -694,6 +696,7 @@ pub fn start(options: Options) -> Result<(), String> {
     if options.background {
         // Before the UI opens its window: macOS may hand a freshly launched app the focus.
         mac::stay_in_background();
+        mac::keep_windows_under_desktop();
         mac::no_app_nap();
     }
     LEGACY.store(std::env::var("LOINTAIN_PUMP").is_ok_and(|v| v == "legacy"), Ordering::SeqCst);
@@ -845,8 +848,9 @@ pub fn heartbeat() {
 }
 
 /// A background run, every heartbeat: keeps the process unable to become the active app, notes
-/// whether it became active anyway, wakes the UI, and about every second puts the browser window (its page and bar windows go with it) back behind every other
-/// window, where Rune's first open and any later `makeKeyAndOrderFront` may have lifted it.
+/// whether it became active or showed a window anyway (`mac::keep_windows_under_desktop` keeps
+/// them under the desktop picture), wakes the UI, and about every second makes the browser window
+/// deaf to the mouse and last in its level (its page and bar windows go with it).
 #[cfg(target_os = "macos")]
 fn background_tick() {
     use std::sync::atomic::AtomicU32;
@@ -855,6 +859,12 @@ fn background_tick() {
     mac::stay_in_background();
     if mac::app_active() && !INTRUDED.swap(true, Ordering::SeqCst) {
         eprintln!("background: Lointain became the active app");
+    }
+    if !SHOWED.load(Ordering::SeqCst)
+        && let Some(w) = mac::window_over_desktop()
+    {
+        SHOWED.store(true, Ordering::SeqCst);
+        eprintln!("background: a window showed above the desktop: {w}");
     }
     let beat = BEATS.fetch_add(1, Ordering::Relaxed);
     if beat.is_multiple_of(30)
@@ -878,9 +888,10 @@ pub fn is_background() -> bool {
 }
 
 /// For a background run (`Options::background`), the line its check reads at quit: whether the
-/// app ever became the active app. `None` otherwise.
+/// app ever became the active app, and whether a window ever showed above the desktop picture.
+/// `None` otherwise.
 pub fn background_line() -> Option<String> {
-    BACKGROUND.load(Ordering::SeqCst).then(|| format!("background: took_focus={}", INTRUDED.load(Ordering::SeqCst)))
+    BACKGROUND.load(Ordering::SeqCst).then(|| format!("background: took_focus={} showed_window={}", INTRUDED.load(Ordering::SeqCst), SHOWED.load(Ordering::SeqCst)))
 }
 
 /// One line on how smoothly Chromium's work ran this session (`LOINTAIN_PERF=1` prints it at
