@@ -1,6 +1,26 @@
 [
- {"file": "crates/app/src/find.rs", "find": "        s.find.found = Some(Found { count, active });", "replace": "        let _ = (count, active);", "why": "Chromium's count never reaches the pill"},
- {"file": "crates/app/src/find.rs", "find": "        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });", "replace": "", "why": "typing never searches"},
- {"file": "crates/app/src/find.rs", "find": "pub fn close(s: &mut State, tx: &mut Tx) {\n    if let Some(t) = s.b.current().active {\n        s.engine.send(Command::StopFinding(t.0));\n    }", "replace": "pub fn close(s: &mut State, tx: &mut Tx) {", "why": "Esc leaves the highlights on the page"},
- {"file": "crates/app/src/find.rs", "find": "    if s.b.current().active.map(|t| t.0) == Some(tab) {", "replace": "    if s.b.current().active.map(|t| t.0) != Some(tab) {", "why": "counts from another tab are shown"}
+ {
+  "file": "crates/app/src/find.rs",
+  "find": "        s.find.found = Some(Found { count, active });",
+  "replace": "        let _ = (count, active);",
+  "why": "Chromium's count never reaches the pill"
+ },
+ {
+  "file": "crates/app/src/find.rs",
+  "find": "        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });",
+  "replace": "",
+  "why": "typing never searches"
+ },
+ {
+  "file": "crates/app/src/find.rs",
+  "find": "    if s.b.current().active.map(|t| t.0) == Some(tab) {",
+  "replace": "    if s.b.current().active.map(|t| t.0) != Some(tab) {",
+  "why": "counts from another tab are shown"
+ },
+ {
+  "file": "crates/app/src/find.rs",
+  "find": "    if let Some(t) = s.find.tab.take().or(s.b.current().active) {\n        s.engine.send(Command::StopFinding(t.0));\n    }\n",
+  "replace": "",
+  "why": "Esc leaves the highlights on the page"
+ }
 ]

@@ -1,0 +1,26 @@
+[
+ {
+  "file": "crates/core/src/config_edit.rs",
+  "find": "                out.push(format!(\"{base}{}\", inline_comment(l)));",
+  "replace": "                out.push(base.clone());",
+  "why": "the comment after a value is lost"
+ },
+ {
+  "file": "crates/core/src/config_edit.rs",
+  "find": "        let in_target = current_table.as_deref() == table;\n        if in_target && !done && is_key_assignment(l, key)",
+  "replace": "        let in_target = current_table.as_deref() == table;\n        if !done && is_key_assignment(l, key)",
+  "why": "the same key in another table is changed"
+ },
+ {
+  "file": "crates/core/src/config_edit.rs",
+  "find": "names.iter().any(|n| is_keys_assignment(l, n))",
+  "replace": "is_keys_assignment(l, id)",
+  "why": "a line under an earlier id is left beside the new one"
+ },
+ {
+  "file": "crates/app/src/settings/mod.rs",
+  "find": "        && other != id\n    {\n        let other_title",
+  "replace": "        && other != id && other.is_empty()\n    {\n        let other_title",
+  "why": "a chord in use is taken without a word"
+ }
+]

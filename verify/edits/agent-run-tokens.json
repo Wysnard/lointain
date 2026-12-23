@@ -1,0 +1,140 @@
+[
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "        self.opened.get(&fid).is_some_and(|t| t.contains(&tab))\n            && b.",
+  "replace": "        b.",
+  "why": "a tab the person drags into the folder is reached"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "(!sp.private && f.agent_running()).then_some(fid)",
+  "replace": "(!sp.private).then_some(fid)",
+  "why": "a token outlives its run being handed back or kept"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "    if a.len() != b.len() {\n        return false;\n    }\n",
+  "replace": "",
+  "why": "a cut or empty token is accepted"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "acc | (x ^ y)) == 0",
+  "replace": "acc | (x ^ y)) != 1",
+  "why": "a wrong token of the right length is accepted"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "        self.tokens.retain(|_, f| *f != fid);\n        self.tokens.insert(",
+  "replace": "        self.tokens.insert(",
+  "why": "an older token for the folder still works"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "            let _ = b.hand_back_folder(sp, fid);\n",
+  "replace": "            let _ = (&mut *b, sp, fid);\n",
+  "why": "an Undo brings back a run with no token, still going"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": ".field(\"folders\", &self.tokens.values().collect::<Vec<_>>())",
+  "replace": ".field(\"folders\", &self.tokens)",
+  "why": "Debug prints tokens"
+ },
+ {
+  "file": "crates/core/src/agent_run.rs",
+  "find": "u == \"about:blank\"",
+  "replace": "!u.is_empty()",
+  "why": "an agent opens Lointain's and Chromium's own pages"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        Some(t) if !s.runs.reaches_tab(token, t, &s.b) => Err(REFUSED),\n",
+  "replace": "",
+  "why": "page commands reach any tab with a good token"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let fid = s.runs.folder(token, &s.b).ok_or(REFUSED)?;",
+  "replace": "let fid = s.runs.folder(token, &s.b).ok_or(\"no such run\")?;",
+  "why": "the refusal says which part was wrong"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                Some((token, Some(tab))) => s.runs.reaches_tab(token, *tab, &s.b),",
+  "replace": "                Some((_, Some(_))) => true,",
+  "why": "a page step in flight outlives its run"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "    fn drop(&mut self) {\n        SERVING.with(|r| *r.borrow_mut() = None);",
+  "replace": "    fn drop(&mut self) {",
+  "why": "the run's tag stays for the person's next command"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                    if !lointain_core::agent_run::may_visit(&resolved) {",
+  "replace": "                    if false {",
+  "why": "goto takes an agent to any address"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            if !lointain_core::agent_run::may_visit(&resolved) {\n                return",
+  "replace": "            if false {\n                return",
+  "why": "folders open takes an agent to any address"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        (rc == 0).then_some(buf)",
+  "replace": "        (rc == 0).then_some([7u8; 32])",
+  "why": "every run gets the same token"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            if agent.is_some() && s.b.space(sid).is_some_and(|x| x.private) {",
+  "replace": "            if false {",
+  "why": "an agent run starts in private browsing"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                        self.runs.opened(fid, id);\n",
+  "replace": "",
+  "why": "a tab the agent's page opened is out of its reach"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": ".filter(|f| f.agent_running() && !watched)",
+  "replace": ".filter(|f| f.agent_running())",
+  "why": "what the person opens from the agent's page goes to the agent"
+ },
+ {
+  "file": "crates/app/src/sleep.rs",
+  "find": ".is_some_and(|f| f.agent_running()) {\n                    continue;",
+  "replace": ".is_some_and(|_| false) {\n                    continue;",
+  "why": "the awake limit puts a running agent's tab to sleep"
+ },
+ {
+  "file": "crates/app/src/sleep.rs",
+  "find": ".and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running())\n}",
+  "replace": ".and_then(|sp| sp.folder_of(id)).is_some_and(|_| false)\n}",
+  "why": "the timer puts a running agent's tab to sleep"
+ },
+ {
+  "file": "crates/core/src/model/archive.rs",
+  "find": "agent: o.agent.clone(), done: true })",
+  "replace": "agent: o.agent.clone(), done: o.done })",
+  "why": "a run comes back from the shelf still going"
+ },
+ {
+  "file": "crates/core/src/cli.rs",
+  "find": "        f.write_str(\"<token>\")",
+  "replace": "        f.write_str(&self.0)",
+  "why": "a parsed command prints its token"
+ },
+ {
+  "file": "crates/core/src/cli.rs",
+  "find": "        parsed.global.token = Some(t.into());\n        token_use(&parsed.global, &parsed.cmd)?;",
+  "replace": "        parsed.global.token = Some(t.into());",
+  "why": "a person's command runs with a token from the environment"
+ }
+]

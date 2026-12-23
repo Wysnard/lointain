@@ -1,0 +1,8 @@
+[
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let Ok(clean) = lointain_core::Browser::normalize_space_name(&name) else {",
+  "replace": "let Ok(clean) = Ok::<_, ()>(name.trim().to_string()) else {",
+  "why": "the CLI does not cap a Space name"
+ }
+]

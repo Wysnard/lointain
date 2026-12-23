@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/engine/src/handlers.rs",
+  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
+  "replace": "    key < LINK_PREVIEW_BASE",
+  "why": "an open tab's page is left without asking"
+ },
+ {
+  "file": "crates/engine/src/handlers.rs",
+  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
+  "replace": "    !page_kept",
+  "why": "a preview window or the popup is left without asking"
+ },
+ {
+  "file": "crates/engine/src/handlers.rs",
+  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
+  "replace": "    key < HELD_BASE && !page_kept",
+  "why": "a closed tab's kept page asks when it is let go"
+ },
+ {
+  "file": "crates/engine/src/mac/mod.rs",
+  "find": "        #[unsafe(method(cancelTerminate:))]",
+  "replace": "        #[unsafe(method(cancelTerminateX:))]",
+  "why": "Cancel on the dialog ends the process"
+ },
+ {
+  "file": "crates/engine/src/mac/mod.rs",
+  "find": "        #[unsafe(method(setHandlingSendEvent:))]",
+  "replace": "        #[unsafe(method(setHandlingSendEventX:))]",
+  "why": "Chromium sends a selector the app does not answer"
+ }
+]

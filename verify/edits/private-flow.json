@@ -1,0 +1,44 @@
+[
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        if !self.b.in_private() {\n            self.enter_private();\n        }\n        self.open_tab(&url);",
+  "replace": "        self.open_tab(&url);",
+  "why": "⇧⌘↵ opens a normal page"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.engine.send(Command::EndPrivate);\n",
+  "replace": "",
+  "why": "ending never tells Chromium"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "                if was_private && !was_native && self.b.private_space()",
+  "replace": "                if false && was_private && !was_native && self.b.private_space()",
+  "why": "the last ⌘W leaves the session open"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "            if let Some(back) = back {\n                self.switch_space(back);\n            }\n            return;",
+  "replace": "            let _ = back;\n            return;",
+  "why": "⇧⌘N inside does not step back out"
+ },
+ {
+  "file": "crates/app/src/state/actions.rs",
+  "find": "            Action::DeleteSpace if self.b.in_private() => self.end_private(),\n",
+  "replace": "",
+  "why": "Delete this space inside asks about the private Space instead of ending it"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "        self.release_held_private();\n",
+  "replace": "",
+  "why": "a closed private page kept for its text outlives the session"
+ },
+ {
+  "file": "crates/app/src/state/tabs.rs",
+  "find": "            if self.created.remove(t) {\n                self.engine.send(Command::CloseTab(t.0));\n            }\n            self.favicons.remove(t);\n            self.favicon_origin.remove(t);\n            self.nav.remove(t);\n            self.forget_tab(*t);\n        }\n        // Nothing of",
+  "replace": "            self.created.remove(t);\n        }\n        // Nothing of",
+  "why": "the session's open pages are never closed"
+ }
+]

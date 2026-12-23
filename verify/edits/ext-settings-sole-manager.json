@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/app/src/ext_bridge.rs",
+  "find": "            s.ext_bridge.snapshot = Some(answer.snapshot);",
+  "replace": "            let _ = answer.snapshot;",
+  "why": "Chromium's read is dropped instead of shown"
+ },
+ {
+  "file": "crates/app/src/ext_bridge.rs",
+  "find": "    if *want != id {\n        return false;\n    }\n",
+  "replace": "    let _ = want;\n",
+  "why": "another question's answer is taken for this one"
+ },
+ {
+  "file": "crates/app/src/ext_manager.rs",
+  "find": "            T::Shortcuts => self.open_extension_shortcuts(),",
+  "replace": "            T::Shortcuts => self.open_extensions_settings(None),",
+  "why": "Chrome's shortcuts address opens the plain list"
+ },
+ {
+  "file": "crates/app/src/settings/extensions.rs",
+  "find": "                s.ext_request(ExtOp::SetEnabled { id: tid.clone(), on }, None);",
+  "replace": "                let _ = (&tid, on, &s.dir);",
+  "why": "the on/off switch asks Chromium nothing"
+ },
+ {
+  "file": "crates/app/src/ext_manager.rs",
+  "find": "        s.ext_request(ExtOp::SetDeveloperMode(true), None);\n",
+  "replace": "",
+  "why": "Load unpacked does not turn on Developer mode"
+ }
+]

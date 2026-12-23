@@ -18,21 +18,27 @@
   "why": "a named favicon is never fetched"
  },
  {
-  "file": "crates/app/src/state/actions.rs",
-  "find": "                        closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));",
-  "replace": "",
-  "why": "a deleted space's pages stay open in Chromium"
- },
- {
   "file": "crates/app/src/extensions.rs",
   "find": "    if s.popover.as_deref() == Some(id) {\n        s.engine.send(lointain_engine::Command::ClosePopover);",
   "replace": "    if s.popover.as_deref() == Some(id) {\n",
   "why": "a second pick does not close the popup in Chromium"
  },
  {
+  "file": "crates/app/src/state/actions.rs",
+  "find": "                closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));\n",
+  "replace": "",
+  "why": "a deleted space's pages stay open in Chromium"
+ },
+ {
   "file": "crates/app/src/find.rs",
-  "find": "            s.engine.send(Command::StopFinding(t.0));\n        }\n        s.find.found = None;\n        return true;",
-  "replace": "        }\n        s.find.found = None;\n        return true;",
+  "find": "        s.engine.send(Command::StopFinding(t.0));\n    }\n    s.find.found = None;\n}",
+  "replace": "    let _ = t;\n    }\n    s.find.found = None;\n}",
   "why": "find closed from outside keeps the highlights"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                    self.close_for_good(TabId(k));",
+  "replace": "",
+  "why": "a page that closed itself keeps its tab"
  }
 ]

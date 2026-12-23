@@ -37,20 +37,32 @@
  },
  {
   "file": "crates/core/src/keys.rs",
-  "find": "                Some((_, other)) if table.contains_key(other) && table.contains_key(&id) && *other != id => {",
-  "replace": "                Some((_, other)) if false && *other != id => {",
+  "find": "        out.reverse();\n        Ok(Keymap { binds: out })",
+  "replace": "        Ok(Keymap { binds: out })",
+  "why": "file order lost"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "if named.contains(other.as_str()) && named.contains(id.as_str()) && *other != id => {",
+  "replace": "if false && *other != id => {",
   "why": "one chord given to two commands is accepted"
  },
  {
   "file": "crates/core/src/keys.rs",
-  "find": "            map.binds.retain(|(_, b)| b != id);",
+  "find": "                map.binds.retain(|(_, b)| b != now);\n",
   "replace": "",
   "why": "an unbound command keeps its default key"
  },
  {
   "file": "crates/core/src/keys.rs",
-  "find": "        out.reverse();\n        Ok(Keymap { binds: out })",
-  "replace": "        Ok(Keymap { binds: out })",
-  "why": "file order lost"
+  "find": "            let now = current_id(id);\n",
+  "replace": "            let now = id.as_str();\n",
+  "why": "an earlier build's id runs nothing"
+ },
+ {
+  "file": "crates/core/src/keys.rs",
+  "find": "(\"folder.let_go\", \"Let go of this folder\", &[\"ctrl+w\"])",
+  "replace": "(\"folder.let_go\", \"Let go of this folder\", &[\"cmd+alt+w\"])",
+  "why": "a new default key moves"
  }
 ]

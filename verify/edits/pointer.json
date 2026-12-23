@@ -1,6 +1,26 @@
 [
- {"file": "crates/engine/src/pointer.rs", "find": "drop: over && aimed_at_browser", "replace": "drop: aimed_at_browser", "why": "moves off the page are dropped too"},
- {"file": "crates/engine/src/pointer.rs", "find": "drop: over && aimed_at_browser", "replace": "drop: over", "why": "the page's own moves are dropped"},
- {"file": "crates/engine/src/pointer.rs", "find": "(over != was_over).then_some(over)", "replace": "over.then_some(over)", "why": "leaving the page never gives the pointer back"},
- {"file": "crates/engine/src/pointer.rs", "find": "p.0 < r[0] + r[2]", "replace": "p.0 <= r[0] + r[2]", "why": "the right edge counts as the page"}
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "(over != was_over).then_some(over)",
+  "replace": "over.then_some(over)",
+  "why": "leaving the page never gives the pointer back"
+ },
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "p.0 < r[0] + r[2]",
+  "replace": "p.0 <= r[0] + r[2]",
+  "why": "the right edge counts as the page"
+ },
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "drop: over && should_drop_over_page(role) }",
+  "replace": "drop: should_drop_over_page(role) }",
+  "why": "moves off the page are dropped too"
+ },
+ {
+  "file": "crates/engine/src/pointer.rs",
+  "find": "drop: over && should_drop_over_page(role) }",
+  "replace": "drop: over }",
+  "why": "the page's own moves are dropped"
+ }
 ]

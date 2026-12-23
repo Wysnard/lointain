@@ -1,0 +1,8 @@
+[
+ {
+  "file": "crates/core/src/ext_manage.rs",
+  "find": "    wire.snapshot.items.retain(|i| i.id != crate::history_sweep::EXTENSION_ID);\n",
+  "replace": "",
+  "why": "Lointain's own extension is listed as the person's"
+ }
+]

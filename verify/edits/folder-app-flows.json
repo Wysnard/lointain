@@ -1,0 +1,44 @@
+[
+ {
+  "file": "crates/app/src/state/folders.rs",
+  "find": "        self.drop_tab_pages(&removed, &pages, Went::Folder);\n",
+  "replace": "        let _ = (&removed, &pages, Went::Folder);\n",
+  "why": "the pages of a folder let go stay open"
+ },
+ {
+  "file": "crates/app/src/state/folders.rs",
+  "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n",
+  "replace": "        let _ = (archive, tabs, splits, was_active);\n",
+  "why": "letting go offers no Undo"
+ },
+ {
+  "file": "crates/app/src/state/folders.rs",
+  "find": "        if self.b.space(sp).is_some_and(|x| x.private) {\n            self.let_go_private_folder(sp, fid);\n            return;\n        }\n",
+  "replace": "",
+  "why": "a private folder cannot be closed"
+ },
+ {
+  "file": "crates/app/src/state/folders.rs",
+  "find": "if kept { Section::Regular } else { Section::Kept }",
+  "replace": "if kept { Section::Kept } else { Section::Kept }",
+  "why": "a kept folder cannot be un-kept with the same key"
+ },
+ {
+  "file": "crates/app/src/state/folders.rs",
+  "find": "        if self.b.set_folder_color(sp, fid, color).is_ok() {",
+  "replace": "        if color.is_none() && self.b.set_folder_color(sp, fid, color).is_ok() {",
+  "why": "the menu and the bar set no colour"
+ },
+ {
+  "file": "crates/app/src/state/bar.rs",
+  "find": "                || (in_waiting && matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)))",
+  "replace": "",
+  "why": "an everyday word answers the waiting folder the person is in"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),",
+  "replace": "                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Regular),",
+  "why": "lointain folders keep keeps nothing"
+ }
+]
