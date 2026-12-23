@@ -1,0 +1,41 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- history_sweep
+# defect: crates/app/src/history_expiry.rs:80 edit: a changed setting counts at once
+# exit: 101
+# digest: 0fa134e1750f8e47
+FAIL  history-expiry. a planted defect made the check fail at crates/app/src/history_expiry.rs:80: edit: a changed setting counts at once (exit 101)
+running 10 tests
+. 1/10
+history_sweep::forever_and_a_file_that_cannot_be_read_delete_nothing --- FAILED
+... 5/10
+history_sweep::old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day --- FAILED
+....
+failures:
+
+---- history_sweep::forever_and_a_file_that_cannot_be_read_delete_nothing stdout ----
+lointain: 1 visits older than 365 days deleted from the history ([history] keep_days)
+
+thread 'history_sweep::forever_and_a_file_that_cannot_be_read_delete_nothing' (3856890) panicked at crates/app/tests/engine_replay/history_sweep.rs:291:5:
+assertion `left == right` failed
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- history_sweep::old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day stdout ----
+lointain: 1 visits older than 365 days deleted from the history ([history] keep_days)
+lointain: problem shown: config.toml: invalid type: string "90 days", expected u32
+lointain: 2 visits older than 1 days deleted from the history ([history] keep_days)
+
+thread 'history_sweep::old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day' (3856891) panicked at crates/app/tests/engine_replay/history_sweep.rs:265:5:
+assertion `left == right` failed: a day since the last time, not since the change
+  left: []
+ right: ["100", "10"]
+
+
+failures:
+    history_sweep::forever_and_a_file_that_cannot_be_read_delete_nothing
+    history_sweep::old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day
+
+test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 220 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

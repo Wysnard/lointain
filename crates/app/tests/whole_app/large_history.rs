@@ -91,6 +91,12 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     for _ in 0..120 {
         frame(&mut rt, "scrolling", &mut |rt| rt.wheel(list[0] + 200.0, list[1] + 200.0, -900.0));
     }
+    // On a busy machine the frames above outrun the database: scroll on until its rows are there.
+    let scrolling = std::time::Instant::now();
+    while shown(&rt).2 <= 1000 && scrolling.elapsed().as_secs() < 30 {
+        frame(&mut rt, "scrolling", &mut |rt| rt.wheel(list[0] + 200.0, list[1] + 200.0, -900.0));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     eprintln!("large history: opening {opening:.1} ms, worst frame {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, shown(&rt).2);
     assert!(shown(&rt).2 > 1000, "scrolling reads on");
     // About 8 ms in this debug build. Room for a busy machine, none for a wait: the shortest the
