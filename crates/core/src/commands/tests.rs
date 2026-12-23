@@ -640,6 +640,11 @@ fn us_per_query(pages: usize) -> f64 {
         })
         .collect();
     let s = src(&b, &history);
+    if let Ok(q) = std::env::var("LOINTAIN_RANK_QUERY") {
+        // One query a hundred times, to count the instructions it takes.
+        (0..100).for_each(|_| drop(std::hint::black_box(rank(&q, &s))));
+        return 0.0;
+    }
     let queries = ["rust", "layout", "site42", "eng", "guide 120", "settings", "zzz_no_match"];
     let extra = ["a", "e", "layout browser", "deep site42 dive"];
     let time = |queries: &[&str], iters: usize| {
@@ -752,12 +757,55 @@ fn rank_history_rows_match_the_plain_full_sort() {
     }
 }
 
+/// A query of several words finds a page that has them all, in any order, in its title or its
+/// address, each as a word or the start of one; pages with them side by side come first.
+#[test]
+fn several_words_find_a_page_in_any_order() {
+    let b = Browser::new("Personal");
+    let page = |url: &str, title: &str| HistoryEntry { url: url.into(), title: title.into(), visits: 1, last: NOW };
+    let h = [
+        page("https://www.booking.com/hotel/it/schgaguler.html", "Hotel Schgaguler, Ortisei"),
+        page("https://alps.example/", "Ortisei: booking a room"),
+        page("https://istanbul.example/", "\u{130}stanbul, by ferry"),
+        page("https://notes.example/abc", "Overbooked in Portisei"),
+    ];
+    let found = |q: &str| -> Vec<(String, Vec<usize>)> { rank(q, &src(&b, &h)).into_iter().filter(|i| i.kind == Kind::History).map(|i| (i.title, i.hits)).collect() };
+    let titles = |q: &str| found(q).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
+    let (hotel, room, ferry) = ("Hotel Schgaguler, Ortisei", "Ortisei: booking a room", "\u{130}stanbul, by ferry");
+    assert_eq!(titles("booking ortisei"), [room, hotel]);
+    assert_eq!(titles("Ortisei  BOOK"), [room, hotel]);
+    assert_eq!(titles("ortisei booking"), [room, hotel], "side by side first");
+    assert_eq!(titles("ferry - istanbul"), [ferry], "a dash is no word");
+    assert_eq!(titles("schg it hotel"), [hotel]);
+    assert_eq!(found("hotel book")[0], (hotel.into(), vec![0, 1, 2, 3, 4]), "what the title has is marked");
+    for q in ["booking zermatt", "ooking ortisei", "htl ortisei", "ook rtisei"] {
+        let words = words_of(&PreparedQuery::new(q));
+        assert!(h.iter().all(|p| words_apart(&words, &p.title, url::display_str(&p.url)).is_none()), "{q}: every word, from its start");
+    }
+}
+
+/// A page with the words apart is no reason for a command that has them as typed to move.
+#[test]
+fn words_apart_come_after_what_matches_as_typed() {
+    let mut b = browser();
+    b.new_space("My Work Stuff");
+    let h = [("https://zoom.example/in", "In depth: zoom"), ("https://stuff.example/", "Stuff for work"), ("https://bookmarks.example/", "Bookmarks import, explained")]
+        .map(|(url, title)| HistoryEntry { url: url.into(), title: title.into(), visits: 200, last: NOW });
+    let first = |q: &str| rank(q, &src(&b, &h)).into_iter().find(|i| i.kind != Kind::Search).unwrap();
+    assert_eq!(first("zoom in").target, Target::Action(Action::ZoomIn));
+    assert_eq!(first("work stuff").kind, Kind::Space);
+    let without = |h: &[HistoryEntry], q: &str| rank(q, &src(&b, h)).into_iter().filter(|i| i.kind != Kind::History).map(|i| i.target).collect::<Vec<_>>();
+    for q in ["zoom in", "work stuff", "import bookmarks", "clear history"] {
+        assert_eq!(without(&h, q), without(&[], q), "{q}");
+    }
+}
+
 proptest! {
     /// However often and lately pages were visited, only pages of the history change places:
     /// every other row, the web search row and what Enter does by default stay where they are.
     #[test]
     fn use_moves_no_row_but_pages_of_the_history(
-        q in prop::sample::select(vec!["g", "se", "set", "del", "delete", "tab", "rust", "hack", "work", "close", "zoom in", "rust async", "theme", "github.com", "clear history"]),
+        q in prop::sample::select(vec!["g", "se", "set", "del", "delete", "tab", "rust", "hack", "work", "close", "zoom in", "rust async", "async rust", "account delete", "theme dark", "theme", "github.com", "clear history"]),
         used in prop::collection::vec((0u32..400, 0u64..500), 14),
     ) {
         let mut b = browser();

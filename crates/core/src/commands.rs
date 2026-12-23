@@ -653,6 +653,11 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
     if !pq.ascii_subseq_ok(tb) {
         return None;
     }
+    strong_ascii(pq, tb, need_hits).or_else(|| fuzzy_ascii(pq, tb, need_hits))
+}
+
+/// The query starts the text, or a word of it.
+fn strong_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, Vec<usize>)> {
     let qlb = &pq.ql_bytes;
     let qlen = qlb.len();
     // Prefix of the whole text.
@@ -695,11 +700,10 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
     // Prefix of a word.
     if tb.len() >= qlen {
         let first = qlb[0];
-        for ci in 0..=tb.len() - qlen {
-            let b = tb[ci];
-            if (ci == 0 || !tb[ci - 1].is_ascii_alphanumeric())
+        for (ci, b) in tb[..=tb.len() - qlen].iter().enumerate() {
+            if b.to_ascii_lowercase() == first
+                && (ci == 0 || !tb[ci - 1].is_ascii_alphanumeric())
                 && b.is_ascii_alphanumeric()
-                && b.to_ascii_lowercase() == first
                 && tb[ci + 1..ci + qlen].iter().zip(&qlb[1..]).all(|(a, c)| a.to_ascii_lowercase() == *c)
             {
                 let hits = if need_hits { (ci..ci + qlen).collect() } else { Vec::new() };
@@ -707,7 +711,11 @@ fn score_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, V
             }
         }
     }
-    // Subsequence, rewarding runs and word starts.
+    None
+}
+
+/// The query's letters in order, rewarding runs and word starts.
+fn fuzzy_ascii(pq: &PreparedQuery, tb: &[u8], need_hits: bool) -> Option<(i64, Vec<usize>)> {
     let qb = &pq.q_nospace_bytes;
     let mut hits = if need_hits { Vec::with_capacity(qb.len()) } else { Vec::new() };
     let mut qi = 0usize;
@@ -972,6 +980,46 @@ fn page_match(text: i64) -> i64 {
     if text >= PREFIX - 100 { text - PREFIX + WORD + START_LEAD } else { text }
 }
 
+/// The place of a page that has the query's words, but apart: under every tab, command and Space
+/// that matches the query as it was typed, a command's keyword (`WORD - 200`) included.
+const WORDS_APART: i64 = WORD - 300;
+
+/// The words of a query of several, for [`words_apart`]: those with something to match, the
+/// longest first, as most pages lack it.
+fn words_of(pq: &PreparedQuery) -> Vec<PreparedQuery> {
+    let mut words: Vec<&str> = pq.ql.split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).collect();
+    words.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    words.into_iter().map(PreparedQuery::new).collect()
+}
+
+/// The match of a word the text has, whole or as the start of one of its words.
+fn has_word(word: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64, Vec<usize>)> {
+    if word.is_ascii && text.is_ascii() {
+        return strong_ascii(word, text.as_bytes(), need_hits);
+    }
+    score_prepared(word, text, need_hits).filter(|(s, _)| *s >= WORD)
+}
+
+/// How well a page matches `words` in any order, in its title or its address: each must be a
+/// whole word there, or start one. On the scale of [`page_match`], a little under the same words
+/// side by side.
+fn words_apart(words: &[PreparedQuery], title: &str, disp: &str) -> Option<i64> {
+    let strong = |w: &PreparedQuery, text: &str| has_word(w, text, false).map(|(s, _)| s);
+    let mut total = 0;
+    for w in words {
+        total += page_match(strong(w, title).max(strong(w, disp).map(|s| s - 40))?);
+    }
+    Some(total / words.len() as i64 - START_LEAD)
+}
+
+/// Where `words` are in `title`, those that are.
+fn word_hits(words: &[PreparedQuery], title: &str) -> Vec<usize> {
+    let mut hits: Vec<usize> = words.iter().filter_map(|w| has_word(w, title, true)).flat_map(|(_, hits)| hits).collect();
+    hits.sort_unstable();
+    hits.dedup();
+    hits
+}
+
 /// Ranks every source for `query`. Pages of the history take the places their words alone earn
 /// them among tabs, commands and Spaces; how much and how lately each was used only decides which
 /// page gets which of those places. An empty query lists the current space's open tabs, most recent
@@ -1127,36 +1175,56 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         // Build `open_urls` lazily only on the first matching history row, and keep only the
         // 9 best pages and the 9 best places before allocating `Item` strings/hits.
         let mut open_urls: Option<std::collections::HashSet<PageKey<'_>>> = None;
+        #[derive(Clone, Copy, PartialEq)]
+        enum By {
+            Title,
+            Address,
+            /// The query's words, apart.
+            Words,
+        }
         struct Found<'a> {
             /// Higher first, then the title.
             order: (i64, u32),
             title: &'a str,
             disp: &'a str,
             page: &'a HistoryEntry,
-            from_title: bool,
+            by: By,
         }
         let mut found: Vec<Found> = Vec::with_capacity(10);
         let mut places: Vec<i64> = Vec::with_capacity(10);
+        let words = if query_words.len() >= 2 { words_of(&pq) } else { Vec::new() };
         for h in src.history {
             let disp = url::display_str(&h.url);
             let title_str = if h.title.is_empty() { disp } else { h.title.as_str() };
             let title_match = score_prepared(&pq, title_str, false).filter(|(s, _)| pq.dense(*s)).map(|(s, _)| s);
             // With no title the title is the address, which then always outscores itself less 40.
             let disp_match = if h.title.is_empty() { None } else { score_prepared(&pq, disp, false).map(|(s, _)| s - 40).filter(|s| pq.dense(*s)) };
-            let (text, from_title) = match (title_match, disp_match) {
+            let whole = match (title_match, disp_match) {
                 // On a tie the address wins, as `max_by_key` (the last of equal maxima) did.
-                (Some(ts), Some(ds)) if ds >= ts => (ds, false),
-                (Some(ts), _) => (ts, true),
-                (None, Some(ds)) => (ds, false),
-                (None, None) => continue,
+                (Some(ts), Some(ds)) if ds >= ts => Some((ds, By::Address)),
+                (Some(ts), _) => Some((ts, By::Title)),
+                (None, Some(ds)) => Some((ds, By::Address)),
+                (None, None) => None,
             };
-            let matched = page_match(text);
             let full = found.len() == 9;
+            let points = std::cell::LazyCell::new(|| habit_points(habit(h, src.now)));
+            // The words apart give this much at most.
+            let apart = words.len() >= 2 && !(full && WORDS_APART <= places[8] && WORD + 100 + *points < found[8].order.0);
+            let (text, matched, by) = match whole {
+                Some((s, by)) if s >= WORD - 40 => (s, page_match(s), by),
+                _ => match apart.then(|| words_apart(&words, title_str, disp)).flatten() {
+                    Some(m) => (WORDS_APART, m, By::Words),
+                    None => match whole {
+                        Some((s, by)) => (s, page_match(s), by),
+                        None => continue,
+                    },
+                },
+            };
             let placed = !full || text > places[8];
             if !placed && matched + HABIT_MOST < found[8].order.0 {
                 continue;
             }
-            let order = (matched + habit_points(habit(h, src.now)), h.visits);
+            let order = (matched + *points, h.visits);
             let listed = !full || (order, std::cmp::Reverse(title_str)) > (found[8].order, std::cmp::Reverse(found[8].title));
             if !placed && !listed {
                 continue;
@@ -1168,14 +1236,14 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
             places.insert(places.partition_point(|p| *p >= text), text);
             places.truncate(9);
             let at = found.partition_point(|f| f.order > order || (f.order == order && f.title <= title_str));
-            found.insert(at, Found { order, title: title_str, disp, page: h, from_title });
+            found.insert(at, Found { order, title: title_str, disp, page: h, by });
             found.truncate(9);
         }
         for (f, place) in found.into_iter().zip(places) {
-            let hits = if f.from_title {
-                score_prepared(&pq, f.title, true).map(|(_, hits)| hits).unwrap_or_default()
-            } else {
-                Vec::new()
+            let hits = match f.by {
+                By::Title => score_prepared(&pq, f.title, true).map(|(_, hits)| hits).unwrap_or_default(),
+                By::Address => Vec::new(),
+                By::Words => word_hits(&words, f.title),
             };
             out.push(Item {
                 kind: Kind::History,

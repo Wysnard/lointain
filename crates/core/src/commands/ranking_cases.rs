@@ -184,7 +184,7 @@ fn place(c: &Case) -> Option<usize> {
 }
 
 /// The parts whose tuning cases must all come first.
-const DONE: &[Part] = &[Same, Recency];
+const DONE: &[Part] = &[Same, Recency, Words];
 
 fn report(name: &str, cases: &[Case]) -> usize {
     let mut all = 0;

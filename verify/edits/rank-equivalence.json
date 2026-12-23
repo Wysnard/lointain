@@ -40,5 +40,17 @@
   "find": "/ HABIT_HALF_LIFE).exp2()",
   "replace": "/ HABIT_HALF_LIFE).exp2().max(1.0)",
   "why": "commands.rs: old visits never fade"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "        return strong_ascii(word, text.as_bytes(), need_hits);",
+  "replace": "        return score_ascii(word, text.as_bytes(), need_hits);",
+  "why": "commands.rs: scattered letters of several words match a page"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "const WORDS_APART: i64 = WORD - 300;",
+  "replace": "const WORDS_APART: i64 = PREFIX;",
+  "why": "commands.rs: a page with the words apart goes over a command that has them as typed"
  }
 ]
