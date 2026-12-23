@@ -1258,6 +1258,16 @@ fn ask_endings() {
     assert!(!said.contains(&token), "{said}");
     assert!(!live.rt.state.runs.log(fid).unwrap().said.clone().unwrap().contains(&token));
 
+    // Nor does one pasted into a question.
+    let (other, asker) = live.run("asks with a token");
+    let question = format!("Use {asker}?");
+    let mut ask = live.cli(&asker, &["folders", "ask", &question]);
+    live.until("the question", |s| s.agent_rows.desk.on(other).is_some());
+    assert!(!live.rt.state.agent_rows.desk.on(other).unwrap().text.contains(&asker));
+    ask.kill().unwrap();
+    ask.wait().unwrap();
+    live.until("the question to leave", |s| s.agent_rows.desk.on(other).is_none());
+
     // The app quits.
     lointain::agent_rows::quit(&mut live.rt.state);
     let (code, said) = live.end_of(again);
