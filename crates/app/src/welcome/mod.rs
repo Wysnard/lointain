@@ -730,7 +730,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) {
         BgMessage::Imported { kind, bookmarks_only, result } => match result {
             Ok(bundle) => {
                 let space = personal_space_id(s);
-                let summary = apply_import(&mut s.b, space, &mut s.history, &bundle, 4);
+                let (summary, pages) = apply_import(&mut s.b, space, &bundle, 4);
+                s.import_history(pages);
                 s.dirty = true;
                 s.welcome.last_imported = Some(kind);
                 s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only });
@@ -1253,6 +1254,7 @@ mod tests {
         drop(sender);
         late.frame(0.15);
         assert!(late.state.history.iter().any(|h| h.url == "https://www.rust-lang.org/"));
+        assert!(late.state.history_store.pages().iter().any(|h| h.url == "https://www.rust-lang.org/"), "and in the database");
         assert!(late.state.welcome.bg_jobs.is_empty());
 
         // 1. Preview mode (/nonexistent) MUST NOT simulate import or default-browser success.

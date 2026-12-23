@@ -475,7 +475,7 @@ pub enum UndoKind {
     /// Full browser-model snapshot for Markers actions (conversions, removals, folder operations).
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
-    HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry> },
+    HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry>, removed: crate::history_store::Removed },
     /// Letting go of a folder: Undo puts the folder back (same addresses, colour, owner, place)
     /// however the rest of the browser changed since, while its space is still there.
     LetGoFolder { space: SpaceId, folder: Box<lointain_core::ArchivedFolder>, position: usize },
@@ -1026,10 +1026,9 @@ impl State {
                 self.landed = u.landed;
                 self.keys_to_page(had_page);
             }
-            UndoKind::HistoryRemoved { entries } => {
-                lointain_core::session::restore_entries(&mut self.history, entries);
+            UndoKind::HistoryRemoved { entries, removed } => {
+                self.put_back_history(entries, removed);
                 self.keep_swept_history();
-                self.dirty = true;
             }
             UndoKind::LetGoFolder { space, folder, position } => {
                 if let Ok((_, ids)) = self.b.put_back_folder(space, &folder, position) {

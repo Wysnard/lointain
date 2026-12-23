@@ -668,6 +668,7 @@ fn a_page_reached_by_a_link_goes_into_history() {
     deliver(&mut rt, &replay, Event::Title(TAB, "Philosophy".into()));
     let h = rt.state.history.iter().find(|h| h.url == "https://www.gnu.org/philosophy/").cloned();
     assert_eq!(h.map(|h| h.title), Some("Philosophy".to_string()), "history has the page and its title");
+    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and so has its database");
     played_to_the_end(&replay, "history");
 }
 
@@ -679,6 +680,7 @@ fn a_failed_load_leaves_history() {
     assert!(rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"));
     deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://nowhere.invalid/".into()));
     assert!(!rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"), "not a page worth finding again");
+    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "in its database neither");
     played_to_the_end(&replay, "failed-history");
 }
 

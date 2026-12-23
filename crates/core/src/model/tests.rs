@@ -381,7 +381,7 @@ proptest! {
                 Op::DeleteArchivedFolder(a) => { let a = pick_archive(b.archived_folders.iter().map(|a| a.id), a); b.delete_archived_folder(a).map(|_| assert!(b.archived_folders.iter().all(|f| f.id != a))) }
             };
             // invariant: what a session save holds never includes the private space
-            let saved = crate::session::save(&b, &[]);
+            let saved = crate::session::save(&b);
             prop_assert_eq!(saved.spaces.len(), b.spaces.iter().filter(|s| !s.private).count());
             prop_assert!(saved.active_space < saved.spaces.len());
             if r.is_err() {
@@ -390,7 +390,7 @@ proptest! {
             let bad = b.check();
             prop_assert!(bad.is_empty(), "invariants broken: {:?}", bad);
             // invariant: folders' colours, owners and the folder archive survive a save
-            let (r, _) = crate::session::restore(&saved).expect("a save restores");
+            let r = crate::session::restore(&saved).expect("a save restores");
             // A run cannot outlive a restart: the owner comes back handed back, by the same agent.
             let norm = |b: &Browser| -> Vec<(String, Section, Option<SpaceColor>, Option<String>, usize)> {
                 b.spaces.iter().filter(|s| !s.private).flat_map(|s| s.folders.iter().map(|f| (f.name.clone(), f.section, f.color.clone(), f.owner.as_ref().map(|o| o.agent.clone()), f.tabs.len()))).collect()
@@ -816,8 +816,8 @@ fn reorder_space_preserves_identities_active_space_private_tail_archives_and_tar
 
     // Reordering persists across session save/restore without private data.
     assert_eq!(b.reorder_space(t, 0), Ok(true));
-    let saved = crate::session::save(&b, &[]);
-    let (restored, _) = crate::session::restore(&saved).unwrap();
+    let saved = crate::session::save(&b);
+    let restored = crate::session::restore(&saved).unwrap();
     let names: Vec<&str> = restored.spaces.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, vec!["Travel", "Personal", "Work Studio", "Reading", "Design"]);
     assert_eq!(restored.current().name, "Personal", "active Space preserved across restart");

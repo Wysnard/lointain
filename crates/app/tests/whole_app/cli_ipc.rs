@@ -86,7 +86,7 @@ fn an_agent_run_fills_a_folder_hands_it_back_and_the_person_keeps_or_lets_it_go(
     let (resp, _) = folder(&mut rt, FolderCmd::Color { folder: "Flights".into(), color: "chartreuse-ish".into() });
     assert!(!resp.ok);
     // The colour survives a save; the token never reaches it.
-    let saved = serde_json::to_string(&lointain_core::session::save(&rt.state.b, &[])).unwrap();
+    let saved = serde_json::to_string(&lointain_core::session::save(&rt.state.b)).unwrap();
     let sand = lointain_core::theme::space_palette_index("sand").unwrap();
     assert!(saved.contains(&format!("\"hue\":{sand}")));
     assert!(!saved.contains(&token), "a run token is never saved");

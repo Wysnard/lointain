@@ -234,10 +234,13 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
         if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
             for e in rd.flatten() {
                 let p = e.path();
-                // The session is ours, written every few seconds: it is not a config change.
+                // The session and the history database (with its log) are ours, written as pages
+                // open: they are no config change.
                 let ours = p.file_name().is_some_and(|n| {
                     let n = n.to_string_lossy();
                     n.starts_with("session.")
+                        || n.starts_with("history.")
+                        || n.starts_with("history-sweep.")
                         || n.starts_with("window.")
                         || n.starts_with("auth.")
                         || n == ".theme-notice-shown"
@@ -397,6 +400,21 @@ mod session_file_tests {
         let loaded = super::load(&dir);
         assert!(loaded.config_ok);
         assert!(loaded.notice.is_none(), "comments and table keys do not trigger notice: {:?}", loaded.notice);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What Lointain writes while browsing is no config change: a visit must not reload the config.
+    #[test]
+    fn the_watcher_ignores_the_history_database() {
+        let dir = std::env::temp_dir().join(format!("lointain-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let before = super::stamp(&dir);
+        for f in ["history.db", "history.db-wal", "history.db-shm", "history.broken-1.db", "history-sweep.json", "session.json"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        assert_eq!(super::stamp(&dir), before);
+        std::fs::write(dir.join("config.toml"), "").unwrap();
+        assert_ne!(super::stamp(&dir), before);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

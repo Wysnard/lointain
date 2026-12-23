@@ -202,8 +202,8 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
     b.close_page(k).unwrap();
     let reg = b.new_tab(sp, "https://trains.example/bolzano").unwrap();
     b.select_tab(reg).unwrap();
-    let saved = session::save(&b, &[]);
-    let (restored, _) = session::restore(&saved).unwrap();
+    let saved = session::save(&b);
+    let restored = session::restore(&saved).unwrap();
 
     // Replay ONLY expects the active open regular tab (TabId 5) to be created on Ready — NOT the closed pin or kept link!
     let steps = vec![
@@ -514,7 +514,7 @@ fn stage3_command_bar_folder_creation_markers_actions_and_private_isolation() {
     let pt = open_tab(&mut rt.state, p_space, "https://private.example/notes", "Secret Notes");
     rt.state.keep_tab(pt);
     let pf = rt.state.b.create_folder(p_space, "PrivateVault", Section::Kept, &[pt]).unwrap();
-    let saved = session::save(&rt.state.b, &[]);
+    let saved = session::save(&rt.state.b);
     let json = serde_json::to_string(&saved).unwrap();
     assert!(!json.contains("private.example"));
     assert!(!json.contains("PrivateVault"));

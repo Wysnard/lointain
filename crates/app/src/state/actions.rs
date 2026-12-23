@@ -727,7 +727,7 @@ impl State {
         }
         let _ = self.b.select_tab(id);
         if !preview.private {
-            self.record_visit(&clean, &preview.title);
+            self.record_visit(id, &clean, &preview.title);
             self.dirty = true;
         } else {
             self.private_pages += 1;
@@ -840,7 +840,7 @@ impl State {
             let _ = self.b.switch_space(space);
         }
         let _ = self.b.select_tab(id);
-        self.record_visit(&clean, &quick.title);
+        self.record_visit(id, &clean, &quick.title);
         self.dirty = true;
         self.engine.send(Command::FocusPage(id.0));
         self.engine.send(Command::Activate);
@@ -1005,8 +1005,8 @@ impl State {
         // when it changed (a rename, a new or deleted space), not with every save.
         let jars = self.changed_jar_map().map(|(map, version)| (self.dir.join("Profile"), map, version));
         match (&self.saver, jars) {
-            (Some(s), Some(j)) => s.save_with_jars(session::save(&self.b, &self.history), j),
-            (Some(s), None) => s.save(session::save(&self.b, &self.history)),
+            (Some(s), Some(j)) => s.save_with_jars(session::save(&self.b), j),
+            (Some(s), None) => s.save(session::save(&self.b)),
             (None, Some((profile, map, version))) => crate::jars::write_jar_map_at(&profile, &map, version),
             (None, None) => {}
         }

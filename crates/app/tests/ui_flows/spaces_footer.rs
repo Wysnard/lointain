@@ -744,8 +744,8 @@ fn space_dot_reorder_targeted_undo_preserves_unrelated_edits_and_persists_across
     rt.update(|s, _| {
         assert!(s.commit_space_reorder(t, 0));
     });
-    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
-    let (restored, _) = lointain_core::session::restore(&saved).unwrap();
+    let saved = lointain_core::session::save(&rt.state.b);
+    let restored = lointain_core::session::restore(&saved).unwrap();
     let names: Vec<&str> = restored.spaces.iter().map(|sp| sp.name.as_str()).collect();
     assert_eq!(names, vec!["Research", "Personal", "Studio", "Dolomites", "Archive-Proof"]);
     assert_eq!(restored.current().name, "Personal", "active Space preserved across restart");

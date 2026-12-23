@@ -111,6 +111,11 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let urls = clear_urls(&s.history, range, now, today, |ts| crate::history::resolve_timestamp(ts, None));
             s.clear_history(range, urls);
         }
+        // The pages in the list, oldest first.
+        "history?" => {
+            let urls: Vec<&str> = s.history.iter().map(|h| h.url.as_str()).collect();
+            eprintln!("[poke] history {}: {}", urls.len(), urls.join(" "));
+        }
         "remove-page" => s.remove_history_urls(vec![arg.to_string()]),
         "sidebar" => s.shortcut("sidebar.toggle", tx),
         // A key as the page would send it: "key=cmd+s" goes through the page side's table,

@@ -118,8 +118,8 @@ fn footer_plus_opens_inline_header_input_enter_commits_escape_and_blur_leave_no_
     assert!(!created.private);
 
     // Session persistence round-trip preserves the created Space.
-    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
-    let (restored, _) = lointain_core::session::restore(&saved).expect("session restores");
+    let saved = lointain_core::session::save(&rt.state.b);
+    let restored = lointain_core::session::restore(&saved).expect("session restores");
     assert_eq!(restored.current().name, "Italy trip");
     assert_eq!(restored.current().hue, expected_hue);
 

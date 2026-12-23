@@ -139,7 +139,7 @@ fn main() {
     let restored = if !fresh {
         match files::read_session(&dir) {
             Ok(Some(saved)) if !loaded.config.restore_session => {
-                Some((session::fresh_with_archives(&loaded.config.spaces, &saved), vec![]))
+                Some(session::fresh_with_archives(&loaded.config.spaces, &saved))
             }
             Ok(s) => s.and_then(|s| session::restore(&s)),
             Err(e) => {
@@ -151,7 +151,7 @@ fn main() {
         None
     };
     let from_session = restored.is_some();
-    let (mut browser, history) = restored.unwrap_or_else(|| (Browser::first_run(&loaded.config.spaces), vec![]));
+    let mut browser = restored.unwrap_or_else(|| Browser::first_run(&loaded.config.spaces));
     // Jar folders already on disk: whatever the session says, no new space is given one of them
     // (a lost, unreadable or empty session would otherwise start numbering on top of them).
     let profile = dir.join("Profile");
@@ -197,6 +197,8 @@ fn main() {
     }
     engine::heartbeat();
     engine::listen_for_urls();
+    // Only once Chromium started: it ends a second start on the same profile.
+    let history = lointain::history_store::HistoryStore::open(&dir);
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
     let mut problems = loaded.problems.clone();
@@ -213,7 +215,9 @@ fn main() {
     }
     problems.extend(missing);
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
-    let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
+    let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, vec![], mods, engine::seam::live());
+    state.use_history(history);
+    problems.extend(state.history_store.problem());
     state.saver = Some(files::Saver::new(&dir));
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     // jars.json as this start wrote it: every save of the session rewrites it from here.

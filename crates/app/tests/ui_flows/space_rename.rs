@@ -321,8 +321,8 @@ fn targeted_undo_preserves_unrelated_edits_and_space_order_and_persists_across_r
     // Persistence through restart: rename again, serialize session, reload, verify name & stable order/tabs/folders.
     assert!(s.rename_space_to(personal, "Dolomites"));
     let expected_names: Vec<String> = s.b.spaces.iter().map(|sp| sp.name.clone()).collect();
-    let saved = lointain_core::session::save(&s.b, &s.history);
-    let (restored, _) = lointain_core::session::restore(&saved).expect("session restores cleanly");
+    let saved = lointain_core::session::save(&s.b);
+    let restored = lointain_core::session::restore(&saved).expect("session restores cleanly");
     assert_eq!(restored.spaces.iter().map(|sp| sp.name.clone()).collect::<Vec<_>>(), expected_names);
     assert!(restored.spaces[1].folders.iter().any(|f| f.name == "Alpine Reading"));
 }

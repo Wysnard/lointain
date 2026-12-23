@@ -22,6 +22,8 @@
 #      opens lands in Work's jar (then the same over a Personal page)
 #  13. history cleared in Lointain leaves Chromium's own files too, in every Space's profile,
 #      open or not, also after a quit with Undo still on offer; cookies stay
+#  14. a visit is in history.db with its Space's jar after a quit right behind it and after a
+#      kill, and the next start has it in the list
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -278,6 +280,7 @@ run_13() {
   LOINTAIN_EXTENSIONS="" launch 8 "3:remove-page=$site/home.html,4:clear-history=all,7:space=Personal"
   gone "a page removed is gone from Chromium's copy" Default "$site/home.html"
   has "and only that page" Default "$site/cookie.html?set=personal"
+  if cat "$home"/history.db* | grep -aqF "$site"; then bad "nothing cleared is left in Lointain's own history"; else ok "nothing cleared is left in Lointain's own history, nor in its log"; fi
   has "a clear whose Undo is still on offer has not touched it" Jar-1 "$site/cookie.html?set=work"
   if [ -s "$home/history-sweep.json" ]; then ok "it is written down for the next start"; else bad "it is written down for the next start"; fi
   started=$(date +%s)
@@ -301,8 +304,38 @@ run_9() {
   expect "overlay detaches cleanly when the drag ends" 'at=None'
 }
 
+run_14() {
+  echo "run 14: a visit survives a quit right behind it and a kill, with its Space's jar"
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local site="http://127.0.0.1:$port" pid
+  # The visits on disk, "jar address title", read from a copy as a killed app leaves it.
+  visits() {
+    rm -rf "$out/copy-14"; mkdir -p "$out/copy-14"; cp "$home"/history.db* "$out/copy-14/"
+    python3 -I -c 'import sqlite3, sys
+for r in sqlite3.connect(sys.argv[1]).execute("SELECT v.jar, p.url, p.title FROM visit v JOIN page p ON p.id = v.page ORDER BY v.id"): print(*r)' "$out/copy-14/history.db"
+  }
+  LOINTAIN_EXTENSIONS="" launch 6 "2:open=$site/home.html,4:space=Work,5.9:open=$site/cookie.html?quit"
+  if visits | grep -qF "0 $site/home.html Lointain test home"; then ok "a visit is written with its title"; else bad "a visit is written with its title: $(visits)"; fi
+  if visits | grep -qF "1 $site/cookie.html?quit"; then ok "one made as the app quits too, with Work's jar"; else bad "one made as the app quits too: $(visits)"; fi
+  if [ -e "$home/history.db-wal" ]; then bad "the quit closed the file"; else ok "the quit closed the file"; fi
+  if [ "$(stat -f %Lp "$home/history.db")" = 600 ]; then ok "only its owner can read it"; else bad "permissions $(stat -f %Lp "$home/history.db")"; fi
+  LOINTAIN_HOME="$home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 LOINTAIN_EXTENSIONS="" \
+    LOINTAIN_POKE="3:open=$site/next.html,30:quit" "$bin" >"$log" 2>&1 &
+  pid=$!; echo "$pid" >>"$out/apps"
+  for _ in $(seq 1 100); do grep -qF '[poke] open=' "$log" && break; sleep 0.2; done
+  sleep 0.5; kill -9 "$pid"; wait "$pid" 2>/dev/null
+  if visits | grep -qF "1 $site/next.html"; then ok "a visit half a second before a kill is on disk"; else bad "a visit half a second before a kill is on disk: $(visits)"; fi
+  LOINTAIN_EXTENSIONS="" launch 5 "3:history?"
+  kill $srv 2>/dev/null
+  expect "the next start has all three" "[poke] history 3: $site/home.html $site/cookie.html?quit $site/next.html"
+  if grep -q 'browsing history' "$log"; then bad "the file opened without a problem"; else ok "the file opened without a problem"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="13 6 8 11 7 12 10 1 5 2 4 3 9"
+order="13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -327,7 +360,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "13 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "14 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -337,13 +370,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (13 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (14 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

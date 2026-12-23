@@ -8,8 +8,7 @@
 //!   search, sort, grouping, and scroll position stay intact when switching back.
 //! - Entries carry no bookmark icon; keep via right-click (`Keep in Space…`), bulk selection,
 //!   or dragging directly onto the sidebar's horizontal Space dots, Kept section, or Kept folders.
-//! - Real history persistence with Unix timestamps and backwards-compatible fallback ("Earlier")
-//!   for legacy saves; private browsing stays isolated and never writes to history.
+//! - Visits have Unix timestamps; a page with none (an imported bookmark) is under "Earlier"; private browsing stays isolated and never writes to history.
 
 mod view;
 
@@ -22,6 +21,7 @@ use lointain_core::history::{
     LocalDate, LocalStamp, build_timeline,
 };
 use lointain_core::history_sweep::Sweep;
+use lointain_core::session::Gone;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
 use rune::{Key, KeyEvent, TextEdit, Tx};
@@ -363,7 +363,7 @@ impl State {
     /// of them goes once that Undo does.
     pub fn remove_history_urls(&mut self, urls: Vec<String>) {
         let sweep = Sweep::pages(&urls);
-        self.remove_history(urls, sweep);
+        self.remove_history(Gone::pages(urls), sweep);
     }
 
     /// Clears `range`, whose pages the dialog counted as `urls`: as [`Self::remove_history_urls`],
@@ -372,27 +372,30 @@ impl State {
         let fixed = self.history_ui.fixed_clock;
         let (now, today) = now_and_today(fixed);
         let sweep = Sweep::cleared(range, &urls, now, today, |ts| resolve_timestamp(ts, fixed));
-        self.remove_history(urls, sweep);
+        // By time as well as by address: the database also holds pages older lists had no room for.
+        let gone = if range == ClearRange::All { Gone::ALL } else { Gone { urls, range: sweep.range } };
+        self.remove_history(gone, sweep);
     }
 
-    fn remove_history(&mut self, urls: Vec<String>, sweep: Sweep) {
-        let removed = session::remove_urls(&mut self.history, &urls);
+    fn remove_history(&mut self, gone: Gone, sweep: Sweep) {
+        let (entries, removed) = self.take_history(gone);
         self.history_ui.modal = None;
         self.history_ui.context = None;
         self.history_ui.open_menu = None;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
-        if removed.is_empty() {
+        if entries.is_empty() {
             return;
         }
         let note = "Removed from history".to_string();
         self.undo = Some(Undo {
-            kind: UndoKind::HistoryRemoved { entries: removed },
+            kind: UndoKind::HistoryRemoved { entries, removed },
             note: note.clone(),
             landed: None,
         });
         self.notify_undo(note);
         self.sweep_history(sweep);
+        // Saves the session too: one written by an older Lointain still lists the pages.
         self.dirty = true;
     }
 
