@@ -25,9 +25,9 @@ use lointain_core::theme::Theme;
 use lointain_core::{Browser, Side, TabId};
 use lointain_engine::seam::{Command, Replay, Step, World};
 use lointain_engine::Event;
-use rune::{App, Color, ElementInfo, Env, Pixels, Runtime, Tx};
+use rune::{App, Color, ElementInfo, Env, Pixels, Runtime};
 
-use crate::common::{assert_state_invariants, replay_state, runtime_for};
+use crate::common::assert_state_invariants;
 
 const HOME: &str = "http://127.0.0.1:47183/home.html";
 const NEXT: &str = "http://127.0.0.1:47183/next.html";
@@ -1263,61 +1263,18 @@ fn many_awake_discovery_toast_opens_settings_and_cap_toast_fires_once() {
     );
 }
 
-/// Scenario 14: Sleeping tabs race — busy tab with dirty form must not sleep, and closing a tab
-/// while `AskBusy` is in flight must not panic when `Event::Busy` arrives late.
+/// Scenario 14: a tab closed while its busy question is out: the late answer changes nothing.
 #[test]
-fn scenario_14_sleeping_tabs_busy_and_late_reply_race() {
-    let (mut s, replay, _guard) = replay_state();
-    s.config.tabs.sleep_after = 1; // 1 minute
-    let mut rt = runtime_for(s, (1320.0, 860.0));
-    let mut tx = Tx::default();
-
-    rt.state.open_tab("https://form.example/draft");
-    let form_tab = rt.state.b.current().active.unwrap();
-    rt.state.on_engine(
-        Event::Loading { tab: form_tab.0, loading: false, back: false, forward: false, secure: true },
-        &mut tx,
-    );
-    rt.state.open_tab("https://idle.example/article");
-    let idle_tab = rt.state.b.current().active.unwrap();
-    rt.state.on_engine(
-        Event::Loading { tab: idle_tab.0, loading: false, back: false, forward: false, secure: true },
-        &mut tx,
-    );
-    rt.state.open_tab("https://other.example/");
-    let _other_tab = rt.state.b.current().active.unwrap();
-    rt.frame(1.0 / 60.0);
-
-    // Advance clock past 1 minute so sleep::poll sends AskBusy for both background tabs
-    for _ in 0..5 {
-        rt.frame(20.0);
-    }
-    let ask_req_for = |t: lointain_core::TabId| {
-        replay.borrow().sent.iter().rev().find_map(|c| match c {
-            Command::AskBusy { tab, req } if *tab == t.0 => Some(*req),
-            _ => None,
-        })
-    };
-    let form_req = ask_req_for(form_tab).expect("sleep::poll must send AskBusy for form_tab");
-    let idle_req = ask_req_for(idle_tab).expect("sleep::poll must send AskBusy for idle_tab");
-
-    // Deliver answers through the real Replay -> poll loop (with real Rune clock)
-    replay.borrow_mut().deliver(Event::Busy { tab: form_tab.0, req: form_req, busy: true });
-    replay.borrow_mut().deliver(Event::Busy { tab: idle_tab.0, req: idle_req, busy: false });
-    for _ in 0..4 {
-        rt.frame(1.0 / 60.0);
-    }
-    // Advance past SNAPSHOT_WAIT_SECS (2.0 s) so idle_tab finishes putting its page to sleep
-    rt.frame(3.0);
-    for _ in 0..4 {
-        rt.frame(1.0 / 60.0);
-    }
-    assert!(!rt.state.created.contains(&idle_tab), "idle non-busy tab must actually sleep (proves test can fail)");
-    assert!(rt.state.created.contains(&form_tab), "busy tab must remain awake");
-
-    // Now close form_tab and deliver a stale late Busy(false) reply -> must be a safe no-op
-    rt.state.close(form_tab);
-    replay.borrow_mut().deliver(Event::Busy { tab: form_tab.0, req: form_req, busy: false });
-    rt.frame(1.0 / 60.0);
+fn scenario_14_a_late_busy_answer_for_a_closed_tab_does_nothing() {
+    let (mut rt, replay) = awake(&[HOME, NEXT]);
+    let before = mark(&replay);
+    pass(&mut rt, 120.0 * MIN);
+    assert_eq!(sent_since(&replay, before), vec![ask(3, 1)], "the question is out");
+    rt.state.close(TabId(3));
+    settle(&mut rt);
+    let closed = mark(&replay);
+    deliver(&mut rt, &replay, not_busy(3, 1));
+    assert_eq!(sent_since(&replay, closed), vec![]);
+    assert!(rt.state.b.tab(TabId(3)).is_none());
     assert_state_invariants(&rt.state, "scenario_14");
 }

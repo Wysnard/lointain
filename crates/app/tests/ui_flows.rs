@@ -3,6 +3,8 @@
 
 mod common;
 
+#[path = "ui_flows/address_pill.rs"]
+mod address_pill;
 #[path = "ui_flows/archived_spaces.rs"]
 mod archived_spaces;
 #[path = "ui_flows/audio_tabs.rs"]
@@ -91,7 +93,5 @@ mod tab_events;
 mod tab_search;
 #[path = "ui_flows/tab_selection.rs"]
 mod tab_selection;
-#[path = "ui_flows/url_spoofing.rs"]
-mod url_spoofing;
 #[path = "ui_flows/zoom.rs"]
 mod zoom;

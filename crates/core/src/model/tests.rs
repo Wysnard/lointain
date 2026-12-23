@@ -79,6 +79,13 @@ enum Op {
     SplitInFolder(usize),
     RemoveFolder(usize),
     HandBack(usize),
+    Keep(usize),
+    Release(usize),
+    Nudge(usize, bool),
+    ArchiveSpace(usize),
+    RestoreSpace(usize),
+    DeleteArchivedSpace(usize),
+    DeleteArchivedFolder(usize),
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Top, Side::Bottom];
@@ -113,6 +120,13 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (0..6usize).prop_map(Op::SplitInFolder),
         1 => (0..6usize).prop_map(Op::RemoveFolder),
         1 => (0..6usize).prop_map(Op::HandBack),
+        1 => (0..12usize).prop_map(Op::Keep),
+        1 => (0..12usize).prop_map(Op::Release),
+        1 => (0..12usize, any::<bool>()).prop_map(|(t, down)| Op::Nudge(t, down)),
+        1 => (0..4usize).prop_map(Op::ArchiveSpace),
+        1 => (0..4usize).prop_map(Op::RestoreSpace),
+        1 => (0..4usize).prop_map(Op::DeleteArchivedSpace),
+        1 => (0..4usize).prop_map(Op::DeleteArchivedFolder),
     ]
 }
 
@@ -120,6 +134,12 @@ fn op() -> impl Strategy<Value = Op> {
 fn pick_folder(b: &Browser, i: usize) -> (SpaceId, FolderId) {
     let all: Vec<(SpaceId, FolderId)> = b.spaces.iter().flat_map(|s| s.folders.iter().map(move |f| (s.id, f.id))).chain([(b.active_space, FolderId(10_000))]).collect();
     all[i % all.len()]
+}
+
+/// An archive by index, with one that never exists for refusals.
+fn pick_archive(ids: impl Iterator<Item = ArchiveId>, i: usize) -> ArchiveId {
+    let ids: Vec<ArchiveId> = ids.chain([ArchiveId(10_000)]).collect();
+    ids[i % ids.len()]
 }
 
 fn pick_tab(b: &Browser, i: usize) -> TabId {
@@ -339,6 +359,19 @@ proptest! {
                 }) }
                 Op::RemoveFolder(f) => { let (s, f) = pick_folder(&b, f); b.remove_folder_and_tabs(s, f).map(|gone| assert!(gone.iter().all(|t| b.tab(*t).is_none()))) }
                 Op::HandBack(f) => { let (s, f) = pick_folder(&b, f); b.hand_back_folder(s, f) }
+                Op::Keep(i) => { let t = pick_tab(&b, i); b.keep_tab(t).map(|_| assert!(b.space(b.tab(t).unwrap().space).unwrap().is_preserved(t))) }
+                Op::Release(i) => { let t = pick_tab(&b, i); b.release_tab(t).map(|_| assert!(!b.space(b.tab(t).unwrap().space).unwrap().is_preserved(t))) }
+                Op::Nudge(i, down) => { let t = pick_tab(&b, i); b.nudge_tab(t, if down { 1 } else { -1 }) }
+                Op::ArchiveSpace(i) => { let s = pick_space(&b, i); let n = b.archived.len(); b.archive_space(s, 1).map(|(_, closed, _)| {
+                    assert!(b.space(s).is_none() && closed.iter().all(|t| b.tab(*t).is_none()));
+                    assert_eq!(b.archived.len(), n + 1);
+                }).inspect_err(|_| b.next_id = before.next_id) } // a refused archive only uses up an id
+                Op::RestoreSpace(a) => { let a = pick_archive(b.archived.iter().map(|a| a.id), a); b.restore_archived_space(a).map(|s| {
+                    assert_eq!(b.active_space, s);
+                    assert!(b.archived_space(a).is_none());
+                }) }
+                Op::DeleteArchivedSpace(a) => { let a = pick_archive(b.archived.iter().map(|a| a.id), a); b.delete_archived_space(a).map(|_| assert!(b.archived_space(a).is_none())) }
+                Op::DeleteArchivedFolder(a) => { let a = pick_archive(b.archived_folders.iter().map(|a| a.id), a); b.delete_archived_folder(a).map(|_| assert!(b.archived_folders.iter().all(|f| f.id != a))) }
             };
             // invariant: what a session save holds never includes the private space
             let saved = crate::session::save(&b, &[]);

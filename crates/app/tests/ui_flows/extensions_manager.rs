@@ -22,9 +22,9 @@ use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
 use lointain_engine::{Command, Event, MANAGER};
 use lointain_engine::seam::Host;
-use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, Tx};
+use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{assert_inside_x, assert_state_invariants, find_el, maybe_el, rects_overlap, replay_state, run_scene, runtime_for};
+use crate::common::{assert_inside_x, find_el, maybe_el, rects_overlap, run_scene};
 
 fn click(rt: &mut Runtime<State>, key: &str) {
     let ([x, y, w, h], _) = rt.presented(key).unwrap_or_else(|| panic!("expected element {key:?} to be presented"));
@@ -272,21 +272,25 @@ fn a_refused_change_shows_chromiums_reason_and_keeps_its_state() {
 #[test]
 fn a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time() {
     let (mut st, replay) = live();
-    st.ext_bridge.page = Page::Ready;
+    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: MANAGER, .. })).count();
     let ublock = st.extensions[0].id.clone();
+    // Two requests: the first opens the page, and both wait on it.
     let (tx, rx) = std::sync::mpsc::channel();
-    st.ext_request(lointain_core::ext_manage::ExtOp::SetEnabled { id: ublock.clone(), on: false }, Some(tx));
+    st.ext_request(ExtOp::Refresh, None);
+    st.ext_request(ExtOp::SetEnabled { id: ublock.clone(), on: false }, Some(tx));
+    assert_eq!((st.ext_bridge.page, creates(&replay)), (Page::Loading, 1));
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 800.0), Env::new(true, 1.0));
     rt.update(|s, tx| {
+        s.on_engine(Event::Loading { tab: MANAGER, loading: false, back: false, forward: false, secure: true }, tx);
         s.on_engine(Event::Crashed(MANAGER), tx);
     });
     let r = rx.try_recv().expect("the CLI got an answer");
     assert!(!r.ok && r.error.unwrap().contains("stopped"), "the crash fails the change");
     assert_eq!(rt.state.ext_bridge.page, Page::Closed);
-    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: MANAGER, .. })).count();
-    let before = creates(&replay);
+    assert!(!rt.state.ext_bridge.waiting(), "nothing is left waiting");
     rt.update(|s, _| s.ext_refresh());
-    assert_eq!(creates(&replay), before + 1, "the next request opens the page again");
+    assert_eq!(creates(&replay), 2, "the next request opens the page again");
+    assert_eq!(rt.state.ext_bridge.page, Page::Loading);
 }
 
 #[test]
@@ -866,39 +870,6 @@ fn heading_rect_of(els: &[ElementInfo]) -> [f32; 4] {
         .find(|e| e.text.as_deref() == Some("EXTENSIONS") && !e.exiting && e.path.contains("settings-chrome-ext-head"))
         .map(|e| e.rect)
         .expect("EXTENSIONS heading")
-}
-
-/// Scenario 9: Extension bridge (`ext_bridge`) crash & queue recovery when manager page dies mid-flight.
-#[test]
-fn scenario_09_extension_bridge_crash_and_recovery() {
-    let (s, replay, _guard) = replay_state();
-    let mut rt = runtime_for(s, (1320.0, 860.0));
-    let mut tx = Tx::default();
-
-    // Queue two extension operations -> triggers hidden MANAGER page creation
-    rt.state.ext_request(ExtOp::Refresh, None);
-    rt.state.ext_request(ExtOp::SetEnabled { id: "fakeext".into(), on: false }, None);
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Loading);
-    assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == lointain_engine::MANAGER)),
-        "ext_request must create hidden MANAGER page"
-    );
-
-    // Manager page finishes loading, then crashes mid-flight!
-    rt.state.on_engine(
-        Event::Loading { tab: lointain_engine::MANAGER, loading: false, back: false, forward: false, secure: true },
-        &mut tx,
-    );
-    rt.state.on_engine(Event::Crashed(lointain_engine::MANAGER), &mut tx);
-    rt.frame(1.0 / 60.0);
-
-    // Bridge must not deadlock: page resets to Closed and a new request recovers cleanly
-    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Closed);
-    assert!(!rt.state.ext_bridge.waiting(), "crashed manager must fail/drain inflight & queued ops, not hang");
-    rt.state.ext_request(ExtOp::Refresh, None);
-    assert_eq!(rt.state.ext_bridge.page, lointain::ext_bridge::Page::Loading);
-    assert_state_invariants(&rt.state, "scenario_09");
 }
 
 #[test]

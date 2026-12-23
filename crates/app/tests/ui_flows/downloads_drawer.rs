@@ -10,7 +10,6 @@ use lointain::file_drag;
 use lointain::state::State;
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
-use lointain_core::url as core_url;
 use lointain_core::{Browser, TabId};
 use lointain_engine::seam::{Command, Host, Replay, Step};
 use lointain_engine::{Download, DownloadState, Event};
@@ -600,23 +599,9 @@ fn refined_row_alignment_stable_pause_resume_and_separated_footer() {
     assert!(replay.borrow().finished());
 }
 
-/// Scenario 5: Downloads drawer edge cases — NFD Unicode / `#` / `?` filenames, missing file on
-/// disk, and file URL round-trip safety (no NUL or newline injection).
+/// Scenario 5: a finished download whose file is no longer on disk.
 #[test]
-fn scenario_05_downloads_drawer_and_file_url_safety() {
-    // Path with NFD Unicode, spaces, `#`, `?` must round-trip cleanly without raw unescaped `#`/`?`
-    let weird_path = "/tmp/cafe\u{0301} #1?v=2.pdf";
-    let encoded = core_url::file_url_from_path(weird_path).expect("valid POSIX path");
-    assert!(encoded.starts_with("file:///tmp/"));
-    assert!(!encoded.contains('#'), "raw `#` must be percent-encoded in file:// URL: {encoded}");
-    assert!(!encoded.contains('?'), "raw `?` must be percent-encoded in file:// URL: {encoded}");
-    assert_eq!(core_url::file_path_from_url(&encoded).as_deref(), Some(weird_path));
-
-    // Reject control/NUL/newline paths
-    assert!(core_url::file_url_from_path("/tmp/bad\0name.txt").is_none());
-    assert!(core_url::file_url_from_path("/tmp/bad\nname.txt").is_none());
-    assert!(core_url::file_path_from_url("file:///tmp/bad%00name.txt").is_none());
-
+fn scenario_05_a_finished_download_whose_file_is_gone_shows_its_name_not_its_path() {
     // Simulate a finished download whose file does not exist on disk in the UI
     let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
     let mut tx = Tx::default();

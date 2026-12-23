@@ -443,6 +443,13 @@ mod tests {
         assert_eq!(site_key("https://user:pass@sub.example.com/path").as_deref(), Some("example.com"));
         assert_eq!(site_key("https://evil.com\\@trusted.com/").as_deref(), Some("evil.com"));
 
+        // Bidi overrides and zero-width characters: refused in a host and never shown, fine in a path
+        let rlo = "https://\u{202E}moc.elppa.evil.com/login";
+        assert!(parse_web_url(rlo).is_none());
+        assert!(!display_host(rlo).contains('\u{202E}'), "{:?}", display_host(rlo));
+        assert!(parse_web_url("https://ev\u{200B}il.com/").is_none());
+        assert!(is_web_url("https://example.com/\u{202E}file"));
+
         // Non-web schemes are rejected
         for bad in [
             "mailto:hello@example.com",
@@ -482,6 +489,16 @@ mod tests {
         assert!(!same_site("https://app1.vercel.app/", "https://app2.vercel.app/"));
         assert!(!same_site("http://127.0.0.1/", "http://192.168.1.1/"));
         assert!(!same_site("http://localhost/", "https://example.com/"));
+
+        // Lookalikes
+        for url in [
+            "https://chromewebstore.google.com.evil.example/",
+            "https://chromewebstore.google.com@evil.example/",
+            "https://evil.example\\@chromewebstore.google.com/",
+            "https://accounts.google.com.evil.example/login",
+        ] {
+            assert!(!same_site(url, "https://chromewebstore.google.com/"), "{url}");
+        }
     }
 
     #[test]

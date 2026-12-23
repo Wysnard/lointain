@@ -531,6 +531,14 @@ mod tests {
         assert_eq!(host_str("https://evil.com\\@apple.com/login"), Some("evil.com"));
         assert_eq!(host_str("http://[::1]:8080/x"), Some("[::1]"));
         assert!(!is_sign_in_page("https://evil.com\\@accounts.google.com/"));
+        // Lookalikes: the real host is the whole name, not the familiar one it starts with.
+        for (url, real) in [
+            ("https://chromewebstore.google.com.evil.example/", "chromewebstore.google.com.evil.example"),
+            ("https://chromewebstore.google.com@evil.example/", "evil.example"),
+            ("https://accounts.google.com.evil.example/login", "accounts.google.com.evil.example"),
+        ] {
+            assert_eq!(host_str(url), Some(real), "{url}");
+        }
         assert_eq!(display("https://apple.com@evil.com/login"), "evil.com/login");
         assert_eq!(display("mailto:alice@example.com"), "mailto:alice@example.com");
         assert_eq!(display("javascript:alert('a@b')"), "javascript:alert('a@b')");
@@ -580,6 +588,15 @@ mod tests {
         assert_eq!(decode_parent_dir("file:///Users/me/Documents/Quarterly%20Report.pdf"), Some("Documents".into()));
         assert_eq!(decode_parent_dir("https://example.com/docs/a.pdf"), None);
         assert_eq!(file_url_from_path("relative/path.pdf"), None);
+        // A decomposed accent, `#` and `?` in a name come back whole, never raw in the address.
+        let odd = "/tmp/cafe\u{0301} #1?v=2.pdf";
+        let encoded = file_url_from_path(odd).unwrap();
+        assert!(encoded.starts_with("file:///tmp/") && !encoded.contains(['#', '?']), "{encoded}");
+        assert_eq!(file_path_from_url(&encoded).as_deref(), Some(odd));
+        // Control characters are refused both ways.
+        assert_eq!(file_url_from_path("/tmp/bad\0name.txt"), None);
+        assert_eq!(file_url_from_path("/tmp/bad\nname.txt"), None);
+        assert_eq!(file_path_from_url("file:///tmp/bad%00name.txt"), None);
         assert_eq!(decode_file_name("file:///Users/me/My%20Report%20%231.pdf"), Some("My Report #1.pdf".into()));
         assert_eq!(decode_file_name("https://example.com/docs/invoice%202026.pdf?x=1"), Some("invoice 2026.pdf".into()));
 

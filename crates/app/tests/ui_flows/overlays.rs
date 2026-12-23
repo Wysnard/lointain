@@ -8,19 +8,6 @@ use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
 
 #[test]
-fn open_bar_dismisses_active_confirm_modal() {
-    let mut s = State::demo();
-    let mut tx = Tx::default();
-    let sp = s.b.active_space;
-    assert!(s.open_archive_space_popup(sp, None, &mut tx), "confirm popup opens");
-    assert!(s.confirm.is_some());
-
-    s.open_bar(BarMode::NewTab, &mut tx);
-    assert!(s.bar.open);
-    assert!(s.confirm.is_none(), "opening the command bar must dismiss any active confirm modal");
-}
-
-#[test]
 fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
     use lointain_engine::PageContextMenu;
 
@@ -89,6 +76,17 @@ fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
 
             open_modal(&mut rt, a, 1);
             open_modal(&mut rt, b, 2);
+            let s = &rt.state;
+            let opened = match b {
+                "bar" => s.bar.open && s.bar.mode == BarMode::NewTab,
+                "find" => s.bar.open && s.bar.mode == BarMode::Find,
+                "confirm" => s.confirm.is_some(),
+                "switcher" => s.switcher.is_visible(),
+                // A real right-click: with one of these open it lands on that overlay, not on the row.
+                "tab_menu" => s.tab_menu.is_some() || matches!(a, "bar" | "find" | "switcher" | "tab_menu"),
+                _ => s.page_menu.is_some(),
+            };
+            assert!(opened, "{a} -> {b}: {b} must open");
             assert_state_invariants(&rt.state, &format!("{a} -> {b}"));
 
             // If a was page_menu and b replaced it, CEF callback req=1 MUST have been cancelled.
