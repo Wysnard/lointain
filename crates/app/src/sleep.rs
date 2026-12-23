@@ -482,8 +482,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let away = &z.away;
     z.retry.retain(|id, _| away.contains_key(id));
-    z.asked.retain(|id, _| away.contains_key(id));
-    z.cap_asked.retain(|id| away.contains_key(id));
+    // A question not answered by the time its page is looked at again is given up: it holds no
+    // place among the limit's sleeping tabs, and the page is asked anew.
+    let retry = &z.retry;
+    z.asked.retain(|id, _| away.contains_key(id) && retry.get(id).is_none_or(|&r| r > clock + SLACK_SECS));
+    let asked = &z.asked;
+    z.cap_asked.retain(|id| asked.contains_key(id));
 
     let recheck = if minutes > 0 { recheck_secs(minutes) } else { RECHECK_SECS };
     let mut next = f64::INFINITY;

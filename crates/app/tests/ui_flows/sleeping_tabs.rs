@@ -1163,6 +1163,26 @@ fn working_set_awake_tab_cap_respects_grace_lru_busy_and_split() {
     assert!(!asleep(&rt, 6), "keep-awake tab stays awake");
     assert!(!asleep(&rt, 8) && !asleep(&rt, 9), "both tabs of the split pair stay awake");
     assert!(asleep(&rt, 7), "ordinary excess tab 7 sleeps");
+
+    // Nor is a tab a running agent drives, though the limit is long past; handed back, it is.
+    let mut folder = None;
+    rt.update(|s, _| {
+        let sp = s.b.active_space;
+        let f = s.b.create_agent_folder(sp, "Run", "claude").unwrap();
+        s.b.place_tab_at(TabId(3), sp, lointain_core::Placement::Folder(f), 0).unwrap();
+        folder = Some((sp, f));
+    });
+    let running = mark(&replay);
+    pass(&mut rt, 700.0);
+    assert!(asks_since(running).iter().all(|(t, _)| *t != 3), "a running agent's tab is never asked to sleep");
+    rt.update(|s, _| {
+        let (sp, f) = folder.unwrap();
+        s.b.hand_back_folder(sp, f).unwrap();
+        s.sleep.mark_stale();
+    });
+    let done = mark(&replay);
+    pass(&mut rt, 700.0);
+    assert!(asks_since(done).iter().any(|(t, _)| *t == 3), "handed back, it is asked like any other, though it never answered the last question");
 }
 
 #[test]
