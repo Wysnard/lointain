@@ -71,6 +71,10 @@ fn a_question_has_safe_words_and_labels() {
     desk.quit();
     desk.ask(A, "?", Some("Keep"), Some("  let GO "), 0, 1000).unwrap();
     assert_eq!((desk.on(A).unwrap().yes.as_str(), desk.on(A).unwrap().no.as_str()), ("Yes", "No"));
+    // Words that would have to be cut are refused: nobody answers what they cannot read.
+    let long = "a".repeat(MAX_QUESTION + 1);
+    assert_eq!(desk.ask(B, &long, None, None, 0, 1000), Err(AskRefused::TooLong));
+    assert_eq!(desk.ask(B, "Go?", Some(&"b".repeat(MAX_ANSWER + 1)), None, 0, 1000), Err(AskRefused::TooLong));
     assert_eq!(desk.ask(B, " \u{200b}\n", None, None, 0, 1000), Err(AskRefused::Empty));
     // No wait is endless.
     desk.quit();

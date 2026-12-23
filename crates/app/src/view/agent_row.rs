@@ -11,8 +11,12 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::State;
 
-/// The column the lines start on: under the folder's name.
-const INDENT: f32 = 32.0;
+/// The column the lines start on: under the folder's name, where its tabs' icons are too.
+const INDENT: f32 = 52.0;
+/// Enough lines for the longest question and the longest sentence, whole: nobody is asked to
+/// answer words they cannot read.
+const QUESTION_LINES: usize = 8;
+const RESULT_LINES: usize = 10;
 
 /// What the header carries at its end: the time and the spark while a run goes, a check once it
 /// is handed back.
@@ -79,14 +83,17 @@ fn pill(s: &State, l: &Look, key: String, label: String, word: String, cap: Opti
 /// A line of words under the folder's name, at most `lines` long.
 fn words(l: &Look, key: String, line: String, strong: bool, lines: usize) -> El {
     let t = text(line.clone()).key(key).label(line).font(l.font(11.5, 440.0)).color(if strong { l.ink.alpha(0.86) } else { l.muted }).w_full();
-    if lines == 1 { t.truncate() } else { t.wrap().max_lines(lines) }
+    // An address has nowhere to break: it breaks where the column ends rather than run past it.
+    if lines == 1 { t.truncate() } else { t.wrap().wrap_anywhere().max_lines(lines) }
 }
 
 /// Everything under an agent folder's header; `None` for a folder with no run to speak of.
 pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El> {
     let fid = f.id;
     let block = col().key(format!("folder-run-{}", fid.0)).w_full().pl(INDENT).pr(6.0).pt(1.0).pb(6.0).gap(6.0);
-    let buttons = |first: El, second: El| row().w_full().gap(6.0).center_y().child(first).child(second);
+    // Two long labels stand one under the other: a button cut off by the sidebar's edge is one
+    // nobody can press.
+    let buttons = |first: El, second: El| row().w_full().flex_wrap().gap(6.0).center_y().child(first).child(second);
     let keys = |first: bool| s.sidebar_keys.on_button(fid, first);
     if let Some((line, said)) = agent_rows::handed_back(f) {
         let name = &f.name;
@@ -99,7 +106,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             s.let_go_folder(fid);
             tx.animated();
         });
-        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said, 4)).child(buttons(keep, let_go)));
+        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said, RESULT_LINES)).child(buttons(keep, let_go)));
     }
     let run = run?;
     let Some(q) = run.question else {
@@ -116,5 +123,5 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     };
     let yes = pill(s, l, format!("folder-yes-{}", fid.0), format!("Answer {}: {}", q.line, q.yes), q.yes, None, true, keys(true), answer(true));
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, false, keys(false), answer(false));
-    Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true, 4)).child(buttons(yes, no)))
+    Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true, QUESTION_LINES)).child(buttons(yes, no)))
 }

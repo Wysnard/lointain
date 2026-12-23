@@ -197,6 +197,9 @@ pub enum Ending {
 pub enum AskRefused {
     AlreadyOpen,
     Empty,
+    /// The question, or a button's label, would have to be cut: nobody is asked to answer words
+    /// they cannot read.
+    TooLong,
 }
 
 /// The open questions, one per run at most.
@@ -216,6 +219,10 @@ fn answer_label(given: Option<&str>, default: &str) -> String {
 impl Desk {
     /// Opens a question on the run over `fid`, to be answered within `wait_ms`.
     pub fn ask(&mut self, fid: FolderId, text: &str, yes: Option<&str>, no: Option<&str>, now_ms: u64, wait_ms: u64) -> Result<u64, AskRefused> {
+        let cut = |words: &str, max: usize| agent_text(words, max + 1).chars().count() > max;
+        if cut(text, MAX_QUESTION) || [yes, no].into_iter().flatten().any(|w| cut(w, MAX_ANSWER)) {
+            return Err(AskRefused::TooLong);
+        }
         let text = agent_text(text, MAX_QUESTION);
         if text.is_empty() {
             return Err(AskRefused::Empty);

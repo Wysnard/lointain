@@ -153,6 +153,13 @@ pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: 
         Err(AskRefused::AlreadyOpen) => {
             let _ = reply.send(IpcResponse::err("this run already has a question open: wait for its answer"));
         }
+        Err(AskRefused::TooLong) => {
+            let _ = reply.send(IpcResponse::err(format!(
+                "say it shorter: a question is at most {} characters and a button's label {}",
+                agent_row::MAX_QUESTION,
+                agent_row::MAX_ANSWER
+            )));
+        }
         Err(AskRefused::Empty) => {
             let _ = reply.send(IpcResponse::err("a question needs words"));
         }

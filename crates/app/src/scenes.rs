@@ -1289,6 +1289,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
     }),
+    // The longest words a run can put on its row, one of them with nowhere to break.
+    ("agent-asks-long", |s| {
+        let (agent, _) = demo_folders(s, false);
+        let (reply, _) = std::sync::mpsc::channel();
+        let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
+        crate::agent_rows::ask(s, agent, question, Some("Allow on this site only"), Some("No, leave it to me"), 3600, 0.0, reply, Default::default());
+    }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);

@@ -30,7 +30,7 @@ LIVE BROWSER CONTROL:
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        say <step>                what the folder's row says you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
-                                                 waits for a click on the row, prints yes or no
+                                                 waits for a click, prints yes or no (100 characters at most)
                                                  (an answer to you only: Lointain enforces nothing)
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
@@ -99,7 +99,7 @@ LIVE BROWSER CONTROL:
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        say <step>                what the folder's row says you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
-                                                 waits for a click on the row, prints yes or no
+                                                 waits for a click, prints yes or no (100 characters at most)
                                                  (an answer to you only: Lointain enforces nothing)
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
@@ -168,7 +168,7 @@ LIVE BROWSER CONTROL:
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
                        say <step>                what the folder's row says you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
-                                                 waits for a click on the row, prints yes or no
+                                                 waits for a click, prints yes or no (100 characters at most)
                                                  (an answer to you only: Lointain enforces nothing)
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
