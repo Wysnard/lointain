@@ -13,7 +13,7 @@ use lointain_engine::seam::{Command, Host, Replay, Step};
 use lointain_engine::{Event, LINK_PREVIEW_BASE};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime, Tx};
 
-use crate::common::{assert_state_invariants, replay_state, runtime_for, send_key};
+use crate::common::{assert_state_invariants, replay_state, runtime_for};
 
 fn app(steps: Vec<Step>) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -246,6 +246,7 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
     settle(&mut rt);
 
     assert!(rt.state.link_preview.is_none(), "end_private closes private preview");
+    assert!(rt.state.promote_link_preview(&mut Tx::default()).is_none(), "nothing left to promote");
     assert!(rt.state.history.is_empty());
     assert!(replay.borrow().mismatches.is_empty(), "mismatches: {:?}", replay.borrow().mismatches);
 }
@@ -287,6 +288,7 @@ fn external_macos_http_url_opens_lightweight_window_isolated_from_private_and_pr
     assert_eq!(promoted, Some(TabId(5)));
     assert!(rt.state.quick_preview.is_none());
     assert_eq!(rt.state.b.active_space, normal_space, "promoted into normal space");
+    assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, normal_space);
     assert!(!rt.state.b.is_private(TabId(5)));
     assert!(rt.state.b.private_space().is_some(), "private session stays open");
     assert!(rt.state.history.iter().any(|h| h.url == url));
@@ -380,74 +382,6 @@ fn quick_window_follows_its_page_and_closes_on_the_pages_escape() {
     deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: k0 });
     assert!(rt.state.quick_preview.is_none(), "the page's Escape closes the quick window");
     assert!(replay.borrow().sent.contains(&Command::CloseTab(k0)));
-}
-
-/// Scenario 1: Private Night -> Normal Space promotion via Link Preview must never leak private
-/// URLs into history, recents, or a normal Space's RequestContext.
-#[test]
-fn scenario_01_private_night_link_preview_isolation() {
-    let (s, replay, _guard) = replay_state();
-    let mut rt = runtime_for(s, (1320.0, 860.0));
-
-    // Open Private Night via Shift+Cmd+N
-    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, shift: true, ..Mods::default() });
-    assert!(rt.state.b.in_private(), "Shift+Cmd+N must enter Private Night");
-
-    let mut tx = Tx::default();
-    rt.state.open_tab("https://secret-bank.example/dashboard");
-    let priv_tab = rt.state.b.current().active.expect("private tab created");
-    rt.state.open_link_preview(Some(priv_tab), "https://secret-partner.example/oauth", true, &mut tx);
-    rt.frame(1.0 / 60.0);
-    assert!(rt.state.link_preview.as_ref().is_some_and(|p| p.private));
-
-    // End Private Night while Link Preview is still open
-    rt.state.end_private();
-    rt.frame(1.0 / 60.0);
-    assert!(!rt.state.b.in_private(), "Private Night ended");
-    assert!(rt.state.link_preview.is_none(), "ending Private Night must dismiss private Link Preview");
-
-    // Promote should now be a no-op; history must contain neither private URL
-    assert!(rt.state.promote_link_preview(&mut tx).is_none());
-    for h in &rt.state.history {
-        assert!(!h.url.contains("secret-bank.example"), "private tab leaked into history");
-        assert!(!h.url.contains("secret-partner.example"), "private preview leaked into history");
-    }
-    let sent = &replay.borrow().sent;
-    assert!(sent.iter().any(|c| matches!(c, Command::CreatePrivateTab { .. })));
-    assert!(sent.iter().any(|c| matches!(c, Command::EndPrivate)));
-    assert_state_invariants(&rt.state, "scenario_01");
-}
-
-/// Scenario 2: External App URL handoff (`QuickPreview`) while Private Night is active must stay
-/// in a normal Space's cookie jar and never promote into Private Night.
-#[test]
-fn scenario_02_external_url_handoff_while_private_active() {
-    let (s, replay, _guard) = replay_state();
-    let mut rt = runtime_for(s, (1320.0, 860.0));
-    let normal_sp = rt.state.b.active_space;
-    let normal_jar = rt.state.b.space_jar(normal_sp).unwrap();
-
-    // Enter Private Night
-    send_key(&mut rt, Key::Command('n'), Mods { cmd: true, shift: true, ..Mods::default() });
-    assert!(rt.state.b.in_private());
-
-    // Deliver external macOS Open URL event
-    let mut tx = Tx::default();
-    rt.state.open_quick_preview("https://external-docs.example/guide", &mut tx);
-    rt.frame(1.0 / 60.0);
-    let q = rt.state.quick_preview.as_ref().expect("QuickPreview opened");
-    assert_eq!(q.jar, normal_jar.0, "QuickPreview must use normal Space's jar, never private");
-
-    // Promote QuickPreview -> must land in normal Space, not Private Space
-    let promoted = rt.state.promote_quick_preview(&mut tx).expect("QuickPreview promoted");
-    rt.frame(1.0 / 60.0);
-    assert!(!rt.state.b.is_private(promoted), "promoted external link must not be private");
-    assert_eq!(rt.state.b.tab(promoted).unwrap().space, normal_sp);
-    assert!(
-        !replay.borrow().sent.iter().any(|c| matches!(c, Command::CreatePrivateTab { url, .. } if url.contains("external-docs.example"))),
-        "external URL must never open in Private RequestContext"
-    );
-    assert_state_invariants(&rt.state, "scenario_02");
 }
 
 /// Scenario 7: Untrusted web page navigation to internal `lointain://` or `chrome://extensions`

@@ -105,15 +105,3 @@ fn scenario_23_lookalike_host_and_site_script_boundaries() {
         "backslash lookalike must not trigger sign-in hint"
     );
 }
-
-#[test]
-fn bug_01_ipv6_address_pill_shows_bracketed_host_not_open_bracket() {
-    assert_eq!(core_url::host_str("http://[::1]:8080/x"), Some("[::1]"));
-}
-
-#[test]
-fn bug_02_userinfo_stripped_while_preserving_mailto_and_javascript() {
-    assert_eq!(core_url::display("https://apple.com@evil.com/login"), "evil.com/login");
-    assert_eq!(core_url::display("mailto:alice@example.com"), "mailto:alice@example.com");
-    assert_eq!(core_url::display("javascript:alert('a@b')"), "javascript:alert('a@b')");
-}

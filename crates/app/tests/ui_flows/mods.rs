@@ -26,10 +26,13 @@ fn scenario_22_luau_mods_sandbox_and_tab_bomb_dos() {
         r#"lointain.command({ id = "hang", title = "Hang" }, function() while true do end end)"#,
     )
     .unwrap();
-    // 3. Tab-bomb DoS (5,000 lointain.open calls in 1 run -> must be capped at MAX_EFFECTS)
+    // 3. Tab-bomb DoS (one lointain.open call past MAX_EFFECTS in 1 run -> must be refused)
     std::fs::write(
         dir.join("tabbomb.luau"),
-        r#"lointain.command({ id = "bomb", title = "Bomb" }, function() for i = 1, 5000 do lointain.open("https://example.com/" .. i) end end)"#,
+        format!(
+            r#"lointain.command({{ id = "bomb", title = "Bomb" }}, function() for i = 1, {} do lointain.open("https://example.com/" .. i) end end)"#,
+            lointain::mods::MAX_EFFECTS + 1
+        ),
     )
     .unwrap();
     // 4. Syntax error mod -> must be recorded in problems, not panic
@@ -45,21 +48,6 @@ fn scenario_22_luau_mods_sandbox_and_tab_bomb_dos() {
     let bomb_err = mods.run("tabbomb:bomb", lointain::mods::Snapshot::default()).unwrap_err();
     assert!(
         bomb_err.contains(&lointain::mods::MAX_EFFECTS.to_string()),
-        "5000-tab bomb must be stopped by MAX_EFFECTS cap, got: {bomb_err}"
+        "one tab past MAX_EFFECTS must be refused, got: {bomb_err}"
     );
-}
-
-#[test]
-fn bug_03_luau_mod_tab_bomb_capped_at_max_effects() {
-    let dir = std::env::temp_dir().join("lointain-break-bug03-tabbomb");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let _guard = TempDirGuard(dir.clone());
-    std::fs::write(
-        dir.join("bomb.luau"),
-        r#"lointain.command({ id = "go", title = "Go" }, function() for i = 1, 100 do lointain.open("https://example.com/" .. i) end end)"#,
-    )
-    .unwrap();
-    let mods = lointain::mods::Mods::load(&dir);
-    assert!(mods.run("bomb:go", lointain::mods::Snapshot::default()).is_err());
 }

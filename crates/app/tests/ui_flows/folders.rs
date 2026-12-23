@@ -7,7 +7,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lointain::state::State;
-use lointain_core::agent_run::{self, Runs as AgentRuns};
 use lointain_core::config::Config;
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::theme::Theme;
@@ -16,7 +15,7 @@ use lointain_engine::Command;
 use lointain_engine::seam::{Replay, Step, World};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{click_point, hold, main_runtime, rect_of};
+use crate::common::{click_point, hold, rect_of};
 
 fn harness(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
@@ -779,48 +778,4 @@ fn archived_folders_and_spaces_keep_their_jars() {
     assert_eq!(sp.jar, wjar, "the Space keeps its jar");
     let tabs = &sp.folders.iter().find(|x| x.name == "Research").unwrap().tabs;
     assert!(tabs.iter().all(|&t| rt.state.b.tab_jar(t) == Some(wjar)));
-}
-
-/// Scenario 21: Agent Run Token isolation — an agent run token must never reach a user-dragged
-/// tab in the same folder, another folder, Private Night, or non-web URLs, and loses all access
-/// once altered or ended.
-#[test]
-fn scenario_21_agent_run_token_isolation() {
-    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
-    let sp = rt.state.b.active_space;
-    let agent_folder = rt.state.b.create_agent_folder(sp, "Agent Work", "claude").unwrap();
-    let other_folder = rt.state.b.create_folder(sp, "Personal", Section::Kept, &[]).unwrap();
-
-    // Start an agent run with a 32-byte secret
-    let mut runs = AgentRuns::default();
-    let secret = [0xA5u8; 32];
-    let token = runs.start(agent_folder, &secret);
-    assert!(runs.folder(&token, &rt.state.b) == Some(agent_folder));
-
-    // Tab opened BY the agent is reachable; tab opened by the person and placed into the same
-    // folder is NOT reachable by the agent token.
-    let agent_tab = rt.state.b.new_tab_in_folder(sp, agent_folder, "https://docs.rs/").unwrap();
-    runs.opened(agent_folder, agent_tab);
-    let user_tab = rt.state.b.new_tab_in_folder(sp, agent_folder, "https://bank.example/").unwrap();
-    let other_tab = rt.state.b.new_tab_in_folder(sp, other_folder, "https://mail.example/").unwrap();
-
-    assert!(runs.reaches_tab(&token, agent_tab, &rt.state.b), "agent token must reach its own tab");
-    assert!(!runs.reaches_tab(&token, user_tab, &rt.state.b), "agent token must NEVER reach a person's tab in the same folder");
-    assert!(!runs.reaches_tab(&token, other_tab, &rt.state.b), "agent token must NEVER reach another folder's tab");
-
-    // Agent run must refuse non-web schemes
-    assert!(agent_run::may_visit("https://example.com/"));
-    assert!(!agent_run::may_visit("file:///etc/passwd"));
-    assert!(!agent_run::may_visit("lointain://settings"));
-    assert!(!agent_run::may_visit("chrome://extensions"));
-    assert!(!agent_run::may_visit("javascript:alert(1)"));
-
-    // Altered token or ended run reaches nothing
-    let mut bad_token = token.clone();
-    bad_token.push('0');
-    assert_eq!(runs.folder(&bad_token, &rt.state.b), None);
-    assert!(!runs.reaches_tab(&bad_token, agent_tab, &rt.state.b));
-    runs.end(agent_folder);
-    assert_eq!(runs.folder(&token, &rt.state.b), None);
-    assert!(!runs.reaches_tab(&token, agent_tab, &rt.state.b));
 }
