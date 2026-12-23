@@ -767,6 +767,18 @@ fn rank_history_rows_match_the_plain_full_sort() {
     }
 }
 
+/// A page picked again and again is listed even when nine pages in daily use match better.
+#[test]
+fn a_learned_page_gets_into_a_full_list() {
+    let b = Browser::new("Personal");
+    let page = |n: usize, title: String, visits| HistoryEntry { url: format!("https://{n}.example/"), title, visits, last: NOW };
+    let mut h: Vec<_> = (0..12).map(|n| page(n, format!("Zed {n}"), 200)).collect();
+    h.push(page(12, "About zed".into(), 60));
+    let picks: Vec<_> = (0..5).map(|d| pick("zed", &h[12].url, d)).collect();
+    let first = |picks: &[Pick]| rank("zed", &Sources { picks, ..src(&b, &h) }).into_iter().find(|i| i.kind == Kind::History).unwrap().title;
+    assert_eq!((first(&[]).as_str(), first(&picks).as_str()), ("Zed 0", "About zed"));
+}
+
 /// A query of several words finds a page that has them all, in any order, in its title or its
 /// address, each as a word or the start of one; pages with them side by side come first.
 #[test]

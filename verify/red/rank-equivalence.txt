@@ -1,27 +1,27 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-core commands::tests
-# defect: crates/core/src/commands.rs:860 edit: commands.rs: on a tie the history title (with highlights) wins over the address
+# command: cargo test -q -p lointain-core --lib -- commands:: picks::
+# defect: crates/core/src/commands.rs:1210 edit: commands.rs: on a tie the history title (with highlights) wins over the address
 # exit: 101
-# digest: 66fc826cc3de370c
-FAIL  rank-equivalence. a planted defect made the check fail at crates/core/src/commands.rs:860: edit: commands.rs: on a tie the history title (with highlights) wins over the address (exit 101)
-running 30 tests
-.................. 18/30
+# digest: f118ef45efb70dbf
+FAIL  rank-equivalence. a planted defect made the check fail at crates/core/src/commands.rs:1210: edit: commands.rs: on a tie the history title (with highlights) wins over the address (exit 101)
+running 43 tests
+...............i.... 20/43
 commands::tests::rank_history_rows_match_the_plain_full_sort --- FAILED
-...........
+......................
 failures:
 
 ---- commands::tests::rank_history_rows_match_the_plain_full_sort stdout ----
 
-thread 'commands::tests::rank_history_rows_match_the_plain_full_sort' (13331939) panicked at crates/core/src/commands/tests.rs:720:9:
+thread 'commands::tests::rank_history_rows_match_the_plain_full_sort' (5379681) panicked at crates/core/src/commands/tests.rs:762:9:
 assertion `left == right` failed: "rust"
-  left: [(20050, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [0, 1, 2, 3])]
- right: [(20050, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [])]
+  left: [(20046, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [0, 1, 2, 3])]
+ right: [(20046, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [])]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     commands::tests::rank_history_rows_match_the_plain_full_sort
 
-test result: FAILED. 29 passed; 1 failed; 0 ignored; 0 measured; 139 filtered out; finished in 0.18s
+test result: FAILED. 41 passed; 1 failed; 1 ignored; 0 measured; 214 filtered out; finished in 1.81s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1722,14 +1722,17 @@ mod tests {
         let mut s = State::demo();
         s.use_history(HistoryStore::open(&d));
         s.import_history((0..3).map(|i| entry(&format!("https://{i}.example"), "", 1, T + i)).collect());
+        s.record_pick("zero", "https://0.example");
+        s.record_pick("one", "https://1.example");
         // Nothing is written until this is let go.
         let other = Connection::open(d.join(FILE)).unwrap();
-        while other.query_row("SELECT count(*) FROM page", [], |r| r.get::<_, i64>(0)).unwrap() < 3 {
+        while other.query_row("SELECT count(*) FROM page", [], |r| r.get::<_, i64>(0)).unwrap() < 3 || other.query_row("SELECT count(*) FROM pick", [], |r| r.get::<_, i64>(0)).unwrap() < 2 {
             std::thread::sleep(Duration::from_millis(5));
         }
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
         s.take_history(Gone::pages(vec!["https://0.example".into()]));
         assert!(!poll(&mut s) && s.history.len() == 2, "gone at once, with no word from the database yet");
+        assert_eq!(s.picks.iter().map(|p| p.typed.as_str()).collect::<Vec<_>>(), ["one"], "and what was typed for it");
         s.open_tab("https://new.example/");
         other.execute_batch("COMMIT").unwrap();
         while !poll(&mut s) {

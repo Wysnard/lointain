@@ -4469,3 +4469,24 @@ ts	id	event	commit	hash	note	result
 2026-12-23T04:07:16Z	history-store	mutate	eb2daef	345273a8129695e1	killed 30, survived 1, invalid 0. 31 planted. Report in verify/mutation/history-store.txt	killed 30 of 31
 2026-12-23T04:07:22Z	history-expiry	run	6975eb1	a3cdc08f9382ff86	exit 0, 21.3 s	holds
 2026-12-23T04:07:43Z	history-store	run	6975eb1	345273a8129695e1	exit 0, 5 s	holds
+2026-12-23T05:07:08Z	rank-equivalence	amend	4a0c01e	3f1f421845d87a92	was {"property":"commands::rank's zero-allocation history pass (top-nine cut, borrowed open-page key, title-or-address choice) and its ASCII fast rejects keep the rows, scores and highlights of the plain full sort, within the 200-tab + 2,000-history time budget","covers":"crates/core/src/commands.rs","command":"cargo test -q -p lointain-core commands::tests","level":"sampled"} evidence: Asked for: pages of the history rank by how often and how lately they were visited, by their words in any order, and by what was picked before	unchecked
+2026-12-23T05:07:09Z	history-store	amend	4a0c01e	edd9e1a7bdee7174	was {"property":"Any sequence of visits, titles, failed loads, imports, pages removed, ranges cleared, Undos and expiries leaves history.db with the same pages, titles, counts, dates and visits (time and jar) as plain lists; a failed load takes its own visit only, a cleared range its visits only, as many pages as were counted; an expiry takes the visits before its limit and the pages left with none, never a bookmark, and nothing under a date more than 180 days past the last visit until that date has stood a day; a page id never names two pages; nothing private is stored; removed and expired addresses are in neither the file nor its log; a damaged file is set aside, a newer one left alone; the list in memory never gets back what was removed","covers":"crates/app/src/history_store.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib history_store::tests","level":"sampled"} evidence: Format 2 adds the pages picked in the bar with what was typed, which are browsing data	unchecked
+2026-12-23T05:43:13Z	rank-equivalence	mutate	5241b6a	7a2df466c4e89051	killed 11, survived 1, invalid 0. 12 planted. Report in verify/mutation/rank-equivalence.txt	killed 11 of 12
+2026-12-23T05:44:48Z	rank-prefix	mutate	5241b6a	449ae07025e3c438	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/rank-prefix.txt	killed 3 of 3
+2026-12-23T05:49:47Z	history-store	mutate	5241b6a	edd9e1a7bdee7174	killed 37, survived 2, invalid 0. 39 planted. Report in verify/mutation/history-store.txt	killed 37 of 39
+2026-12-23T05:52:24Z	rank-prefix	run	5241b6a	449ae07025e3c438	exit 101, 14.1 s	broken
+2026-12-23T05:52:38Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 101, 0.7 s	broken
+2026-12-23T05:52:39Z	history-store	run	5241b6a	c51511ec06495d82	exit 0, 1.6 s	holds
+2026-12-23T05:52:40Z	history-expiry	run	5241b6a	dfd96524632b3091	exit 0, 8.7 s	holds
+2026-12-23T05:55:30Z	rank-equivalence	mutate	5241b6a	7a2df466c4e89051	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/rank-equivalence.txt	killed 12 of 12
+2026-12-23T05:57:03Z	rank-prefix	mutate	5241b6a	449ae07025e3c438	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/rank-prefix.txt	killed 3 of 3
+2026-12-23T05:57:04Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 101, 0.8 s	broken
+2026-12-23T05:57:08Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 101, 0.7 s	broken
+2026-12-23T05:57:12Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 101, 0.7 s	broken
+2026-12-23T05:57:15Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 101, 1 s	broken
+2026-12-23T05:57:20Z	rank-equivalence	run	5241b6a	7a2df466c4e89051	exit 0, 0.4 s	holds
+2026-12-23T05:57:20Z	rank-prefix	run	5241b6a	449ae07025e3c438	exit 0, 2.1 s	holds
+2026-12-23T05:57:28Z	rank-equivalence	sync	5241b6a	7a2df466c4e89051	Read the ranking and picks change: history pass in rank, picks.rs, the pick table; ran the check and its planted defects	holds
+2026-12-23T05:57:28Z	rank-prefix	sync	5241b6a	449ae07025e3c438	Read the ranking and picks change: history pass in rank, picks.rs, the pick table; ran the check and its planted defects	holds
+2026-12-23T05:57:28Z	history-store	sync	5241b6a	c51511ec06495d82	Read the ranking and picks change: history pass in rank, picks.rs, the pick table; ran the check and its planted defects	holds
+2026-12-23T05:57:29Z	history-expiry	sync	5241b6a	dfd96524632b3091	Read the ranking and picks change: history pass in rank, picks.rs, the pick table; ran the check and its planted defects	holds
