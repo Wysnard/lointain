@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8>
+<title>Plugins</title>
+<!-- A box a plugin draws and hides, which ignores a click that comes from the input itself
+     (iCheck, Bootstrap Toggle), and controls of a page's own inside a label. -->
+<p><label onclick="event.preventDefault();if(event.target.id!=='icheck'){const b=document.getElementById('icheck');b.checked=!b.checked}"><span style="display:inline-block;position:relative;width:20px;height:20px"><input type=checkbox id=icheck style="position:absolute;opacity:0" onclick="return false"><ins style="position:absolute;inset:0;border:1px solid;display:block"></ins></span> Remember me</label></p>
+<p><label><input type=checkbox id=agree> I agree <a role=button tabindex=0 id=terms onclick="document.title='terms shown'">Terms</a></label></p>
+<p><label><span role=button tabindex=0 id=upload>Upload a photo</span><input type=file style="display:none"></label></p>

@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8>
+<title>Component</title><p>outside words</p><x-b></x-b><x-c></x-c>
+<script>customElements.define('x-b',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<p>the ferry leaves at 9</p><div hidden>Payment failed</div><div style="display:none">Hidden menu</div><button>go</button>'}});
+customElements.define('x-c',class extends HTMLElement{connectedCallback(){this.style.display='contents';this.attachShadow({mode:'open'}).innerHTML='<p>shown through contents</p>'}})</script>

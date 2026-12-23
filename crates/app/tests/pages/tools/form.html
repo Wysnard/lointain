@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf-8>
+<title>Form</title><!-- What `lointain mcp`'s tools and `lointain click` must get right: scripts/check-page-tools.sh. -->
+<style>.opacity{opacity:0;position:absolute}.none{display:none}.drawn{display:inline-block;width:14px;height:14px;border:1px solid}</style>
+<h3>Delivery</h3>
+<input type=radio name=d value=s> Standard, free<br><input type=radio name=d value=e> Express, 25 euros<br><input type=radio name=d value=c> Courier, 90 euros<br>
+<div><span>Yes</span> <input type=radio name=before value=yes> <span>No</span> <input type=radio name=before value=no></div>
+<h2>Sign in</h2><div><input name=username></div><p>We will never share your address with anyone, ever.</p><input name=email>
+<table><tr><td>Welcome to our shop</td><td><input name=zip> <input name=town></td></tr></table>
+<p><label style="display:inline-block"><input type=checkbox class=none> I agree to the <a href="/terms">Terms of Service and Privacy Policy</a> today</label></p>
+<p><label style="display:flex"><input type=checkbox class=opacity><span class=drawn></span>I accept the <a href="/terms">full terms of sale here</a></label></p>
+<p><label><span id=words>Gift wrap</span> <input type=checkbox id=gift></label></p>
+<p><label><input type=radio name=o> Other: <input aria-label="Which other"></label></p>
+<input type=password id=pw aria-label="Password" value="hunter2-SECRET">
+<p><label>Phone <select aria-label="Country"><option>+1</option></select> <input aria-label="Phone number"></label></p>
+<select aria-label=Size><option>Small</option><option>Large</option></select>
+<p><label for=colour id=colourlabel>Colour</label> <select id=colour multiple size=3><option>Red</option><option id=green>Green</option></select></p>
+<label>Photo <input type=file></label>
+<p><button style="position:relative"><span id=ripple>Ripple words</span><span style="position:absolute;inset:0"></span></button>
+<button><i id=icon style="pointer-events:none">icon</i> x</button> <a href="#marked" id=marked aria-disabled=true>marked link</a></p>
+<div role=switch aria-checked=false tabindex=0 aria-label="Late switch" onclick="setTimeout(()=>this.setAttribute('aria-checked','true'),700)">switch</div>
+<input type=date aria-label=When><input aria-label=Code maxlength=3><div contenteditable aria-label=Note>old words</div>
+<details><summary>Menu</summary><a href="#in" id=inside>inside menu</a></details>

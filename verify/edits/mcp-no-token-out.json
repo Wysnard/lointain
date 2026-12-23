@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/core/src/mcp.rs",
+  "find": "        self.scrub(out)\n",
+  "replace": "        out\n",
+  "why": "answers are not scrubbed"
+ },
+ {
+  "file": "crates/core/src/mcp.rs",
+  "find": "            Out::Error(t) => Out::Error(clean(t)),",
+  "replace": "            Out::Error(t) => Out::Error(t),",
+  "why": "errors are not scrubbed"
+ }
+]

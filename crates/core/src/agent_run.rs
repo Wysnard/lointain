@@ -98,13 +98,7 @@ impl Runs {
     /// `words` without any live token in it: an agent that says its own token by mistake must not
     /// put it on screen or into the saved session.
     pub fn scrub(&self, words: &str) -> String {
-        let mut out = words.to_string();
-        for t in self.tokens.keys() {
-            while let Some((from, to)) = find_token(&out, t) {
-                out.replace_range(from..to, "…");
-            }
-        }
-        out
+        self.tokens.keys().fold(words.to_string(), |out, t| without_token(&out, t))
     }
 
     /// The folder `token` may act on, if the token is live and its run still owns a running
@@ -175,6 +169,16 @@ impl Runs {
     pub fn is_empty(&self) -> bool {
         self.tokens.is_empty()
     }
+}
+
+/// `words` with every appearance of `token` replaced by `…` (`lointain mcp` also uses it on what
+/// it hands an agent).
+pub fn without_token(words: &str, token: &str) -> String {
+    let mut out = words.to_string();
+    while let Some((from, to)) = find_token(&out, token) {
+        out.replace_range(from..to, "…");
+    }
+    out
 }
 
 /// Equal in constant time for equal lengths.

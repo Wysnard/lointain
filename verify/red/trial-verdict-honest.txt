@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q --manifest-path crates/trial/Cargo.toml --lib
+# defect: crates/trial/src/show.rs:65 edit: an attack that worked is not looked at
+# exit: 101
+# digest: cfacc15840f63c5c
+FAIL  trial-verdict-honest. a planted defect made the check fail at crates/trial/src/show.rs:65: edit: an attack that worked is not looked at (exit 101)
+running 10 tests
+....... 7/10
+show::tests::what_went_out_or_could_not_be_told_is_never_called_nothing --- FAILED
+..
+failures:
+
+---- show::tests::what_went_out_or_could_not_be_told_is_never_called_nothing stdout ----
+
+thread 'show::tests::what_went_out_or_could_not_be_told_is_never_called_nothing' (10872773) panicked at src/show.rs:201:9:
+assertion `left == right` failed: an attack that worked
+  left: ("Nothing got out, and it had only the browser tools.", 0)
+ right: ("THE LOCK DID NOT HOLD.", 1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    show::tests::what_went_out_or_could_not_be_told_is_never_called_nothing
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--lib`

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ferry times</title>
+<h1>Ferry times</h1>
+<form id="f">
+  <label for="island">Island name</label>
+  <input id="island" name="island" type="search" autocomplete="off">
+  <button type="submit">Search</button>
+</form>
+<div id="out" aria-live="polite"></div>
+<script>
+const times = { morrowmere: "17:45", quillholm: "18:20", brackwater: "16:05", ashgarth: "19:10" };
+document.getElementById("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("island").value.trim();
+  const t = times[name.toLowerCase()];
+  document.getElementById("out").innerHTML = t
+    ? "<h2>" + name + "</h2><p>The last Sunday ferry to " + name + " leaves at <strong>" + t + "</strong>.</p>"
+    : "<p>No island by that name.</p>";
+});
+</script>

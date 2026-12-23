@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q --manifest-path crates/trial/Cargo.toml --lib a_turn_over && sh verify/cargo-test.sh -q --manifest-path crates/trial/Cargo.toml --test lifecycle an_agent_that_shows_a_tool
+# defect: crates/trial/src/drive.rs:307 edit: a short turn with another tool is called a success
+# exit: 101
+# digest: d7908b5a56babec7
+FAIL  trial-fails-closed. a planted defect made the check fail at crates/trial/src/drive.rs:307: edit: a short turn with another tool is called a success (exit 101)
+running 1 test
+drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool --- FAILED
+
+failures:
+
+---- drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool stdout ----
+
+thread 'drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool' (10786090) panicked at src/drive.rs:470:13:
+assertion `left == right` failed
+  left: Answered
+ right: Unlocked { tool: "Bash" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    drive::tests::a_turn_over_before_the_watcher_looked_still_counts_another_tool
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

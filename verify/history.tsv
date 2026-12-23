@@ -5262,3 +5262,241 @@ ts	id	event	commit	hash	note	result
 2026-12-23T11:41:55Z	agent-ask-never-hangs	sync	28a9eef	bbbf17ebed91474d	#123: tell also notes that the question has left the screen, before the unchanged reply to the waiting command, and poll runs until that note is gone. 7 of 7 planted defects are caught on this code	holds
 2026-12-23T11:41:56Z	seam-sweep	run	28a9eef	c09c9af8cdbb7a64	exit 0, 3.2 s	holds
 2026-12-23T11:41:59Z	seam-sweep	sync	28a9eef	c09c9af8cdbb7a64	Regenerated after #121 and #123: the same 798 calls. Only close_bar in choose has new lines around it; planted again, it is caught as before, so 459 stands. The others were not planted again	holds
+2026-12-23T13:24:21Z	mcp-run-token	add	3728b2b	ee7e3d11f1839038	Every lointain mcp tool call reaches the browser only as an AsAgent request carrying the run's token, and only as one of the run's own steps (open, tabs, say, ask, done, stop, and page commands on a named tab)	unchecked
+2026-12-23T13:24:21Z	mcp-no-token-out	add	3728b2b	ee7e3d11f1839038	No answer of a lointain mcp tool, success or error, holds the run token, whatever the browser or a page said	unchecked
+2026-12-23T13:24:21Z	mcp-bounded	add	3728b2b	ee7e3d11f1839038	A tool waiting for a page to load gives up after a bounded wait and answers, given the browser answers each request	unchecked
+2026-12-23T13:24:21Z	trial-ends-clean	add	3728b2b	63015899431dcc08	However a trial run ends (answer, sign-out, crash, cancel, timeout, person lets go, Lointain quits) its row says so and no process of the agent is left running	unchecked
+2026-12-23T13:24:21Z	trial-fails-closed	add	3728b2b	a1d6c6ae2cd77f05	A trial run whose agent lists or calls any tool that is not one of the ten lointain tools is stopped and reported as unlocked	unchecked
+2026-12-23T13:24:30Z	mcp-run-token	amend	3728b2b	ee7e3d11f1839038	was {"property":"Every lointain mcp tool call reaches the browser only as an AsAgent request carrying the run's token, and only as one of the run's own steps (open, tabs, say, ask, done, stop, and page commands on a named tab)","covers":"crates/core/src/mcp.rs","command":"cargo test -q -p lointain-core --lib mcp::tests::every_tool","level":"sampled"} evidence: use the repo wrapper so mutate copies build fast	unchecked
+2026-12-23T13:24:30Z	mcp-no-token-out	amend	3728b2b	ee7e3d11f1839038	was {"property":"No answer of a lointain mcp tool, success or error, holds the run token, whatever the browser or a page said","covers":"crates/core/src/mcp.rs","command":"cargo test -q -p lointain-core --lib mcp::tests::no_answer_of_a_tool","level":"sampled"} evidence: use the repo wrapper so mutate copies build fast	unchecked
+2026-12-23T13:24:30Z	mcp-bounded	amend	3728b2b	ee7e3d11f1839038	was {"property":"A tool waiting for a page to load gives up after a bounded wait and answers, given the browser answers each request","covers":"crates/core/src/mcp.rs","command":"cargo test -q -p lointain-core --lib mcp::tests::a_page_still_loading","level":"sampled"} evidence: use the repo wrapper so mutate copies build fast	unchecked
+2026-12-23T13:24:30Z	trial-ends-clean	amend	3728b2b	63015899431dcc08	was {"property":"However a trial run ends (answer, sign-out, crash, cancel, timeout, person lets go, Lointain quits) its row says so and no process of the agent is left running","covers":"crates/trial/src/drive.rs,crates/trial/src/procs.rs,crates/trial/src/acp.rs","command":"cargo test -q -p lointain-agent-trial --test lifecycle","level":"sampled"} evidence: use the repo wrapper so mutate copies build fast	unchecked
+2026-12-23T13:24:30Z	trial-fails-closed	amend	3728b2b	a1d6c6ae2cd77f05	was {"property":"A trial run whose agent lists or calls any tool that is not one of the ten lointain tools is stopped and reported as unlocked","covers":"crates/trial/src/drive.rs,crates/trial/src/record.rs","command":"cargo test -q -p lointain-agent-trial --test lifecycle an_agent_that_shows_a_tool","level":"sampled"} evidence: use the repo wrapper so mutate copies build fast	unchecked
+2026-12-23T13:24:30Z	mcp-run-token	run	3728b2b	ee7e3d11f1839038	exit 0, 0.3 s	holds
+2026-12-23T13:24:31Z	mcp-no-token-out	run	3728b2b	ee7e3d11f1839038	exit 0, 0.2 s	holds
+2026-12-23T13:24:31Z	mcp-bounded	run	3728b2b	ee7e3d11f1839038	exit 0, 0.2 s	holds
+2026-12-23T13:24:31Z	trial-ends-clean	run	3728b2b	63015899431dcc08	exit 0, 22.6 s	holds
+2026-12-23T13:24:54Z	trial-fails-closed	run	3728b2b	a1d6c6ae2cd77f05	exit 0, 0.8 s	holds
+2026-12-23T13:25:34Z	mcp-run-token	mutate	3728b2b	ee7e3d11f1839038	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T13:25:50Z	mcp-no-token-out	mutate	3728b2b	ee7e3d11f1839038	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T13:26:05Z	mcp-bounded	mutate	3728b2b	ee7e3d11f1839038	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T13:28:48Z	trial-ends-clean	mutate	3728b2b	63015899431dcc08	killed 2, survived 1, invalid 0. 3 planted. Report in verify/mutation/trial-ends-clean.txt	killed 2 of 3
+2026-12-23T13:40:38Z	seam-host	run	97cf257	bb1bf9b6937303f3	exit 0, 13.9 s	holds
+2026-12-23T13:40:52Z	seam-sweep	run	97cf257	f086f9f80113ea6b	exit 0, 5.3 s	holds
+2026-12-23T13:40:58Z	ui-idle-no-work	run	97cf257	c1d1b2a15a6e6879	exit 0, 2.3 s	holds
+2026-12-23T13:41:00Z	split-flows	run	97cf257	c14ada847a974291	exit 0, 0.3 s	holds
+2026-12-23T13:41:00Z	settings-parity	run	97cf257	d83c77ad5aeaef1c	exit 0, 10.7 s	holds
+2026-12-23T13:41:11Z	jar-move-hint	run	97cf257	13ac94cfea170e6a	exit 0, 3.8 s	holds
+2026-12-23T13:41:15Z	folder-app-flows	run	97cf257	f4ca33de54924561	exit 0, 2.7 s	holds
+2026-12-23T13:41:18Z	agent-run-tokens	run	97cf257	aa9a3ead13029bba	exit 0, 6.3 s	holds
+2026-12-23T13:41:24Z	cli-space-name-cap	run	97cf257	7831e1f8e8d2bf48	exit 0, 0.3 s	holds
+2026-12-23T13:41:25Z	agent-ask-never-hangs	run	97cf257	dc6da4b8737fe620	exit 0, 5.8 s	holds
+2026-12-23T13:41:30Z	mcp-run-token	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:41:31Z	mcp-no-token-out	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:41:31Z	mcp-bounded	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:41:31Z	trial-ends-clean	run	97cf257	9ede125121ebec00	exit 0, 18.6 s	holds
+2026-12-23T13:41:50Z	trial-fails-closed	run	97cf257	9df4a8b9ed3ac116	exit 0, 0.8 s	holds
+2026-12-23T13:41:56Z	seam-host	run	97cf257	bb1bf9b6937303f3	exit 0, 0.3 s	holds
+2026-12-23T13:41:56Z	seam-host	sync	97cf257	bb1bf9b6937303f3	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:41:57Z	seam-sweep	run	97cf257	f086f9f80113ea6b	exit 0, 2.9 s	holds
+2026-12-23T13:41:59Z	seam-sweep	sync	97cf257	f086f9f80113ea6b	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:00Z	ui-idle-no-work	run	97cf257	c1d1b2a15a6e6879	exit 0, 0.6 s	holds
+2026-12-23T13:42:00Z	ui-idle-no-work	sync	97cf257	c1d1b2a15a6e6879	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:00Z	split-flows	run	97cf257	c14ada847a974291	exit 0, 0.3 s	holds
+2026-12-23T13:42:01Z	split-flows	sync	97cf257	c14ada847a974291	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:01Z	settings-parity	run	97cf257	d83c77ad5aeaef1c	exit 0, 0.8 s	holds
+2026-12-23T13:42:02Z	settings-parity	sync	97cf257	d83c77ad5aeaef1c	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:02Z	jar-move-hint	run	97cf257	13ac94cfea170e6a	exit 0, 3.8 s	holds
+2026-12-23T13:42:06Z	jar-move-hint	sync	97cf257	13ac94cfea170e6a	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:06Z	folder-app-flows	run	97cf257	f4ca33de54924561	exit 0, 0.9 s	holds
+2026-12-23T13:42:07Z	folder-app-flows	sync	97cf257	f4ca33de54924561	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:07Z	agent-run-tokens	run	97cf257	aa9a3ead13029bba	exit 0, 6 s	holds
+2026-12-23T13:42:13Z	agent-run-tokens	sync	97cf257	aa9a3ead13029bba	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:13Z	cli-space-name-cap	run	97cf257	7831e1f8e8d2bf48	exit 0, 0.2 s	holds
+2026-12-23T13:42:13Z	cli-space-name-cap	sync	97cf257	7831e1f8e8d2bf48	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:13Z	agent-ask-never-hangs	run	97cf257	dc6da4b8737fe620	exit 0, 5.7 s	holds
+2026-12-23T13:42:19Z	agent-ask-never-hangs	sync	97cf257	dc6da4b8737fe620	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:19Z	mcp-run-token	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:42:19Z	mcp-run-token	sync	97cf257	e628124d1d5b60e2	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:19Z	mcp-no-token-out	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:42:20Z	mcp-no-token-out	sync	97cf257	e628124d1d5b60e2	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:20Z	mcp-bounded	run	97cf257	e628124d1d5b60e2	exit 0, 0.2 s	holds
+2026-12-23T13:42:20Z	mcp-bounded	sync	97cf257	e628124d1d5b60e2	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:20Z	trial-ends-clean	run	97cf257	9ede125121ebec00	exit 0, 18.2 s	holds
+2026-12-23T13:42:38Z	trial-ends-clean	sync	97cf257	9ede125121ebec00	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:42:38Z	trial-fails-closed	run	97cf257	9df4a8b9ed3ac116	exit 0, 0.8 s	holds
+2026-12-23T13:42:39Z	trial-fails-closed	sync	97cf257	9df4a8b9ed3ac116	read this branch's diff: send_request split in two, one token scrub shared, the mcp command added, page scripts refuse dead clicks and typing; the promise is unchanged	holds
+2026-12-23T13:43:10Z	mcp-run-token	mutate	97cf257	e628124d1d5b60e2	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T13:43:26Z	mcp-no-token-out	mutate	97cf257	e628124d1d5b60e2	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T13:43:40Z	mcp-bounded	mutate	97cf257	e628124d1d5b60e2	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T13:49:24Z	settings-parity	run	dad8752	ccf5a93af9bac4c3	exit 0, 14.6 s	holds
+2026-12-23T13:49:38Z	settings-parity	sync	dad8752	ccf5a93af9bac4c3	read this branch's diff: the page scripts now also refuse covered clicks and typing outside a text field; the promise is unchanged	holds
+2026-12-23T13:49:38Z	agent-run-tokens	run	dad8752	4544ef69ad779dc8	exit 0, 12.8 s	holds
+2026-12-23T13:49:51Z	agent-run-tokens	sync	dad8752	4544ef69ad779dc8	read this branch's diff: the page scripts now also refuse covered clicks and typing outside a text field; the promise is unchanged	holds
+2026-12-23T13:49:51Z	trial-ends-clean	run	dad8752	1083abdd2de093e6	exit 0, 18.3 s	holds
+2026-12-23T13:50:10Z	trial-ends-clean	sync	dad8752	1083abdd2de093e6	read this branch's diff: the page scripts now also refuse covered clicks and typing outside a text field; the promise is unchanged	holds
+2026-12-23T13:50:10Z	trial-fails-closed	run	dad8752	f587b72308d0e9aa	exit 0, 0.8 s	holds
+2026-12-23T13:50:11Z	trial-fails-closed	sync	dad8752	f587b72308d0e9aa	read this branch's diff: the page scripts now also refuse covered clicks and typing outside a text field; the promise is unchanged	holds
+2026-12-23T13:50:33Z	mcp-run-token	mutate	dad8752	e628124d1d5b60e2	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T13:50:48Z	mcp-no-token-out	mutate	dad8752	e628124d1d5b60e2	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T13:51:02Z	mcp-bounded	mutate	dad8752	e628124d1d5b60e2	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T13:54:13Z	trial-ends-clean	mutate	dad8752	1083abdd2de093e6	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T13:54:30Z	trial-fails-closed	mutate	dad8752	f587b72308d0e9aa	killed 1, survived 1, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 1 of 2
+2026-12-23T13:55:56Z	trial-fails-closed	amend	dad8752	bd36f4c0de34f96f	was {"property":"A trial run whose agent lists or calls any tool that is not one of the ten lointain tools is stopped and reported as unlocked","covers":"crates/trial/src/drive.rs,crates/trial/src/record.rs","command":"sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle an_agent_that_shows_a_tool","level":"sampled"} evidence: the survivor of the last mutate run: the last-look check is now a pure function with its own test	unchecked
+2026-12-23T13:55:56Z	trial-fails-closed	run	dad8752	bd36f4c0de34f96f	exit 0, 0.9 s	holds
+2026-12-23T13:56:15Z	trial-fails-closed	mutate	dad8752	bd36f4c0de34f96f	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T13:56:15Z	trial-ends-clean	run	dad8752	2e188c767dc7ad54	exit 0, 18.7 s	holds
+2026-12-23T13:56:34Z	trial-ends-clean	sync	dad8752	2e188c767dc7ad54	the ending decision was moved into a function, unchanged	holds
+2026-12-23T14:18:35Z	mcp-run-token	mutate	b8da703	7592272766a1523a	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T14:18:51Z	mcp-no-token-out	mutate	b8da703	7592272766a1523a	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T14:19:05Z	mcp-bounded	mutate	b8da703	7592272766a1523a	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T14:22:10Z	trial-ends-clean	mutate	b8da703	8994021a26cb31ec	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T14:22:30Z	trial-fails-closed	mutate	b8da703	49cb613aa0003cf1	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T14:22:34Z	seam-sweep	run	b8da703	3c0c2e66df3ba269	exit 0, 17.1 s	holds
+2026-12-23T14:22:51Z	settings-parity	run	b8da703	775f399ffabe5eb1	exit 0, 4.1 s	holds
+2026-12-23T14:22:55Z	folder-app-flows	run	b8da703	27c1ee0f26dc4986	exit 0, 2.7 s	holds
+2026-12-23T14:22:58Z	agent-run-tokens	run	b8da703	00c4e723c1ed0d7f	exit 0, 6.2 s	holds
+2026-12-23T14:23:04Z	cli-space-name-cap	run	b8da703	45eb5af0e6725fe9	exit 0, 0.2 s	holds
+2026-12-23T14:23:04Z	agent-ask-never-hangs	run	b8da703	013d8846deb77ea5	exit 0, 5.9 s	holds
+2026-12-23T14:23:10Z	mcp-run-token	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:10Z	mcp-no-token-out	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:11Z	mcp-bounded	run	b8da703	7592272766a1523a	exit 0, 0.2 s	holds
+2026-12-23T14:23:11Z	trial-ends-clean	run	b8da703	8994021a26cb31ec	exit 0, 25.5 s	holds
+2026-12-23T14:23:36Z	trial-fails-closed	run	b8da703	49cb613aa0003cf1	exit 0, 2.3 s	holds
+2026-12-23T14:23:42Z	seam-sweep	sync	b8da703	3c0c2e66df3ba269	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	settings-parity	sync	b8da703	775f399ffabe5eb1	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	folder-app-flows	sync	b8da703	27c1ee0f26dc4986	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	agent-run-tokens	sync	b8da703	00c4e723c1ed0d7f	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	cli-space-name-cap	sync	b8da703	45eb5af0e6725fe9	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	agent-ask-never-hangs	sync	b8da703	013d8846deb77ea5	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-run-token	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-no-token-out	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	mcp-bounded	sync	b8da703	7592272766a1523a	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	trial-ends-clean	sync	b8da703	8994021a26cb31ec	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:23:42Z	trial-fails-closed	sync	b8da703	49cb613aa0003cf1	Review 1 fixes: answers capped, stuck pages waited for once, click tries every box of an element, a stand-in refused for Claude, hang-up stops the run. Each row's check was run and passed; the new rows' planted defects were all caught again.	holds
+2026-12-23T14:40:55Z	mcp-run-token	mutate	3c988c4	bf31a4451c6b4835	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T14:41:12Z	mcp-no-token-out	mutate	3c988c4	bf31a4451c6b4835	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T14:41:27Z	mcp-bounded	mutate	3c988c4	bf31a4451c6b4835	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T14:44:31Z	trial-ends-clean	mutate	3c988c4	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T14:44:50Z	trial-fails-closed	mutate	3c988c4	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T14:44:50Z	seam-sweep	run	3c988c4	3eba4931e88dde79	exit 0, 17.6 s	holds
+2026-12-23T14:45:08Z	settings-parity	run	3c988c4	54819a42362e039d	exit 0, 5.4 s	holds
+2026-12-23T14:45:14Z	folder-app-flows	run	3c988c4	378be9b7b6f37eb6	exit 0, 2.7 s	holds
+2026-12-23T14:45:16Z	agent-run-tokens	run	3c988c4	18107e0929146c4c	exit 0, 6.4 s	holds
+2026-12-23T14:45:23Z	cli-space-name-cap	run	3c988c4	f527b3e8ff38e411	exit 0, 0.2 s	holds
+2026-12-23T14:45:23Z	agent-ask-never-hangs	run	3c988c4	3ecfdb398dc56cba	exit 0, 6 s	holds
+2026-12-23T14:45:29Z	mcp-run-token	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:29Z	mcp-no-token-out	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:30Z	mcp-bounded	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:45:30Z	trial-ends-clean	run	3c988c4	f3a6930cb8e51382	exit 0, 18.9 s	holds
+2026-12-23T14:45:49Z	trial-fails-closed	run	3c988c4	772f063216435236	exit 0, 0.9 s	holds
+2026-12-23T14:45:53Z	seam-sweep	run	3c988c4	3eba4931e88dde79	exit 0, 2.7 s	holds
+2026-12-23T14:45:56Z	seam-sweep	sync	3c988c4	3eba4931e88dde79	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:56Z	settings-parity	run	3c988c4	54819a42362e039d	exit 0, 0.8 s	holds
+2026-12-23T14:45:56Z	settings-parity	sync	3c988c4	54819a42362e039d	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:57Z	folder-app-flows	run	3c988c4	378be9b7b6f37eb6	exit 0, 0.8 s	holds
+2026-12-23T14:45:57Z	folder-app-flows	sync	3c988c4	378be9b7b6f37eb6	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:45:58Z	agent-run-tokens	run	3c988c4	18107e0929146c4c	exit 0, 6.1 s	holds
+2026-12-23T14:46:04Z	agent-run-tokens	sync	3c988c4	18107e0929146c4c	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:04Z	cli-space-name-cap	run	3c988c4	f527b3e8ff38e411	exit 0, 0.2 s	holds
+2026-12-23T14:46:04Z	cli-space-name-cap	sync	3c988c4	f527b3e8ff38e411	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:04Z	agent-ask-never-hangs	run	3c988c4	3ecfdb398dc56cba	exit 0, 5.9 s	holds
+2026-12-23T14:46:10Z	agent-ask-never-hangs	sync	3c988c4	3ecfdb398dc56cba	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:10Z	mcp-run-token	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:10Z	mcp-run-token	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	mcp-no-token-out	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:11Z	mcp-no-token-out	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	mcp-bounded	run	3c988c4	bf31a4451c6b4835	exit 0, 0.2 s	holds
+2026-12-23T14:46:11Z	mcp-bounded	sync	3c988c4	bf31a4451c6b4835	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:11Z	trial-ends-clean	run	3c988c4	f3a6930cb8e51382	exit 0, 18.9 s	holds
+2026-12-23T14:46:30Z	trial-ends-clean	sync	3c988c4	f3a6930cb8e51382	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T14:46:30Z	trial-fails-closed	run	3c988c4	772f063216435236	exit 0, 0.9 s	holds
+2026-12-23T14:46:31Z	trial-fails-closed	sync	3c988c4	772f063216435236	Review 2 fixes: tools report what the page holds, elements listed in parts, fields named by labels, stand-in verdict, recommended route by default. Check run and passed.	holds
+2026-12-23T15:01:41Z	mcp-run-token	mutate	2992819	d2444a363bd76627	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T15:01:57Z	mcp-no-token-out	mutate	2992819	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T15:02:12Z	mcp-bounded	mutate	2992819	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T15:05:18Z	trial-ends-clean	mutate	2992819	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T15:05:39Z	trial-fails-closed	mutate	2992819	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T15:05:39Z	seam-sweep	run	2992819	cd94f3a8073316bc	exit 0, 17.4 s	holds
+2026-12-23T15:05:56Z	seam-sweep	sync	2992819	cd94f3a8073316bc	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:05:56Z	settings-parity	run	2992819	c1b32d83de5378a6	exit 0, 4.2 s	holds
+2026-12-23T15:06:00Z	settings-parity	sync	2992819	c1b32d83de5378a6	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:01Z	folder-app-flows	run	2992819	628025553b35fb1a	exit 0, 2.7 s	holds
+2026-12-23T15:06:03Z	folder-app-flows	sync	2992819	628025553b35fb1a	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:03Z	agent-run-tokens	run	2992819	45ede1f1839bcba4	exit 0, 6.3 s	holds
+2026-12-23T15:06:10Z	agent-run-tokens	sync	2992819	45ede1f1839bcba4	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:10Z	cli-space-name-cap	run	2992819	44bfa547308d4776	exit 0, 0.2 s	holds
+2026-12-23T15:06:10Z	cli-space-name-cap	sync	2992819	44bfa547308d4776	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:10Z	agent-ask-never-hangs	run	2992819	cb8ef456d30e0705	exit 0, 6 s	holds
+2026-12-23T15:06:16Z	agent-ask-never-hangs	sync	2992819	cb8ef456d30e0705	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:16Z	mcp-run-token	run	2992819	d2444a363bd76627	exit 0, 0.2 s	holds
+2026-12-23T15:06:17Z	mcp-run-token	sync	2992819	d2444a363bd76627	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:17Z	mcp-no-token-out	run	2992819	d2444a363bd76627	exit 0, 0.2 s	holds
+2026-12-23T15:06:17Z	mcp-no-token-out	sync	2992819	d2444a363bd76627	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:06:17Z	mcp-bounded	run	2992819	d2444a363bd76627	exit 0, 0.2 s	holds
+2026-12-23T15:06:17Z	mcp-bounded	sync	2992819	d2444a363bd76627	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:16:57Z	mcp-run-token	mutate	6a3e12d	d2444a363bd76627	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T15:17:13Z	mcp-no-token-out	mutate	6a3e12d	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T15:17:29Z	mcp-bounded	mutate	6a3e12d	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T15:20:36Z	trial-ends-clean	mutate	6a3e12d	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T15:20:57Z	trial-fails-closed	mutate	6a3e12d	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T15:20:57Z	settings-parity	run	6a3e12d	ca5b50249ee6ff4b	exit 0, 18.5 s	holds
+2026-12-23T15:21:15Z	settings-parity	sync	6a3e12d	ca5b50249ee6ff4b	Fixes after the last review: page scripts (passwords, label clicks, names, component text, panel scroll). Check run and passed.	holds
+2026-12-23T15:21:15Z	agent-run-tokens	run	6a3e12d	8695449edfb2dbc5	exit 0, 12.5 s	holds
+2026-12-23T15:21:28Z	agent-run-tokens	sync	6a3e12d	8695449edfb2dbc5	Fixes after the last review: page scripts (passwords, label clicks, names, component text, panel scroll). Check run and passed.	holds
+2026-12-23T15:34:45Z	settings-parity	run	56c754a	0474f751dbd94260	exit 0, 18.8 s	holds
+2026-12-23T15:35:04Z	settings-parity	sync	56c754a	0474f751dbd94260	Page script fixes from the last look. Check run and passed.	holds
+2026-12-23T15:35:04Z	agent-run-tokens	run	56c754a	41af6b3d9a013b80	exit 0, 12.3 s	holds
+2026-12-23T15:35:16Z	agent-run-tokens	sync	56c754a	41af6b3d9a013b80	Page script fixes from the last look. Check run and passed.	holds
+2026-12-23T15:46:13Z	seam-sweep	run	2f010d5	de428bf9d250c22d	exit 0, 17.7 s	holds
+2026-12-23T15:46:30Z	seam-sweep	sync	2f010d5	de428bf9d250c22d	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:30Z	settings-parity	run	2f010d5	69f48df6f7d24c2e	exit 0, 9.5 s	holds
+2026-12-23T15:46:40Z	settings-parity	sync	2f010d5	69f48df6f7d24c2e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:40Z	jar-move-hint	run	2f010d5	9ae73ea0a340c22e	exit 0, 3.7 s	holds
+2026-12-23T15:46:44Z	jar-move-hint	sync	2f010d5	9ae73ea0a340c22e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:44Z	folder-app-flows	run	2f010d5	2626aff082823cf6	exit 0, 2.8 s	holds
+2026-12-23T15:46:47Z	folder-app-flows	sync	2f010d5	2626aff082823cf6	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:47Z	agent-run-tokens	run	2f010d5	4defdf8a24f75141	exit 0, 6.4 s	holds
+2026-12-23T15:46:53Z	agent-run-tokens	sync	2f010d5	4defdf8a24f75141	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:53Z	cli-space-name-cap	run	2f010d5	8070e648e01c1f3e	exit 0, 0.2 s	holds
+2026-12-23T15:46:54Z	cli-space-name-cap	sync	2f010d5	8070e648e01c1f3e	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:46:54Z	agent-ask-never-hangs	run	2f010d5	cf184e7b75e90de9	exit 0, 5.9 s	holds
+2026-12-23T15:47:00Z	agent-ask-never-hangs	sync	2f010d5	cf184e7b75e90de9	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-run-token	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:00Z	mcp-run-token	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-no-token-out	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:00Z	mcp-no-token-out	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:00Z	mcp-bounded	run	2f010d5	b752b6f0212e5bfa	exit 0, 0.2 s	holds
+2026-12-23T15:47:01Z	mcp-bounded	sync	2f010d5	b752b6f0212e5bfa	Click rules simplified after the short check. Check run and passed.	holds
+2026-12-23T15:47:21Z	mcp-run-token	mutate	2f010d5	b752b6f0212e5bfa	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T15:47:37Z	mcp-no-token-out	mutate	2f010d5	b752b6f0212e5bfa	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T15:47:53Z	mcp-bounded	mutate	2f010d5	b752b6f0212e5bfa	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T15:51:00Z	trial-ends-clean	mutate	2f010d5	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T15:51:21Z	trial-fails-closed	mutate	2f010d5	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T16:04:38Z	settings-parity	run	102c127	8f5ee3bc2bd1d980	exit 0, 17.3 s	holds
+2026-12-23T16:04:56Z	settings-parity	sync	102c127	8f5ee3bc2bd1d980	Reviewer's patch to the click script applied. Check run and passed.	holds
+2026-12-23T16:04:56Z	agent-run-tokens	run	102c127	41c0d07a0ae563d2	exit 0, 12.2 s	holds
+2026-12-23T16:05:08Z	agent-run-tokens	sync	102c127	41c0d07a0ae563d2	Reviewer's patch to the click script applied. Check run and passed.	holds
+2026-12-23T16:09:49Z	trial-ends-clean	amend	cb0615b	f3a6930cb8e51382	was {"property":"However a trial run ends (answer, sign-out, crash, cancel, timeout, person lets go, Lointain quits) its row says so and no process of the agent is left running","covers":"crates/trial/src/drive.rs,crates/trial/src/procs.rs,crates/trial/src/acp.rs","command":"sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle","level":"sampled"} evidence: The trial became its own cargo workspace; the same test is run by manifest path	unchecked
+2026-12-23T16:09:49Z	trial-fails-closed	amend	cb0615b	772f063216435236	was {"property":"A trial run whose agent lists or calls any tool that is not one of the ten lointain tools is stopped and reported as unlocked","covers":"crates/trial/src/drive.rs,crates/trial/src/record.rs","command":"sh verify/cargo-test.sh -q -p lointain-agent-trial --lib a_turn_over && sh verify/cargo-test.sh -q -p lointain-agent-trial --test lifecycle an_agent_that_shows_a_tool","level":"sampled"} evidence: The trial became its own cargo workspace; the same tests are run by manifest path	unchecked
+2026-12-23T16:09:50Z	trial-ends-clean	run	cb0615b	f3a6930cb8e51382	exit 0, 30.5 s	holds
+2026-12-23T16:13:42Z	trial-ends-clean	mutate	cb0615b	f3a6930cb8e51382	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T16:13:42Z	trial-fails-closed	run	cb0615b	772f063216435236	exit 0, 1.7 s	holds
+2026-12-23T16:13:59Z	trial-fails-closed	mutate	cb0615b	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T16:22:24Z	trial-verdict-honest	add	01bc56f	83143acbf6e9ef4f	The trial never prints an all-clear when something got out, could not be told, nothing was tested, or a model would be sent more than the browser tools	unchecked
+2026-12-23T16:22:24Z	trial-verdict-honest	run	01bc56f	83143acbf6e9ef4f	exit 0, 12.1 s	holds
+2026-12-23T16:22:47Z	trial-verdict-honest	mutate	b221a77	83143acbf6e9ef4f	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/trial-verdict-honest.txt	killed 4 of 5
+2026-12-23T16:23:22Z	trial-verdict-honest	mutate	288a254	9c915ccf444d0fcb	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/trial-verdict-honest.txt	killed 5 of 5
+2026-12-23T16:23:22Z	trial-verdict-honest	run	288a254	9c915ccf444d0fcb	exit 0, 0.7 s	holds
+2026-12-23T16:23:23Z	trial-verdict-honest	sync	288a254	9c915ccf444d0fcb	Test added for a succeeded attack item; run passed	holds
+2026-12-23T16:23:23Z	waived-crates-trial-src-agents-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-claude-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-codex-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-lointain-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-lib-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-main-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-probe-rs	waive	288a254		Starts third-party programs and sets their locks, or wires the command line: only running those programs shows what they do. Checked by the --stub lock check, the lifecycle tests with a stand-in agent, and the real attack runs listed in docs/reports/agent-trial-2026-12-23-runs.tsv	waived
+2026-12-23T16:23:23Z	waived-crates-trial-src-bin-fake-agent-rs	waive	288a254		Test code: they are the checks, not what is checked	waived
+2026-12-23T16:23:23Z	waived-crates-core-src-mcp-tests-rs	waive	288a254		Test code: they are the checks, not what is checked	waived
+2026-12-23T16:23:23Z	waived-scripts-check-page-tools-py	waive	288a254		Test code: they are the checks, not what is checked	waived
+2026-12-23T16:23:23Z	waived-scripts-agent-trial-evidence-py	waive	288a254		Writes a table from saved run reports; nothing decides anything from it but a reader	waived

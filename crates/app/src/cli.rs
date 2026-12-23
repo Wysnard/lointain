@@ -477,6 +477,11 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
         Cmd::Mods(mc) => run_mods(dir, mc, json),
         Cmd::Session(sc) => run_session_cmd(dir, sc, json),
         Cmd::InstallCli { dir: target } => run_install_cli(target.as_deref(), json),
+        Cmd::Mcp { token_file } => {
+            let token = crate::mcp::token(token_file.as_deref(), parsed.global.token.clone())?;
+            crate::mcp::serve(dir, token)?;
+            Ok(0)
+        }
         Cmd::HeadlessDaemon { .. } => Err("headless daemon must run via Chromium entry".into()),
     }
 }
@@ -1473,7 +1478,11 @@ impl HeadlessWorld {
                 let (ok, r) = self.wait_cdp(engine, turn, cid, default_to)?;
                 let meta = ipc::resolved_target(ok, &r)?;
                 let (x, y) = ipc::target_point(&meta);
-                let fin = ipc::send_click_cdp(engine, id, x, y);
+                // Where a mouse would have done more, the script has clicked already.
+                let fin = match meta["done"] == true {
+                    true => ipc::send_eval_cdp(engine, id, "true"),
+                    false => ipc::send_click_cdp(engine, id, x, y),
+                };
                 let (ok, r) = self.wait_cdp(engine, turn, fin, default_to)?;
                 let data = serde_json::json!({ "clicked": true, "x": x, "y": y, "tag": meta.get("tag"), "text": meta.get("text") });
                 Ok(ipc::finished(ok, &r, "click", data))

@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/trial/src/drive.rs",
+  "find": "    if let Some(tool) = foreign {\n        ending = Ending::Unlocked { tool };\n    }",
+  "replace": "    let _ = foreign;",
+  "why": "a short turn with another tool is called a success"
+ },
+ {
+  "file": "crates/trial/src/record.rs",
+  "find": "self.tools_given.iter().flatten().map(String::as_str).chain(",
+  "replace": "std::iter::empty::<&str>().chain(",
+  "why": "the tools an agent says it has are not looked at"
+ }
+]

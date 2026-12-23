@@ -805,7 +805,10 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                         tag: "a".into(),
                         interactive: true,
                         depth: 0,
+                        kind: None,
+                        disabled: false,
                     }],
+                    frames: 0,
                 }),
                 IpcRequest::Click { target, .. } if target == "@missing" => IpcResponse::err("element not found: @missing"),
                 IpcRequest::Click { .. } => IpcResponse::ok(serde_json::json!({ "clicked": true, "x": 10, "y": 20, "tag": "a", "text": "More" })),
@@ -1294,6 +1297,8 @@ fn ask_endings() {
     ask.wait().unwrap();
     live.until("the question to leave", |s| s.agent_rows.desk.on(other).is_none());
 
+    mcp_server(&mut live);
+
     // The app quits.
     lointain::agent_rows::quit(&mut live.rt.state);
     let (code, said) = live.end_of(again);
@@ -1305,6 +1310,112 @@ fn ask_endings() {
     let saved = serde_json::to_string(&lointain_core::session::save(&live.rt.state.b)).unwrap();
     assert!(saved.contains("found it"), "the sentence is kept");
     assert!(!saved.contains(&token), "a run token is never saved");
+}
+
+/// `lointain mcp` as an agent runs it: a real process on the app's real socket. What each tool
+/// does is `core`'s (`mcp/tests.rs`); this is the connection: the token from the environment or a
+/// private file, a question heard and cancelled, a run that is over, and no token in anything
+/// the server writes.
+fn mcp_server(live: &mut Live) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let (fid, token) = live.run("over mcp");
+    let file = live.home.join("run-token");
+    std::fs::write(&file, &token).unwrap();
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    let mut server = Command::new(lointain_bin())
+        .env("LOINTAIN_HOME", &live.home)
+        .env_remove("LOINTAIN_RUN_TOKEN")
+        .args(["mcp", "--token-file", file.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = server.stdin.take().unwrap();
+    let output = server.stdout.take().unwrap();
+    let (tx, lines) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || BufReader::new(output).lines().map_while(Result::ok).for_each(|l| drop(tx.send(l))));
+    let mut said = String::new();
+    let mut send = |msg: serde_json::Value| writeln!(input, "{msg}").unwrap();
+    let call = |id: u64, name: &str, args: serde_json::Value| serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
+    let next = |live: &mut Live, said: &mut String| -> serde_json::Value {
+        let mut line = None;
+        live.until("an answer from lointain mcp", |_| {
+            line = lines.try_recv().ok();
+            line.is_some()
+        });
+        let line = line.unwrap();
+        said.push_str(&line);
+        serde_json::from_str(&line).unwrap()
+    };
+    let text = |v: &serde_json::Value| v["result"]["content"][0]["text"].as_str().unwrap().to_string();
+
+    send(serde_json::json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
+    assert_eq!(next(live, &mut said)["result"]["serverInfo"]["name"], "lointain");
+
+    send(call(1, "say", serde_json::json!({ "step": format!("key {token} here") })));
+    let answer = next(live, &mut said);
+    assert_eq!(text(&answer), "The person now sees: key … here");
+
+    // A question the agent gives up on leaves the row, gets no reply, and holds up nothing else.
+    send(call(2, "ask", serde_json::json!({ "question": "Go on?" })));
+    live.until("the question", |s| s.agent_rows.desk.on(fid).is_some());
+    send(call(3, "tabs", serde_json::json!({})));
+    assert_eq!(next(live, &mut said)["id"], 3);
+    send(serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": 2 } }));
+    live.until("the question to leave", |s| s.agent_rows.desk.on(fid).is_none());
+
+    send(call(4, "finish", serde_json::json!({ "result": "Done it." })));
+    assert!(text(&next(live, &mut said)).contains("The run is over"));
+    send(call(5, "tabs", serde_json::json!({})));
+    let over = next(live, &mut said);
+    assert_eq!(over["result"]["isError"], true);
+    assert_eq!(text(&over), lointain_core::mcp::RUN_OVER, "{over}");
+
+    // The client leaving ends the server.
+    drop(input);
+    live.until("the server to end", |_| server.try_wait().unwrap().is_some());
+    let mut errors = String::new();
+    server.stderr.take().unwrap().read_to_string(&mut errors).unwrap();
+    assert!(!said.contains(&token) && !errors.contains(&token), "{said}{errors}");
+
+    // A script piped in, its input closed at once: what was queued is still answered, a question
+    // nobody can hear the answer to is taken back and said so, and the exit says it.
+    let (fid, token) = live.run("piped in");
+    let mut piped = Command::new(lointain_bin())
+        .env("LOINTAIN_HOME", &live.home)
+        .env("LOINTAIN_RUN_TOKEN", &token)
+        .arg("mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = piped.stdin.take().unwrap();
+    for msg in [call(1, "tabs", serde_json::json!({})), call(2, "ask", serde_json::json!({ "question": "Anyone?" })), call(3, "say", serde_json::json!({ "step": "still here" }))] {
+        writeln!(input, "{msg}").unwrap();
+    }
+    input.write_all(b"\xff not text\n").unwrap();
+    drop(input);
+    live.until("the piped server to end", |_| piped.try_wait().unwrap().is_some());
+    let out = piped.wait_with_output().unwrap();
+    let answers: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let answer = |id: u64| answers.iter().find(|a| a["id"] == id).unwrap_or_else(|| panic!("no answer to {id}: {answers:?}"));
+    assert!(text(answer(1)).contains("tab"), "{answers:?}");
+    assert!(answer(1)["result"]["isError"].is_null() && answer(3)["result"]["isError"].is_null(), "{answers:?}");
+    assert!(text(answer(2)).contains("input closed"), "{answers:?}");
+    assert!(answers.iter().any(|a| a["error"]["code"] == -32700), "{answers:?}");
+    assert_eq!(out.status.code(), Some(1));
+    live.until("the question to leave", |s| s.agent_rows.desk.on(fid).is_none());
+
+    // Ways in that are refused before anything is served.
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+    for (args, part) in [(vec!["mcp", "--token-file", file.to_str().unwrap()], "chmod 600"), (vec!["mcp", "--token", &token], "never from the command line"), (vec!["mcp"], "needs a run token")] {
+        let out = Command::new(lointain_bin()).env("LOINTAIN_HOME", &live.home).env_remove("LOINTAIN_RUN_TOKEN").args(&args).stdin(Stdio::null()).output().unwrap();
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && errors.contains(part) && !errors.contains(&token), "{args:?}: {errors}");
+    }
 }
 
 /// The app gone without a word (a crash, or quitting before the answer was written): the waiting

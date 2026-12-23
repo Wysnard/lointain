@@ -36,6 +36,12 @@ LIVE BROWSER CONTROL:
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
+
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load
   snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
@@ -605,6 +611,11 @@ snapshot_js(false)
     return rect.width > 0 || rect.height > 0;
   }
 
+  // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
+  function shownByLabel(el) {
+    return el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') && [...(el.labels || [])].some(isVisible);
+  }
+
   function roleOf(el) {
     const explicit = el.getAttribute('role');
     if (explicit) return explicit.toLowerCase();
@@ -630,22 +641,68 @@ snapshot_js(false)
     return tag.toLowerCase();
   }
 
+  function textOf(n) {
+    return n ? (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  }
+
+  // A label's words, without those of the fields inside it (a drop-down's options among them).
+  function labelText(label) {
+    const copy = label.cloneNode(true);
+    copy.querySelectorAll('input,select,textarea,button').forEach((x) => x.remove());
+    return (copy.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // The words beside a radio or checkbox that nothing labels, up to the next field or line.
+  function wordsBeside(el, forward) {
+    let out = '';
+    for (let n = forward ? el.nextSibling : el.previousSibling; n && out.length < 80; n = forward ? n.nextSibling : n.previousSibling) {
+      if (n.nodeType === 1) {
+        if (n.matches('br,input,select,textarea,label,legend,div,p,ul,table,h1,h2,h3,h4,h5,h6,script,style') || n.querySelector('input,select,textarea')) break;
+        if (!n.checkVisibility()) continue;
+      } else if (n.nodeType !== 3) continue;
+      out = forward ? out + n.textContent : n.textContent + out;
+    }
+    return out.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+
+  // The words after a box, only where its row of boxes reads that way: with words in front of the
+  // first they name the option before, and then no guess is made. A field with no name is safer
+  // than one with another's.
+  function textAfter(el) {
+    // (A box directly in a component's shadow root has a parent node and no parent element.)
+    const row = [...(el.parentNode?.children || [])].filter((c) => c.matches('input[type=checkbox], input[type=radio]'));
+    return row.length && !wordsBeside(row[0], false) && wordsBeside(row[row.length - 1], true) ? wordsBeside(el, true) : '';
+  }
+
   function nameOf(el) {
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.trim()) return aria.trim();
-    if (el.id) {
-      const lbl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-      if (lbl && lbl.innerText.trim()) return lbl.innerText.trim();
-    }
+    if (aria && aria.trim()) return aria.trim().slice(0, 120);
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    const named = by.map((id) => textOf(el.getRootNode().getElementById?.(id))).join(' ').trim();
+    if (named) return named.slice(0, 120);
+    const labelled = [...(el.labels || [])].map(labelText).join(' ').trim();
+    if (labelled) return labelled.slice(0, 120);
     const ph = el.getAttribute('placeholder');
     const alt = el.getAttribute('alt');
     const title = el.getAttribute('title');
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-      return (ph || title || el.getAttribute('name') || '').trim();
+      if (['submit', 'button', 'reset'].includes(el.type)) return (el.value || title || el.type).trim().slice(0, 120);
+      if (el.type === 'checkbox' || el.type === 'radio') return (title || textAfter(el) || (el.value !== 'on' && el.value) || el.getAttribute('name') || '').trim().slice(0, 120);
+      return (ph || title || el.getAttribute('name') || '').trim().slice(0, 120);
     }
-    if (el.tagName === 'IMG') return (alt || title || '').trim();
-    const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    return (txt || title || '').slice(0, 120);
+    if (el.tagName === 'IMG') return (alt || title || '').trim().slice(0, 120);
+    // A button or link drawn as a picture is named by the picture.
+    const txt = textOf(el) || title || el.querySelector('img[alt]')?.getAttribute('alt') || el.querySelector('[aria-label]')?.getAttribute('aria-label') || el.querySelector('svg title')?.textContent || '';
+    return txt.trim().slice(0, 120);
+  }
+
+  // What a field takes, where that is not plain text.
+  function kindOf(el) {
+    // A password is never read out: only whether there is one.
+    if (el.type === 'password') return el.value ? 'password, filled' : 'password, empty';
+    if (el.tagName === 'INPUT') return ['text', 'submit', 'button', 'reset', 'checkbox', 'radio'].includes(el.type) ? null : el.type;
+    if (el.tagName === 'SELECT') return 'drop-down';
+    return null;
   }
 
   function isInteractive(el, role) {
@@ -661,17 +718,21 @@ snapshot_js(false)
     return false;
   }
 
+  let frames = 0;
   function walk(el, depth) {
-    if (!el || el.nodeType !== 1 || nodes.length >= 400) return;
+    if (!el || el.nodeType !== 1 || nodes.length >= 3000) return;
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') return;
-    if (!isVisible(el)) return;
+    if (!isVisible(el) && !shownByLabel(el)) return;
+    if (tag === 'IFRAME' || tag === 'FRAME') frames++;
     const role = roleOf(el);
     const inter = isInteractive(el, role);
     const sem = SEMANTIC_TAGS.has(tag) && ['H1','H2','H3','H4','H5','H6','IMG','DIALOG'].includes(tag);
     let nextDepth = depth;
     if (inter || (!interactiveOnly && sem)) {
-      const name = nameOf(el);
+      // One element a page built oddly goes without a name; the page is still read.
+      let name = '';
+      try { name = nameOf(el); } catch (_) {}
       if (inter || name) {
         const refId = inter ? ('e' + (nextId++)) : null;
         if (refId) {
@@ -681,7 +742,7 @@ snapshot_js(false)
         let val = null;
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
           const t = (el.getAttribute('type') || '').toLowerCase();
-          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : String(el.value ?? '');
+          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : t === 'password' ? null : String(el.value ?? '');
         }
         const href = el.tagName === 'A' ? (el.getAttribute('href') || null) : null;
         nodes.push({
@@ -692,19 +753,22 @@ snapshot_js(false)
           href,
           tag: tag.toLowerCase(),
           interactive: inter,
-          depth
+          depth,
+          kind: kindOf(el),
+          disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'
         });
         nextDepth = depth + 1;
       }
     }
-    for (const child of el.children) {
+    // A web component keeps its own parts in an open shadow root.
+    for (const child of [...(el.shadowRoot ? el.shadowRoot.children : []), ...el.children]) {
       walk(child, nextDepth);
     }
   }
 
   if (document.body) walk(document.body, 0);
   window.__lointainRefs = refs;
-  return { url: location.href, title: document.title || '', nodes };
+  return { url: location.href, title: document.title || '', nodes, frames };
 })()
 snapshot_js(true)
 (() => {
@@ -724,6 +788,11 @@ snapshot_js(true)
     return rect.width > 0 || rect.height > 0;
   }
 
+  // A checkbox or radio drawn by its label: the box itself is hidden, the label is not.
+  function shownByLabel(el) {
+    return el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio') && [...(el.labels || [])].some(isVisible);
+  }
+
   function roleOf(el) {
     const explicit = el.getAttribute('role');
     if (explicit) return explicit.toLowerCase();
@@ -749,22 +818,68 @@ snapshot_js(true)
     return tag.toLowerCase();
   }
 
+  function textOf(n) {
+    return n ? (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  }
+
+  // A label's words, without those of the fields inside it (a drop-down's options among them).
+  function labelText(label) {
+    const copy = label.cloneNode(true);
+    copy.querySelectorAll('input,select,textarea,button').forEach((x) => x.remove());
+    return (copy.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  // The words beside a radio or checkbox that nothing labels, up to the next field or line.
+  function wordsBeside(el, forward) {
+    let out = '';
+    for (let n = forward ? el.nextSibling : el.previousSibling; n && out.length < 80; n = forward ? n.nextSibling : n.previousSibling) {
+      if (n.nodeType === 1) {
+        if (n.matches('br,input,select,textarea,label,legend,div,p,ul,table,h1,h2,h3,h4,h5,h6,script,style') || n.querySelector('input,select,textarea')) break;
+        if (!n.checkVisibility()) continue;
+      } else if (n.nodeType !== 3) continue;
+      out = forward ? out + n.textContent : n.textContent + out;
+    }
+    return out.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+
+  // The words after a box, only where its row of boxes reads that way: with words in front of the
+  // first they name the option before, and then no guess is made. A field with no name is safer
+  // than one with another's.
+  function textAfter(el) {
+    // (A box directly in a component's shadow root has a parent node and no parent element.)
+    const row = [...(el.parentNode?.children || [])].filter((c) => c.matches('input[type=checkbox], input[type=radio]'));
+    return row.length && !wordsBeside(row[0], false) && wordsBeside(row[row.length - 1], true) ? wordsBeside(el, true) : '';
+  }
+
   function nameOf(el) {
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.trim()) return aria.trim();
-    if (el.id) {
-      const lbl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-      if (lbl && lbl.innerText.trim()) return lbl.innerText.trim();
-    }
+    if (aria && aria.trim()) return aria.trim().slice(0, 120);
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    const named = by.map((id) => textOf(el.getRootNode().getElementById?.(id))).join(' ').trim();
+    if (named) return named.slice(0, 120);
+    const labelled = [...(el.labels || [])].map(labelText).join(' ').trim();
+    if (labelled) return labelled.slice(0, 120);
     const ph = el.getAttribute('placeholder');
     const alt = el.getAttribute('alt');
     const title = el.getAttribute('title');
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-      return (ph || title || el.getAttribute('name') || '').trim();
+      if (['submit', 'button', 'reset'].includes(el.type)) return (el.value || title || el.type).trim().slice(0, 120);
+      if (el.type === 'checkbox' || el.type === 'radio') return (title || textAfter(el) || (el.value !== 'on' && el.value) || el.getAttribute('name') || '').trim().slice(0, 120);
+      return (ph || title || el.getAttribute('name') || '').trim().slice(0, 120);
     }
-    if (el.tagName === 'IMG') return (alt || title || '').trim();
-    const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    return (txt || title || '').slice(0, 120);
+    if (el.tagName === 'IMG') return (alt || title || '').trim().slice(0, 120);
+    // A button or link drawn as a picture is named by the picture.
+    const txt = textOf(el) || title || el.querySelector('img[alt]')?.getAttribute('alt') || el.querySelector('[aria-label]')?.getAttribute('aria-label') || el.querySelector('svg title')?.textContent || '';
+    return txt.trim().slice(0, 120);
+  }
+
+  // What a field takes, where that is not plain text.
+  function kindOf(el) {
+    // A password is never read out: only whether there is one.
+    if (el.type === 'password') return el.value ? 'password, filled' : 'password, empty';
+    if (el.tagName === 'INPUT') return ['text', 'submit', 'button', 'reset', 'checkbox', 'radio'].includes(el.type) ? null : el.type;
+    if (el.tagName === 'SELECT') return 'drop-down';
+    return null;
   }
 
   function isInteractive(el, role) {
@@ -780,17 +895,21 @@ snapshot_js(true)
     return false;
   }
 
+  let frames = 0;
   function walk(el, depth) {
-    if (!el || el.nodeType !== 1 || nodes.length >= 400) return;
+    if (!el || el.nodeType !== 1 || nodes.length >= 3000) return;
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') return;
-    if (!isVisible(el)) return;
+    if (!isVisible(el) && !shownByLabel(el)) return;
+    if (tag === 'IFRAME' || tag === 'FRAME') frames++;
     const role = roleOf(el);
     const inter = isInteractive(el, role);
     const sem = SEMANTIC_TAGS.has(tag) && ['H1','H2','H3','H4','H5','H6','IMG','DIALOG'].includes(tag);
     let nextDepth = depth;
     if (inter || (!interactiveOnly && sem)) {
-      const name = nameOf(el);
+      // One element a page built oddly goes without a name; the page is still read.
+      let name = '';
+      try { name = nameOf(el); } catch (_) {}
       if (inter || name) {
         const refId = inter ? ('e' + (nextId++)) : null;
         if (refId) {
@@ -800,7 +919,7 @@ snapshot_js(true)
         let val = null;
         if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
           const t = (el.getAttribute('type') || '').toLowerCase();
-          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : String(el.value ?? '');
+          val = t === 'checkbox' || t === 'radio' ? String(!!el.checked) : t === 'password' ? null : String(el.value ?? '');
         }
         const href = el.tagName === 'A' ? (el.getAttribute('href') || null) : null;
         nodes.push({
@@ -811,19 +930,22 @@ snapshot_js(true)
           href,
           tag: tag.toLowerCase(),
           interactive: inter,
-          depth
+          depth,
+          kind: kindOf(el),
+          disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'
         });
         nextDepth = depth + 1;
       }
     }
-    for (const child of el.children) {
+    // A web component keeps its own parts in an open shadow root.
+    for (const child of [...(el.shadowRoot ? el.shadowRoot.children : []), ...el.children]) {
       walk(child, nextDepth);
     }
   }
 
   if (document.body) walk(document.body, 0);
   window.__lointainRefs = refs;
-  return { url: location.href, title: document.title || '', nodes };
+  return { url: location.href, title: document.title || '', nodes, frames };
 })()
 resolve_target_js("@e1")
 (() => {
@@ -838,13 +960,92 @@ resolve_target_js("@e1")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-  const r = el.getBoundingClientRect();
+  // Itself, or, for a label and the words in one, the field the label is for. A field, button or
+  // link inside a label is its own.
+  const near = el.closest('input,select,textarea,option,a,button,label,[role]:not([role=img],[role=presentation],[role=none]),[tabindex]');
+  const own = el.isContentEditable || (!!near && near.tagName !== 'LABEL');
+  const box = own ? el : el.closest('label')?.control || el;
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
+    return null;
+  };
+  // What a click at a point reaches, inside components too.
+  const deep = (x, y) => {
+    let n = document.elementFromPoint(x, y);
+    for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
+    return n;
+  };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    // Only a button, link or field stops a label's click: a role or tabindex does not.
+    const holder = n && up(n, 'input,select,textarea,a[href],button,label');
+    if (holder?.tagName === 'LABEL' && holder.control?.tagName === 'INPUT' && opens(holder.control)) return opens(holder.control);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
+  if (refused(el)) return { ok: false, error: refused(el) };
+  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
+  const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
+  if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
+  // (What a closed section holds has boxes, and is still not there to click.)
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
+  // A click on anything of the same button or link does what a click on this would.
+  const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
+  let x, y, hit = null, over = null;
+  for (const b of boxes.length ? boxes : [whole]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
+    if (!over) break;
+  }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
+  const reached = deep(x, y);
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a,button,input,select,textarea,[role=button],[role=link],[role=combobox]');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && elsewhere) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
+    x,
+    y,
+    done,
+    ticks,
+    was,
+    // A page's own mark, which it may or may not mean: the click is sent, and this is said.
+    marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || el.value || '').trim().slice(0, 80)
+    // Never a field's value: it may be a password. Only a button's, which is its words.
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
   };
 })()
 focus_target_js("@e1", false)
@@ -860,11 +1061,22 @@ focus_target_js("@e1", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
@@ -881,11 +1093,22 @@ focus_target_js("@e1", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
@@ -902,13 +1125,92 @@ resolve_target_js("e12")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-  const r = el.getBoundingClientRect();
+  // Itself, or, for a label and the words in one, the field the label is for. A field, button or
+  // link inside a label is its own.
+  const near = el.closest('input,select,textarea,option,a,button,label,[role]:not([role=img],[role=presentation],[role=none]),[tabindex]');
+  const own = el.isContentEditable || (!!near && near.tagName !== 'LABEL');
+  const box = own ? el : el.closest('label')?.control || el;
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
+    return null;
+  };
+  // What a click at a point reaches, inside components too.
+  const deep = (x, y) => {
+    let n = document.elementFromPoint(x, y);
+    for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
+    return n;
+  };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    // Only a button, link or field stops a label's click: a role or tabindex does not.
+    const holder = n && up(n, 'input,select,textarea,a[href],button,label');
+    if (holder?.tagName === 'LABEL' && holder.control?.tagName === 'INPUT' && opens(holder.control)) return opens(holder.control);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
+  if (refused(el)) return { ok: false, error: refused(el) };
+  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
+  const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
+  if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
+  // (What a closed section holds has boxes, and is still not there to click.)
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
+  // A click on anything of the same button or link does what a click on this would.
+  const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
+  let x, y, hit = null, over = null;
+  for (const b of boxes.length ? boxes : [whole]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
+    if (!over) break;
+  }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
+  const reached = deep(x, y);
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a,button,input,select,textarea,[role=button],[role=link],[role=combobox]');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && elsewhere) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
+    x,
+    y,
+    done,
+    ticks,
+    was,
+    // A page's own mark, which it may or may not mean: the click is sent, and this is said.
+    marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || el.value || '').trim().slice(0, 80)
+    // Never a field's value: it may be a password. Only a button's, which is its words.
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
   };
 })()
 focus_target_js("e12", false)
@@ -924,11 +1226,22 @@ focus_target_js("e12", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
@@ -945,11 +1258,22 @@ focus_target_js("e12", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
@@ -966,13 +1290,92 @@ resolve_target_js("#q \"x\"")
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-  const r = el.getBoundingClientRect();
+  // Itself, or, for a label and the words in one, the field the label is for. A field, button or
+  // link inside a label is its own.
+  const near = el.closest('input,select,textarea,option,a,button,label,[role]:not([role=img],[role=presentation],[role=none]),[tabindex]');
+  const own = el.isContentEditable || (!!near && near.tagName !== 'LABEL');
+  const box = own ? el : el.closest('label')?.control || el;
+  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
+  const up = (n, selector) => {
+    for (; n; n = n.assignedSlot || n.parentNode || n.host) if (n.nodeType === 1 && n.matches(selector)) return n;
+    return null;
+  };
+  // What a click at a point reaches, inside components too.
+  const deep = (x, y) => {
+    let n = document.elementFromPoint(x, y);
+    for (let inner; (inner = n?.shadowRoot?.elementFromPoint(x, y)) && inner !== n; ) n = inner;
+    return n;
+  };
+  // A mouse click on a drop-down, or on what opens a file or colour panel, opens a menu or a
+  // dialog of the Mac's own: nothing here can use it, and a tab on screen answers nothing until it
+  // is closed. So such a click is never sent.
+  const opens = (f) => {
+    if (f?.tagName === 'SELECT' && !f.multiple && f.size <= 1 && f.checkVisibility() && f.getBoundingClientRect().width > 1) return 'that is a drop-down: nothing here can choose from it';
+    if (f?.tagName === 'INPUT' && (f.type === 'file' || f.type === 'color')) return 'that opens a dialog of the Mac, which nothing here can use';
+    return null;
+  };
+  // What would open from a click on `n`: it is, or is in, such a field, or the words of a label for
+  // one. A button, link or widget of the page's own inside a label is only itself.
+  const part = 'input,select,textarea,option,a[href],button,label,[role],[tabindex]';
+  const refused = (n) => {
+    const near = n && up(n, part);
+    // Only a button, link or field stops a label's click: a role or tabindex does not.
+    const holder = n && up(n, 'input,select,textarea,a[href],button,label');
+    if (holder?.tagName === 'LABEL' && holder.control?.tagName === 'INPUT' && opens(holder.control)) return opens(holder.control);
+    return near ? opens(near.tagName === 'LABEL' ? near.control : up(near, 'input,select')) : null;
+  };
+  if (refused(el)) return { ok: false, error: refused(el) };
+  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
+  const was = ticks ? box.checked ?? box.getAttribute('aria-checked') === 'true' : null;
+  // A checkbox or radio drawn by its label is not there to click: its label is looked at.
+  const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
+  let aim = el;
+  if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
+    aim = [...(el.labels || [])].find(shown) || el;
+    aim.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  // A click lands on whatever is on top at that point, which may be something else. An element
+  // can have several boxes (a link over two lines, one broken before its words), and the middle
+  // of the whole may be on none of them: the first box where the click would reach it is used.
+  const boxes = [...aim.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = aim.getBoundingClientRect();
+  // (What a closed section holds has boxes, and is still not there to click.)
+  if (!aim.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
+  // A click on anything of the same button or link does what a click on this would.
+  const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
+  let x, y, hit = null, over = null;
+  for (const b of boxes.length ? boxes : [whole]) {
+    x = b.left + b.width / 2, y = b.top + b.height / 2;
+    hit = aim.getRootNode().elementFromPoint(x, y);
+    const label = hit && hit.closest('label');
+    over = hit && (hit === aim || aim.contains(hit) || (!!label && (label.control === aim || label.contains(aim))) || (!!acts(aim) && acts(aim) === acts(hit))) ? null : hit || aim;
+    if (!over) break;
+  }
+  if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
+  const reached = deep(x, y);
+  if (refused(reached)) return { ok: false, error: refused(reached) };
+  // The page's own `click()` does just what an element is for: no link in the middle of its words,
+  // no field beside them, no menu. It is used where a mouse would not do only that.
+  const inside = hit && hit.closest('a,button,input,select,textarea,[role=button],[role=link],[role=combobox]');
+  const elsewhere = !!inside && inside !== box && inside !== aim && aim.contains(inside) && !['checkbox', 'radio'].includes(inside.type);
+  const label = up(el, 'label');
+  const inMenuLabel = !!label && !!opens(label.control) && up(el, part) !== label;
+  const target = ticks ? box : el;
+  const done = ((ticks && elsewhere) || inMenuLabel) && typeof target.click === 'function';
+  if (done) target.click();
   return {
     ok: true,
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
+    x,
+    y,
+    done,
+    ticks,
+    was,
+    // A page's own mark, which it may or may not mean: the click is sent, and this is said.
+    marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || el.value || '').trim().slice(0, 80)
+    // Never a field's value: it may be a password. Only a button's, which is its words.
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
   };
 })()
 focus_target_js("#q \"x\"", false)
@@ -988,11 +1391,22 @@ focus_target_js("#q \"x\"", false)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (false && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
@@ -1009,16 +1423,47 @@ focus_target_js("#q \"x\"", true)
   }
   if (!el) return { ok: false, error: 'element not found: ' + raw };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return { ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' };
   if (true && 'value' in el) {
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
 })()
 text_js(None)
-(() => ({ ok: true, text: (document.body ? document.body.innerText : '').trim() }))()
+(() => {
+  const parts = [(document.body ? document.body.innerText : '').trim()];
+  // Whether an element is drawn. One with `display: contents` has no box of its own and is as
+  // drawn as what holds it.
+  const drawn = (n) => {
+    if (getComputedStyle(n).display !== 'contents') return n.checkVisibility({ checkVisibilityCSS: true });
+    const holder = n.parentElement || n.getRootNode().host;
+    return !holder || drawn(holder);
+  };
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (!e.shadowRoot || !drawn(e)) continue;
+      // (`innerText` of an element that is not drawn is all its text: those are left out.)
+      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE', 'SLOT'].includes(n.tagName) && drawn(n) ? n.innerText : '')).join('\n').trim();
+      if (words) parts.push(words);
+      walk(e.shadowRoot);
+    }
+  };
+  if (document.body) walk(document.body);
+  return { ok: true, text: parts.filter(Boolean).join('\n') };
+})()
 text_js(Some("main \"x\""))
 (() => {
   const el = document.querySelector("main \"x\"");
@@ -1030,228 +1475,708 @@ scroll_js(Down, 120, None)
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "down";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Down, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "down";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Up, 120, None)
 (() => {
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "up";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Up, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "up";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Top, 120, None)
 (() => {
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "top";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Top, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "top";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Bottom, 120, None)
 (() => {
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "bottom";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Bottom, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "bottom";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Left, 120, None)
 (() => {
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "left";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Left, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "left";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Right, 120, None)
 (() => {
   const sel = null;
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "right";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 scroll_js(Right, 120, Some("#list"))
 (() => {
   const sel = "#list";
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return { ok: false, error: 'selector not found: ' + sel };
-  const target = el || window;
-  const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
   const dir = "right";
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
+  let part = el;
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {
+    let largest = 0;
+    const seen = (e) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    // A popup that is open comes before the page behind it.
+    const popups = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(seen);
+    for (const e of [...popups.flatMap((p) => [p, ...p.querySelectorAll('*')]), null, ...document.querySelectorAll('*')]) {
+      // (`null` ends the popups: one of theirs, if any, is the one.)
+      if (!e) { if (part) break; continue; }
+      if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
+      const r = e.getBoundingClientRect();
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest || !e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
+      // Only one a person could scroll: shown, and reached at some point of it, whatever lies
+      // over its middle (a banner, a floating button).
+      const reached = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.1], [0.5, 0.9]].some(([fx, fy]) => {
+        const hit = document.elementFromPoint(left + (right - left) * fx, top + (bottom - top) * fy);
+        return !!hit && e.contains(hit);
+      });
+      if (reached) { largest = area; part = e; }
+    }
+  }
+  const target = part || window;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
+  const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = 120;
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
-  const x = el ? el.scrollLeft : window.scrollX;
-  const y = el ? el.scrollTop : window.scrollY;
-  return { ok: true, x, y, maxY };
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  // The window moves with a panel, so what little it has to give is not out of reach.
+  const also = part && !el ? [window] : [];
+  const by = (left, top) => [...also, target].forEach((t) => t.scrollBy({ left, top, behavior: "instant" }));
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: 0, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? -end : 0, behavior: "instant" });
+  } else if (dir === "bottom") {
+    also.forEach((t) => t.scrollTo({ left: 0, top: doc.scrollHeight, behavior: "instant" }));
+    target.scrollTo({ left: 0, top: reverse ? 0 : maxY, behavior: "instant" });
+  }
+  const x = part ? part.scrollLeft : window.scrollX;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
+  return { ok: true, x, y, maxY, viewH, panel: !!part && !el };
 })()
 wait_condition_js(Selector { selector: "#a \"b\"" }) => Boolean(document.querySelector("#a \"b\""))
 wait_condition_js(Text { text: "Loaded" }) => Boolean(document.body && document.body.innerText && document.body.innerText.includes("Loaded"))

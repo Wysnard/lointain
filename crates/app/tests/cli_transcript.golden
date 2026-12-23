@@ -38,6 +38,12 @@ LIVE BROWSER CONTROL:
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
+
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load
   snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
@@ -109,6 +115,12 @@ LIVE BROWSER CONTROL:
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
 
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
+
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load
   snapshot [url]       Accessibility/interactive tree with @e1 refs [-i]
@@ -179,6 +191,12 @@ LIVE BROWSER CONTROL:
                        done [sentence] | stop [sentence]   hand back, with what you found
                        page commands (goto, click, ...) with --token TOKEN --tab ID of its tab
   action [id|--list]   Run a built-in command-bar action or mod command
+
+FOR YOUR OWN AGENT:
+  mcp                  The browser tools of one agent run, as an MCP server on stdin and stdout.
+                       The run's token comes from LOINTAIN_RUN_TOKEN or --token-file PATH
+                       (a private file), never --token. Tools: open, read, click, type, scroll,
+                       screenshot, tabs, say, ask, finish. Start a run first: folders new --agent
 
 PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   goto <url>           Navigate and wait for load

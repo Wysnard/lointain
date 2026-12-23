@@ -348,13 +348,16 @@ fn render() -> String {
         tag: "x".into(),
         interactive: r.is_some(),
         depth,
+        kind: None,
+        disabled: false,
     };
     let snaps = [
-        SnapshotResult { url: String::new(), title: String::new(), nodes: vec![] },
-        SnapshotResult { url: "https://e.com/".into(), title: String::new(), nodes: vec![] },
+        SnapshotResult { url: String::new(), title: String::new(), nodes: vec![], frames: 0 },
+        SnapshotResult { url: "https://e.com/".into(), title: String::new(), nodes: vec![], frames: 0 },
         SnapshotResult {
             url: "https://e.com/".into(),
             title: "E".into(),
+            frames: 0,
             nodes: vec![
                 node(None, "heading", "E \"q\"", None, None, 0),
                 node(Some("e1"), "link", "More", None, Some("https://iana.org"), 1),

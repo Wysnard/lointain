@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "crates/ui", "crates/engine", "crates/app", "site"]
+# The agent trial is a workspace of its own: its protocol library turns on `serde_json`'s
+# `preserve_order`, which built together with the browser would change the order of keys in the
+# browser's own JSON.
+exclude = ["crates/trial"]
 default-members = ["crates/core", "crates/ui", "crates/engine", "crates/app"]
 
 [workspace.package]
