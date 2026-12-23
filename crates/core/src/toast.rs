@@ -344,6 +344,11 @@ impl ToastQueue {
         self.private.held.as_ref().or(self.normal.held.as_ref())
     }
 
+    /// An Undo button can still be pressed: its toast is up in either lane.
+    pub fn offers_undo(&self) -> bool {
+        [&self.normal, &self.private].iter().any(|l| l.active.as_ref().is_some_and(|t| t.action == Some(ToastAction::Undo)))
+    }
+
     /// True when no toast is shown in either lane.
     pub fn is_empty(&self) -> bool {
         self.normal.active.is_none() && self.private.active.is_none()

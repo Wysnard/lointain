@@ -117,8 +117,15 @@ pub enum Command {
     /// Mutes (`true`) or unmutes (`false`) `tab`'s audio output in Chromium
     /// (`CefBrowserHost::SetAudioMuted`). Answered with no event.
     SetAudioMuted { tab: TabKey, muted: bool },
-    /// Promotes a live ephemeral preview browser (`from`) into a real browser tab (`to`) without
-    /// reloading, preserving its WebContents, scroll position, navigation history, and DOM state.
+    /// The person closed `tab`, and Undo may bring it back: its live page goes on under the key
+    /// `hold` (from [`crate::HELD_BASE`] up), out of sight and muted, and is asked if it is busy.
+    /// Answered as [`Command::AskBusy`] is, for `hold`. Then the app lets the page go
+    /// ([`Command::CloseTab`] of `hold`) or gives it back ([`Command::PromoteTab`] from `hold`).
+    /// Added without raising [`TRACE_FORMAT`], as `AskBusy` was.
+    HoldTab { tab: TabKey, hold: TabKey, req: u64 },
+    /// Gives a live page another key without reloading, preserving its WebContents, scroll
+    /// position, navigation history, and DOM state: an ephemeral preview (`from`) made a real tab
+    /// (`to`), or a closed tab's page brought back by Undo ([`Command::HoldTab`]).
     PromoteTab { from: TabKey, to: TabKey },
     /// Reads the true per-tab Chromium navigation history stack for `tab` (`Page.getNavigationHistory`).
     /// Answered by [`Event::NavHistory`] with the same `req`.
@@ -323,6 +330,7 @@ impl Engine for Cef {
             Command::AskBusy { tab, req } => crate::ask_busy(tab, req),
             Command::CookiesElsewhere { tab, url, jars, req } => crate::site_cdp::cookies_elsewhere(tab, &url, &jars, req),
             Command::SetAudioMuted { tab, muted } => crate::set_audio_muted(tab, muted),
+            Command::HoldTab { tab, hold, req } => crate::hold_tab(tab, hold, req),
             Command::PromoteTab { from, to } => crate::promote_tab(from, to),
             Command::NavHistory { tab, req } => crate::nav_history(tab, req),
             Command::NavHistoryJump { tab, entry_id } => crate::nav_history_jump(tab, entry_id),
@@ -886,6 +894,7 @@ impl Command {
                 | Command::ResetSitePermissions { .. }
                 | Command::ClearSiteData { .. }
                 | Command::AskBusy { .. }
+                | Command::HoldTab { .. }
                 | Command::CookiesElsewhere { .. }
                 | Command::NavHistory { .. }
                 | Command::NavHistoryJump { .. }

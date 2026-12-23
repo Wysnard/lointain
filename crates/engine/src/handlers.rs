@@ -55,12 +55,31 @@ wrap_client! {
 // Chrome-style browser still asks), so its "Leave site?" came up after the tab was gone: over the
 // window, for a page nobody could see, and Cancel left that page running with no tab (a ghost
 // that kept its network, timers and sound until quit). The person already chose to close it:
-// such a page is let go at once.
+// such a page is let go at once. A page kept behind Undo (`hold_tab`) says nothing either: it is
+// not on screen, so its own dialogs are dropped, and leaving by itself is refused, as the text it
+// guards is what Undo brings back.
 wrap_jsdialog_handler! {
     pub(crate) struct LointainJsDialogs {
         key: SharedKey,
     }
     impl JsdialogHandler {
+        fn on_jsdialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _origin_url: Option<&CefString>,
+            _dialog_type: JsdialogType,
+            _message_text: Option<&CefString>,
+            _default_prompt_text: Option<&CefString>,
+            _callback: Option<&mut JsdialogCallback>,
+            suppress_message: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            if let Some(suppress) = suppress_message
+                && is_held_key(key_of(&self.key))
+            {
+                *suppress = 1;
+            }
+            0
+        }
         fn on_before_unload_dialog(
             &self,
             _browser: Option<&mut Browser>,
@@ -69,10 +88,15 @@ wrap_jsdialog_handler! {
             callback: Option<&mut JsdialogCallback>,
         ) -> ::std::os::raw::c_int {
             let key = key_of(&self.key);
-            if !leaving_page(key, TABS.with(|t| t.borrow().contains_key(&key))) {
+            let kept = has_tab(key);
+            if !leaving_page(key, kept) && !is_held_key(key) {
                 return 0;
             }
             let Some(cb) = callback else { return 0 };
+            if kept {
+                cb.cont(0, None);
+                return 1;
+            }
             if debug() {
                 eprintln!("[unload] tab {key} is closed: its \"Leave site?\" answered Leave");
             }
@@ -96,6 +120,7 @@ mod unload_tests {
     fn only_a_closed_tab_s_leave_site_is_answered_without_asking() {
         assert!(leaving_page(7, false), "a closed tab's page is let go");
         assert!(!leaving_page(7, true), "an open tab's page asks the person");
+        assert!(leaving_page(HELD_BASE + 1, false), "a page kept behind Undo is let go once Undo is over");
         assert!(!leaving_page(LINK_PREVIEW_BASE + 1, false), "a preview window keeps Chromium's dialog");
         assert!(!leaving_page(POPOVER, false), "the extension popup keeps Chromium's dialog");
     }
@@ -772,7 +797,7 @@ wrap_life_span_handler! {
                 if PENDING_MUTE.with(|m| m.borrow().get(&key).copied()).unwrap_or(false) {
                     h.set_audio_muted(1);
                 }
-                subscribe_audio_events(key, &h);
+                subscribe_audio_events(&self.key, &h);
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -1308,9 +1333,10 @@ wrap_window_delegate! {
     }
 }
 
+// Its key is shared with the page, whose key may change (a preview kept, a close undone).
 wrap_dev_tools_message_observer! {
     pub(crate) struct LointainDevToolsObserver {
-        key: TabKey,
+        key: SharedKey,
     }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(&self, _browser: Option<&mut Browser>, message_id: i32, success: i32, result: Option<&[u8]>) {
@@ -1318,7 +1344,7 @@ wrap_dev_tools_message_observer! {
             if handle_site_cdp_result(message_id, success != 0, &text) {
                 return;
             }
-            emit(Event::CdpResult { id: message_id as u64, tab: self.key, ok: success != 0, result: text });
+            emit(Event::CdpResult { id: message_id as u64, tab: key_of(&self.key), ok: success != 0, result: text });
         }
         fn on_dev_tools_event(&self, _browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
             let Some(m) = method.map(|s| s.to_string()) else { return };
@@ -1326,8 +1352,8 @@ wrap_dev_tools_message_observer! {
                 return;
             }
             let text = params.map(|b| String::from_utf8_lossy(b)).unwrap_or_default();
-            if let Some(playing) = on_audio_cdp_event(self.key, &m, &text) {
-                emit(Event::Audio { tab: self.key, playing });
+            if let Some(playing) = on_audio_cdp_event(key_of(&self.key), &m, &text) {
+                emit(Event::Audio { tab: key_of(&self.key), playing });
             }
         }
     }

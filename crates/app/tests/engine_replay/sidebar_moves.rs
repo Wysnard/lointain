@@ -599,7 +599,7 @@ fn a_drop_in_a_scrolled_list_lands_where_shown() {
     let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
     let (mut rt, replay) = app_with(with(started(42, &urls[39]), &[Command::FocusPage(42)]), World::default(), session(&refs));
     settle(&mut rt);
-    let list = rect_of(&rt, "tab-list");
+    let list = rect_of(&rt, "sidebar-scroll");
     for _ in 0..10 {
         rt.pointer_move(list[0] + 50.0, list[1] + 100.0);
         rt.wheel(list[0] + 50.0, list[1] + 100.0, -120.0);
@@ -892,7 +892,7 @@ fn scrolling_list_while_holding_a_tab_updates_preview_to_match_drop() {
     });
     settle(&mut rt);
     // Scroll down to the bottom of the 40-tab list and lift the last tab.
-    let list_mid = at(&rt, "tab-list", 0.5, 0.5);
+    let list_mid = at(&rt, "sidebar-scroll", 0.5, 0.5);
     for _ in 0..10 {
         rt.pointer_move(list_mid.0, list_mid.1);
         rt.wheel(list_mid.0, list_mid.1, -120.0);
@@ -901,7 +901,7 @@ fn scrolling_list_while_holding_a_tab_updates_preview_to_match_drop() {
     settle(&mut rt);
     let last = *rt.state.b.current().tabs.last().unwrap();
     lift(&mut rt, &format!("tab-{}", last.0));
-    let hold_at = at(&rt, "tab-list", 0.5, 0.45);
+    let hold_at = at(&rt, "sidebar-scroll", 0.5, 0.45);
     rt.pointer_move(hold_at.0, hold_at.1);
     settle_held(&mut rt);
     let before_spot = rt.state.drag.unwrap().over;

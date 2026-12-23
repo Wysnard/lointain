@@ -1180,8 +1180,11 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     // A command from the terminal is not a gesture in the window: it leaves the window's Undo
     // (what the person last did there) and toasts as they were.
+    // Pages it closes have no Undo to wait for; those waiting behind the window's Undo stay.
     let (undo, toast) = (s.undo.take(), s.toast.clone());
+    let kept = s.set_held_aside();
     let out = folder_step(s, cmd);
+    s.put_held_back(kept);
     s.undo = undo;
     s.toast = toast;
     out

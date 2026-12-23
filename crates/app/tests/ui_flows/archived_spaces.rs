@@ -18,7 +18,7 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{press, type_text, wait_for};
+use crate::common::{hold, press, type_text, wait_for};
 
 fn press_mods(rt: &mut Runtime<State>, key: Key, mods: Mods) {
     rt.key(KeyEvent { key, mods });
@@ -434,14 +434,13 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     assert!(!rt.state.created.contains(&closed_kept));
     assert!(!rt.state.created.contains(&hist_tab));
 
-    // Archive Work -> must send CloseTab for tab_a and tab_b ONLY (never closed_kept or hist_tab).
+    // Archive Work -> must put away the pages of tab_a and tab_b ONLY (never closed_kept or hist_tab).
     let sent_before_archive = replay.borrow().sent.len();
     rt.state.archive_space(work_id);
     let archive_cmds: Vec<Command> = replay.borrow().sent[sent_before_archive..].to_vec();
-    assert!(archive_cmds.contains(&Command::CloseTab(tab_a.0)), "running tab_a closed: {archive_cmds:?}");
-    assert!(archive_cmds.contains(&Command::CloseTab(tab_b.0)), "running tab_b closed: {archive_cmds:?}");
-    assert!(!archive_cmds.contains(&Command::CloseTab(closed_kept.0)), "closed kept link had no CEF page");
-    assert!(!archive_cmds.contains(&Command::CloseTab(hist_tab.0)), "native tab had no CEF page");
+    assert!(archive_cmds.contains(&hold(tab_a.0, 1)), "running tab_a closed: {archive_cmds:?}");
+    assert!(archive_cmds.contains(&hold(tab_b.0, 2)), "running tab_b closed: {archive_cmds:?}");
+    assert_eq!(archive_cmds.iter().filter(|c| matches!(c, Command::HoldTab { .. } | Command::CloseTab(_))).count(), 2, "the closed kept link and the native tab had no CEF page: {archive_cmds:?}");
     assert!(!rt.state.created.contains(&tab_a) && !rt.state.created.contains(&tab_b));
 
     // Restore Work -> safe lazy loading: ONLY the active web tab (`b.example/two`) gets CreateTab!

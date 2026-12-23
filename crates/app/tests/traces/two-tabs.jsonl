@@ -42,5 +42,8 @@
 {"got":{"Url":[3,"http://127.0.0.1:47183/home.html"]}}
 {"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
 {"got":{"Title":[3,"Lointain test home"]}}
-{"sent":{"CloseTab":3}}
-{"got":{"Closed":3}}
+{"sent":{"HoldTab":{"tab":3,"hold":1729382256910270465,"req":1}}}
+{"got":{"Busy":{"tab":1729382256910270465,"req":1,"busy":false}}}
+{"got":{"CdpResult":{"id":1000000005,"tab":1729382256910270465,"ok":true,"result":"{\"result\":{\"type\":\"boolean\",\"value\":false}}"}}}
+{"sent":{"CloseTab":1729382256910270465}}
+{"got":{"Closed":1729382256910270465}}

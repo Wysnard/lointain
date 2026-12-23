@@ -1,0 +1,43 @@
+# Closing a tab whose page holds typed text, and Undo: ⌘T, form.html (its field holds text), ⌘W (the
+# page goes on, off screen, under a key of its own, and says it is "typing"), Undo (the same page
+# is tab 3's again, unmuted), "Move tab to Work" (the busy question: still "typing", so nothing was
+# lost; cancelled), ⌘W again, and Undo's time runs out (the page closes).
+# RECORDED from real Chromium, hidden (no window, no focus taken), against the fixed pages in
+# crates/app/tests/pages, with: scripts/check-traces.sh --record <script> <this file>
+# The script is what the app sends in this flow: engine_replay/held_pages.rs
+# undo_brings_back_the_page_with_its_text proves it sends exactly these.
+{"format":1}
+{"got":"Ready"}
+{"sent":{"SetColorScheme":null}}
+{"sent":"ClosePopover"}
+{"sent":"FocusUi"}
+{"sent":{"CreateTab":{"tab":3,"url":"http://127.0.0.1:47183/form.html"}}}
+{"got":{"Loading":{"tab":3,"loading":true,"back":false,"forward":false,"secure":false}}}
+{"got":{"PageFocused":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/form.html"]}}
+{"got":{"Title":[3,"form"]}}
+{"got":{"Loaded":3}}
+{"got":{"Url":[3,"http://127.0.0.1:47183/form.html"]}}
+{"got":{"Loading":{"tab":3,"loading":false,"back":false,"forward":false,"secure":false}}}
+{"got":{"Title":[3,"form"]}}
+{"sent":{"FocusPage":3}}
+{"sent":{"FetchFavicon":{"tab":3,"url":"http://127.0.0.1:47183/favicon.ico"}}}
+{"sent":{"HoldTab":{"tab":3,"hold":1729382256910270465,"req":1}}}
+{"got":{"BusyReason":{"tab":1729382256910270465,"req":1,"why":"typing"}}}
+{"got":{"Busy":{"tab":1729382256910270465,"req":1,"busy":true}}}
+{"got":{"CdpResult":{"id":1000000003,"tab":1729382256910270465,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"typing\"}}"}}}
+{"sent":{"PromoteTab":{"from":1729382256910270465,"to":3}}}
+{"sent":{"SetAudioMuted":{"tab":3,"muted":false}}}
+{"sent":{"FocusPage":3}}
+{"sent":{"AskBusy":{"tab":3,"req":1099511627777}}}
+{"got":{"BusyReason":{"tab":3,"req":1099511627777,"why":"typing"}}}
+{"got":{"Busy":{"tab":3,"req":1099511627777,"busy":true}}}
+{"got":{"CdpResult":{"id":1000000004,"tab":3,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"typing\"}}"}}}
+{"sent":"FocusUi"}
+{"sent":{"FocusPage":3}}
+{"sent":{"HoldTab":{"tab":3,"hold":1729382256910270466,"req":2}}}
+{"got":{"BusyReason":{"tab":1729382256910270466,"req":2,"why":"typing"}}}
+{"got":{"Busy":{"tab":1729382256910270466,"req":2,"busy":true}}}
+{"got":{"CdpResult":{"id":1000000005,"tab":1729382256910270466,"ok":true,"result":"{\"result\":{\"type\":\"string\",\"value\":\"typing\"}}"}}}
+{"sent":{"CloseTab":1729382256910270466}}
+{"got":{"Closed":1729382256910270466}}

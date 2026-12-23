@@ -49,6 +49,8 @@ mod recovery;
 mod selection_drag;
 #[path = "ui_flows/sidebar_peek.rs"]
 mod sidebar_peek;
+#[path = "ui_flows/sidebar_scroll.rs"]
+mod sidebar_scroll;
 #[path = "ui_flows/site_info.rs"]
 mod site_info;
 #[path = "ui_flows/sleeping_tabs.rs"]

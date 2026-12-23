@@ -124,6 +124,8 @@ pub struct State {
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
     /// whose tab moved to a space with another jar (`jars.rs`).
     pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
+    /// Closed tabs' pages waiting behind Undo (`held.rs`).
+    pub held: crate::held::HeldPages,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
@@ -169,16 +171,16 @@ pub struct State {
     pub split_hover: crate::split::SplitHover,
     /// The split's share when a divider drag began, restored if the drag is cancelled (Escape).
     pub divider_start_share: Option<u16>,
-    /// Laid-out rect and scroll offset of the sidebar's scrollable tab list while dragging, so
-    /// wheel/trackpad scrolling updates `drag.over` and the insert line in lockstep.
-    pub tab_list_rect: Option<[f32; 4]>,
-    pub tab_list_scroll: std::rc::Rc<std::cell::Cell<f32>>,
-    pub tab_list_scroll_seen: f32,
-    /// Height the sidebar leaves the regular tab list (points, from its last layout), so an
-    /// overflowing list can show whole rows only.
-    pub tab_list_room: f32,
-    /// Whether the regular tab list hides rows above its viewport (its overflow cue shows).
-    pub tab_list_hidden_above: bool,
+    /// The sidebar list's drop places and its scroll while something is dragged over it, so
+    /// `drag.over` follows the rows when they scroll under a still hand; and the scroll it was
+    /// last read at.
+    pub list_spots: HashMap<String, crate::drag::ListSpot>,
+    pub drag_scroll: std::rc::Rc<std::cell::Cell<f32>>,
+    pub drag_scroll_seen: f32,
+    pub drag_scroll_reads: u8,
+    /// Where the sidebar's one list shows, from its last layout, and the Space it last showed.
+    pub sidebar_scroll_rect: Option<[f32; 4]>,
+    pub sidebar_scroll_space: Option<SpaceId>,
     /// How far the page has moved aside for a dragged tab, 0 (whole card) to 1 (its half), and
     /// when that started (NaN until the next poll stamps it).
     pub preview_t: f32,
@@ -490,6 +492,7 @@ impl State {
             history,
             created: HashSet::new(),
             page_jars: HashMap::new(),
+            held: Default::default(),
             nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),
@@ -501,11 +504,12 @@ impl State {
             divider_held: false,
             split_hover: Default::default(),
             divider_start_share: None,
-            tab_list_rect: None,
-            tab_list_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),
-            tab_list_scroll_seen: 0.0,
-            tab_list_room: 0.0,
-            tab_list_hidden_above: false,
+            list_spots: HashMap::new(),
+            drag_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),
+            drag_scroll_seen: 0.0,
+            drag_scroll_reads: 0,
+            sidebar_scroll_rect: None,
+            sidebar_scroll_space: None,
             preview_t: 0.0,
             preview_start: None,
             bar: Bar {
@@ -843,6 +847,7 @@ impl State {
         if let Some(crate::drag::UndoKind::Snapshot { expected, .. }) = self.undo.as_mut().map(|u| &mut u.kind) {
             *expected = Some(Box::new(self.b.clone()));
         }
+        self.claim_held();
         let priv_mode = self.b.in_private();
         let toast = lointain_core::toast::Toast::success(text)
             .with_action(lointain_core::toast::ToastAction::Undo)

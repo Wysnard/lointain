@@ -14,6 +14,10 @@ impl State {
         if manager {
             return crate::ext_bridge::on_event(self, &e);
         }
+        // Nor is a closed tab's page waiting behind Undo.
+        if self.on_held_event(&e) {
+            return false;
+        }
         match e {
             E::Ready => {
                 // Chromium's start-up may install its own link handler: take it back.
@@ -56,7 +60,7 @@ impl State {
                 let to_manager = self.b.tab(id).is_some().then(|| lointain_core::ext_manage::manager_page(&u)).flatten();
                 if let Some(target) = to_manager {
                     let was_active = self.b.current().active == Some(id);
-                    self.close(id);
+                    self.close_for_good(id);
                     if was_active {
                         self.open_manager_page(&target);
                     }
@@ -580,7 +584,7 @@ impl State {
                 // Not while the app quits: the page on screen closes with the browser window
                 // then, and closing its tab would save a session without it.
                 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {
-                    self.close(TabId(k));
+                    self.close_for_good(TabId(k));
                 }
             }
             E::Peek(sig) => {

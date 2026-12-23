@@ -17,10 +17,10 @@ use lointain_core::theme::Theme;
 use lointain_core::toast::ToastAction;
 use lointain_core::{Browser, Section, SpaceColor, TabId};
 use lointain_engine::seam::{Replay, Step, World};
-use lointain_engine::{Command, Event};
+use lointain_engine::Event;
 use rune::{App, Env, Key, Runtime};
 
-use crate::common::{main_runtime, press_key};
+use crate::common::{hold, main_runtime, press_key};
 
 fn replay_app(steps: Vec<Step>, setup: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -60,14 +60,14 @@ fn single_regular_and_preserved_tab_close_immediately_with_targeted_undo_and_no_
     let fid = rt.state.b.create_folder(sp, "Trip", Section::Regular, &[t2]).unwrap();
     rt.state.select(t1);
 
-    // 1. Closing a regular tab closes immediately with NO confirmation popup, sends CloseTab to
-    //    Chromium, and posts a small "Tab closed" Undo toast.
+    // 1. Closing a regular tab closes immediately with NO confirmation popup, puts its page
+    //    away in Chromium, and posts a small "Tab closed" Undo toast.
     let sent_before = replay.borrow().sent.len();
     rt.state.close(t1);
     assert!(rt.state.confirm.is_none(), "single tab close must never open a confirmation dialog");
     assert!(!rt.state.bar.open);
     assert!(rt.state.b.tab(t1).is_none());
-    assert!(replay.borrow().sent[sent_before..].contains(&Command::CloseTab(t1.0)));
+    assert!(replay.borrow().sent[sent_before..].contains(&hold(t1.0, 1)));
     let toast = rt.state.visible_toast().expect("Undo toast shown");
     assert_eq!(toast.message, "Tab closed");
     assert_eq!(toast.action, Some(ToastAction::Undo));

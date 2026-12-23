@@ -18,7 +18,6 @@ pub use pins::LIFTED_SIZE;
 #[cfg(test)] pub(crate) use pins::{is_pulling_out, lifted_rect};
 pub(crate) use pins::{PULL_OUT_MARGIN, can_drop_item_on_space, is_pulling_out_for, lifted_crosses_sidebar, lifted_in_peek_overlay, sidebar_edge};
 use pins::lifted;
-pub use sidebar::whole_rows_height;
 pub(crate) use sidebar::sidebar_content;
 use sidebar::sidebar;
 

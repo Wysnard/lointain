@@ -15,7 +15,7 @@ use lointain_engine::Command;
 use lointain_engine::seam::{Replay, Step, World};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{click_point, rect_of};
+use crate::common::{click_point, hold, rect_of};
 
 fn harness(tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(vec![Step::Got(lointain_engine::Event::Ready)]);
@@ -151,8 +151,8 @@ fn an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu() {
     assert!(rt.state.b.current().folder(fb).is_none());
     assert!(b_tabs.iter().all(|t| rt.state.b.tab(*t).is_none()));
     let sent = replay.borrow().sent.clone();
-    for t in &b_tabs {
-        assert!(sent.contains(&Command::CloseTab(t.0)), "the page of {t:?} closes; sent {sent:?}");
+    for (t, n) in b_tabs.iter().zip(1..) {
+        assert!(sent.contains(&hold(t.0, n)), "the page of {t:?} closes; sent {sent:?}");
     }
     // Undo brings the folder back, with its agent.
     rt.state.undo_move();

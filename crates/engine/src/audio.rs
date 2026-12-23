@@ -35,12 +35,13 @@ pub fn set_audio_muted(key: TabKey, muted: bool) {
 
 /// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
 /// Chromium pushes real audio-playback transitions without any polling.
-pub(crate) fn subscribe_audio_events(key: TabKey, host: &BrowserHost) {
+pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
+    let key = key_of(shared);
     AUDIO_CDP_REG.with(|regs| {
         if regs.borrow().contains_key(&key) {
             return;
         }
-        let mut obs = LointainDevToolsObserver::new(key);
+        let mut obs = LointainDevToolsObserver::new(shared.clone());
         if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
             regs.borrow_mut().insert(key, reg);
             for method in ["Media.enable", "WebAudio.enable"] {
@@ -61,6 +62,14 @@ pub(crate) fn clear_tab_audio(key: TabKey, emit_stop: bool) {
     let was_playing = AUDIO_TRACKERS.lock().unwrap().remove(&key).is_some_and(|t| t.emitted_playing);
     if emit_stop && was_playing {
         emit(Event::Audio { tab: key, playing: false });
+    }
+}
+
+/// The page kept its sound state under `from`; it now goes by `to` ([`promote_tab`]).
+pub(crate) fn rekey_tab_audio(from: TabKey, to: TabKey) {
+    let mut map = AUDIO_TRACKERS.lock().unwrap();
+    if let Some(t) = map.remove(&from) {
+        map.insert(to, t);
     }
 }
 

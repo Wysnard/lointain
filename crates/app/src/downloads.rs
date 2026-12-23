@@ -1285,8 +1285,8 @@ mod tests {
         let els = rt.elements();
         let panel = els.iter().find(|e| e.key.as_deref() == Some("downloads-panel")).expect("compact panel");
         let more = els.iter().find(|e| e.key.as_deref() == Some("downloads-more")).expect("compact overflow row");
-        // The list's room stays usable; its viewport keeps to whole rows of it (at least one).
-        let frame = els.iter().find(|e| e.key.as_deref() == Some("tab-list-frame")).expect("tab list frame");
+        // The sidebar's list stays usable.
+        let frame = els.iter().find(|e| e.key.as_deref() == Some("sidebar-scroll")).expect("the sidebar's list");
         assert!(frame.rect[3] >= 50.0, "tab list must stay usable at 720x480 (got h={})", frame.rect[3]);
         let tabs = els.iter().find(|e| e.key.as_deref() == Some("tab-list")).expect("tab list");
         assert!(tabs.rect[3] >= rt.state.theme.layout.row_height, "tab list shows at least one whole row (got h={})", tabs.rect[3]);

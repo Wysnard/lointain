@@ -14,14 +14,16 @@ impl State {
         };
         let was_active_space = self.b.active_space == id;
         let now = session::unix_now_secs();
-        let Ok((archive_id, closed, restore_index)) = self.b.archive_space(id, now) else {
+        let pages: Vec<lointain_core::Tab> = self.b.space(id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
+        let Ok((archive_id, _, restore_index)) = self.b.archive_space(id, now) else {
             self.notify("The last space stays: make another one first");
             return;
         };
-        for t in &closed {
+        for (slot, page) in pages.iter().enumerate() {
+            let t = &page.id;
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-            if self.created.remove(t) {
-                self.engine.send(Command::CloseTab(t.0));
+            if self.created.contains(t) {
+                self.hold_or_close(page, slot);
             }
             self.favicons.remove(t);
             self.favicon_origin.remove(t);
@@ -341,7 +343,19 @@ impl State {
     /// - Regular tabs are removed completely and pushed onto `self.closed` for `⇧⌘T`.
     /// - Pinned and kept tabs close their running CEF page, reset to original URL/title, and
     ///   remain in the sidebar as muted links (with Undo toast).
+    ///
+    /// A page holding typed text waits behind that Undo (`held.rs`).
     pub fn close(&mut self, id: TabId) {
+        self.close_page_of(id, true);
+    }
+
+    /// [`State::close`] for a page that is gone already, or must not come back: Undo opens the
+    /// tab's address again.
+    pub(crate) fn close_for_good(&mut self, id: TabId) {
+        self.close_page_of(id, false);
+    }
+
+    fn close_page_of(&mut self, id: TabId, hold: bool) {
         if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
             self.close_link_preview_quiet();
         }
@@ -350,6 +364,7 @@ impl State {
         let was_native = self.is_native_tab(id);
         let is_preserved = self.b.tab(id).and_then(|t| self.b.space(t.space)).is_some_and(|s| s.is_preserved(id));
         let capture = crate::confirm::capture_single_close(self, id);
+        let before = self.b.tab(id).cloned().filter(|_| hold);
         let url_for_reopen = if !is_preserved {
             self.b.tab(id).map(|t| (t.space, t.url.clone()))
         } else {
@@ -363,7 +378,10 @@ impl State {
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                 if !was_native {
-                    self.engine.send(Command::CloseTab(id.0));
+                    match &before {
+                        Some(tab) => self.hold_or_close(tab, 0),
+                        None => self.engine.send(Command::CloseTab(id.0)),
+                    }
                 } else if was_settings {
                     self.settings.recording_key = None;
                     self.settings.reset_armed = false;
@@ -391,9 +409,13 @@ impl State {
             Ok(CloseOutcome::KeptClosed) => {
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                if !was_native && (self.created.remove(&id) || !self.engine_live) {
-                    self.engine.send(Command::CloseTab(id.0));
+                if !was_native && (self.created.contains(&id) || !self.engine_live) {
+                    match &before {
+                        Some(tab) => self.hold_or_close(tab, 0),
+                        None => self.engine.send(Command::CloseTab(id.0)),
+                    }
                 }
+                self.created.remove(&id);
                 self.nav.remove(&id);
                 self.forget_tab(id);
                 if let Some(cap) = capture {
@@ -413,13 +435,14 @@ impl State {
     pub fn remove_tab(&mut self, id: TabId) {
         let was_private = self.b.is_private(id);
         let was_native = self.is_native_tab(id);
-        let was_open = self.b.tab(id).is_some_and(|t| t.open);
+        let before = self.b.tab(id).cloned();
+        let was_open = before.as_ref().is_some_and(|t| t.open);
         let snap = self.snapshot_undo("Removed from Space", Some(id));
         if self.b.close_tab(id).is_ok() {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-            if !was_native && (self.created.remove(&id) || (was_open && !self.engine_live)) {
-                self.engine.send(Command::CloseTab(id.0));
+            if let Some(tab) = before.filter(|_| !was_native && (self.created.contains(&id) || (was_open && !self.engine_live))) {
+                self.hold_or_close(&tab, 0);
             }
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -593,6 +616,8 @@ impl State {
             self.nav.remove(t);
             self.forget_tab(*t);
         }
+        // Nothing of the session waits behind an Undo either.
+        self.release_held();
         self.engine.send(Command::EndPrivate);
         self.closed.retain(|(sp, _)| *sp != pid);
         // Words typed into find on a private page are not kept for the next ⌘F.
@@ -650,7 +675,10 @@ impl State {
                 let _ = self.b.switch_space(home);
                 crate::spaces_footer::reveal_active(self);
             }
+            // The page itself, when it still waits behind the close's Undo.
+            self.reopen_with_held(space, &url);
             self.open_tab(&url);
+            self.end_reopening();
         }
     }
 
@@ -670,7 +698,7 @@ impl State {
         }
         if let Some(t) = self.b.tab(id) {
             let url = url::with_pdf_navpanes_hidden(&t.url);
-            if self.b.is_private(id) {
+            if self.b.is_private(id) && !self.held.reopening() {
                 self.private_pages += 1;
             }
             // In the private session's jar, or its space's own.

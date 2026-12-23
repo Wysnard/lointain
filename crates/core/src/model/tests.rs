@@ -974,3 +974,23 @@ fn a_restored_folder_comes_back_where_it_was() {
     assert_eq!(order(&b), ["Task", "Refs"], "back in first place, not last");
     let _ = refs;
 }
+
+#[test]
+fn a_snapshot_undo_survives_page_news_and_nothing_else() {
+    let (before, s, ..) = foldered();
+    let id = *before.tabs.keys().next().unwrap();
+    let mut now = before.clone();
+    let t = now.tabs.get_mut(&id).unwrap();
+    t.open = true;
+    let base = now.clone();
+    let t = now.tabs.get_mut(&id).unwrap();
+    (t.title, t.url, t.loading) = ("New title".into(), "https://moved.example/".into(), true);
+    assert!(base.same_but_for_page_news(&now), "a page renaming itself is not the person's doing");
+    // Undoing to the snapshot keeps what the page said since.
+    let mut undone = base.clone();
+    undone.carry_page_news_from(&now);
+    assert_eq!(undone, now);
+    let mut edited = now.clone();
+    edited.create_folder(s, "Mine", Section::Regular, &[]).unwrap();
+    assert!(!base.same_but_for_page_news(&edited), "a new folder is");
+}

@@ -832,9 +832,8 @@ pub fn reset_key(s: &mut State, id: &str) {
 }
 
 pub fn reset_all_defaults(s: &mut State) {
-    let def = Config::default();
-    let kept_extensions = s.config.extensions.clone();
-    s.config = Config { extensions: kept_extensions, ..def.clone() };
+    let (config, edits) = lointain_core::settings::reset_to_defaults(&s.config);
+    s.config = config;
     let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
     s.settings.sync_from(&s.config, hex.as_deref());
     s.settings.reset_armed = false;
@@ -847,11 +846,6 @@ pub fn reset_all_defaults(s: &mut State) {
     s.apply_config();
     s.apply_theme();
     s.apply_scheme();
-    let edits: Vec<(Option<&str>, &str, TomlValue)> = lointain_core::settings::SETTINGS
-        .iter()
-        .filter(|spec| spec.key != "extensions")
-        .map(|spec| (spec.table, spec.field, lointain_core::settings::default_value(spec)))
-        .collect();
     persist_config_batch(s, &edits, "Settings reset to defaults");
 }
 
@@ -1034,7 +1028,7 @@ const SETTING_ERR_PREFIX: &str = "setting:err:";
 /// searches stay completely untouched.
 pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     use lointain_core::commands::ModCommand;
-    use lointain_core::settings::{SETTINGS, SettingKind, display_value, find, parse_value, value_of};
+    use lointain_core::settings::{SettingKind, display_value, find, offered, parse_value, value_of};
 
     let q = s.bar.query.text.trim();
     if q.is_empty() {
@@ -1048,7 +1042,7 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
         let orig_rest = q[4..].trim();
         let mut parts = orig_rest.splitn(2, char::is_whitespace);
         if let (Some(key_tok), Some(val_tok)) = (parts.next(), parts.next())
-            && let Some(spec) = find(key_tok)
+            && let Some(spec) = find(key_tok).filter(|spec| spec.section.offered())
         {
             let val_trimmed = val_tok.trim();
             match parse_value(spec, val_trimmed) {
@@ -1093,8 +1087,7 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
 
     static HAYSTACKS: std::sync::OnceLock<(String, Vec<String>)> = std::sync::OnceLock::new();
     let (all_haystacks, haystacks) = HAYSTACKS.get_or_init(|| {
-        let each: Vec<String> = SETTINGS
-            .iter()
+        let each: Vec<String> = offered()
             .map(|spec| format!("{} {} {}", spec.title, spec.key, spec.keywords).to_ascii_lowercase())
             .collect();
         let all = each.join("\n");
@@ -1104,7 +1097,7 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     if !filter.split_whitespace().all(|w| all_haystacks.contains(w)) {
         return out;
     }
-    for (spec, haystack) in SETTINGS.iter().zip(haystacks.iter()) {
+    for (spec, haystack) in offered().zip(haystacks.iter()) {
         let matches = filter.split_whitespace().all(|w| haystack.contains(w));
         if !matches {
             continue;
@@ -1463,7 +1456,7 @@ mod tests {
             });
         }
 
-        // 2. Every single one of the 22 Config keys can be modified via the command bar (`set <key> <value>`).
+        // 2. Every setting on offer can be modified via the command bar (`set <key> <value>`).
         let updates: Vec<(&str, String)> = vec![
             ("transparency", "high".into()),
             ("home", "https://example.com".into()),
@@ -1487,13 +1480,22 @@ mod tests {
             ("downloads.sidebar", "false".into()),
             ("downloads.preview_pdfs", "false".into()),
             ("mods.enabled", "false".into()),
-            ("ai.provider", "ollama".into()),
-            ("ai.model", "llama3.2".into()),
-            ("ai.endpoint", "http://127.0.0.1:11434".into()),
             ("tabs.sleep_after", "45".into()),
             ("tabs.max_awake", "8".into()),
         ];
-        assert_eq!(updates.len(), lointain_core::settings::SETTINGS.len());
+        assert_eq!(updates.len(), lointain_core::settings::offered().count());
+
+        // The AI settings do nothing yet: no way of asking for them in the bar offers one.
+        for q in ["set ai.provider ollama", "set ai.endpoint nowhere", "setting ollama", "config ai.model", "ai provider"] {
+            rt.update(|s, tx| {
+                s.open_bar(crate::state::BarMode::NewTab, tx);
+                s.bar.query = TextEdit::new(q);
+                assert!(
+                    !s.results().iter().any(|i| matches!(&i.target, lointain_core::commands::Target::Mod(m) if m.starts_with("setting:"))),
+                    "{q:?} offers a hidden setting"
+                );
+            });
+        }
 
         for (key, val) in &updates {
             rt.update(|s, tx| {
@@ -1536,9 +1538,6 @@ mod tests {
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);
         assert!(!parsed.mods.enabled);
-        assert_eq!(parsed.ai.provider, "ollama");
-        assert_eq!(parsed.ai.model, "llama3.2");
-        assert_eq!(parsed.ai.endpoint, "http://127.0.0.1:11434");
         assert_eq!(parsed.tabs.sleep_after, 45);
         assert_eq!(parsed.tabs.max_awake, 8);
         assert!(raw_toml.contains("sleep_after = 45"), "written as a bare whole number");
@@ -1604,6 +1603,25 @@ mod tests {
         assert_eq!(Config { extensions: vec![], ..reset_cfg }, Config::default(), "every other key reset on disk");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The AI settings do nothing yet: General has no card for them, and the search finds none,
+    /// even with a config.toml that sets them.
+    #[test]
+    fn settings_shows_no_ai_card_while_nothing_reads_it() {
+        let mut st = State::demo();
+        st.config.ai.provider = "ollama".into();
+        st.open_settings_section(Section::General);
+        let mut rt = Runtime::new(st, crate::view::view, (1280.0, 6000.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let shows = |rt: &Runtime<State>, key: &str| rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with(key)));
+        assert!(shows(&rt, "settings-logins-line"), "General is drawn, down to the card before it");
+        assert!(!shows(&rt, "settings-ai-"));
+        for q in ["ai", "assistant", "ollama", "chatgpt"] {
+            rt.update(|s, _| s.settings.search = TextEdit::new(q));
+            rt.frame(1.0);
+            assert!(!shows(&rt, "settings-ai-"), "{q:?} finds a hidden setting");
+        }
     }
 
     #[test]

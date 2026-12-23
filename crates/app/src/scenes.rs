@@ -1208,6 +1208,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("folders-agent", |s| {
         demo_folders(s, false);
     }),
+    // The same Space with the agent's last tab on screen, for a window too short to show it all
+    // (`scripts/snapshots.sh` draws a `-short` scene 640 pt tall): the sidebar's list has scrolled
+    // to it, whole rows between its faded edges.
+    ("folders-agent-short", |s| {
+        let (agent, _) = demo_folders(s, false);
+        let last = *s.b.current().folder(agent).unwrap().tabs.last().unwrap();
+        let _ = s.b.select_tab(last);
+    }),
     ("folders-agent-done-menu", |s| {
         let (agent, _) = demo_folders(s, true);
         s.open_folder_menu_at(agent, tab_menu::Section::Root, [10.0, 330.0, 232.0, 34.0], format!("folder-{}", agent.0), false);

@@ -261,8 +261,9 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     {
         let new_cmds = &replay.borrow().sent[sent_before_reopen..];
         assert!(
-            new_cmds.iter().any(|c| matches!(c, Command::CreateTab { tab: k, jar, .. } if *k == reopened.0 && *jar == expected_jar.0)),
-            "reopened tab must be created in its Space's jar ({:?}), got: {:?}",
+            new_cmds.contains(&Command::PromoteTab { from: lointain_engine::HELD_BASE + 1, to: reopened.0 })
+                && rt.state.page_jars.get(&reopened) == Some(&Some(expected_jar)),
+            "reopened tab must take its own page back, in its Space's jar ({:?}), got: {:?}",
             expected_jar,
             new_cmds
         );

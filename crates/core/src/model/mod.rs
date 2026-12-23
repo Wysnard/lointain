@@ -1016,6 +1016,39 @@ impl Browser {
         Ok(())
     }
 
+    /// Whether `other` differs from this at most by what pages report of themselves (address,
+    /// title, loading): nothing the person did. A whole-browser Undo is safe over such news.
+    pub fn same_but_for_page_news(&self, other: &Browser) -> bool {
+        // Named one by one, so a new field has to be placed here.
+        let Browser { spaces, tabs, active_space, private_return, archived, jar_seeds, wipe_original, archived_folders, next_id, next_jar, clock } = self;
+        *active_space == other.active_space
+            && *next_id == other.next_id
+            && *next_jar == other.next_jar
+            && *clock == other.clock
+            && *private_return == other.private_return
+            && *wipe_original == other.wipe_original
+            && *jar_seeds == other.jar_seeds
+            && tabs.len() == other.tabs.len()
+            && *spaces == other.spaces
+            && *archived == other.archived
+            && *archived_folders == other.archived_folders
+            && tabs.values().zip(other.tabs.values()).all(|(a, b)| {
+                let Tab { id, space, url: _, title: _, loading: _, last_active, open, saved_url, saved_title: _ } = a;
+                *id == b.id && *space == b.space && *last_active == b.last_active && *open == b.open && *saved_url == b.saved_url
+            })
+    }
+
+    /// Takes over what the pages open in both reported since this snapshot was made.
+    pub fn carry_page_news_from(&mut self, newer: &Browser) {
+        for t in self.tabs.values_mut().filter(|t| t.open) {
+            if let Some(n) = newer.tabs.get(&t.id).filter(|n| n.open) {
+                t.url = n.url.clone();
+                t.title = n.title.clone();
+                t.loading = n.loading;
+            }
+        }
+    }
+
     /// Reopens a kept/pinned tab whose running page was closed (for targeted Undo).
     pub fn restore_kept_tab_open(&mut self, id: TabId, prev_url: String, prev_title: String) -> Result<(), Refused> {
         let tab = self.tabs.get_mut(&id).ok_or(Refused::NoSuchTab)?;

@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use lointain::state::State;
+use lointain_engine::Command;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
 pub fn rect_of(rt: &Runtime<State>, key: &str) -> Option<[f32; 4]> {
@@ -107,4 +108,14 @@ pub fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(5));
     }
     false
+}
+
+/// What closing `tab` sends when it has a page: its page waits behind Undo, the `n`th to do so.
+pub fn hold(tab: u64, n: u64) -> Command {
+    Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
+}
+
+/// The `n`th page kept behind Undo is let go.
+pub fn let_go(n: u64) -> Command {
+    Command::CloseTab(lointain_engine::HELD_BASE + n)
 }

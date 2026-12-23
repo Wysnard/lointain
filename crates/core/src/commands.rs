@@ -319,7 +319,7 @@ impl Action {
             Action::ToggleSidebar => "hide show collapse",
             Action::Appearance => "color colors colour colours appearance theme glass translucent palette look",
             Action::Settings => "preferences customize options config shortcuts search",
-            Action::Welcome => "onboarding setup migrate import browser ai openrouter chatgpt ollama",
+            Action::Welcome => "onboarding setup migrate import browser",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite tile",
             Action::KeepTab => "preserve bookmark save link marker",

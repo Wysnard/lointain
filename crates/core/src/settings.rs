@@ -33,6 +33,42 @@ impl SettingSection {
     }
 }
 
+/// The switch for settings nothing uses yet. A section named here stays in [`SETTINGS`], so
+/// config.toml still loads its keys, checks them and keeps their values, but no surface offers it:
+/// Settings, its search, the bar and the CLI's list go through [`offered`]. Take a section out of
+/// this line to bring it back everywhere.
+///
+/// `Ai`: hidden until the in-browser agent reads the provider, model and endpoint.
+pub const HIDDEN_SECTIONS: &[SettingSection] = &[SettingSection::Ai];
+
+impl SettingSection {
+    /// Whether Settings, the bar and the CLI show this section ([`HIDDEN_SECTIONS`]).
+    pub fn offered(self) -> bool {
+        !HIDDEN_SECTIONS.contains(&self)
+    }
+}
+
+/// The settings every surface lists, in display order: [`SETTINGS`] without [`HIDDEN_SECTIONS`].
+pub fn offered() -> impl Iterator<Item = &'static SettingSpec> {
+    SETTINGS.iter().filter(|s| s.section.offered())
+}
+
+/// A key written to config.toml: its table, its field and its value.
+pub type ConfigEdit = (Option<&'static str>, &'static str, TomlValue);
+
+/// "Reset settings to defaults": `cfg` with every offered setting at its default, and the edits
+/// that write it. `extensions` stays, and so does a hidden setting: nobody could see it go.
+pub fn reset_to_defaults(cfg: &Config) -> (Config, Vec<ConfigEdit>) {
+    let mut cfg = cfg.clone();
+    let mut edits = Vec::new();
+    for spec in offered().filter(|s| s.key != "extensions") {
+        let value = default_value(spec);
+        apply_to_config(&mut cfg, spec, &value).expect("a default fits its own setting");
+        edits.push((spec.table, spec.field, value));
+    }
+    (cfg, edits)
+}
+
 /// Value domain and validation rules for a `Config` parameter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingKind {
@@ -488,14 +524,14 @@ pub fn find(key: &str) -> Option<&'static SettingSpec> {
     SETTINGS.iter().find(|s| s.key.eq_ignore_ascii_case(k))
 }
 
+/// The error for a key no setting has.
+pub fn unknown_key(key: &str) -> String {
+    format!("unknown config key '{key}'. Run `lointain config list` to see all {} keys.", offered().count())
+}
+
 /// Parses and validates a string assignment for `key`, returning the spec and typed `TomlValue`.
 pub fn parse_assignment(key: &str, raw: &str) -> Result<(&'static SettingSpec, TomlValue), String> {
-    let spec = find(key).ok_or_else(|| {
-        format!(
-            "unknown config key '{key}'. Run `lointain config list` to see all {} keys.",
-            SETTINGS.len()
-        )
-    })?;
+    let spec = find(key).ok_or_else(|| unknown_key(key))?;
     let val = parse_value(spec, raw)?;
     Ok((spec, val))
 }
@@ -860,6 +896,31 @@ mod tests {
             config_keys, registry_keys,
             "SETTINGS registry must match every leaf field of Config"
         );
+    }
+
+    /// The AI settings do nothing yet, so no list has them; a config.toml that sets them still
+    /// loads, and its values come through an edit and a reset of everything on show.
+    #[test]
+    fn a_hidden_section_is_offered_nowhere_and_keeps_its_values() {
+        assert_eq!(HIDDEN_SECTIONS, [SettingSection::Ai]);
+        let hidden: Vec<&str> = SETTINGS.iter().filter(|s| !s.section.offered()).map(|s| s.key).collect();
+        assert_eq!(hidden, ["ai.provider", "ai.model", "ai.endpoint"]);
+        assert!(offered().all(|s| !hidden.contains(&s.key)));
+        assert_eq!(offered().count() + hidden.len(), SETTINGS.len());
+        assert!(unknown_key("x").contains(&format!("all {} keys", offered().count())));
+
+        let src = "home = \"https://a.example\"\n\n[ai] # mine\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nendpoint = \"http://127.0.0.1:11434\"\n";
+        let cfg = Config::parse(src).expect("a file with [ai] loads");
+        assert_eq!((cfg.ai.provider.as_str(), cfg.ai.model.as_str()), ("ollama", "llama3.2"));
+
+        let edited = set_config_key(src, Some("pages"), "scheme", &TomlValue::Str("dark".into()));
+        assert_eq!(Config::parse(&edited).unwrap().ai, cfg.ai);
+        assert!(edited.contains("[ai] # mine"));
+
+        let (reset, edits) = reset_to_defaults(&cfg);
+        assert_eq!(reset, Config { ai: cfg.ai.clone(), ..Config::default() });
+        let written = edits.iter().fold(edited, |t, (table, field, v)| set_config_key(&t, *table, field, v));
+        assert_eq!(Config::parse(&written).unwrap(), reset, "the file says what the app runs with");
     }
 
     #[test]

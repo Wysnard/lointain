@@ -14,7 +14,6 @@
 use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
-use lointain_engine::Command;
 use rune::{Color, Cursor, El, Mods, Transition, Tx, el, icon, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, MovedTabOrigin, Undo, UndoKind};
@@ -602,7 +601,7 @@ impl State {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                     if !was_native {
-                        self.engine.send(Command::CloseTab(id.0));
+                        self.hold_or_close(&tab_before, entries.len());
                     } else if was_settings {
                         self.settings.recording_key = None;
                         self.settings.reset_armed = false;
@@ -625,8 +624,8 @@ impl State {
                     kept_closed_any = true;
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                    if !was_native && (self.created.remove(&id) || !self.engine_live) {
-                        self.engine.send(Command::CloseTab(id.0));
+                    if !was_native && (self.created.contains(&id) || !self.engine_live) {
+                        self.hold_or_close(&tab_before, entries.len());
                     }
                     self.nav.remove(&id);
                     self.forget_tab(id);

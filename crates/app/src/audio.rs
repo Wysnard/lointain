@@ -42,6 +42,14 @@ pub struct AudioState {
     applied_muted: HashMap<TabId, bool>,
 }
 
+/// One tab's sound: playing, and the person's own choices for it.
+#[derive(Clone, Copy, Default)]
+pub struct TabSound {
+    pub playing: bool,
+    pub muted: bool,
+    pub unmuted: bool,
+}
+
 impl AudioState {
     /// Normalized lowercase hostname for `id`, or `None` for native/non-host URLs.
     pub fn tab_host(s: &State, id: TabId) -> Option<String> {
@@ -148,6 +156,22 @@ impl AudioState {
         self.tab_muted.remove(&id);
         self.tab_unmuted_override.remove(&id);
         self.applied_muted.remove(&id);
+    }
+
+    /// What to keep of a closed tab's sound while its page waits behind Undo (`held.rs`).
+    pub fn sound_of(&self, id: TabId) -> TabSound {
+        TabSound { playing: self.playing.contains(&id), muted: self.tab_muted.contains(&id), unmuted: self.tab_unmuted_override.contains(&id) }
+    }
+
+    /// Gives a tab whose page Undo brought back its sound choices. The page was muted while it
+    /// waited, whatever they are: `sync_tab_audio_mute` then says what it should be.
+    pub fn restore_sound(&mut self, id: TabId, sound: TabSound) {
+        for (set, on) in [(&mut self.playing, sound.playing), (&mut self.tab_muted, sound.muted), (&mut self.tab_unmuted_override, sound.unmuted)] {
+            if on {
+                set.insert(id);
+            }
+        }
+        self.applied_muted.insert(id, true);
     }
 
     /// Clears transient playback and applied-CEF state when a tab is put to sleep while

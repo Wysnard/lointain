@@ -330,7 +330,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 crate::confirm::SpaceConfirm::MoveBusy { title, why, dst, others, .. } => format!("MoveBusy {:?}", crate::confirm::move_busy_copy(title, why, dst, *others)),
                 _ => "other".to_string(),
             });
-            eprintln!("[poke] state space={:?} active={:?} confirm={confirm:?} focused={:?} pending_move={}", s.b.current().name, s.b.current().active.map(|t| t.0), tx.focused(), s.pending_move.is_some());
+            eprintln!("[poke] state space={:?} active={:?} confirm={confirm:?} focused={:?} pending_move={} kept={:?}", s.b.current().name, s.b.current().active.map(|t| t.0), tx.focused(), s.pending_move.is_some(), s.held.tabs().iter().map(|t| t.0).collect::<Vec<_>>());
             for t in s.b.tabs.values() {
                 let sp = s.b.space(t.space).map(|sp| sp.name.clone()).unwrap_or_default();
                 eprintln!("[poke]   tab {} space={sp:?} jar={:?} page_jar={:?} title={:?} url={}", t.id.0, s.b.tab_jar(t.id).map(|j| j.0), s.page_jars.get(&t.id).map(|j| j.map(|j| j.0)), t.title, t.url);

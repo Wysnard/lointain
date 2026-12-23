@@ -1,6 +1,6 @@
 # Live break hunt — 2026-12-20
 
-**4 browser bugs fixed (1 crash), 1 test-harness bug fixed, 8 open findings, 4 harness limits.**
+**5 browser bugs fixed (1 crash; finding 6 on 2026-12-23), 1 test-harness bug fixed, 7 open findings, 4 harness limits.**
 
 ## Read this first
 
@@ -9,7 +9,7 @@
 | 1 | Critical | Cancel on "Leave site?" ended the whole browser | Fixed; unit test + live scenario |
 | 2 | High | A closed tab's "Leave site?" floated over the window; Cancel left a ghost page | Fixed; live scenarios only |
 | 3 | High | Closing a tab killed its download, which said "Going" forever | Fixed; live scenarios only |
-| 6 | High | ⌘W throws away typed text and pages guarding unsaved work, without asking | Open: your decision |
+| 6 | High | ⌘W throws away typed text and pages guarding unsaved work, without asking | Fixed 2026-12-23: the page waits behind Undo |
 | 7 | Medium-low | A colour/date picker floats over another Space until the next click | Open |
 | 8 | Medium-low | ⌘W with tabs selected closes the unselected active tab | Open: your decision |
 | 4, 5 | Low | CLI Space-name cap; background test runs stealing focus | Fixed |
@@ -22,10 +22,10 @@
 - **The branch** (`test/live-ui-break-hunt`, 18 commits, not pushed) carries all five fixes and the
   harness; it merges as a whole.
 - **Its trade-off:** fix 2 answers a closed tab's "Leave site?" with Leave, so ⌘W on such a page is
-  now silent — that is finding 6. Before, the dialog came too late to save anything either way.
+  now silent — that was finding 6, since fixed: the page waits behind Undo. Before, the dialog came
+  too late to save anything either way.
   Pages with unsaved work are no longer slept (fix 2, part 1).
-- **Your decisions:** 6 (ask before closing a busy tab, or keep its page behind Undo), 8 (what ⌘W
-  does with a selection), 9 (should ⌘, and ⌘Y toggle), 12 (tell about a private download landing).
+- **Your decisions:** 6 (decided: its page waits behind Undo), 8 (what ⌘W does with a selection), 9 (should ⌘, and ⌘Y toggle), 12 (tell about a private download landing).
 - **"Live scenarios only"** means `scripts/break-live.sh` runs by hand; nothing runs it on commit.
 
 ## How to run it
@@ -70,7 +70,7 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 - **Guards:** those three scenarios (run by hand). The unit tests
   `only_a_closed_tab_s_leave_site_is_answered_without_asking` and `page_busy_reason`'s only pin
   which pages qualify.
-- **Side effect:** see open finding 6.
+- **Side effect:** finding 6, fixed since.
 
 ### 3. High — closing the tab that started a download killed the download, which still said "Going"
 - **When:** a download, then ⌘W on its tab. It froze at 2 MB, kept no file, and the sidebar showed
@@ -110,17 +110,21 @@ The exit status is 1 only on a FAIL. Logs and window shots: `target/break-live/<
 
 ## Open findings (each has a KNOWN scenario except finding 9; it reads KNOWN until fixed)
 
-### 6. High — ⌘W throws away typed text without asking
-- Lointain knows a page is busy (`busy=typing`): sleep refuses it, Space moves ask first. Closing
-  does not. Undo reopens the address, not the text.
-- The same for a page guarding unsaved changes (`beforeunload`): Chrome, Safari and Arc ask; ⌘W here
-  closes it. Fix 2 made this silent: before it, the late dialog asked, but either answer lost the
-  page anyway.
-- **Reproduce:** `scripts/break-live.sh 51-close-busy-tab 32-beforeunload-close` → both
-  `KNOWN … MISSING: confirm=Some(`; 51's log shows `PAGE:draft` typed, then the tab gone with no
-  confirm.
-- **Suggestion:** ask before closing a busy tab (the `MoveBusy` confirm), or keep the page alive
-  behind the Undo toast for its few seconds.
+### 6. High — ⌘W throws away typed text without asking — fixed 2026-12-23
+- **It was:** ⌘W closed a page with typed text, or one guarding unsaved changes (`beforeunload`), and
+  Undo reopened the address, not the text.
+- **Now:** closing is still immediate, with no dialog. A page that holds typed text, a guard on a page
+  you used, or a download waits hidden and muted for as long as the toast offers Undo (about 7 s).
+  Undo and ⇧⌘T give back that same page, text and all. When the toast goes, or a newer Undo or
+  notice takes its place, the page closes. The same for a folder, several selected tabs, a pinned or
+  kept tab, and a Space put away; a private Space's pages go the moment it ends.
+- **Fix:** `crates/app/src/held.rs`, `Command::HoldTab` (`crates/engine/src/lib.rs` `hold_tab`).
+- **Reproduce:** `scripts/break-live.sh 51-close-busy-tab 32-beforeunload-close` → both `ok`: 51 types
+  "draft", closes, undoes, types "more" and reads `PAGE:draftmore`, then closes again and sees the
+  page go with the toast (`kept=[4]`, then `kept=[]`); 32's page is still armed after ⇧⌘T.
+- **Guards:** `tests/engine_replay/held_pages.rs` and the trace `hold.jsonl`, on every commit.
+- **Still lost:** the page of a tab in a call (it hangs up at once), text in a frame from another site
+  or in a closed shadow root (Lointain's busy question does not see it), and a Space deleted for good.
 
 ### 7. Medium-low — a colour or date picker stays on screen in another Space and after its tab closes
 
