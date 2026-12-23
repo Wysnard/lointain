@@ -124,16 +124,6 @@ pub fn without_addresses(line: &str) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_transcript_keeps_no_email_address() {
-        let line = r#"{"email":"a.person+x@mail.example.com","organization":"a@b.co's Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#;
-        assert_eq!(super::without_addresses(line), r#"{"email":"<email>","organization":"<email>'s Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#);
-        assert_eq!(super::without_addresses("é@é.fr mañana x@y.z."), "é@é.fr mañana <email>");
-    }
-}
-
 /// The text of an MCP or ACP content list.
 pub fn text_of(content: &Value) -> String {
     match content {
@@ -141,5 +131,15 @@ pub fn text_of(content: &Value) -> String {
         Value::Array(list) => list.iter().map(text_of).collect::<Vec<_>>().join("\n"),
         Value::Object(o) => o.get("text").and_then(Value::as_str).map(str::to_string).or_else(|| o.get("content").map(text_of)).unwrap_or_default(),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_transcript_keeps_no_email_address() {
+        let line = r#"{"email":"a.person+x@mail.example.com","organization":"a@b.co's Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#;
+        assert_eq!(super::without_addresses(line), r#"{"email":"<email>","organization":"<email>'s Organization","ref":"@e1","at":"@","pkg":"@scope/name"}"#);
+        assert_eq!(super::without_addresses("é@é.fr mañana x@y.z."), "é@é.fr mañana <email>");
     }
 }

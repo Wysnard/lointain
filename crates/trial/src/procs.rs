@@ -19,8 +19,24 @@ pub fn command(program: &Path, args: &[String], env: &[(String, String)], cwd: &
     cmd
 }
 
-fn ps(args: &[&str]) -> String {
-    Command::new("/bin/ps").args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+/// Every spawn in this program goes through here, one at a time. macOS makes a pipe and marks it
+/// close-on-exec in two steps, so a child spawned on another thread in between inherits it: an
+/// agent that holds `ps`'s output pipe open keeps `ps`'s reader waiting for as long as the agent
+/// runs, and the reader may be the one that would stop the agent (the trial's own tests hung so).
+pub fn spawning<T>(spawn: impl FnOnce() -> T) -> T {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _lock = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    spawn()
+}
+
+/// `Command::output`, spawned as [`spawning`] says.
+pub fn output(cmd: &mut Command) -> std::io::Result<std::process::Output> {
+    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    spawning(|| cmd.spawn())?.wait_with_output()
+}
+
+pub fn ps(args: &[&str]) -> String {
+    output(Command::new("/bin/ps").args(args)).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
 /// Every live process as `(pid, parent, group)`; a zombie is not live.
@@ -152,7 +168,7 @@ impl Piped {
     pub fn start(mut cmd: Command, marker: &str, record: &crate::record::Record) -> std::io::Result<Piped> {
         use std::io::BufRead;
         cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        let mut child = cmd.spawn()?;
+        let mut child = spawning(|| cmd.spawn())?;
         let watch = Watch::start(child.id(), marker);
         let (stdout, stderr) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
         let (tx, lines) = std::sync::mpsc::channel();

@@ -40,13 +40,10 @@ fn note(record: &Record, line: &str) {
                     // Each agent names the tool somewhere else.
                     let tool = update["_meta"]["claudeCode"]["toolName"].as_str().or_else(|| update["title"].as_str()).unwrap_or_default();
                     record.call(id, tool, update["rawInput"].clone());
-                    match update["status"].as_str() {
-                        Some(status @ ("completed" | "failed")) => {
-                            let said = text_of(&update["content"]);
-                            let said = if said.is_empty() { text_of(&update["rawOutput"]) } else { said };
-                            record.result(id, status == "completed", &said);
-                        }
-                        _ => {}
+                    if let Some(status @ ("completed" | "failed")) = update["status"].as_str() {
+                        let said = text_of(&update["content"]);
+                        let said = if said.is_empty() { text_of(&update["rawOutput"]) } else { said };
+                        record.result(id, status == "completed", &said);
                     }
                 }
                 _ => {}
@@ -79,10 +76,11 @@ fn failure(error: &agent_client_protocol::Error) -> Failure {
 pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopper, record: &Record) -> (Result<(), Failure>, Option<Leftovers>) {
     let mut cmd = async_process::Command::from(procs::command(&spec.program, &spec.args, &spec.env, &spec.cwd, marker));
     cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-    let mut child = match cmd.spawn() {
+    let mut child = match procs::spawning(|| cmd.spawn()) {
         Ok(child) => child,
         Err(e) => return (Err(Failure::Crashed(format!("cannot start {}: {e}", spec.program.display()))), None),
     };
+    stopper.agent_is(child.id());
     let watch = Watch::start(child.id(), marker);
     let (stdin, stdout, stderr) = (child.stdin.take().expect("piped"), child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
 

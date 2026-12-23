@@ -237,6 +237,7 @@ pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopp
             return (Err(Failure::Crashed(format!("cannot start {}: {e}", spec.program.display()))), None);
         }
     };
+    stopper.agent_is(pipe.child.id());
     let mut server = Server { pipe, tools, record, stopper, next: 0, over: None };
     let outcome = server.drive(spec, setup, task);
     let Server { pipe, tools, .. } = server;

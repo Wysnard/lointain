@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -61,14 +61,34 @@ pub enum Failure {
 
 /// Asked to stop: the sessions look at this while they wait.
 #[derive(Clone, Default)]
-pub struct Stopper(Arc<Mutex<Option<Why>>>);
+pub struct Stopper {
+    why: Arc<Mutex<Option<(Why, Instant)>>>,
+    /// The agent's process, which leads its own group.
+    agent: Arc<AtomicU32>,
+}
+
+/// How long a session is given to end by itself after being asked to stop, before the agent's
+/// processes are killed under it.
+const STOP_GRACE: Duration = Duration::from_secs(15);
 
 impl Stopper {
     pub fn why(&self) -> Option<Why> {
-        *self.0.lock().unwrap()
+        self.why.lock().unwrap().map(|w| w.0)
     }
     pub fn stop(&self, why: Why) {
-        self.0.lock().unwrap().get_or_insert(why);
+        self.why.lock().unwrap().get_or_insert((why, Instant::now()));
+    }
+    pub fn agent_is(&self, pid: u32) {
+        self.agent.store(pid, Ordering::Release);
+    }
+    /// The last resort, for a session that did not stop: kills the agent's group.
+    fn kill_if_stuck(&self) {
+        let overdue = self.why.lock().unwrap().is_some_and(|(_, at)| at.elapsed() > STOP_GRACE);
+        let pid = self.agent.load(Ordering::Acquire);
+        if overdue && pid > 1 {
+            // SAFETY: a plain signal to the group of a process this run started.
+            unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+        }
     }
 }
 
@@ -167,7 +187,7 @@ fn route_name(route: Route) -> &'static str {
 
 /// Whether any process's command line holds `token`, which any user of this Mac could read.
 fn on_a_command_line(token: &str) -> bool {
-    std::process::Command::new("/bin/ps").args(["-axwwo", "command="]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(token))
+    crate::procs::ps(&["-axwwo", "command="]).contains(token)
 }
 
 /// Looks at the run's row, the clock and the process list while the agent works. Returns
@@ -203,6 +223,7 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
                 }
                 Ok(Some(_)) => done_since = None,
             }
+            stopper.kill_if_stuck();
             std::thread::sleep(Duration::from_millis(250));
         }
         listed

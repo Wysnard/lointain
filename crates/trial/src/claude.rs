@@ -59,6 +59,7 @@ pub fn run(spec: &Spec, marker: &str, task: &str, stopper: &Stopper, record: &Re
         Ok(agent) => agent,
         Err(e) => return (Err(Failure::Crashed(format!("cannot start {}: {e}", spec.program.display()))), None),
     };
+    stopper.agent_is(agent.child.id());
     let user = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": task }] } });
     let _ = agent.send(record, &user.to_string());
     let outcome = loop {

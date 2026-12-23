@@ -17,7 +17,7 @@ pub struct Lointain {
 impl Lointain {
     /// The Lointain whose profile is `home`, found the way every CLI command finds it.
     pub fn find(bin: &Path, home: &Path) -> Result<Lointain, String> {
-        let out = std::process::Command::new(bin).args(["--json", "status"]).env("LOINTAIN_HOME", home).output().map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+        let out = crate::procs::output(std::process::Command::new(bin).args(["--json", "status"]).env("LOINTAIN_HOME", home)).map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
         let status: StatusInfo = serde_json::from_slice(&out.stdout).map_err(|_| format!("no status from {}", bin.display()))?;
         if !status.running {
             return Err(format!("Lointain is not running (profile {})", home.display()));
