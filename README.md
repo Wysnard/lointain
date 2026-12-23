@@ -52,10 +52,10 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The bar closes, you stay on your page, and a folder in the sidebar shows the run.
 
-- **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, an API key in your shell's environment, a key helper, or a cloud provider). Lointain offers no login and never reads a credential.
+- **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, a key helper, a gateway or a cloud provider; an API key set in a shell reaches it only when Lointain was started from that shell, not from Finder or the Dock). Lointain offers no login and never reads a credential.
 - **What it can do.** It works in the current Space, with the accounts you are signed in to there: it can read and act on those pages, and send what it reads to any web address. It gets Lointain's ten browser tools and nothing else: no shell, no files, none of your Claude Code settings, hooks or MCP servers. It is told to ask before it buys, sends, posts or deletes anything; that is an instruction, not a guarantee.
-- **What you see.** Its step, its questions, **Stop**, then its answer: one sentence on the row, the whole of it with **Read answer** (and Copy). **Keep** or **Let go** the folder as any agent's.
-- **Downloads.** Pages the run works in save nothing, and the ones it left behind can again once you have looked at them.
+- **What you see.** Its step, its questions, **Stop**, then its answer: one sentence on the row, **Copy answer**, or **Read answer** when there is more. A task is up to 2,000 characters. **Keep** or **Let go** the folder as any agent's.
+- **Downloads.** Pages the run works in save nothing. A page it left behind saves again once you click or type in it, or send it somewhere yourself.
 - **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
 
 Lointain is not made or endorsed by Anthropic.

@@ -1421,7 +1421,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
                 FolderCmd::FinishWith { answer, .. } => Some(answer.as_str()),
                 _ => None,
             };
-            crate::agent_task::handed_back(s, fid, answer);
+            crate::agent_task::handed_back(s, fid, answer, stopped);
             s.runs.end(fid);
             crate::agent_rows::settle(s);
             s.dirty = true;

@@ -443,15 +443,17 @@ run_17() {
   local person="title-from=document.getElementById('dl').click()"
   rm -rf "$dl"; mkdir -p "$dl"
   # Its tabs: 4 the page it opens, 5 the popup's, 6 the new tab's. The person looks at 4 only
-  # after the run is over.
+  # after the run is over. A download there before the person has clicked in the page (one the
+  # run started, still on its way) is refused; after a real click it saves.
   LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 \
-    launch 22 "2:ask=log $said; open $site/index.html; click #dl; click #script; click #popup; click #tab; sleep 3; read; finish Done; answer Two boats.,11:tasks?,12:state?,13:select=4,15:$person,17:ask=pids $pids; child; grandchild; hang,19.5:task=stop,20.5:tasks?"
+    launch 22 "2:ask=log $said; open $site/index.html; click #dl; click #script; click #popup; click #tab; sleep 3; read; finish Done; answer Two boats.,11:tasks?,12:state?,13:select=4,14:$person,14.6:state?,15:click-page,15.8:$person,17:ask=pids $pids; child; grandchild; hang,19.5:task=stop,20.5:tasks?"
   kill $srv 2>/dev/null
   if grep -F '[claude] init tools=[' "$log" | grep -v 'tools=\[\("mcp__lointain__[a-z]*",\?\)*\] ' >/dev/null || ! grep -qF '[claude] init tools=[' "$log"; then bad "the run has Lointain's tools only"; else ok "the run has Lointain's tools only"; fi
   expect "it ran to its answer" 'sentence=Some("Done") answer=Some("Two boats.")'
   if grep -qF 'download Done' <<<"$(sed -n '1,/\[poke\] tasks?/p' "$log")"; then bad "a run's page saved a file"; else ok "nothing was saved while it ran"; fi
   if grep -qF 'Downloads are blocked in your tabs' "$said" 2>/dev/null; then ok "the agent is told why"; else bad "the agent was not told"; fi
-  expect "a left page saves once the person looks at it" 'download Done'
+  if grep -qF 'download Done' <<<"$(sed -n '1,/\[poke\] click-page/p' "$log")"; then bad "a left page saved before the person touched it"; else ok "a left page saves nothing until the person touches it"; fi
+  expect "a left page saves once the person clicks in it" 'download Done'
   if [ "$(ls "$dl" | wc -l | tr -d ' ')" = 1 ]; then ok "one file, the person's"; else bad "files: $(ls "$dl")"; fi
   expect "Stop ends the second run" 'outcome=Some(Stopped)'
   local left=0 p

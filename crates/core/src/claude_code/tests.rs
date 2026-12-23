@@ -131,6 +131,15 @@ fn retries_that_never_reach_a_server_mean_no_network() {
 }
 
 #[test]
+fn a_hiccup_it_got_past_is_not_blamed_for_a_later_failure() {
+    let mut s = locked();
+    s.read(&json!({ "type": "system", "subtype": "api_retry", "attempt": 1, "error_status": null }).to_string());
+    s.read(&json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "rejected" } }).to_string());
+    s.read(&assistant("Back again", None));
+    assert_eq!(outcome(&mut s, &failed("The network drive has no such page", None)), Outcome::Failed);
+}
+
+#[test]
 fn a_process_that_ends_without_a_result_says_why_when_it_can() {
     let s = Stream::default();
     assert_eq!(ended_early(&s, "error: unknown option '--restricted'").0, Outcome::Outdated);
@@ -262,6 +271,9 @@ fn only_the_ways_to_sign_in_are_carried_from_the_person_s_settings() {
     );
     assert_eq!(carried_settings(&json!({ "hooks": {}, "env": { "ANTHROPIC_API_KEY": "sk" } })), None);
     assert_eq!(carried_settings(&json!(null)), None);
+    // A gateway's helper goes with its address, or its key goes to the wrong server.
+    let gateway = json!({ "apiKeyHelper": "/usr/local/bin/gateway-key", "env": { "ANTHROPIC_BASE_URL": "https://gateway.example" } });
+    assert_eq!(carried_settings(&gateway), Some(gateway));
 }
 
 #[test]
@@ -285,9 +297,10 @@ fn the_sign_in_script_runs_claude_s_own_login_and_quotes_its_path() {
 fn claude_is_looked_for_where_finder_s_search_path_does_not_reach() {
     let at = places("/usr/bin:/bin:relative:", Path::new("/Users/p"));
     assert_eq!(at[0], Path::new("/usr/bin/claude"));
-    for p in ["/Users/p/.local/bin/claude", "/Users/p/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"] {
+    for p in ["/Users/p/.local/bin/claude", "/Users/p/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/Users/p/Library/pnpm/claude", "/opt/local/bin/claude"] {
         assert!(at.contains(&PathBuf::from(p)), "{p}");
     }
     assert!(!at.iter().any(|p| !p.is_absolute()), "{at:?}");
     assert_eq!(at.iter().filter(|p| p.ends_with("usr/bin/claude")).count(), 1);
+    assert_eq!(newest_first(["v9.11.0", "v22.1.0", "v18.20.4"].map(String::from).to_vec()), ["v22.1.0", "v18.20.4", "v9.11.0"]);
 }

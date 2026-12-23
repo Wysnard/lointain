@@ -32,10 +32,27 @@ pub const SYSTEM_PROMPT: &str = "You carry out one task in the person's web brow
 /// app opened from Finder has only the system's search path.
 pub fn places(path: &str, home: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = path.split(':').filter(|p| !p.is_empty() && p.starts_with('/')).map(PathBuf::from).collect();
-    dirs.extend([".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".yarn/bin"].map(|p| home.join(p)));
-    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    let own = [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".yarn/bin", ".nodenv/shims", ".nix-profile/bin", "Library/pnpm", ".local/share/pnpm"];
+    dirs.extend(own.map(|p| home.join(p)));
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/run/current-system/sw/bin"].map(PathBuf::from));
     let mut seen = std::collections::BTreeSet::new();
     dirs.into_iter().filter(|d| seen.insert(d.clone())).map(|d| d.join("claude")).collect()
+}
+
+/// Where version managers keep one folder a version of Node, under `home`, and where in each the
+/// programs are.
+pub const VERSIONED: &[(&str, &str)] = &[
+    (".nvm/versions/node", "bin"),
+    (".fnm/node-versions", "installation/bin"),
+    (".local/share/fnm/node-versions", "installation/bin"),
+    ("Library/Application Support/fnm/node-versions", "installation/bin"),
+];
+
+/// Version folders (`v22.11.0`), newest first.
+pub fn newest_first(mut names: Vec<String>) -> Vec<String> {
+    let number = |n: &str| n.trim_start_matches('v').split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    names.sort_by_key(|n| std::cmp::Reverse(number(n)));
+    names
 }
 
 // ---- The command line and the environment -------------------------------------------------------
@@ -85,7 +102,6 @@ const QUIET: &[&str] = &[
 const INHERITED: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
-    "ANTHROPIC_BASE_URL",
     "ANTHROPIC_CUSTOM_HEADERS",
     "CLAUDE_CODE_OAUTH_TOKEN",
     "CLAUDE_CONFIG_DIR",
@@ -104,6 +120,8 @@ const SELECTORS: &[&str] = &[
     "CLAUDE_CODE_SKIP_VERTEX_AUTH",
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH",
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS",
+    // A company gateway: its key helper is useless without its address.
+    "ANTHROPIC_BASE_URL",
     "ANTHROPIC_BEDROCK_BASE_URL",
     "ANTHROPIC_VERTEX_BASE_URL",
     "ANTHROPIC_VERTEX_PROJECT_ID",
@@ -191,7 +209,7 @@ pub fn signed_in(status: &str) -> Option<bool> {
 pub fn sign_in_script(program: &Path, config_dir: Option<&str>) -> String {
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let export = config_dir.map(|d| format!("export CLAUDE_CONFIG_DIR={}\n", quote(d))).unwrap_or_default();
-    format!("#!/bin/sh\n# Opened by Lointain: Claude Code's own sign-in.\n{export}{} auth login\necho\necho 'When you are signed in, close this window and run your task again in Lointain.'\n", quote(&program.display().to_string()))
+    format!("#!/bin/sh\n# Opened by Lointain: Claude Code's own sign-in.\n{export}{} auth login\necho\necho 'When you are signed in, close this window and run your task again in Lointain.'\ncase \"$(dirname \"$0\")\" in */lointain-sign-in-*) rm -rf -- \"$(dirname \"$0\")\" ;; esac\n", quote(&program.display().to_string()))
 }
 
 /// The task as the first and only message.
@@ -235,7 +253,7 @@ fn says_limit(text: &str) -> bool {
 
 fn says_offline(text: &str) -> bool {
     let low = text.to_lowercase();
-    ["econnrefused", "econnreset", "enotfound", "etimedout", "eai_again", "enetunreach", "ehostunreach", "connection refused", "connection error", "unable to connect", "fetch failed", "network"].iter().any(|w| low.contains(w))
+    ["econnrefused", "econnreset", "enotfound", "etimedout", "eai_again", "enetunreach", "ehostunreach", "connection refused", "connection error", "unable to connect", "fetch failed", "network error"].iter().any(|w| low.contains(w))
 }
 
 fn detail(text: &str) -> Option<String> {
@@ -302,6 +320,11 @@ impl Stream {
                     }
                 }
                 if kind == "assistant" {
+                    // It answered: whatever was in the way before is past.
+                    if msg["error"].is_null() {
+                        self.trouble = None;
+                        self.offline = false;
+                    }
                     match msg["error"].as_str() {
                         Some("authentication_failed") if says_signed_out(&text) || !text.contains("403") => self.trouble = Some(Outcome::NotSignedIn),
                         Some("rate_limit") => self.trouble = Some(Outcome::PlanLimit),

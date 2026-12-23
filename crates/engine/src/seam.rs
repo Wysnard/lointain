@@ -189,6 +189,9 @@ pub enum Host {
     /// The pages agents' runs work in (all of them, each time): downloads refused, no window of
     /// their own, and nothing asked of the person while out of view.
     RunTabs(Vec<TabKey>),
+    /// The pages runs have left that the person has been shown since (all of them, each time):
+    /// they still save nothing until the person clicks or types in one, or sends it somewhere.
+    RunLeft(Vec<TabKey>),
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
@@ -303,11 +306,23 @@ impl Engine for Cef {
             Command::CreatePrivateTab { tab, url } => crate::create_private_tab(tab, &url),
             Command::EndPrivate => crate::end_private(),
             Command::DropJar(jar) => crate::drop_jar(jar),
-            Command::Navigate { tab, url } => crate::navigate(tab, &url),
+            Command::Navigate { tab, url } => {
+                crate::person_acted(tab);
+                crate::navigate(tab, &url)
+            }
             Command::CloseTab(tab) => crate::close_tab(tab),
-            Command::Back(tab) => crate::back(tab),
-            Command::Forward(tab) => crate::forward(tab),
-            Command::Reload(tab) => crate::reload(tab),
+            Command::Back(tab) => {
+                crate::person_acted(tab);
+                crate::back(tab)
+            }
+            Command::Forward(tab) => {
+                crate::person_acted(tab);
+                crate::forward(tab)
+            }
+            Command::Reload(tab) => {
+                crate::person_acted(tab);
+                crate::reload(tab)
+            }
             Command::FetchFavicon { tab, url } => crate::fetch_favicon(tab, &url),
             Command::SetColorScheme(dark) => crate::set_color_scheme(dark),
             Command::Find { tab, text, forward, next } => crate::find(tab, &text, forward, next),
@@ -390,6 +405,7 @@ impl Engine for Cef {
             Host::ManagerConsent(on) => crate::manager_consent(on),
             Host::ManagerFolder(folder) => crate::set_manager_folder(folder),
             Host::RunTabs(tabs) => crate::set_run_tabs(tabs),
+            Host::RunLeft(tabs) => crate::set_left_tabs(tabs),
         }
     }
 

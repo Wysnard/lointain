@@ -28,6 +28,12 @@ fn as_run(rt: &mut Runtime<State>, token: &RunToken, cmd: FolderCmd) -> serde_js
     resp.data.unwrap_or_default()
 }
 
+/// The pages the engine was last told a run left for the person to take over.
+fn left(replay: &RefCell<Replay>) -> Vec<u64> {
+    let r = replay.borrow();
+    r.host.iter().rev().find_map(|h| if let Host::RunLeft(t) = h { Some(t.clone()) } else { None }).unwrap_or_default()
+}
+
 /// The list the engine was last given.
 fn told(replay: &RefCell<Replay>) -> Vec<u64> {
     let r = replay.borrow();
@@ -83,9 +89,16 @@ fn a_run_s_pages_and_the_ones_they_open_save_nothing_until_the_person_looks_afte
     rt.update(|s, _| s.select(TabId(second)));
     settle(&mut rt);
     assert_eq!(told(&replay), [opened]);
+    assert_eq!(left(&replay), [second], "saves nothing until the person touches it");
     rt.update(|s, _| s.select(TabId(opened)));
     settle(&mut rt);
     assert_eq!(told(&replay), Vec::<u64>::new());
+    let mut both = [opened, second];
+    both.sort_unstable();
+    assert_eq!(left(&replay), both);
+    rt.update(|s, _| s.close(TabId(second)));
+    settle(&mut rt);
+    assert_eq!(left(&replay), [opened]);
 }
 
 #[test]

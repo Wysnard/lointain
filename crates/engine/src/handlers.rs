@@ -411,7 +411,7 @@ wrap_download_handler! {
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
             let key = key_of(&self.key);
-            if is_run_tab(key) {
+            if saves_nothing(key) {
                 // No item yet, so no id: the app hears of it from the event alone.
                 emit(Event::DownloadRefused { tab: key });
                 return 0;
@@ -422,7 +422,7 @@ wrap_download_handler! {
             let (Some(item), Some(cb)) = (item, callback) else { return 0 };
             // An agent's page saves nothing: handled, with the callback never run, cancels it.
             // An extension's package too: a run installs nothing.
-            if is_run_tab(key_of(&self.key)) {
+            if saves_nothing(key_of(&self.key)) {
                 refuse_download(key_of(&self.key), item.id());
                 return 1;
             }
@@ -456,7 +456,7 @@ wrap_download_handler! {
             // Refused, or about to be: it never reaches the Downloads list. One that was running
             // before its page became a run's is the person's and is left alone.
             let key = key_of(&self.key);
-            if REFUSED_DOWNLOADS.with(|d| d.borrow().contains(&id)) || (is_run_tab(key) && !DOWNLOADS.with(|d| d.borrow().contains_key(&id))) {
+            if REFUSED_DOWNLOADS.with(|d| d.borrow().contains(&id)) || (saves_nothing(key) && !DOWNLOADS.with(|d| d.borrow().contains_key(&id))) {
                 if item.is_in_progress() != 0 {
                     refuse_download(key, id);
                     if let Some(cb) = callback {

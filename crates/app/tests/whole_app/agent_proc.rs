@@ -191,3 +191,46 @@ fn quitting_has_ended_the_processes_by_the_time_it_returns_and_the_token_is_nowh
     ran.handle.kill_now();
     assert_eq!(pids.alive(), Vec::<i32>::new());
 }
+
+#[test]
+fn claude_installed_by_a_node_version_manager_is_found_newest_first() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = std::env::temp_dir().join(format!("lointain-nvm-{}", std::process::id()));
+    for v in ["v9.0.0", "v22.11.0"] {
+        let bin = home.join(".nvm/versions/node").join(v).join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("claude"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(bin.join("claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let found = agent_proc::find_in("/nowhere", &home);
+    // A real install elsewhere on this Mac comes before a version manager's.
+    let newest = home.join(".nvm/versions/node/v22.11.0/bin/claude");
+    assert!(found.as_ref().is_some_and(|f| *f == newest || !f.starts_with(&home)), "{found:?}");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn what_a_dead_lointain_left_running_is_ended_at_the_next_start() {
+    let tmp = std::env::temp_dir().join(format!("lointain-sweep-{}", std::process::id()));
+    let marker = format!("sweeptest{}", std::process::id());
+    let dead = std::process::Command::new("/usr/bin/true").spawn().and_then(|mut c| c.wait().map(|_| c.id())).unwrap();
+    let dirs = [(format!("lointain-task-{marker}"), dead), ("lointain-task-alive".to_string(), std::process::id())];
+    for (name, owner) in &dirs {
+        std::fs::create_dir_all(tmp.join(name)).unwrap();
+        std::fs::write(tmp.join(name).join("owner"), owner.to_string()).unwrap();
+        std::fs::write(tmp.join(name).join("run-token"), TOKEN).unwrap();
+    }
+    // Not an Apple binary: macOS hides those processes' environment from `ps`.
+    let mut left = std::process::Command::new(fake()).env("LOINTAIN_TASK", &marker).args(["--mcp-config", "/dev/null"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while agent_proc::marked(&marker).is_empty() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!agent_proc::marked(&marker).is_empty(), "it runs");
+    agent_proc::sweep_leftovers(&tmp);
+    let gone = left.wait().unwrap();
+    assert!(!gone.success(), "killed");
+    assert!(!tmp.join(&dirs[0].0).exists(), "its token is gone");
+    assert!(tmp.join(&dirs[1].0).exists(), "a live Lointain's run is left alone");
+    let _ = std::fs::remove_dir_all(&tmp);
+}

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
 use lointain_core::claude_code::{self, NAME};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId};
@@ -61,8 +61,12 @@ pub struct Tasks {
     pub handed: Vec<(FolderId, String)>,
     /// Pages a run works in, and ones it left that were not looked at since: they save nothing.
     tabs: BTreeMap<TabId, FolderId>,
-    /// The list as the engine was last told it.
+    /// Pages a run left that the person has been shown since: the engine keeps them from saving
+    /// until the person touches them.
+    left: BTreeSet<TabId>,
+    /// The two lists as the engine was last told them.
     told: Vec<u64>,
+    told_left: Vec<u64>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
     /// Answers whose notice waits for its row to come into view.
@@ -118,6 +122,10 @@ pub fn words_in_bar(s: &State) -> Option<&str> {
 /// run is in the sidebar. With as many tasks going as may, the bar stays open with its words.
 pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
     let Some(words) = words_in_bar(s).map(str::to_string) else { return };
+    if task::too_long(&words) {
+        refuse_long(s);
+        return;
+    }
     if running_tasks(s) >= MAX_RUNNING {
         busy(s);
         return;
@@ -133,6 +141,10 @@ pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
     tx.animated();
 }
 
+fn refuse_long(s: &mut State) {
+    s.notify(format!("That is too long for {NAME}: keep a task under {MAX_TASK} characters."));
+}
+
 fn busy(s: &mut State) {
     s.notify(format!("{NAME} is already busy with {MAX_RUNNING} tasks. Stop one, or wait for one to finish."));
 }
@@ -142,6 +154,10 @@ fn busy(s: &mut State) {
 pub fn ask(s: &mut State, words: &str, clock: f64) -> Option<FolderId> {
     let words = task::clean_task(words);
     if words.is_empty() || !offered(s) {
+        return None;
+    }
+    if task::too_long(&words) {
+        refuse_long(s);
         return None;
     }
     if running_tasks(s) >= MAX_RUNNING {
@@ -239,10 +255,15 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
 
 /// The agent ended its run itself (`finish`, or `folders done` with its token): keeps the sentence
 /// the folder now holds and `answer`, the whole of it.
-pub fn handed_back(s: &mut State, fid: FolderId, answer: Option<&str>) {
+pub fn handed_back(s: &mut State, fid: FolderId, answer: Option<&str>, gave_up: bool) {
     let sentence = folder(s, fid).and_then(|f| f.owner.as_ref()).and_then(|o| o.result.clone());
     let answer = answer.map(|a| task::agent_block(&s.runs.scrub(a), MAX_FULL_ANSWER)).filter(|a| !a.is_empty() && Some(a) != sentence.as_ref());
     if let Some(t) = s.b.task_mut(fid) {
+        // It said it could not: its sentence is why, not an answer to check off.
+        if gave_up {
+            t.outcome = Some(Outcome::Failed);
+            t.detail = sentence.clone();
+        }
         t.sentence = sentence;
         t.answer = answer;
     }
@@ -268,7 +289,7 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     let Some(sid) = s.b.folder_space(fid) else { return };
     let _ = s.b.hand_back_folder(sid, fid);
     let _ = s.b.set_folder_result(sid, fid, &sentence);
-    handed_back(s, fid, Some(&words));
+    handed_back(s, fid, Some(&words), false);
     s.runs.end(fid);
     crate::agent_rows::settle(s);
     crate::agent_rows::vacate(s, fid);
@@ -286,7 +307,8 @@ pub fn announce(s: &mut State, fid: FolderId) {
         true => ToastAction::ReadAnswer(fid.0),
         false => ToastAction::CopyAnswer(fid.0),
     };
-    let note = format!("{}{}", lointain_core::agent_row::quoted(NAME, "", &shown), elsewhere(s, fid));
+    let verb = if t.outcome.is_some() { " could not finish" } else { "" };
+    let note = format!("{}{}", lointain_core::agent_row::quoted(NAME, verb, &shown), elsewhere(s, fid));
     let toast = match crate::agent_rows::row_reachable(s, fid) {
         true => {
             s.tasks.fresh.insert(fid);
@@ -443,7 +465,7 @@ pub fn run_of(s: &State, id: TabId) -> Option<FolderId> {
 /// Takes in the runs' tabs, lets go of the ones a finished run left once the person has looked at
 /// them, and of closed ones, and tells the engine when the list changed.
 pub fn sync_tabs(s: &mut State) {
-    if s.tasks.tabs.is_empty() && s.runs.is_empty() && s.tasks.told.is_empty() {
+    if s.tasks.tabs.is_empty() && s.runs.is_empty() && s.tasks.told.is_empty() && s.tasks.told_left.is_empty() && s.tasks.left.is_empty() {
         return;
     }
     let live: Vec<FolderId> = s.b.spaces.iter().flat_map(|sp| sp.folders.iter()).filter(|f| f.agent_running() && s.runs.owns(f.id)).map(|f| f.id).collect();
@@ -454,12 +476,27 @@ pub fn sync_tabs(s: &mut State) {
     }
     let seen = crate::sleep::in_view(s);
     let (b, runs) = (&s.b, &s.runs);
-    s.tasks.tabs.retain(|id, fid| b.tab(*id).is_some() && (runs.owns(*fid) || !seen.contains(&Some(*id))));
+    let left = &mut s.tasks.left;
+    s.tasks.tabs.retain(|id, fid| {
+        let shown_after = !runs.owns(*fid) && seen.contains(&Some(*id));
+        if shown_after {
+            left.insert(*id);
+        }
+        b.tab(*id).is_some() && !shown_after
+    });
+    let tabs = &s.tasks.tabs;
+    s.tasks.left.retain(|id| b.tab(*id).is_some() && !tabs.contains_key(id));
     s.tasks.refused.retain(|id| s.tasks.tabs.contains_key(id));
     tell_engine(s);
 }
 
 fn tell_engine(s: &mut State) {
+    // The left pages first: a page moving from one list to the other is in neither never.
+    let left: Vec<u64> = s.tasks.left.iter().map(|t| t.0).collect();
+    if left != s.tasks.told_left {
+        s.tasks.told_left = left.clone();
+        s.engine.host(Host::RunLeft(left));
+    }
     let now: Vec<u64> = s.tasks.tabs.keys().map(|t| t.0).collect();
     if now != s.tasks.told {
         s.tasks.told = now.clone();
@@ -470,6 +507,10 @@ fn tell_engine(s: &mut State) {
 /// A run's page tried to save a file and was refused.
 pub fn refused(s: &mut State, id: TabId) {
     if !s.tasks.tabs.contains_key(&id) {
+        // A page the run left, on screen but untouched since: say what to do.
+        if s.tasks.left.contains(&id) && crate::sleep::in_view(s).contains(&Some(id)) {
+            s.notify("Not saved: click in this page, then download it again");
+        }
         return;
     }
     s.tasks.refused.insert(id);
@@ -517,8 +558,15 @@ pub fn sign_in(s: &mut State) {
         eprintln!("lointain: sign-in asked for; Terminal is not opened here");
         return;
     }
-    let opened = written().and_then(|path| std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(path).status());
-    if !opened.is_ok_and(|st| st.success()) {
+    // Not waited for on this thread: `open` can take a while to bring Terminal up.
+    let opened = written().and_then(|path| std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(path).spawn()).map(|mut open| {
+        std::thread::spawn(move || {
+            if !open.wait().is_ok_and(|st| st.success()) {
+                eprintln!("lointain: Terminal did not open for the sign-in");
+            }
+        })
+    });
+    if opened.is_err() {
         s.warn("Terminal did not open. Run “claude auth login” there yourself.");
     }
 }

@@ -122,6 +122,10 @@ fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
     }
     // First: an agent's words are in this one, and none of them may pick its mark.
     if matches!(t.source, ToastSource::Answer(_)) {
+        // Lointain's own words come first: an agent's quote cannot start the message so.
+        if t.message.starts_with("Claude Code could not") {
+            return (icon(&icons::ALERT, 15.0).color(pal.muted).label("Did not finish").shrink_by(0.0), 15.0);
+        }
         return (icon(&icons::CHECK, 15.0).color(pal.muted).label("Answered").shrink_by(0.0), 15.0);
     }
     if matches!(t.source, ToastSource::Download(_)) {

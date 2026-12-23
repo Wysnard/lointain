@@ -110,6 +110,43 @@ pub fn is_held_key(key: TabKey) -> bool {
 /// kept pages of closed ones, which the app's list does not name.
 static RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
 static HELD_RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
+/// The pages a run left that the person has been shown since ([`seam::Host::RunLeft`]): a download
+/// the run started may still be on its way, so they save nothing until the person clicks or types
+/// in them, or sends them somewhere (`true` once they have).
+static LEFT_TABS: Mutex<std::collections::BTreeMap<TabKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
+
+pub(crate) fn set_left_tabs(tabs: Vec<TabKey>) {
+    let mut left = LEFT_TABS.lock().unwrap();
+    left.retain(|k, _| tabs.contains(k));
+    for t in tabs {
+        left.entry(t).or_insert(false);
+    }
+}
+
+/// The person did something with `key`'s page: what it saves from here on is theirs.
+pub(crate) fn person_acted(key: TabKey) {
+    if let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key) {
+        *acted = true;
+    }
+}
+
+/// A click or a key press in the window numbered `n`: the person's (or a test's), never an
+/// agent's, whose clicks do not pass through AppKit.
+pub(crate) fn person_acted_in(n: isize) {
+    if LEFT_TABS.lock().unwrap().values().all(|&acted| acted) {
+        return;
+    }
+    let key = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.iter().find(|(_, w)| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)).map(|(&k, _)| k)));
+    if let Some(key) = key {
+        person_acted(key);
+    }
+}
+
+/// Whether `key`'s page may save nothing: a run works in it, or one did and the person has not
+/// taken it over.
+pub(crate) fn saves_nothing(key: TabKey) -> bool {
+    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
+}
 
 pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
     *RUN_TABS.lock().unwrap() = tabs.into_iter().collect();
@@ -122,7 +159,7 @@ pub fn is_run_tab(key: TabKey) -> bool {
 
 /// A page that takes another key takes being a run's with it.
 fn rekey_run_tab(from: TabKey, to: TabKey) {
-    let was = is_run_tab(from);
+    let was = saves_nothing(from);
     HELD_RUN_TABS.lock().unwrap().remove(&from);
     if was && is_held_key(to) {
         HELD_RUN_TABS.lock().unwrap().insert(to);
@@ -4216,6 +4253,25 @@ pub fn check_for_updates() -> Result<(), String> {
 }
 
 // ---- Zoom & nav-history tests -------------------------------------------------------------------
+
+#[cfg(test)]
+mod left_page_tests {
+    use super::*;
+
+    #[test]
+    fn a_page_a_run_left_saves_nothing_until_the_person_acts_in_it() {
+        let key: TabKey = 987_654;
+        set_left_tabs(vec![key]);
+        assert!(saves_nothing(key));
+        person_acted(key);
+        assert!(!saves_nothing(key));
+        // Told again, it stays the person's.
+        set_left_tabs(vec![key]);
+        assert!(!saves_nothing(key));
+        set_left_tabs(vec![]);
+        assert!(!saves_nothing(key));
+    }
+}
 
 #[cfg(test)]
 mod zoom_tests {

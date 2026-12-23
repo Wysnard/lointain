@@ -237,6 +237,38 @@ fn a_notice_whose_row_goes_out_of_sight_stays_until_the_row_is_back() {
 }
 
 #[test]
+fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
+    let (mut rt, fid) = running();
+    rt.update(|s, _| {
+        let sid = s.b.folder_space(fid).unwrap();
+        let _ = s.b.hand_back_folder(sid, fid);
+        let _ = s.b.set_folder_result(sid, fid, "I could not do it: the site needs a login.");
+        lointain::agent_task::handed_back(s, fid, None, true);
+        s.runs.end(fid);
+        lointain::agent_task::announce(s, fid);
+    });
+    frames(&mut rt, 120);
+    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [Outcome::Failed.line("Claude Code")]);
+    assert_eq!(texts_in(&rt, &format!("folder-detail-{}", fid.0)), ["Claude Code: “I could not do it: the site needs a login.”"]);
+    let f = rt.state.b.current().folder(fid).unwrap().clone();
+    assert_eq!(lointain::agent_rows::actions(&rt.state, &f), [Act::Again, Act::Copy]);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Claude Code could not finish: “I could not do it: the site needs a login.”"));
+}
+
+#[test]
+fn a_task_too_long_is_not_sent_cut_and_the_bar_keeps_it() {
+    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
+    let long = format!("{}Do not buy anything.", "Compare the ferries. ".repeat(100));
+    rt.state.bar.query = rune::TextEdit::new(&long);
+    frames(&mut rt, 3);
+    send_key(&mut rt, Key::Enter, option());
+    frames(&mut rt, 20);
+    assert!(tasks(&rt.state).is_empty());
+    assert!(rt.state.bar.open, "the words are still there to shorten");
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("That is too long for Claude Code: keep a task under 2000 characters."));
+}
+
+#[test]
 fn the_keys_reach_stop_and_read_the_answer() {
     let mut rt = run_scene("ask-keys", STANDARD, |_| {});
     frames(&mut rt, 120);

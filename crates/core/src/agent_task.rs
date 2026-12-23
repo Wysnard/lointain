@@ -116,7 +116,7 @@ impl Outcome {
     /// What happened, in one sentence. `agent` is the program's name.
     pub fn line(self, agent: &str) -> String {
         match self {
-            Outcome::NotInstalled => format!("{agent} is not installed on this Mac."),
+            Outcome::NotInstalled => format!("Lointain could not find {agent} on this Mac."),
             Outcome::NotSignedIn => format!("{agent} is not signed in."),
             Outcome::PlanLimit => format!("{agent} reached your plan’s limit."),
             Outcome::NoCredit => format!("The account {agent} uses has no credit left."),
@@ -158,7 +158,17 @@ impl Outcome {
 
 /// The person's words as they are handed over: no control characters, trimmed, capped.
 pub fn clean_task(words: &str) -> String {
-    words.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_TASK).collect()
+    one_line(words).chars().take(MAX_TASK).collect()
+}
+
+/// Whether `words` are more than a task may be. Such a task is not sent: its end may be the limit
+/// the person set.
+pub fn too_long(words: &str) -> bool {
+    one_line(words).chars().count() > MAX_TASK
+}
+
+fn one_line(words: &str) -> String {
+    words.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// An agent's words of several lines as Lointain draws them: each line cleaned as one line is,
@@ -209,9 +219,17 @@ pub fn first_sentence(words: &str) -> String {
     let flat = words.split_whitespace().collect::<Vec<_>>().join(" ");
     let end = flat
         .char_indices()
-        .find(|&(i, c)| matches!(c, '.' | '!' | '?') && flat[i + c.len_utf8()..].chars().next().is_none_or(char::is_whitespace))
+        .find(|&(i, c)| matches!(c, '.' | '!' | '?') && flat[i + c.len_utf8()..].chars().next().is_none_or(char::is_whitespace) && (c != '.' || !abbreviates(&flat[..i])))
         .map_or(flat.len(), |(i, c)| i + c.len_utf8());
     agent_text(&flat[..end], crate::agent_row::MAX_RESULT)
+}
+
+/// Whether a full stop after `before` ends a short form or a list's number, not a sentence.
+fn abbreviates(before: &str) -> bool {
+    let word = before.rsplit(' ').next().unwrap_or_default();
+    let list_number = !before.contains(' ') && word.chars().all(|c| c.is_ascii_digit());
+    let initial = word.chars().count() == 1 && word.chars().all(char::is_uppercase);
+    list_number || initial || ["Dr", "Mr", "Mrs", "Ms", "Mt", "St", "Prof", "No", "vs", "etc", "e.g", "i.e", "approx"].contains(&word)
 }
 
 /// The folder's name for a task: its first words, short.
@@ -289,11 +307,21 @@ mod tests {
     }
 
     #[test]
+    fn a_task_over_the_cap_is_known_before_it_is_cut() {
+        let most = "word ".repeat(MAX_TASK / 5);
+        assert!(!too_long(&most), "trailing space and all");
+        assert!(too_long(&format!("{most}Do not buy anything.")));
+    }
+
+    #[test]
     fn an_answer_s_first_sentence_fits_the_row() {
         assert_eq!(first_sentence("The ferry leaves at 17:45. I checked twice."), "The ferry leaves at 17:45.");
         assert_eq!(first_sentence("No full stop here"), "No full stop here");
         assert_eq!(first_sentence("See http://a.example/b for it!\nMore."), "See http://a.example/b for it!");
         assert_eq!(first_sentence("これは答えです。 More"), "これは答えです。 More");
+        for words in ["Dr. Smith's office opens at 9:00.", "The St. Malo ferry leaves at 17:45.", "1. The 9:10 ferry.", "J. K. Rowling wrote it."] {
+            assert_eq!(first_sentence(&format!("{words} And more.")), words);
+        }
         assert!(first_sentence(&"word ".repeat(100)).chars().count() <= crate::agent_row::MAX_RESULT);
     }
 

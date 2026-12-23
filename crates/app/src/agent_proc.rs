@@ -200,18 +200,44 @@ fn random_name() -> String {
     crate::ipc::run_secret().map_or_else(|| std::process::id().to_string(), |b| b[..8].iter().map(|x| format!("{x:02x}")).collect())
 }
 
+/// The start of a run's folder name; the rest is its marker.
+const DIR_PREFIX: &str = "lointain-task-";
+
+/// Ends what a Lointain that crashed or was killed left running, and removes the run folders it
+/// left, token and all. A folder whose Lointain still runs is left alone.
+pub fn sweep_leftovers(tmp: &Path) {
+    for entry in std::fs::read_dir(tmp).into_iter().flatten().filter_map(Result::ok) {
+        let Some(marker) = entry.file_name().to_str().and_then(|n| n.strip_prefix(DIR_PREFIX)).map(str::to_string) else { continue };
+        let dir = entry.path();
+        let owner = std::fs::read_to_string(dir.join("owner")).ok().and_then(|t| t.trim().parse::<u32>().ok());
+        let Some(owner) = owner else { continue };
+        // SAFETY: signal 0 only asks.
+        #[allow(unsafe_code)]
+        let alive = owner == std::process::id() || unsafe { libc::kill(owner as i32, 0) == 0 };
+        if alive {
+            continue;
+        }
+        for pid in marked(&marker) {
+            signal(pid, libc::SIGKILL);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// A folder only this user can read, gone when dropped.
 struct RunDir(PathBuf);
 
 impl RunDir {
     fn new(name: &str) -> std::io::Result<RunDir> {
-        let dir = std::env::temp_dir().join(format!("lointain-task-{name}"));
+        let dir = std::env::temp_dir().join(format!("{DIR_PREFIX}{name}"));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
         // The real path: programs disagree about symbolic links.
         let dir = std::fs::canonicalize(&dir)?;
         for sub in ["work", "tmp"] {
             std::fs::create_dir(dir.join(sub))?;
         }
+        // Whose run this is, so that a later start can tell an abandoned one.
+        std::fs::write(dir.join("owner"), std::process::id().to_string())?;
         Ok(RunDir(dir))
     }
 
@@ -239,9 +265,20 @@ pub fn find(given: Option<&Path>) -> Option<PathBuf> {
         Some(p) => Some(p.to_path_buf()).filter(|p| runs_as_program(p)),
         None => {
             let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-            claude_code::places(&std::env::var("PATH").unwrap_or_default(), &home).into_iter().find(|p| runs_as_program(p))
+            find_in(&std::env::var("PATH").unwrap_or_default(), &home)
         }
     }
+}
+
+/// `claude` in the search path or `home`: the usual places, then each version of Node, newest
+/// first.
+pub fn find_in(path: &str, home: &Path) -> Option<PathBuf> {
+    let versioned = claude_code::VERSIONED.iter().flat_map(|(root, bin)| {
+        let root = home.join(root);
+        let names = std::fs::read_dir(&root).into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
+        claude_code::newest_first(names).into_iter().map(move |v| root.join(v).join(bin).join("claude"))
+    });
+    claude_code::places(path, home).into_iter().chain(versioned).find(|p| runs_as_program(p))
 }
 
 /// What of the person's own Claude Code settings signs it in, read from its `settings.json`.
