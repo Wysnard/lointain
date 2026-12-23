@@ -554,13 +554,25 @@ pub fn set_max_awake(s: &mut State, count: u32) {
 /// (`shelf.rs`), never while it is being changed.
 pub fn set_keep_days(s: &mut State, days: u32) {
     s.config.shelf.keep_days = days;
-    let label = lointain_core::settings::days_label(days);
+    let label = lointain_core::settings::days_label(days, "Never");
     persist_config(s, Some("shelf"), "keep_days", &TomlValue::Int(days), &format!("Delete shelved items after: {label}"));
 }
 
 /// The "Delete shelved items after" choices as the segmented control keys them, matching
 /// `KEEP_DAYS_CHOICES`.
 const KEEP_DAYS_KEYS: [&str; 5] = ["0", "7", "30", "90", "365"];
+
+/// "Keep history for": whole days (0 = forever). It counts from the next start, or a day later
+/// (`history_expiry.rs`), never at once.
+pub fn set_keep_history(s: &mut State, days: u32) {
+    s.config.history.keep_days = days;
+    let label = lointain_core::settings::days_label(days, "Forever");
+    persist_config(s, Some("history"), "keep_days", &TomlValue::Int(days), &format!("Keep history for: {label}"));
+}
+
+/// The "Keep history for" choices as the segmented control keys them, matching
+/// `KEEP_HISTORY_CHOICES`.
+const KEEP_HISTORY_KEYS: [&str; 5] = ["30", "90", "180", "365", "0"];
 
 /// The "Sleep tabs after" choices as the segmented control keys them: the minutes, as text.
 /// The same choices, in the same order, as `SLEEP_AFTER_CHOICES` (a test holds them together).
@@ -1236,6 +1248,8 @@ mod sleep_after_tests {
         assert_eq!(minutes, super::SLEEP_AFTER_KEYS);
         let days: Vec<String> = lointain_core::settings::KEEP_DAYS_CHOICES.iter().map(|(d, _)| d.to_string()).collect();
         assert_eq!(days, super::KEEP_DAYS_KEYS);
+        let history: Vec<String> = lointain_core::settings::KEEP_HISTORY_CHOICES.iter().map(|(d, _)| d.to_string()).collect();
+        assert_eq!(history, super::KEEP_HISTORY_KEYS);
     }
 }
 
@@ -1494,6 +1508,7 @@ mod tests {
             ("tabs.sleep_after", "45".into()),
             ("tabs.max_awake", "8".into()),
             ("shelf.keep_days", "14".into()),
+            ("history.keep_days", "3 months".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::offered().count());
 
@@ -1553,6 +1568,7 @@ mod tests {
         assert_eq!(parsed.tabs.sleep_after, 45);
         assert_eq!(parsed.tabs.max_awake, 8);
         assert_eq!(parsed.shelf.keep_days, 14);
+        assert_eq!(parsed.history.keep_days, 90);
         assert!(raw_toml.contains("sleep_after = 45"), "written as a bare whole number");
 
         // 3. Invalid inline `set` refuses cleanly without modifying config.toml.

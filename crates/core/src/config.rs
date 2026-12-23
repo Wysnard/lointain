@@ -30,6 +30,7 @@ pub struct Config {
     pub ai: Ai,
     pub tabs: Tabs,
     pub shelf: Shelf,
+    pub history: History,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -43,6 +44,19 @@ pub struct Shelf {
 impl Default for Shelf {
     fn default() -> Self {
         Shelf { keep_days: 30 }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct History {
+    /// Whole days a visit is kept before it is deleted for good. 0 = forever.
+    pub keep_days: u32,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        History { keep_days: 365 }
     }
 }
 
@@ -230,6 +244,7 @@ impl Default for Config {
             ai: Ai::default(),
             tabs: Tabs::default(),
             shelf: Shelf::default(),
+            history: History::default(),
         }
     }
 }

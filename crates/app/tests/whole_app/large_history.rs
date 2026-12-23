@@ -105,5 +105,37 @@ fn a_large_history_never_holds_up_the_browser_ui() {
         rt.frame(1.0 / 120.0);
     }
     assert_eq!(redraws() - before, 0, "240 idle frames on a large history redrew");
+
+    // The first expiry of a history nobody limited: eleven months of it go at once, and the page
+    // opened meanwhile, the History tab and the frames wait for none of it.
+    let before: i64 = other.query_row("SELECT count(*) FROM visit", [], |r| r.get(0)).unwrap();
+    rt.update(|s, _| {
+        s.config.history.keep_days = 30;
+        s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(30));
+    });
+    let at = std::time::Instant::now();
+    let mut slowest: f64 = 0.0;
+    let mut opened = false;
+    let mut took = None;
+    // The database first, then a few frames for the answers.
+    while took.is_none_or(|t: std::time::Duration| at.elapsed() < t + std::time::Duration::from_millis(200)) {
+        assert!(at.elapsed().as_secs() < 30, "the expiry never ended");
+        let frame = std::time::Instant::now();
+        if !std::mem::replace(&mut opened, true) {
+            rt.frame(1.0 / 60.0);
+            rt.update(|s, _| s.open_tab("https://meanwhile.example/"));
+        }
+        rt.frame(1.0 / 60.0);
+        slowest = slowest.max(frame.elapsed().as_secs_f64() * 1000.0);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        if took.is_none() && other.query_row("SELECT min(at) FROM visit", [], |r| r.get::<_, i64>(0)).unwrap() > now - 31 * 86_400 {
+            took = Some(at.elapsed());
+        }
+    }
+    let left: i64 = other.query_row("SELECT count(*) FROM visit", [], |r| r.get(0)).unwrap();
+    eprintln!("expiry: {} of {before} visits gone after {:.0} ms, slowest frame {slowest:.1} ms", before - left, took.unwrap().as_secs_f64() * 1000.0);
+    assert!(before - left > 200_000 && left > 15_000, "{left} of {before} left");
+    assert!(slowest < 100.0, "a frame took {slowest:.1} ms during the expiry");
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
     std::fs::remove_dir_all(dir).unwrap();
 }

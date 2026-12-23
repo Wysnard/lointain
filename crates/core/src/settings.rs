@@ -100,9 +100,9 @@ pub enum SettingKind {
     /// Whole tab count, with the `(count, label)` choices the pickers offer. Any whole number is
     /// valid; 0 means no limit.
     Count(&'static [(u32, &'static str)]),
-    /// Whole days, with the `(days, label)` choices the pickers offer. Any whole number is valid;
-    /// 0 means never.
-    Days(&'static [(u32, &'static str)]),
+    /// Whole days, with the `(days, label)` choices the pickers offer and the word for 0 ("Never"
+    /// deleted, or kept "Forever"). Any whole number is valid.
+    Days(&'static [(u32, &'static str)], &'static str),
 }
 
 /// Metadata and validation specification for one `config.toml` parameter.
@@ -240,21 +240,32 @@ pub const KEEP_DAYS_CHOICES: &[(u32, &str)] = &[
     (365, "1 year"),
 ];
 
-/// A count of days as people say it: "Never" for 0, "1 day", "30 days", "1 year".
-pub fn days_label(days: u32) -> String {
+/// The choices Settings and the command bar offer for `history.keep_days`, in days.
+pub const KEEP_HISTORY_CHOICES: &[(u32, &str)] = &[
+    (30, "30 days"),
+    (90, "90 days"),
+    (180, "6 months"),
+    (365, "1 year"),
+    (0, "Forever"),
+];
+
+/// A count of days as people say it: `zero` for 0, "1 day", "30 days", "6 months", "1 year".
+pub fn days_label(days: u32, zero: &str) -> String {
     match days {
-        0 => "Never".into(),
+        0 => zero.into(),
         1 => "1 day".into(),
+        180 => "6 months".into(),
         365 => "1 year".into(),
         n => format!("{n} days"),
     }
 }
 
-/// Days from what a person types: a whole number of days (`30`), `never` or `off` (0), or a number
-/// with a unit (`30 days`, `2 weeks`, `1 year`). `None` for anything else.
-pub fn parse_days(raw: &str) -> Option<u32> {
+/// Days from what a person types: a whole number of days (`30`), `zero` (0; `off` too where that
+/// is "Never"), or a number with a unit (`30 days`, `2 weeks`, `6 months`, `1 year`). `None` for
+/// anything else: "never" does not say how long to keep something.
+pub fn parse_days(raw: &str, zero: &str) -> Option<u32> {
     let t = raw.trim().to_ascii_lowercase();
-    if matches!(t.as_str(), "never" | "off") {
+    if t.eq_ignore_ascii_case(zero) || (zero == "Never" && t == "off") {
         return Some(0);
     }
     let digits = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
@@ -262,6 +273,8 @@ pub fn parse_days(raw: &str) -> Option<u32> {
     match t[digits..].trim() {
         "" | "d" | "day" | "days" => Some(n),
         "w" | "week" | "weeks" => n.checked_mul(7),
+        // Twelve are a year, not 360 days.
+        "month" | "months" => (n / 12).checked_mul(365)?.checked_add(n % 12 * 30),
         "y" | "year" | "years" => n.checked_mul(365),
         _ => None,
     }
@@ -478,7 +491,17 @@ pub const SETTINGS: &[SettingSpec] = &[
         description: "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
         keywords: "shelf shelved let go archive delete expire keep days weeks forever never folders spaces",
         section: SettingSection::General,
-        kind: SettingKind::Days(KEEP_DAYS_CHOICES),
+        kind: SettingKind::Days(KEEP_DAYS_CHOICES, "Never"),
+    },
+    SettingSpec {
+        key: "history.keep_days",
+        table: Some("history"),
+        field: "keep_days",
+        title: "Keep history for",
+        description: "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
+        keywords: "history visits pages delete expire old retention privacy days months year forever",
+        section: SettingSection::General,
+        kind: SettingKind::Days(KEEP_HISTORY_CHOICES, "Forever"),
     },
     SettingSpec {
         key: "spaces",
@@ -681,8 +704,8 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
         SettingKind::Minutes(_) => parse_minutes(trimmed).map(TomlValue::Int).ok_or_else(|| {
             format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
         }),
-        SettingKind::Days(_) => parse_days(trimmed).map(TomlValue::Int).ok_or_else(|| {
-            format!("invalid value '{raw}' for '{}' (expected whole days, such as 30, or 'never')", spec.key)
+        SettingKind::Days(_, zero) => parse_days(trimmed, zero).map(TomlValue::Int).ok_or_else(|| {
+            format!("invalid value '{raw}' for '{}' (expected whole days, such as 30, or '{}')", spec.key, zero.to_lowercase())
         }),
         SettingKind::Count(_) => parse_max_awake(trimmed).map(TomlValue::Int).ok_or_else(|| {
             format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
@@ -754,6 +777,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "tabs.sleep_after" => TomlValue::Int(cfg.tabs.sleep_after),
         "tabs.max_awake" => TomlValue::Int(cfg.tabs.max_awake),
         "shelf.keep_days" => TomlValue::Int(cfg.shelf.keep_days),
+        "history.keep_days" => TomlValue::Int(cfg.history.keep_days),
         other => panic!("unhandled SettingSpec key: {other}"),
     }
 }
@@ -793,6 +817,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("tabs.sleep_after", TomlValue::Int(n)) => cfg.tabs.sleep_after = *n,
         ("tabs.max_awake", TomlValue::Int(n)) => cfg.tabs.max_awake = *n,
         ("shelf.keep_days", TomlValue::Int(n)) => cfg.shelf.keep_days = *n,
+        ("history.keep_days", TomlValue::Int(n)) => cfg.history.keep_days = *n,
         _ => return Err(format!("type mismatch applying value to '{}'", spec.key)),
     }
     Ok(())
@@ -816,7 +841,7 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
         TomlValue::Int(n) => match spec.kind {
             SettingKind::Minutes(_) => minutes_label(n),
             SettingKind::Count(_) => max_awake_label(n),
-            SettingKind::Days(_) => days_label(n),
+            SettingKind::Days(_, zero) => days_label(n, zero),
             _ => n.to_string(),
         },
         TomlValue::StrArray(items) => {
@@ -851,7 +876,7 @@ pub fn type_summary(kind: SettingKind) -> String {
         }
         SettingKind::Minutes(_) => "minutes (whole number, 0 = never)".into(),
         SettingKind::Count(_) => "tabs (whole number, 0 = no limit)".into(),
-        SettingKind::Days(_) => "days (whole number, 0 = never)".into(),
+        SettingKind::Days(_, zero) => format!("days (whole number, 0 = {})", zero.to_lowercase()),
     }
 }
 
@@ -1029,6 +1054,7 @@ mod tests {
             ("tabs.sleep_after", "45"),
             ("tabs.max_awake", "8"),
             ("shelf.keep_days", "14"),
+            ("history.keep_days", "90"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list must cover every setting");
 
@@ -1095,8 +1121,13 @@ mod tests {
             ("shelf.keep_days", ""),
             ("shelf.keep_days", "-1"),
             ("shelf.keep_days", "0.5"),
-            ("shelf.keep_days", "3 months"),
+            ("shelf.keep_days", "forever"),
             ("shelf.keep_days", "99999999 years"),
+            ("history.keep_days", ""),
+            ("history.keep_days", "-1"),
+            ("history.keep_days", "never"),
+            ("history.keep_days", "off"),
+            ("history.keep_days", "4294967295 months"),
         ];
         for (key, raw) in bad_cases {
             assert!(
@@ -1173,8 +1204,25 @@ mod tests {
             assert_eq!(parse_assignment(spec.key, raw).unwrap().1, TomlValue::Int(days), "{raw:?}");
         }
         for (days, label) in KEEP_DAYS_CHOICES.iter().copied().chain([(1, "1 day"), (45, "45 days")]) {
-            assert_eq!(days_label(days), label);
-            assert_eq!(parse_days(label), Some(days), "what a row shows reads back");
+            assert_eq!(days_label(days, "Never"), label);
+            assert_eq!(parse_days(label, "Never"), Some(days), "what a row shows reads back");
+        }
+    }
+
+    /// `history.keep_days`: 0 keeps history forever, and says so; "never" could mean the opposite,
+    /// so it is refused (`invalid_values_are_refused_for_every_validated_setting`).
+    #[test]
+    fn keep_history_for_takes_months_and_forever() {
+        let spec = find("history.keep_days").expect("registered");
+        assert_eq!(default_value(spec), TomlValue::Int(365));
+        for (raw, days) in [("0", 0), ("Forever", 0), ("1 month", 30), ("6 months", 180), ("12 months", 365), ("18 months", 545), ("45", 45)] {
+            assert_eq!(parse_assignment(spec.key, raw).unwrap().1, TomlValue::Int(days), "{raw:?}");
+        }
+        let mut cfg = Config::default();
+        for (days, label) in KEEP_HISTORY_CHOICES {
+            cfg.history.keep_days = *days;
+            assert_eq!(display_value(&cfg, spec), *label);
+            assert_eq!(parse_days(label, "Forever"), Some(*days), "what a row shows reads back");
         }
     }
 

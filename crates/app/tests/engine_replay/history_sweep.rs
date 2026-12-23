@@ -1,4 +1,5 @@
 use super::*;
+use lointain::history_expiry::HistoryExpiry;
 use lointain::history_sweep::HistorySweeps;
 use lointain::history_store::HistoryStore;
 use lointain_core::commands::HistoryEntry;
@@ -208,4 +209,137 @@ fn damaged_databases_go_with_everything_once_undo_is_gone() {
     });
     assert_eq!(aside(&rt), 0, "the next start does what a quit left");
     assert!(!std::fs::read_to_string(rt.state.dir.join("history-sweep.json")).unwrap().contains("\"set_aside\":true"), "once");
+}
+
+// ---- visits past their time (`history_expiry.rs`) ------------------------------------------------
+
+const DAY: u64 = 86_400;
+const NOW: u64 = 1_797_130_000;
+
+fn visited(url: &str, days_ago: u64) -> HistoryEntry {
+    HistoryEntry { last: NOW - days_ago * DAY, ..page(url) }
+}
+
+/// The app started at [`NOW`] with `keep_days` read from config.toml, and pages last visited 400,
+/// 100 and 10 days ago.
+fn keeping(keep_days: Option<u32>, tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
+    live(|s| {
+        s.config.history.keep_days = keep_days.unwrap_or(365);
+        s.history_ui.fixed_clock = Some((NOW, 0));
+        s.use_history(HistoryStore::in_memory(&[visited("https://400.example/", 400), visited("https://100.example/", 100), visited("https://10.example/", 10)]));
+        s.history_expiry = HistoryExpiry::start(keep_days);
+        tweak(s);
+    })
+}
+
+/// Lets `awake` seconds pass on the app clock and `calendar` on the Mac's.
+fn pass(rt: &mut Runtime<State>, awake: u64, calendar: u64) {
+    rt.update(|s, _| s.history_ui.fixed_clock = s.history_ui.fixed_clock.map(|(now, zone)| (now + calendar, zone)));
+    rt.frame(awake as f64);
+    settle(rt);
+}
+
+/// The pages left, in the list and in the database alike.
+fn kept(rt: &Runtime<State>) -> Vec<String> {
+    assert!(rt.state.check_history().is_empty(), "the list and the database differ: {:?}", rt.state.check_history());
+    rt.state.history.iter().map(|h| h.url.trim_start_matches("https://").trim_end_matches(".example/").to_string()).collect()
+}
+
+/// At start, then once a day by the calendar, also of a Mac that slept through most of it. A limit
+/// written to config.toml while the browser runs waits a day, and one on the way to another
+/// deletes nothing. At 90 days and more Chromium is asked for nothing: it forgets by itself.
+#[test]
+fn old_visits_go_at_start_and_once_a_day_and_a_new_limit_waits_a_day() {
+    let (mut rt, replay) = keeping(Some(365), |_| {});
+    assert_eq!(kept(&rt), ["100", "10"], "at start");
+    let write = |rt: &mut Runtime<State>, text: &str| {
+        std::fs::write(rt.state.dir.join("config.toml"), text).unwrap();
+        rt.update(|s, _| s.reload_files = true);
+        settle(rt);
+    };
+    pass(&mut rt, 20 * 3_600, 20 * 3_600);
+    write(&mut rt, "[history]\nkeep_days = 1\n");
+    write(&mut rt, "[history]\nkeep_days = \"90 days\"\n");
+    assert_eq!(rt.state.config.history.keep_days, 1, "a value that cannot be read changes nothing");
+    pass(&mut rt, 5 * 3_600, 5 * 3_600);
+    assert_eq!(kept(&rt), ["100", "10"], "a day since the last time, not since the change");
+    write(&mut rt, "[history]\nkeep_days = 90\n");
+    pass(&mut rt, 23 * 3_600, 23 * 3_600);
+    assert_eq!(kept(&rt).len(), 2);
+    pass(&mut rt, 3_601, 3_601);
+    assert_eq!(kept(&rt), ["10"], "90 days, not the 1 on the way");
+    // An hour awake, 85 days asleep.
+    pass(&mut rt, 3_601, 85 * DAY);
+    assert!(kept(&rt).is_empty());
+    assert!(asked(&replay).is_empty() && !left(&rt), "nothing for Chromium");
+}
+
+/// 0 is forever. A config.toml that cannot be read at start deletes nothing by the default; once
+/// it can be, its limit waits a day as any new one.
+#[test]
+fn forever_and_a_file_that_cannot_be_read_delete_nothing() {
+    let (mut rt, _) = keeping(Some(0), |_| {});
+    pass(&mut rt, 2 * DAY, 2 * DAY);
+    assert_eq!(kept(&rt).len(), 3);
+
+    let (mut rt, _) = keeping(None, |_| {});
+    pass(&mut rt, 2 * DAY, 2 * DAY);
+    assert_eq!(kept(&rt).len(), 3);
+    std::fs::write(rt.state.dir.join("config.toml"), "").unwrap();
+    rt.update(|s, _| s.reload_files = true);
+    settle(&mut rt);
+    assert_eq!(kept(&rt).len(), 3);
+    pass(&mut rt, DAY + 1, DAY + 1);
+    assert_eq!(kept(&rt).len(), 2);
+}
+
+/// Nothing goes while an Undo could bring history back: a minute later.
+#[test]
+fn an_expiry_waits_for_an_undo_on_offer() {
+    let (mut rt, _) = keeping(Some(120), |_| {});
+    rt.update(|s, _| s.remove_history_urls(vec!["https://10.example/".into()]));
+    rt.update(|s, _| { s.toast.set_hovered(true); });
+    pass(&mut rt, DAY, 100 * DAY);
+    assert!(rt.state.toast.offers_undo());
+    assert_eq!(kept(&rt), ["100"], "it waits");
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt);
+    assert_eq!(kept(&rt), ["100", "10"]);
+    pass(&mut rt, 61, 61);
+    assert_eq!(kept(&rt), ["10"]);
+}
+
+/// Below 90 days Chromium's own copy loses what is past its time too, by time only, in every
+/// profile; once a day, however often the browser starts; and a run that failed is made again.
+#[test]
+fn below_90_days_chromiums_copy_goes_too_once_a_day() {
+    let (mut rt, replay) = keeping(Some(89), |_| {});
+    assert_eq!(kept(&rt), ["10"]);
+    answer(&mut rt, &replay, "swept");
+    answer(&mut rt, &replay, "swept");
+    let sent = asked(&replay);
+    let range = format!(r#"{{\"urls\":[],\"range\":[0,{}]"#, NOW - 89 * DAY);
+    assert!(sent.len() == 6 && sent[1].contains(&range) && sent[4].contains(&range), "{sent:?}");
+    assert!(!left(&rt));
+    let last = std::fs::read(rt.state.dir.join("history-sweep.last")).unwrap();
+
+    let again = |later: u64, waiting: &'static str| {
+        let last = last.clone();
+        keeping(Some(89), move |s| {
+            std::fs::write(s.dir.join("history-sweep.last"), last).unwrap();
+            std::fs::write(s.dir.join("history-sweep.json"), waiting).unwrap();
+            s.history_sweeps = HistorySweeps::read(&s.dir);
+            s.history_ui.fixed_clock = Some((NOW + later, 0));
+        })
+    };
+    let (rt, replay) = again(DAY - 1, "[]");
+    assert_eq!(kept(&rt), ["10"], "Lointain's own goes at every start");
+    assert!(asked(&replay).is_empty(), "Chromium's went today");
+
+    let (mut rt, replay) = again(DAY, "[]");
+    answer(&mut rt, &replay, "");
+    answer(&mut rt, &replay, "swept");
+    assert!(left(&rt), "one profile failed");
+    pass(&mut rt, DAY, DAY);
+    assert_eq!(std::fs::read_to_string(rt.state.dir.join("history-sweep.json")).unwrap().matches("range").count(), 1, "the next day's takes its place");
 }

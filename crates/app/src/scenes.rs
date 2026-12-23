@@ -930,6 +930,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings();
         s.settings.section = settings::Section::General;
     }),
+    ("settings-history", |s| {
+        s.open_settings();
+        s.settings.search = rune::TextEdit::new("keep history");
+    }),
     ("settings-shortcuts", |s| {
         s.open_settings();
         s.settings.section = settings::Section::Shortcuts;

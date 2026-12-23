@@ -68,7 +68,7 @@ Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to open Private browsing.
 Lointain draws its own chrome pages in Rune instead of burying you in Chromium's menus.
 
 - **Native Settings (`⌘,`).** Opens as a regular tab without spawning a Chromium page. Edits `config.toml` and `keys.toml` in place while keeping your comments and dotfiles symlinks intact.
-- **Native History (`⌘Y`).** Every visit, searchable, grouped by date or site: a page shows on each day you visited it. Filter by range, click to open, drag onto a Space dot or kept folder, or clear the last hour, day or week and keep older visits.
+- **Native History (`⌘Y`).** Every visit, searchable, grouped by date or site: a page shows on each day you visited it. Filter by range, click to open, drag onto a Space dot or kept folder, or clear the last hour, day or week and keep older visits. Visits stay a year, or as long as you choose in Settings → General.
 - **One extension manager.** **Settings → Extensions** manages your extensions (`chrome://extensions` and `chrome://extensions/shortcuts` route directly there). Toggle site access, load unpacked folders with no restart, install from the Chrome Web Store ("Add to Lointain"), and pin extensions to the sidebar dock.
 
 ![Lointain Settings showing the Extensions manager, dock pinning, and sidebar extension dock](docs/images/settings-extensions.png)
@@ -208,12 +208,12 @@ Configuration lives as plain text in `~/Library/Application Support/Lointain/`. 
 config.toml   all settings (optional, comment-preserving)
 keys.toml     keyboard shortcuts: rebind or free any command
 mods/*.luau   sandboxed Luau commands for the command bar
-history.db    pages visited (SQLite; never private ones), written by Lointain only
+history.db    pages visited (SQLite; never private ones) for as long as `[history] keep_days`, written by Lointain only
 Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 
 <details>
-<summary><strong>All <code>config.toml</code> settings (24 keys)</strong></summary>
+<summary><strong>All <code>config.toml</code> settings (26 keys)</strong></summary>
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -235,6 +235,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
 | `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
 | `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
+| `[history] keep_days` | `365` | Whole days a visited page stays in History before it is deleted for good (`0` = forever); below 90, from Chromium's own copy too. A change takes effect at the next start, or about a day later if Lointain stays open. |
 | `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
 | `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Air light). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |

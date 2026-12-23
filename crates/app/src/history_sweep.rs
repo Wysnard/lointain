@@ -8,6 +8,9 @@
 //! Clearing everything also deletes the damaged databases Lointain set aside, which may hold old
 //! addresses: at the same moment, once no Undo can bring the history back.
 //!
+//! Visits past `[history] keep_days` go the same way, with no Undo to wait for
+//! ([`State::sweep_expired`]), once a day: a run may load every Space's profile.
+//!
 //! A run goes through the original profile and every Space's jar on disk that has a history,
 //! open or not, archived or kept without a Space, one at a time: a page of Lointain's own small
 //! extension, never shown (`engine::SWEEPER`), one DevTools call on it, then the page closes and
@@ -27,6 +30,7 @@ use crate::state::State;
 /// for each address, which Chromium writes to disk one by one.
 const TIMEOUT: Duration = Duration::from_secs(20);
 const PER_URL: Duration = Duration::from_millis(20);
+const DAY: u64 = 86_400;
 /// How often the page is loaded again in a profile that has not loaded the extension yet: each
 /// try takes about a third of a second.
 const TRIES: u32 = 30;
@@ -41,6 +45,8 @@ pub struct HistorySweeps {
     /// A profile could not be cleared: tried again with the next removal or at the next start, not
     /// every frame.
     failed: bool,
+    /// Chromium holds nothing older than this (unix seconds), as `history-sweep.last` says.
+    swept_to: u64,
     /// The damaged databases being deleted, for a sweep that says so.
     set_aside: Option<Answer<Vec<String>>>,
 }
@@ -68,7 +74,8 @@ impl HistorySweeps {
     /// What a session left to clear, read at start: its Undo went with it.
     pub fn read(dir: &Path) -> HistorySweeps {
         let due = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        HistorySweeps { due, ..Default::default() }
+        let swept_to = std::fs::read_to_string(last_file(dir)).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+        HistorySweeps { due, swept_to, ..Default::default() }
     }
 
     /// Nothing waits for its Undo or for Chromium.
@@ -79,6 +86,10 @@ impl HistorySweeps {
 
 fn file(dir: &Path) -> PathBuf {
     dir.join("history-sweep.json")
+}
+
+fn last_file(dir: &Path) -> PathBuf {
+    dir.join("history-sweep.last")
 }
 
 /// Writes the extension into the profile folder, for Chromium to load at start. `None` when it
@@ -110,6 +121,28 @@ impl State {
         self.save_sweeps();
     }
 
+    /// Removes what is past its time from Chromium's history too. Not again within a day: the
+    /// browser may start many times.
+    pub(crate) fn sweep_expired(&mut self, sweep: Sweep) {
+        let sweeps = &mut self.history_sweeps;
+        let Some((_, to)) = sweep.range else { return };
+        if (sweeps.swept_to..sweeps.swept_to.saturating_add(DAY)).contains(&to) {
+            return;
+        }
+        // One that failed before is part of this one. A run counts on what it is clearing.
+        if sweeps.run.is_none() {
+            sweeps.due.retain(|x| !x.within(&sweep));
+        }
+        sweeps.due.push(sweep);
+        sweeps.failed = false;
+        self.save_sweeps();
+    }
+
+    /// Undo can still bring removed history back.
+    pub(crate) fn history_undo_offered(&self) -> bool {
+        self.toast.offers_undo() && matches!(self.undo.as_ref().map(|u| &u.kind), Some(UndoKind::HistoryRemoved { .. }))
+    }
+
     /// Undo put the pages back: Chromium keeps its copy.
     pub(crate) fn keep_swept_history(&mut self) {
         if self.history_sweeps.waiting.take().is_some() {
@@ -139,8 +172,7 @@ pub fn poll(s: &mut State) {
     if s.history_sweeps.is_empty() {
         return;
     }
-    let undoable = s.toast.offers_undo() && matches!(s.undo.as_ref().map(|u| &u.kind), Some(UndoKind::HistoryRemoved { .. }));
-    if !undoable {
+    if !s.history_undo_offered() {
         let sweeps = &mut s.history_sweeps;
         sweeps.due.extend(sweeps.waiting.take());
     }
@@ -207,12 +239,18 @@ fn open(s: &mut State) {
     }
     let Some(run) = s.history_sweeps.run.take() else { return };
     if run.ok {
-        s.history_sweeps.due.drain(..run.count);
+        let done: Vec<Sweep> = s.history_sweeps.due.drain(..run.count).collect();
         s.save_sweeps();
+        if let Some(to) = done.iter().filter_map(|x| x.expired_to()).max() {
+            s.history_sweeps.swept_to = to;
+            if let Err(e) = std::fs::write(last_file(&s.dir), to.to_string()) {
+                eprintln!("lointain: history-sweep.last: {e}");
+            }
+        }
         eprintln!("lointain: Chromium's copy of the cleared history is gone");
     } else {
         s.history_sweeps.failed = true;
-        s.warn("Chromium’s own copy of the history you cleared could not be deleted. Lointain tries again the next time it starts.");
+        s.warn("Chromium’s own copy of old or cleared history could not be deleted. Lointain tries again the next time it starts.");
     }
 }
 

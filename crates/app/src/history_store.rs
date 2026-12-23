@@ -20,6 +20,8 @@
 //!   count comes along, its visits but the last do not. A bookmark has a page and no visit.
 //! - Private browsing never gets here: its tabs have no jar ([`lointain_core::Browser::tab_jar`]).
 //!
+//! Visits past `[history] keep_days` go here too (`Change::Expire`); `history_expiry.rs` says when.
+//!
 //! Tests and headless scenes have the same database in memory, which answers at once and writes
 //! no file ([`HistoryStore::in_memory`]).
 
@@ -107,6 +109,16 @@ enum Change {
     Import(Vec<HistoryEntry>),
     Remove { gone: Gone, into: Removed },
     PutBack(Removed),
+    /// Visits more than `days` old at `now` go for good.
+    Expire { now: u64, days: u32, told: mpsc::Sender<Expired> },
+}
+
+/// What an expiry did: the visits from before `cutoff`, `days` ago, are gone: `visits` of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Expired {
+    pub cutoff: u64,
+    pub days: u32,
+    pub visits: usize,
 }
 
 /// What a removal took out of the database, for its Undo: held by the Undo, so it goes with it.
@@ -282,6 +294,17 @@ impl HistoryStore {
         self.ask(move |_, _| Ok(Some(delete_set_aside(&dir))))
     }
 
+    /// Deletes the visits more than `days` old at `now`. No answer when it failed, or when `now`
+    /// is not believed (`believes`): nothing went then.
+    pub(crate) fn expire(&mut self, now: u64, days: u32) -> Answer<Expired> {
+        let (told, rx) = mpsc::channel();
+        // Not a change yet: most days nothing is past its time, and what is on screen stays.
+        let revision = self.revision;
+        self.send(Change::Expire { now, days, told });
+        self.revision = revision;
+        Answer { rx, _wanted: Arc::new(()) }
+    }
+
     /// Something the person should know: the file could not be read, opened or written.
     pub fn problem(&self) -> Option<String> {
         match &self.link {
@@ -398,6 +421,12 @@ impl State {
 
     pub(crate) fn put_back_history(&mut self, removed: Removed) {
         self.change_history(Change::PutBack(removed));
+        self.refill_history();
+    }
+
+    /// Visits went from the database by age: the list and the History tab are read again.
+    pub(crate) fn history_expired(&mut self) {
+        self.history_store.revision = next_revision();
         self.refill_history();
     }
 
@@ -657,6 +686,7 @@ impl Db {
     fn apply(&mut self, change: &Change) -> rusqlite::Result<()> {
         let tx = self.conn.transaction()?;
         let mut taken = None;
+        let mut expired = None;
         match change {
             Change::Visit { url, title, at, jar } => {
                 let page: i64 = tx
@@ -678,15 +708,76 @@ impl Db {
                 let pages = removed.0.lock().unwrap();
                 pages.iter().try_for_each(|p| put_back(&tx, p))?;
             }
+            Change::Expire { now, days, told } if believes(&tx, *now)? => {
+                let cutoff = now.saturating_sub(u64::from(*days) * DAY);
+                expired = Some((Expired { cutoff, days: *days, visits: expire(&tx, int(cutoff))? }, told));
+            }
+            Change::Expire { .. } => eprintln!("lointain: the date is far past the last visit: old history is kept until it has stood a day"),
         }
         tx.commit()?;
         if let Some((pages, into)) = taken {
             *into.0.lock().unwrap() = pages;
-            // The log still holds the pages as they were: empty it too.
-            self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+            self.empty_log()?;
+        }
+        if let Some((done, told)) = expired {
+            if done.visits > 0 {
+                self.empty_log()?;
+            }
+            let _ = told.send(done);
+            crate::hover_preview::wake_ui();
         }
         Ok(())
     }
+
+    /// The log still holds deleted pages as they were.
+    fn empty_log(&self) -> rusqlite::Result<()> {
+        self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    }
+}
+
+const DAY: u64 = 86_400;
+/// A date this far past the last visit is a long absence or a wrong clock.
+const LONG: u64 = 180 * DAY;
+
+/// Whether the date is one to delete by. A clock set ahead would make all history old: one more
+/// than [`LONG`] past the newest visit waits until a visit made under it is a day old.
+fn believes(tx: &Transaction, now: u64) -> rusqlite::Result<bool> {
+    let seen: Option<i64> = tx.prepare_cached("SELECT max(at) FROM visit WHERE at <= ?1")?.query_row([int(now.saturating_sub(DAY))], |r| r.get(0))?;
+    Ok(seen.is_none_or(|at| now.saturating_sub(time(at)) <= LONG))
+}
+
+/// Deletes the visits before `cutoff`, and the pages that leaves with none; returns how many
+/// visits. A count above a page's own visits goes with the imported visit it came with, as those
+/// it counts were older still. A bookmark that was visited goes back to having no date.
+fn expire(tx: &Transaction, cutoff: i64) -> rusqlite::Result<usize> {
+    let pages: Vec<i64> = tx.prepare_cached("SELECT DISTINCT page FROM visit WHERE at < ?1")?.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut read = tx.prepare_cached(
+        "SELECT p.visits, count(*), sum(v.at < ?2), max(v.at), coalesce(max(v.at < ?2 AND v.jar IS NULL), 0), coalesce(max(v.at >= ?2 AND v.jar IS NULL), 0)
+         FROM page p JOIN visit v ON v.page = p.id WHERE p.id = ?1",
+    )?;
+    let mut drop_visits = tx.prepare_cached("DELETE FROM visit WHERE page = ?1 AND at < ?2")?;
+    let mut drop_page = tx.prepare_cached("DELETE FROM page WHERE id = ?1")?;
+    let mut keep = tx.prepare_cached("UPDATE page SET visits = ?2, last = ?3 WHERE id = ?1")?;
+    let mut gone = 0;
+    for page in pages {
+        let (visits, rows, old, last, import_gone, import_left): (i64, i64, i64, i64, bool, bool) =
+            read.query_row([page, cutoff], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?;
+        let uncounted = if import_gone && !import_left { 0 } else { (visits - rows).max(0) };
+        gone += old as usize;
+        match rows - old {
+            // A bookmark counts for one, and has no imported visit.
+            0 if uncounted == 1 => {
+                drop_visits.execute([page, cutoff])?;
+                keep.execute([page, 1, NO_DATE])?;
+            }
+            0 => drop(drop_page.execute([page])?),
+            left => {
+                drop_visits.execute([page, cutoff])?;
+                keep.execute([page, left + uncounted, last])?;
+            }
+        }
+    }
+    Ok(gone)
 }
 
 fn add_visit(tx: &Transaction, page: i64, at: i64, jar: Option<i64>) -> rusqlite::Result<()> {
@@ -935,6 +1026,70 @@ mod tests {
         assert_eq!(got, [(T - 50, None), (T, Some(0)), (T + 9, None)]);
     }
 
+    /// What the expiry says it did; `None` when it does not believe the date.
+    fn expire_at(db: &mut Db, now: u64, days: u32) -> Option<usize> {
+        let (told, rx) = mpsc::channel();
+        db.apply(&Change::Expire { now, days, told }).unwrap();
+        let done = rx.try_recv().ok()?;
+        assert_eq!((done.cutoff, done.days), (now - u64::from(days) * DAY, days));
+        Some(done.visits)
+    }
+
+    /// Visits go once they are older than the limit, to the second, and pages with their last one.
+    /// What an import counted goes with the visit it was dated by; a bookmark never goes.
+    #[test]
+    fn an_expiry_takes_old_visits_and_pages_left_with_none() {
+        let mut db = Db::in_memory();
+        let old = T - 30 * DAY;
+        db.apply(&Change::Import(vec![entry("https://bookmark.example", "B", 1, 1), entry("https://visited-bookmark.example", "V", 1, 1), entry("https://imported.example", "I", 40, old - 1), entry("https://both.example", "Both", 40, old - 1)])).unwrap();
+        for (url, at) in [("https://edge.example", old - 1), ("https://edge.example", old), ("https://edge.example", T), ("https://gone.example", old - 9), ("https://gone.example", old - 1), ("https://visited-bookmark.example", old - 1), ("https://both.example", T - 5)] {
+            db.apply(&visit(url, "", at, 0)).unwrap();
+        }
+        assert_eq!(expire_at(&mut db, T, 30), Some(6));
+        let undated = |url, title| entry(url, title, 1, 1);
+        assert_eq!(
+            db.pages(10).unwrap(),
+            [undated("https://bookmark.example", "B"), undated("https://visited-bookmark.example", "V"), entry("https://both.example", "Both", 1, T - 5), entry("https://edge.example", "", 2, T)]
+        );
+        assert_eq!(visits(&db).len(), 3);
+        assert_eq!(expire_at(&mut db, T, 30), Some(0), "nothing more to take");
+    }
+
+    /// An Undo of a removal made before an expiry brings back what it took, whole; what is past
+    /// its time goes again with the next expiry.
+    #[test]
+    fn an_undo_after_an_expiry_brings_old_visits_back_until_the_next_one() {
+        let mut db = Db::in_memory();
+        for at in [T - 40 * DAY, T - 5] {
+            db.apply(&visit("https://a.example", "A", at, 0)).unwrap();
+        }
+        let into = Removed::default();
+        db.apply(&Change::Remove { gone: Gone::ALL, into: into.clone() }).unwrap();
+        assert_eq!(expire_at(&mut db, T, 30), Some(0));
+        db.apply(&Change::PutBack(into)).unwrap();
+        assert_eq!(visits(&db).len(), 2);
+        assert_eq!(expire_at(&mut db, T + DAY, 30), Some(1));
+        assert_eq!(db.pages(10).unwrap(), [entry("https://a.example", "A", 1, T - 5)]);
+    }
+
+    /// A clock set years ahead deletes nothing, however often the browser starts and whatever is
+    /// visited meanwhile, until it has stood a day. An absence of months is believed.
+    #[test]
+    fn a_date_far_past_the_last_visit_deletes_nothing_for_a_day() {
+        let mut db = Db::in_memory();
+        db.apply(&visit("https://a.example", "A", T, 0)).unwrap();
+        let ahead = T + 5 * 365 * DAY;
+        assert_eq!(expire_at(&mut db, ahead, 30), None);
+        db.apply(&visit("https://b.example", "B", ahead + 60, 0)).unwrap();
+        assert_eq!(expire_at(&mut db, ahead + 120, 30), None, "a visit under the wrong date does not confirm it");
+        assert_eq!(expire_at(&mut db, T + DAY, 30), Some(0), "the clock is right again: all is there");
+        assert_eq!(visits(&db).len(), 2);
+        assert_eq!(expire_at(&mut db, ahead + 60 + DAY, 30), Some(1), "it stood a day");
+        let mut db = Db::in_memory();
+        db.apply(&visit("https://a.example", "A", T, 0)).unwrap();
+        assert_eq!(expire_at(&mut db, T + 170 * DAY, 30), Some(1));
+    }
+
     /// History as plain lists: each page's address, title, count and last visit by its key, and
     /// every visit.
     #[derive(Clone, Default)]
@@ -1006,6 +1161,27 @@ mod tests {
             (undo, out)
         }
 
+        fn expire(&mut self, cutoff: u64) -> usize {
+            let before = self.clone();
+            self.each.retain(|v| v.1 >= cutoff);
+            for (key, page) in before.pages {
+                let of = |all: &[PlainVisit]| all.iter().filter(|v| v.0 == key).cloned().collect::<Vec<_>>();
+                let (had, left) = (of(&before.each), of(&self.each));
+                if had.len() == left.len() {
+                    continue;
+                }
+                let imported = |all: &[PlainVisit]| all.iter().any(|v| v.2.is_none());
+                let elsewhere = if imported(&had) && !imported(&left) { 0 } else { page.visits.saturating_sub(had.len() as u32) };
+                let p = self.pages.get_mut(&key).unwrap();
+                p.visits = left.len() as u32 + elsewhere;
+                p.last = left.iter().map(|v| v.1).max().unwrap_or(1);
+                if left.is_empty() && elsewhere != 1 {
+                    self.pages.remove(&key);
+                }
+            }
+            before.each.len() - self.each.len()
+        }
+
         fn undo(&mut self, (pages, each): PlainUndo) {
             for page in pages {
                 match self.pages.get_mut(page_key(&page.url)) {
@@ -1022,8 +1198,8 @@ mod tests {
         }
     }
 
-    /// Any sequence of visits, titles, failed loads, imports, pages removed, ranges cleared and
-    /// Undos leaves the same pages, titles, counts, dates and visits as plain lists, and no id
+    /// Any sequence of visits, titles, failed loads, imports, pages removed, ranges cleared,
+    /// Undos and expiries (with an Undo pending or not) leaves the same pages, titles, counts, dates and visits as plain lists, and no id
     /// ever names two pages. A clear takes as many pages as was counted. The browser's own list
     /// (`lointain_core::session`) holds the same after a visit, a title or an import, and nothing
     /// that is gone after a removal, before it is read again.
@@ -1049,7 +1225,7 @@ mod tests {
                 let mut url = |slash: bool| format!("https://{}.example{}", rnd(8), if slash { "/" } else { "" });
                 let (u, v) = (url(step % 2 == 0), url(step % 3 == 0));
                 let title = ["", "One", "Two"][rnd(3) as usize];
-                let what = rnd(13);
+                let what = rnd(14);
                 let at = format!("round {round}, step {step} ({what})");
                 // The browser's list is read again after these.
                 let mut again = true;
@@ -1105,6 +1281,12 @@ mod tests {
                         }
                         undo = Some((out, into));
                     }
+                    13 => {
+                        let cutoff = now - rnd(10) * 1800;
+                        let tx = db.conn.transaction().unwrap();
+                        assert_eq!(expire(&tx, int(cutoff)).unwrap(), plain.expire(cutoff), "{at}: how many");
+                        tx.commit().unwrap();
+                    }
                     _ => {
                         if let Some((out, removed)) = undo.take() {
                             plain.undo(out);
@@ -1157,6 +1339,8 @@ mod tests {
         let some = (0..400).filter(|i| i % 3 == 0).map(|i| format!("https://site{i}.example/secret-{i}-{}", "x".repeat(i % 90))).collect();
         db.apply(&Change::Remove { gone: Gone::pages(some), into: Removed::default() }).unwrap();
         assert!(!holds(&d, "secret-9-") && holds(&d, "secret-10-"), "a removed page is gone, the others are not");
+        assert_eq!(expire_at(&mut db, T + 200 + DAY, 1), Some(133));
+        assert!(!holds(&d, "secret-100-") && !holds(&d, "secret-199-") && holds(&d, "secret-200-"), "nor is one past its time");
         db.apply(&Change::Remove { gone: Gone::ALL, into: Removed::default() }).unwrap();
         assert!(!holds(&d, "secret"), "cleared: no address and no title is left");
         for d in [d, killed] {

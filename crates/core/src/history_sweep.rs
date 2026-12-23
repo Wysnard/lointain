@@ -57,6 +57,22 @@ impl Sweep {
     pub fn cleared((from, to): (u64, u64), now: u64) -> Sweep {
         Sweep { urls: vec![], range: Some((from, to.min(now + 1))), set_aside: from == 0 }
     }
+
+    /// Every visit before `cutoff` is past `[history] keep_days`.
+    pub fn expired(cutoff: u64) -> Sweep {
+        Sweep { urls: vec![], range: Some((0, cutoff)), set_aside: false }
+    }
+
+    /// The cutoff of one made by [`Sweep::expired`].
+    pub fn expired_to(&self) -> Option<u64> {
+        self.range.filter(|(from, _)| *from == 0 && self.urls.is_empty() && !self.set_aside).map(|(_, to)| to)
+    }
+
+    /// Whether `other`, a later sweep, takes all this one does.
+    pub fn within(&self, other: &Sweep) -> bool {
+        let inside = |(from, to): (u64, u64)| other.range.is_some_and(|(f, t)| f <= from && to <= t);
+        self.urls.is_empty() && !self.set_aside && self.range.is_some_and(inside)
+    }
 }
 
 /// The addresses Chromium may hold a page under: as Lointain shows it, as Lointain asked for it
@@ -110,6 +126,15 @@ mod tests {
     fn a_cleared_range_names_no_page_and_ends_now() {
         assert_eq!(Sweep::cleared((500, 1001), 1000), Sweep { urls: vec![], range: Some((500, 1001)), set_aside: false });
         assert_eq!(Sweep::cleared((0, u64::MAX), 1000), Sweep { urls: vec![], range: Some((0, 1001)), set_aside: true });
+    }
+
+    #[test]
+    fn a_later_expiry_takes_over_from_an_earlier_one_only() {
+        let expiry = Sweep::expired(500);
+        assert!(expiry.within(&Sweep::expired(600)) && !Sweep::expired(600).within(&expiry));
+        assert!(!Sweep::cleared((0, 400), 1000).within(&expiry), "clearing everything also deletes the files set aside");
+        assert!(!Sweep::pages(&["https://a.example/".into()]).within(&expiry));
+        assert_eq!(expiry.expired_to(), Some(500));
     }
 
     #[test]
