@@ -1,6 +1,6 @@
-$ cargo test -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- navigate_back zoom_from not_secure
 mutate seam-flows
-files crates/app/src/state/events.rs, crates/app/src/state/tabs.rs
+files crates/app/src/state/events.rs, crates/app/src/held.rs
 planted 2 edits from the list you wrote.
 killed    2. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -13,5 +13,5 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:179  edit: every page gets the lock. exit 101
-  killed    crates/app/src/state/tabs.rs:366  edit: a closed tab's page stays in Chromium. exit 101
+  killed    crates/app/src/state/events.rs:215  edit: every page gets the lock. exit 101
+  killed    crates/app/src/held.rs:195  edit: a closed tab's page stays in Chromium. exit 101

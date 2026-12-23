@@ -1,10 +1,31 @@
-# look-cache: planted defect (by hand, in place, file restored): crates/ui/src/look.rs: the cache key ignores the theme, so a theme change returns the old theme's colours
-# command: cargo test -q -p lointain-ui look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
-# exit 101
-FAIL  look-cache. a planted defect made the check fail at crates/ui/src/look.rs: the cache key ignores the theme (exit 101)
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain -p lointain-ui --lib look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
+# defect: crates/ui/src/look.rs:80 edit: look.rs: a cache hit ignores the theme (Air's tokens under a dark theme)
+# exit: 101
+# digest: 313a2b7b09ad7965
+FAIL  look-cache. a planted defect made the check fail at crates/ui/src/look.rs:80: edit: look.rs: a cache hit ignores the theme (Air's tokens under a dark theme) (exit 101)
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 233 filtered out; finished in 0.00s
+
+
+running 1 test
 look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction --- FAILED
-thread 'look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction' (26025131) panicked at crates/ui/src/look.rs:352:13:
+
+failures:
+
+---- look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction stdout ----
+
+thread 'look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction' (5484056) panicked at crates/ui/src/look.rs:352:13:
 assertion `left == right` failed
   left: false
  right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    look::tests::look_cache_matches_fresh_build_across_themes_colours_and_eviction
+
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-ui --lib`

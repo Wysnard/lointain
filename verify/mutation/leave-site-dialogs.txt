@@ -1,0 +1,20 @@
+$ cargo test -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
+mutate leave-site-dialogs
+files crates/engine/src/handlers.rs, crates/engine/src/mac/mod.rs
+planted 5 edits from the list you wrote.
+killed    5. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     5 of 5 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/engine/src/handlers.rs:118  edit: an open tab's page is left without asking. exit 101
+  killed    crates/engine/src/handlers.rs:118  edit: a preview window or the popup is left without asking. exit 101
+  killed    crates/engine/src/handlers.rs:118  edit: a closed tab's kept page asks when it is let go. exit 101
+  killed    crates/engine/src/mac/mod.rs:266  edit: Cancel on the dialog ends the process. exit 101
+  killed    crates/engine/src/mac/mod.rs:284  edit: Chromium sends a selector the app does not answer. exit 101

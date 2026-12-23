@@ -1,29 +1,25 @@
-# failing run before the fixes (captured in steps 128 and 225 on unmodified code)
-# command: cargo test -q -p lointain --lib overlay::bar_overlay_tests && cargo test -q -p lointain --test ui_flows -- battle_test::
-FAIL  cmd-t-bar-overlay-and-battle-invariants (6 tests failed before fixes)
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --lib overlay::bar_overlay_tests && cargo test -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
+# defect: crates/app/src/overlay.rs:18 edit: Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen
+# exit: 101
+# digest: 2891f51c89736068
+FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:18: edit: Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen (exit 101)
+running 3 tests
+.. 2/3
+overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles --- FAILED
 
----- battle_test::bar_window_on_key_does_not_swallow_cmd_t_when_bar_is_closed stdout ----
-thread 'battle_test::bar_window_on_key_does_not_swallow_cmd_t_when_bar_is_closed' panicked at crates/app/tests/ui_flows/battle_test.rs:83:5:
-Cmd+T landing on bar_window while bar is closed must OPEN the bar, not swallow it as a no-op close
+failures:
 
----- battle_test::open_bar_dismisses_active_confirm_modal stdout ----
-thread 'battle_test::open_bar_dismisses_active_confirm_modal' panicked at crates/app/tests/ui_flows/battle_test.rs:125:5:
-opening the command bar must dismiss any active confirm modal
+---- overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles stdout ----
 
----- battle_test::cmd_t_and_cmd_l_work_while_find_is_open stdout ----
-thread 'battle_test::cmd_t_and_cmd_l_work_while_find_is_open' panicked at crates/app/tests/ui_flows/battle_test.rs:95:5:
-Cmd+T while Find is open must open the command bar (got open=false, mode=Find)
+thread 'overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles' (5821034) panicked at crates/app/src/overlay.rs:319:13:
+hidden before the grace is over
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- battle_test::find_clears_highlights_on_original_tab_when_switching_tabs stdout ----
-thread 'battle_test::find_clears_highlights_on_original_tab_when_switching_tabs' panicked at crates/app/tests/ui_flows/battle_test.rs:159:5:
-StopFinding must be sent to t1 (where Find was active), not only to t2
 
----- battle_test::randomized_rapid_browser_stress_preserves_invariants stdout ----
-thread 'battle_test::randomized_rapid_browser_stress_preserves_invariants' panicked at crates/app/tests/ui_flows/battle_test.rs:70:5:
-step 39 (Cmd+T): overlapping bar-overlay modals: ["bar", "confirm"]
+failures:
+    overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles
 
----- battle_test::unicode_and_multibyte_input_never_panics_in_bar_and_find stdout ----
-thread 'battle_test::unicode_and_multibyte_input_never_panics_in_bar_and_find' panicked at crates/core/src/url.rs:94:27:
-start byte index 2 is not a char boundary; it is inside 'パ' (bytes 0..3 of string)
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.00s
 
-test result: FAILED.
+error: test failed, to rerun pass `-p lointain --lib`

@@ -1,42 +1,27 @@
-FAIL  pdf-preview. postcondition, bounded, exit 101
-# Seeded defect in throwaway copy (crates/core/src/url.rs): plant defect: never recognize .pdf paths
-# Command: sh verify/cargo-test.sh -q -p lointain-core -- url::tests commands::tests::local_pdf_row && sh verify/cargo-test.sh -q -p lointain --lib downloads::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- pdf_ clicking_finished_pdf typing_local_pdf
-# Exit: 101
-
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core -- url::tests commands::tests::local_pdf_row && sh verify/cargo-test.sh -q -p lointain --lib downloads::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- pdf_ clicking_finished_pdf typing_local_pdf
+# defect: crates/core/src/url.rs:148 edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs
+# exit: 101
+# digest: 09b65c129614dd8f
+FAIL  pdf-preview. a planted defect made the check fail at crates/core/src/url.rs:148: edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs (exit 101)
 running 5 tests
 ... 3/5
 url::tests::pdf_detection_and_local_paths --- FAILED
-commands::tests::local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder --- FAILED
-
+.
 failures:
 
 ---- url::tests::pdf_detection_and_local_paths stdout ----
 
-thread 'url::tests::pdf_detection_and_local_paths' (10725098) panicked at crates/core/src/url.rs:317:9:
-assertion failed: is_pdf_url("https://example.com/docs/report.pdf")
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
----- commands::tests::local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder stdout ----
-
-thread 'commands::tests::local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder' (10725095) panicked at crates/core/src/commands/tests.rs:148:5:
+thread 'url::tests::pdf_detection_and_local_paths' (4953229) panicked at crates/core/src/url.rs:571:9:
 assertion `left == right` failed
-  left: "Open file · Documents"
- right: "Preview PDF · Documents"
+  left: Some("file:///Users/me/My Report #1 (2026).pdf")
+ right: Some("file:///Users/me/My%20Report%20%231%20%282026%29.pdf")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    commands::tests::local_pdf_row_respects_preview_pdfs_toggle_and_shows_parent_folder
     url::tests::pdf_detection_and_local_paths
 
-test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 96 filtered out; finished in 0.00s
-
-
-warning: unused variable: `name`
-  --> crates/core/src/url.rs:37:9
-   |
-37 |     let name = path.trim().rsplit('/').next().unwrap_or("");
-   |         ^^^^ help: if this is intentional, prefix it with an underscore: `_name`
-   |
-   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 242 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

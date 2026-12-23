@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain --test engine_replay find_in_page
-# defect: crates/app/src/find.rs:119 edit: Chromium's count never reaches the pill
+# defect: crates/app/src/find.rs:139 edit: Chromium's count never reaches the pill
 # exit: 101
-# digest: 6be52499e7b0db39
-FAIL  seam-find. a planted defect made the check fail at crates/app/src/find.rs:119: edit: Chromium's count never reaches the pill (exit 101)
+# digest: a8ac4a5e450477ab
+FAIL  seam-find. a planted defect made the check fail at crates/app/src/find.rs:139: edit: Chromium's count never reaches the pill (exit 101)
 running 1 test
 core_flows::find_in_page_shows_chromiums_count_and_steps --- FAILED
 
@@ -11,7 +11,7 @@ failures:
 
 ---- core_flows::find_in_page_shows_chromiums_count_and_steps stdout ----
 
-thread 'core_flows::find_in_page_shows_chromiums_count_and_steps' (18598705) panicked at crates/app/tests/engine_replay/core_flows.rs:79:5:
+thread 'core_flows::find_in_page_shows_chromiums_count_and_steps' (5019048) panicked at crates/app/tests/engine_replay/core_flows.rs:79:5:
 assertion `left == right` failed
   left: None
  right: Some(Found { count: 3, active: 0 })
@@ -21,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     core_flows::find_in_page_shows_chromiums_count_and_steps
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 174 filtered out; finished in 0.04s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 229 filtered out; finished in 0.15s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

@@ -1,21 +1,35 @@
-space-jars-apart: 20 of 20 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
-caught: the counter never advances: every new space gets the same jar
-caught: an undo takes the jar counter back, so a let-go jar number is handed out again
-caught: an undo brings a signed-out space's old jar back
-caught: a jar named twice in a save is kept twice
-caught: a restore trusts the saved counter even when a saved jar is past it
-caught: signing out takes the next number up, which another space may hold
-caught: a lost session hands out the highest jar folder still on disk
-caught: a space takes a mapped jar whose folder is gone (it would start in an empty folder under an old number)
-caught: the map is read by place, not by name: a renamed space takes another's folder
-caught: a start after a crash copies the original profile over the jars again
-caught: resetting the original profile's space moves it off the profile that holds the extensions
-caught: the first space takes the original profile over its own logins
-caught: the first space takes the original profile while another space has it
-caught: the recorded drops are forgotten at the next start
-caught: a let-go original profile is taken back (review of 9fc7708, finding 2)
-caught: the original profile's drop is forgotten once the wipe is done
-caught: a space still naming the let-go original profile keeps reading it
-caught: a jar no space names is forgotten, not kept under its name
-caught: dropping the original profile does not mark it gone for good
-caught: the saved map keeps the spaces' names from the start (finding 1)
+$ cargo test -p lointain-core --lib model::jars
+mutate space-jars-apart
+files crates/core/src/model/jars.rs
+planted 20 edits from the list you wrote.
+killed    20. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     20 of 20 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/model/jars.rs:88  edit: the counter never advances: every new space gets the same jar. exit 101
+  killed    crates/core/src/model/jars.rs:135  edit: an undo takes the jar counter back, so a let-go jar number is handed out again. exit 101
+  killed    crates/core/src/model/jars.rs:137  edit: an undo brings a signed-out space's old jar back. exit 101
+  killed    crates/core/src/model/jars.rs:307  edit: a jar named twice in a save is kept twice. exit 101
+  killed    crates/core/src/model/jars.rs:310  edit: a restore trusts the saved counter even when a saved jar is past it. exit 101
+  killed    crates/core/src/model/jars.rs:126  edit: signing out takes the next number up, which another space may hold. exit 101
+  killed    crates/core/src/model/jars.rs:160  edit: a lost session hands out the highest jar folder still on disk. exit 101
+  killed    crates/core/src/model/jars.rs:257  edit: a space takes a mapped jar whose folder is gone (it would start in an empty folder under an old number). exit 101
+  killed    crates/core/src/model/jars.rs:257  edit: the map is read by place, not by name: a renamed space takes another's folder. exit 101
+  killed    crates/core/src/model/jars.rs:248  edit: a start after a crash copies the original profile over the jars again. exit 101
+  killed    crates/core/src/model/jars.rs:122  edit: resetting the original profile's space moves it off the profile that holds the extensions. exit 101
+  killed    crates/core/src/model/jars.rs:198  edit: the first space takes the original profile over its own logins. exit 101
+  killed    crates/core/src/model/jars.rs:196  edit: the first space takes the original profile while another space has it. exit 101
+  killed    crates/core/src/model/jars.rs:222  edit: the recorded drops are forgotten at the next start. exit 101
+  killed    crates/core/src/model/jars.rs:197  edit: a let-go original profile is taken back (review of 9fc7708, finding 2). exit 101
+  killed    crates/core/src/model/jars.rs:194  edit: the original profile's drop is forgotten once the wipe is done. exit 101
+  killed    crates/core/src/model/jars.rs:206  edit: a space still naming the let-go original profile keeps reading it. exit 101
+  killed    crates/core/src/model/jars.rs:226  edit: a jar no space names is forgotten, not kept under its name. exit 101
+  killed    crates/core/src/model/jars.rs:63  edit: dropping the original profile does not mark it gone for good. exit 101
+  killed    crates/core/src/model/jars.rs:74  edit: the saved map keeps the spaces' names from the start (finding 1). exit 101

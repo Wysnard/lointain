@@ -1,15 +1,24 @@
-# planted defect (by hand, reverted): crates/core/src/agent_run.rs: reaches_tab skips the check that the run opened the tab (any tab in its folder)
-# command: cargo test -q -p lointain-core --lib agent_run && cargo test -q -p lointain-core --lib cli:: && cargo test -q -p lointain-core --test cli_parse && cargo test -q -p lointain --test whole_app -- cli_ipc:: && cargo test -q -p lointain --test ui_flows -- folders::
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_run && sh verify/cargo-test.sh -q -p lointain-core --lib cli:: && sh verify/cargo-test.sh -q -p lointain-core --test cli_parse && sh verify/cargo-test.sh -q -p lointain --test whole_app -- cli_ipc:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: sleeping_tabs::working_set
+# defect: crates/core/src/agent_run.rs:92 edit: a tab the person drags into the folder is reached
 # exit: 101
-FAIL  agent-run-tokens. a planted defect made the check fail at crates/core/src/agent_run.rs: a tab the person dragged into the folder is reached (exit 101)
+# digest: 245f9c55bae313e5
+FAIL  agent-run-tokens. a planted defect made the check fail at crates/core/src/agent_run.rs:92: edit: a tab the person drags into the folder is reached (exit 101)
+running 9 tests
+....... 7/9
 agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs --- FAILED
-
+.
 failures:
---
-thread 'agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs' (27574200) panicked at crates/core/src/agent_run.rs:261:9:
+
+---- agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs stdout ----
+
+thread 'agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs' (5825917) panicked at crates/core/src/agent_run.rs:261:9:
 the person's tab, though in the folder
 
---
-test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 195 filtered out; finished in 0.00s
+
+failures:
+    agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 239 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

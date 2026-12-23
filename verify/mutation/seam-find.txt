@@ -13,7 +13,7 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/find.rs:119  edit: Chromium's count never reaches the pill. exit 101
-  killed    crates/app/src/find.rs:107  edit: typing never searches. exit 101
-  killed    crates/app/src/find.rs:146  edit: Esc leaves the highlights on the page. exit 101
-  killed    crates/app/src/find.rs:113  edit: counts from another tab are shown. exit 101
+  killed    crates/app/src/find.rs:139  edit: Chromium's count never reaches the pill. exit 101
+  killed    crates/app/src/find.rs:127  edit: typing never searches. exit 101
+  killed    crates/app/src/find.rs:133  edit: counts from another tab are shown. exit 101
+  killed    crates/app/src/find.rs:197  edit: Esc leaves the highlights on the page. exit 101

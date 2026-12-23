@@ -1,18 +1,18 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test perf_gate
-# defect: crates/app/src/state/events.rs:151 edit: the same loading state again redraws
+# command: sh verify/cargo-test.sh -q -p lointain --test perf_gate
+# defect: crates/app/src/state/events.rs:185 edit: the same loading state again redraws
 # exit: 101
-# digest: 9c1fdf8a381fb742
-FAIL  ui-idle-no-work. a planted defect made the check fail at crates/app/src/state/events.rs:151: edit: the same loading state again redraws (exit 101)
-running 12 tests
-..... 5/12
+# digest: 345c5e3720398759
+FAIL  ui-idle-no-work. a planted defect made the check fail at crates/app/src/state/events.rs:185: edit: the same loading state again redraws (exit 101)
+running 13 tests
+... 3/13
 a_page_repeating_its_news_costs_no_redraw --- FAILED
-......
+.........
 failures:
 
 ---- a_page_repeating_its_news_costs_no_redraw stdout ----
 
-thread 'a_page_repeating_its_news_costs_no_redraw' (18696056) panicked at crates/app/tests/perf_gate.rs:162:5:
+thread 'a_page_repeating_its_news_costs_no_redraw' (5534564) panicked at crates/app/tests/perf_gate.rs:163:5:
 assertion `left == right` failed: the same title and loading state, again, redrew the browser UI
   left: 50
  right: 0
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     a_page_repeating_its_news_costs_no_redraw
 
-test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
 
 error: test failed, to rerun pass `-p lointain --test perf_gate`

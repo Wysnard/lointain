@@ -13,7 +13,7 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/session.rs:281  edit: the axis is not saved. exit 101
-  killed    crates/core/src/session.rs:437  edit: a damaged share is restored out of range. exit 101
-  killed    crates/core/src/session.rs:437  edit: an older save without a share gets 0. exit 101
-  killed    crates/core/src/session.rs:281  edit: sides swap on restore. exit 101
+  killed    crates/core/src/session.rs:406  edit: the axis is not saved. exit 101
+  killed    crates/core/src/session.rs:615  edit: a damaged share is restored out of range. exit 101
+  killed    crates/core/src/session.rs:615  edit: an older save without a share gets 0. exit 101
+  killed    crates/core/src/session.rs:406  edit: sides swap on restore. exit 101

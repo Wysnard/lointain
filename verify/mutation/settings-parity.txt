@@ -1,0 +1,21 @@
+$ cargo test -q -p lointain-core settings::tests && cargo test -q -p lointain-core cli::tests && cargo test -q -p lointain --lib cli::tests && cargo test -q -p lointain --lib settings::tests::command_bar_modifies_every_config_parameter_and_shortcut_preserving_comments
+mutate settings-parity
+files crates/core/src/settings.rs, crates/core/src/cli.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/settings.rs:753  edit: "icon_labels" => TomlValue::Bool(cfg.icon_labels), becomes "icon_labels" => TomlValue::Bool(!cfg.icon_labels),. exit 101
+  killed    crates/core/src/settings.rs:680  edit: if items.len() < min_items { becomes if false && items.len() < min_items {. exit 101
+  killed    crates/core/src/settings.rs:901  edit: && matches!(chord.key, Key::Char('q' | 'h' | 'm' | 'c' | 'v' | 'x' | 'a' | 'z')) becomes && false. exit 101
+  killed    crates/core/src/cli.rs:418  edit: "keys" | "shortcuts" | "keybindings" => Cmd::Keys(parse_keys(tail)?), becomes "shortcuts_disabled" => Cmd::Keys(parse_keys(tail)?),. exit 101
+  killed    crates/core/src/settings.rs:47  edit: settings nothing reads are offered. exit 101
+  killed    crates/core/src/settings.rs:64  edit: a reset wipes hidden settings unseen. exit 101

@@ -1,8 +1,25 @@
-# planted defect (by hand, reverted): crates/app/src/state/folders.rs: let_go_folder leaves the folder's pages open (drop_tab_pages skipped)
-# command: cargo test -q -p lointain --test ui_flows -- folders:: && cargo test -q -p lointain --test whole_app -- an_agent_run
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: && sh verify/cargo-test.sh -q -p lointain --test whole_app -- an_agent_run
+# defect: crates/app/src/state/folders.rs:650 edit: the pages of a folder let go stay open
 # exit: 101
-FAIL  folder-app-flows. a planted defect made the check fail at crates/app/src/state/folders.rs: let_go_folder leaves the folder's pages open (exit 101)
+# digest: b7a3c5ad652b4e59
+FAIL  folder-app-flows. a planted defect made the check fail at crates/app/src/state/folders.rs:650: edit: the pages of a folder let go stay open (exit 101)
+running 24 tests
+....... 7/24
 folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu --- FAILED
-thread 'folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu' (24734808) panicked at crates/app/tests/ui_flows/folders.rs:151:9:
+................
+failures:
+
+---- folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu stdout ----
+
+thread 'folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu' (4568088) panicked at crates/app/tests/ui_flows/folders.rs:155:9:
 the page of TabId(8) closes; sent [SetColorScheme(None), ClosePopover, ClosePopover]
-test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 251 filtered out; finished in 0.11s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu
+
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 319 filtered out; finished in 0.52s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -1,7 +1,9 @@
-# mutant: hidden tabs would trigger display resync work
+# made by 100x verify mutate
 # command: cargo test -q -p lointain-engine --lib display_sync
+# defect: crates/engine/src/display_sync.rs:233 edit: hidden tabs would trigger display resync work
 # exit: 101
-
+# digest: 1971377f001c209d
+FAIL  display-sync-resync. a planted defect made the check fail at crates/engine/src/display_sync.rs:233: edit: hidden tabs would trigger display resync work (exit 101)
 running 13 tests
 ............ 12/13
 display_sync::tests::hidden_page_never_produces_resync_work --- FAILED
@@ -10,7 +12,7 @@ failures:
 
 ---- display_sync::tests::hidden_page_never_produces_resync_work stdout ----
 
-thread 'display_sync::tests::hidden_page_never_produces_resync_work' (1304350) panicked at crates/engine/src/display_sync.rs:383:13:
+thread 'display_sync::tests::hidden_page_never_produces_resync_work' (4810814) panicked at crates/engine/src/display_sync.rs:383:13:
 trigger ScreenChanged must be no-op with no shown page
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -18,8 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     display_sync::tests::hidden_page_never_produces_resync_work
 
-test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 87 filtered out; finished in 0.00s
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 89 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`
-
-FAIL  display-sync-resync: the check failed on the seeded defect (exit 101)

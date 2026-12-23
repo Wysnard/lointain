@@ -13,5 +13,5 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/model/mod.rs:804  edit: the end of a list is refused. exit 101
-  killed    crates/core/src/model/mod.rs:821  edit: a reorder of the active tab hands it to a neighbour. exit 101
+  killed    crates/core/src/model/mod.rs:870  edit: the end of a list is refused. exit 101
+  killed    crates/core/src/model/mod.rs:887  edit: a reorder of the active tab hands it to a neighbour. exit 101

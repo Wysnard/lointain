@@ -1,18 +1,18 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test engine_replay -- switching_tabs a_link_opens a_link_from a_shortcut closes_itself failed_load_and named_favicon deleting_a_space picked_again find_closed_from
-# defect: crates/app/src/state/events.rs:257 edit: a shortcut pressed in the page is ignored
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- switching_tabs a_link_opens a_link_from a_shortcut closes_itself failed_load_and named_favicon deleting_a_space picked_again find_closed_from
+# defect: crates/app/src/state/events.rs:326 edit: a shortcut pressed in the page is ignored
 # exit: 101
-# digest: 3bd277aec434b6c9
-FAIL  seam-events. a planted defect made the check fail at crates/app/src/state/events.rs:257: edit: a shortcut pressed in the page is ignored (exit 101)
+# digest: 6b84cec5fe4435c5
+FAIL  seam-events. a planted defect made the check fail at crates/app/src/state/events.rs:326: edit: a shortcut pressed in the page is ignored (exit 101)
 running 12 tests
-.......... 10/12
+..... 5/12
 core_flows::a_shortcut_from_the_page_runs --- FAILED
-.
+......
 failures:
 
 ---- core_flows::a_shortcut_from_the_page_runs stdout ----
 
-thread 'core_flows::a_shortcut_from_the_page_runs' (18812977) panicked at crates/app/tests/engine_replay/core_flows.rs:387:5:
+thread 'core_flows::a_shortcut_from_the_page_runs' (4644303) panicked at crates/app/tests/engine_replay/core_flows.rs:388:5:
 ⌘W from inside the page closed the tab
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     core_flows::a_shortcut_from_the_page_runs
 
-test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 164 filtered out; finished in 0.19s
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 218 filtered out; finished in 0.16s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

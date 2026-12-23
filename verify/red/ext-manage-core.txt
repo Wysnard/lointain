@@ -1,12 +1,50 @@
-# seeded defect: script() splices values raw instead of as JSON strings (crates/core/src/ext_manage.rs, q closure)
+# made by 100x verify mutate
 # command: cargo test -p lointain-core --lib ext_manage
+# defect: crates/core/src/ext_manage.rs:602 edit: Lointain's own extension is listed as the person's
 # exit: 101
-FAIL  ext-manage-core. a seeded defect made the check fail: script() splices values raw instead of as JSON strings (crates/core/src/ext_manage.rs, q closure) (exit 101)
+# digest: 1f3a3ff8e1d642eb
+FAIL  ext-manage-core. a planted defect made the check fail at crates/core/src/ext_manage.rs:602: edit: Lointain's own extension is listed as the person's (exit 101)
+Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling lointain-core v0.2.2 (<project>/crates/core)
+warning: variable does not need to be mutable
+   --> crates/core/src/ext_manage.rs:600:9
+    |
+600 |     let mut wire: Wire = serde_json::from_str(value).map_err(|e| format!("Chromium's answer was not a list of extensions: {e}"))?;
+    |         ----^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `lointain-core` (lib test) generated 1 warning (run `cargo fix --lib -p lointain-core --tests` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 20.81s
+     Running unittests src/lib.rs (~/.t3/worktrees/lointain/chore-ledger-cleanup-5a11087f854eeb70/target/lc/slots/1/target/verify-copies/copy-0/debug/deps/lointain_core-7fe1b90cecf8560f)
+
+running 8 tests
 test ext_manage::tests::manager_addresses_point_at_settings_with_the_extension_kept ... ok
+test ext_manage::tests::summaries_say_where_it_runs_or_why_it_is_off ... ok
 test ext_manage::tests::sites_people_type_become_patterns_chromium_grants ... ok
 test ext_manage::tests::ops_refuse_bad_ids_and_sites_before_chromium_sees_them ... ok
-test ext_manage::tests::summaries_say_where_it_runs_or_why_it_is_off ... ok
-test ext_manage::tests::scripts_embed_values_as_json_and_always_read_back ... FAILED
-test ext_manage::tests::answers_read_chromiums_state_and_its_refusals ... ok
-thread 'ext_manage::tests::scripts_embed_values_as_json_and_always_read_back' (20008582) panicked at crates/core/src/ext_manage.rs:570:9:
-test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 172 filtered out; finished in 0.00s
+test ext_manage::tests::removing_loading_and_shortcuts_are_chromiums_own_calls ... ok
+test ext_manage::tests::scripts_embed_values_as_json_and_always_read_back ... ok
+test ext_manage::tests::shortcuts_people_type_become_chromiums_keybindings ... ok
+test ext_manage::tests::answers_read_chromiums_state_and_its_refusals ... FAILED
+
+failures:
+
+---- ext_manage::tests::answers_read_chromiums_state_and_its_refusals stdout ----
+
+thread 'ext_manage::tests::answers_read_chromiums_state_and_its_refusals' (5417866) panicked at crates/core/src/ext_manage.rs:988:9:
+assertion `left == right` failed: Lointain's own is no extension of the person's
+  left: ["ddajlknhbegbpnlglnhiclhgchlnobap", "cfgkpmnofieeifbffhinkhnpglkipllp"]
+ right: ["cfgkpmnofieeifbffhinkhnpglkipllp"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ext_manage::tests::answers_read_chromiums_state_and_its_refusals
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 240 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1,34 +1,32 @@
+# made by 100x verify mutate
+# command: node site/check-tour.cjs
+# defect: site/horizon/tour.js:10 arithmetic: - becomes +
+# exit: 1
+# digest: bff3e786e99dbc45
+FAIL  horizon-tour. a planted defect made the check fail at site/horizon/tour.js:10: arithmetic: - becomes + (exit 1)
 node:assert:95
   throw new AssertionError(obj);
   ^
 
-AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-+ actual - expected
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
 
-  [
-    false,
-    false,
-    false,
-+   true,
-    false,
--   true
-  ]
+'hidden' !== ''
 
-    at Object.<anonymous> (/Users/vincentlay/.t3/worktrees/lointain/t3-9fa155bd-e99d40592f267ee4/target/red/site/check-tour.cjs:38:12)
+    at <project>/site/check-tour.cjs:31:39
+    at Array.forEach (<anonymous>)
+    at Object.<anonymous> (<project>/site/check-tour.cjs:31:14)
     at Module._compile (node:internal/modules/cjs/loader:1730:14)
     at Object..js (node:internal/modules/cjs/loader:1895:10)
     at Module.load (node:internal/modules/cjs/loader:1465:32)
     at Function._load (node:internal/modules/cjs/loader:1282:12)
     at TracingChannel.traceSync (node:diagnostics_channel:322:14)
     at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)
-    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
-    at node:internal/main/run_main_module:36:49 {
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5) {
   generatedMessage: true,
   code: 'ERR_ASSERTION',
-  actual: [ false, false, false, true, false ],
-  expected: [ false, false, false, false, true ],
-  operator: 'deepStrictEqual'
+  actual: 'hidden',
+  expected: '',
+  operator: 'strictEqual'
 }
 
 Node.js v22.16.0
-FAIL nearest chapter with Math.floor instead of Math.round

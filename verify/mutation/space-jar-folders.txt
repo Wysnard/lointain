@@ -1,12 +1,33 @@
-space-jar-folders: 10 of 11 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
-caught: jar 0 is not the original profile
-caught: the upgrade leaves the cookies (Network/Cookies) behind
-caught: a copy cut short is left behind
-caught: a copy cut short is counted as a jar on disk
-caught: every jar folder is removed, dropped or not (the review's finding 1 and 2)
-caught: the jars no space names are removed instead of the dropped ones
-caught: a dropped jar is seeded anyway
-caught: resetting the original profile's space leaves its passwords and autofill
-caught: a reset of the first Space empties its cookie store again at the next start
-caught: a reset takes the storage extensions share with sites (finding 3)
-MISSED: a jar is copied over again on every start, losing its own logins
+$ cargo test -p lointain-engine --lib jars::
+mutate space-jar-folders
+files crates/engine/src/jars.rs
+planted 13 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     12 of 13 caught of the defects that ran, 92.3%.
+
+survivors. Each is a defect the check did not notice.
+  crates/engine/src/jars.rs:144  edit: a jar is copied over again on every start, losing its own logins
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/engine/src/jars.rs:44  edit: jar 0 is not the original profile. exit 101
+  survived  crates/engine/src/jars.rs:144  edit: a jar is copied over again on every start, losing its own logins
+  killed    crates/engine/src/jars.rs:27  edit: the upgrade leaves the cookies (Network/Cookies) behind. exit 101
+  killed    crates/engine/src/jars.rs:121  edit: a copy cut short is left behind. exit 101
+  killed    crates/engine/src/jars.rs:85  edit: a copy cut short is counted as a jar on disk. exit 101
+  killed    crates/engine/src/jars.rs:124  edit: every jar folder is removed, dropped or not (the review's finding 1 and 2). exit 101
+  killed    crates/engine/src/jars.rs:124  edit: the jars no space names are removed instead of the dropped ones. exit 101
+  killed    crates/engine/src/jars.rs:142  edit: a dropped jar is seeded anyway. exit 101
+  killed    crates/engine/src/jars.rs:135  edit: resetting the original profile's space leaves its passwords and autofill. exit 101
+  killed    crates/engine/src/jars.rs:135  edit: a reset of the first Space empties its cookie store again at the next start. exit 101
+  killed    crates/engine/src/jars.rs:70  edit: a reset takes the storage extensions share with sites (finding 3). exit 101
+  killed    crates/engine/src/jars.rs:132  edit: Chromium opens a removed jar again, as logins no Space uses. exit 101
+  killed    crates/engine/src/jars.rs:185  edit: the profiles of Spaces that stay leave Chromium's list. exit 101

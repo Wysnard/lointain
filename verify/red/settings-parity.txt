@@ -1,27 +1,36 @@
+# made by 100x verify mutate
 # command: cargo test -q -p lointain-core settings::tests && cargo test -q -p lointain-core cli::tests && cargo test -q -p lointain --lib cli::tests && cargo test -q -p lointain --lib settings::tests::command_bar_modifies_every_config_parameter_and_shortcut_preserving_comments
-# defect: crates/core/src/settings.rs: inverted icon_labels value_of breaks defaults_round_trip_to_config_default
+# defect: crates/core/src/settings.rs:753 edit: "icon_labels" => TomlValue::Bool(cfg.icon_labels), becomes "icon_labels" => TomlValue::Bool(!cfg.icon_labels),
 # exit: 101
-FAIL  settings-parity. planted defect caught (inverted icon_labels value_of, exit 101)
-
-
-running 6 tests
-..... 5/6
+# digest: 8961da77a66686b6
+FAIL  settings-parity. a planted defect made the check fail at crates/core/src/settings.rs:753: edit: "icon_labels" => TomlValue::Bool(cfg.icon_labels), becomes "icon_labels" => TomlValue::Bool(!cfg.icon_labels), (exit 101)
+running 11 tests
+........ 8/11
 settings::tests::defaults_round_trip_to_config_default --- FAILED
-
+settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values --- FAILED
+.
 failures:
 
 ---- settings::tests::defaults_round_trip_to_config_default stdout ----
 
-thread 'settings::tests::defaults_round_trip_to_config_default' (12681897) panicked at crates/core/src/settings.rs:742:9:
+thread 'settings::tests::defaults_round_trip_to_config_default' (4620349) panicked at crates/core/src/settings.rs:1082:9:
 assertion `left == right` failed
-  left: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, popup: "right" }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: true, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "light" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" } }
- right: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, popup: "right" }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: false, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "light" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" } }
+  left: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: true, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 } }
+ right: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: false, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, private: Private { look: "night" }, ai: Ai { provider: "", model: "", endpoint: "" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 } }
+
+---- settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values stdout ----
+
+thread 'settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values' (4620348) panicked at crates/core/src/settings.rs:1003:9:
+assertion `left == right` failed
+  left: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: true, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, private: Private { look: "night" }, ai: Ai { provider: "ollama", model: "llama3.2", endpoint: "http://127.0.0.1:11434" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 } }
+ right: Config { transparency: "medium", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, home: "", extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, spaces: ["Personal", "Work"], restore_session: true, icon_labels: false, mods: Mods { enabled: true }, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, private: Private { look: "night" }, ai: Ai { provider: "ollama", model: "llama3.2", endpoint: "http://127.0.0.1:11434" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 } }
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
+    settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values
     settings::tests::defaults_round_trip_to_config_default
 
-test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 114 filtered out; finished in 0.00s
+test result: FAILED. 9 passed; 2 failed; 0 ignored; 0 measured; 236 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

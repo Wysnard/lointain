@@ -1,0 +1,19 @@
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay tab_rows_never_go_stale
+mutate tab-row-memo
+files crates/app/src/view/rows.rs
+planted 4 edits from the list you wrote.
+killed    4. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     4 of 4 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/view/rows.rs:262  edit: a row keeps an old title. exit 101
+  killed    crates/app/src/view/rows.rs:262  edit: a row keeps an old address. exit 101
+  killed    crates/app/src/view/rows.rs:266  edit: a row keeps an old icon. exit 101
+  killed    crates/app/src/view/rows.rs:241  edit: a row goes on loading. exit 101

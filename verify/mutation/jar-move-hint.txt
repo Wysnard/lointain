@@ -1,33 +1,52 @@
-jar-move-hint: 30 of 31 planted defects caught (by hand, in place; 100x mutate cannot copy this repo's symlinked .claude/skills)
-caught: a busy page moves without asking
-caught: a page that is not busy is never moved
-caught: a page that never answers holds the move forever
-caught: every page asks the other Spaces, not only sign-in pages
-caught: the hint names a Space that holds no cookies for the site
-caught: a stale or foreign answer shows the hint
-caught: the wait for a silent page arms no wake
-caught: a move whose destination went still asks
-caught: a closed tab's move still asks
-caught: a second sign-in question overwrites the first
-caught: a page out of view is never asked again
-caught: the first Space's reset wipes the cookies of sign-ins made after it at the next start
-caught: a move made while another waits is dropped (finding 9)
-caught: the first Space's reset records the original profile as let go
-caught: a move never asks the page whether it is busy
-caught: a move made while another waits overtakes it or is lost (finding 4)
-caught: a jar is let go without being recorded in jars.json (findings 2 and 4)
-caught: a held drop lands in whichever Space is on screen at the answer (finding 3)
-caught: a held selection moves whatever is selected at the answer (finding 3)
-caught: the first Space's reset is not recorded in jars.json (finding 5)
-caught: the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5)
-caught: an older snapshot is written over a newer jar map (finding 1)
-caught: forgetting a kept jar does not record its drop (finding 6)
-caught: a save of the session leaves jars.json as it was at start (finding 1)
-caught: moves queued behind a cancelled confirmation stall (finding 4)
-caught: a move made while the busy question is open skips the queue (targeted review, finding 2)
-caught: a plain save in a burst drops the burst's jars.json write (targeted review, finding 1)
-caught: an app write undoes a forget recorded on disk (targeted review, finding 3)
-caught: a stale socket file counts as a running app (targeted review, finding 3)
-MISSED: private sign-in pages ask the other Spaces
-caught: jars.json writers take no lock (targeted review, finding 3) (after the test timed the forget in its own thread; rerun alone)
-equivalent: the private guard is doubled by tab_jar, which has no jar for a private tab (returns before asking)
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- space_jars:: sidebar_moves:: sidebar_dnd_sleep:: && sh verify/cargo-test.sh -q -p lointain --lib jars:: && sh verify/cargo-test.sh -q -p lointain --lib session_file_tests && sh verify/cargo-test.sh -q -p lointain-engine --lib jars::
+mutate jar-move-hint
+files crates/app/src/jars.rs, crates/engine/src/jars.rs, crates/app/src/confirm.rs, crates/app/src/files.rs, crates/app/src/cli.rs
+planted 32 edits from the list you wrote.
+killed    31. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     31 of 32 caught of the defects that ran, 96.9%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/confirm.rs:437  edit: moves queued behind a cancelled confirmation stall (finding 4)
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/jars.rs:135  edit: a busy page moves without asking. exit 101
+  killed    crates/app/src/jars.rs:135  edit: a page that is not busy is never moved. exit 101
+  killed    crates/app/src/jars.rs:176  edit: a page that never answers holds the move forever. exit 101
+  killed    crates/app/src/jars.rs:194  edit: private sign-in pages ask the other Spaces. exit 101
+  killed    crates/app/src/jars.rs:194  edit: every page asks the other Spaces, not only sign-in pages. exit 101
+  killed    crates/app/src/jars.rs:230  edit: the hint names a Space that holds no cookies for the site. exit 101
+  killed    crates/app/src/jars.rs:216  edit: a stale or foreign answer shows the hint. exit 101
+  killed    crates/app/src/jars.rs:172  edit: the wait for a silent page arms no wake. exit 101
+  killed    crates/app/src/jars.rs:129  edit: a move whose destination went still asks. exit 101
+  killed    crates/app/src/jars.rs:134  edit: a closed tab's move still asks. exit 101
+  killed    crates/app/src/jars.rs:208  edit: a second sign-in question overwrites the first. exit 101
+  killed    crates/app/src/jars.rs:199  edit: a page out of view is never asked again. exit 101
+  killed    crates/engine/src/jars.rs:135  edit: the first Space's reset wipes the cookies of sign-ins made after it at the next start. exit 101
+  killed    crates/app/src/jars.rs:85  edit: a move made while another waits is dropped (finding 9). exit 101
+  killed    crates/app/src/jars.rs:409  edit: the first Space's reset records the original profile as let go. exit 101
+  killed    crates/app/src/jars.rs:90  edit: a move never asks the page whether it is busy. exit 101
+  killed    crates/app/src/jars.rs:84  edit: a move made while another waits overtakes it or is lost (finding 4). exit 101
+  killed    crates/app/src/jars.rs:347  edit: a jar is let go without being recorded in jars.json (findings 2 and 4). exit 101
+  killed    crates/app/src/jars.rs:261  edit: a held drop lands in whichever Space is on screen at the answer (finding 3). exit 101
+  killed    crates/app/src/jars.rs:264  edit: a held selection moves whatever is selected at the answer (finding 3). exit 101
+  killed    crates/app/src/jars.rs:407  edit: the first Space's reset is not recorded in jars.json (finding 5). exit 101
+  killed    crates/app/src/jars.rs:450  edit: the wipe is not marked done before Chromium starts: a crash wipes twice (finding 5). exit 101
+  killed    crates/app/src/jars.rs:488  edit: an older snapshot is written over a newer jar map (finding 1). exit 101
+  killed    crates/app/src/jars.rs:383  edit: forgetting a kept jar does not record its drop (finding 6). exit 101
+  killed    crates/app/src/jars.rs:363  edit: a save of the session leaves jars.json as it was at start (finding 1). exit 101
+  survived  crates/app/src/confirm.rs:437  edit: moves queued behind a cancelled confirmation stall (finding 4)
+  killed    crates/app/src/jars.rs:83  edit: a move made while the busy question is open skips the queue (targeted review, finding 2). exit 101
+  killed    crates/app/src/files.rs:274  edit: a plain save in a burst drops the burst's jars.json write (targeted review, finding 1). exit 101
+  killed    crates/app/src/jars.rs:495  edit: an app write undoes a forget recorded on disk (targeted review, finding 3). exit 101
+  killed    crates/app/src/jars.rs:463  edit: jars.json writers take no lock (targeted review, finding 3). exit 101
+  killed    crates/app/src/cli.rs:1872  edit: a stale socket file counts as a running app (targeted review, finding 3). exit 101
+  killed    crates/app/src/files.rs:319  edit: a flush answers before anything is written. exit 101

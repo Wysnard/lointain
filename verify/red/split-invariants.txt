@@ -1,197 +1,196 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-core model::tests
-# defect: crates/core/src/model/mod.rs:1144 edit: a tab can be in two splits
+# defect: crates/core/src/model/mod.rs:1243 edit: a tab can be in two splits
 # exit: 101
-# digest: 14ec2937da5e3f58
-FAIL  split-invariants. a planted defect made the check fail at crates/core/src/model/mod.rs:1144: edit: a tab can be in two splits (exit 101)
-........... 11/21
-model::tests::a_split_pairs_two_tabs_and_closing_either_ends_it --- FAILED
-....... 19/21
-model::tests::invariants_hold_and_refusals_are_noops --- FAILED
-.
-failures:
-
----- model::tests::a_split_pairs_two_tabs_and_closing_either_ends_it stdout ----
-
-thread 'model::tests::a_split_pairs_two_tabs_and_closing_either_ends_it' (18372891) panicked at crates/core/src/model/tests.rs:330:5:
+# digest: 9206aeea59a74ca7
+FAIL  split-invariants. a planted defect made the check fail at crates/core/src/model/mod.rs:1243: edit: a tab can be in two splits (exit 101)
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: 2
- right: 1
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
----- model::tests::invariants_hold_and_refusals_are_noops stdout ----
-
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:217:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: Column
- right: Row
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:218:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: (TabId(3), TabId(2))
- right: (TabId(2), TabId(3))
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:218:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
 assertion `left == right` failed
-  left: (TabId(3), TabId(2))
- right: (TabId(2), TabId(3))
+  left: (TabId(3), TabId(4))
+ right: (TabId(4), TabId(2))
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:218:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:272:21:
 assertion `left == right` failed
-  left: (TabId(3), TabId(2))
- right: (TabId(2), TabId(3))
+  left: Row
+ right: Column
+
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:272:21:
+assertion `left == right` failed
+  left: Row
+ right: Column
+
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:273:21:
+assertion `left == right` failed
+  left: (TabId(2), TabId(3))
+ right: (TabId(3), TabId(2))
 proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
 proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
-cc 8fa51a036fe5755de968d42237d5982d6329545c5a49b8cc56f34ef94a6196e9
+cc dc2c8ac3d0b0b8de9717055da990a2695460981604018acb7afe01318bf2035b
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18372897) panicked at crates/core/src/model/tests.rs:196:1:
-Test failed: assertion `left == right` failed
-  left: (TabId(3), TabId(2))
- right: (TabId(2), TabId(3)).
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4931631) panicked at crates/core/src/model/tests.rs:251:1:
+Test failed: invariants broken: ["tab TabId(3) in two splits", "tab TabId(2) in two splits"] at crates/core/src/model/tests.rs:392.
 minimal failing input: ops = [
     New(
         0,
     ),
     New(
-        2,
+        0,
     ),
-    Split(
-        3,
-        4,
+    New(
         0,
     ),
     Split(
+        8,
         1,
         0,
+    ),
+    Split(
+        4,
+        1,
         0,
     ),
 ]
-	successes: 102
+	successes: 338
 	local rejects: 0
 	global rejects: 0
 
@@ -200,7 +199,8 @@ minimal failing input: ops = [
 failures:
     model::tests::a_split_pairs_two_tabs_and_closing_either_ends_it
     model::tests::invariants_hold_and_refusals_are_noops
+    model::tests::splitting_in_a_folder_pairs_the_active_tab_with_the_next_open_one
 
-test result: FAILED. 19 passed; 2 failed; 0 ignored; 0 measured; 149 filtered out; finished in 0.02s
+test result: FAILED. 32 passed; 3 failed; 0 ignored; 0 measured; 212 filtered out; finished in 0.08s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

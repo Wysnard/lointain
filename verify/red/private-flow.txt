@@ -1,35 +1,25 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test engine_replay -- private bar_around
-# defect: crates/app/src/state.rs:459 logic: || becomes &&
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- private bar_around
+# defect: crates/app/src/state/tabs.rs:591 edit: ⇧⌘↵ opens a normal page
 # exit: 101
-# digest: 91a54b8ba43e7a31
-FAIL  private-flow. a planted defect made the check fail at crates/app/src/state.rs:459: logic: || becomes && (exit 101)
-error[E0277]: expected an `Fn()` closure, found `Option<SpaceId>`
-   --> crates/app/src/state.rs:459:55
-    |
-459 |             let back = self.b.private_return.or_else(&& self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
-    |                                              -------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `Fn()` closure, found `Option<SpaceId>`
-    |                                              |
-    |                                              required by a bound introduced by this call
-    |
-    = help: the trait `Fn()` is not implemented for `Option<SpaceId>`
-    = note: wrap the `Option<SpaceId>` in a closure with no arguments: `|| { /* code */ }`
-    = note: required for `&Option<SpaceId>` to implement `FnOnce()`
-note: required by a bound in `Option::<T>::or_else`
-   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+# digest: 56cade429d9530d8
+FAIL  private-flow. a planted defect made the check fail at crates/app/src/state/tabs.rs:591: edit: ⇧⌘↵ opens a normal page (exit 101)
+running 14 tests
+... 3/14
+incognito::open_privately_from_the_bar_and_outside_links_stay_normal --- FAILED
+..........
+failures:
 
-error[E0277]: expected an `FnOnce()` closure, found `Option<SpaceId>`
-   --> crates/app/src/state.rs:459:54
-    |
-459 |             let back = self.b.private_return.or_else(&& self.b.spaces.iter().find(|s| !s.private).map(|s| s.id));
-    |                                              ------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `FnOnce()` closure, found `Option<SpaceId>`
-    |                                              |
-    |                                              required by a bound introduced by this call
-    |
-    = help: the trait `FnOnce()` is not implemented for `Option<SpaceId>`
-    = note: wrap the `Option<SpaceId>` in a closure with no arguments: `|| { /* code */ }`
-note: required by a bound in `Option::<T>::or_else`
-   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+---- incognito::open_privately_from_the_bar_and_outside_links_stay_normal stdout ----
 
-For more information about this error, try `rustc --explain E0277`.
-error: could not compile `lointain` (lib) due to 2 previous errors
+thread 'incognito::open_privately_from_the_bar_and_outside_links_stay_normal' (5311752) panicked at crates/app/tests/engine_replay/incognito.rs:119:5:
+⇧⌘↵ opened it privately
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    incognito::open_privately_from_the_bar_and_outside_links_stay_normal
+
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.26s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

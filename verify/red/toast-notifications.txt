@@ -1,22 +1,60 @@
-FAIL toast::tests::hover_pauses_auto_dismiss_and_leave_resumes (planted defect: disabled hover pause in ToastQueue::tick)
-
-running 6 tests
-..... 5/6
-toast::tests::hover_pauses_auto_dismiss_and_leave_resumes --- FAILED
+# made by 100x verify mutate
+# command: cargo test -q -p lointain-core toast::tests && cargo test -q -p lointain --lib toast::tests && cargo test -q -p lointain --test engine_replay toast_ && cargo test -q -p lointain --test perf_gate
+# defect: crates/core/src/toast.rs:198 edit: an error goes away by itself
+# exit: 101
+# digest: 9fb917ac4a905cfa
+FAIL  toast-notifications. a planted defect made the check fail at crates/core/src/toast.rs:198: edit: an error goes away by itself (exit 101)
+running 11 tests
+..... 5/11
+toast::tests::clear_source_for_respects_private_lane_boundary --- FAILED
+toast::tests::error_never_auto_dismisses_and_clears_only_on_dismiss --- FAILED
+toast::tests::new_error_supersedes_active_and_held_errors --- FAILED
+toast::tests::transient_toast_holds_and_restores_unread_error_on_expire_or_dismiss --- FAILED
+toast::tests::clear_source_removes_only_matching_active_and_held_toasts --- FAILED
+toast::tests::clear_private_drops_private_active_and_held_errors_without_touching_normal --- FAILED
 
 failures:
 
----- toast::tests::hover_pauses_auto_dismiss_and_leave_resumes stdout ----
+---- toast::tests::clear_source_for_respects_private_lane_boundary stdout ----
 
-thread 'toast::tests::hover_pauses_auto_dismiss_and_leave_resumes' (11549043) panicked at crates/core/src/toast.rs:297:9:
-must not expire while hovered
+thread 'toast::tests::clear_source_for_respects_private_lane_boundary' (5543732) panicked at crates/core/src/toast.rs:493:17:
+persistent toast must have remaining_ms = None
+
+---- toast::tests::error_never_auto_dismisses_and_clears_only_on_dismiss stdout ----
+
+thread 'toast::tests::error_never_auto_dismisses_and_clears_only_on_dismiss' (5543734) panicked at crates/core/src/toast.rs:493:17:
+persistent toast must have remaining_ms = None
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
+---- toast::tests::new_error_supersedes_active_and_held_errors stdout ----
+
+thread 'toast::tests::new_error_supersedes_active_and_held_errors' (5543738) panicked at crates/core/src/toast.rs:493:17:
+persistent toast must have remaining_ms = None
+
+---- toast::tests::transient_toast_holds_and_restores_unread_error_on_expire_or_dismiss stdout ----
+
+thread 'toast::tests::transient_toast_holds_and_restores_unread_error_on_expire_or_dismiss' (5543741) panicked at crates/core/src/toast.rs:489:13:
+held toast must have remaining_ms = None
+
+---- toast::tests::clear_source_removes_only_matching_active_and_held_toasts stdout ----
+
+thread 'toast::tests::clear_source_removes_only_matching_active_and_held_toasts' (5543733) panicked at crates/core/src/toast.rs:493:17:
+persistent toast must have remaining_ms = None
+
+---- toast::tests::clear_private_drops_private_active_and_held_errors_without_touching_normal stdout ----
+
+thread 'toast::tests::clear_private_drops_private_active_and_held_errors_without_touching_normal' (5543731) panicked at crates/core/src/toast.rs:493:17:
+persistent toast must have remaining_ms = None
+
 
 failures:
-    toast::tests::hover_pauses_auto_dismiss_and_leave_resumes
+    toast::tests::clear_private_drops_private_active_and_held_errors_without_touching_normal
+    toast::tests::clear_source_for_respects_private_lane_boundary
+    toast::tests::clear_source_removes_only_matching_active_and_held_toasts
+    toast::tests::error_never_auto_dismisses_and_clears_only_on_dismiss
+    toast::tests::new_error_supersedes_active_and_held_errors
+    toast::tests::transient_toast_holds_and_restores_unread_error_on_expire_or_dismiss
 
-test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 99 filtered out; finished in 0.00s
+test result: FAILED. 5 passed; 6 failed; 0 ignored; 0 measured; 237 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`
-EXIT=101

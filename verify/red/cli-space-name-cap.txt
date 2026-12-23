@@ -1,14 +1,26 @@
-# seeded by hand: the cap removed in IpcRequest::SpaceNew (crates/app/src/ipc.rs)
-assertion `left == right` failed: the CLI caps a Space name as the bar does
-  left: "LongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLongLong"
- right: "LongLongLongLongLongLongLongLongLongLong"
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test whole_app -- live_ipc_handlers
+# defect: crates/app/src/ipc.rs:1028 edit: the CLI does not cap a Space name
+# exit: 101
+# digest: a37eed64fb13e893
+FAIL  cli-space-name-cap. a planted defect made the check fail at crates/app/src/ipc.rs:1028: edit: the CLI does not cap a Space name (exit 101)
+running 1 test
+cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color --- FAILED
+
+failures:
+
+---- cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color stdout ----
+
+thread 'cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color' (4723322) panicked at crates/app/tests/whole_app/cli_ipc.rs:350:5:
+assertion `left == right` failed: the reply says the name was cut
+  left: Some(false)
+ right: Some(true)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.02s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.04s
 
 error: test failed, to rerun pass `-p lointain --test whole_app`
-FAIL  cli-space-name-cap: the check failed on the seeded defect (exit 101)

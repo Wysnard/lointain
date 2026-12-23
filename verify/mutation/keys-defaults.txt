@@ -1,11 +1,11 @@
 $ cargo test -q -p lointain-core keys::tests
 mutate keys-defaults
 files crates/core/src/keys.rs
-planted 9 edits from the list you wrote.
-killed    9. The check failed on a planted defect.
+planted 11 edits from the list you wrote.
+killed    11. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     9 of 9 caught of the defects that ran, 100%.
+score     11 of 11 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,12 +13,14 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/keys.rs:323  edit: a default chord drifts from the old table. exit 101
-  killed    crates/core/src/keys.rs:183  edit: ⌘[ sent as ⌘] on the page side. exit 101
-  killed    crates/core/src/keys.rs:302  edit: shift read as ctrl. exit 101
-  killed    crates/core/src/keys.rs:307  edit: page events lose the cmd bit. exit 101
-  killed    crates/core/src/keys.rs:190  edit: ctrl+tab becomes ctrl+enter. exit 101
-  killed    crates/core/src/keys.rs:272  edit: a bare letter can be bound and eats typing. exit 101
-  killed    crates/core/src/keys.rs:415  edit: one chord given to two commands is accepted. exit 101
-  killed    crates/core/src/keys.rs:404  edit: an unbound command keeps its default key. exit 101
-  killed    crates/core/src/keys.rs:422  edit: file order lost. exit 101
+  killed    crates/core/src/keys.rs:413  edit: a default chord drifts from the old table. exit 101
+  killed    crates/core/src/keys.rs:226  edit: ⌘[ sent as ⌘] on the page side. exit 101
+  killed    crates/core/src/keys.rs:368  edit: shift read as ctrl. exit 101
+  killed    crates/core/src/keys.rs:397  edit: page events lose the cmd bit. exit 101
+  killed    crates/core/src/keys.rs:233  edit: ctrl+tab becomes ctrl+enter. exit 101
+  killed    crates/core/src/keys.rs:324  edit: a bare letter can be bound and eats typing. exit 101
+  killed    crates/core/src/keys.rs:552  edit: file order lost. exit 101
+  killed    crates/core/src/keys.rs:545  edit: one chord given to two commands is accepted. exit 101
+  killed    crates/core/src/keys.rs:533  edit: an unbound command keeps its default key. exit 101
+  killed    crates/core/src/keys.rs:531  edit: an earlier build's id runs nothing. exit 101
+  killed    crates/core/src/keys.rs:418  edit: a new default key moves. exit 101

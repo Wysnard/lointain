@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
-# defect: crates/core/src/model/mod.rs:1381 edit: close_space leaks its tabs in the map
+# defect: crates/core/src/model/mod.rs:1484 edit: close_space leaks its tabs in the map
 # exit: 101
-# digest: f1dbc2d3f3ebe267
-FAIL  model-invariants. a planted defect made the check fail at crates/core/src/model/mod.rs:1381: edit: close_space leaks its tabs in the map (exit 101)
+# digest: 1726522321986aa0
+FAIL  model-invariants. a planted defect made the check fail at crates/core/src/model/mod.rs:1484: edit: close_space leaks its tabs in the map (exit 101)
 running 1 test
 model::tests::invariants_hold_and_refusals_are_noops --- FAILED
 
@@ -12,23 +12,20 @@ failures:
 ---- model::tests::invariants_hold_and_refusals_are_noops stdout ----
 proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
 proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
-cc 03b9e015f90a9fb10cf75bd5eba0f71996b5bfeddf2931441c770ef11a48e111
+cc d48179fb4506a836a5fda8426e30a3d8bec789cae674d525d8b3944382239fd1
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (18684914) panicked at crates/core/src/model/tests.rs:196:1:
-Test failed: invariants broken: ["tab TabId(2) stored but in no space", "tab TabId(3) stored but in no space"] at crates/core/src/model/tests.rs:284.
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (4875250) panicked at crates/core/src/model/tests.rs:251:1:
+Test failed: invariants broken: ["tab TabId(3) stored but in no space"] at crates/core/src/model/tests.rs:392.
 minimal failing input: ops = [
-    New(
-        0,
-    ),
-    New(
-        0,
-    ),
     NewSpace,
+    New(
+        3,
+    ),
     CloseSpace(
         0,
     ),
 ]
-	successes: 0
+	successes: 52
 	local rejects: 0
 	global rejects: 0
 
@@ -38,6 +35,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     model::tests::invariants_hold_and_refusals_are_noops
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 169 filtered out; finished in 0.01s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 246 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

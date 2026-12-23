@@ -1,34 +1,127 @@
-# space-jars-apart: planted defect 1 (crates/core/src/model/jars.rs): the counter never advances: every new space gets the same jar
-# command: cargo test -q -p lointain-core --lib model::jars
-# exit 101
-FAIL  space-jars-apart. a planted defect made the check fail at crates/core/src/model/jars.rs: the counter never advances: every new space gets the same jar (exit 101)
-er_or_a_cleared_jar_back --- FAILED
-model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding --- FAILED
-model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty --- FAILED
-model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back --- FAILED
-model::jars::tests::a_start_that_did_not_restore_deletes_no_jar --- FAILED
-model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map --- FAILED
-model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back --- FAILED
-model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others --- FAILED
-thread 'model::jars::tests::a_lost_session_never_gives_a_renamed_spaces_logins_to_a_new_space_of_its_old_name' (27904799) panicked at crates/core/src/model/jars.rs:591:9:
-assertion `left == right` failed
-thread 'model::jars::tests::a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted' (27904802) panicked at crates/core/src/model/jars.rs:504:9:
-assertion `left == right` failed: Home takes the original profile back
-thread 'model::jars::tests::a_deleted_space_jar_is_never_given_out_again' (27904797) panicked at crates/core/src/model/jars.rs:392:9:
+# made by 100x verify mutate
+# command: cargo test -p lointain-core --lib model::jars
+# defect: crates/core/src/model/jars.rs:88 edit: the counter never advances: every new space gets the same jar
+# exit: 101
+# digest: ca1fdd66133f4a4b
+FAIL  space-jars-apart. a planted defect made the check fail at crates/core/src/model/jars.rs:88: edit: the counter never advances: every new space gets the same jar (exit 101)
+Compiling lointain-core v0.2.2 (<project>/crates/core)
+    Finished `test` profile [optimized + debuginfo] target(s) in 26.70s
+     Running unittests src/lib.rs (~/.t3/worktrees/lointain/chore-ledger-cleanup-5a11087f854eeb70/target/lc/slots/1/target/verify-copies/copy-0/debug/deps/lointain_core-7fe1b90cecf8560f)
+
+running 18 tests
+test model::jars::tests::a_lost_session_never_hands_out_a_jar_folder_still_on_disk ... ok
+test model::jars::tests::an_upgrade_keeps_the_original_profile_first_and_seeds_the_rest_the_same_way_every_time ... ok
+test model::jars::tests::a_tab_uses_its_space_jar_and_a_private_tab_none ... ok
+test model::jars::tests::a_deleted_original_profile_is_never_given_to_a_later_first_space ... ok
+test model::jars::tests::a_recorded_drop_wins_over_a_session_that_still_names_the_jar ... ok
+test model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back ... FAILED
+test model::jars::tests::a_deleted_space_jar_is_never_given_out_again ... FAILED
+test model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back ... FAILED
+test model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding ... FAILED
+test model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own ... FAILED
+test model::jars::tests::a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted ... FAILED
+test model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map ... FAILED
+test model::jars::tests::a_lost_session_never_gives_a_renamed_spaces_logins_to_a_new_space_of_its_old_name ... FAILED
+test model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back ... FAILED
+test model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others ... FAILED
+test model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty ... FAILED
+test model::jars::tests::a_start_that_did_not_restore_deletes_no_jar ... FAILED
+test model::jars::tests::settling_jars_never_takes_logins_from_anyone ... ok
+
+failures:
+
+---- model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back stdout ----
+
+thread 'model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back' (4431672) panicked at crates/core/src/model/jars.rs:402:9:
+["jar 1 not below the next jar 1"]
+
+---- model::jars::tests::a_deleted_space_jar_is_never_given_out_again stdout ----
+
+thread 'model::jars::tests::a_deleted_space_jar_is_never_given_out_again' (4431659) panicked at crates/core/src/model/jars.rs:392:9:
 assertion `left == right` failed: jar 1 was Work's: a new space never reads it
-thread 'model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own' (27904798) panicked at crates/core/src/model/jars.rs:371:9:
+  left: Some(JarId(1))
+ right: Some(JarId(2))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back stdout ----
+
+thread 'model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back' (4431673) panicked at crates/core/src/model/jars.rs:723:17:
+["jar 1 not below the next jar 1"]
+
+---- model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding stdout ----
+
+thread 'model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding' (4431665) panicked at crates/core/src/model/jars.rs:482:9:
+["jar 7 not below the next jar 7"]
+
+---- model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own stdout ----
+
+thread 'model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own' (4431660) panicked at crates/core/src/model/jars.rs:371:9:
 assertion `left == right` failed
-thread 'model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back' (27904808) panicked at crates/core/src/model/jars.rs:425:9:
+  left: Some(JarId(1))
+ right: Some(JarId(2))
+
+---- model::jars::tests::a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted stdout ----
+
+thread 'model::jars::tests::a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted' (4431664) panicked at crates/core/src/model/jars.rs:504:9:
+assertion `left == right` failed: Home takes the original profile back
+  left: JarId(2)
+ right: JarId(0)
+
+---- model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map stdout ----
+
+thread 'model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map' (4431666) panicked at crates/core/src/model/jars.rs:444:9:
 assertion `left == right` failed
-thread 'model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding' (27904803) panicked at crates/core/src/model/jars.rs:482:9:
-thread 'model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty' (27904805) panicked at crates/core/src/model/jars.rs:641:9:
-thread 'model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back' (27904810) panicked at crates/core/src/model/jars.rs:402:9:
-thread 'model::jars::tests::a_start_that_did_not_restore_deletes_no_jar' (27904806) panicked at crates/core/src/model/jars.rs:573:9:
+  left: [JarId(1), JarId(1)]
+ right: [JarId(1), JarId(2)]
+
+---- model::jars::tests::a_lost_session_never_gives_a_renamed_spaces_logins_to_a_new_space_of_its_old_name stdout ----
+
+thread 'model::jars::tests::a_lost_session_never_gives_a_renamed_spaces_logins_to_a_new_space_of_its_old_name' (4431661) panicked at crates/core/src/model/jars.rs:591:9:
+assertion `left == right` failed
+  left: Some(JarId(1))
+ right: Some(JarId(2))
+
+---- model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back stdout ----
+
+thread 'model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back' (4431670) panicked at crates/core/src/model/jars.rs:425:9:
+assertion `left == right` failed
+  left: Some(JarId(1))
+ right: Some(JarId(2))
+
+---- model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others stdout ----
+
+thread 'model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others' (4431674) panicked at crates/core/src/model/jars.rs:408:9:
+assertion `left == right` failed
+  left: Ok((JarId(1), JarId(1)))
+ right: Ok((JarId(1), JarId(2)))
+
+---- model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty stdout ----
+
+thread 'model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty' (4431667) panicked at crates/core/src/model/jars.rs:641:9:
+["jar 1 not below the next jar 1", "jar 1 used by two spaces", "jar 1 not below the next jar 1"]
+
+---- model::jars::tests::a_start_that_did_not_restore_deletes_no_jar stdout ----
+
+thread 'model::jars::tests::a_start_that_did_not_restore_deletes_no_jar' (4431668) panicked at crates/core/src/model/jars.rs:573:9:
 assertion `left == right` failed: Bank's jar is kept
-thread 'model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map' (27904804) panicked at crates/core/src/model/jars.rs:444:9:
-assertion `left == right` failed
-thread 'model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back' (27904811) panicked at crates/core/src/model/jars.rs:723:17:
-thread 'model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others' (27904812) panicked at crates/core/src/model/jars.rs:408:9:
-assertion `left == right` failed
-test result: FAILED. 6 passed; 12 failed; 0 ignored; 0 measured; 184 filtered out; finished in 0.00s
+  left: [("", 2)]
+ right: [("Bank", 2)]
+
+
+failures:
+    model::jars::tests::a_deleted_space_jar_is_never_given_out_again
+    model::jars::tests::a_first_run_gives_the_first_space_the_original_profile_and_each_other_its_own
+    model::jars::tests::a_lost_session_never_gives_a_renamed_spaces_logins_to_a_new_space_of_its_old_name
+    model::jars::tests::a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted
+    model::jars::tests::a_saved_session_keeps_its_jars_and_mends_a_repeated_one_without_seeding
+    model::jars::tests::a_session_without_jars_over_jar_folders_takes_them_back_from_the_map
+    model::jars::tests::a_space_still_naming_the_let_go_original_profile_starts_empty
+    model::jars::tests::a_start_that_did_not_restore_deletes_no_jar
+    model::jars::tests::an_undone_snapshot_never_takes_a_jar_number_or_a_cleared_jar_back
+    model::jars::tests::archiving_keeps_the_jar_and_restoring_gives_it_back
+    model::jars::tests::jars_stay_apart_and_a_let_go_jar_never_comes_back
+    model::jars::tests::renewing_a_jar_gives_a_fresh_one_and_leaves_the_others
+
+test result: FAILED. 6 passed; 12 failed; 0 ignored; 0 measured; 229 filtered out; finished in 0.00s
+
 error: test failed, to rerun pass `-p lointain-core --lib`
