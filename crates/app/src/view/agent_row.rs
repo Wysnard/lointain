@@ -120,19 +120,27 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     let fid = f.id;
     let block = col().key(format!("folder-run-{}", fid.0)).w_full().pl(INDENT).pr(6.0).pt(1.0).pb(6.0).gap(6.0);
     let buttons = |first: El, second: El| row().w_full().gap(6.0).center_y().child(first).child(second);
-    let keys = |first: bool| s.sidebar_keys.on_button(fid, first);
     if let Some((line, said)) = agent_rows::handed_back(f) {
         let name = &f.name;
         let caps = agent_rows::folder_keys(s, fid);
+        let keys = |first: bool| s.sidebar_keys.on_button(fid, first);
+        // They may have come up under a press meant for an answer: until they count, they look it.
+        let ready = |b: El| if agent_rows::buttons_look_ready(s, fid) { b } else { b.opacity(0.45) };
         let keep = pill(s, l, format!("folder-keep-{}", fid.0), format!("Keep “{name}”"), "Keep".into(), caps.as_ref().map(|c| c.0.clone()), Pill::Main, keys(true), move |s, tx| {
+            if !agent_rows::buttons_ready(s, fid, tx.clock()) {
+                return;
+            }
             s.convert_folder(fid, Section::Kept);
             tx.animated();
         });
         let let_go = pill(s, l, format!("folder-let-go-{}", fid.0), format!("Let go of “{name}”"), "Let go".into(), caps.map(|c| c.1), Pill::Quiet, keys(false), move |s, tx| {
+            if !agent_rows::buttons_ready(s, fid, tx.clock()) {
+                return;
+            }
             s.let_go_folder(fid);
             tx.animated();
         });
-        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said)).child(buttons(keep, let_go)));
+        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said)).child(buttons(ready(keep), ready(let_go))));
     }
     let run = run?;
     let Some(q) = run.question else {
@@ -146,6 +154,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said)));
     };
     let id = q.id;
+    let keys = |first: bool| s.sidebar_keys.on_answer(fid, id, first);
     let answer = move |yes: bool| {
         move |s: &mut State, tx: &mut Tx| {
             let clock = tx.clock();

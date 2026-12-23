@@ -113,7 +113,7 @@ fn the_keys_start_on_the_current_tab_and_walk_every_row_as_drawn() {
     let want = [vec![Row::Tab(d.pin), Row::Tab(d.kept), Row::Folder(d.folder)], d.in_folder.iter().chain(&d.loose).map(|t| Row::Tab(*t)).collect()].concat();
     assert_eq!(all, want);
     // In the order they are drawn, top to bottom.
-    let y = |r: &Row| rect_of(&d.rt, &match r { Row::Folder(f) => format!("folder-{}", f.0), Row::Tab(t) if *t == d.pin => format!("pin-{}", t.0), Row::Tab(t) => format!("tab-{}", t.0), Row::Button(f, _) => format!("folder-run-{}", f.0) }).unwrap()[1];
+    let y = |r: &Row| rect_of(&d.rt, &match r { Row::Folder(f) => format!("folder-{}", f.0), Row::Tab(t) if *t == d.pin => format!("pin-{}", t.0), Row::Tab(t) => format!("tab-{}", t.0), Row::Answer(f, ..) | Row::Button(f, _) => format!("folder-run-{}", f.0) }).unwrap()[1];
     assert!(all.windows(2).all(|w| y(&w[0]) < y(&w[1])));
 
     d.key(Key::Home);
@@ -434,8 +434,15 @@ fn a_row_that_goes_away_leaves_the_keys_on_the_current_tab() {
     d.key(Key::Down);
     let gone = d.loose[1];
     d.rt.update(move |s, _| s.b.close_tab(gone).map(|_| ()).unwrap());
-    d.frames();
+    // A key already on its way was for the row that went, not for the tab on screen.
+    d.letter("l");
     assert_eq!(d.row(), Some(Row::Tab(d.loose[0])));
+    assert!(d.rt.state.b.tab(d.loose[0]).is_some(), "the tab on screen was not closed");
+    for _ in 0..100 {
+        d.rt.frame(1.0 / 60.0);
+    }
+    d.letter("l");
+    assert!(d.rt.state.b.tab(d.loose[0]).is_none(), "a moment later L is this row's");
 }
 
 /// From the bar and from Find the key goes straight to the sidebar.
