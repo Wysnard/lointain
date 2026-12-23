@@ -148,9 +148,9 @@ lointain folders keep "Flight research"
 
 **What the folder's row shows:**
 - While a run goes: a second line and the time since it started. The line is what the agent said with `say`, quoted as its own words; otherwise it comes from what the run's tabs are doing.
-- A question: the agent's words and two buttons (by default Yes and No). The buttons come to life after a moment and a half, so a click already on its way to a tab answers nothing; the row says for a few seconds what you answered. The answer goes to the waiting command and nothing else: Lointain enforces no permission from it. `ask` exits 1, with the reason, if the run ends, nobody answers within `--wait` seconds (30 minutes by default, 24 hours at most) or Lointain quits. One question at a time, 100 characters at most (a button's label 24): a longer one is refused, never shown cut.
+- A question: the agent's words and two buttons (by default Yes and No). The buttons come to life a moment and a half after you can see them, so a click or a key already on its way answers nothing; the row says for a few seconds what you answered. The answer goes to the waiting command and nothing else: Lointain enforces no permission from it. `ask` exits 1, with the reason, if the run ends, nobody answers within `--wait` seconds (30 minutes by default, 24 hours at most) or Lointain quits. One question at a time, 100 characters at most (a button's label 24): a longer one is refused, never shown cut.
 - After `done` or `stop`: the sentence, with Keep and Let go, until you answer.
-- A question you cannot see (the sidebar hidden, the folder scrolled away, or another Space) gets one notice with a Show button, which stays until you see or answer the question, and a dot on its Space. While a question waits, ⌥⌘S starts on its first answer. No sound, no system notification.
+- A question you cannot see (the sidebar hidden, the folder scrolled away, or another Space) gets one notice with a Show button, which stays until you see or answer the question, and a dot on its Space. While a question waits, ⌥⌘S starts on the folder that asks, one arrow above its answers. No sound, no system notification.
 - Words from an agent are shown on one line or a few, capped in length, with control and direction characters removed, and are never a link.
 
 **What the run token is, and is not:**

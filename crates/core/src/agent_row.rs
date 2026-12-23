@@ -24,8 +24,9 @@ pub const DEFAULT_WAIT_SECS: u64 = 30 * 60;
 /// The longest `--wait`: no command waits without an end.
 pub const MAX_WAIT_SECS: u64 = 24 * 60 * 60;
 
-/// How long a new question takes no answer. Its buttons appear where the folder's tabs were a
-/// moment before, so a press already on its way to a tab must not answer words nobody read.
+/// How long a question takes no answer once the person can see its buttons. They appear where the
+/// folder's tabs were a moment before, so a press already on its way must not answer words nobody
+/// has read, however long the question waited out of sight.
 pub const ANSWER_GUARD_MS: u64 = 1500;
 /// How long after a run's last page command its row still says what that command was doing.
 pub const ACTIVITY_MS: u64 = 15_000;
@@ -177,6 +178,8 @@ pub struct Question {
     pub yes: String,
     pub no: String,
     pub asked_ms: u64,
+    /// Since when its buttons have been on screen; none while they are not.
+    pub seen_ms: Option<u64>,
     pub deadline_ms: u64,
 }
 
@@ -200,6 +203,13 @@ pub enum AskRefused {
     /// The question, or a button's label, would have to be cut: nobody is asked to answer words
     /// they cannot read.
     TooLong,
+}
+
+impl Question {
+    /// Whether a press answers it: its buttons have been on screen long enough.
+    pub fn armed(&self, now_ms: u64) -> bool {
+        self.seen_ms.is_some_and(|at| now_ms >= at.saturating_add(ANSWER_GUARD_MS))
+    }
 }
 
 /// The open questions, one per run at most.
@@ -233,7 +243,7 @@ impl Desk {
         self.issued += 1;
         let (yes, no) = (answer_label(yes, "Yes"), answer_label(no, "No"));
         let deadline_ms = now_ms.saturating_add(wait_ms.min(MAX_WAIT_SECS * 1000));
-        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, deadline_ms });
+        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms });
         Ok(self.issued)
     }
 
@@ -241,11 +251,19 @@ impl Desk {
     /// question's first moment, or past its deadline.
     pub fn answer(&mut self, fid: FolderId, id: u64, yes: bool, now_ms: u64) -> Option<Ending> {
         let q = self.open.get(&fid)?;
-        if q.id != id || now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {
+        if q.id != id || !q.armed(now_ms) || now_ms >= q.deadline_ms {
             return None;
         }
         self.open.remove(&fid);
         Some(Ending::Answered(yes))
+    }
+
+    /// Whether the buttons of the question on `fid` are on screen now: its wait starts when they
+    /// come into view, and starts over if they leave it.
+    pub fn see(&mut self, fid: FolderId, on_screen: bool, now_ms: u64) {
+        if let Some(q) = self.open.get_mut(&fid) {
+            q.seen_ms = on_screen.then(|| q.seen_ms.unwrap_or(now_ms));
+        }
     }
 
     /// Ends every question whose run is over (`alive` says which are not), whose caller has

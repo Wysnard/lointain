@@ -85,7 +85,12 @@ fn a_question_has_safe_words_and_labels() {
 #[test]
 fn an_answer_needs_the_current_question_and_a_moment() {
     let mut desk = Desk::default();
-    let id = desk.ask(A, "?", None, None, 1000, 10_000).unwrap();
+    let id = desk.ask(A, "?", None, None, 0, 11_000).unwrap();
+    assert_eq!(desk.answer(A, id, true, 9000), None, "never on screen, however long it waited");
+    desk.see(A, true, 1000);
+    desk.see(A, false, 1200);
+    desk.see(A, true, 1000);
+    desk.see(A, true, 2000); // still there: the wait does not start over
     assert_eq!(desk.answer(A, id, true, 1000 + ANSWER_GUARD_MS - 1), None, "too young");
     assert_eq!(desk.answer(A, id + 1, true, 5000), None, "not this question");
     assert_eq!(desk.answer(B, id, true, 5000), None, "not this run");
@@ -101,6 +106,8 @@ enum Step {
     Ask(FolderId),
     /// Press the button of the `n`th question ever asked.
     Press(u64, bool),
+    /// The buttons of the run's question come on screen, or leave it.
+    See(FolderId, bool),
     Wait,
     RunEnds(FolderId),
     CallerDies(u64),
@@ -159,12 +166,14 @@ impl World {
                 match self.desk.answer(f, id, yes, self.now) {
                     Some(why) => {
                         assert_eq!(why, Ending::Answered(yes));
-                        assert!(self.now >= at + ANSWER_GUARD_MS && self.now < at + WAIT);
+                        let seen = before.as_ref().and_then(|q| q.seen_ms).expect("an answer to buttons never on screen");
+                        assert!(self.now >= seen + ANSWER_GUARD_MS && self.now < at + WAIT);
                         self.told(vec![(id, why)]);
                     }
                     None => assert_eq!(self.desk.on(f).cloned(), before, "a press that does nothing changes nothing"),
                 }
             }
+            Step::See(f, on) => self.desk.see(f, on, self.now),
             Step::Wait => self.now += 1600,
             Step::RunEnds(f) => self.over.push(f),
             Step::CallerDies(id) => self.dead.push(id),
@@ -197,6 +206,8 @@ fn every_question_ends_once_in_every_order_of_events() {
         Step::Ask(B),
         Step::Press(1, true),
         Step::Press(2, false),
+        Step::See(A, true),
+        Step::See(A, false),
         Step::Wait,
         Step::RunEnds(A),
         Step::CallerDies(1),
@@ -221,5 +232,5 @@ fn every_question_ends_once_in_every_order_of_events() {
     }
     let mut seen = 0;
     walk(&World::default(), &steps, 6, &mut seen);
-    assert_eq!(seen, (0..=6).map(|d| 8u64.pow(d)).sum::<u64>());
+    assert_eq!(seen, (0..=6).map(|d| (steps.len() as u64).pow(d)).sum::<u64>());
 }

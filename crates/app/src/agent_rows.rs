@@ -42,6 +42,10 @@ pub struct AgentRows {
     answered: BTreeMap<FolderId, (String, u64)>,
     /// The folder of each open question, to take its notice down when it ends.
     asked_in: BTreeMap<u64, FolderId>,
+    /// The runs whose question buttons the sidebar has on screen, as they report.
+    buttons: BTreeSet<FolderId>,
+    /// The questions drawn with buttons that take a press.
+    armed: BTreeSet<FolderId>,
 }
 
 /// The app's clock in milliseconds.
@@ -110,7 +114,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false)
         }
     };
-    let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: now >= q.asked_ms.saturating_add(agent_row::ANSWER_GUARD_MS) });
+    let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: q.armed(now) });
     Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
 }
 
@@ -257,6 +261,40 @@ pub fn clock_in_view(s: &mut State, fid: FolderId, on: bool) {
     }
 }
 
+/// A question's buttons came on screen or left it.
+pub fn buttons_in_view(s: &mut State, fid: FolderId, on: bool) {
+    if on {
+        s.agent_rows.buttons.insert(fid);
+    } else {
+        s.agent_rows.buttons.remove(&fid);
+    }
+}
+
+/// The person can see the answers to the question on `fid`.
+fn can_answer_see(s: &State, fid: FolderId) -> bool {
+    sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.buttons.contains(&fid)
+}
+
+/// Starts each question's wait when its buttons are on screen, and says whether any came to life.
+fn watch_buttons(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
+    let open: Vec<FolderId> = s.agent_rows.desk.folders().collect();
+    let mut armed = BTreeSet::new();
+    for fid in open {
+        let on_screen = can_answer_see(s, fid);
+        s.agent_rows.desk.see(fid, on_screen, now);
+        let Some(q) = s.agent_rows.desk.on(fid) else { continue };
+        if q.armed(now) {
+            armed.insert(fid);
+        } else if let Some(at) = q.seen_ms {
+            let ms = at + agent_row::ANSWER_GUARD_MS - now;
+            *wake = Some(wake.map_or(ms, |w| w.min(ms)));
+        }
+    }
+    let changed = armed != s.agent_rows.armed;
+    s.agent_rows.armed = armed;
+    changed
+}
+
 /// The sidebar is drawn somewhere: in the window, or slid in over the page.
 fn sidebar_showing(s: &State) -> bool {
     (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
@@ -273,6 +311,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.runs.is_empty() && s.agent_rows.desk.is_empty() {
         s.agent_rows.drawn.clear();
         s.agent_rows.seen.clear();
+        s.agent_rows.buttons.clear();
+        s.agent_rows.armed.clear();
         s.agent_rows.answered.clear();
         return false;
     }
@@ -300,19 +340,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         {
             soonest(&mut wake, at + ANSWERED_MS - now);
         }
-        // The buttons come to life without anything else changing.
-        if let Some(q) = s.agent_rows.desk.on(fid) {
-            let armed_at = q.asked_ms.saturating_add(agent_row::ANSWER_GUARD_MS);
-            if now < armed_at {
-                soonest(&mut wake, armed_at - now);
-            }
-        }
-        let shown = (row.time, row.question.map_or(row.line, |q| format!("{}{}", q.line, q.armed)));
+        let shown = (row.time, row.question.map_or(row.line, |q| q.line));
         // A clock newly in view was drawn with what it says now.
         changed |= s.agent_rows.drawn.get(&fid).is_some_and(|was| *was != shown);
         drawn.insert(fid, shown);
     }
     s.agent_rows.drawn = drawn;
+    changed |= watch_buttons(s, now, &mut wake);
     changed |= announce(s, now, &mut wake);
     if let Some(ms) = wake {
         tx.wake_after(Duration::from_millis(ms.max(16)));
@@ -328,13 +362,17 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     let open: Vec<FolderId> = s.agent_rows.desk.folders().collect();
     for fid in open {
         let Some((id, asked)) = s.agent_rows.desk.on(fid).map(|q| (q.id, q.asked_ms)) else { continue };
-        if in_view(s, fid) {
+        if can_answer_see(s, fid) {
             // Seen: its notice has done its work.
             said |= s.toast.clear_source(ToastSource::Question(fid.0));
             s.agent_rows.told.insert(id);
             continue;
         }
         if s.agent_rows.told.contains(&id) {
+            continue;
+        }
+        // One notice at a time: the next question has its turn when this one's is gone.
+        if s.visible_toast().is_some_and(|t| matches!(t.source, ToastSource::Question(_))) {
             continue;
         }
         if now < asked + SETTLE_MS {

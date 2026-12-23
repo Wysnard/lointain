@@ -116,7 +116,9 @@ fn the_sidebar_keys_reach_the_answers() {
     frames(&mut rt, 120, 1.0 / 60.0);
     lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
     frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)), "a waiting question comes first");
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "a waiting question comes first, its folder");
+    press(&mut rt, Key::Down);
+    frames(&mut rt, 4, 1.0 / 60.0);
     press(&mut rt, Key::Right);
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
@@ -187,7 +189,7 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
     click(&mut rt, "toast-action");
     frames(&mut rt, 20, 1.0 / 30.0);
     assert_eq!(rt.state.b.active_space, dolomites);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(folder(&rt.state), true)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(folder(&rt.state))));
     assert!(rt.state.visible_toast().is_none());
 
     // On screen, there is nothing to announce.
@@ -210,4 +212,27 @@ fn the_longest_answers_stay_whole_inside_the_sidebar_one_under_the_other() {
     }
     assert!(no[1] >= yes[1] + yes[3], "stacked");
     assert_eq!(yes[2], no[2], "and alike");
+}
+
+/// The wait counts from when the person can see the buttons, not from when the agent asked: a
+/// question that waited out of sight is not answered by the presses that bring it up.
+#[test]
+fn a_question_that_waited_out_of_sight_is_not_answered_by_the_keys_that_bring_it_up() {
+    let (mut rt, fid, rx) = asking(|s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    });
+    frames(&mut rt, 600, 1.0 / 30.0);
+    lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
+    frames(&mut rt, 6, 1.0 / 60.0);
+    for k in [Key::Down, Key::Enter] {
+        press(&mut rt, k);
+        frames(&mut rt, 4, 1.0 / 60.0);
+    }
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)));
+    assert_eq!(answer_of(&rx), None, "the buttons have just appeared");
+    frames(&mut rt, 120, 1.0 / 60.0);
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
 }

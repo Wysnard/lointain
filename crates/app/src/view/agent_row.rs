@@ -166,5 +166,10 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, Pill::Agents, keys(false), answer(false));
     Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true))// The agent's two answers stand one under the other, alike and the same width: its
         // labels may be long, and a button cut off by the sidebar's edge is one nobody can read.
-        .child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no))))
+        .child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no).on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
+            // The wait before a press counts starts once both answers can be seen.
+            agent_rows::buttons_in_view(s, fid, on);
+            tx.live_only();
+            tx.wake_after(Duration::ZERO);
+        }))))
 }

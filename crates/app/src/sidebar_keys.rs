@@ -170,8 +170,9 @@ fn row_of(s: &State, key: &str) -> Option<Row> {
 fn start_row(s: &State) -> Option<Row> {
     let sp = s.b.current();
     let all = rows(s);
-    // An agent waiting for an answer comes before the tab on screen: it is one Return away.
-    let asking = all.iter().find(|r| matches!(r, Row::Button(f, true) if s.agent_rows.desk.on(*f).is_some()));
+    // An agent waiting for an answer comes before the tab on screen. The keys land on its
+    // folder, just above the answers: never on one, so no press meant for something else sends it.
+    let asking = all.iter().find(|r| matches!(r, Row::Folder(f) if s.agent_rows.desk.on(*f).is_some()));
     if let Some(r) = asking {
         return Some(*r);
     }
