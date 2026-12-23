@@ -130,7 +130,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     }
     let run = run?;
     let Some(q) = run.question else {
-        return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said, false)));
+        return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said, run.answered)));
     };
     let id = q.id;
     let answer = move |yes: bool| {

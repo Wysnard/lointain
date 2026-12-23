@@ -36,6 +36,9 @@ pub struct AgentRows {
     pub now_ms: u64,
     /// Questions already announced by a notice, or seen on their row.
     told: BTreeSet<u64>,
+    /// What the person has just answered on a run's row, and when: the row says so for a
+    /// moment, so a press is seen to have landed.
+    answered: BTreeMap<FolderId, (String, u64)>,
 }
 
 /// The app's clock in milliseconds.
@@ -48,6 +51,9 @@ fn age(now_ms: u64, started_ms: i64) -> u64 {
     (now_ms as i64 - started_ms).max(0) as u64
 }
 
+/// How long a row says what was just answered, unless the agent says something first.
+const ANSWERED_MS: u64 = 4_000;
+
 // ---- What a row says ----------------------------------------------------------------------------
 
 /// A run still going, as its row draws it.
@@ -56,6 +62,8 @@ pub struct Running {
     pub line: String,
     /// The line is the agent's words, not Lointain's.
     pub said: bool,
+    /// The line says what was just answered: shown whole.
+    pub answered: bool,
     pub question: Option<Ask>,
 }
 
@@ -86,9 +94,11 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     let now = s.agent_rows.now_ms;
     // Only the run's own tabs speak for it: a tab the person dragged in is theirs.
     let own: Vec<TabId> = s.runs.tabs_of(f.id).filter(|t| f.tabs.contains(t)).collect();
-    let (line, said) = match &log.said {
-        Some(words) => (agent_row::quoted(&agent, "", words), true),
-        None => {
+    let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
+    let (line, said) = match (pressed, &log.said) {
+        (Some((label, _)), _) => (format!("you: “{label}”"), false),
+        (None, Some(words)) => (agent_row::quoted(&agent, "", words), true),
+        (None, None) => {
             let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
             let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
             let newest = own.last().and_then(|&t| host(s, t));
@@ -96,7 +106,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
         }
     };
     let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone() });
-    Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, question })
+    Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
 }
 
 /// The line of a handed-back folder, and whether it is the agent's sentence.
@@ -132,6 +142,7 @@ pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
 pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     let words = agent_row::agent_text(&s.runs.scrub(words), agent_row::MAX_STEP);
     let said = (!words.is_empty()).then_some(words);
+    s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
         log.said = said.clone();
     }
@@ -173,6 +184,10 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
     settle(s);
     let label = s.agent_rows.desk.on(fid).map(|q| if yes { q.yes.clone() } else { q.no.clone() });
     let Some(ending) = s.agent_rows.desk.answer(fid, id, yes, ms(clock)) else { return false };
+    s.agent_rows.now_ms = ms(clock);
+    if let Some(label) = &label {
+        s.agent_rows.answered.insert(fid, (label.clone(), ms(clock)));
+    }
     tell(s, id, ending, label);
     true
 }
@@ -249,6 +264,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.runs.is_empty() && s.agent_rows.desk.is_empty() {
         s.agent_rows.drawn.clear();
         s.agent_rows.seen.clear();
+        s.agent_rows.answered.clear();
         return false;
     }
     s.agent_rows.now_ms = ms(clock);
@@ -269,6 +285,11 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             && now < at + agent_row::ACTIVITY_MS
         {
             soonest(&mut wake, at + agent_row::ACTIVITY_MS - now);
+        }
+        if let Some((_, at)) = s.agent_rows.answered.get(&fid)
+            && now < at + ANSWERED_MS
+        {
+            soonest(&mut wake, at + ANSWERED_MS - now);
         }
         let shown = (row.time, row.question.map_or(row.line, |q| q.line));
         // A clock newly in view was drawn with what it says now.

@@ -1304,6 +1304,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
         crate::agent_rows::ask(s, agent, question, Some("WWWW WWWWWWWWW WWWW WWWW"), Some("全部サイトで許可しないでください今は"), 3600, 0.0, reply, Default::default());
     }),
+    // Just answered: the row says which button the press landed on.
+    ("agent-answered", |s| {
+        let (agent, _) = demo_folders(s, false);
+        demo_question(s, agent);
+        let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
+        crate::agent_rows::answer(s, agent, id, true, 0.6);
+    }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);

@@ -101,6 +101,11 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
     click(&mut rt, &yes);
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
     assert!(!has_key(&rt, &yes) && !has_key(&rt, &no), "the question left the row");
+    // The row says the press landed, for a moment, then goes back to the run.
+    let say = format!("folder-say-{}", fid.0);
+    assert_eq!(texts_in(&rt, &say), ["you: “Allow on this site”"]);
+    frames(&mut rt, 300, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
 }
 
 #[test]
