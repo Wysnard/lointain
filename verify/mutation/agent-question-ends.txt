@@ -1,0 +1,27 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib agent_row::
+mutate agent-question-ends
+files crates/core/src/agent_row.rs
+planted 12 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     12 of 12 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/agent_row.rs:254  edit: a press on an older question answers the new one. exit 101
+  killed    crates/core/src/agent_row.rs:254  edit: a press before the buttons have been on screen for 1.5 seconds answers. exit 101
+  killed    crates/core/src/agent_row.rs:257  edit: an answered question stays open. exit 101
+  killed    crates/core/src/agent_row.rs:274  edit: a run that ended keeps its question. exit 101
+  killed    crates/core/src/agent_row.rs:276  edit: a caller that went keeps its question. exit 101
+  killed    crates/core/src/agent_row.rs:278  edit: time up does not end it. exit 101
+  killed    crates/core/src/agent_row.rs:283  edit: an ended question stays. exit 101
+  killed    crates/core/src/agent_row.rs:291  edit: quit leaves them open. exit 101
+  killed    crates/core/src/agent_row.rs:240  edit: a second ask replaces the first. exit 101
+  killed    crates/core/src/agent_row.rs:234  edit: words that would be cut are accepted. exit 101
+  killed    crates/core/src/agent_row.rs:61  edit: direction characters get through. exit 101
+  killed    crates/core/src/agent_row.rs:65  edit: stacks of accents get through. exit 101

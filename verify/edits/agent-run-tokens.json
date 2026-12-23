@@ -121,8 +121,8 @@
  },
  {
   "file": "crates/core/src/model/archive.rs",
-  "find": "agent: o.agent.clone(), done: true })",
-  "replace": "agent: o.agent.clone(), done: o.done })",
+  "find": "agent: o.agent.clone(), done: true, result",
+  "replace": "agent: o.agent.clone(), done: o.done, result",
   "why": "a run comes back from the shelf still going"
  },
  {
@@ -136,5 +136,29 @@
   "find": "        parsed.global.token = Some(t.into());\n        token_use(&parsed.global, &parsed.cmd)?;",
   "replace": "        parsed.global.token = Some(t.into());",
   "why": "a person's command runs with a token from the environment"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "&s.runs.scrub(result)",
+  "replace": "result",
+  "why": "a run's token in its last sentence is shown and saved"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "agent_row::agent_text(&s.runs.scrub(words), agent_row::MAX_STEP)",
+  "replace": "agent_row::agent_text(words, agent_row::MAX_STEP)",
+  "why": "a run's token in its step is shown"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "let question = s.runs.scrub(question);",
+  "replace": "let question = question.to_string();",
+  "why": "a run's token in its question is shown"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "yes.map(|w| s.runs.scrub(w))",
+  "replace": "yes.map(str::to_string)",
+  "why": "a run's token on an answer's button is shown"
  }
 ]

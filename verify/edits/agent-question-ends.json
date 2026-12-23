@@ -1,15 +1,15 @@
 [
  {
   "file": "crates/core/src/agent_row.rs",
-  "find": "if q.id != id || now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
-  "replace": "if now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
+  "find": "if q.id != id || !q.armed(now_ms) || now_ms >= q.deadline_ms {",
+  "replace": "if !q.armed(now_ms) || now_ms >= q.deadline_ms {",
   "why": "a press on an older question answers the new one"
  },
  {
   "file": "crates/core/src/agent_row.rs",
-  "find": "if q.id != id || now_ms < q.asked_ms.saturating_add(ANSWER_GUARD_MS) || now_ms >= q.deadline_ms {",
+  "find": "if q.id != id || !q.armed(now_ms) || now_ms >= q.deadline_ms {",
   "replace": "if q.id != id || now_ms >= q.deadline_ms {",
-  "why": "the first half second answers"
+  "why": "a press before the buttons have been on screen for 1.5 seconds answers"
  },
  {
   "file": "crates/core/src/agent_row.rs",

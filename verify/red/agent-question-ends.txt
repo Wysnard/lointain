@@ -1,14 +1,45 @@
-# defect planted by hand (by script): a press on an older question answers the new one (crates/core/src/agent_row.rs)
-# command: cargo test -q -p lointain-core --lib agent_row::
-FAIL  the check failed with a defect planted
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_row::
+# defect: crates/core/src/agent_row.rs:254 edit: a press on an older question answers the new one
+# exit: 101
+# digest: 89d99a5c377cea8b
+FAIL  agent-question-ends. a planted defect made the check fail at crates/core/src/agent_row.rs:254: edit: a press on an older question answers the new one (exit 101)
+warning: unused variable: `id`
+   --> crates/core/src/agent_row.rs:252:45
+    |
+252 |     pub fn answer(&mut self, fid: FolderId, id: u64, yes: bool, now_ms: u64) -> Option<Ending> {
+    |                                             ^^ help: if this is intentional, prefix it with an underscore: `_id`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+
+running 6 tests
+.... 4/6
 agent_row::tests::an_answer_needs_the_current_question_and_a_moment --- FAILED
 agent_row::tests::every_question_ends_once_in_every_order_of_events --- FAILED
-thread 'agent_row::tests::an_answer_needs_the_current_question_and_a_moment' (5160139) panicked at crates/core/src/agent_row/tests.rs:90:5:
+
+failures:
+
+---- agent_row::tests::an_answer_needs_the_current_question_and_a_moment stdout ----
+
+thread 'agent_row::tests::an_answer_needs_the_current_question_and_a_moment' (7989751) panicked at crates/core/src/agent_row/tests.rs:95:5:
 assertion `left == right` failed: not this question
   left: Some(Answered(true))
  right: None
-thread 'agent_row::tests::every_question_ends_once_in_every_order_of_events' (5160140) panicked at crates/core/src/agent_row/tests.rs:184:13:
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- agent_row::tests::every_question_ends_once_in_every_order_of_events stdout ----
+
+thread 'agent_row::tests::every_question_ends_once_in_every_order_of_events' (7989752) panicked at crates/core/src/agent_row/tests.rs:193:13:
 assertion `left == right` failed: question 1 must have one ending or be open: [CallerGone, Answered(true)]
   left: 2
  right: 1
-test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 249 filtered out; finished in 0.01s
+
+
+failures:
+    agent_row::tests::an_answer_needs_the_current_question_and_a_moment
+    agent_row::tests::every_question_ends_once_in_every_order_of_events
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 250 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p lointain-core --lib`
