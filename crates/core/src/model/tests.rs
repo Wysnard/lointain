@@ -83,6 +83,8 @@ enum Op {
     Release(usize),
     Nudge(usize, bool),
     ArchiveSpace(usize),
+    /// Undo of a restore: under an id of its own, or a new one.
+    ArchiveSpaceAs(usize, bool),
     RestoreSpace(usize),
     DeleteArchivedSpace(usize),
     DeleteArchivedFolder(usize),
@@ -124,6 +126,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (0..12usize).prop_map(Op::Release),
         1 => (0..12usize, any::<bool>()).prop_map(|(t, down)| Op::Nudge(t, down)),
         1 => (0..4usize).prop_map(Op::ArchiveSpace),
+        1 => (0..4usize, any::<bool>()).prop_map(|(s, own)| Op::ArchiveSpaceAs(s, own)),
         1 => (0..4usize).prop_map(Op::RestoreSpace),
         1 => (0..4usize).prop_map(Op::DeleteArchivedSpace),
         1 => (0..4usize).prop_map(Op::DeleteArchivedFolder),
@@ -365,7 +368,11 @@ proptest! {
                 Op::ArchiveSpace(i) => { let s = pick_space(&b, i); let n = b.archived.len(); b.archive_space(s, 1).map(|(_, closed, _)| {
                     assert!(b.space(s).is_none() && closed.iter().all(|t| b.tab(*t).is_none()));
                     assert_eq!(b.archived.len(), n + 1);
-                }).inspect_err(|_| b.next_id = before.next_id) } // a refused archive only uses up an id
+                }) }
+                Op::ArchiveSpaceAs(i, own) => { let s = pick_space(&b, i); let id = ArchiveId(if own { b.next_id + 3 } else { 0 }); b.archive_space_with_id(s, id, 1, Some(0)).map(|closed| {
+                    assert!(b.space(s).is_none() && closed.iter().all(|t| b.tab(*t).is_none()));
+                    assert!(!own || b.archived[0].id == id);
+                }) }
                 Op::RestoreSpace(a) => { let a = pick_archive(b.archived.iter().map(|a| a.id), a); b.restore_archived_space(a).map(|s| {
                     assert_eq!(b.active_space, s);
                     assert!(b.archived_space(a).is_none());

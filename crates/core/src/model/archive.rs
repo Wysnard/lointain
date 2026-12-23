@@ -175,8 +175,9 @@ impl Browser {
     /// Refuses (`AcrossPrivate`) for the private space and (`LastSpace`) for the final normal space.
     /// Returns `(archive_id, closed_tabs, original_space_index)`.
     pub fn archive_space(&mut self, id: SpaceId, archived_at: u64) -> Result<(ArchiveId, Vec<TabId>, usize), Refused> {
+        self.check_archivable(id)?;
         let aid = ArchiveId(self.fresh());
-        let (closed, orig_idx) = self.archive_space_inner(id, aid, archived_at, None)?;
+        let (closed, orig_idx) = self.archive_space_inner(id, aid, archived_at, None);
         Ok((aid, closed, orig_idx))
     }
 
@@ -189,6 +190,7 @@ impl Browser {
         archived_at: u64,
         insert_archive_at: Option<usize>,
     ) -> Result<Vec<TabId>, Refused> {
+        self.check_archivable(id)?;
         let aid = if archive_id.0 == 0 || self.archived.iter().any(|a| a.id == archive_id) {
             ArchiveId(self.fresh())
         } else {
@@ -197,24 +199,30 @@ impl Browser {
             }
             archive_id
         };
-        let (closed, _) = self.archive_space_inner(id, aid, archived_at, insert_archive_at)?;
+        let (closed, _) = self.archive_space_inner(id, aid, archived_at, insert_archive_at);
         Ok(closed)
     }
 
+    /// Whether `id` may be archived. Asked before an archive takes an id, so a refusal changes nothing.
+    fn check_archivable(&self, id: SpaceId) -> Result<(), Refused> {
+        if self.space(id).ok_or(Refused::NoSuchSpace)?.private {
+            return Err(Refused::AcrossPrivate);
+        }
+        if !self.can_archive_normal() {
+            return Err(Refused::LastSpace);
+        }
+        Ok(())
+    }
+
+    /// Archives `id`, which [`Browser::check_archivable`] allowed.
     fn archive_space_inner(
         &mut self,
         id: SpaceId,
         aid: ArchiveId,
         archived_at: u64,
         insert_archive_at: Option<usize>,
-    ) -> Result<(Vec<TabId>, usize), Refused> {
-        let sp = self.space(id).ok_or(Refused::NoSuchSpace)?;
-        if sp.private {
-            return Err(Refused::AcrossPrivate);
-        }
-        if !self.can_archive_normal() {
-            return Err(Refused::LastSpace);
-        }
+    ) -> (Vec<TabId>, usize) {
+        let sp = self.space(id).expect("checked");
         let folders = sp
             .folders_in(Section::Kept)
             .chain(sp.folders_in(Section::Regular))
@@ -260,7 +268,7 @@ impl Browser {
             Some(pos) => self.archived.insert(pos.min(self.archived.len()), archived_space),
             None => self.archived.push(archived_space),
         }
-        Ok((closed, i))
+        (closed, i)
     }
 
     /// Restores an archived space to active browsing and switches to it.
