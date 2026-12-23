@@ -1,0 +1,109 @@
+//! The History tab over a history as large as years of browsing make it, on disk.
+
+use lointain::history_store::HistoryStore;
+use lointain::state::State;
+use rune::{App, Env, Runtime};
+
+fn redraws() -> u64 {
+    lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws))
+}
+
+/// The History tab over 50,000 pages and 250,000 visits in a file: opening it, typing in its
+/// search, sorting and scrolling never wait for the database, not even while another program
+/// holds it up. Its rows come when they are read; then idle frames do nothing.
+#[test]
+fn a_large_history_never_holds_up_the_browser_ui() {
+    const PAGES: i64 = 50_000;
+    const VISITS: i64 = 250_000;
+    let dir = std::env::temp_dir().join(format!("lointain-large-history-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    HistoryStore::open(&dir).close(std::time::Duration::from_secs(20));
+    let other = rusqlite::Connection::open(dir.join("history.db")).unwrap();
+    let now = lointain_core::session::unix_now_secs() as i64;
+    // A year of visits; each page has five, a day or more apart.
+    other
+        .execute_batch(&format!(
+            "PRAGMA synchronous = OFF; BEGIN;
+             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < {PAGES} - 1)
+             INSERT INTO page (id, key, url, title, visits, last) SELECT i + 1, 'https://site' || (i % 900) || '.example/page/' || i, 'https://site' || (i % 900) || '.example/page/' || i, 'A page about ' || i, 5, {now} - i * 126 FROM n;
+             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < {VISITS} - 1)
+             INSERT INTO visit (page, at, jar) SELECT i % {PAGES} + 1, {now} - i * 126, 0 FROM n;
+             COMMIT;"
+        ))
+        .unwrap();
+    let mut s = State::demo();
+    s.use_history(HistoryStore::open(&dir));
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+
+    // The thread stands still behind a write: whatever is asked of it waits, the UI does not.
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    rt.update(|s, _| s.open_tab("https://just-visited.example/"));
+    let mut worst: (f64, String) = (0.0, String::new());
+    let mut frame = |rt: &mut Runtime<State>, what: &str, step: &mut dyn FnMut(&mut Runtime<State>)| {
+        let at = std::time::Instant::now();
+        step(rt);
+        rt.frame(1.0 / 60.0);
+        let ms = at.elapsed().as_secs_f64() * 1000.0;
+        if ms > worst.0 {
+            worst = (ms, what.to_string());
+        }
+        ms
+    };
+    let opening = frame(&mut rt, "opening the tab", &mut |rt| rt.update(|s, _| { s.open_history(); }));
+    for typed in ["p", "pa", "pag", "page"] {
+        frame(&mut rt, "typing, nothing read yet", &mut |rt| rt.update(|s, _| s.history_ui.search = rune::TextEdit::new(typed)));
+    }
+    assert!(rt.state.history_ui.listing.shown.is_none(), "the database is held up: nothing above waited for it");
+    rt.update(|s, _| s.history_ui.search = rune::TextEdit::new(""));
+    other.execute_batch("COMMIT").unwrap();
+
+    /// Runs frames until the list on screen answers `query` in full, and says how long it took.
+    fn until(rt: &mut Runtime<State>, frame: &mut dyn FnMut(&mut Runtime<State>), there: &dyn Fn(&lointain::history::Shown) -> bool) -> f64 {
+        let at = std::time::Instant::now();
+        while !rt.state.history_ui.listing.shown.as_ref().is_some_and(there) {
+            assert!(at.elapsed().as_secs() < 30, "the list never came");
+            frame(rt);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        at.elapsed().as_secs_f64() * 1000.0
+    }
+    let mut idle = |rt: &mut Runtime<State>| { frame(rt, "rows arriving", &mut |_| {}); };
+    let first = until(&mut rt, &mut idle, &|sh| sh.query.search.is_empty());
+    let shown = |rt: &Runtime<State>| rt.state.history_ui.listing.shown.as_ref().map(|sh| (sh.timeline.rows.len() as i64, sh.timeline.pages as i64, sh.rows.len())).unwrap();
+    assert_eq!((shown(&rt).0, shown(&rt).1), (VISITS + 1, PAGES + 1), "every page on every day of it, and the one just visited");
+    // A word typed letter by letter: the last question's answer lands.
+    for typed in ["s", "si", "sit", "site7", "site77", "site777."] {
+        idle(&mut rt);
+        rt.update(|s, _| s.history_ui.search = rune::TextEdit::new(typed));
+    }
+    let searched = until(&mut rt, &mut idle, &|sh| sh.query.search == "site777.");
+    assert_eq!(shown(&rt).1, PAGES / 900 + i64::from(777 < PAGES % 900));
+    rt.update(|s, _| {
+        s.history_ui.search = rune::TextEdit::new("");
+        s.history_ui.sort = lointain_core::history::HistorySort::AZ;
+        s.history_ui.group = lointain_core::history::HistoryGroup::ByWebsite;
+    });
+    let sorted = until(&mut rt, &mut idle, &|sh| sh.query.sort == lointain_core::history::HistorySort::AZ);
+    let (list, _) = rt.presented("history-list").unwrap();
+    for _ in 0..120 {
+        frame(&mut rt, "scrolling", &mut |rt| rt.wheel(list[0] + 200.0, list[1] + 200.0, -900.0));
+    }
+    eprintln!("large history: opening {opening:.1} ms, worst frame {:.1} ms ({}); rows after {first:.0} ms, a search {searched:.0} ms, sorted by site {sorted:.0} ms; {} rows read", worst.0, worst.1, shown(&rt).2);
+    assert!(shown(&rt).2 > 1000, "scrolling reads on");
+    // About 8 ms in this debug build. Room for a busy machine, none for a wait: the shortest the
+    // held-up database would make is the seconds above.
+    assert!(worst.0 < 100.0, "{} took {:.1} ms of the main thread", worst.1, worst.0);
+    for _ in 0..100 {
+        rt.frame(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let before = redraws();
+    for _ in 0..240 {
+        rt.frame(1.0 / 120.0);
+    }
+    assert_eq!(redraws() - before, 0, "240 idle frames on a large history redrew");
+    std::fs::remove_dir_all(dir).unwrap();
+}

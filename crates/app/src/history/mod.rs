@@ -9,16 +9,18 @@
 //! - Entries carry no bookmark icon; keep via right-click (`Keep in Space…`), bulk selection,
 //!   or dragging directly onto the sidebar's horizontal Space dots, Kept section, or Kept folders.
 //! - Visits have Unix timestamps; a page with none (an imported bookmark) is under "Earlier"; private browsing stays isolated and never writes to history.
+//! - The rows come from the history database ([`Listing`]): asked for in [`poll`], [`PART`] at a
+//!   time, and drawn once they are there. Nothing here waits for them.
 
 mod view;
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use lointain_core::history::{
-    ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistorySection, HistorySort,
-    LocalDate, LocalStamp, build_timeline,
+    ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistoryRow, HistorySort,
+    LocalDate, LocalStamp, Timeline, TimelineItem,
 };
 use lointain_core::history_sweep::Sweep;
 use lointain_core::session::Gone;
@@ -27,6 +29,7 @@ use lointain_engine::Command;
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use crate::drag::{Undo, UndoKind};
+use crate::history_store::{Answer, Reach, take};
 use crate::state::State;
 
 pub(crate) use view::site_glyph;
@@ -36,6 +39,8 @@ pub use view::{seed_demo_scene, view};
 pub const SEARCH_KEY: &str = "history-search";
 /// Element key for the scrollable Timeline list.
 pub const LIST_KEY: &str = "history-list";
+/// How many rows are read from the database at a time.
+pub const PART: usize = 200;
 
 /// Toolbar dropdown menu currently open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +136,71 @@ pub enum HistoryModal {
     ClearHistory { range: ClearRange, range_open: bool },
 }
 
+/// The rows of the History tab, read from the database for what the toolbar says.
+#[derive(Default)]
+pub struct Listing {
+    /// On screen, until the answer to a newer question replaces it.
+    pub shown: Option<Shown>,
+    /// The last question, and the history's revision then.
+    asked: Option<(HistoryQuery, LocalDate, u64)>,
+    /// Its answer, on its way. A newer question drops it.
+    answer: Option<Answer<(Timeline, Vec<HistoryRow>)>>,
+    /// The next rows of `shown`.
+    more: Option<Answer<Vec<HistoryRow>>>,
+    /// With how many rows `more` was last asked for: a read that failed is not tried every frame.
+    more_from: usize,
+    /// The pages to select, of a group or all of them.
+    picking: Option<Answer<Vec<HistoryRow>>>,
+    /// One past the last list item on screen.
+    seen: usize,
+}
+
+pub struct Shown {
+    pub query: HistoryQuery,
+    pub timeline: Timeline,
+    /// The first rows of `timeline`, as far as they are read.
+    pub rows: Vec<HistoryRow>,
+    /// One more for every answer: the list's rows are not the ones before.
+    pub version: u64,
+}
+
+impl Shown {
+    /// What the list shows at `i`: a heading's group, or a row and its group.
+    pub fn at(&self, i: usize) -> Option<(usize, Option<&HistoryRow>)> {
+        if i >= self.timeline.items(self.rows.len()) {
+            return None;
+        }
+        Some(match self.timeline.item(i) {
+            TimelineItem::Heading(group) => (group, None),
+            TimelineItem::Row { group, row } => (group, Some(&self.rows[row])),
+        })
+    }
+
+    /// The element key of a row: a page is in the list once a group.
+    pub fn row_key(&self, group: usize, row: &HistoryRow) -> String {
+        format!("history-row-{}-{}", row.page, self.timeline.groups[group].key)
+    }
+}
+
+/// How far the open Clear history dialog reaches.
+pub struct ClearCount {
+    range: ClearRange,
+    /// From when the range was picked: what is counted is what goes, however long the dialog
+    /// stays open.
+    span: (u64, u64),
+    revision: u64,
+    answer: Option<Answer<Reach>>,
+    pub reach: Option<Reach>,
+}
+
+/// A page picked in Select mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picked {
+    pub title: String,
+    /// The visit it was picked by.
+    pub at: u64,
+}
+
 /// Persistent in-session UI state for the `lointain://history` Timeline tab.
 /// Retained across tab switches so returning to History keeps filters, search, and scroll.
 pub struct HistoryUi {
@@ -141,14 +211,18 @@ pub struct HistoryUi {
     pub sort: HistorySort,
     pub group: HistoryGroup,
     pub multi: bool,
-    pub selected: HashSet<String>,
+    /// By address: a page is picked on every day it is on.
+    pub selected: HashMap<String, Picked>,
+    pub listing: Listing,
+    pub clear_count: Option<ClearCount>,
     pub open_menu: Option<ToolbarMenu>,
     /// Keyboard-highlighted option index inside the open toolbar dropdown menu.
     pub menu_sel: Option<usize>,
     pub context: Option<RowContextMenu>,
     pub modal: Option<HistoryModal>,
-    pub hovered_url: Option<String>,
-    pub focused_url: Option<String>,
+    /// The rows under the pointer and with the keyboard, by element key.
+    pub hovered_row: Option<String>,
+    pub focused_row: Option<String>,
     /// Live scroll offset of `LIST_KEY` (updated without view rebuilds during scrolling).
     pub scroll_y: Rc<Cell<f32>>,
     /// One-shot scroll offset restoration queued when switching back to History or resetting filters.
@@ -173,13 +247,15 @@ impl Default for HistoryUi {
             sort: HistorySort::MostRecent,
             group: HistoryGroup::ByDate,
             multi: false,
-            selected: HashSet::new(),
+            selected: HashMap::new(),
+            listing: Listing::default(),
+            clear_count: None,
             open_menu: None,
             menu_sel: None,
             context: None,
             modal: None,
-            hovered_url: None,
-            focused_url: None,
+            hovered_row: None,
+            focused_row: None,
             scroll_y: Rc::new(Cell::new(0.0)),
             pending_scroll: None,
             card_size: Rc::new(Cell::new([1040.0, 840.0])),
@@ -215,7 +291,45 @@ impl HistoryUi {
         }
     }
 
+    /// What the toolbar asks for.
+    fn query(&self) -> HistoryQuery {
+        let custom = |t: &TextEdit| if self.date == DateFilter::Custom { LocalDate::parse_iso(&t.text) } else { None };
+        HistoryQuery {
+            search: HistoryQuery::searching(&self.search.text),
+            date: self.date,
+            from: custom(&self.from),
+            to: custom(&self.to),
+            sort: self.sort,
+            group: self.group,
+        }
+    }
+
+    /// The page of the row the keyboard is on.
+    fn focused(&self) -> Option<(String, String)> {
+        let key = self.focused_row.as_ref()?;
+        let shown = self.listing.shown.as_ref()?;
+        let rows = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i).and_then(|(g, r)| Some((g, r?))));
+        rows.into_iter().find(|(g, r)| shown.row_key(*g, r) == *key).map(|(_, r)| (r.url.clone(), r.title.clone()))
+    }
+
+    pub fn pick(&mut self, row: &HistoryRow) {
+        self.selected.insert(row.url.clone(), Picked { title: row.title.clone(), at: row.at });
+    }
+
+    /// The picked pages as `(url, title)`, the latest first.
+    pub fn picked(&self) -> Vec<(String, String)> {
+        let mut all: Vec<_> = self.selected.iter().collect();
+        all.sort_unstable_by(|a, b| b.1.at.cmp(&a.1.at).then_with(|| a.0.cmp(b.0)));
+        all.into_iter().map(|(url, p)| (url.clone(), p.title.clone())).collect()
+    }
+
+    /// Every page of the list is picked.
+    pub fn all_picked(&self) -> bool {
+        self.listing.shown.as_ref().is_some_and(|l| l.timeline.pages > 0 && self.selected.len() >= l.timeline.pages)
+    }
+
     fn on_filter_changed(&mut self) {
+        self.listing.picking = None;
         self.selected.clear();
         self.context = None;
         self.scroll_y.set(0.0);
@@ -295,24 +409,6 @@ pub fn now_and_today(fixed_clock: Option<(u64, i64)>) -> (u64, LocalDate) {
     (now, today)
 }
 
-/// Computes the filtered, sorted, and grouped Timeline sections for `s`.
-pub fn sections_for(s: &State) -> (u64, LocalDate, Vec<HistorySection>) {
-    let (now, today) = now_and_today(s.history_ui.fixed_clock);
-    let fixed = s.history_ui.fixed_clock;
-    let from = LocalDate::parse_iso(&s.history_ui.from.text);
-    let to = LocalDate::parse_iso(&s.history_ui.to.text);
-    let query = HistoryQuery {
-        search: &s.history_ui.search.text,
-        date: s.history_ui.date,
-        from,
-        to,
-        sort: s.history_ui.sort,
-        group: s.history_ui.group,
-    };
-    let sections = build_timeline(&s.history, &query, today, |ts| resolve_timestamp(ts, fixed));
-    (now, today, sections)
-}
-
 // ---- State methods & lifecycle -----------------------------------------------------------------
 
 impl State {
@@ -343,53 +439,52 @@ impl State {
     /// if multi-select is active and `url` is selected, returns all selected entries; otherwise
     /// returns just `(url, title)`.
     pub fn history_batch_for(&self, primary_url: &str, primary_title: &str) -> Vec<(String, String)> {
-        if self.history_ui.multi && self.history_ui.selected.contains(primary_url) {
-            let mut batch: Vec<(String, String)> = self
-                .history
-                .iter()
-                .filter(|h| self.history_ui.selected.contains(&h.url))
-                .map(|h| (h.url.clone(), lointain_core::history::display_title(h)))
-                .collect();
-            if !batch.is_empty() {
-                // Keep most-recent-first order so dragged/kept batch preserves timeline order.
-                batch.reverse();
-                return batch;
-            }
+        if self.history_ui.multi && self.history_ui.selected.contains_key(primary_url) {
+            return self.history_ui.picked();
         }
         vec![(primary_url.to_string(), primary_title.to_string())]
     }
 
-    /// Removes `urls` from history, saves session, and posts an Undo toast. Chromium's own copy
-    /// of them goes once that Undo does.
-    pub fn remove_history_urls(&mut self, urls: Vec<String>) {
-        let sweep = Sweep::pages(&urls);
-        self.remove_history(Gone::pages(urls), sweep);
+    /// Picks every page of the list, or of one of its groups: also those not read yet.
+    pub(crate) fn pick_history(&mut self, group: Option<usize>) {
+        let Some(shown) = &self.history_ui.listing.shown else { return };
+        let t = &shown.timeline;
+        let which = match group {
+            Some(g) => t.groups.get(g).map(|g| t.rows[g.start..g.start + g.count].to_vec()).unwrap_or_default(),
+            None => t.rows.clone(),
+        };
+        self.history_ui.listing.picking = Some(self.history_store.rows(which, self.history_ui.fixed_clock));
     }
 
-    /// Clears `range`, whose pages the dialog counted as `urls`: as [`Self::remove_history_urls`],
-    /// and every visit Chromium has in that time.
-    pub fn clear_history(&mut self, range: ClearRange, urls: Vec<String>) {
+    /// Removes `urls` from history, every day of them, and posts an Undo toast. Chromium's own
+    /// copy of them goes once that Undo does.
+    pub fn remove_history_urls(&mut self, urls: Vec<String>) {
+        if !urls.is_empty() {
+            let sweep = Sweep::pages(&urls);
+            self.remove_history(Gone::pages(urls), sweep);
+        }
+    }
+
+    /// Clears the visits in `range`, those the open dialog counted: as [`Self::remove_history_urls`],
+    /// but a page visited at another time too stays, here and in Chromium's copy.
+    pub fn clear_history(&mut self, range: ClearRange) {
         let fixed = self.history_ui.fixed_clock;
         let (now, today) = now_and_today(fixed);
-        let sweep = Sweep::cleared(range, &urls, now, today, |ts| resolve_timestamp(ts, fixed));
-        // By time as well as by address: the database also holds pages older lists had no room for.
-        let gone = if range == ClearRange::All { Gone::ALL } else { Gone { urls, range: sweep.range } };
-        self.remove_history(gone, sweep);
+        let counted = self.history_ui.clear_count.take().filter(|c| c.range == range);
+        let span = counted.map_or_else(|| range.span(now, today, |ts| resolve_timestamp(ts, fixed)), |c| c.span);
+        self.remove_history(Gone { urls: vec![], range: Some(span) }, Sweep::cleared(span, now));
     }
 
     fn remove_history(&mut self, gone: Gone, sweep: Sweep) {
-        let (entries, removed) = self.take_history(gone);
+        let removed = self.take_history(gone);
         self.history_ui.modal = None;
         self.history_ui.context = None;
         self.history_ui.open_menu = None;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
-        if entries.is_empty() {
-            return;
-        }
         let note = "Removed from history".to_string();
         self.undo = Some(Undo {
-            kind: UndoKind::HistoryRemoved { entries, removed },
+            kind: UndoKind::HistoryRemoved { removed },
             note: note.clone(),
             landed: None,
         });
@@ -486,16 +581,104 @@ impl State {
     }
 }
 
-/// Applies any one-shot scroll restore/reset queued for the History list (`0` work when idle).
+/// Asks the database for what the History tab on screen needs, takes what it answered, and applies
+/// a scroll place once the rows it belongs to are there. True when the tab changed. Nothing to do
+/// while no History tab is in view and none keeps rows.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
-    if !s.history_active() {
+    let in_view = crate::sleep::in_view(s).into_iter().flatten().any(|id| s.is_history_tab(id));
+    if !in_view {
+        // The rows stay while the tab is open, for the way back.
+        if s.history_ui.listing.asked.is_some() && !s.b.tabs.values().any(|t| url::is_history(&t.url)) {
+            s.history_ui.listing = Listing::default();
+        }
         return false;
     }
-    if let Some(target_y) = s.history_ui.pending_scroll.take() {
+    let mut changed = ask_and_take(s);
+    changed |= count_clear(s);
+    let ui = &mut s.history_ui;
+    let l = &ui.listing;
+    let there = l.shown.as_ref().is_some_and(|sh| l.asked.as_ref().is_some_and(|a| a.0 == sh.query));
+    if (there || l.answer.is_none())
+        && let Some(target_y) = ui.pending_scroll.take()
+    {
         tx.scroll_to_y(LIST_KEY, target_y);
-        return false;
     }
-    false
+    changed
+}
+
+fn ask_and_take(s: &mut State) -> bool {
+    let clock = s.history_ui.fixed_clock;
+    let (_, today) = now_and_today(clock);
+    let query = s.history_ui.query();
+    let revision = s.history_store.revision();
+    let mut changed = false;
+    let l = &mut s.history_ui.listing;
+    if !l.asked.as_ref().is_some_and(|(q, d, r)| *q == query && *d == today && *r == revision) {
+        // The same question again (a page was visited): as many rows as there are now.
+        let same = l.shown.as_ref().filter(|sh| sh.query == query).map_or(0, |sh| sh.rows.len());
+        l.answer = Some(s.history_store.timeline(query.clone(), today, clock, same.max(PART)));
+        l.asked = Some((query, today, revision));
+    }
+    if let Some((timeline, rows)) = take(&mut l.answer)
+        && let Some((query, ..)) = l.asked.clone()
+    {
+        let another = l.shown.as_ref().is_some_and(|sh| sh.query != query);
+        let version = l.shown.as_ref().map_or(0, |sh| sh.version + 1);
+        l.shown = Some(Shown { query, timeline, rows, version });
+        (l.more, l.more_from) = (None, 0);
+        if another {
+            // Picked in a list that is gone.
+            l.picking = None;
+            l.seen = 0;
+            s.history_ui.selected.clear();
+        }
+        changed = true;
+    }
+    let l = &mut s.history_ui.listing;
+    let Some(shown) = &mut l.shown else { return changed };
+    if let Some(rows) = take(&mut l.more) {
+        let wanted = shown.timeline.rows[shown.rows.len()..].iter().take(PART);
+        // Fewer when a page went meanwhile: the whole list is on its way again then.
+        if rows.iter().map(|r| (r.page, r.at)).eq(wanted.copied()) {
+            shown.rows.extend(rows);
+            changed = true;
+        }
+    }
+    let read = shown.rows.len();
+    if l.more.is_none() && l.answer.is_none() && l.more_from != read && read < shown.timeline.rows.len() && l.seen + PART / 2 > read {
+        let next = shown.timeline.rows[read..].iter().take(PART).copied().collect();
+        l.more = Some(s.history_store.rows(next, clock));
+        l.more_from = read;
+    }
+    if let Some(rows) = take(&mut l.picking) {
+        rows.iter().for_each(|r| s.history_ui.pick(r));
+        changed = true;
+    }
+    changed
+}
+
+/// Counts what the Clear history dialog would take, while it is open.
+fn count_clear(s: &mut State) -> bool {
+    let Some(HistoryModal::ClearHistory { range, .. }) = s.history_ui.modal else {
+        s.history_ui.clear_count = None;
+        return false;
+    };
+    let revision = s.history_store.revision();
+    let before = s.history_ui.clear_count.take().filter(|c| c.range == range);
+    let mut c = match before {
+        Some(c) if c.revision == revision => c,
+        before => {
+            let fixed = s.history_ui.fixed_clock;
+            let (now, today) = now_and_today(fixed);
+            let span = before.as_ref().map_or_else(|| range.span(now, today, |ts| resolve_timestamp(ts, fixed)), |c| c.span);
+            ClearCount { range, span, revision, answer: Some(s.history_store.reach(span)), reach: before.and_then(|c| c.reach) }
+        }
+    };
+    let new = take(&mut c.answer);
+    let changed = new.is_some() && new != c.reach;
+    c.reach = new.or(c.reach);
+    s.history_ui.clear_count = Some(c);
+    changed
 }
 
 /// Handles keyboard shortcuts local to the History tab: full arrow/Tab/Home/End/Enter/Escape
@@ -636,14 +819,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     if ev.mods.shift && ev.key == Key::Function(10)
-        && let Some(url) = s.history_ui.focused_url.clone()
+        && let Some((url, title)) = s.history_ui.focused()
     {
-        let title = s
-            .history
-            .iter()
-            .find(|h| h.url == url)
-            .map(|h| lointain_core::history::display_title(h))
-            .unwrap_or_else(|| url.clone());
         let entries = s.history_batch_for(&url, &title);
         s.history_ui.open_menu = None;
         s.history_ui.context = Some(RowContextMenu {

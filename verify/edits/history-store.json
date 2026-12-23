@@ -43,12 +43,6 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "last >= ?1 AND last < ?2",
-    "replace": "last > ?1 AND last < ?2",
-    "why": "the first second of a cleared range stays"
-  },
-  {
-    "file": "crates/app/src/history_store.rs",
     "find": "visits = visits + excluded.visits",
     "replace": "visits = excluded.visits",
     "why": "Undo drops the visits made since"
@@ -73,12 +67,6 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "        if full || self.history_store.refill.is_some() {",
-    "replace": "        if full && self.history_store.refill.is_none() {",
-    "why": "a page removed while the list fills comes back"
-  },
-  {
-    "file": "crates/app/src/history_store.rs",
     "find": "            return Err(OpenError::Newer);",
     "replace": "            conn.execute_batch(\"PRAGMA user_version = 1\")?;",
     "why": "a newer Lointain's file is taken over"
@@ -88,5 +76,65 @@
     "find": "WHERE NOT EXISTS (SELECT 1 FROM visit WHERE page = ?1 AND at = ?2)",
     "replace": "",
     "why": "importing twice doubles the visits"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "\"SELECT DISTINCT page FROM visit WHERE at >= ?1 AND at < ?2\", &span",
+    "replace": "\"SELECT DISTINCT page FROM visit WHERE at > ?1 AND at < ?2\", &span",
+    "why": "the first second of a cleared range stays"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "if stays { in_part.push(id) } else { whole.push(id) }",
+    "replace": "let _: bool = stays;\n                whole.push(id)",
+    "why": "clearing a range takes a page's other visits too"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "params![page, lost, rows, last.unwrap_or(NO_DATE)]",
+    "replace": "params![page, lost, 0, last.unwrap_or(NO_DATE)]",
+    "why": "a page is counted below the visits it has"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "last = ?4 WHERE id = ?1 RETURNING visits",
+    "replace": "last = max(last, ?4) WHERE id = ?1 RETURNING visits",
+    "why": "a page keeps the date of a visit that was cleared"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        p.visits -= lose_visits(tx, id, p.each.len() as i64)?;",
+    "replace": "        lose_visits(tx, id, p.each.len() as i64)?;",
+    "why": "Undo of a range counts the visits that stayed twice"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "    if left == 0 {\n        tx.prepare_cached",
+    "replace": "    if left >= 0 {\n        tx.prepare_cached",
+    "why": "a failed load erases a page's past"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "AND v.at = ?2 AND v.jar = ?3",
+    "replace": "AND v.at >= ?2 - ?3 * 0",
+    "why": "a failed load takes another visit than its own"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "AND at < ?1)), 0)",
+    "replace": "AND at <= ?1)), 0)",
+    "why": "the dialog says a page stays that goes"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        if self.history_store.refill.is_some() {\n            self.refill_history();\n        }",
+    "replace": "",
+    "why": "a list on its way brings back what was removed since"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "starts_with(SET_ASIDE)",
+    "replace": "starts_with(FILE)",
+    "why": "clearing everything deletes the database, not the damaged ones"
   }
 ]

@@ -25,6 +25,8 @@
 #      open or not, also after a quit with Undo still on offer; cookies stay
 #  14. a visit is in history.db with its Space's jar after a quit right behind it and after a
 #      kill, and the next start has it in the list
+#  15. clearing the last hour takes that hour's visits only, from history.db and from Chromium's
+#      own files: a page visited two days ago too keeps that visit in both
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -345,8 +347,52 @@ for r in sqlite3.connect(sys.argv[1]).execute("SELECT v.jar, p.url, p.title FROM
   if grep -q 'browsing history' "$log"; then bad "the file opened without a problem"; else ok "the file opened without a problem"; fi
 }
 
+run_15() {
+  echo "run 15: clearing the last hour leaves older visits, here and in Chromium's own copy"
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local site="http://127.0.0.1:$port" P="$home/Profile/Default" old until=9999999999
+  # "older" and "newer" visits to an address: in Lointain's database, and in Chromium's. The last
+  # start's own ($until and later: restored tabs load again) are neither.
+  ours() {
+    python3 -I -c 'import sqlite3, sys
+for r in sqlite3.connect(sys.argv[1]).execute("SELECT v.at, p.url FROM visit v JOIN page p ON p.id = v.page ORDER BY v.at"): print(*r)' "$home/history.db"
+  }
+  chromiums() { python3 -I scripts/chromium-history.py "$P" visits; }
+  count() { "$1" | awk -v u="$2" -v old="$old" -v until="$until" '$2 == u && $1 < until { if ($1 < old) o++; else n++ } END { print o + 0 " older, " n + 0 " newer" }'; }
+  is() { local got; got=$(count "$2" "$3"); if [ "$got" = "$4" ]; then ok "$1"; else bad "$1: $got, not $4"; fi; }
+  # Chromium writes visits to disk about 10 s after they are made.
+  LOINTAIN_EXTENSIONS="" launch 14 "2:open=$site/home.html,2.5:open=$site/cookie.html"
+  # With the app closed, those visits become two days old in both.
+  python3 -I - "$home/history.db" "$P/History" <<'PY'
+import sqlite3, sys
+day = 86400
+ours, chromium = map(sqlite3.connect, sys.argv[1:])
+ours.executescript(f"UPDATE visit SET at = at - {2 * day}; UPDATE page SET last = last - {2 * day};")
+chromium.executescript(f"UPDATE visits SET visit_time = visit_time - {2 * day * 1000000}; UPDATE urls SET last_visit_time = last_visit_time - {2 * day * 1000000};")
+PY
+  old=$(($(date +%s) - 86400))
+  LOINTAIN_EXTENSIONS="" launch 15 "2:open=$site/home.html,2.5:open=$site/next.html"
+  is "a page visited again has both visits" ours "$site/home.html" "1 older, 1 newer"
+  if [ "$(count chromiums "$site/home.html" | cut -d, -f1)" = "1 older" ]; then ok "in Chromium's copy too"; else bad "in Chromium's copy too: $(count chromiums "$site/home.html")"; fi
+  # The quit comes while Undo is on offer: the next start clears Chromium's copy.
+  LOINTAIN_EXTENSIONS="" launch 5 "3:clear-history=hour,3.5:history?"
+  expect "the bar's list has the pages of two days ago" "[poke] history 2: $site/home.html $site/cookie.html"
+  is "the last hour's visit is gone from the page, the older one is not" ours "$site/home.html" "1 older, 0 newer"
+  is "a page visited only then is gone" ours "$site/next.html" "0 older, 0 newer"
+  until=$(date +%s)
+  LOINTAIN_EXTENSIONS="" launch 8 "6:state?"
+  kill $srv 2>/dev/null
+  expect "Chromium's copy was cleared" "copy of the cleared history is gone"
+  is "a page not visited then is as it was" chromiums "$site/cookie.html" "1 older, 0 newer"
+  is "Chromium forgot the last hour's visit and keeps the older one" chromiums "$site/home.html" "1 older, 0 newer"
+  is "a page visited only then is gone there too" chromiums "$site/next.html" "0 older, 0 newer"
+}
+
 # Longest first, so the slow runs do not start last.
-order="13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -371,7 +417,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "14 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "15 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -381,13 +427,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (14 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (15 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

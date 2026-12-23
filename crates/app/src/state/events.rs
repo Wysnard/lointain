@@ -98,7 +98,10 @@ impl State {
                     self.copy_hint.dismiss();
                     self.link_status.clear_tab(id);
                     self.on_tab_audio_navigated(id, old_host.as_deref(), new_host.as_deref());
-                    if !self.b.is_private(id) {
+                    // The address of Chromium's page about a failed load: nothing was visited yet.
+                    if self.failed.contains(&id) {
+                        self.visit_owed(id);
+                    } else if !self.b.is_private(id) {
                         self.record_visit(id, &u, "");
                     }
                     self.dirty = true;
@@ -129,8 +132,8 @@ impl State {
                 // changes nothing, so it costs no redraw and no session save.
                 // A new address keeps the last page's title until this news: history must
                 // still get it for the new address.
-                let private = self.b.is_private(id);
-                if self.b.tab(id).is_some_and(|t| t.title == title && (private || session::titled(&self.history, &t.url, &title))) {
+                let kept_out = self.b.is_private(id) || self.failed.contains(&id);
+                if self.b.tab(id).is_some_and(|t| t.title == title && (kept_out || session::titled(&self.history, &t.url, &title))) {
                     return false;
                 }
                 if let Some(t) = self.b.tab_mut(id) {
@@ -139,7 +142,7 @@ impl State {
                         t.saved_title = Some(title.clone());
                     }
                     let u = t.url.clone();
-                    if !private {
+                    if !kept_out {
                         self.retitle_history(id, &u, &title);
                     }
                     self.dirty = true;
@@ -170,6 +173,9 @@ impl State {
                 };
                 let cleared_status = if loading { self.link_status.clear_tab(id) } else { false };
                 crate::ipc::on_loading(self, tab, loading);
+                if !loading {
+                    self.visit_loaded(id);
+                }
                 // The same state again (pages report it on every frame load and history push)
                 // changes nothing on screen.
                 let unchanged = !cleared_toast
@@ -453,6 +459,7 @@ impl State {
                 let id = TabId(k);
                 self.failed.remove(&id);
                 self.recovery.remove(&id);
+                self.visit_owed_is_due(id);
                 // A sign-in page: is the site signed in in another Space? (`jars.rs`)
                 self.ask_signed_in_elsewhere(id);
             }
@@ -488,14 +495,14 @@ impl State {
                     }
                 }
                 self.hover_preview.on_tab_navigated(id);
-                // Not a page worth finding again: keep it out of history, and mark the tab.
+                // Not a visit worth finding again: keep it out of history, and mark the tab.
                 if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
                     self.close_site_info();
                 }
                 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
                     self.close_zoom_popover();
                 }
-                self.forget_history(id, &u);
+                self.visit_failed(id, &u);
                 let target_url = if !u.is_empty() {
                     u
                 } else {

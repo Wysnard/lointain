@@ -474,7 +474,7 @@ pub enum UndoKind {
     /// Full browser-model snapshot for Markers actions (conversions, removals, folder operations).
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
-    HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry>, removed: crate::history_store::Removed },
+    HistoryRemoved { removed: crate::history_store::Removed },
     /// Letting go of a folder: Undo takes it back from the shelf to its place, however the rest of
     /// the browser changed since, while it is there and so is its Space. `tabs`: its tabs as they
     /// were, in order, for the `splits` that had one and the tab that was active.
@@ -1029,8 +1029,8 @@ impl State {
                 self.landed = u.landed;
                 self.keys_to_page(had_page);
             }
-            UndoKind::HistoryRemoved { entries, removed } => {
-                self.put_back_history(entries, removed);
+            UndoKind::HistoryRemoved { removed } => {
+                self.put_back_history(removed);
                 self.keep_swept_history();
             }
             UndoKind::ShelveFolder { archive, tabs, splits, was_active } => {

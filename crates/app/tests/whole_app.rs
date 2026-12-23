@@ -3,9 +3,12 @@
 //! - `private_props`: private browsing's promise over random sequences of what a person and
 //!   Chromium do (run alone with `cargo test -p lointain --test whole_app -- private_props::`);
 //! - `cli_ipc`: the `lointain` CLI as a real process, its config commands, its Unix-socket IPC and
-//!   the golden transcript (`-- cli_ipc::`).
+//!   the golden transcript (`-- cli_ipc::`);
+//! - `large_history`: the History tab over 50,000 pages on disk, never waiting (`-- large_history::`).
 
 #[path = "whole_app/cli_ipc.rs"]
 mod cli_ipc;
+#[path = "whole_app/large_history.rs"]
+mod large_history;
 #[path = "whole_app/private_props.rs"]
 mod private_props;

@@ -68,7 +68,7 @@ Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to open Private browsing.
 Lointain draws its own chrome pages in Rune instead of burying you in Chromium's menus.
 
 - **Native Settings (`⌘,`).** Opens as a regular tab without spawning a Chromium page. Edits `config.toml` and `keys.toml` in place while keeping your comments and dotfiles symlinks intact.
-- **Native History (`⌘Y`).** Searchable timeline grouped by date or site. Filter by range, click to open, or drag any visit onto a Space dot or kept folder.
+- **Native History (`⌘Y`).** Every visit, searchable, grouped by date or site: a page shows on each day you visited it. Filter by range, click to open, drag onto a Space dot or kept folder, or clear the last hour, day or week and keep older visits.
 - **One extension manager.** **Settings → Extensions** manages your extensions (`chrome://extensions` and `chrome://extensions/shortcuts` route directly there). Toggle site access, load unpacked folders with no restart, install from the Chrome Web Store ("Add to Lointain"), and pin extensions to the sidebar dock.
 
 ![Lointain Settings showing the Extensions manager, dock pinning, and sidebar extension dock](docs/images/settings-extensions.png)

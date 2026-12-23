@@ -672,15 +672,42 @@ fn a_page_reached_by_a_link_goes_into_history() {
     played_to_the_end(&replay, "history");
 }
 
-/// A failed load does not stay in history.
+/// A failed load takes its own visit out of history and nothing else: a page loaded again while
+/// offline keeps its past, and one that never loaded leaves no trace, whatever Chromium says of
+/// its error page. Once it does load, it was visited.
 #[test]
-fn a_failed_load_leaves_history() {
-    let (mut rt, replay) = after_open_page(&[], |_| {});
-    deliver(&mut rt, &replay, Event::Url(TAB, "https://nowhere.invalid/".into()));
-    assert!(rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"));
-    deliver(&mut rt, &replay, Event::LoadFailed(TAB, "https://nowhere.invalid/".into()));
-    assert!(!rt.state.history.iter().any(|h| h.url == "https://nowhere.invalid/"), "not a page worth finding again");
-    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "in its database neither");
+fn a_failed_load_takes_only_its_own_visit() {
+    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: TAB, url: "https://nowhere.invalid/favicon.ico".into() }], |_| {});
+    let page = "https://www.gnu.org/";
+    let past = |rt: &Runtime<State>, url: &str| rt.state.history.iter().find(|h| lointain_core::session::page_key(&h.url) == lointain_core::session::page_key(url)).map(|h| (h.visits, h.title.clone()));
+    let loading = |loading| Event::Loading { tab: TAB, loading, back: false, forward: false, secure: true };
+    let before = past(&rt, page).expect("the page that is open");
+    deliver(&mut rt, &replay, loading(true));
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, page.into()));
+    deliver(&mut rt, &replay, Event::Title(TAB, "www.gnu.org".into()));
+    assert_eq!(past(&rt, page), Some(before.clone()), "reloaded offline: no visit was made, none goes, and its name stays");
+
+    // A new address that fails, as Chromium tells it (failed-load.jsonl): the error page's address comes after.
+    let dead = "https://nowhere.invalid/";
+    deliver(&mut rt, &replay, loading(true));
+    deliver(&mut rt, &replay, Event::Url(TAB, dead.into()));
+    assert_eq!(past(&rt, dead).map(|p| p.0), Some(1));
+    for e in [Event::LoadFailed(TAB, dead.into()), Event::Title(TAB, "nowhere.invalid".into()), Event::Url(TAB, dead.into()), loading(false)] {
+        deliver(&mut rt, &replay, e);
+    }
+    assert_eq!(past(&rt, dead), None, "its only visit failed: no trace");
+    for e in [loading(true), Event::Url(TAB, dead.into()), Event::Title(TAB, "Somewhere".into()), Event::Loaded(TAB), loading(false)] {
+        deliver(&mut rt, &replay, e);
+    }
+    assert_eq!(past(&rt, dead), Some((1, "Somewhere".into())), "tried again, and there");
+
+    // Back to a page visited before, which fails now: that visit goes, the earlier ones stay.
+    deliver(&mut rt, &replay, loading(true));
+    deliver(&mut rt, &replay, Event::Url(TAB, page.into()));
+    assert_eq!(past(&rt, page).map(|p| p.0), Some(before.0 + 1));
+    deliver(&mut rt, &replay, Event::LoadFailed(TAB, page.into()));
+    assert_eq!(past(&rt, page), Some(before));
+    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and the database says the same");
     played_to_the_end(&replay, "failed-history");
 }
 

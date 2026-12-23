@@ -1,13 +1,17 @@
 //! Browsing history on disk: `history.db`, a SQLite file with every page visited and every visit.
 //!
-//! One thread owns the connection. The UI tells it what changed and never waits for it, except to
+//! One thread owns the connection. The UI tells it what changed, asks it questions
+//! ([`HistoryStore::ask`]) whose answers a later frame takes, and never waits for it, except to
 //! read the list at start ([`State::use_history`]) and for the last write at quit
-//! ([`HistoryStore::close`]). [`State::history`] stays the list the browser reads: the newest
-//! [`session::HISTORY_CAP`] pages. The methods here change both, by the same rules (the list's are
-//! in `lointain_core::session`), and are the only ones that may.
+//! ([`HistoryStore::close`]). [`State::history`] is the newest [`session::HISTORY_CAP`] pages, for
+//! the bar and the start screen; the History tab reads the database. The methods here change both,
+//! and are the only ones that may.
 //!
-//! A page older than the list that is visited again counts from one there, and in full again at the
-//! next start.
+//! The list knows each page's last visit only, so after a removal, an Undo or a failed load it is
+//! read again from the database: until that answer it holds none of what was removed.
+//!
+//! A page older than the list that is visited again counts from one there, until the list is read
+//! again.
 //!
 //! - `page.id` is never given to another page, even after a removal: other tables may point to it.
 //! - `visit.jar` is the login jar of the Space the page was visited in ([`lointain_core::JarId`]:
@@ -20,16 +24,18 @@
 //! no file ([`HistoryStore::in_memory`]).
 
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::Duration;
 
 use lointain_core::commands::HistoryEntry;
-use lointain_core::history::EPOCH_TIMESTAMP_MIN;
+use lointain_core::history::{EPOCH_TIMESTAMP_MIN, HistoryQuery, HistoryRow, LocalDate, Timeline, TimelineBuilder, display_title, host_label};
 use lointain_core::session::{self, Gone, HISTORY_CAP, page_key};
-use lointain_core::{JarId, TabId};
+use lointain_core::{JarId, TabId, url};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, params};
 
 use crate::state::State;
@@ -65,8 +71,20 @@ const LOCKED: Duration = Duration::from_secs(5);
 
 pub struct HistoryStore {
     link: Link,
-    /// The newest pages, asked for after a removal from a full list: older ones take the room.
-    refill: Option<mpsc::Receiver<Vec<HistoryEntry>>>,
+    /// The list as the database has it, on its way ([`State::refill_history`]).
+    refill: Option<Answer<Vec<HistoryEntry>>>,
+    /// Goes up with every change, and is no other store's: what was read before is out of date.
+    revision: u64,
+    /// The visit each loading tab made, to drop if the load fails.
+    loading: HashMap<TabId, Loading>,
+    /// Tabs whose load failed: their visit counts once the page does load.
+    owed: HashSet<TabId>,
+}
+
+struct Loading {
+    url: String,
+    at: u64,
+    jar: JarId,
 }
 
 enum Link {
@@ -77,14 +95,15 @@ enum Link {
 
 enum Msg {
     Do(Change),
-    Pages(mpsc::Sender<Vec<HistoryEntry>>),
+    Ask(Box<dyn FnOnce(&Db) + Send>),
     Close(mpsc::Sender<()>),
 }
 
 enum Change {
     Visit { url: String, title: String, at: u64, jar: JarId },
     Retitle { url: String, title: String },
-    Forget { url: String },
+    /// A visit whose load failed.
+    Forget { url: String, at: u64, jar: JarId },
     Import(Vec<HistoryEntry>),
     Remove { gone: Gone, into: Removed },
     PutBack(Removed),
@@ -101,15 +120,61 @@ impl PartialEq for Removed {
 }
 impl Eq for Removed {}
 
+/// A page that went, or that lost some of its visits.
 #[derive(Debug)]
 struct RemovedPage {
     id: i64,
     url: String,
     title: String,
+    /// How much its count went down.
     visits: i64,
+    /// Its last visit, before.
     last: i64,
-    /// When, and in which jar.
+    /// The visits that went: when, and in which jar.
     each: Vec<(i64, Option<i64>)>,
+}
+
+/// An answer on its way ([`HistoryStore::ask`]). Dropping it calls the question off.
+pub struct Answer<T> {
+    rx: mpsc::Receiver<T>,
+    _wanted: Arc<()>,
+}
+
+/// Takes the answer if it is there, leaving `slot` empty; empty too when the question failed.
+pub fn take<T>(slot: &mut Option<Answer<T>>) -> Option<T> {
+    match slot.as_ref()?.rx.try_recv() {
+        Ok(v) => {
+            *slot = None;
+            Some(v)
+        }
+        Err(mpsc::TryRecvError::Empty) => None,
+        Err(mpsc::TryRecvError::Disconnected) => {
+            *slot = None;
+            None
+        }
+    }
+}
+
+/// Whether anyone still waits for an answer: a long read looks now and then, and stops.
+pub struct Wanted(Weak<()>);
+
+impl Wanted {
+    fn yes(&self) -> bool {
+        self.0.strong_count() > 0
+    }
+}
+
+fn next_revision() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// What a clear would take: pages with a visit in the range, and how many of those stay, visited
+/// before it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reach {
+    pub pages: usize,
+    pub stay: usize,
 }
 
 impl HistoryStore {
@@ -119,17 +184,32 @@ impl HistoryStore {
         let (tx, rx) = mpsc::channel();
         let (problem_tx, problems) = mpsc::channel();
         std::thread::Builder::new().name("lointain-history".into()).spawn(move || run(&path, &rx, &problem_tx)).expect("history thread");
-        HistoryStore { link: Link::Thread { tx, problems }, refill: None }
+        HistoryStore::over(Link::Thread { tx, problems })
     }
 
     /// A database in memory holding `pages`, for tests and headless scenes.
     pub fn in_memory(pages: &[HistoryEntry]) -> HistoryStore {
         let mut db = Db::in_memory();
         db.apply(&Change::Import(pages.to_vec())).expect("a database in memory takes pages");
-        HistoryStore { link: Link::Here(Box::new(RefCell::new(db))), refill: None }
+        HistoryStore::over(Link::Here(Box::new(RefCell::new(db))))
     }
 
-    fn send(&self, change: Change) {
+    fn over(link: Link) -> HistoryStore {
+        HistoryStore { link, refill: None, revision: next_revision(), loading: HashMap::new(), owed: HashSet::new() }
+    }
+
+    /// Adds pages with their last visit, behind the browser's back: for tests.
+    pub fn add(&mut self, pages: Vec<HistoryEntry>) {
+        self.send(Change::Import(pages));
+    }
+
+    /// Changes with every change to the history.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn send(&mut self, change: Change) {
+        self.revision = next_revision();
         match &self.link {
             Link::Thread { tx, .. } => drop(tx.send(Msg::Do(change))),
             Link::Here(db) => {
@@ -141,20 +221,65 @@ impl HistoryStore {
         }
     }
 
-    /// Asks for the newest pages, oldest first as [`State::history`] has them.
-    fn ask_pages(&self) -> mpsc::Receiver<Vec<HistoryEntry>> {
+    /// Asks the database, once everything sent before is written; the UI is woken for the answer.
+    /// A question whose [`Answer`] was dropped before its turn is not read for.
+    fn ask<T: Send + 'static>(&self, read: impl FnOnce(&Db, &Wanted) -> rusqlite::Result<Option<T>> + Send + 'static) -> Answer<T> {
         let (tx, rx) = mpsc::channel();
+        let alive = Arc::new(());
+        let wanted = Wanted(Arc::downgrade(&alive));
+        let job = move |db: &Db| {
+            if !wanted.yes() {
+                return;
+            }
+            match read(db, &wanted) {
+                Ok(Some(v)) => drop(tx.send(v)),
+                Ok(None) => {}
+                Err(e) => eprintln!("lointain: history: {e}"),
+            }
+            // Woken when it failed too: what waits for it goes on.
+            drop(tx);
+            crate::hover_preview::wake_ui();
+        };
         match &self.link {
-            Link::Thread { tx: thread, .. } => drop(thread.send(Msg::Pages(tx))),
-            Link::Here(db) => drop(tx.send(db.borrow().pages(HISTORY_CAP).unwrap_or_default())),
+            Link::Thread { tx: thread, .. } => drop(thread.send(Msg::Ask(Box::new(job)))),
+            Link::Here(db) => job(&db.borrow()),
             Link::Closed => {}
         }
-        rx
+        Answer { rx, _wanted: alive }
     }
 
     /// The newest pages, once everything sent before is written. Waits: for the start, and tests.
     pub fn pages(&self) -> Vec<HistoryEntry> {
-        self.ask_pages().recv().unwrap_or_default()
+        self.ask_pages().rx.recv().unwrap_or_default()
+    }
+
+    fn ask_pages(&self) -> Answer<Vec<HistoryEntry>> {
+        self.ask(|db, _| db.pages(HISTORY_CAP).map(Some))
+    }
+
+    /// The History tab's list for `query`, with its first `first` rows read.
+    pub fn timeline(&self, query: HistoryQuery, today: LocalDate, clock: Option<(u64, i64)>, first: usize) -> Answer<(Timeline, Vec<HistoryRow>)> {
+        self.ask(move |db, wanted| {
+            let Some(t) = db.timeline(&query, today, clock, wanted)? else { return Ok(None) };
+            let rows = db.rows(&t.rows[..first.min(t.rows.len())], clock)?;
+            Ok(Some((t, rows)))
+        })
+    }
+
+    /// What more rows of a [`Timeline`] say.
+    pub fn rows(&self, which: Vec<(i64, u64)>, clock: Option<(u64, i64)>) -> Answer<Vec<HistoryRow>> {
+        self.ask(move |db, _| db.rows(&which, clock).map(Some))
+    }
+
+    /// How far clearing `span` reaches.
+    pub fn reach(&self, span: (u64, u64)) -> Answer<Reach> {
+        self.ask(move |db, _| db.reach(span).map(Some))
+    }
+
+    /// Deletes the damaged databases set aside in `dir`. Answers with what could not be deleted.
+    pub fn delete_set_aside(&self, dir: &Path) -> Answer<Vec<String>> {
+        let dir = dir.to_path_buf();
+        self.ask(move |_, _| Ok(Some(delete_set_aside(&dir))))
     }
 
     /// Something the person should know: the file could not be read, opened or written.
@@ -200,56 +325,101 @@ impl State {
         }
         let at = session::unix_now_secs();
         session::visit(&mut self.history, url, title, at, HISTORY_CAP);
-        self.history_store.send(Change::Visit { url: url.into(), title: title.into(), at, jar });
+        self.change_history(Change::Visit { url: url.into(), title: title.into(), at, jar });
+        let store = &mut self.history_store;
+        store.owed.remove(&id);
+        if self.b.tab(id).is_some_and(|t| t.loading) {
+            store.loading.insert(id, Loading { url: url.into(), at, jar });
+        } else {
+            store.loading.remove(&id);
+        }
     }
 
-    /// The page in tab `id` says its title. Nothing for a private tab.
+    /// The page in tab `id` says its title. Nothing for a private tab, or for Chromium's error
+    /// page, whose title is not the page's.
     pub(crate) fn retitle_history(&mut self, id: TabId, url: &str, title: &str) {
-        if self.b.tab_jar(id).is_some() {
+        if self.b.tab_jar(id).is_some() && !self.failed.contains(&id) {
             session::retitle(&mut self.history, url, title);
-            self.history_store.send(Change::Retitle { url: url.into(), title: title.into() });
+            self.change_history(Change::Retitle { url: url.into(), title: title.into() });
         }
     }
 
-    /// Drops a page that failed to load in tab `id`. Nothing for a private tab.
-    pub(crate) fn forget_history(&mut self, id: TabId, url: &str) {
-        if self.b.tab_jar(id).is_some() {
-            session::forget(&mut self.history, url);
-            self.history_store.send(Change::Forget { url: url.into() });
-            if self.history_store.refill.is_some() {
-                self.refill_history();
-            }
+    /// The load of `url` in tab `id` failed: the visit it made goes. One that made none (a page
+    /// loaded again, or never reached) takes nothing with it.
+    pub(crate) fn visit_failed(&mut self, id: TabId, url: &str) {
+        let Some(v) = self.history_store.loading.remove(&id) else { return };
+        if !url.is_empty() && !crate::recovery::urls_match(&url::strip_pdf_navpanes(url), &v.url) {
+            return;
         }
+        session::forget_visit(&mut self.history, &v.url);
+        self.change_history(Change::Forget { url: v.url, at: v.at, jar: v.jar });
+        self.history_store.owed.insert(id);
+        self.refill_history();
+    }
+
+    /// Tab `id` is on Chromium's page about a failed load, whose address is no visit yet.
+    pub(crate) fn visit_owed(&mut self, id: TabId) {
+        self.history_store.owed.insert(id);
+    }
+
+    /// The load in tab `id` ended: a later one that fails did not make its visit.
+    pub(crate) fn visit_loaded(&mut self, id: TabId) {
+        self.history_store.loading.remove(&id);
+    }
+
+    /// A page is there in tab `id`. After a failure, this is when it was visited.
+    pub(crate) fn visit_owed_is_due(&mut self, id: TabId) {
+        if self.history_store.owed.remove(&id)
+            && let Some((url, title)) = self.b.tab(id).map(|t| (t.url.clone(), t.title.clone()))
+        {
+            self.record_visit(id, &url, &title);
+        }
+    }
+
+    pub(crate) fn forget_tab_visits(&mut self, id: TabId) {
+        self.history_store.loading.remove(&id);
+        self.history_store.owed.remove(&id);
     }
 
     /// Merges pages brought from another browser.
     pub(crate) fn import_history(&mut self, pages: Vec<HistoryEntry>) {
-        self.history_store.send(Change::Import(pages.clone()));
+        self.change_history(Change::Import(pages.clone()));
         session::merge(&mut self.history, pages);
     }
 
-    /// Takes `gone` out, and returns what [`State::put_back_history`] needs to undo it: the pages
-    /// that were in the list, and what the database held.
-    pub(crate) fn take_history(&mut self, gone: Gone) -> (Vec<HistoryEntry>, Removed) {
-        let full = self.history.len() >= HISTORY_CAP;
-        let entries = session::remove(&mut self.history, &gone);
+    /// Takes `gone` out, and returns what [`State::put_back_history`] needs to undo it.
+    pub(crate) fn take_history(&mut self, gone: Gone) -> Removed {
+        session::remove(&mut self.history, &gone);
         let removed = Removed::default();
-        self.history_store.send(Change::Remove { gone, into: removed.clone() });
-        if full || self.history_store.refill.is_some() {
+        self.change_history(Change::Remove { gone, into: removed.clone() });
+        self.refill_history();
+        removed
+    }
+
+    pub(crate) fn put_back_history(&mut self, removed: Removed) {
+        self.change_history(Change::PutBack(removed));
+        self.refill_history();
+    }
+
+    fn change_history(&mut self, change: Change) {
+        self.history_store.send(change);
+        // The list on its way was read before this.
+        if self.history_store.refill.is_some() {
             self.refill_history();
         }
-        (entries, removed)
     }
 
-    pub(crate) fn put_back_history(&mut self, entries: Vec<HistoryEntry>, removed: Removed) {
-        session::restore_entries(&mut self.history, entries);
-        self.history_store.send(Change::PutBack(removed));
-    }
-
-    /// Asks for the newest pages again. An earlier answer still on its way is dropped: it may hold
-    /// a page removed since.
+    /// Reads the list from the database again. An earlier answer still on its way is dropped: it
+    /// knows nothing of what changed since.
     fn refill_history(&mut self) {
         self.history_store.refill = Some(self.history_store.ask_pages());
+        self.take_refill();
+    }
+
+    fn take_refill(&mut self) -> bool {
+        let Some(pages) = take(&mut self.history_store.refill) else { return false };
+        self.history = pages;
+        true
     }
 }
 
@@ -260,17 +430,7 @@ pub fn poll(s: &mut State) -> bool {
     if let Some(p) = problem {
         s.warn(p);
     }
-    let Some(rx) = &s.history_store.refill else { return told };
-    match rx.try_recv() {
-        Ok(pages) => {
-            session::merge(&mut s.history, pages);
-            s.history.sort_by_key(|h| h.last);
-        }
-        Err(mpsc::TryRecvError::Empty) => return told,
-        Err(mpsc::TryRecvError::Disconnected) => {}
-    }
-    s.history_store.refill = None;
-    true
+    s.take_refill() || told
 }
 
 // ---- The thread ---------------------------------------------------------------------------------
@@ -303,13 +463,7 @@ fn run(path: &Path, rx: &mpsc::Receiver<Msg>, problems: &mpsc::Sender<String>) {
                     }
                 }
             }
-            Msg::Pages(tx) => {
-                let pages = db.pages(HISTORY_CAP).unwrap_or_else(|e| {
-                    eprintln!("lointain: history: {e}");
-                    vec![]
-                });
-                let _ = tx.send(pages);
-            }
+            Msg::Ask(job) => job(&db),
             Msg::Close(done) => {
                 drop(db);
                 let _ = done.send(());
@@ -352,6 +506,17 @@ impl From<std::io::Error> for OpenError {
 fn int(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
+
+fn count(n: i64) -> u32 {
+    u32::try_from(n).unwrap_or(if n < 0 { 0 } else { u32::MAX })
+}
+
+fn time(n: i64) -> u64 {
+    u64::try_from(n).unwrap_or(0)
+}
+
+/// The span of clearing all history, which takes pages with no visit too.
+const EVERYTHING: (u64, u64) = (0, u64::MAX);
 
 impl Db {
     fn in_memory() -> Db {
@@ -421,13 +586,71 @@ impl Db {
             Ok(HistoryEntry {
                 url: r.get(0)?,
                 title: r.get(1)?,
-                visits: u32::try_from(r.get::<_, i64>(2)?).unwrap_or(u32::MAX),
-                last: u64::try_from(r.get::<_, i64>(3)?).unwrap_or(0),
+                visits: count(r.get(2)?),
+                last: time(r.get(3)?),
             })
         })?;
         let mut pages = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         pages.reverse();
         Ok(pages)
+    }
+
+    /// The rows that answer `query`. `None` when nobody waits for them any more.
+    fn timeline(&self, query: &HistoryQuery, today: LocalDate, clock: Option<(u64, i64)>, wanted: &Wanted) -> rusqlite::Result<Option<Timeline>> {
+        const LOOK_UP_EVERY: usize = 1024;
+        let resolve = |ts| crate::history::resolve_timestamp(ts, clock);
+        let mut b = TimelineBuilder::new(query, today, resolve);
+        let mut st = self.conn.prepare_cached("SELECT id, url, title, visits, last FROM page")?;
+        let mut rows = st.query([])?;
+        let mut n = 0;
+        while let Some(r) = rows.next()? {
+            let (visits, last): (i64, i64) = (r.get(3)?, r.get(4)?);
+            b.page(r.get(0)?, r.get_ref(1)?.as_str()?, r.get_ref(2)?.as_str()?, count(visits), time(last));
+            n += 1;
+            if n % LOOK_UP_EVERY == 0 && !wanted.yes() {
+                return Ok(None);
+            }
+        }
+        // From the index on (page, at) alone, in its order.
+        let (from, to) = query.span(today, resolve).unwrap_or((0, u64::MAX));
+        let mut st = self.conn.prepare_cached("SELECT page, at FROM visit INDEXED BY visit_page WHERE at >= ?1 AND at < ?2 ORDER BY page, at")?;
+        let mut rows = st.query([int(from), int(to)])?;
+        while let Some(r) = rows.next()? {
+            b.visit(r.get(0)?, time(r.get(1)?));
+            n += 1;
+            if n % LOOK_UP_EVERY == 0 && !wanted.yes() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(b.finish()))
+    }
+
+    /// What the rows for these pages and visits say. A page gone since has none.
+    fn rows(&self, which: &[(i64, u64)], clock: Option<(u64, i64)>) -> rusqlite::Result<Vec<HistoryRow>> {
+        let mut st = self.conn.prepare_cached("SELECT url, title FROM page WHERE id = ?1")?;
+        let mut out = Vec::with_capacity(which.len());
+        for &(page, at) in which {
+            let row = st.query_row([page], |r| {
+                let (url, title): (String, String) = (r.get(0)?, r.get(1)?);
+                let (title, host) = (display_title(&title, &url), host_label(&url));
+                Ok(HistoryRow { page, url, title, host, at, stamp: crate::history::resolve_timestamp(at, clock) })
+            });
+            out.extend(row.optional()?);
+        }
+        Ok(out)
+    }
+
+    fn reach(&self, (from, to): (u64, u64)) -> rusqlite::Result<Reach> {
+        let size = |n: i64| usize::try_from(n).unwrap_or(0);
+        if (from, to) == EVERYTHING {
+            return self.conn.query_row("SELECT count(*) FROM page", [], |r| Ok(Reach { pages: size(r.get(0)?), stay: 0 }));
+        }
+        self.conn.query_row(
+            "SELECT count(*), coalesce(sum(EXISTS (SELECT 1 FROM visit WHERE page = p.page AND at < ?1)), 0)
+             FROM (SELECT DISTINCT page FROM visit WHERE at >= ?1 AND at < ?2) p",
+            [int(from), int(to)],
+            |r| Ok(Reach { pages: size(r.get(0)?), stay: size(r.get(1)?) }),
+        )
     }
 
     /// Makes one change, whole or not at all.
@@ -448,9 +671,7 @@ impl Db {
             Change::Retitle { url, title } => {
                 tx.prepare_cached("UPDATE page SET title = ?2 WHERE key = ?1")?.execute([page_key(url), title])?;
             }
-            Change::Forget { url } => {
-                tx.prepare_cached("DELETE FROM page WHERE key = ?1")?.execute([page_key(url)])?;
-            }
+            Change::Forget { url, at, jar } => forget(&tx, page_key(url), int(*at), int(jar.0))?,
             Change::Import(pages) => pages.iter().try_for_each(|p| import(&tx, p))?,
             Change::Remove { gone, into } => taken = Some((remove(&tx, gone)?, into)),
             Change::PutBack(removed) => {
@@ -489,32 +710,80 @@ fn import(tx: &Transaction, p: &HistoryEntry) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Takes out the pages [`session::remove`] would, with all their visits.
-fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
-    let mut ids: Vec<i64> = vec![];
-    let mut by_key = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?;
-    for url in &gone.urls {
-        ids.extend(by_key.query_row([page_key(url)], |r| r.get::<_, i64>(0)).optional()?);
+/// Takes out one visit, and its page when that leaves it none. A bookmark that was never loaded
+/// goes back to having no date.
+fn forget(tx: &Transaction, key: &str, at: i64, jar: i64) -> rusqlite::Result<()> {
+    let page: Option<i64> = tx
+        .prepare_cached(
+            "DELETE FROM visit WHERE id = (SELECT v.id FROM visit v JOIN page p ON p.id = v.page WHERE p.key = ?1 AND v.at = ?2 AND v.jar = ?3 ORDER BY v.id DESC LIMIT 1)
+             RETURNING page",
+        )?
+        .query_row(params![key, at, jar], |r| r.get(0))
+        .optional()?;
+    let Some(page) = page else { return Ok(()) };
+    let left = lose_visits(tx, page, 1)?;
+    if left == 0 {
+        tx.prepare_cached("DELETE FROM page WHERE id = ?1")?.execute([page])?;
     }
-    if let Some((from, to)) = gone.range {
-        let mut in_range = tx.prepare_cached("SELECT id FROM page WHERE last >= ?1 AND last < ?2")?;
-        for id in in_range.query_map([int(from), int(to)], |r| r.get(0))? {
-            ids.push(id?);
-        }
-    }
-    ids.sort_unstable();
-    ids.dedup();
-    let mut page = tx.prepare_cached("DELETE FROM page WHERE id = ?1 RETURNING url, title, visits, last")?;
-    let mut each = tx.prepare_cached("SELECT at, jar FROM visit WHERE page = ?1 ORDER BY id")?;
-    ids.into_iter()
-        .map(|id| {
-            let each = each.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-            page.query_row([id], |r| Ok(RemovedPage { id, url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)?, each }))
-        })
-        .collect()
+    Ok(())
 }
 
-/// As [`session::restore_entries`]: under its old id, or added to the page if visited since.
+/// Counts `page` again after `lost` of its visits were deleted, and returns its count.
+fn lose_visits(tx: &Transaction, page: i64, lost: i64) -> rusqlite::Result<i64> {
+    let (rows, last): (i64, Option<i64>) = tx.prepare_cached("SELECT count(*), max(at) FROM visit WHERE page = ?1")?.query_row([page], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    // Never below the visits there are: an import counts the larger number, not the sum.
+    tx.prepare_cached("UPDATE page SET visits = max(visits - ?2, ?3), last = ?4 WHERE id = ?1 RETURNING visits")?
+        .query_row(params![page, lost, rows, last.unwrap_or(NO_DATE)], |r| r.get(0))
+}
+
+/// [`HistoryEntry::last`] of a page with no visit to date, as an import gives a bookmark.
+const NO_DATE: i64 = 1;
+
+/// Takes out the pages named with all their visits, and the visits in the range. A page the range
+/// leaves with no visit goes, whatever another browser's count said.
+fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
+    let mut whole: Vec<i64> = vec![];
+    let mut in_part: Vec<i64> = vec![];
+    let mut by_key = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?;
+    for url in &gone.urls {
+        whole.extend(by_key.query_row([page_key(url)], |r| r.get::<_, i64>(0)).optional()?);
+    }
+    let ids = |sql: &str, of: &[i64]| -> rusqlite::Result<Vec<i64>> { tx.prepare_cached(sql)?.query_map(rusqlite::params_from_iter(of), |r| r.get(0))?.collect() };
+    let mut span = [0, 0];
+    match gone.range {
+        Some(EVERYTHING) => whole = ids("SELECT id FROM page", &[])?,
+        Some((from, to)) => {
+            span = [int(from), int(to)];
+            for id in ids("SELECT DISTINCT page FROM visit WHERE at >= ?1 AND at < ?2", &span)? {
+                let stays = tx.prepare_cached("SELECT EXISTS (SELECT 1 FROM visit WHERE page = ?1 AND (at < ?2 OR at >= ?3))")?.query_row([id, span[0], span[1]], |r| r.get(0))?;
+                if stays { in_part.push(id) } else { whole.push(id) }
+            }
+        }
+        None => {}
+    }
+    whole.sort_unstable();
+    whole.dedup();
+    let mut out = vec![];
+    let mut page = tx.prepare_cached("SELECT url, title, visits, last FROM page WHERE id = ?1")?;
+    let mut each = tx.prepare_cached("SELECT at, jar FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3 ORDER BY id")?;
+    let mut read = |id: i64, from: i64, to: i64| -> rusqlite::Result<RemovedPage> {
+        let each = each.query_map([id, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        page.query_row([id], |r| Ok(RemovedPage { id, url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)?, each }))
+    };
+    for id in in_part.into_iter().filter(|id| whole.binary_search(id).is_err()) {
+        let mut p = read(id, span[0], span[1])?;
+        tx.prepare_cached("DELETE FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3")?.execute([id, span[0], span[1]])?;
+        p.visits -= lose_visits(tx, id, p.each.len() as i64)?;
+        out.push(p);
+    }
+    for id in whole {
+        out.push(read(id, i64::MIN, i64::MAX)?);
+        tx.prepare_cached("DELETE FROM page WHERE id = ?1")?.execute([id])?;
+    }
+    Ok(out)
+}
+
+/// Undoes [`remove`]: the page under its old id, or its visits added to the page as it is now.
 fn put_back(tx: &Transaction, p: &RemovedPage) -> rusqlite::Result<()> {
     let page: i64 = tx
         .prepare_cached(
@@ -526,9 +795,18 @@ fn put_back(tx: &Transaction, p: &RemovedPage) -> rusqlite::Result<()> {
     p.each.iter().try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))
 }
 
+/// The name of a damaged database set aside, up to when.
+const SET_ASIDE: &str = "history.broken-";
+
+fn delete_set_aside(dir: &Path) -> Vec<String> {
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
+    let ours = files.filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(SET_ASIDE)));
+    ours.filter(|p| std::fs::remove_file(p).is_err_and(|e| e.kind() != ErrorKind::NotFound)).map(|p| p.display().to_string()).collect()
+}
+
 /// Moves a file that cannot be read, and its log, out of the way. Returns its new name.
 fn set_aside(path: &Path) -> std::io::Result<String> {
-    let name = format!("history.broken-{}.db", session::unix_now_secs());
+    let name = format!("{SET_ASIDE}{}.db", session::unix_now_secs());
     let aside = path.with_file_name(&name);
     let beside = |p: &Path, suffix: &str| PathBuf::from(format!("{}{suffix}", p.display()));
     std::fs::rename(path, &aside)?;
@@ -543,6 +821,8 @@ fn set_aside(path: &Path) -> std::io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     const T: u64 = 1_797_118_000;
@@ -584,8 +864,45 @@ mod tests {
         assert_eq!(db.pages(1).unwrap().len(), 1, "the newest only");
         let (t, home) = (T as i64, "https://a.example".to_string());
         assert_eq!(visits(&db)[..2], [(1, home.clone(), t, Some(0)), (1, home, t + 5, Some(3))]);
-        db.apply(&Change::Forget { url: "https://a.example/".into() }).unwrap();
-        assert_eq!((db.pages(10).unwrap().len(), visits(&db).len()), (1, 2), "a failed page goes with its visits");
+    }
+
+    /// A failed load takes its own visit, and the page only if that was all there was of it.
+    #[test]
+    fn a_failed_visit_goes_alone() {
+        let mut db = Db::in_memory();
+        db.apply(&Change::Import(vec![entry("https://bookmark.example", "B", 1, 1)])).unwrap();
+        let fail = |url: &str, at, jar| Change::Forget { url: url.into(), at, jar: JarId(jar) };
+        for c in [visit("https://a.example", "A", T, 0), visit("https://a.example", "", T + 9, 0), visit("https://a.example", "", T + 9, 1), visit("https://bookmark.example", "", T, 0), visit("https://b.example", "", T, 0)] {
+            db.apply(&c).unwrap();
+        }
+        db.apply(&fail("https://a.example/", T + 9, 1)).unwrap();
+        assert_eq!(visits(&db).iter().filter(|v| v.1 == "https://a.example").map(|v| v.3).collect::<Vec<_>>(), [Some(0), Some(0)], "the one of its jar");
+        db.apply(&fail("https://a.example/", T + 9, 0)).unwrap();
+        db.apply(&fail("https://bookmark.example/", T, 0)).unwrap();
+        db.apply(&fail("https://b.example/", T, 0)).unwrap();
+        let left = [entry("https://bookmark.example", "B", 1, 1), entry("https://a.example", "A", 1, T)];
+        assert_eq!(db.pages(10).unwrap(), left, "a is as it was, the bookmark has no date again, b left no trace");
+        db.apply(&fail("https://a.example/", T + 1, 0)).unwrap();
+        assert_eq!(db.pages(10).unwrap(), left, "no such visit: nothing goes");
+    }
+
+    /// Clearing a range takes its visits; what the dialog counted is what went.
+    #[test]
+    fn a_range_takes_its_visits_and_leaves_the_others() {
+        let mut db = Db::in_memory();
+        db.apply(&Change::Import(vec![entry("https://imported.example", "I", 40, T + 5), entry("https://bookmark.example", "B", 1, 1)])).unwrap();
+        for c in [visit("https://a.example", "A", T, 0), visit("https://a.example", "", T + 5, 0), visit("https://a.example", "", T + 9, 2), visit("https://b.example", "B", T + 6, 0)] {
+            db.apply(&c).unwrap();
+        }
+        assert_eq!(db.reach((T + 5, T + 10)).unwrap(), Reach { pages: 3, stay: 1 });
+        assert_eq!(db.reach(EVERYTHING).unwrap(), Reach { pages: 4, stay: 0 });
+        let before = (db.pages(10).unwrap(), visits(&db));
+        let into = Removed::default();
+        db.apply(&Change::Remove { gone: Gone { urls: vec![], range: Some((T + 5, T + 10)) }, into: into.clone() }).unwrap();
+        assert_eq!(db.pages(10).unwrap(), [entry("https://bookmark.example", "B", 1, 1), entry("https://a.example", "A", 1, T)], "another browser's count keeps no page whose visits all went");
+        assert_eq!(db.reach((T + 5, T + 10)).unwrap(), Reach { pages: 0, stay: 0 });
+        db.apply(&Change::PutBack(into)).unwrap();
+        assert_eq!((db.pages(10).unwrap(), visits(&db)), before);
     }
 
     /// Ids are what other tables will point to: an Undo brings the old one back, and a removed
@@ -618,9 +935,98 @@ mod tests {
         assert_eq!(got, [(T - 50, None), (T, Some(0)), (T + 9, None)]);
     }
 
-    /// Any sequence of changes leaves the same pages, titles, counts and dates as the plain list
-    /// (`lointain_core::session`, never cut short here), and the same visits as a plain list of
-    /// them; removals return the same pages, and no id ever names two pages.
+    /// History as plain lists: each page's address, title, count and last visit by its key, and
+    /// every visit.
+    #[derive(Clone, Default)]
+    struct Plain {
+        pages: BTreeMap<String, HistoryEntry>,
+        each: Vec<PlainVisit>,
+    }
+    type PlainVisit = (String, u64, Option<u64>);
+    type PlainUndo = (Vec<HistoryEntry>, Vec<PlainVisit>);
+
+    impl Plain {
+        fn visit(&mut self, url: &str, title: &str, at: u64, jar: u64) {
+            let p = self.pages.entry(page_key(url).into()).or_insert_with(|| entry(url, "", 0, 0));
+            (p.visits, p.last) = (p.visits + 1, at);
+            if !title.is_empty() {
+                p.title = title.into();
+            }
+            self.each.push((page_key(url).into(), at, Some(jar)));
+        }
+
+        fn import(&mut self, page: &HistoryEntry) {
+            let key = page_key(&page.url).to_string();
+            let p = self.pages.entry(key.clone()).or_insert_with(|| page.clone());
+            (p.visits, p.last) = (p.visits.max(page.visits), p.last.max(page.last));
+            if p.title.is_empty() {
+                p.title = page.title.clone();
+            }
+            if page.last > 1 && !self.each.iter().any(|v| v.0 == key && v.1 == page.last) {
+                self.each.push((key, page.last, None));
+            }
+        }
+
+        /// Counts a page again after `lost` visits went; true when it has none.
+        fn recount(&mut self, key: &str, lost: u32) -> bool {
+            let left: Vec<u64> = self.each.iter().filter(|v| v.0 == key).map(|v| v.1).collect();
+            let p = self.pages.get_mut(key).unwrap();
+            (p.visits, p.last) = ((p.visits - lost.min(p.visits)).max(left.len() as u32), left.iter().copied().max().unwrap_or(1));
+            p.visits == 0
+        }
+
+        fn forget(&mut self, visit: &PlainVisit) {
+            let Some(i) = self.each.iter().position(|v| v == visit) else { return };
+            self.each.remove(i);
+            if self.recount(&visit.0, 1) {
+                self.pages.remove(&visit.0);
+            }
+        }
+
+        fn remove(&mut self, gone: &Gone) -> PlainUndo {
+            let named: Vec<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
+            let (from, to) = gone.range.unwrap_or((0, 0));
+            let (out, kept) = self.each.drain(..).partition(|v| named.contains(&v.0.as_str()) || (from <= v.1 && v.1 < to));
+            self.each = kept;
+            let out: Vec<PlainVisit> = out;
+            let mut undo = vec![];
+            for (key, mut p) in self.pages.clone() {
+                let lost = out.iter().filter(|v| v.0 == key).count() as u32;
+                let whole = named.contains(&key.as_str()) || gone.range == Some(EVERYTHING) || (lost > 0 && !self.each.iter().any(|v| v.0 == key));
+                if whole {
+                    self.pages.remove(&key);
+                } else if lost > 0 {
+                    self.recount(&key, lost);
+                    p.visits -= self.pages[&key].visits;
+                } else {
+                    continue;
+                }
+                undo.push(p);
+            }
+            (undo, out)
+        }
+
+        fn undo(&mut self, (pages, each): PlainUndo) {
+            for page in pages {
+                match self.pages.get_mut(page_key(&page.url)) {
+                    Some(p) => {
+                        (p.visits, p.last) = (p.visits + page.visits, p.last.max(page.last));
+                        if p.title.is_empty() {
+                            p.title = page.title;
+                        }
+                    }
+                    None => drop(self.pages.insert(page_key(&page.url).into(), page)),
+                }
+            }
+            self.each.extend(each);
+        }
+    }
+
+    /// Any sequence of visits, titles, failed loads, imports, pages removed, ranges cleared and
+    /// Undos leaves the same pages, titles, counts, dates and visits as plain lists, and no id
+    /// ever names two pages. A clear takes as many pages as was counted. The browser's own list
+    /// (`lointain_core::session`) holds the same after a visit, a title or an import, and nothing
+    /// that is gone after a removal, before it is read again.
     #[test]
     fn any_sequence_agrees_with_a_plain_list() {
         let mut seed: u64 = 0x51_71_7E;
@@ -632,78 +1038,97 @@ mod tests {
             h.sort_by(|a, b| a.url.cmp(&b.url));
             h
         };
-        type Visit = (String, u64, Option<u64>);
         for round in 0..150 {
             let mut db = Db::in_memory();
-            let (mut list, mut each): (Vec<HistoryEntry>, Vec<Visit>) = (vec![], vec![]);
-            let mut undo: Option<(Vec<HistoryEntry>, Vec<Visit>, Removed)> = None;
-            let mut named = std::collections::HashMap::new();
+            let (mut plain, mut list) = (Plain::default(), Vec::<HistoryEntry>::new());
+            let mut undo: Option<(PlainUndo, Removed)> = None;
+            let mut named = HashMap::new();
             let mut now = T;
             for step in 0..60 {
                 now += rnd(3) * 900;
                 let mut url = |slash: bool| format!("https://{}.example{}", rnd(8), if slash { "/" } else { "" });
                 let (u, v) = (url(step % 2 == 0), url(step % 3 == 0));
                 let title = ["", "One", "Two"][rnd(3) as usize];
-                let has = |x: &str, y: &str| page_key(x) == page_key(y);
-                let what = rnd(12);
+                let what = rnd(13);
+                let at = format!("round {round}, step {step} ({what})");
+                // The browser's list is read again after these.
+                let mut again = true;
                 match what {
                     0..5 => {
                         let jar = rnd(3);
+                        plain.visit(&u, title, now, jar);
                         session::visit(&mut list, &u, title, now, usize::MAX);
-                        each.push((u.clone(), now, Some(jar)));
                         db.apply(&visit(&u, title, now, jar)).unwrap();
+                        again = false;
                     }
                     5 => {
+                        if let Some(p) = plain.pages.get_mut(page_key(&u)) {
+                            p.title = title.into();
+                        }
                         session::retitle(&mut list, &u, title);
                         db.apply(&Change::Retitle { url: u, title: title.into() }).unwrap();
+                        again = false;
                     }
-                    6 => {
-                        session::forget(&mut list, &u);
-                        each.retain(|x| !has(&x.0, &u));
-                        db.apply(&Change::Forget { url: u }).unwrap();
+                    6 | 7 => {
+                        // A visit whose load failed: most often the last one made.
+                        let own: Vec<_> = plain.each.iter().filter(|v| v.2.is_some()).cloned().collect();
+                        let Some(v) = own.len().checked_sub(1 + rnd(3) as usize).map(|i| own[i].clone()) else { continue };
+                        plain.forget(&v);
+                        session::forget_visit(&mut list, &v.0);
+                        db.apply(&Change::Forget { url: v.0, at: v.1, jar: JarId(v.2.unwrap()) }).unwrap();
                     }
-                    7 => {
+                    8 => {
                         let pages = vec![entry(&u, title, rnd(9) as u32 + 1, now - rnd(9000)), entry(&v, "Bookmark", 1, 1)];
+                        pages.iter().for_each(|p| plain.import(p));
                         session::merge(&mut list, pages.clone());
-                        if !each.iter().any(|x| has(&x.0, &u) && x.1 == pages[0].last) {
-                            each.push((u, pages[0].last, None));
-                        }
                         db.apply(&Change::Import(pages)).unwrap();
+                        again = false;
                     }
-                    8..10 => {
-                        let gone = match rnd(4) {
+                    9..11 => {
+                        let from = now - rnd(6) * 1800;
+                        let gone = match rnd(5) {
                             0 => Gone::ALL,
                             1 => Gone::pages(vec![u, v]),
-                            _ => Gone { urls: vec![u], range: Some((now - rnd(4) * 1800, now + 1)) },
+                            2 => Gone { urls: vec![u], range: Some((from, now + 1)) },
+                            // Ends before some visits: the dialog was open a while.
+                            3 => Gone { urls: vec![], range: Some((from, from + 1800)) },
+                            _ => Gone { urls: vec![], range: Some((from, now + 1)) },
                         };
-                        let entries = session::remove(&mut list, &gone);
-                        let (out, kept) = each.drain(..).partition(|x| entries.iter().any(|e| has(&e.url, &x.0)));
-                        each = kept;
+                        let counted = gone.range.map(|span| db.reach(span).unwrap());
+                        let out = plain.remove(&gone);
+                        session::remove(&mut list, &gone);
                         let into = Removed::default();
-                        db.apply(&Change::Remove { gone, into: into.clone() }).unwrap();
-                        let took = into.0.lock().unwrap().iter().map(|p| entry(&p.url, &p.title, p.visits as u32, p.last as u64)).collect();
-                        assert_eq!(sorted(took), sorted(entries.clone()), "round {round}, step {step}: what was removed");
-                        undo = Some((entries, out, into));
+                        db.apply(&Change::Remove { gone: gone.clone(), into: into.clone() }).unwrap();
+                        if let (Some(c), true) = (counted, gone.urls.is_empty()) {
+                            assert_eq!(c.pages, out.0.len(), "{at}: the count");
+                            assert!(c.stay <= out.0.iter().filter(|p| plain.pages.contains_key(page_key(&p.url))).count(), "{at}: those that stay");
+                        }
+                        undo = Some((out, into));
                     }
                     _ => {
-                        if let Some((entries, out, removed)) = undo.take() {
-                            session::restore_entries(&mut list, entries);
-                            each.extend(out);
+                        if let Some((out, removed)) = undo.take() {
+                            plain.undo(out);
                             db.apply(&Change::PutBack(removed)).unwrap();
                         }
                     }
                 }
-                assert_eq!(sorted(db.pages(1000).unwrap()), sorted(list.clone()), "round {round}, step {step} ({what})");
-                let mut want: Vec<_> = each.iter().map(|(u, at, jar)| (page_key(u).to_string(), *at as i64, jar.map(|j| j as i64))).collect();
+                let pages = sorted(db.pages(1000).unwrap());
+                assert_eq!(pages, sorted(plain.pages.values().cloned().collect()), "{at}");
+                if again {
+                    assert!(list.iter().all(|h| what > 10 || plain.pages.contains_key(page_key(&h.url))), "{at}: the list holds what is gone");
+                    list = db.pages(1000).unwrap();
+                }
+                assert_eq!(sorted(list.clone()), pages, "{at}: the browser's list");
+                let mut want: Vec<_> = plain.each.iter().map(|(key, at, jar)| (key.clone(), *at as i64, jar.map(|j| j as i64))).collect();
                 let mut got = vec![];
-                for (id, url, at, jar) in visits(&db) {
+                for (id, url, when, jar) in visits(&db) {
                     let key = page_key(&url).to_string();
-                    assert_eq!(*named.entry(id).or_insert(key.clone()), key, "round {round}, step {step}: id {id} names two pages");
-                    got.push((key, at, jar));
+                    assert_eq!(*named.entry(id).or_insert(key.clone()), key, "{at}: id {id} names two pages");
+                    got.push((key, when, jar));
                 }
                 want.sort();
                 got.sort();
-                assert_eq!(got, want, "round {round}, step {step} ({what}): the visits");
+                assert_eq!(got, want, "{at}: the visits");
             }
         }
     }
@@ -805,12 +1230,36 @@ mod tests {
         s.record_visit(private, "https://secret.example/again", "Secret");
         s.record_visit(private, "https://a.example/", "Secret");
         s.retitle_history(private, "https://a.example/", "Secret");
-        s.forget_history(private, "https://a.example/");
+        s.visit_failed(private, "https://a.example/");
+        s.visit_owed(private);
+        s.visit_owed_is_due(private);
         let Link::Here(db) = &s.history_store.link else { panic!("tests have a database in memory") };
         let got: Vec<_> = visits(&db.borrow()).into_iter().map(|(_, url, _, jar)| (url, jar)).collect();
         assert_ne!(jar, 0);
         assert_eq!(got, [("https://a.example/".to_string(), Some(0)), ("https://a.example/".to_string(), Some(jar))]);
         assert!(s.check_history().is_empty() && s.history[0].title.is_empty(), "{:?}", s.history);
+    }
+
+    /// A tab opened on an address makes its visit before Chromium says anything of the load: that
+    /// one goes when the load fails, and stays once the load has ended.
+    #[test]
+    fn a_tab_opened_on_a_dead_address_leaves_no_trace() {
+        let mut s = State::demo();
+        s.use_history(HistoryStore::in_memory(&[]));
+        let tell = |s: &mut State, e| s.on_engine(e, &mut rune::Tx::default());
+        for (url, loads) in [("https://dead.example/", false), ("https://a.example/", true)] {
+            s.open_tab(url);
+            let tab = s.b.current().active.unwrap().0;
+            let loading = |loading| lointain_engine::Event::Loading { tab, loading, back: false, forward: false, secure: true };
+            tell(&mut s, loading(true));
+            if loads {
+                tell(&mut s, loading(false));
+            }
+            assert_eq!(s.history.len(), 1);
+            tell(&mut s, lointain_engine::Event::LoadFailed(tab, url.into()));
+            assert_eq!(s.history.len(), usize::from(loads), "{url}");
+        }
+        assert!(s.check_history().is_empty());
     }
 
     /// The list holds the newest pages; the database all of them. Clearing reaches both, and older
@@ -823,14 +1272,40 @@ mod tests {
         assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 100), "the newest, oldest first");
         let newest = |n: u64| (T + HISTORY_CAP as u64 + 100 - n, u64::MAX);
         s.take_history(Gone { urls: vec![], range: Some(newest(10)) });
-        assert_eq!(s.history.len(), HISTORY_CAP - 10);
+        assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 90));
         s.take_history(Gone::pages(vec!["https://95.example".into()]));
-        assert!(poll(&mut s) && !poll(&mut s), "once");
         assert_eq!((s.history.len(), s.history[0].last), (HISTORY_CAP, T + 89));
         assert!(s.history.is_sorted_by_key(|h| h.last) && !s.history.iter().any(|h| h.url == "https://95.example"));
         s.take_history(Gone::ALL);
-        poll(&mut s);
         assert!(s.history.is_empty() && s.history_store.pages().is_empty(), "everything means the older ones too");
+    }
+
+    /// A list on its way when something else changes is read again, and one that cannot be read
+    /// leaves the browser what it has.
+    #[test]
+    fn a_list_on_its_way_never_brings_back_what_changed_since() {
+        let d = dir("refill");
+        let mut s = State::demo();
+        s.use_history(HistoryStore::open(&d));
+        s.import_history((0..3).map(|i| entry(&format!("https://{i}.example"), "", 1, T + i)).collect());
+        // Nothing is written until this is let go.
+        let other = Connection::open(d.join(FILE)).unwrap();
+        while other.query_row("SELECT count(*) FROM page", [], |r| r.get::<_, i64>(0)).unwrap() < 3 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        s.take_history(Gone::pages(vec!["https://0.example".into()]));
+        assert!(!poll(&mut s) && s.history.len() == 2, "gone at once, with no word from the database yet");
+        s.open_tab("https://new.example/");
+        other.execute_batch("COMMIT").unwrap();
+        while !poll(&mut s) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(s.history.iter().map(|h| h.url.as_str()).collect::<Vec<_>>(), ["https://1.example", "https://2.example", "https://new.example/"]);
+        s.history_store.close(Duration::from_secs(20));
+        s.refill_history();
+        assert!(!poll(&mut s) && s.history.len() == 3, "no answer empties no list");
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     /// Damage found while running: the visit that met it still lands, in the new file.
