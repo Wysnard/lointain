@@ -4906,3 +4906,4 @@ ts	id	event	commit	hash	note	result
 2026-12-23T06:31:09Z	history-expiry	sync	1658ac7	a3cdc08f9382ff86	re-run on the final code after review round 3; check passed; diff read	holds
 2026-12-23T06:31:09Z	agent-question-ends	sync	1658ac7	038da5b2fe51ab4d	re-run on the final code after review round 3; check passed; diff read	holds
 2026-12-23T06:31:09Z	agent-ask-never-hangs	sync	1658ac7	8d7b1ac60774c427	re-run on the final code after review round 3; check passed; diff read	holds
+2026-12-23T06:35:33Z	waived-crates-core-src-agent-row-tests-rs	waive	137c067		test code: it is the check for agent_row.rs, proven by the planted defects in verify/red/agent-question-ends.txt	waived
