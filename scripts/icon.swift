@@ -1,6 +1,6 @@
-// Draws Lointain's app icon into an .iconset folder: Beacon — an off-white horizon command
-// bar with an inset cursor, a quiet horizon echo below, and a single distant coral-ember
-// beacon on deep obsidian. Usage: swift scripts/icon.swift <out.iconset>
+// Draws Lointain's app icon into an .iconset folder: Horizon — a ring with its lower half
+// filled, the earth meeting the sky, in Air's near-black ink on Air's off-white paper.
+// Usage: swift scripts/icon.swift <out.iconset>
 import AppKit
 
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Lointain.iconset"
@@ -26,46 +26,41 @@ func draw(_ px: Int) -> NSBitmapImageRep {
     // Soft drop shadow under the tile.
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.34)
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.26)
     shadow.shadowBlurRadius = 24 * u
     shadow.shadowOffset = NSSize(width: 0, height: -16 * u)
     shadow.set()
-    hex(0x0D0D10).setFill()
+    hex(0xF7F7F5).setFill()
     shape.fill()
     NSGraphicsContext.restoreGraphicsState()
 
-    // Deep obsidian tile fill.
+    // Paper tile: Air's surface at the top, its frame colour at the bottom.
+    let paper = NSGradient(colors: [hex(0xFFFFFF), hex(0xF7F7F5)], atLocations: [0, 1], colorSpace: .sRGB)!
+    paper.draw(in: shape, angle: -90)
+
+    // The ring. Its stroke keeps the brand mark's weight (1.5 on a 20.16 circle), but never goes
+    // under one pixel, so the open upper half still reads at 16 px.
+    let ink = hex(0x171717)
+    let d = 480 * u
+    let stroke = max(1, d * 1.5 / 20.16)
+    let mark = NSRect(x: (s - d) / 2, y: (s - d) / 2, width: d, height: d)
+    let ring = NSBezierPath(ovalIn: mark.insetBy(dx: stroke / 2, dy: stroke / 2))
+    ring.lineWidth = stroke
+    ink.setStroke()
+    ring.stroke()
+
+    // The lower half, filled up to the horizon. The horizon is the middle of the canvas, which is
+    // a whole pixel at every size, so its edge stays sharp.
     NSGraphicsContext.saveGraphicsState()
-    shape.addClip()
-    let bg = NSGradient(colors: [hex(0x16161B), hex(0x0D0D10)], atLocations: [0, 1], colorSpace: .sRGB)!
-    bg.draw(in: tile, angle: -90)
-
-    // Single distant coral-ember beacon (upper right).
-    let beaconR = 46 * u
-    let beaconRect = NSRect(x: 682 * u - beaconR, y: 660 * u - beaconR, width: beaconR * 2, height: beaconR * 2)
-    hex(0xF06449).setFill()
-    NSBezierPath(ovalIn: beaconRect).fill()
-
-    // Horizon command bar.
-    let barRect = NSRect(x: 212 * u, y: 438 * u, width: 600 * u, height: 100 * u)
-    hex(0xF4F4F1).setFill()
-    NSBezierPath(roundedRect: barRect, xRadius: 50 * u, yRadius: 50 * u).fill()
-
-    // Inset obsidian cursor.
-    let cursorRect = NSRect(x: 266 * u, y: 462 * u, width: 22 * u, height: 52 * u)
-    hex(0x111115).setFill()
-    NSBezierPath(roundedRect: cursorRect, xRadius: 11 * u, yRadius: 11 * u).fill()
-
-    // Quiet horizon echo below the bar.
-    let echoRect = NSRect(x: 286 * u, y: 362 * u, width: 452 * u, height: 24 * u)
-    hex(0x54545E).setFill()
-    NSBezierPath(roundedRect: echoRect, xRadius: 12 * u, yRadius: 12 * u).fill()
+    NSBezierPath(rect: NSRect(x: 0, y: 0, width: s, height: s / 2)).addClip()
+    ink.setFill()
+    NSBezierPath(ovalIn: mark).fill()
     NSGraphicsContext.restoreGraphicsState()
 
-    // Hairline rim so the dark tile reads cleanly on dark Docks.
+    // Hairline rim so the light tile keeps its edge on light Docks.
     let rim = NSBezierPath(roundedRect: tile.insetBy(dx: 1 * u, dy: 1 * u), xRadius: 184 * u, yRadius: 184 * u)
-    hex(0xFFFFFF, 0.12).setStroke()
-    rim.lineWidth = max(1, 2 * u)
+    hex(0x000000, 0.08).setStroke()
+    rim.lineWidth = 2 * u
     rim.stroke()
 
     NSGraphicsContext.restoreGraphicsState()
