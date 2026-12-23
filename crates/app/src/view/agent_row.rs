@@ -157,7 +157,7 @@ fn ended(l: &Look, f: &Folder) -> Option<El> {
     let mut out = col()
         .w_full()
         .gap(3.0)
-        .child(words(l, format!("folder-result-{fid}"), outcome.line(&name), true))
+        .child(words(l, format!("folder-result-{fid}"), outcome.line(&name), true).font(l.font(11.5, 620.0)))
         .child(words(l, format!("folder-next-{fid}"), outcome.next().into(), false));
     if let Some(d) = t.detail.as_ref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed)) {
         out = out.child(words(l, format!("folder-detail-{fid}"), lointain_core::agent_row::quoted(&name, "", d), false).max_lines(3));

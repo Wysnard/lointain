@@ -240,6 +240,11 @@ pub fn vacate(s: &mut State, fid: FolderId) {
     s.agent_rows.vacated.insert(fid, None);
 }
 
+/// For scenes: as if the wait of buttons that have just changed were over.
+pub(crate) fn settle_buttons(s: &mut State) {
+    s.agent_rows.vacated.clear();
+}
+
 // ---- The run's steps ----------------------------------------------------------------------------
 
 /// A run's page command on `tab`: what its row says it is doing while it has said nothing.

@@ -1,5 +1,6 @@
 //! Named starting states for headless snapshots (`--scene NAME`) and the demo fixtures they build.
 
+use lointain_core::agent_task::Outcome;
 use lointain_core::shelf::ShelfId;
 use super::*;
 
@@ -1342,6 +1343,59 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_question(s, agent);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
+    }),
+    // A task handed to the person's own agent from the bar (`agent_task.rs`): the bar's offer,
+    // the run as it goes and asks, its answer short and in full, and each way it can fail.
+    ("ask-bar", |s| {
+        demo_ask_bar(s);
+    }),
+    ("ask-bar-private", |s| {
+        demo_private(s);
+        demo_ask_bar(s);
+    }),
+    ("ask-starting", |s| {
+        demo_task(s);
+    }),
+    ("ask-running", |s| {
+        let fid = demo_task_at_work(s);
+        crate::agent_rows::say(s, fid, "reading the ferry times");
+    }),
+    ("ask-asking", |s| {
+        let fid = demo_task_at_work(s);
+        let (reply, _) = std::sync::mpsc::channel();
+        crate::agent_rows::ask(s, fid, "Send the booking form for Sunday?", Some("Yes, send it"), Some("Not now"), 3600, 0.0, reply, Default::default());
+    }),
+    ("ask-answered", |s| {
+        let fid = demo_task_at_work(s);
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry to Morrowmere leaves at 17:45.".into())));
+        demo_task_over(s);
+    }),
+    ("ask-answered-long", |s| {
+        demo_long_answer(s);
+    }),
+    ("ask-answer", |s| {
+        let fid = demo_long_answer(s);
+        s.confirm = Some(crate::confirm::SpaceConfirm::Answer { folder: fid });
+        s.bar_inline = true;
+    }),
+    ("ask-kept", |s| {
+        let fid = demo_long_answer(s);
+        s.convert_folder(fid, lointain_core::Section::Kept);
+        demo_task_over(s);
+    }),
+    ("ask-not-installed", |s| demo_failed(s, Outcome::NotInstalled, None)),
+    ("ask-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
+    ("ask-limit", |s| demo_failed(s, Outcome::PlanLimit, Some("You’ve hit your limit · resets 3pm"))),
+    ("ask-offline", |s| demo_failed(s, Outcome::Offline, None)),
+    ("ask-failed", |s| demo_failed(s, Outcome::Failed, Some("API Error: 529 Overloaded. This is a server-side issue, usually temporary."))),
+    ("ask-stopped", |s| {
+        let fid = demo_task_at_work(s);
+        crate::agent_task::stop(s, fid);
+        demo_task_over(s);
+    }),
+    ("ask-keys", |s| {
+        let fid = demo_task_at_work(s);
+        sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Stop));
     }),
     ("agent-asks-private", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -3552,6 +3606,56 @@ fn demo_run(s: &mut State, agent: lointain_core::FolderId, ago_ms: i64) {
 }
 
 /// The run of `demo_folders` with a question open, asked long enough ago to be answered.
+const DEMO_TASK: &str = "Find the last Sunday ferry to Morrowmere and tell me when it leaves";
+
+fn demo_ask_bar(s: &mut State) {
+    s.bar.open = true;
+    s.bar_inline = true;
+    s.bar.query = rune::TextEdit::new(DEMO_TASK);
+    s.bar.last_len = DEMO_TASK.len();
+}
+
+/// The task handed over in the Space on screen: nothing is started for it in a scene.
+fn demo_task(s: &mut State) -> lointain_core::FolderId {
+    crate::agent_task::ask(s, DEMO_TASK, 0.0).expect("a task in the demo")
+}
+
+/// The same with two pages its agent opened.
+fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
+    let fid = demo_task(s);
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+    let sp = s.b.active_space;
+    for (url, title) in [("https://www.morrowmere.example/museum", "Morrowmere museum"), ("https://ferries.example/sunday", "Sunday ferries")] {
+        let id = s.b.new_tab_in_folder(sp, fid, url).expect("the folder");
+        s.runs.opened(fid, id);
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+    }
+    fid
+}
+
+/// Drawn a moment after the run ended: its new buttons take a press.
+fn demo_task_over(s: &mut State) {
+    crate::agent_rows::settle_buttons(s);
+    s.toast = Default::default();
+}
+
+fn demo_long_answer(s: &mut State) -> lointain_core::FolderId {
+    let fid = demo_task_at_work(s);
+    let answer = "The last Sunday ferry to Morrowmere leaves at 17:45 from Pier 2.\n\nThe day’s sailings:\n- 09:10\n- 13:30\n- 17:45, the last\n\nThe museum closes at 17:00, so a visit and that ferry both fit. Tickets are sold on board; the ferry page says bikes travel free.";
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(answer.into())));
+    demo_task_over(s);
+    fid
+}
+
+fn demo_failed(s: &mut State, outcome: Outcome, detail: Option<&str>) {
+    let fid = demo_task(s);
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Err((outcome, detail.map(Into::into)))));
+    demo_task_over(s);
+}
+
 fn demo_question(s: &mut State, agent: lointain_core::FolderId) {
     // The command that would be waiting: nobody reads its answer in a scene.
     let (reply, _) = std::sync::mpsc::channel();

@@ -1566,7 +1566,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             } else if empty_over {
                 empty = empty.fill(if l.dark { l.wash(0.06) } else { l.ink.alpha(0.035) });
             }
-            child_els.push(empty);
+            // A task's folder with no page has its own words above; the place to drop a tab
+            // shows once one is dragged.
+            if f.task.is_none() || f.owner.is_none() || s.drag.is_some() {
+                child_els.push(empty);
+            }
         } else {
             let look_key = l.fingerprint();
             let multi_drag = s.is_multi_tab_drag();
