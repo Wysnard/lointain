@@ -23,6 +23,11 @@ pub fn jars_on_disk(root: &std::path::Path) -> Vec<u64> {
     jars::on_disk(root)
 }
 
+/// The profiles under a profile root that hold a history of Chromium's (see `jars::with_history`).
+pub fn jars_with_history(root: &std::path::Path) -> Vec<u64> {
+    jars::with_history(root)
+}
+
 /// The space jars whose copy of the original logins failed as Chromium started (see `jars::tidy`).
 pub fn jar_seed_failures() -> Vec<u64> {
     jars::take_seed_failures()
@@ -80,6 +85,10 @@ pub const ANCHOR: TabKey = u64::MAX - 3;
 /// person only ever sees Lointain's screen. Its window stays off screen, with no parent.
 pub const MANAGER: TabKey = u64::MAX - 4;
 
+/// The page that clears Chromium's own history, in one profile after another
+/// (`lointain_core::history_sweep`). Never shown, as [`MANAGER`].
+pub const SWEEPER: TabKey = u64::MAX - 5;
+
 /// Base key for ephemeral Link Preview and external lightweight browser windows. Keys in
 /// `[LINK_PREVIEW_BASE, POPOVER)` never collide with real `TabId`s and never appear in the
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
@@ -97,7 +106,7 @@ pub fn is_held_key(key: TabKey) -> bool {
 
 /// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
 pub fn is_preview_key(key: TabKey) -> bool {
-    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER
+    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && key != MANAGER && key != SWEEPER
 }
 
 type SharedKey = Arc<AtomicU64>;
@@ -1539,8 +1548,8 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if HIDDEN.load(Ordering::SeqCst) || key == MANAGER {
-            // Hidden (trace check / headless CLI, or the extension manager page): no parent window, never shown, but sized to a
+        if HIDDEN.load(Ordering::SeqCst) || key == MANAGER || key == SWEEPER {
+            // Hidden (trace check / headless CLI, or the extension manager's and history sweeper's pages): no parent window, never shown, but sized to a
             // real desktop viewport off-screen so layout, rects, and screenshots work properly.
             window.set_bounds(Some(&Rect { x: -30000, y: 0, width: 1280, height: 800 }));
             if let Some(n) = ns.as_ref() {

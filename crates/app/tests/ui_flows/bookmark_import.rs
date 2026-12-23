@@ -284,7 +284,7 @@ fn onboarding_apply_import_remains_intact() {
         }],
         history: vec![],
     };
-    let summary = apply_import(&mut b, sp, &mut hist, &bundle, 4, 100, 1);
+    let summary = apply_import(&mut b, sp, &mut hist, &bundle, 4);
     assert_eq!(summary.bookmarks_added, 1);
     assert_eq!(summary.pinned_added, 1);
     assert_eq!(b.current().pinned.len(), 1);

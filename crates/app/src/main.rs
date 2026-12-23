@@ -129,6 +129,8 @@ fn main() {
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
     let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
     let unpacked_extensions = extensions.clone();
+    // Lointain's own, which clears Chromium's copy of the history: in no list of extensions.
+    extensions.extend(lointain::history_sweep::install_extension(&dir.join("Profile")));
     // The session is read before Chromium starts: each space's cookie jar is a profile folder,
     // and deleted spaces' folders go (and an upgraded session's spaces are given a copy of the
     // original logins) only while Chromium holds none of them open.
@@ -213,6 +215,7 @@ fn main() {
     // Commands to Chromium, written to the file LOINTAIN_TRACE names when it is set.
     let mut state = State::with(dir.clone(), loaded.config, lointain_core::theme::Theme::default_theme(), browser, history, mods, engine::seam::live());
     state.saver = Some(files::Saver::new(&dir));
+    state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     // jars.json as this start wrote it: every save of the session rewrites it from here.
     state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not

@@ -8,6 +8,8 @@ mod arguments_and_aftermath;
 mod core_flows;
 #[path = "engine_replay/held_pages.rs"]
 mod held_pages;
+#[path = "engine_replay/history_sweep.rs"]
+mod history_sweep;
 #[path = "engine_replay/incognito.rs"]
 mod incognito;
 #[path = "engine_replay/prefs_notices_pdfs.rs"]

@@ -7,7 +7,10 @@ use crate::model::{
     ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
 };
 
-/// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
+/// How many pages history keeps, whoever adds to it: browsing, or importing from another browser.
+/// One number on purpose: an import with a smaller one of its own deleted history.
+pub const HISTORY_CAP: usize = 5000;
+
 /// The same page whatever the trailing slash on a bare host: `https://a.b` and `https://a.b/`.
 fn same_page(a: &str, b: &str) -> bool {
     let trim = |u: &str| -> String {
@@ -60,6 +63,7 @@ pub fn restore_entries(history: &mut Vec<HistoryEntry>, entries: Vec<HistoryEntr
     }
 }
 
+/// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
 pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, cap: usize) {
     if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") || crate::url::is_internal(url) {
         return;
@@ -85,10 +89,33 @@ pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, 
     } else {
         history.push(HistoryEntry { url: url.into(), title: title.into(), visits: 1, last: now });
     }
+    keep_newest(history, cap);
+}
+
+fn keep_newest(history: &mut Vec<HistoryEntry>, cap: usize) {
     if history.len() > cap {
         history.sort_by_key(|h| std::cmp::Reverse(h.last));
         history.truncate(cap);
     }
+}
+
+/// Merges pages brought from another browser. A page already here keeps the later of the two
+/// visits, the higher count and its title: importing is not visiting. Beyond [`HISTORY_CAP`] the
+/// oldest visits go, as when browsing.
+pub fn merge(history: &mut Vec<HistoryEntry>, pages: Vec<HistoryEntry>) {
+    for page in pages {
+        match history.iter_mut().find(|h| same_page(&h.url, &page.url)) {
+            Some(h) => {
+                h.last = h.last.max(page.last);
+                h.visits = h.visits.max(page.visits);
+                if h.title.is_empty() {
+                    h.title = page.title;
+                }
+            }
+            None => history.push(page),
+        }
+    }
+    keep_newest(history, HISTORY_CAP);
 }
 
 /// Whether history already holds `title` for `url` (or has no entry for it): retitling it would

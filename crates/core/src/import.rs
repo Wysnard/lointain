@@ -230,19 +230,21 @@ pub fn parse_tsv_bookmarks(tsv: &str) -> Vec<ImportedBookmark> {
     out
 }
 
+/// When a page was last visited, for one with no visit to date (as old saves' small counters).
+const UNDATED: u64 = 1;
+
 /// Merges imported bookmarks and history into Lointain's browser model and history list.
 ///
 /// - Top bookmarks (up to `max_pins`) are added as pinned tabs in `space` if not already present.
 /// - All imported bookmarks and history entries are merged into `history` so they rank immediately
-///   in the `⌘T` command bar.
+///   in the `⌘T` command bar. A bookmark has no visit to date, so it goes in as an undated page
+///   ("Earlier"): in a full history it never pushes out a real visit.
 pub fn apply_import(
     b: &mut Browser,
     space: SpaceId,
     history: &mut Vec<HistoryEntry>,
     bundle: &ImportBundle,
     max_pins: usize,
-    history_cap: usize,
-    now_tick: u64,
 ) -> ImportSummary {
     let mut summary = ImportSummary::default();
 
@@ -252,12 +254,13 @@ pub fn apply_import(
         .map(|sp| sp.ordered().filter_map(|id| b.tab(id)).map(|t| t.url.clone()).collect())
         .unwrap_or_default();
     let mut seen_pin = existing_urls;
+    let mut pages = Vec::new();
     for bm in &bundle.bookmarks {
         if !is_importable_url(&bm.url) {
             continue;
         }
         summary.bookmarks_added += 1;
-        session::visit(history, &bm.url, &bm.title, now_tick, history_cap);
+        pages.push(HistoryEntry { url: bm.url.clone(), title: bm.title.clone(), visits: 1, last: UNDATED });
         if summary.pinned_added < max_pins && seen_pin.insert(bm.url.clone()) {
             if let Ok(id) = b.new_tab(space, &bm.url) {
                 if let Some(tab) = b.tab_mut(id) {
@@ -276,15 +279,10 @@ pub fn apply_import(
         if !is_importable_url(&item.url) {
             continue;
         }
-        let before = history.len();
-        session::visit(history, &item.url, &item.title, item.last.max(1), history_cap);
-        if let Some(entry) = history.iter_mut().find(|h| h.url == item.url) {
-            entry.visits = entry.visits.max(item.visits);
-        }
-        if history.len() >= before {
-            summary.history_added += 1;
-        }
+        pages.push(HistoryEntry { url: item.url.clone(), title: item.title.clone(), visits: item.visits, last: item.last.max(UNDATED) });
+        summary.history_added += 1;
     }
+    session::merge(history, pages);
 
     summary
 }
@@ -368,11 +366,46 @@ mod tests {
             ],
             history: hist,
         };
-        let summary = apply_import(&mut b, sp, &mut h, &bundle, 4, 1000, 100);
+        let summary = apply_import(&mut b, sp, &mut h, &bundle, 4);
         assert_eq!(summary.bookmarks_added, 2);
         assert_eq!(summary.pinned_added, 2);
         assert_eq!(summary.history_added, 1);
         assert_eq!(b.current().pinned.len(), 2);
         assert!(h.iter().any(|x| x.url == "https://github.com/" && x.visits == 12));
+    }
+
+    /// Importing goes by the same rule as browsing: only the oldest pages beyond the cap go, and
+    /// a bookmark, which nobody visited here, never takes the place of a visit.
+    #[test]
+    fn an_import_over_a_full_history_keeps_every_visit_newer_than_what_it_brings() {
+        let cap = session::HISTORY_CAP;
+        let full: Vec<HistoryEntry> = (0..cap as u64)
+            .map(|i| HistoryEntry { url: format!("https://visited.example/{i}"), title: String::new(), visits: 3, last: 1_797_000_000 + i })
+            .collect();
+        let bundle = ImportBundle {
+            bookmarks: vec![
+                ImportedBookmark { title: "New".into(), url: "https://bookmark.example/".into(), folder: None },
+                ImportedBookmark { title: "Known".into(), url: "https://visited.example/7".into(), folder: None },
+            ],
+            history: vec![
+                ImportedHistory { url: "https://newer.example/".into(), title: "Newer".into(), visits: 2, last: 1_798_000_000 },
+                ImportedHistory { url: "https://older.example/".into(), title: "Older".into(), visits: 9, last: 1_600_000_000 },
+                ImportedHistory { url: "https://visited.example/9".into(), title: "Seen elsewhere".into(), visits: 1, last: 1_600_000_000 },
+            ],
+        };
+        let mut b = Browser::new("Personal");
+        let sp = b.active_space;
+        let mut h = full.clone();
+        apply_import(&mut b, sp, &mut h, &bundle, 4);
+        assert_eq!(h.len(), cap, "an import never cuts history below what browsing keeps");
+        let has = |u: &str| h.iter().any(|x| x.url == u);
+        assert!(has("https://newer.example/") && !has("https://visited.example/0"), "one newer visit takes the oldest one's place");
+        assert!(has("https://visited.example/1"), "and only that one's");
+        assert!(!has("https://older.example/") && !has("https://bookmark.example/"));
+        for u in ["https://visited.example/7", "https://visited.example/9"] {
+            let was = full.iter().find(|x| x.url == u).unwrap();
+            let now = h.iter().find(|x| x.url == u).unwrap();
+            assert_eq!((now.last, now.visits), (was.last, was.visits), "{u}: an import does not make a visit newer, older or more frequent");
+        }
     }
 }

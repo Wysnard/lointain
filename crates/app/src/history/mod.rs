@@ -21,6 +21,7 @@ use lointain_core::history::{
     ClearRange, DateFilter, EPOCH_TIMESTAMP_MIN, HistoryGroup, HistoryQuery, HistorySection, HistorySort,
     LocalDate, LocalStamp, build_timeline,
 };
+use lointain_core::history_sweep::Sweep;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
 use rune::{Key, KeyEvent, TextEdit, Tx};
@@ -358,8 +359,23 @@ impl State {
         vec![(primary_url.to_string(), primary_title.to_string())]
     }
 
-    /// Removes `urls` from history, saves session, and posts an Undo toast.
+    /// Removes `urls` from history, saves session, and posts an Undo toast. Chromium's own copy
+    /// of them goes once that Undo does.
     pub fn remove_history_urls(&mut self, urls: Vec<String>) {
+        let sweep = Sweep::pages(&urls);
+        self.remove_history(urls, sweep);
+    }
+
+    /// Clears `range`, whose pages the dialog counted as `urls`: as [`Self::remove_history_urls`],
+    /// and every visit Chromium has in that time.
+    pub fn clear_history(&mut self, range: ClearRange, urls: Vec<String>) {
+        let fixed = self.history_ui.fixed_clock;
+        let (now, today) = now_and_today(fixed);
+        let sweep = Sweep::cleared(range, &urls, now, today, |ts| resolve_timestamp(ts, fixed));
+        self.remove_history(urls, sweep);
+    }
+
+    fn remove_history(&mut self, urls: Vec<String>, sweep: Sweep) {
         let removed = session::remove_urls(&mut self.history, &urls);
         self.history_ui.modal = None;
         self.history_ui.context = None;
@@ -376,6 +392,7 @@ impl State {
             landed: None,
         });
         self.notify_undo(note);
+        self.sweep_history(sweep);
         self.dirty = true;
     }
 

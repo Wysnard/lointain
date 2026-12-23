@@ -20,6 +20,7 @@ pub mod files;
 pub mod find;
 pub mod held;
 pub mod history;
+pub mod history_sweep;
 pub mod hover_preview;
 pub mod icons;
 pub mod ipc;
@@ -631,6 +632,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.toast_last_clock = None;
     }
     s.reap_held();
+    history_sweep::poll(s);
     if let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {

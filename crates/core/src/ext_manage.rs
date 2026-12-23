@@ -597,7 +597,9 @@ pub fn parse_answer(ok: bool, result: &str) -> Result<Answer, String> {
         .and_then(|r| r.get("value"))
         .and_then(|s| s.as_str())
         .ok_or("Chromium's answer held no value")?;
-    let wire: Wire = serde_json::from_str(value).map_err(|e| format!("Chromium's answer was not a list of extensions: {e}"))?;
+    let mut wire: Wire = serde_json::from_str(value).map_err(|e| format!("Chromium's answer was not a list of extensions: {e}"))?;
+    // Lointain's own is no extension of the person's.
+    wire.snapshot.items.retain(|i| i.id != crate::history_sweep::EXTENSION_ID);
     Ok(Answer { snapshot: wire.snapshot, error: wire.error })
 }
 

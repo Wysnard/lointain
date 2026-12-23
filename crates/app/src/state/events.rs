@@ -5,14 +5,18 @@ impl State {
 
     pub fn on_engine(&mut self, e: engine::Event, tx: &mut Tx) -> bool {
         use engine::Event as E;
-        // Chromium's hidden extension manager page is no tab: its events go to the bridge.
-        let manager = match &e {
+        // Chromium's hidden extension manager page is no tab: its events go to the bridge. Nor is
+        // the page that clears Chromium's history.
+        let page = match &e {
             E::Url(k, _) | E::Title(k, _) | E::Favicon(k, _) | E::LoadFailed(k, _) | E::Crashed(k) | E::Closed(k) | E::PageFocused(k) => *k,
             E::Loading { tab, .. } | E::CdpResult { tab, .. } | E::CrashedDetail { tab, .. } => *tab,
             _ => 0,
-        } == engine::MANAGER;
-        if manager {
+        };
+        if page == engine::MANAGER {
             return crate::ext_bridge::on_event(self, &e);
+        }
+        if page == engine::SWEEPER {
+            return crate::history_sweep::on_event(self, &e);
         }
         // Nor is a closed tab's page waiting behind Undo.
         if self.on_held_event(&e) {

@@ -2023,7 +2023,7 @@ fn clear_history_dialog(
             b.hover_fill(danger_solid_bg(l).alpha(0.88))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.remove_history_urls(targets.clone());
+                    s.clear_history(range, targets.clone());
                     tx.animated();
                 })
         } else {

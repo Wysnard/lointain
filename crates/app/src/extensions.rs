@@ -87,7 +87,8 @@ fn read_profile_with_paths(profile_dir: &Path) -> Vec<(Extension, std::path::Pat
     let default_dir = profile_dir.join("Default");
     let ext_root = default_dir.join("Extensions");
     let mut found_ids = std::collections::HashSet::new();
-    let mut excluded = std::collections::HashSet::new();
+    // Lointain's own is no extension of the person's.
+    let mut excluded = std::collections::HashSet::from([lointain_core::history_sweep::EXTENSION_ID.to_string()]);
     let mut found: Vec<(String, Extension, std::path::PathBuf)> = vec![];
 
     for prefs_name in ["Secure Preferences", "Preferences"] {
