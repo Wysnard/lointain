@@ -1,0 +1,92 @@
+[
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "visits = visits + 1, last = excluded.last",
+    "replace": "visits = visits, last = excluded.last",
+    "why": "a second visit is not counted"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "iif(excluded.title = '', title, excluded.title)",
+    "replace": "excluded.title",
+    "why": "an untitled visit wipes the title"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "add_visit(&tx, page, int(*at), Some(int(jar.0)))?;",
+    "replace": "add_visit(&tx, page, int(*at), Some(0))?;",
+    "why": "every visit goes to the first Space's jar"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        let Some(jar) = self.b.tab_jar(id) else { return };",
+    "replace": "        let jar = self.b.tab_jar(id).unwrap_or_default();",
+    "why": "private visits are recorded"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "PRAGMA secure_delete = ON; ",
+    "replace": "PRAGMA secure_delete = OFF; ",
+    "why": "removed pages stay readable in the file"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "            self.conn.query_row(\"PRAGMA wal_checkpoint(TRUNCATE)\", [], |_| Ok(()))?;\n",
+    "replace": "",
+    "why": "removed pages stay readable in the log"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "id INTEGER PRIMARY KEY AUTOINCREMENT,",
+    "replace": "id INTEGER PRIMARY KEY,",
+    "why": "a removed page's id is given to another"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "last >= ?1 AND last < ?2",
+    "replace": "last > ?1 AND last < ?2",
+    "why": "the first second of a cleared range stays"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "visits = visits + excluded.visits",
+    "replace": "visits = excluded.visits",
+    "why": "Undo drops the visits made since"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "    p.each.iter().try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))",
+    "replace": "    let _ = page;\n    Ok(())",
+    "why": "Undo brings back the page without its visits"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": ".mode(0o600)",
+    "replace": ".mode(0o644)",
+    "why": "others can read the file"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "(db, problem) = Db::replace(path, e);",
+    "replace": "(db, problem) = (Db::open_or_replace(path).0, e.to_string());",
+    "why": "damage found while running reopens the same file"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "        if full || self.history_store.refill.is_some() {",
+    "replace": "        if full && self.history_store.refill.is_none() {",
+    "why": "a page removed while the list fills comes back"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "            return Err(OpenError::Newer);",
+    "replace": "            conn.execute_batch(\"PRAGMA user_version = 1\")?;",
+    "why": "a newer Lointain's file is taken over"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "WHERE NOT EXISTS (SELECT 1 FROM visit WHERE page = ?1 AND at = ?2)",
+    "replace": "",
+    "why": "importing twice doubles the visits"
+  }
+]

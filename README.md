@@ -203,6 +203,7 @@ Configuration lives as plain text in `~/Library/Application Support/Lointain/`. 
 config.toml   all settings (optional, comment-preserving)
 keys.toml     keyboard shortcuts: rebind or free any command
 mods/*.luau   sandboxed Luau commands for the command bar
+history.db    pages visited (SQLite; never private ones), written by Lointain only
 Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 
