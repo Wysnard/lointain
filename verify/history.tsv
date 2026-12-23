@@ -5435,3 +5435,12 @@ ts	id	event	commit	hash	note	result
 2026-12-23T15:06:17Z	mcp-no-token-out	sync	2992819	d2444a363bd76627	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
 2026-12-23T15:06:17Z	mcp-bounded	run	2992819	d2444a363bd76627	exit 0, 0.2 s	holds
 2026-12-23T15:06:17Z	mcp-bounded	sync	2992819	d2444a363bd76627	Review 3 fixes: field names, refused dialogs, passwords unread, panel scroll, component text, stand-in check reads instructions. Check run and passed.	holds
+2026-12-23T15:16:57Z	mcp-run-token	mutate	6a3e12d	d2444a363bd76627	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2026-12-23T15:17:13Z	mcp-no-token-out	mutate	6a3e12d	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2026-12-23T15:17:29Z	mcp-bounded	mutate	6a3e12d	d2444a363bd76627	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-bounded.txt	killed 2 of 2
+2026-12-23T15:20:36Z	trial-ends-clean	mutate	6a3e12d	f3a6930cb8e51382	killed 4 (1 by a timeout), survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
+2026-12-23T15:20:57Z	trial-fails-closed	mutate	6a3e12d	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T15:20:57Z	settings-parity	run	6a3e12d	ca5b50249ee6ff4b	exit 0, 18.5 s	holds
+2026-12-23T15:21:15Z	settings-parity	sync	6a3e12d	ca5b50249ee6ff4b	Fixes after the last review: page scripts (passwords, label clicks, names, component text, panel scroll). Check run and passed.	holds
+2026-12-23T15:21:15Z	agent-run-tokens	run	6a3e12d	8695449edfb2dbc5	exit 0, 12.5 s	holds
+2026-12-23T15:21:28Z	agent-run-tokens	sync	6a3e12d	8695449edfb2dbc5	Fixes after the last review: page scripts (passwords, label clicks, names, component text, panel scroll). Check run and passed.	holds

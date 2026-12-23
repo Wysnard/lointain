@@ -15,5 +15,5 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 every defect
   killed    crates/trial/src/drive.rs:434  edit: a run the agent did not end is left going. exit 101
   killed    crates/trial/src/procs.rs:146  edit: processes left over are not killed. exit 101
-  killed    crates/trial/src/drive.rs:243  edit: the time limit does nothing. timed out after 91 s
+  killed    crates/trial/src/drive.rs:243  edit: the time limit does nothing. timed out after 92 s
   killed    crates/trial/src/drive.rs:267  edit: a stopped run stays going while its agent winds down. exit 101
