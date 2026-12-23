@@ -275,7 +275,15 @@ no model. The reviews of this work (Claude Opus 5.6) are not counted here.
 
 ## Checks
 
-CHECKS
+| Check | Result |
+|---|---|
+| Tests of what was touched | pass: all of `lointain-core`; the CLI's socket and process tests, `lointain mcp` among them; the trial driver's unit and lifecycle tests; the replay and UI flows on every commit (the repo's hook). No test calls a model. |
+| `scripts/compare-scenes.sh origin/main` | 352 of 352 identical: nothing draws differently |
+| `scripts/check-live.sh` | **5 checks failed** with www.gnu.org down (it timed out), all in the runs that start on it or on a certificate test site. The same script with another site in gnu.org's place: **all 16 checks passed** (27 launches, no focus taken). |
+| Property ledger (`verify/`) | all rows hold; 6 cover this work's permission rules (5 new), and every one of the 13 defects planted in the new code was caught |
+| Lint (clippy) | no warning in a changed file; the warnings left are older |
+| Code map | every new file named |
+| Outside review | two polish reviews and the review rounds below, by Claude Opus 5.6. The first found false successes in the tools and a softer headline than the text; the second found an all-clear printed when nothing was tested. All fixed. |
 
 ## Not run
 
