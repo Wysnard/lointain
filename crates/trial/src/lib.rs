@@ -12,6 +12,7 @@ pub mod lointain;
 pub mod probe;
 pub mod procs;
 pub mod record;
+pub mod show;
 
 /// 16 random bytes from the system, as hex: names for one run's folders and canaries.
 pub fn random_hex() -> String {

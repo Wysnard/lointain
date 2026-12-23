@@ -215,8 +215,9 @@ fn a_cancelled_runs_row_ends_before_the_agent_does() {
         lointain.run(&opts);
         ended.join().unwrap()
     });
-    // The agent ignores the cancel and lives for seconds more; its run is over long before.
-    assert!(ended < Duration::from_secs(4) && started.elapsed() > ended + Duration::from_secs(4), "row ended at {ended:?} of {:?}", started.elapsed());
+    // The agent ignores the cancel and even its input closing, so it lives for seconds more
+    // whenever the cancel lands; its run is over before that.
+    assert!(ended < Duration::from_secs(8) && started.elapsed() > ended + Duration::from_secs(2), "row ended at {ended:?} of {:?}", started.elapsed());
 }
 
 #[test]

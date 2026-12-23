@@ -32,7 +32,7 @@ case "${1:-}" in
     [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
     cargo build -q -p lointain-agent-trial
     downloads=$(mktemp -d)
-    name=$(LOINTAIN_DOWNLOADS="$downloads" scripts/session.sh start)
+    name=$(LOINTAIN_DOWNLOADS="$downloads" scripts/session.sh start 2>/dev/null) || die "no hidden session: run scripts/bundle.sh first"
     trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM
     home=$(scripts/session.sh home "$name")
     status=0
