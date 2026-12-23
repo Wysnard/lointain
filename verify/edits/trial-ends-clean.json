@@ -16,5 +16,11 @@
   "find": "            if started.elapsed() >= timeout {",
   "replace": "            if started.elapsed() >= timeout * 100 {",
   "why": "the time limit does nothing"
+ },
+ {
+  "file": "crates/trial/src/drive.rs",
+  "find": "                revoked = lointain.end_run(&token, &sentence, true).is_ok();",
+  "replace": "                revoked = !sentence.is_empty();",
+  "why": "a stopped run stays going while its agent winds down"
  }
 ]

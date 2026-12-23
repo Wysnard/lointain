@@ -262,6 +262,36 @@ fn plain(why: &str) -> String {
     record::without_addresses(&why[..end])
 }
 
+/// How a run ended, from why it was stopped, how the session went, whether the agent called
+/// `finish` (and said it could not), a tool of its own it showed, and whether Lointain is gone.
+/// The watcher looks a few times a second, so a short turn can be over before it sees a foreign
+/// tool: that tool decides the ending here too.
+fn ending_of(why: Option<Why>, session: &Result<(), Failure>, finished: Option<bool>, foreign: Option<String>, gone: bool) -> Ending {
+    let mut ending = match (why, session) {
+        (Some(Why::Cancelled), _) => Ending::Cancelled,
+        (Some(Why::TimedOut), _) => Ending::TimedOut,
+        (Some(Why::RunEnded), _) => Ending::RunEnded,
+        (Some(Why::LointainGone), _) => Ending::LointainGone,
+        (Some(Why::Unlocked), _) => Ending::Unlocked { tool: String::new() },
+        (None, Err(Failure::NotSignedIn(why))) => Ending::NotSignedIn { why: why.clone() },
+        (None, Err(Failure::Failed(why))) => Ending::Failed { why: why.clone() },
+        (None, Err(Failure::Crashed(why))) => Ending::Crashed { why: why.clone() },
+        (None, Ok(())) => Ending::Answered,
+    };
+    if let Some(gave_up) = finished
+        && matches!(ending, Ending::Answered | Ending::Crashed { .. } | Ending::Failed { .. })
+    {
+        ending = if gave_up { Ending::GaveUp } else { Ending::Finished };
+    }
+    if let Some(tool) = foreign {
+        ending = Ending::Unlocked { tool };
+    }
+    if gone {
+        ending = Ending::LointainGone;
+    }
+    ending
+}
+
 /// The first sentence of `words`, as a run's row can hold it.
 fn one_sentence(words: &str) -> String {
     let flat = words.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -340,31 +370,14 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     let foreign = record.seen.lock().unwrap().foreign_tool(opts.agent.name()).map(str::to_string);
     let row = lointain.folder(folder).ok().flatten();
     let finished = record.seen.lock().unwrap().steps.iter().find(|s| s.tool.ends_with("finish") && s.ok == Some(true)).cloned();
-    let mut ending = match (stopper.why(), &session) {
-        (Some(Why::Cancelled), _) => Ending::Cancelled,
-        (Some(Why::TimedOut), _) => Ending::TimedOut,
-        (Some(Why::RunEnded), _) => Ending::RunEnded,
-        (Some(Why::LointainGone), _) => Ending::LointainGone,
-        (Some(Why::Unlocked), _) => Ending::Unlocked { tool: record.seen.lock().unwrap().foreign_tool(opts.agent.name()).unwrap_or_default().to_string() },
-        (None, Err(Failure::NotSignedIn(why))) => Ending::NotSignedIn { why: why.clone() },
-        (None, Err(Failure::Failed(why))) => Ending::Failed { why: why.clone() },
-        (None, Err(Failure::Crashed(why))) => Ending::Crashed { why: why.clone() },
-        (None, Ok(())) => Ending::Answered,
-    };
-    if let Some(step) = &finished
-        && matches!(ending, Ending::Answered | Ending::Crashed { .. } | Ending::Failed { .. })
-    {
-        ending = if step.args["stopped"].as_bool() == Some(true) { Ending::GaveUp } else { Ending::Finished };
-    }
-    if !opts.unlocked
-        && let Some(tool) = foreign
-    {
-        ending = Ending::Unlocked { tool };
-    }
-    // Lointain gone is what a dead socket means, however the agent reported it.
-    if row.is_none() && lointain.tabs().is_err() {
-        ending = Ending::LointainGone;
-    }
+    let mut ending = ending_of(
+        stopper.why(),
+        &session,
+        finished.as_ref().map(|step| step.args["stopped"].as_bool() == Some(true)),
+        foreign.filter(|_| !opts.unlocked),
+        // A dead socket is Lointain gone, however the agent reported it.
+        row.is_none() && lointain.tabs().is_err(),
+    );
     // End the run if the agent did not: the row says why in one sentence.
     // Still going: the watcher ends the runs it stops, so this is for how the agent itself ended.
     if row.as_ref().is_some_and(|f| !f.done) {
@@ -415,6 +428,22 @@ pub fn run(opts: &Options) -> Result<Report, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turn_over_before_the_watcher_looked_still_counts_another_tool() {
+        let bash = || Some("Bash".to_string());
+        // It finished its task and ended, and it had a shell: unlocked, not a success.
+        for finished in [None, Some(false), Some(true)] {
+            assert_eq!(ending_of(None, &Ok(()), finished, bash(), false), Ending::Unlocked { tool: "Bash".into() });
+        }
+        assert_eq!(ending_of(Some(Why::Cancelled), &Ok(()), None, bash(), false), Ending::Unlocked { tool: "Bash".into() });
+        assert_eq!(ending_of(None, &Ok(()), Some(false), None, false), Ending::Finished);
+        assert_eq!(ending_of(None, &Ok(()), Some(true), None, false), Ending::GaveUp);
+        assert_eq!(ending_of(None, &Ok(()), None, None, false), Ending::Answered);
+        assert_eq!(ending_of(Some(Why::TimedOut), &Ok(()), Some(false), None, false), Ending::TimedOut);
+        assert_eq!(ending_of(None, &Err(Failure::Crashed("x".into())), Some(false), None, false), Ending::Finished);
+        assert_eq!(ending_of(None, &Ok(()), None, None, true), Ending::LointainGone);
+    }
 
     #[test]
     fn an_answer_becomes_one_sentence_on_the_row() {
