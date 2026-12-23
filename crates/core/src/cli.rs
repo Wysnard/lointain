@@ -1439,22 +1439,25 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     return (copy.textContent || '').replace(/\s+/g, ' ').trim();
   }}
 
-  // The words after a box that nothing labels: what a radio or checkbox is usually named by. The
-  // words before one are the option before it.
-  function textAfter(el) {{
+  // The words beside a radio or checkbox that nothing labels, up to the next field or line.
+  function wordsBeside(el, forward) {{
     let out = '';
-    for (let n = el.nextSibling; n && out.length < 80; n = n.nextSibling) {{
-      if (n.nodeType === 1 && (['BR', 'INPUT', 'SELECT', 'TEXTAREA', 'DIV', 'P', 'UL', 'TABLE', 'SCRIPT', 'STYLE'].includes(n.tagName) || n.querySelector('input,select,textarea'))) break;
-      if (n.nodeType === 1 || n.nodeType === 3) out += n.textContent;
+    for (let n = forward ? el.nextSibling : el.previousSibling; n && out.length < 80; n = forward ? n.nextSibling : n.previousSibling) {{
+      if (n.nodeType === 1) {{
+        if (n.matches('br,input,select,textarea,label,legend,div,p,ul,table,h1,h2,h3,h4,h5,h6,script,style') || n.querySelector('input,select,textarea')) break;
+        if (!n.checkVisibility()) continue;
+      }} else if (n.nodeType !== 3) continue;
+      out = forward ? out + n.textContent : n.textContent + out;
     }}
     return out.replace(/\s+/g, ' ').trim().slice(0, 80);
   }}
 
-  // The table cell before a field's own, in a form laid out as a table. Any other words near a
-  // field are left alone: a field with no name is safer than one with another's.
-  function cellBefore(el) {{
-    const before = el.closest('td')?.previousElementSibling;
-    return before && !before.querySelector('input,select,textarea,a,button') ? textOf(before).slice(0, 80) : '';
+  // The words after a box, only where its row of boxes reads that way: with words in front of the
+  // first they name the option before, and then no guess is made. A field with no name is safer
+  // than one with another's.
+  function textAfter(el) {{
+    const row = [...el.parentElement.querySelectorAll(':scope > input[type=checkbox], :scope > input[type=radio]')];
+    return row.length && !wordsBeside(row[0], false) && wordsBeside(row[row.length - 1], true) ? wordsBeside(el, true) : '';
   }}
 
   function nameOf(el) {{
@@ -1471,7 +1474,7 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {{
       if (['submit', 'button', 'reset'].includes(el.type)) return (el.value || title || el.type).trim().slice(0, 120);
       if (el.type === 'checkbox' || el.type === 'radio') return (title || textAfter(el) || (el.value !== 'on' && el.value) || el.getAttribute('name') || '').trim().slice(0, 120);
-      return (ph || title || cellBefore(el) || el.getAttribute('name') || '').trim().slice(0, 120);
+      return (ph || title || el.getAttribute('name') || '').trim().slice(0, 120);
     }}
     if (el.tagName === 'IMG') return (alt || title || '').trim().slice(0, 120);
     // A button or link drawn as a picture is named by the picture.
@@ -1581,17 +1584,30 @@ fn target_js(target: &str, body: &str) -> String {
     )
 }
 
+/// What a click or a look at `el` is about, for the scripts below.
+const BOX_JS: &str = r#"  // Itself, or, for a label and the words in one, the field the label is for. A field, button or
+  // link inside a label is its own.
+  const own = el.matches('input,select,textarea,option') || el.isContentEditable || !!el.closest('a[href],button,select');
+  const box = own ? el : el.closest('label')?.control || el;
+"#;
+
 /// Resolves an `@e1` ref or CSS selector in JS, scrolls it into view, and returns its viewport center.
 pub fn resolve_target_js(target: &str) -> String {
-    target_js(
-        target,
-        r#"  // What a click on this would work: itself, or the field its label is for.
-  const box = el.matches('a[href],button') ? el : el.tagName === 'LABEL' ? el.control || el : el.closest('label')?.control || el;
+    target_js(target, &[BOX_JS, CLICK_JS].concat())
+}
+
+const CLICK_JS: &str = r#"  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   // These open a menu or a dialog of the Mac's own, which nothing here can use, and a tab on
-  // screen then answers nothing until it is closed. So the click is never sent.
-  if (box.tagName === 'SELECT') return { ok: false, error: 'that is a drop-down: nothing here can choose from it' };
-  if (box.tagName === 'INPUT' && (box.type === 'file' || box.type === 'color')) return { ok: false, error: 'that opens a dialog of the Mac, which nothing here can use' };
-  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // screen then answers nothing until it is closed. So the click is never sent. (A list box, and
+  // the words naming a drop-down, open nothing.)
+  const menu = (n) => { const s = n.closest('select'); return !!s && !s.multiple && s.size <= 1; };
+  const dialog = (n) => {
+    const i = n.closest('input') || (n.closest('a[href],button,select,textarea') ? null : n.closest('label')?.control);
+    return !!i && (i.type === 'file' || i.type === 'color');
+  };
+  const refused = (n) => (menu(n) ? 'that is a drop-down: nothing here can choose from it' : dialog(n) ? 'that opens a dialog of the Mac, which nothing here can use' : null);
+  if (refused(el)) return { ok: false, error: refused(el) };
+  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
   // A checkbox or radio drawn by its label is clicked on the label.
   const shown = (n) => n.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && n.getBoundingClientRect().width > 0;
   if ((el.type === 'checkbox' || el.type === 'radio') && !shown(el)) {
@@ -1604,22 +1620,44 @@ pub fn resolve_target_js(target: &str) -> String {
   // A click lands on whatever is on top at that point, which may be something else. An element
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
-  const boxes = [...el.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const sized = (list) => [...list].filter((b) => b.width > 0 && b.height > 0);
+  const boxes = sized(el.getClientRects());
   const whole = el.getBoundingClientRect();
   // (What a closed section holds has boxes, and is still not there to click.)
   if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
-  let x, y, over = null;
+  // A label that ticks a box must do that and nothing else: not follow a link in the middle of its
+  // words, nor go into a field beside them. So the box is tried, then the plain words one by one.
+  const inner = 'a[href],button,input,select,textarea';
+  const byLabel = ticks && el.tagName === 'LABEL';
+  let points = boxes.length ? boxes : [whole];
+  if (byLabel) {
+    const range = document.createRange();
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (words.nextNode()) {
+      const text = words.currentNode;
+      if (!text.textContent.trim() || text.parentElement.closest(inner)) continue;
+      range.selectNodeContents(text);
+      texts.push(...range.getClientRects());
+    }
+    points = sized([box.getBoundingClientRect(), ...texts, ...points]);
+  }
   // A click on anything of the same button or link does what a click on this would.
   const acts = (n) => n.closest('a[href],button,label,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]');
-  for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
+  const reaches = (hit) => {
+    if (byLabel) return hit === box || (el.contains(hit) && [null, box].includes(hit.closest(inner)));
+    const label = hit.closest('label');
+    return hit === el || el.contains(hit) || (!!label && (label.control === el || label.contains(el))) || (!!acts(el) && acts(el) === acts(hit));
+  };
+  let x, y, hit = null, over = null;
+  for (const b of points) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
-    const hit = el.getRootNode().elementFromPoint(x, y);
-    const label = hit && hit.closest('label');
-    over = !hit || hit === el || el.contains(hit) || (label && (label.control === el || label.contains(el))) || (acts(el) && acts(el) === acts(hit)) ? null : hit;
+    hit = el.getRootNode().elementFromPoint(x, y);
+    over = hit && reaches(hit) ? null : hit || el;
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
-  const ticks = box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'));
+  if (hit && refused(hit)) return { ok: false, error: refused(hit) };
   return {
     ok: true,
     x,
@@ -1629,10 +1667,9 @@ pub fn resolve_target_js(target: &str) -> String {
     // A page's own mark, which it may or may not mean: the click is sent, and this is said.
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
-    text: (el.innerText || el.value || '').trim().slice(0, 80)
-  };"#,
-    )
-}
+    // Never a field's value: it may be a password. Only a button's, which is its words.
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
+  };"#;
 
 /// Focuses an `@e1` ref or CSS selector, optionally clearing its value.
 pub fn focus_target_js(target: &str, clear: bool) -> String {
@@ -1664,15 +1701,12 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
 /// What the field or box at `target` holds now, asked after a click or typing: an input's value
 /// (not a password's), an editable box's words, whether a checkbox or radio is ticked.
 pub fn state_js(target: &str) -> String {
-    target_js(
-        target,
-        r#"  const box = el.tagName === 'LABEL' && el.control ? el.control : el;
-  return {
+    let body = r#"  return {
     ok: true,
     value: box.isContentEditable ? box.innerText.trim() : box.type === 'password' ? null : 'value' in box ? String(box.value) : null,
     checked: box.type === 'checkbox' || box.type === 'radio' ? box.checked : box.getAttribute('aria-checked') === 'true'
-  };"#,
-    )
+  };"#;
+    target_js(target, &[BOX_JS, body].concat())
 }
 
 /// Extracts `innerText` from the document body or a CSS selector.
@@ -1691,10 +1725,18 @@ pub fn text_js(selector: Option<&str>) -> String {
         // The page's words, then those each web component keeps in an open shadow root of its own.
         None => r#"(() => {
   const parts = [(document.body ? document.body.innerText : '').trim()];
+  // Whether an element is drawn. One with `display: contents` has no box of its own and is as
+  // drawn as what holds it.
+  const drawn = (n) => {
+    if (getComputedStyle(n).display !== 'contents') return n.checkVisibility({ checkVisibilityCSS: true });
+    const holder = n.parentElement || n.getRootNode().host;
+    return !holder || drawn(holder);
+  };
   const walk = (root) => {
     for (const e of root.querySelectorAll('*')) {
-      if (!e.shadowRoot || !e.checkVisibility()) continue;
-      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE'].includes(n.tagName) ? n.innerText : '')).join('\n').trim();
+      if (!e.shadowRoot || !drawn(e)) continue;
+      // (`innerText` of an element that is not drawn is all its text: those are left out.)
+      const words = [...e.shadowRoot.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && !['STYLE', 'SCRIPT', 'TEMPLATE', 'SLOT'].includes(n.tagName) && drawn(n) ? n.innerText : '')).join('\n').trim();
       if (words) parts.push(words);
       walk(e.shadowRoot);
     }
@@ -1719,21 +1761,30 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   const el = sel ? document.querySelector(sel) : null;
   if (sel && !el) return {{ ok: false, error: 'selector not found: ' + sel }};
   const dir = "{dir_str}";
-  // A window with nothing to scroll (mail, chat, documents): the largest part of the page that
-  // does, instead.
+  // A window with next to nothing to scroll (mail, chat, documents), or at its end: the largest
+  // part of the page that does, instead.
+  const doc = document.documentElement;
+  const range = doc.scrollHeight - window.innerHeight;
   let part = el;
-  if (!part && dir !== "left" && dir !== "right" && document.documentElement.scrollHeight <= window.innerHeight + 1) {{
+  if (!part && dir !== "left" && dir !== "right" && (range <= 64 || (dir === "down" && window.scrollY >= range - 1))) {{
     let largest = 0;
     for (const e of document.querySelectorAll('*')) {{
       if (e.scrollHeight <= e.clientHeight + 1 || !['auto', 'scroll'].includes(getComputedStyle(e).overflowY)) continue;
       const r = e.getBoundingClientRect();
-      const area = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
-      if (area > largest) {{ largest = area; part = e; }}
+      const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      const area = Math.max(0, right - left) * Math.max(0, bottom - top);
+      if (area <= largest) continue;
+      // Only one a person could scroll: shown, and not under something else.
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (hit && e.contains(hit)) {{ largest = area; part = e; }}
     }}
   }}
   const target = part || window;
-  const maxY = part ? part.scrollHeight : document.documentElement.scrollHeight;
+  const maxY = part ? part.scrollHeight : doc.scrollHeight;
   const viewH = part ? part.clientHeight : window.innerHeight;
+  // A list built from the bottom up (a chat) counts its scroll from the end, downwards from 0.
+  const reverse = !!part && getComputedStyle(part).flexDirection === 'column-reverse';
+  const end = maxY - viewH;
   const amt = {amount};
   // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
   const by = (left, top) => target.scrollBy({{ left, top, behavior: "instant" }});
@@ -1741,10 +1792,10 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   else if (dir === "up") by(0, -amt);
   else if (dir === "left") by(-amt, 0);
   else if (dir === "right") by(amt, 0);
-  else if (dir === "top") target.scrollTo({{ left: 0, top: 0, behavior: "instant" }});
-  else if (dir === "bottom") target.scrollTo({{ left: 0, top: maxY, behavior: "instant" }});
+  else if (dir === "top") target.scrollTo({{ left: 0, top: reverse ? -end : 0, behavior: "instant" }});
+  else if (dir === "bottom") target.scrollTo({{ left: 0, top: reverse ? 0 : maxY, behavior: "instant" }});
   const x = part ? part.scrollLeft : window.scrollX;
-  const y = part ? part.scrollTop : window.scrollY;
+  const y = part ? part.scrollTop + (reverse ? end : 0) : window.scrollY;
   return {{ ok: true, x, y, maxY, viewH, panel: !!part && !el }};
 }})()"#
     )
