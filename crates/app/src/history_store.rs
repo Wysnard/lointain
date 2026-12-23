@@ -18,6 +18,10 @@
 //!   Space ids change at every start), or NULL for a visit imported from another browser.
 //! - `page.visits` counts more than the `visit` rows for an imported page: the other browser's
 //!   count comes along, its visits but the last do not. A bookmark has a page and no visit.
+//! - `pick` holds what was typed in the bar when a page was picked there, for the ranking
+//!   (`lointain_core::picks`): only its beginning, with the page it leads to. A pick goes with
+//!   its page, with a cleared range it was made in, with an expiry, and once it has faded.
+//!   [`State::picks`] is the newest [`PICKS_CAP`] of them, read whenever the list is.
 //! - Private browsing never gets here: its tabs have no jar ([`lointain_core::Browser::tab_jar`]).
 //!
 //! Visits past `[history] keep_days` go here too (`Change::Expire`); `history_expiry.rs` says when.
@@ -36,6 +40,7 @@ use std::time::Duration;
 
 use lointain_core::commands::HistoryEntry;
 use lointain_core::history::{EPOCH_TIMESTAMP_MIN, HistoryQuery, HistoryRow, LocalDate, Timeline, TimelineBuilder, display_title, host_label};
+use lointain_core::picks::{self, Pick};
 use lointain_core::session::{self, Gone, HISTORY_CAP, page_key};
 use lointain_core::{JarId, TabId, url};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, params};
@@ -45,7 +50,8 @@ use crate::state::State;
 pub const FILE: &str = "history.db";
 
 /// The tables' format (`PRAGMA user_version`). A file with a higher one is left alone.
-const FORMAT: i64 = 1;
+const FORMAT: i64 = 2;
+/// Format 1: pages and visits.
 const TABLES: &str = "
     CREATE TABLE page (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,6 +71,19 @@ const TABLES: &str = "
     CREATE INDEX visit_page ON visit (page, at);
     CREATE INDEX visit_at ON visit (at);
     PRAGMA user_version = 1;";
+/// What format 2 adds: picks.
+const TABLES_2: &str = "
+    CREATE TABLE pick (
+        id INTEGER PRIMARY KEY,
+        page INTEGER NOT NULL REFERENCES page (id) ON DELETE CASCADE,
+        typed TEXT NOT NULL,
+        at INTEGER NOT NULL
+    );
+    CREATE INDEX pick_page ON pick (page);
+    PRAGMA user_version = 2;";
+
+/// How many picks the browser holds in memory: the newest.
+const PICKS_CAP: usize = 5000;
 
 /// How long a write waits for another program that has the file locked (a backup, a database tool).
 const LOCKED: Duration = Duration::from_secs(5);
@@ -74,7 +93,7 @@ const LOCKED: Duration = Duration::from_secs(5);
 pub struct HistoryStore {
     link: Link,
     /// The list as the database has it, on its way ([`State::refill_history`]).
-    refill: Option<Answer<Vec<HistoryEntry>>>,
+    refill: Option<Answer<Lists>>,
     /// Goes up with every change, and is no other store's: what was read before is out of date.
     revision: u64,
     /// The visit each loading tab made, to drop if the load fails.
@@ -82,6 +101,9 @@ pub struct HistoryStore {
     /// Tabs whose load failed: their visit counts once the page does load.
     owed: HashSet<TabId>,
 }
+
+/// The newest pages, and the newest picks, oldest first.
+type Lists = (Vec<HistoryEntry>, Vec<Pick>);
 
 struct Loading {
     url: String,
@@ -107,18 +129,28 @@ enum Change {
     /// A visit whose load failed.
     Forget { url: String, at: u64, jar: JarId },
     Import(Vec<HistoryEntry>),
+    /// A page of the history was picked in the bar.
+    Pick(Pick),
     Remove { gone: Gone, into: Removed },
     PutBack(Removed),
     /// Visits more than `days` old at `now` go for good.
     Expire { now: u64, days: u32, told: mpsc::Sender<Expired> },
 }
 
-/// What an expiry did: the visits from before `cutoff`, `days` ago, are gone: `visits` of them.
+/// What an expiry did: the visits and picks from before `cutoff`, `days` ago, are gone: this many.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Expired {
     pub cutoff: u64,
     pub days: u32,
     pub visits: usize,
+    pub picks: usize,
+}
+
+impl Expired {
+    /// Whether anything did.
+    pub fn went(&self) -> bool {
+        self.visits + self.picks > 0
+    }
 }
 
 /// What a removal took out of the database, for its Undo: held by the Undo, so it goes with it.
@@ -144,6 +176,8 @@ struct RemovedPage {
     last: i64,
     /// The visits that went: when, and in which jar.
     each: Vec<(i64, Option<i64>)>,
+    /// The picks that went: what was typed, and when.
+    picks: Vec<(String, i64)>,
 }
 
 /// An answer on its way ([`HistoryStore::ask`]). Dropping it calls the question off.
@@ -262,11 +296,15 @@ impl HistoryStore {
 
     /// The newest pages, once everything sent before is written. Waits: for the start, and tests.
     pub fn pages(&self) -> Vec<HistoryEntry> {
-        self.ask_pages().rx.recv().unwrap_or_default()
+        self.lists().0
     }
 
-    fn ask_pages(&self) -> Answer<Vec<HistoryEntry>> {
-        self.ask(|db, _| db.pages(HISTORY_CAP).map(Some))
+    fn lists(&self) -> Lists {
+        self.ask_lists().rx.recv().unwrap_or_default()
+    }
+
+    fn ask_lists(&self) -> Answer<Lists> {
+        self.ask(|db, _| Ok(Some((db.pages(HISTORY_CAP)?, db.picks(PICKS_CAP)?))))
     }
 
     /// The History tab's list for `query`, with its first `first` rows read.
@@ -330,14 +368,17 @@ impl HistoryStore {
 impl State {
     /// Takes `store` for the history, and its newest pages for the list.
     pub fn use_history(&mut self, store: HistoryStore) {
-        self.history = store.pages();
+        (self.history, self.picks) = store.lists();
         self.history_store = store;
     }
 
     /// Where the list and the database differ, for tests: nowhere, while the list has room.
     pub fn check_history(&self) -> Vec<String> {
-        let lines = |pages: &[HistoryEntry]| pages.iter().map(|h| format!("{h:?}")).collect::<std::collections::BTreeSet<_>>();
-        lines(&self.history).symmetric_difference(&lines(&self.history_store.pages())).cloned().collect()
+        fn lines(pages: &[HistoryEntry], picks: &[Pick]) -> std::collections::BTreeSet<String> {
+            pages.iter().map(|h| format!("{h:?}")).chain(picks.iter().map(|p| format!("{p:?}"))).collect()
+        }
+        let (pages, picks) = self.history_store.lists();
+        lines(&self.history, &self.picks).symmetric_difference(&lines(&pages, &picks)).cloned().collect()
     }
 
     /// Records a visit in tab `id`, now. Nothing for a private tab.
@@ -356,6 +397,24 @@ impl State {
         } else {
             store.loading.remove(&id);
         }
+    }
+
+    /// Remembers that the page at `url` was picked in the bar for `query`. Nothing in private
+    /// browsing, or for a page that is not in the history.
+    pub(crate) fn record_pick(&mut self, query: &str, url: &str) {
+        let (typed, page) = (picks::typed(query), session::page_key(url));
+        if self.b.in_private() || typed.is_empty() || !self.history.iter().any(|h| session::page_key(&h.url) == page) {
+            return;
+        }
+        let pick = Pick { typed, page: page.into(), at: session::unix_now_secs() };
+        picks::add(&mut self.picks, pick.clone());
+        if self.picks.len() > PICKS_CAP {
+            self.picks.remove(0);
+        }
+        // The pages and visits stay as they are: the History tab has nothing to read again.
+        let revision = self.history_store.revision;
+        self.change_history(Change::Pick(pick));
+        self.history_store.revision = revision;
     }
 
     /// The page in tab `id` says its title. Nothing for a private tab, or for Chromium's error
@@ -413,6 +472,8 @@ impl State {
     /// Takes `gone` out, and returns what [`State::put_back_history`] needs to undo it.
     pub(crate) fn take_history(&mut self, gone: Gone) -> Removed {
         session::remove(&mut self.history, &gone);
+        let named: HashSet<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
+        self.picks.retain(|p| !named.contains(p.page.as_str()) && !gone.range.is_some_and(|(from, to)| from <= p.at && p.at < to));
         let removed = Removed::default();
         self.change_history(Change::Remove { gone, into: removed.clone() });
         self.refill_history();
@@ -441,13 +502,13 @@ impl State {
     /// Reads the list from the database again. An earlier answer still on its way is dropped: it
     /// knows nothing of what changed since.
     fn refill_history(&mut self) {
-        self.history_store.refill = Some(self.history_store.ask_pages());
+        self.history_store.refill = Some(self.history_store.ask_lists());
         self.take_refill();
     }
 
     fn take_refill(&mut self) -> bool {
-        let Some(pages) = take(&mut self.history_store.refill) else { return false };
-        self.history = pages;
+        let Some(lists) = take(&mut self.history_store.refill) else { return false };
+        (self.history, self.picks) = lists;
         true
     }
 }
@@ -588,6 +649,7 @@ impl Db {
         let db = Db::with(Connection::open(path)?)?;
         // Reads through the pages the browser starts from, so damage there shows now.
         db.pages(HISTORY_CAP)?;
+        db.picks(PICKS_CAP)?;
         Ok(db)
     }
 
@@ -600,9 +662,13 @@ impl Db {
         // With a write-ahead log a visit costs no wait for the disk and survives a crash of the
         // app. What is deleted is overwritten, not only unlinked.
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON;")?;
-        if format == 0 {
+        if format < FORMAT {
+            // Whole or not at all, so a kill in the middle leaves the file as it was.
             let tx = conn.transaction()?;
-            tx.execute_batch(TABLES)?;
+            if format < 1 {
+                tx.execute_batch(TABLES)?;
+            }
+            tx.execute_batch(TABLES_2)?;
             tx.commit()?;
         }
         Ok(Db { conn })
@@ -622,6 +688,15 @@ impl Db {
         let mut pages = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         pages.reverse();
         Ok(pages)
+    }
+
+    /// The newest `cap` picks, oldest first.
+    fn picks(&self, cap: usize) -> rusqlite::Result<Vec<Pick>> {
+        let mut st = self.conn.prepare_cached("SELECT k.typed, p.key, k.at FROM pick k JOIN page p ON p.id = k.page ORDER BY k.at DESC, k.id DESC LIMIT ?1")?;
+        let rows = st.query_map([int(cap as u64)], |r| Ok(Pick { typed: r.get(0)?, page: r.get(1)?, at: time(r.get(2)?) }))?;
+        let mut picks = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        picks.reverse();
+        Ok(picks)
     }
 
     /// The rows that answer `query`. `None` when nobody waits for them any more.
@@ -687,6 +762,7 @@ impl Db {
         let tx = self.conn.transaction()?;
         let mut taken = None;
         let mut expired = None;
+        let mut faded = 0;
         match change {
             Change::Visit { url, title, at, jar } => {
                 let page: i64 = tx
@@ -703,6 +779,7 @@ impl Db {
             }
             Change::Forget { url, at, jar } => forget(&tx, page_key(url), int(*at), int(jar.0))?,
             Change::Import(pages) => pages.iter().try_for_each(|p| import(&tx, p))?,
+            Change::Pick(p) => faded = pick(&tx, p)?,
             Change::Remove { gone, into } => taken = Some((remove(&tx, gone)?, into)),
             Change::PutBack(removed) => {
                 let pages = removed.0.lock().unwrap();
@@ -710,7 +787,8 @@ impl Db {
             }
             Change::Expire { now, days, told } if believes(&tx, *now)? => {
                 let cutoff = now.saturating_sub(u64::from(*days) * DAY);
-                expired = Some((Expired { cutoff, days: *days, visits: expire(&tx, int(cutoff))? }, told));
+                let (visits, picks) = expire(&tx, int(cutoff))?;
+                expired = Some((Expired { cutoff, days: *days, visits, picks }, told));
             }
             Change::Expire { .. } => eprintln!("lointain: the date is far past the last visit: old history is kept until it has stood a day"),
         }
@@ -720,11 +798,14 @@ impl Db {
             self.empty_log()?;
         }
         if let Some((done, told)) = expired {
-            if done.visits > 0 {
+            if done.went() {
                 self.empty_log()?;
             }
             let _ = told.send(done);
             crate::hover_preview::wake_ui();
+        }
+        if faded > 0 {
+            self.empty_log()?;
         }
         Ok(())
     }
@@ -734,6 +815,8 @@ impl Db {
         self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
     }
 }
+
+// ---- One change: expiry, visits, picks, removal & Undo ------------------------------------------
 
 const DAY: u64 = 86_400;
 /// A date this far past the last visit is a long absence or a wrong clock.
@@ -746,10 +829,13 @@ fn believes(tx: &Transaction, now: u64) -> rusqlite::Result<bool> {
     Ok(seen.is_none_or(|at| now.saturating_sub(time(at)) <= LONG))
 }
 
-/// Deletes the visits before `cutoff`, and the pages that leaves with none; returns how many
-/// visits. A count above a page's own visits goes with the imported visit it came with, as those
+/// Deletes the picks and visits before `cutoff`, and the pages that leaves with no visit; returns
+/// how many visits, and picks. A count above a page's own visits goes with the imported visit it came with, as those
 /// it counts were older still. A bookmark that was visited goes back to having no date.
-fn expire(tx: &Transaction, cutoff: i64) -> rusqlite::Result<usize> {
+fn expire(tx: &Transaction, cutoff: i64) -> rusqlite::Result<(usize, usize)> {
+    let count = || tx.prepare_cached("SELECT count(*) FROM pick")?.query_row([], |r| r.get::<_, i64>(0));
+    let picks = count()?;
+    tx.prepare_cached("DELETE FROM pick WHERE at < ?1")?.execute([cutoff])?;
     let pages: Vec<i64> = tx.prepare_cached("SELECT DISTINCT page FROM visit WHERE at < ?1")?.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut read = tx.prepare_cached(
         "SELECT p.visits, count(*), sum(v.at < ?2), max(v.at), coalesce(max(v.at < ?2 AND v.jar IS NULL), 0), coalesce(max(v.at >= ?2 AND v.jar IS NULL), 0)
@@ -777,11 +863,30 @@ fn expire(tx: &Transaction, cutoff: i64) -> rusqlite::Result<usize> {
             }
         }
     }
-    Ok(gone)
+    Ok((gone, (picks - count()?) as usize))
 }
 
 fn add_visit(tx: &Transaction, page: i64, at: i64, jar: Option<i64>) -> rusqlite::Result<()> {
     tx.prepare_cached("INSERT INTO visit (page, at, jar) VALUES (?1, ?2, ?3)")?.execute(params![page, at, jar])?;
+    Ok(())
+}
+
+/// Adds a pick, if its page is still there, and drops what adds nothing: the older ones of the
+/// same page for the same text, and those that have faded. Returns how many had faded.
+fn pick(tx: &Transaction, p: &Pick) -> rusqlite::Result<usize> {
+    let page: Option<i64> = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?.query_row([&p.page], |r| r.get(0)).optional()?;
+    let Some(page) = page else { return Ok(0) };
+    add_pick(tx, page, &p.typed, int(p.at))?;
+    tx.prepare_cached("DELETE FROM pick WHERE id IN (SELECT id FROM pick WHERE page = ?1 AND typed = ?2 ORDER BY at DESC, id DESC LIMIT -1 OFFSET ?3)")?
+        .execute(params![page, p.typed, picks::SAME_MAX as i64])?;
+    if !believes(tx, p.at)? {
+        return Ok(0);
+    }
+    tx.prepare_cached("DELETE FROM pick WHERE at < ?1")?.execute([int(p.at.saturating_sub(picks::KEPT_SECS))])
+}
+
+fn add_pick(tx: &Transaction, page: i64, typed: &str, at: i64) -> rusqlite::Result<()> {
+    tx.prepare_cached("INSERT INTO pick (page, typed, at) VALUES (?1, ?2, ?3)")?.execute(params![page, typed, at])?;
     Ok(())
 }
 
@@ -830,11 +935,13 @@ fn lose_visits(tx: &Transaction, page: i64, lost: i64) -> rusqlite::Result<i64> 
 /// [`HistoryEntry::last`] of a page with no visit to date, as an import gives a bookmark.
 const NO_DATE: i64 = 1;
 
-/// Takes out the pages named with all their visits, and the visits in the range. A page the range
-/// leaves with no visit goes, whatever another browser's count said.
+/// Takes out the pages named with all their visits and picks, and the visits and picks in the
+/// range. A page the range leaves with no visit goes, whatever another browser's count said; one
+/// that only had picks in it (its open tab was picked) stays.
 fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
     let mut whole: Vec<i64> = vec![];
     let mut in_part: Vec<i64> = vec![];
+    let mut picked: Vec<i64> = vec![];
     let mut by_key = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?;
     for url in &gone.urls {
         whole.extend(by_key.query_row([page_key(url)], |r| r.get::<_, i64>(0)).optional()?);
@@ -849,6 +956,8 @@ fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
                 let stays = tx.prepare_cached("SELECT EXISTS (SELECT 1 FROM visit WHERE page = ?1 AND (at < ?2 OR at >= ?3))")?.query_row([id, span[0], span[1]], |r| r.get(0))?;
                 if stays { in_part.push(id) } else { whole.push(id) }
             }
+            picked = ids("SELECT DISTINCT page FROM pick WHERE at >= ?1 AND at < ?2", &span)?;
+            picked.retain(|id| !in_part.contains(id));
         }
         None => {}
     }
@@ -857,15 +966,23 @@ fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
     let mut out = vec![];
     let mut page = tx.prepare_cached("SELECT url, title, visits, last FROM page WHERE id = ?1")?;
     let mut each = tx.prepare_cached("SELECT at, jar FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3 ORDER BY id")?;
+    let mut typed = tx.prepare_cached("SELECT typed, at FROM pick WHERE page = ?1 AND at >= ?2 AND at < ?3 ORDER BY id")?;
     let mut read = |id: i64, from: i64, to: i64| -> rusqlite::Result<RemovedPage> {
         let each = each.query_map([id, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-        page.query_row([id], |r| Ok(RemovedPage { id, url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)?, each }))
+        let picks = typed.query_map([id, from, to], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        page.query_row([id], |r| Ok(RemovedPage { id, url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)?, each, picks }))
     };
+    let mut drop_picks = tx.prepare_cached("DELETE FROM pick WHERE page = ?1 AND at >= ?2 AND at < ?3")?;
     for id in in_part.into_iter().filter(|id| whole.binary_search(id).is_err()) {
         let mut p = read(id, span[0], span[1])?;
         tx.prepare_cached("DELETE FROM visit WHERE page = ?1 AND at >= ?2 AND at < ?3")?.execute([id, span[0], span[1]])?;
+        drop_picks.execute([id, span[0], span[1]])?;
         p.visits -= lose_visits(tx, id, p.each.len() as i64)?;
         out.push(p);
+    }
+    for id in picked.into_iter().filter(|id| whole.binary_search(id).is_err()) {
+        out.push(RemovedPage { visits: 0, ..read(id, span[0], span[1])? });
+        drop_picks.execute([id, span[0], span[1]])?;
     }
     for id in whole {
         out.push(read(id, i64::MIN, i64::MAX)?);
@@ -876,6 +993,11 @@ fn remove(tx: &Transaction, gone: &Gone) -> rusqlite::Result<Vec<RemovedPage>> {
 
 /// Undoes [`remove`]: the page under its old id, or its visits added to the page as it is now.
 fn put_back(tx: &Transaction, p: &RemovedPage) -> rusqlite::Result<()> {
+    // Only picks went: they come back if the page is still there.
+    if p.visits == 0 && p.each.is_empty() {
+        let page: Option<i64> = tx.prepare_cached("SELECT id FROM page WHERE key = ?1")?.query_row([page_key(&p.url)], |r| r.get(0)).optional()?;
+        return page.map_or(Ok(()), |page| p.picks.iter().try_for_each(|(typed, at)| add_pick(tx, page, typed, *at)));
+    }
     let page: i64 = tx
         .prepare_cached(
             "INSERT INTO page (id, key, url, title, visits, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -883,7 +1005,8 @@ fn put_back(tx: &Transaction, p: &RemovedPage) -> rusqlite::Result<()> {
              RETURNING id",
         )?
         .query_row(params![p.id, page_key(&p.url), p.url, p.title, p.visits, p.last], |r| r.get(0))?;
-    p.each.iter().try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))
+    p.each.iter().try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))?;
+    p.picks.iter().try_for_each(|(typed, at)| add_pick(tx, page, typed, *at))
 }
 
 /// The name of a damaged database set aside, up to when.
@@ -927,6 +1050,10 @@ mod tests {
 
     fn visit(url: &str, title: &str, at: u64, jar: u64) -> Change {
         Change::Visit { url: url.into(), title: title.into(), at, jar: JarId(jar) }
+    }
+
+    fn picked(url: &str, typed: &str, at: u64) -> Pick {
+        Pick { typed: typed.into(), page: page_key(url).into(), at }
     }
 
     /// Every visit: the page's id and address, when, and in which jar.
@@ -1096,9 +1223,10 @@ mod tests {
     struct Plain {
         pages: BTreeMap<String, HistoryEntry>,
         each: Vec<PlainVisit>,
+        picks: Vec<Pick>,
     }
     type PlainVisit = (String, u64, Option<u64>);
-    type PlainUndo = (Vec<HistoryEntry>, Vec<PlainVisit>);
+    type PlainUndo = (Vec<HistoryEntry>, Vec<PlainVisit>, Vec<Pick>);
 
     impl Plain {
         fn visit(&mut self, url: &str, title: &str, at: u64, jar: u64) {
@@ -1135,6 +1263,18 @@ mod tests {
             self.each.remove(i);
             if self.recount(&visit.0, 1) {
                 self.pages.remove(&visit.0);
+                self.picks.retain(|p| p.page != visit.0);
+            }
+        }
+
+        fn pick(&mut self, pick: Pick) {
+            if self.pages.contains_key(&pick.page) {
+                let same = |p: &Pick| p.typed == pick.typed && p.page == pick.page;
+                self.picks.sort_by_key(|p| p.at);
+                while self.picks.iter().filter(|p| same(p)).count() >= picks::SAME_MAX {
+                    self.picks.remove(self.picks.iter().position(same).unwrap());
+                }
+                self.picks.push(pick);
             }
         }
 
@@ -1158,7 +1298,9 @@ mod tests {
                 }
                 undo.push(p);
             }
-            (undo, out)
+            let (picks, kept) = self.picks.drain(..).partition(|p| !self.pages.contains_key(&p.page) || (from <= p.at && p.at < to));
+            self.picks = kept;
+            (undo, out, picks)
         }
 
         fn expire(&mut self, cutoff: u64) -> usize {
@@ -1179,10 +1321,11 @@ mod tests {
                     self.pages.remove(&key);
                 }
             }
+            self.picks.retain(|p| p.at >= cutoff && self.pages.contains_key(&p.page));
             before.each.len() - self.each.len()
         }
 
-        fn undo(&mut self, (pages, each): PlainUndo) {
+        fn undo(&mut self, (pages, each, picks): PlainUndo) {
             for page in pages {
                 match self.pages.get_mut(page_key(&page.url)) {
                     Some(p) => {
@@ -1195,11 +1338,13 @@ mod tests {
                 }
             }
             self.each.extend(each);
+            self.picks.extend(picks.into_iter().filter(|p| self.pages.contains_key(&p.page)));
         }
     }
 
-    /// Any sequence of visits, titles, failed loads, imports, pages removed, ranges cleared,
-    /// Undos and expiries (with an Undo pending or not) leaves the same pages, titles, counts, dates and visits as plain lists, and no id
+    /// Any sequence of visits, titles, failed loads, imports, picks, pages removed, ranges cleared,
+    /// Undos and expiries (with an Undo pending or not) leaves the same pages, titles, counts,
+    /// dates, visits and picks as plain lists, no pick outlives its page, and no id
     /// ever names two pages. A clear takes as many pages as was counted. The browser's own list
     /// (`lointain_core::session`) holds the same after a visit, a title or an import, and nothing
     /// that is gone after a removal, before it is read again.
@@ -1225,7 +1370,7 @@ mod tests {
                 let mut url = |slash: bool| format!("https://{}.example{}", rnd(8), if slash { "/" } else { "" });
                 let (u, v) = (url(step % 2 == 0), url(step % 3 == 0));
                 let title = ["", "One", "Two"][rnd(3) as usize];
-                let what = rnd(14);
+                let what = rnd(18);
                 let at = format!("round {round}, step {step} ({what})");
                 // The browser's list is read again after these.
                 let mut again = true;
@@ -1281,10 +1426,17 @@ mod tests {
                         }
                         undo = Some((out, into));
                     }
+                    14.. => {
+                        let p = picked(&u, ["a", "on"][rnd(2) as usize], now);
+                        plain.pick(p.clone());
+                        db.apply(&Change::Pick(p)).unwrap();
+                        again = false;
+                    }
                     13 => {
                         let cutoff = now - rnd(10) * 1800;
+                        let before = plain.picks.len();
                         let tx = db.conn.transaction().unwrap();
-                        assert_eq!(expire(&tx, int(cutoff)).unwrap(), plain.expire(cutoff), "{at}: how many");
+                        assert_eq!(expire(&tx, int(cutoff)).unwrap(), (plain.expire(cutoff), before - plain.picks.len()), "{at}: how many");
                         tx.commit().unwrap();
                     }
                     _ => {
@@ -1311,6 +1463,12 @@ mod tests {
                 want.sort();
                 got.sort();
                 assert_eq!(got, want, "{at}: the visits");
+                let each = |picks: &[Pick]| {
+                    let mut each: Vec<_> = picks.iter().map(|p| (p.page.clone(), p.typed.clone(), p.at)).collect();
+                    each.sort();
+                    each
+                };
+                assert_eq!(each(&db.picks(1000).unwrap()), each(&plain.picks), "{at}: the picks");
             }
         }
     }
@@ -1346,6 +1504,98 @@ mod tests {
         for d in [d, killed] {
             std::fs::remove_dir_all(d).unwrap();
         }
+    }
+
+    /// What was typed goes with its page, with the time it was typed in, with age, and once it has
+    /// faded; each time from the file and its log, and only that.
+    #[test]
+    fn what_was_typed_leaves_no_trace_once_it_goes() {
+        let d = dir("typed");
+        let (mut db, _) = Db::open_or_replace(&d.join(FILE));
+        let page = |i: u64| format!("https://{i}.example");
+        let start = T - 400 * DAY;
+        for (i, at) in [start, T, T, T, T - 20 * DAY].into_iter().enumerate() {
+            db.apply(&visit(&page(i as u64), "", at, 0)).unwrap();
+        }
+        let pick = |db: &mut Db, page: &str, typed: &str, at: u64| db.apply(&Change::Pick(picked(page, typed, at))).unwrap();
+        for (i, typed, at) in [(1, "zz-faded", T - 181 * DAY), (1, "zz-expired", T - 40 * DAY), (1, "zz-named", T), (2, "zz-older", T - 20), (2, "zz-within", T + 10), (3, "zz-stays", T + 5)] {
+            pick(&mut db, &page(i), typed, at);
+        }
+        let left = || ["zz-faded", "zz-expired", "zz-named", "zz-older", "zz-within", "zz-stays"].into_iter().filter(|t| holds(&d, t)).collect::<Vec<_>>();
+        assert_eq!(left(), ["zz-expired", "zz-named", "zz-older", "zz-within", "zz-stays"], "one older than half a year goes with the next pick");
+        assert_eq!(expire_at(&mut db, T, 30), Some(1));
+        assert_eq!(left(), ["zz-named", "zz-older", "zz-within", "zz-stays"]);
+        let into = Removed::default();
+        db.apply(&Change::Remove { gone: Gone::pages(vec![page(1)]), into: into.clone() }).unwrap();
+        assert_eq!(left(), ["zz-older", "zz-within", "zz-stays"]);
+        // Its page was visited before the range: only the pick goes.
+        db.apply(&Change::Remove { gone: Gone { urls: vec![], range: Some((T + 8, T + 20)) }, into: Removed::default() }).unwrap();
+        assert_eq!(left(), ["zz-older", "zz-stays"]);
+        assert_eq!(db.pages(10).unwrap().len(), 3);
+        db.apply(&Change::PutBack(into)).unwrap();
+        assert_eq!(left(), ["zz-named", "zz-older", "zz-stays"], "an Undo brings back what it took");
+        db.apply(&Change::Remove { gone: Gone::ALL, into: Removed::default() }).unwrap();
+        assert!(left().is_empty());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// A file from before picks keeps every page, with its id, and every visit, and takes picks
+    /// from then on.
+    #[test]
+    fn a_file_of_format_1_is_upgraded_with_its_visits() {
+        let d = dir("upgrade");
+        let old = Connection::open(d.join(FILE)).unwrap();
+        old.execute_batch(TABLES).unwrap();
+        old.execute_batch(&format!(
+            "INSERT INTO page VALUES (3, 'https://a.example', 'https://a.example/', 'A', 7, {T}), (9, 'https://b.example/x', 'https://b.example/x', 'B', 1, 1);
+             INSERT INTO visit (page, at, jar) VALUES (3, {}, NULL), (3, {T}, 2);",
+            T - 9
+        ))
+        .unwrap();
+        drop(old);
+        for again in [false, true] {
+            let (mut db, problem) = Db::open_or_replace(&d.join(FILE));
+            assert_eq!(problem, None);
+            assert_eq!(db.pages(10).unwrap(), [entry("https://b.example/x", "B", 1, 1), entry("https://a.example/", "A", 7, T)]);
+            let (t, a) = (T as i64, "https://a.example/".to_string());
+            assert_eq!(visits(&db), [(3, a.clone(), t - 9, None), (3, a, t, Some(2))]);
+            assert_eq!(db.conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), FORMAT);
+            let pick = picked("https://a.example/", "a", T);
+            assert_eq!(db.picks(10).unwrap(), if again { vec![pick.clone()] } else { vec![] });
+            if !again {
+                db.apply(&Change::Pick(pick)).unwrap();
+            }
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Through the browser: a pick is remembered for a page of the history, never from private
+    /// browsing, and the list in memory is the database's after a removal and its Undo.
+    #[test]
+    fn a_pick_is_remembered_for_pages_only_and_never_in_private() {
+        let mut s = State::demo();
+        s.use_history(HistoryStore::in_memory(&[entry("https://a.example/", "A", 3, T), entry("https://b.example/x", "B", 3, T)]));
+        let revision = s.history_store.revision();
+        for _ in 0..7 {
+            s.record_pick(" Al  pha", "https://a.example");
+        }
+        s.record_pick("b", "https://b.example/x");
+        s.record_pick("c", "https://not-visited.example/");
+        s.record_pick("  ", "https://a.example");
+        assert_eq!(s.history_store.revision(), revision, "the History tab has nothing to read again");
+        let typed = |s: &State| s.picks.iter().map(|p| (p.typed.clone(), p.page.clone())).collect::<Vec<_>>();
+        let alpha = ("al pha".to_string(), "https://a.example".to_string());
+        let mut all = vec![alpha.clone(); picks::SAME_MAX];
+        all.push(("b".into(), "https://b.example/x".into()));
+        assert_eq!(typed(&s), all);
+        assert_eq!(s.check_history(), Vec::<String>::new());
+        let removed = s.take_history(Gone::pages(vec!["https://b.example/x".into()]));
+        assert_eq!(typed(&s), all[..picks::SAME_MAX]);
+        s.put_back_history(removed);
+        assert_eq!(typed(&s), all);
+        s.open_private();
+        s.record_pick("secret", "https://a.example");
+        assert_eq!((typed(&s), s.check_history()), (all, vec![]));
     }
 
     #[test]

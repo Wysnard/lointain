@@ -109,6 +109,7 @@ impl Demo {
             browser: &self.browser,
             history: &self.history,
             now: 3,
+            picks: &[],
             mods: &[],
             search_template: "https://duckduckgo.com/?q={}",
             search_name: "DuckDuckGo",

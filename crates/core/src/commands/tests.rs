@@ -5,6 +5,10 @@ use proptest::prelude::*;
 const NOW: u64 = 1_797_000_000;
 const DAY: u64 = 86_400;
 
+fn pick(q: &str, url: &str, days: u64) -> Pick {
+    Pick { typed: picks::typed(q), page: session::page_key(url).into(), at: NOW - days * DAY }
+}
+
 fn browser() -> Browser {
     let mut b = Browser::default();
     let s = b.active_space;
@@ -20,7 +24,7 @@ fn browser() -> Browser {
 }
 
 fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
-    Sources { browser: b, history: h, now: NOW, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
+    Sources { browser: b, history: h, now: NOW, picks: &[], mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
 }
 
 #[test]
@@ -462,6 +466,7 @@ fn exact_space_name_defaults_to_real_configured_search_and_survives_suggestions(
         browser: &b,
         history: &history,
         now: NOW,
+        picks: &[],
         mods: &mods,
         search_template: "https://kagi.example/search?q={}",
         search_name: "Kagi Custom",
@@ -639,7 +644,9 @@ fn us_per_query(pages: usize) -> f64 {
             last: 1_700_000_000 + i as u64,
         })
         .collect();
-    let s = src(&b, &history);
+    // A year of picks, or so.
+    let picks: Vec<_> = (0..2000).map(|i| pick(["rust", "lay", "deep", "a", "site42"][i % 5], &history[i].url, 0)).collect();
+    let s = Sources { now: 1_700_000_000, picks: &picks, ..src(&b, &history) };
     if let Ok(q) = std::env::var("LOINTAIN_RANK_QUERY") {
         // One query a hundred times, to count the instructions it takes.
         (0..100).for_each(|_| drop(std::hint::black_box(rank(&q, &s))));
@@ -680,7 +687,7 @@ fn rank_perf_full_list() {
 
 /// The history rows `rank` keeps are the ones a plain loop keeps: score every row (title with
 /// its highlights, else the address 40 lower, the address on a tie), drop pages already open
-/// (host case folded), sort by match and use, then visits, then title, and give the places the
+/// (host case folded), sort by match, use and picks, then visits, then title, and give the places the
 /// matches alone earn to the pages in that order. Only the first rows survive the bar's cut, so
 /// `rank` may stop early; what it shows must be this list's prefix, highlights included.
 #[test]
@@ -700,7 +707,7 @@ fn rank_history_rows_match_the_plain_full_sort() {
         let path = &rest[end..];
         (scheme, host, if path.contains(['?', '#']) { path } else { path.trim_end_matches('/') })
     }
-    fn plain(q: &str, b: &Browser, history: &[HistoryEntry]) -> Vec<(i64, String, String, Vec<usize>)> {
+    fn plain(q: &str, b: &Browser, history: &[HistoryEntry], picks: &[Pick]) -> Vec<(i64, String, String, Vec<usize>)> {
         let pq = PreparedQuery::new(q.trim());
         let open: std::collections::HashSet<_> = same_side(b).map(|t| key(&t.url)).collect();
         let mut out = Vec::new();
@@ -718,7 +725,8 @@ fn rank_history_rows_match_the_plain_full_sort() {
                 .max_by_key(|(s, _)| *s);
             if let Some((s, hits)) = best {
                 places.push(s);
-                let order = page_match(s) + habit_points(habit(h, NOW));
+                let learned = picks::learned(q, picks, NOW).get(session::page_key(&h.url)).copied().unwrap_or(0);
+                let order = page_match(s) + habit_points(habit(h, NOW)) + learned;
                 out.push((order, h.visits, title_str.to_string(), disp, hits));
             }
         }
@@ -745,9 +753,11 @@ fn rank_history_rows_match_the_plain_full_sort() {
         history.push(entry(&format!("https://site{}.example.com/post-{i}/", i % 7), &format!("Post {i}: guide notes"), (i % 5) as u32));
     }
     for q in ["guide", "rust", "ist", "istanbul", "travel", "kel", "kelvin", "path", "post 1", "site3", "notes", "docs", "q=1", "xyz"] {
-        let r = rank(q, &src(&b, &history));
+        // One of the last, and least visited.
+        let picks: Vec<_> = (0..4).map(|i| pick(q, "https://site0.example.com/post-35/", i)).collect();
+        let r = rank(q, &Sources { picks: &picks, ..src(&b, &history) });
         let shown: Vec<_> = r.iter().filter(|i| i.kind == Kind::History).map(|i| (i.score, i.title.clone(), i.subtitle.clone(), i.hits.clone())).collect();
-        let want = plain(q, &b, &history);
+        let want = plain(q, &b, &history, &picks);
         assert!(shown.len() <= want.len(), "{q:?}: {shown:#?} vs {want:#?}");
         assert_eq!(shown, want[..shown.len()], "{q:?}");
         // With no tab, command or space matching, the bar fills with history.
@@ -801,12 +811,12 @@ fn words_apart_come_after_what_matches_as_typed() {
 }
 
 proptest! {
-    /// However often and lately pages were visited, only pages of the history change places:
+    /// However often and lately pages were visited or picked for this very query, only pages of the history change places:
     /// every other row, the web search row and what Enter does by default stay where they are.
     #[test]
     fn use_moves_no_row_but_pages_of_the_history(
         q in prop::sample::select(vec!["g", "se", "set", "del", "delete", "tab", "rust", "hack", "work", "close", "zoom in", "rust async", "async rust", "account delete", "theme dark", "theme", "github.com", "clear history"]),
-        used in prop::collection::vec((0u32..400, 0u64..500), 14),
+        used in prop::collection::vec((0u32..400, 0u64..500, 0usize..6), 14),
     ) {
         let mut b = browser();
         b.new_space("Work");
@@ -818,11 +828,12 @@ proptest! {
             ("https://rust.example/async", "Rust async"), ("https://b.example/", "Async Rust"), ("https://hack.example/", "Hacking"), ("https://tab.example/", "Tab groups"),
             ("https://close.example/", "Close to home"), ("https://zoom.example/", "Zoom in on Earth"), ("https://work.example/", "Work"), ("https://c.example/", "Theme park"),
         ];
-        let rows = |used: &[(u32, u64)]| {
-            let h: Vec<_> = pages.iter().zip(used).map(|((url, title), (visits, days))| HistoryEntry { url: (*url).into(), title: (*title).into(), visits: *visits, last: NOW - days * DAY }).collect();
-            rank(q, &Sources { mods: &mods, ..src(&b, &h) }).into_iter().map(|i| if i.kind == Kind::History { None } else { Some(i.target) }).collect::<Vec<_>>()
+        let rows = |used: &[(u32, u64, usize)]| {
+            let h: Vec<_> = pages.iter().zip(used).map(|((url, title), (visits, days, _))| HistoryEntry { url: (*url).into(), title: (*title).into(), visits: *visits, last: NOW - days * DAY }).collect();
+            let picks: Vec<_> = h.iter().zip(used).flat_map(|(h, u)| (0..u.2).map(|i| pick(q, &h.url, i as u64))).collect();
+            rank(q, &Sources { mods: &mods, picks: &picks, ..src(&b, &h) }).into_iter().map(|i| if i.kind == Kind::History { None } else { Some(i.target) }).collect::<Vec<_>>()
         };
-        prop_assert_eq!(rows(&used), rows(&[(0, 500); 14]));
+        prop_assert_eq!(rows(&used), rows(&[(0, 500, 0); 14]));
     }
 }
 

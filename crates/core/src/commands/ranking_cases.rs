@@ -92,7 +92,6 @@ struct Case {
     typed: &'static str,
     first: &'static str,
     /// What was typed before, the page picked for it, and how many days ago each time.
-    #[allow(dead_code)]
     picks: &'static [(&'static str, &'static str, &'static [u64])],
 }
 
@@ -179,12 +178,14 @@ fn entries(pages: &[Page]) -> Vec<HistoryEntry> {
 fn place(c: &Case) -> Option<usize> {
     let b = Browser::new("Personal");
     let history = entries(c.history);
-    let items = rank(c.typed, &Sources { browser: &b, history: &history, now: NOW, mods: &[], search_template: "https://s.example/?q={}", search_name: "S", preview_pdfs: true });
+    let pick = |&(typed, url, days): &(&str, &str, &[u64])| -> Vec<Pick> { days.iter().map(|d| Pick { typed: typed.into(), page: session::page_key(url).into(), at: NOW - d * DAY }).collect() };
+    let picks: Vec<Pick> = c.picks.iter().flat_map(pick).collect();
+    let items = rank(c.typed, &Sources { browser: &b, history: &history, now: NOW, picks: &picks, mods: &[], search_template: "https://s.example/?q={}", search_name: "S", preview_pdfs: true });
     items.iter().filter(|i| i.kind == Kind::History).position(|i| i.target == Target::Open(c.first.into()))
 }
 
 /// The parts whose tuning cases must all come first.
-const DONE: &[Part] = &[Same, Recency, Words];
+const DONE: &[Part] = &[Same, Recency, Words, Picks];
 
 fn report(name: &str, cases: &[Case]) -> usize {
     let mut all = 0;

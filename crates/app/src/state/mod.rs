@@ -124,6 +124,8 @@ pub struct State {
     pub b: Browser,
     /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
     pub history: Vec<HistoryEntry>,
+    /// The newest picks in the bar, as the database has them. Changed only in `history_store.rs`.
+    pub picks: Vec<lointain_core::picks::Pick>,
     pub history_store: crate::history_store::HistoryStore,
     pub created: HashSet<TabId>,
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
@@ -504,6 +506,7 @@ impl State {
             b,
             history_store: crate::history_store::HistoryStore::in_memory(&history),
             history,
+            picks: vec![],
             created: HashSet::new(),
             page_jars: HashMap::new(),
             held: Default::default(),

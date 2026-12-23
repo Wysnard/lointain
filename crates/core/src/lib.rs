@@ -16,6 +16,7 @@ pub mod keys;
 pub mod link_preview;
 pub mod link_status;
 pub mod model;
+pub mod picks;
 pub mod scope;
 pub mod session;
 pub mod shelf;

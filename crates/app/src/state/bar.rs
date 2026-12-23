@@ -600,6 +600,7 @@ impl State {
             browser: &self.b,
             history: &self.history,
             now: self.bar_time(),
+            picks: &self.picks,
             mods: &mods,
             search_template: &self.config.search.url,
             search_name: &self.config.search.name,
@@ -1088,6 +1089,7 @@ impl State {
         if !reopen_panel {
             self.return_to_appearance = false;
         }
+        let picked = item.as_ref().and_then(|it| self.picked_page(it));
         self.close_bar(tx);
         let Some(item) = item else { return };
         let splitting = matches!(mode, BarMode::SplitWith | BarMode::NewSplit);
@@ -1132,6 +1134,25 @@ impl State {
                 }
             }
         }
+        // After the visit, which may be the page's first.
+        if let Some((query, url)) = picked {
+            self.record_pick(&query, &url);
+        }
+    }
+
+    /// What was typed and the page chosen for it, when `item` is a page the bar listed: not a
+    /// search or a command, nor the address typed in full.
+    fn picked_page(&self, item: &Item) -> Option<(String, String)> {
+        let url = match &item.target {
+            Target::Tab(id) => self.b.tab(*id).map(|t| if t.open { t.url.clone() } else { t.original_url().to_string() })?,
+            Target::Open(u) => u.clone(),
+            _ => return None,
+        };
+        let query = self.bar.query.text.trim();
+        let typed_it = matches!(url::interpret(query), Some(url::Typed::Url(u)) if lointain_core::duplicate::same_exact_url(&u, &url));
+        // ⌘L starts with the page's own address, which nobody typed.
+        let untouched = self.bar.mode == BarMode::Edit && self.b.active_tab().is_some_and(|t| t.url == query);
+        (!self.b.in_private() && !query.is_empty() && !typed_it && !untouched).then(|| (query.to_string(), url))
     }
 
     /// Keeps the current space's active page in `target` (preserving the original tab in its

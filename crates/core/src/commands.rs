@@ -3,6 +3,8 @@
 use std::sync::OnceLock;
 
 use crate::model::{Browser, SpaceId, TabId};
+use crate::picks::{self, Pick};
+use crate::session;
 use crate::url::{self, Typed};
 
 // ---- Actions: ids, titles & keywords ------------------------------------------------------------
@@ -496,6 +498,8 @@ pub struct Sources<'a> {
     pub history: &'a [HistoryEntry],
     /// The time (unix seconds) that [`HistoryEntry::last`] is compared with.
     pub now: u64,
+    /// The pages picked before, and for what.
+    pub picks: &'a [Pick],
     pub mods: &'a [ModCommand],
     pub search_template: &'a str,
     pub search_name: &'a str,
@@ -1021,9 +1025,9 @@ fn word_hits(words: &[PreparedQuery], title: &str) -> Vec<usize> {
 }
 
 /// Ranks every source for `query`. Pages of the history take the places their words alone earn
-/// them among tabs, commands and Spaces; how much and how lately each was used only decides which
-/// page gets which of those places. An empty query lists the current space's open tabs, most recent
-/// first.
+/// them among tabs, commands and Spaces; how much and how lately each was used, and what was
+/// picked for this before, only decides which page gets which of those places. An empty query
+/// lists the current space's open tabs, most recent first.
 pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
     let q = query.trim();
     let mut out: Vec<Item> = vec![];
@@ -1192,6 +1196,8 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         }
         let mut found: Vec<Found> = Vec::with_capacity(10);
         let mut places: Vec<i64> = Vec::with_capacity(10);
+        let learned = picks::learned(q, src.picks, src.now);
+        let learned_most = learned.values().copied().max().unwrap_or(0);
         let words = if query_words.len() >= 2 { words_of(&pq) } else { Vec::new() };
         for h in src.history {
             let disp = url::display_str(&h.url);
@@ -1207,7 +1213,10 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                 (None, None) => None,
             };
             let full = found.len() == 9;
-            let points = std::cell::LazyCell::new(|| habit_points(habit(h, src.now)));
+            let points = std::cell::LazyCell::new(|| {
+                let picked = if learned.is_empty() { 0 } else { learned.get(session::page_key(&h.url)).copied().unwrap_or(0) };
+                habit_points(habit(h, src.now)) + picked
+            });
             // The words apart give this much at most.
             let apart = words.len() >= 2 && !(full && WORDS_APART <= places[8] && WORD + 100 + *points < found[8].order.0);
             let (text, matched, by) = match whole {
@@ -1221,7 +1230,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
                 },
             };
             let placed = !full || text > places[8];
-            if !placed && matched + HABIT_MOST < found[8].order.0 {
+            if !placed && matched + HABIT_MOST + learned_most < found[8].order.0 {
                 continue;
             }
             let order = (matched + *points, h.visits);

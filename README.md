@@ -21,7 +21,7 @@ Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-l
 
 Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **62 built-in commands** as you type.
 
-- **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
+- **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
 - **Starts where you are.** Before you type, the bar offers what fits this tab (keep, pin, split, copy its link), then your recent tabs. Press **⌘1**…**⌘9** to run a numbered row.
 - **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete space*, *End private*). **⌘K** stays free for web apps.
@@ -211,7 +211,7 @@ Configuration lives as plain text in `~/Library/Application Support/Lointain/`. 
 config.toml   all settings (optional, comment-preserving)
 keys.toml     keyboard shortcuts: rebind or free any command
 mods/*.luau   sandboxed Luau commands for the command bar
-history.db    pages visited (SQLite; never private ones) for as long as `[history] keep_days`, written by Lointain only
+history.db    pages visited, and what you typed in the bar to pick them (SQLite; never private ones) for as long as `[history] keep_days`, written by Lointain only
 Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 ```
 

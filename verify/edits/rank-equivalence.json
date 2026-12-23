@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/core/src/commands.rs",
-  "find": "(Some(ts), Some(ds)) if ds >= ts => (ds, false),",
-  "replace": "(Some(ts), Some(ds)) if ds > ts => (ds, false),",
+  "find": "(Some(ts), Some(ds)) if ds >= ts => Some((ds, By::Address)),",
+  "replace": "(Some(ts), Some(ds)) if ds > ts => Some((ds, By::Address)),",
   "why": "commands.rs: on a tie the history title (with highlights) wins over the address"
  },
  {
@@ -25,7 +25,7 @@
  },
  {
   "file": "crates/core/src/commands.rs",
-  "find": "if !placed && matched + HABIT_MOST < found[8].order.0 {",
+  "find": "if !placed && matched + HABIT_MOST + learned_most < found[8].order.0 {",
   "replace": "if !placed && matched < found[8].order.0 {",
   "why": "commands.rs: a page in daily use is passed over for its weaker match"
  },
@@ -52,5 +52,23 @@
   "find": "const WORDS_APART: i64 = WORD - 300;",
   "replace": "const WORDS_APART: i64 = PREFIX;",
   "why": "commands.rs: a page with the words apart goes over a command that has them as typed"
+ },
+ {
+  "file": "crates/core/src/picks.rs",
+  "find": "let w = weight.powi(3);\n    (POINTS * w / (w + 12.0)) as i64",
+  "replace": "(POINTS * weight.min(1.0)) as i64",
+  "why": "picks.rs: one pick counts as much as a habit"
+ },
+ {
+  "file": "crates/core/src/picks.rs",
+  "find": "/ HALF_LIFE).exp2()",
+  "replace": "/ HALF_LIFE).exp2().max(1.0)",
+  "why": "picks.rs: old picks never fade"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "matched + HABIT_MOST + learned_most < found",
+  "replace": "matched + HABIT_MOST < found",
+  "why": "commands.rs: a learned page is passed over in a full list"
  }
 ]
