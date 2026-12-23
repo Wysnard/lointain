@@ -984,6 +984,10 @@ mod tests {
         assert_eq!(it.commands[0].keybinding, "Command+Shift+Y");
         assert_eq!(it.commands[0].title(), "Activate the extension");
 
+        let own = wire(serde_json::json!({ "error": null, "items": [{ "id": crate::history_sweep::EXTENSION_ID, "name": "Lointain History" }, { "id": ID, "name": "Probe Ext" }] }));
+        let listed: Vec<String> = parse_answer(true, &own).unwrap().snapshot.items.into_iter().map(|i| i.id).collect();
+        assert_eq!(listed, [ID], "Lointain's own is no extension of the person's");
+
         let refused = wire(serde_json::json!({ "error": "chrome.management.uninstall requires a user gesture.", "items": [] }));
         let a = parse_answer(true, &refused).unwrap();
         assert_eq!(a.error.as_deref(), Some("chrome.management.uninstall requires a user gesture."));

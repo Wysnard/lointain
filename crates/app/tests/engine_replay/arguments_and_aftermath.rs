@@ -41,6 +41,10 @@ fn tab_rows_never_go_stale() {
     deliver(&mut rt, &replay, Event::Title(TAB, "Free Software Foundation".into()));
     deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: true, forward: false, secure: true });
     assert!(tab_row_texts(&rt, TAB).iter().any(|t| t == "Free Software Foundation"), "the row shows the new title: {:?}", tab_row_texts(&rt, TAB));
+    // With no title the row says the address, so an address alone changes it.
+    deliver(&mut rt, &replay, Event::Title(TAB, String::new()));
+    deliver(&mut rt, &replay, Event::Url(TAB, "https://static.fsf.org/".into()));
+    assert!(tab_row_texts(&rt, TAB).iter().any(|t| t.contains("static.fsf.org")), "{:?}", tab_row_texts(&rt, TAB));
     // Typing in the bar rebuilds the window with the rows reused.
     key(&mut rt, Key::Command('t'), true);
     for c in "fsf".chars() {

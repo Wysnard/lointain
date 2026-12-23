@@ -648,6 +648,7 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
         (f, from) = (fid, tabs[0]);
         s.b.select_tab(mine).unwrap();
     });
+    let token = rt.state.runs.start(f, &[7; 32]);
     let space = rt.state.b.active_space;
     replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "https://popup.example/".into(), foreground: true, private: false });
     replay.borrow_mut().deliver(lointain_engine::Event::OpenTab { from: from.0, url: "chrome://settings".into(), foreground: true, private: false });
@@ -657,6 +658,7 @@ fn a_tab_opened_by_an_agents_page_lands_in_its_folder_out_of_view() {
     assert_eq!(folder.tabs.len(), 3, "the popup joined the agent's folder, the chrome:// page did not");
     let popup = *folder.tabs.last().unwrap();
     assert_eq!(rt.state.b.tab(popup).unwrap().url, "https://popup.example/");
+    assert!(rt.state.runs.reaches_tab(&token, popup, &rt.state.b), "its page opened it: the run may drive it");
     // On the agent's tab the person is looking at, what they open is theirs: it goes where
     // anything they open goes, not hidden in the agent's folder (fresh review, m5).
     rt.state.select(from);

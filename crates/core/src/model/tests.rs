@@ -60,6 +60,7 @@ enum Op {
     Place(usize, usize, bool, usize),
     NewSpace,
     Switch(usize),
+    MoveTabs(usize, usize, usize),
     CloseSpace(usize),
     Split(usize, usize, usize),
     Flip(usize),
@@ -104,6 +105,7 @@ fn op() -> impl Strategy<Value = Op> {
         3 => (0..12usize, 0..4usize, any::<bool>(), 0..8usize).prop_map(|(t, s, p, i)| Op::Place(t, s, p, i)),
         1 => Just(Op::NewSpace),
         1 => (0..4usize).prop_map(Op::Switch),
+        1 => (0..12usize, 0..12usize, 0..4usize).prop_map(|(a, b, s)| Op::MoveTabs(a, b, s)),
         1 => (0..4usize).prop_map(Op::CloseSpace),
         3 => (0..12usize, 0..12usize, 0..4usize).prop_map(|(a, b, s)| Op::Split(a, b, s)),
         1 => (0..12usize).prop_map(Op::Flip),
@@ -298,7 +300,11 @@ proptest! {
                 Op::Unpin(i) => { let t = pick_tab(&b, i); b.unpin(t) }
                 Op::Place(i, s, pinned, at) => { let t = pick_tab(&b, i); let s = pick_space(&b, s); let r = b.place_tab(t, s, pinned, at); prop_assert_eq!(r.is_ok(), place_allowed(&before, t, s, pinned, at), "place_tab refused what the spec allows, or took what it forbids"); r.map(|_| placed(&before, &b, t, s, pinned, at)) }
                 Op::NewSpace => { b.new_space("S"); Ok(()) }
-                Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
+                Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s).map(|_| {
+                    // postcondition: stepping into the private session remembers where from
+                    if !before.in_private() && b.in_private() { assert_eq!(b.private_return, Some(before.active_space)); }
+                }) }
+                Op::MoveTabs(i, j, s) => { let (x, y) = (pick_tab(&b, i), pick_tab(&b, j)); let s = pick_space(&b, s); let ids = if x == y { vec![x] } else { vec![x, y] }; b.move_tabs_to_space(&ids, s) }
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
                 Op::OpenPrivate => {
                     let from = b.active_space;
@@ -381,6 +387,22 @@ proptest! {
                 Op::DeleteArchivedSpace(a) => { let a = pick_archive(b.archived.iter().map(|a| a.id), a); b.delete_archived_space(a).map(|_| assert!(b.archived_space(a).is_none())) }
                 Op::DeleteArchivedFolder(a) => { let a = pick_archive(b.archived_folders.iter().map(|a| a.id), a); b.delete_archived_folder(a).map(|_| assert!(b.archived_folders.iter().all(|f| f.id != a))) }
             };
+            // invariant: no tab ever crosses between the private session and a normal space
+            for id in b.tabs.keys().filter(|id| before.tab(**id).is_some()) {
+                prop_assert_eq!(b.is_private(*id), before.is_private(*id), "{:?} crossed the private line", id);
+            }
+            // and whenever a private tab or folder is there, no step takes it out (rare by chance alone)
+            if let Some(p) = b.private_space() {
+                let out = b.spaces.iter().find(|s| !s.private).unwrap().id;
+                let mut c = b.clone();
+                if let Some(t) = b.space(p).unwrap().ordered().next() {
+                    prop_assert_eq!(c.move_tabs_to_space(&[t], out), Err(Refused::AcrossPrivate));
+                }
+                if let Some(f) = b.space(p).unwrap().folders.first() {
+                    prop_assert_eq!(c.archive_folder(p, f.id, 1).map(|_| ()), Err(Refused::AcrossPrivate));
+                }
+                prop_assert_eq!(&c, &b);
+            }
             // invariant: what a session save holds never includes the private space
             let saved = crate::session::save(&b);
             prop_assert_eq!(saved.spaces.len(), b.spaces.iter().filter(|s| !s.private).count());
@@ -506,6 +528,7 @@ proptest! {
                 Op::Place(i, s, p, at) => { let t = pick_tab(&b, i); let s = pick_space(&b, s); b.place_tab(t, s, p, at) }
                 Op::NewSpace => { b.new_space("S"); Ok(()) }
                 Op::Switch(i) => { let s = pick_space(&b, i); b.switch_space(s) }
+                Op::MoveTabs(i, j, s) => { let (x, y) = (pick_tab(&b, i), pick_tab(&b, j)); let s = pick_space(&b, s); let ids = if x == y { vec![x] } else { vec![x, y] }; b.move_tabs_to_space(&ids, s) }
                 Op::CloseSpace(i) => { let s = pick_space(&b, i); b.close_space(s).map(|_| ()) }
                 Op::OpenPrivate => { b.open_private("Private"); Ok(()) }
                 Op::EndPrivate => b.end_private().map(|_| ()),
@@ -878,8 +901,10 @@ fn archiving_a_folder_and_restoring_it_gives_back_the_same_tabs() {
     assert_eq!(b.archived_folders.len(), 1);
     assert!(b.check().is_empty(), "{:?}", b.check());
 
+    let place = b.current().folders.len();
     let (into, fid, back) = b.restore_archived_folder(aid, s).unwrap();
     assert_eq!(into, s);
+    assert!(place > 0 && b.current().folders[0].id == fid, "back at its place, before the folder that followed it");
     let f = b.current().folder(fid).unwrap();
     assert_eq!((f.name.as_str(), f.section), ("Task", Section::Regular));
     assert_eq!(f.color, Some(SpaceColor::Own("#a1b2c3".into())));
@@ -911,6 +936,14 @@ fn a_folder_restores_into_the_current_space_when_its_own_is_gone_and_never_into_
     let t = b.new_tab(p, "https://secret.example").unwrap();
     let pf = b.create_folder(p, "Secret", Section::Regular, &[t]).unwrap();
     assert_eq!(b.archive_folder(p, pf, 2), Err(Refused::AcrossPrivate));
+    // One whose own space is gone, restored from inside private browsing.
+    let t = b.new_tab(other, "https://o.example").unwrap();
+    let f = b.create_folder(other, "Orphan", Section::Regular, &[t]).unwrap();
+    let (orphan, _) = b.archive_folder(other, f, 3).unwrap();
+    b.new_space("Last");
+    b.close_space(other).unwrap();
+    assert_eq!(b.restore_archived_folder(orphan, p), Err(Refused::AcrossPrivate));
+    assert!(b.archived_folders.iter().any(|a| a.id == orphan), "refused, it stays on the shelf");
     assert_eq!(b.restore_archived_folder(ArchiveId(999), p), Err(Refused::NoSuchArchive));
 }
 
