@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use lointain_core::cli::{
     CdpKeySpec, FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo, WaitSpec, focus_target_js, parse_key_combo,
-    resolve_target_js, scroll_js, snapshot_js, text_js, wait_condition_js,
+    resolve_target_js, scroll_js, snapshot_js, state_js, text_js, wait_condition_js,
 };
 use lointain_core::agent_row::Verb;
 use lointain_core::commands::Action;
@@ -460,11 +460,15 @@ enum ActiveOp {
     /// Waiting for `Page.captureScreenshot`.
     Screenshot { cdp_id: u64, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Multi-step click: resolve coords via JS, then dispatch mouse events via CDP.
-    ClickResolve { cdp_id: u64, tab: u64, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    ClickFinish { cdp_id: u64, meta: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    ClickResolve { cdp_id: u64, tab: u64, target: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    ClickFinish { cdp_id: u64, tab: u64, target: String, meta: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Multi-step type: focus/clear via JS, then `Input.insertText` (and optional Enter).
-    TypeFocus { cdp_id: u64, tab: u64, text: String, submit: bool, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
-    TypeFinish { cdp_id: u64, tag: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    TypeFocus { cdp_id: u64, tab: u64, target: String, text: String, submit: bool, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// The text is on its way in; what the field then holds is asked before Enter is pressed.
+    TypeInsert { cdp_id: u64, tab: u64, target: String, submit: bool, tag: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    TypeFinish { cdp_id: u64, data: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// A click or typing is done: what the element holds now goes into the reply.
+    State { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Key press finish.
     PressFinish { cdp_id: u64, key: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Waiting for a tab load to finish (`Loading { loading: false }`).
@@ -493,7 +497,9 @@ impl ActiveOp {
             | ActiveOp::ClickResolve { deadline, .. }
             | ActiveOp::ClickFinish { deadline, .. }
             | ActiveOp::TypeFocus { deadline, .. }
+            | ActiveOp::TypeInsert { deadline, .. }
             | ActiveOp::TypeFinish { deadline, .. }
+            | ActiveOp::State { deadline, .. }
             | ActiveOp::PressFinish { deadline, .. }
             | ActiveOp::GotoWait { deadline, .. }
             | ActiveOp::WaitPoll { deadline, .. } => *deadline,
@@ -511,7 +517,9 @@ impl ActiveOp {
             | ActiveOp::ClickResolve { reply, .. }
             | ActiveOp::ClickFinish { reply, .. }
             | ActiveOp::TypeFocus { reply, .. }
+            | ActiveOp::TypeInsert { reply, .. }
             | ActiveOp::TypeFinish { reply, .. }
+            | ActiveOp::State { reply, .. }
             | ActiveOp::PressFinish { reply, .. }
             | ActiveOp::GotoWait { reply, .. }
             | ActiveOp::WaitPoll { reply, .. } => {
@@ -655,17 +663,17 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                 let resp = decode_screenshot_response(ok, result);
                 let _ = reply.send(resp);
             }
-            ActiveOp::ClickResolve { cdp_id, tab, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
+            ActiveOp::ClickResolve { cdp_id, tab, target, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
                 Ok(v) => {
                     let (x, y) = target_point(&v);
                     let final_id = send_click_cdp(s.engine.as_mut(), tab, x, y);
-                    next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, meta: v, deadline, reply });
+                    next_ops.push(ActiveOp::ClickFinish { cdp_id: final_id, tab, target, meta: v, deadline, reply });
                 }
                 Err(e) => {
                     let _ = reply.send(IpcResponse::err(e));
                 }
             },
-            ActiveOp::ClickFinish { cdp_id, meta, reply, .. } if cdp_id == id => {
+            ActiveOp::ClickFinish { cdp_id, tab, target, meta, deadline, reply } if cdp_id == id => {
                 let data = serde_json::json!({
                     "clicked": true,
                     "x": meta.get("x"),
@@ -673,20 +681,49 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                     "tag": meta.get("tag"),
                     "text": meta.get("text"),
                 });
-                let _ = reply.send(finished(ok, result, "click", data));
+                // A box to tick says whether it is ticked now; anything else is just clicked.
+                if ok && meta["ticks"] == true {
+                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &state_js(&target));
+                    next_ops.push(ActiveOp::State { cdp_id: cid, tab, enter: false, data, deadline, reply });
+                } else {
+                    let _ = reply.send(finished(ok, result, "click", data));
+                }
             }
-            ActiveOp::TypeFocus { cdp_id, tab, text, submit, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
+            ActiveOp::TypeFocus { cdp_id, tab, target, text, submit, deadline, reply } if cdp_id == id => match resolved_target(ok, result) {
                 Ok(v) => {
                     let tag = v.get("tag").and_then(|t| t.as_str()).unwrap_or("").to_string();
-                    let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, submit);
-                    next_ops.push(ActiveOp::TypeFinish { cdp_id: final_id, tag, deadline, reply });
+                    let final_id = send_type_cdp(s.engine.as_mut(), tab, &text, false);
+                    next_ops.push(ActiveOp::TypeInsert { cdp_id: final_id, tab, target, submit, tag, deadline, reply });
                 }
                 Err(e) => {
                     let _ = reply.send(IpcResponse::err(e));
                 }
             },
-            ActiveOp::TypeFinish { cdp_id, tag, reply, .. } if cdp_id == id => {
-                let _ = reply.send(finished(ok, result, "type", serde_json::json!({ "typed": true, "tag": tag })));
+            ActiveOp::TypeInsert { cdp_id, tab, target, submit, tag, deadline, reply } if cdp_id == id => {
+                let data = serde_json::json!({ "typed": true, "tag": tag });
+                if ok {
+                    let cid = send_eval_cdp(s.engine.as_mut(), tab, &state_js(&target));
+                    next_ops.push(ActiveOp::State { cdp_id: cid, tab, enter: submit, data, deadline, reply });
+                } else {
+                    let _ = reply.send(finished(ok, result, "type", data));
+                }
+            }
+            ActiveOp::State { cdp_id, tab, enter, mut data, deadline, reply } if cdp_id == id => {
+                // A page that cannot be asked (it moved on at once) leaves the state unsaid.
+                if let Ok(state) = resolved_target(ok, result) {
+                    let key = if data["clicked"] == true { "checked" } else { "value" };
+                    data[key] = state[key].clone();
+                }
+                if enter {
+                    let spec = parse_key_combo("Enter").unwrap();
+                    let cid = send_press_cdp(s.engine.as_mut(), tab, &spec);
+                    next_ops.push(ActiveOp::TypeFinish { cdp_id: cid, data, deadline, reply });
+                } else {
+                    let _ = reply.send(IpcResponse::ok(data));
+                }
+            }
+            ActiveOp::TypeFinish { cdp_id, data, reply, .. } if cdp_id == id => {
+                let _ = reply.send(finished(ok, result, "type", data));
             }
             ActiveOp::PressFinish { cdp_id, key, reply, .. } if cdp_id == id => {
                 let _ = reply.send(finished(ok, result, "press", serde_json::json!({ "pressed": key })));
@@ -905,13 +942,13 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
         IpcRequest::Click { tab, target } => {
             let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
             let cid = send_eval_cdp(s.engine.as_mut(), tid, &resolve_target_js(&target));
-            push_op(ActiveOp::ClickResolve { cdp_id: cid, tab: tid, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_op(ActiveOp::ClickResolve { cdp_id: cid, tab: tid, target, deadline: Instant::now() + Duration::from_secs(15), reply });
             false
         }
         IpcRequest::Type { tab, target, text, clear, submit } => {
             let Some(tid) = target_engine_tab(s, tab, &reply) else { return false };
             let cid = send_eval_cdp(s.engine.as_mut(), tid, &focus_target_js(&target, clear));
-            push_op(ActiveOp::TypeFocus { cdp_id: cid, tab: tid, text, submit, deadline: Instant::now() + Duration::from_secs(15), reply });
+            push_op(ActiveOp::TypeFocus { cdp_id: cid, tab: tid, target, text, submit, deadline: Instant::now() + Duration::from_secs(15), reply });
             false
         }
         IpcRequest::Press { tab, key } => {

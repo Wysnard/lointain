@@ -805,7 +805,10 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                         tag: "a".into(),
                         interactive: true,
                         depth: 0,
+                        kind: None,
+                        disabled: false,
                     }],
+                    frames: 0,
                 }),
                 IpcRequest::Click { target, .. } if target == "@missing" => IpcResponse::err("element not found: @missing"),
                 IpcRequest::Click { .. } => IpcResponse::ok(serde_json::json!({ "clicked": true, "x": 10, "y": 20, "tag": "a", "text": "More" })),
@@ -1368,7 +1371,7 @@ fn mcp_server(live: &mut Live) {
     send(call(5, "tabs", serde_json::json!({})));
     let over = next(live, &mut said);
     assert_eq!(over["result"]["isError"], true);
-    assert!(text(&over).contains(lointain_core::agent_run::REFUSED), "{over}");
+    assert_eq!(text(&over), lointain_core::mcp::RUN_OVER, "{over}");
 
     // The client leaving ends the server.
     drop(input);

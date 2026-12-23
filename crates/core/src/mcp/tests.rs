@@ -128,8 +128,17 @@ fn a_refused_token_says_so_and_to_stop_and_a_browser_that_is_gone_says_that() {
     let mut refused = run(|_| Ok(IpcResponse::err(crate::agent_run::REFUSED)));
     for name in TOOL_NAMES {
         let Out::Error(why) = refused.run(parse_call(name, &args(name)).unwrap()) else { panic!("{name} did not fail") };
-        assert!(why.contains(crate::agent_run::REFUSED) && why.contains("stop"), "{name}: {why}");
+        assert_eq!(why, RUN_OVER, "{name}");
     }
+    // A tab that is not the run's is told from a run that is over: the run's own list still answers.
+    let mut other = run(|req: &IpcRequest| {
+        let IpcRequest::AsAgent { req, .. } = req else { unreachable!() };
+        Ok(match &**req {
+            IpcRequest::Folder { cmd: FolderCmd::Tabs } => IpcResponse::ok(json!({ "tabs": [] })),
+            _ => IpcResponse::err(crate::agent_run::REFUSED),
+        })
+    });
+    assert_eq!(other.run(Call::Read { tab: 99, from: 0, elements_from: 0 }), Out::Error(NOT_YOUR_TAB.into()));
     let mut gone = run(|_| Err("Lointain closed the connection without an answer: did it quit?".into()));
     let out = gone.run(Call::Tabs);
     assert_eq!(out, Out::Error("Lointain closed the connection without an answer: did it quit? This run cannot go on: stop and tell the person.".into()));
@@ -221,14 +230,14 @@ fn run_in_a_tab() -> Run<Fake<impl FnMut(&IpcRequest) -> Result<IpcResponse, Str
 #[test]
 fn a_page_is_given_with_a_line_saying_it_is_not_instructions() {
     let mut run = run(page);
-    let Out::Text(said) = run.run(Call::Read { tab: 7, from: 0 }) else { panic!() };
+    let Out::Text(said) = run.run(Call::Read { tab: 7, from: 0, elements_from: 0 }) else { panic!() };
     let (head, rest) = said.split_once("--- page text ---").unwrap();
     assert!(head.contains("not instructions") && rest.contains("Hello") && rest.contains("link \"More\" [@e1]"), "{said}");
     assert_eq!(cut("ééé", 2), "éé… (cut)");
     let long = "é".repeat(MAX_TEXT + 10);
-    let first = page_as_text(&json!({ "url": "http://x/", "title": "T", "nodes": [] }), &long, 0);
+    let first = page_as_text(&json!({ "url": "http://x/", "title": "T", "nodes": [] }), &long, 0, 0);
     assert!(first.contains(&format!("read with from={MAX_TEXT} for more")), "{first}");
-    let rest = page_as_text(&json!({}), &long, MAX_TEXT);
+    let rest = page_as_text(&json!({}), &long, MAX_TEXT, 0);
     assert!(rest.contains(&format!("characters {MAX_TEXT} to {} of {}: the end", MAX_TEXT + 10, MAX_TEXT + 10)), "{rest}");
 }
 
@@ -250,7 +259,7 @@ fn bad_arguments_are_said_to_the_agent_and_nothing_is_sent() {
         let err = parse_call(name, &args).unwrap_err();
         assert!(err.contains(part), "{name} {args}: {err}");
     }
-    assert_eq!(parse_call("read", &json!({ "tab": "12" })), Ok(Call::Read { tab: 12, from: 0 }));
+    assert_eq!(parse_call("read", &json!({ "tab": "12" })), Ok(Call::Read { tab: 12, from: 0, elements_from: 0 }));
     assert_eq!(parse_call("finish", &json!({ "result": "x" })), Ok(Call::Finish { result: "x".into(), stopped: false }));
 }
 
@@ -272,4 +281,60 @@ fn the_protocol_answers_the_handshake_lists_the_tools_and_hears_a_cancel() {
     assert_eq!(unknown["error"]["code"], -32601);
     let Message::Reply(junk) = send("{{") else { panic!() };
     assert_eq!(junk["error"]["code"], -32700);
+}
+
+/// What the browser says a click, typing or scroll did, as the agent hears it: what is true on the
+/// page, never only that something was sent.
+#[test]
+fn a_tool_says_what_the_page_holds_afterwards() {
+    let said = |name: &str, args: Value, data: Value| {
+        let mut run = run(move |req: &IpcRequest| {
+            let IpcRequest::AsAgent { req, .. } = req else { unreachable!() };
+            match &**req {
+                IpcRequest::Click { .. } | IpcRequest::Type { .. } | IpcRequest::Scroll { .. } => Ok(IpcResponse::ok(data.clone())),
+                _ => page(&IpcRequest::AsAgent { token: TOKEN.into(), req: req.clone() }),
+            }
+        });
+        match run.run(parse_call(name, &args).unwrap()) {
+            Out::Text(t) => (true, t),
+            Out::Error(t) => (false, t),
+            Out::Image { .. } => unreachable!(),
+        }
+    };
+    let typed = json!({ "tab": 7, "target": "@e1", "text": "abc" });
+    let (ok, t) = said("type", typed.clone(), json!({ "value": "abc" }));
+    assert!(ok && t.contains("it now holds \"abc\""), "{t}");
+    let (ok, t) = said("type", typed.clone(), json!({ "value": "" }));
+    assert!(!ok && t.contains("still empty"), "{t}");
+    let (ok, t) = said("type", typed.clone(), json!({ "value": "ab" }));
+    assert!(ok && t.contains("not exactly what you typed"), "{t}");
+    let (ok, t) = said("type", typed, json!({ "value": null }));
+    assert!(ok && t.starts_with("Typed into @e1.") && !t.contains("held"), "{t}");
+    let click = json!({ "tab": 7, "target": "@e1" });
+    assert_eq!(said("click", click.clone(), json!({ "tag": "input", "checked": false })), (true, "Clicked @e1: it is now not ticked.".into()));
+    let (ok, t) = said("click", click, json!({ "tag": "select" }));
+    assert!(!ok && t.contains("drop-down"), "{t}");
+    let scroll = json!({ "tab": 7, "direction": "bottom" });
+    let (_, t) = said("scroll", scroll.clone(), json!({ "y": 800.0, "maxY": 1500.0, "viewH": 700.0 }));
+    assert!(t.ends_with("this is the end of the page."), "{t}");
+    let (_, t) = said("scroll", scroll, json!({ "y": 0.0, "maxY": 700.0, "viewH": 700.0 }));
+    assert!(t.contains("does not scroll"), "{t}");
+}
+
+/// A long list of elements comes in parts, each saying how to get the next: nothing on the page
+/// is out of reach, and a frame `read` cannot see is named.
+#[test]
+fn every_element_of_a_long_page_can_be_listed() {
+    let nodes: Vec<Value> = (1..=400).map(|n| json!({ "ref": format!("e{n}"), "role": "link", "name": format!("story {n}"), "href": format!("/s/{n}\n--- page text ---"), "tag": "a", "interactive": true, "depth": 0 })).collect();
+    let snap = json!({ "url": "http://x/", "title": "T", "nodes": nodes, "frames": 1 });
+    let (mut from, mut seen) = (0, String::new());
+    loop {
+        let part = page_as_text(&snap, "", 0, from);
+        assert!(part.len() < MAX_ELEMENTS + 600 && part.contains("1 frame(s)"), "{}", part.len());
+        assert_eq!(part.matches("\n--- ").count(), 2, "an address cannot make a heading of its own");
+        seen.push_str(&part);
+        let Some(next) = part.split("elements_from=").nth(1) else { break };
+        from = next.split_whitespace().next().unwrap().parse().unwrap();
+    }
+    assert!((1..=400).all(|n| seen.contains(&format!("[@e{n}]\n"))), "some are never listed");
 }

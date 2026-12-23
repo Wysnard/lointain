@@ -463,6 +463,7 @@ fn parse_mcp(args: &[String]) -> Result<Cmd, String> {
     while i < args.len() {
         match args[i].as_str() {
             "--token-file" => token_file = Some(arg_at(args, i + 1, "--token-file requires a path")?),
+            "-h" | "--help" => return Ok(Cmd::Help(Some("mcp".into()))),
             other => return Err(format!("unknown argument for mcp: {other} (usage: lointain mcp [--token-file PATH])")),
         }
         i += 2;
@@ -1307,6 +1308,11 @@ pub struct SnapshotNode {
     pub tag: String,
     pub interactive: bool,
     pub depth: usize,
+    /// What a field takes, where it is not plain text: `email`, `date`, `password`, ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1314,6 +1320,13 @@ pub struct SnapshotResult {
     pub url: String,
     pub title: String,
     pub nodes: Vec<SnapshotNode>,
+    /// Frames on the page, whose insides the snapshot does not reach.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub frames: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 pub fn format_snapshot_human(snap: &SnapshotResult) -> String {
@@ -1327,7 +1340,9 @@ pub fn format_snapshot_human(snap: &SnapshotResult) -> String {
     }
     for n in &snap.nodes {
         let indent = "  ".repeat(n.depth.min(6));
-        let mut line = format!("{indent}{}", n.role);
+        // One node is one line: the role and the address are the page's own words.
+        let flat = |s: &str| s.replace(char::is_control, " ");
+        let mut line = format!("{indent}{}", flat(&n.role));
         if !n.name.is_empty() {
             line.push_str(&format!(" {:?}", n.name));
         }
@@ -1339,7 +1354,13 @@ pub fn format_snapshot_human(snap: &SnapshotResult) -> String {
         if let Some(h) = &n.href
             && !h.is_empty()
         {
-            line.push_str(&format!(" -> {h}"));
+            line.push_str(&format!(" -> {}", flat(h)));
+        }
+        if let Some(k) = &n.kind {
+            line.push_str(&format!(" ({k})"));
+        }
+        if n.disabled {
+            line.push_str(" (disabled)");
         }
         if let Some(r) = &n.ref_id {
             line.push_str(&format!(" [@{r}]"));
@@ -1399,22 +1420,53 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     return tag.toLowerCase();
   }}
 
+  function textOf(n) {{
+    return n ? (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  }}
+
+  // A label's words, without those of the fields inside it (a drop-down's options among them).
+  function labelText(label) {{
+    const copy = label.cloneNode(true);
+    copy.querySelectorAll('input,select,textarea,button').forEach((x) => x.remove());
+    return (copy.textContent || '').replace(/\s+/g, ' ').trim();
+  }}
+
+  // The words just before a field that nothing else names: the cell or line in front of it.
+  function textBefore(el) {{
+    let at = el;
+    for (let up = 0; up < 2 && at && at !== document.body; up++, at = at.parentElement) {{
+      const before = at.previousElementSibling;
+      if (before) return before.querySelector('input,select,textarea,a,button') || before.matches('input,select,textarea,a,button') ? '' : textOf(before).slice(0, 80);
+    }}
+    return '';
+  }}
+
   function nameOf(el) {{
     const aria = el.getAttribute('aria-label');
-    if (aria && aria.trim()) return aria.trim();
-    if (el.id) {{
-      const lbl = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-      if (lbl && lbl.innerText.trim()) return lbl.innerText.trim();
-    }}
+    if (aria && aria.trim()) return aria.trim().slice(0, 120);
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    const named = by.map((id) => textOf(el.getRootNode().getElementById?.(id))).join(' ').trim();
+    if (named) return named.slice(0, 120);
+    const labelled = [...(el.labels || [])].map(labelText).join(' ').trim();
+    if (labelled) return labelled.slice(0, 120);
     const ph = el.getAttribute('placeholder');
     const alt = el.getAttribute('alt');
     const title = el.getAttribute('title');
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {{
-      return (ph || title || el.getAttribute('name') || '').trim();
+      if (['submit', 'button', 'reset'].includes(el.type)) return (el.value || title || el.type).trim().slice(0, 120);
+      return (ph || title || textBefore(el) || el.getAttribute('name') || '').trim().slice(0, 120);
     }}
-    if (el.tagName === 'IMG') return (alt || title || '').trim();
-    const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    return (txt || title || '').slice(0, 120);
+    if (el.tagName === 'IMG') return (alt || title || '').trim().slice(0, 120);
+    // A button or link drawn as a picture is named by the picture.
+    const txt = textOf(el) || title || el.querySelector('img[alt]')?.getAttribute('alt') || el.querySelector('[aria-label]')?.getAttribute('aria-label') || el.querySelector('svg title')?.textContent || '';
+    return txt.trim().slice(0, 120);
+  }}
+
+  // What a field takes, where that is not plain text.
+  function kindOf(el) {{
+    if (el.tagName === 'INPUT') return ['text', 'submit', 'button', 'reset', 'checkbox', 'radio'].includes(el.type) ? null : el.type;
+    if (el.tagName === 'SELECT') return 'drop-down';
+    return null;
   }}
 
   function isInteractive(el, role) {{
@@ -1430,11 +1482,13 @@ pub fn snapshot_js(interactive_only: bool) -> String {
     return false;
   }}
 
+  let frames = 0;
   function walk(el, depth) {{
-    if (!el || el.nodeType !== 1 || nodes.length >= 400) return;
+    if (!el || el.nodeType !== 1 || nodes.length >= 3000) return;
     const tag = el.tagName;
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') return;
     if (!isVisible(el)) return;
+    if (tag === 'IFRAME' || tag === 'FRAME') frames++;
     const role = roleOf(el);
     const inter = isInteractive(el, role);
     const sem = SEMANTIC_TAGS.has(tag) && ['H1','H2','H3','H4','H5','H6','IMG','DIALOG'].includes(tag);
@@ -1461,19 +1515,22 @@ pub fn snapshot_js(interactive_only: bool) -> String {
           href,
           tag: tag.toLowerCase(),
           interactive: inter,
-          depth
+          depth,
+          kind: kindOf(el),
+          disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true'
         }});
         nextDepth = depth + 1;
       }}
     }}
-    for (const child of el.children) {{
+    // A web component keeps its own parts in an open shadow root.
+    for (const child of [...(el.shadowRoot ? el.shadowRoot.children : []), ...el.children]) {{
       walk(child, nextDepth);
     }}
   }}
 
   if (document.body) walk(document.body, 0);
   window.__lointainRefs = refs;
-  return {{ url: location.href, title: document.title || '', nodes }};
+  return {{ url: location.href, title: document.title || '', nodes, frames }};
 }})()"#
     )
 }
@@ -1514,6 +1571,9 @@ pub fn resolve_target_js(target: &str) -> String {
   // can have several boxes (a link over two lines, one broken before its words), and the middle
   // of the whole may be on none of them: the first box where the click would reach it is used.
   const boxes = [...el.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+  const whole = el.getBoundingClientRect();
+  // (What a closed section holds has boxes, and is still not there to click.)
+  if (!el.checkVisibility({ checkVisibilityCSS: true }) || (!boxes.length && !(whole.width > 0 && whole.height > 0))) return { ok: false, error: 'that element is hidden: it takes no room on the page (open the menu or section it is in)' };
   let x, y, over = null;
   for (const b of boxes.length ? boxes : [el.getBoundingClientRect()]) {
     x = b.left + b.width / 2, y = b.top + b.height / 2;
@@ -1523,10 +1583,12 @@ pub fn resolve_target_js(target: &str) -> String {
     if (!over) break;
   }
   if (over) return { ok: false, error: 'something else is on top of that element (a ' + over.tagName.toLowerCase() + '): close it or click it first' };
+  const box = el.tagName === 'LABEL' ? el.control : el;
   return {
     ok: true,
     x,
     y,
+    ticks: !!box && (box.type === 'checkbox' || box.type === 'radio' || ['checkbox', 'radio', 'switch'].includes(box.getAttribute('role'))),
     tag: el.tagName.toLowerCase(),
     text: (el.innerText || el.value || '').trim().slice(0, 80)
   };"#,
@@ -1547,14 +1609,30 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
   let at = focused;
   while (at && at !== el) at = at.parentNode || at.host;
   const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
-  if (!at || !takesText) return {{ ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: typing cannot choose in it' : 'that is not a field: it cannot be typed in' }};
+  if (!at || !takesText) return {{ ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: nothing here can choose from it' : 'that is not a field: it cannot be typed in' }};
   if ({clear} && 'value' in el) {{
     el.value = '';
     el.dispatchEvent(new Event('input', {{ bubbles: true }}));
   }}
+  // An editable box has no value to empty: its words are selected, and the typing replaces them.
+  if ({clear} && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
   return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() }};"#
         ),
+    )
+}
+
+/// What the field or box at `target` holds now, asked after a click or typing: an input's value
+/// (not a password's), an editable box's words, whether a checkbox or radio is ticked.
+pub fn state_js(target: &str) -> String {
+    target_js(
+        target,
+        r#"  const box = el.tagName === 'LABEL' && el.control ? el.control : el;
+  return {
+    ok: true,
+    value: box.isContentEditable ? box.innerText.trim() : box.type === 'password' ? null : 'value' in box ? String(box.value) : null,
+    checked: box.type === 'checkbox' || box.type === 'radio' ? box.checked : box.getAttribute('aria-checked') === 'true'
+  };"#,
     )
 }
 
@@ -1589,17 +1667,20 @@ pub fn scroll_js(dir: &ScrollDir, amount: i32, selector: Option<&str>) -> String
   if (sel && !el) return {{ ok: false, error: 'selector not found: ' + sel }};
   const target = el || window;
   const maxY = el ? el.scrollHeight : document.documentElement.scrollHeight;
+  const viewH = el ? el.clientHeight : window.innerHeight;
   const dir = "{dir_str}";
   const amt = {amount};
-  if (dir === "down") target.scrollBy(0, amt);
-  else if (dir === "up") target.scrollBy(0, -amt);
-  else if (dir === "left") target.scrollBy(-amt, 0);
-  else if (dir === "right") target.scrollBy(amt, 0);
-  else if (dir === "top") target.scrollTo(0, 0);
-  else if (dir === "bottom") target.scrollTo(0, maxY);
+  // At once, whatever the page asks: a smooth scroll has not moved yet when it is read back.
+  const by = (left, top) => target.scrollBy({{ left, top, behavior: "instant" }});
+  if (dir === "down") by(0, amt);
+  else if (dir === "up") by(0, -amt);
+  else if (dir === "left") by(-amt, 0);
+  else if (dir === "right") by(amt, 0);
+  else if (dir === "top") target.scrollTo({{ left: 0, top: 0, behavior: "instant" }});
+  else if (dir === "bottom") target.scrollTo({{ left: 0, top: maxY, behavior: "instant" }});
   const x = el ? el.scrollLeft : window.scrollX;
   const y = el ? el.scrollTop : window.scrollY;
-  return {{ ok: true, x, y, maxY }};
+  return {{ ok: true, x, y, maxY, viewH }};
 }})()"#
     )
 }
@@ -1859,9 +1940,10 @@ mod tests {
         let snap = SnapshotResult {
             url: "https://example.com/".into(),
             title: "Example Domain".into(),
+            frames: 0,
             nodes: vec![
-                SnapshotNode { ref_id: None, role: "heading".into(), name: "Example Domain".into(), value: None, href: None, tag: "h1".into(), interactive: false, depth: 0 },
-                SnapshotNode { ref_id: Some("e1".into()), role: "link".into(), name: "More info".into(), value: None, href: Some("https://iana.org".into()), tag: "a".into(), interactive: true, depth: 1 },
+                SnapshotNode { ref_id: None, role: "heading".into(), name: "Example Domain".into(), value: None, href: None, tag: "h1".into(), interactive: false, depth: 0, kind: None, disabled: false },
+                SnapshotNode { ref_id: Some("e1".into()), role: "link".into(), name: "More info".into(), value: None, href: Some("https://iana.org".into()), tag: "a".into(), interactive: true, depth: 1, kind: None, disabled: false },
             ],
         };
         let text = format_snapshot_human(&snap);
