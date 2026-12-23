@@ -19,8 +19,26 @@
  },
  {
   "file": "crates/core/src/commands.rs",
-  "find": "            if top_hist.len() == 9 {",
-  "replace": "            if top_hist.len() == 3 {",
+  "find": "let full = found.len() == 9;",
+  "replace": "let full = found.len() == 3;",
   "why": "commands.rs: history keeps its top 3 rows before the bar's cut of 9"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "if !placed && matched + HABIT_MOST < found[8].order.0 {",
+  "replace": "if !placed && matched < found[8].order.0 {",
+  "why": "commands.rs: a page in daily use is passed over for its weaker match"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "places.insert(places.partition_point(|p| *p >= text), text);",
+  "replace": "places.insert(places.partition_point(|p| *p >= order.0), order.0);",
+  "why": "commands.rs: a page's use moves tabs, commands and the search row"
+ },
+ {
+  "file": "crates/core/src/commands.rs",
+  "find": "/ HABIT_HALF_LIFE).exp2()",
+  "replace": "/ HABIT_HALF_LIFE).exp2().max(1.0)",
+  "why": "commands.rs: old visits never fade"
  }
 ]

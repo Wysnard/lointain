@@ -276,6 +276,7 @@ mod tests {
         Sources {
             browser: b,
             history: &[],
+            now: 0,
             mods: &[],
             search_template: "https://kagi.com/search?q={}",
             search_name: "Kagi",

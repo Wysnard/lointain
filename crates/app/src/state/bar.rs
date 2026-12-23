@@ -23,7 +23,17 @@ impl State {
         if self.b.spaces.iter().any(|s| !s.private && s.name.trim().eq_ignore_ascii_case(q.text.trim())) {
             return None;
         }
-        commands::inline_completion(&q.text, &self.history)
+        commands::inline_completion(&q.text, &self.history, self.bar_time())
+    }
+
+    /// The time pages' last visits are compared with: when the bar opened, so that no row moves
+    /// while a person reads them.
+    fn bar_time(&self) -> u64 {
+        if self.bar.opened_secs > 0 { self.bar.opened_secs } else { self.now_secs() }
+    }
+
+    fn now_secs(&self) -> u64 {
+        self.history_ui.fixed_clock.map_or_else(lointain_core::session::unix_now_secs, |(now, _)| now)
     }
 
     /// Follow-up rows when the command bar is locked inside a Tab `BarScope`.
@@ -589,6 +599,7 @@ impl State {
         let src = Sources {
             browser: &self.b,
             history: &self.history,
+            now: self.bar_time(),
             mods: &mods,
             search_template: &self.config.search.url,
             search_name: &self.config.search.name,
@@ -951,6 +962,7 @@ impl State {
             query: q,
             sel: 0,
             opened_at: Some(std::time::Instant::now()),
+            opened_secs: self.now_secs(),
             first_frame_ms: None,
             blurred: None,
             completion_dismissed: false,

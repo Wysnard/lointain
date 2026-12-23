@@ -108,6 +108,7 @@ impl Demo {
         let src = Sources {
             browser: &self.browser,
             history: &self.history,
+            now: 3,
             mods: &[],
             search_template: "https://duckduckgo.com/?q={}",
             search_name: "DuckDuckGo",

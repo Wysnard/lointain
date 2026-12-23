@@ -48,6 +48,8 @@ pub struct Bar {
     pub sel: usize,
     /// When it opened (app clock, seconds), for the key-to-frame timing.
     pub opened_at: Option<std::time::Instant>,
+    /// The same in unix seconds; 0 before it first opened.
+    pub opened_secs: u64,
     pub first_frame_ms: Option<f64>,
     /// When the bar's window last lost focus while open. Chromium takes focus for itself while a
     /// page loads or a tab switches, so the bar waits a moment and then either takes focus back
@@ -530,6 +532,7 @@ impl State {
                 query: TextEdit::new(""),
                 sel: 0,
                 opened_at: None,
+                opened_secs: 0,
                 first_frame_ms: None,
                 blurred: None,
                 completion_dismissed: false,

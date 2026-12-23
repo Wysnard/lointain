@@ -179,9 +179,12 @@ fn entries(pages: &[Page]) -> Vec<HistoryEntry> {
 fn place(c: &Case) -> Option<usize> {
     let b = Browser::new("Personal");
     let history = entries(c.history);
-    let items = rank(c.typed, &Sources { browser: &b, history: &history, mods: &[], search_template: "https://s.example/?q={}", search_name: "S", preview_pdfs: true });
+    let items = rank(c.typed, &Sources { browser: &b, history: &history, now: NOW, mods: &[], search_template: "https://s.example/?q={}", search_name: "S", preview_pdfs: true });
     items.iter().filter(|i| i.kind == Kind::History).position(|i| i.target == Target::Open(c.first.into()))
 }
+
+/// The parts whose tuning cases must all come first.
+const DONE: &[Part] = &[Same, Recency];
 
 fn report(name: &str, cases: &[Case]) -> usize {
     let mut all = 0;
@@ -192,6 +195,7 @@ fn report(name: &str, cases: &[Case]) -> usize {
         eprintln!("{name:9} {:8} first {first:2} of {:2}, in the first three {three:2}", format!("{part:?}"), of.len());
         of.iter().filter(|(_, p)| *p != Some(0)).for_each(|(c, p)| eprintln!("    {:?} wants {}: {p:?}", c.typed, c.first));
         all += first;
+        assert!(name != "tuning" || !DONE.contains(&part) || first == of.len(), "{part:?}: {first} of {} come first", of.len());
     }
     all
 }
@@ -200,7 +204,8 @@ fn report(name: &str, cases: &[Case]) -> usize {
 fn expected_pages_come_first() {
     let tuned = report("tuning", TUNING);
     let held = report("held out", HELD_OUT);
-    let hosts = HOSTS.iter().filter(|(h, typed, host)| inline_completion(typed, &entries(h)).is_some_and(|c| c.host == *host)).count();
+    let hosts = HOSTS.iter().filter(|(h, typed, host)| inline_completion(typed, &entries(h), NOW).is_some_and(|c| c.host == *host)).count();
     eprintln!("hosts     first {hosts} of {}", HOSTS.len());
+    assert_eq!(hosts, HOSTS.len());
     eprintln!("all: {tuned} of {}, held out {held} of {}", TUNING.len(), HELD_OUT.len());
 }

@@ -1,6 +1,10 @@
 use super::*;
 use proptest::prelude::*;
 
+/// When the queries here are typed.
+const NOW: u64 = 1_797_000_000;
+const DAY: u64 = 86_400;
+
 fn browser() -> Browser {
     let mut b = Browser::default();
     let s = b.active_space;
@@ -16,7 +20,7 @@ fn browser() -> Browser {
 }
 
 fn src<'a>(b: &'a Browser, h: &'a [HistoryEntry]) -> Sources<'a> {
-    Sources { browser: b, history: h, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
+    Sources { browser: b, history: h, now: NOW, mods: &[], search_template: "https://duckduckgo.com/?q={}", search_name: "DuckDuckGo", preview_pdfs: true }
 }
 
 #[test]
@@ -275,7 +279,7 @@ fn search_position_table_of_realistic_inputs() {
 }
 
 #[test]
-fn inline_completion_completes_visited_hosts_by_visits_and_recency() {
+fn inline_completion_completes_the_visited_host_in_use() {
     let history = vec![
         HistoryEntry { url: "https://github.com/anomalyco/rune".into(), title: "rune".into(), visits: 6, last: 50 },
         HistoryEntry { url: "https://www.github.com/rust-lang/rust".into(), title: "rust".into(), visits: 4, last: 60 },
@@ -286,44 +290,47 @@ fn inline_completion_completes_visited_hosts_by_visits_and_recency() {
     ];
 
     // Basic prefix completion: github.com aggregates visits (6+4=10) and beats gist (1) and gitlab (2).
-    let c = inline_completion("gi", &history).expect("completes github.com");
+    let c = inline_completion("gi", &history, 70).expect("completes github.com");
     assert_eq!(c, Completion { host: "github.com".into(), suffix: "thub.com".into(), url: "https://github.com".into() });
 
     // Case-insensitive match preserves lowercase host/url and right suffix.
-    let c = inline_completion("Gi", &history).expect("case-insensitive");
+    let c = inline_completion("Gi", &history, 70).expect("case-insensitive");
     assert_eq!(c.suffix, "thub.com");
     assert_eq!(c.url, "https://github.com");
 
     // More specific prefix picks gitlab.com.
-    let c = inline_completion("gitl", &history).expect("completes gitlab.com");
+    let c = inline_completion("gitl", &history, 70).expect("completes gitlab.com");
     assert_eq!(c, Completion { host: "gitlab.com".into(), suffix: "ab.com".into(), url: "https://gitlab.com".into() });
 
     // HTTP-only host keeps http://.
-    let c = inline_completion("intra", &history).expect("completes intranet.local");
+    let c = inline_completion("intra", &history, 70).expect("completes intranet.local");
     assert_eq!(c.url, "http://intranet.local");
 
     // Never completes in the middle of a host.
-    assert_eq!(inline_completion("hub", &history), None);
-    assert_eq!(inline_completion("lab", &history), None);
-    assert_eq!(inline_completion("com", &history), None);
+    assert_eq!(inline_completion("hub", &history, 70), None);
+    assert_eq!(inline_completion("lab", &history, 70), None);
+    assert_eq!(inline_completion("com", &history, 70), None);
 
     // Never completes with any space or empty query.
-    assert_eq!(inline_completion("", &history), None);
-    assert_eq!(inline_completion(" ", &history), None);
-    assert_eq!(inline_completion("gi ", &history), None);
-    assert_eq!(inline_completion(" gi", &history), None);
-    assert_eq!(inline_completion("git hub", &history), None);
+    assert_eq!(inline_completion("", &history, 70), None);
+    assert_eq!(inline_completion(" ", &history, 70), None);
+    assert_eq!(inline_completion("gi ", &history, 70), None);
+    assert_eq!(inline_completion(" gi", &history, 70), None);
+    assert_eq!(inline_completion("git hub", &history, 70), None);
 
     // Never completes exact host (nothing left to complete) or non-http(s) schemes.
-    assert_eq!(inline_completion("github.com", &history), None);
-    assert_eq!(inline_completion("chr", &history), None);
+    assert_eq!(inline_completion("github.com", &history, 70), None);
+    assert_eq!(inline_completion("chr", &history, 70), None);
 
-    // Recency breaks ties when visits are equal.
-    let tied = vec![
-        HistoryEntry { url: "https://alpha.example/".into(), title: "A".into(), visits: 5, last: 10 },
-        HistoryEntry { url: "https://alps.example/".into(), title: "B".into(), visits: 5, last: 25 },
+    // A host in use passes one left long ago, however often that was visited.
+    let left = vec![
+        HistoryEntry { url: "https://alpha.example/".into(), title: "A".into(), visits: 50, last: NOW - 300 * DAY },
+        HistoryEntry { url: "https://alps.example/".into(), title: "B".into(), visits: 6, last: NOW - DAY },
     ];
-    assert_eq!(inline_completion("alp", &tied).unwrap().host, "alps.example");
+    assert_eq!(inline_completion("alp", &left, NOW).unwrap().host, "alps.example");
+    // Seen while the clock was years ahead: no reason to come first for years.
+    let ahead = [HistoryEntry { last: NOW + 900 * DAY, ..left[0].clone() }, left[1].clone()];
+    assert_eq!(inline_completion("alp", &ahead, NOW).unwrap().host, "alps.example");
 }
 
 #[test]
@@ -454,6 +461,7 @@ fn exact_space_name_defaults_to_real_configured_search_and_survives_suggestions(
     let custom_src = Sources {
         browser: &b,
         history: &history,
+        now: NOW,
         mods: &mods,
         search_template: "https://kagi.example/search?q={}",
         search_name: "Kagi Custom",
@@ -665,9 +673,10 @@ fn rank_perf_full_list() {
     us_per_query(5000);
 }
 
-/// The history rows `rank` keeps are the ones the plain loop kept: score every row (title with
+/// The history rows `rank` keeps are the ones a plain loop keeps: score every row (title with
 /// its highlights, else the address 40 lower, the address on a tie), drop pages already open
-/// (host case folded), sort by score then title. Only the first rows survive the bar's cut, so
+/// (host case folded), sort by match and use, then visits, then title, and give the places the
+/// matches alone earn to the pages in that order. Only the first rows survive the bar's cut, so
 /// `rank` may stop early; what it shows must be this list's prefix, highlights included.
 #[test]
 fn rank_history_rows_match_the_plain_full_sort() {
@@ -690,6 +699,7 @@ fn rank_history_rows_match_the_plain_full_sort() {
         let pq = PreparedQuery::new(q.trim());
         let open: std::collections::HashSet<_> = same_side(b).map(|t| key(&t.url)).collect();
         let mut out = Vec::new();
+        let mut places = Vec::new();
         for h in history {
             if open.contains(&key(&h.url)) {
                 continue;
@@ -702,18 +712,21 @@ fn rank_history_rows_match_the_plain_full_sort() {
                 .filter(|(s, _)| pq.dense(*s))
                 .max_by_key(|(s, _)| *s);
             if let Some((s, hits)) = best {
-                out.push((s + (h.visits.min(50) as i64) * 4, title_str.to_string(), disp, hits));
+                places.push(s);
+                let order = page_match(s) + habit_points(habit(h, NOW));
+                out.push((order, h.visits, title_str.to_string(), disp, hits));
             }
         }
-        out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        out
+        out.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)).then(a.2.cmp(&b.2)));
+        places.sort_by_key(|p| std::cmp::Reverse(*p));
+        places.into_iter().zip(out).map(|(place, (_, _, title, disp, hits))| (place, title, disp, hits)).collect()
     }
 
     let mut b = Browser::new("Personal");
     let sp = b.active_space;
     // Open: the same page as a history row, but with the host's case changed.
     b.new_tab(sp, "https://Docs.Example.org/guide").unwrap();
-    let entry = |url: &str, title: &str, visits: u32| HistoryEntry { url: url.into(), title: title.into(), visits, last: 0 };
+    let entry = |url: &str, title: &str, visits: u32| HistoryEntry { url: url.into(), title: title.into(), visits, last: NOW - url.len() as u64 * DAY };
     let mut history = vec![
         entry("https://docs.example.org/guide/", "Guide to docs", 9),
         // Title 40 characters longer than the address ("rust.example/x"): the two scores tie.
@@ -736,6 +749,32 @@ fn rank_history_rows_match_the_plain_full_sort() {
         if !want.is_empty() && r.iter().all(|i| matches!(i.kind, Kind::History | Kind::Search)) {
             assert_eq!(shown.len(), want.len().min(r.len() - r.iter().filter(|i| i.kind == Kind::Search).count()), "{q:?}");
         }
+    }
+}
+
+proptest! {
+    /// However often and lately pages were visited, only pages of the history change places:
+    /// every other row, the web search row and what Enter does by default stay where they are.
+    #[test]
+    fn use_moves_no_row_but_pages_of_the_history(
+        q in prop::sample::select(vec!["g", "se", "set", "del", "delete", "tab", "rust", "hack", "work", "close", "zoom in", "rust async", "theme", "github.com", "clear history"]),
+        used in prop::collection::vec((0u32..400, 0u64..500), 14),
+    ) {
+        let mut b = browser();
+        b.new_space("Work");
+        b.new_space("Second");
+        let mods = [ModCommand { id: "look:theme:moss".into(), title: "Theme: Moss".into(), keywords: "theme dark".into() }];
+        let pages = [
+            ("https://delete.example/", "Delete your account"), ("https://a.example/delete", "How to delete a row"), ("https://github.com/x/y", "x/y"),
+            ("https://github.com/", "GitHub"), ("https://settle.example/", "Settle the score"), ("https://a.example/settings", "Your settings"),
+            ("https://rust.example/async", "Rust async"), ("https://b.example/", "Async Rust"), ("https://hack.example/", "Hacking"), ("https://tab.example/", "Tab groups"),
+            ("https://close.example/", "Close to home"), ("https://zoom.example/", "Zoom in on Earth"), ("https://work.example/", "Work"), ("https://c.example/", "Theme park"),
+        ];
+        let rows = |used: &[(u32, u64)]| {
+            let h: Vec<_> = pages.iter().zip(used).map(|((url, title), (visits, days))| HistoryEntry { url: (*url).into(), title: (*title).into(), visits: *visits, last: NOW - days * DAY }).collect();
+            rank(q, &Sources { mods: &mods, ..src(&b, &h) }).into_iter().map(|i| if i.kind == Kind::History { None } else { Some(i.target) }).collect::<Vec<_>>()
+        };
+        prop_assert_eq!(rows(&used), rows(&[(0, 500); 14]));
     }
 }
 

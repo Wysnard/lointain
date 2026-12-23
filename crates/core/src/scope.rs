@@ -1709,6 +1709,7 @@ mod tests {
         let src = Sources {
             browser: b,
             history: &[],
+            now: 0,
             mods: &[],
             search_template: "https://duckduckgo.com/?q={}",
             search_name: "DuckDuckGo",
@@ -2172,7 +2173,7 @@ mod tests {
                 _ => ("Custom", "https://search.example/?q={}"),
             };
             let b = sample_browser();
-            let src = Sources { browser: &b, history: &[], mods: &[], search_template: etpl, search_name: ename, preview_pdfs: true };
+            let src = Sources { browser: &b, history: &[], now: 0, mods: &[], search_template: etpl, search_name: ename, preview_pdfs: true };
             let items = rank(&query, &src);
             let row0 = items.first();
             let entered = enter_scope(None, row0, &query, 0, has_completion);
