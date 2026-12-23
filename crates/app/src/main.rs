@@ -124,7 +124,7 @@ fn main() {
     }
     let mock_keychain = std::env::var("LOINTAIN_MOCK_KEYCHAIN").is_ok_and(|v| v != "0");
     let mute = std::env::var("LOINTAIN_MUTE").is_ok_and(|v| v != "0");
-    // The live checks (scripts/check-live.sh): the whole app, but behind every window and never
+    // The live checks (scripts/check-live.sh): the whole app, but under the desktop picture and never
     // the active app, so it takes no focus. See `engine::Options::background`.
     let background = std::env::var("LOINTAIN_BACKGROUND").is_ok_and(|v| v == "1");
     let extension_list = lointain::extensions::read_all(&extensions, &dir.join("Profile"));
