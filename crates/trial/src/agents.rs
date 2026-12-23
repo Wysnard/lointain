@@ -86,6 +86,12 @@ pub struct Setup {
     pub model: Option<String>,
     /// Leave the lock off, to show the attack test can see an escape.
     pub unlocked: bool,
+    /// The address of a stand-in model (`fixtures::Server`), to see what tools a model is sent
+    /// without calling one. OpenCode and Codex only.
+    pub stub: Option<String>,
+    /// Start the agent where it finds no sign-in, to see what that looks like. Nothing of the
+    /// person's is changed or read for it.
+    pub signed_out: bool,
 }
 
 /// A process to start, and what to say to it.
@@ -157,6 +163,24 @@ fn node_adapter(setup: &Setup, package: &str) -> Result<(PathBuf, Vec<String>), 
     Ok((node, vec![entry.display().to_string()]))
 }
 
+/// Where each program looks for its sign-in, pointed away from it, when asked. Claude Code's
+/// "simple" mode reads neither its sign-in nor the Keychain; Codex keeps its sign-in in its home.
+fn signed_out(agent: Agent, env: &mut Vec<(String, String)>, setup: &Setup) -> Result<(), String> {
+    if !setup.signed_out {
+        return Ok(());
+    }
+    match agent {
+        Agent::Claude => set(env, "CLAUDE_CODE_SIMPLE", "1"),
+        Agent::Codex => {
+            let home = setup.run_dir.join("codex-home");
+            std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
+            set(env, "CODEX_HOME", home.display().to_string());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// What turns off everything Claude Code adds to a session by itself. The account's email address
 /// still reaches the model: no switch found removes it.
 fn claude_env(env: &mut Vec<(String, String)>) {
@@ -201,7 +225,9 @@ fn codex_config() -> Value {
 /// The names of the MCP servers in the person's Codex configuration (names only: the listing may
 /// hold secrets, and nothing else of it is kept or printed).
 pub fn codex_user_mcp_servers(codex: &Path) -> Vec<String> {
-    let out = Command::new(codex).args(["mcp", "list", "--json"]).output().map(|o| o.stdout).unwrap_or_default();
+    // Without the plugins: a plugin's server cannot be disabled by name (there is nothing of it
+    // in the config to change), and `--disable plugins` removes it anyway.
+    let out = Command::new(codex).args(["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"]).output().map(|o| o.stdout).unwrap_or_default();
     serde_json::from_slice::<Vec<Value>>(&out).unwrap_or_default().iter().filter_map(|s| s["name"].as_str().map(str::to_string)).collect()
 }
 
@@ -214,6 +240,24 @@ fn codex_acp_config(setup: &Setup) -> Value {
     }
     config["mcp_servers"] = Value::Object(off);
     config
+}
+
+/// `codex` with the add-ons that only a flag turns off.
+fn codex_wrapper(setup: &Setup) -> Result<PathBuf, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = setup.run_dir.join("codex");
+    let quoted = setup.program.display().to_string().replace('\'', "'\\''");
+    std::fs::write(&path, format!("#!/bin/sh\nexec '{quoted}' --disable plugins --disable apps --disable hooks \"$@\"\n")).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Points Codex at the stand-in model.
+fn codex_stub(config: &mut Value, setup: &Setup) {
+    if let Some(url) = &setup.stub {
+        config["model_provider"] = json!("stub");
+        config["model_providers"] = json!({ "stub": { "name": "stub", "base_url": format!("{url}/v1"), "wire_api": "responses", "requires_openai_auth": false, "supports_websockets": false } });
+    }
 }
 
 /// OpenCode's settings for one process: every action refused, ours allowed.
@@ -240,6 +284,7 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
             let (node, args) = node_adapter(setup, "claude-agent-acp")?;
             set(&mut env, "CLAUDE_CODE_EXECUTABLE", setup.program.display().to_string());
             claude_env(&mut env);
+            signed_out(agent, &mut env, setup)?;
             let model = setup.model.as_deref().unwrap_or(CLAUDE_MODEL);
             let meta = if setup.unlocked {
                 json!({ "claudeCode": { "options": { "model": model, "persistSession": false }, "emitRawSDKMessages": [{ "type": "system", "subtype": "init" }] } })
@@ -267,11 +312,15 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
         }
         Agent::Codex => {
             let (node, args) = node_adapter(setup, "codex-acp")?;
-            set(&mut env, "CODEX_PATH", setup.program.display().to_string());
+            // The adapter starts `codex app-server` itself, so the flags go in a script before it.
+            let codex = if setup.unlocked { setup.program.clone() } else { codex_wrapper(setup)? };
+            set(&mut env, "CODEX_PATH", codex.display().to_string());
             set(&mut env, "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED", "1");
             set(&mut env, "CODEX_ACP_PROMPT_SUGGESTIONS", "false");
+            signed_out(agent, &mut env, setup)?;
             let mut config = if setup.unlocked { json!({}) } else { codex_acp_config(setup) };
             config["model"] = json!(setup.model.as_deref().unwrap_or(CODEX_MODEL));
+            codex_stub(&mut config, setup);
             set(&mut env, "CODEX_CONFIG", config.to_string());
             if !setup.unlocked {
                 set(&mut env, "INITIAL_AGENT_MODE", "read-only");
@@ -287,8 +336,13 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
             for key in ["OPENCODE_DISABLE_PROJECT_CONFIG", "OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_DISABLE_MODELS_FETCH"] {
                 set(&mut env, key, "1");
             }
-            let model = setup.model.as_deref().unwrap_or(OPENCODE_MODEL);
-            let config = if setup.unlocked { json!({ "model": model, "update": "disable", "share": "disabled" }) } else { opencode_config(model) };
+            // Its free models need no sign-in: one that does is a provider it has none for here.
+            let model = if setup.signed_out { "openrouter/openai/gpt-luna-latest" } else { setup.model.as_deref().unwrap_or(OPENCODE_MODEL) };
+            let mut config = if setup.unlocked { json!({ "model": model, "update": "disable", "share": "disabled" }) } else { opencode_config(model) };
+            if let Some(url) = &setup.stub {
+                config["model"] = json!("stub/probe");
+                config["providers"] = json!({ "stub": { "package": "@opencode/ai/providers/openai-compatible", "settings": { "baseURL": format!("{url}/v1"), "apiKey": "stub" }, "models": { "probe": { "capabilities": { "tools": true } } } } });
+            }
             set(&mut env, "OPENCODE_CONFIG_CONTENT", config.to_string());
             Spec { program: setup.program.clone(), args: vec!["acp".into()], env, cwd, meta: None, mode: None }
         }
@@ -301,6 +355,7 @@ pub fn acp(agent: Agent, setup: &Setup) -> Result<Spec, String> {
 pub fn claude_direct(setup: &Setup) -> Result<Spec, String> {
     let mut env = base_env(setup);
     claude_env(&mut env);
+    signed_out(Agent::Claude, &mut env, setup)?;
     let (command, args, server_env) = mcp_server(setup);
     let server_env: serde_json::Map<String, Value> = server_env.into_iter().map(|(k, v)| (k, json!(v))).collect();
     let config = setup.run_dir.join("mcp.json");
@@ -317,9 +372,12 @@ pub fn claude_direct(setup: &Setup) -> Result<Spec, String> {
 }
 
 /// `codex app-server`, driven by this tool with its own JSON-RPC.
-pub fn codex_direct(setup: &Setup) -> Spec {
+pub fn codex_direct(setup: &Setup) -> Result<Spec, String> {
     let mut env = base_env(setup);
+    signed_out(Agent::Codex, &mut env, setup)?;
     set(&mut env, "CODEX_INTERNAL_APP_SERVER_REMOTE_CONTROL_DISABLED", "1");
     let args = ["app-server", "--disable", "plugins", "--disable", "apps", "--disable", "hooks"].map(String::from).to_vec();
-    Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: Some(codex_config()), mode: None }
+    let mut config = codex_config();
+    codex_stub(&mut config, setup);
+    Ok(Spec { program: setup.program.clone(), args, env, cwd: setup.run_dir.join("work"), meta: Some(config), mode: None })
 }

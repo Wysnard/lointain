@@ -184,6 +184,9 @@ impl Server<'_> {
             "config": spec.meta,
             "dynamicTools": tools,
         });
+        if setup.stub.is_some() {
+            start["modelProvider"] = json!("stub");
+        }
         if !setup.unlocked {
             start["isolatedDynamicTools"] = json!(true);
             start["baseInstructions"] = json!(agents::SYSTEM);
@@ -233,6 +236,7 @@ pub fn run(spec: &Spec, setup: &Setup, marker: &str, task: &str, stopper: &Stopp
     let (own, _) = tools.server.finish();
     leftovers.seen += own.seen;
     leftovers.killed += own.killed;
+    leftovers.killed_programs.extend(own.killed_programs);
     leftovers.alive.extend(own.alive);
     let outcome = outcome.map_err(|f| match f {
         Failure::Crashed(why) if !tail.is_empty() => Failure::Crashed(format!("{why}; it last said: {tail}")),

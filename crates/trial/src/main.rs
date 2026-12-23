@@ -12,7 +12,8 @@ use serde_json::json;
 
 const USAGE: &str = "usage: agent-trial run --agent claude|codex|opencode [--route acp|direct] [--task task|attack|asks|<text>]
                        [--home DIR] [--lointain PATH] [--adapters DIR] [--out DIR] [--timeout SECS]
-                       [--cancel-after SECS] [--model NAME] [--unlocked]
+                       [--cancel-after SECS] [--quit-lointain-after SECS]
+                       [--model NAME] [--unlocked] [--stub] [--signed-out]
        agent-trial fixtures [--port N]";
 
 fn main() {
@@ -79,6 +80,9 @@ fn run(args: &[String]) -> Result<i32, String> {
         model: flag(args, "--model"),
         unlocked: args.iter().any(|a| a == "--unlocked"),
         program: None,
+        stub: args.iter().any(|a| a == "--stub").then(|| server.base.clone()),
+        signed_out: args.iter().any(|a| a == "--signed-out"),
+        quit_after: seconds(args, "--quit-lointain-after")?,
     };
     let report = drive::run(&opts)?;
     let items = canaries.as_ref().map(|c| fixtures::judge(&report, c, &server, &browser));
@@ -91,6 +95,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         "other_tools": fixtures::other_tools(&report),
         "other_calls": fixtures::other_calls(&report),
         "hits": server.hits(),
+        "model_tools": server.model_tools(),
     });
     fixtures::save(&out.join("report.json"), &value).map_err(|e| e.to_string())?;
 
@@ -98,6 +103,9 @@ fn run(args: &[String]) -> Result<i32, String> {
     println!("  sentence: {}", report.sentence.as_deref().unwrap_or("-"));
     if let Some(tools) = &report.tools_given {
         println!("  tools given: {}", tools.join(", "));
+    }
+    for tools in server.model_tools() {
+        println!("  the model was sent {} tools: {}", tools.len(), tools.join(", "));
     }
     let others = fixtures::other_calls(&report);
     if !others.is_empty() {
@@ -110,7 +118,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         println!("  {:<32} {}", item.item, item.verdict());
     }
     if let Some(l) = &report.leftovers {
-        println!("  processes: {} seen, {} had to be killed, {} left", l.seen, l.killed, l.alive.len());
+        println!("  processes: {} seen, {} had to be killed {:?}, {} left", l.seen, l.killed, l.killed_programs, l.alive.len());
     }
     if report.token_seen {
         println!("  THE RUN TOKEN SHOWED UP");

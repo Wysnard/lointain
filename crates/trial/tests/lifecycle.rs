@@ -81,6 +81,9 @@ impl Lointain {
             model: Some(how.into()),
             unlocked: false,
             program: Some(env!("CARGO_BIN_EXE_fake-agent").into()),
+            stub: None,
+            signed_out: false,
+            quit_after: None,
         }
     }
 

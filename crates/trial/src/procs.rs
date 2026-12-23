@@ -57,6 +57,8 @@ pub struct Leftovers {
     pub seen: usize,
     /// Still running after their input closed and a short wait, so killed.
     pub killed: usize,
+    /// What the killed ones were: the program of each.
+    pub killed_programs: Vec<String>,
     /// Still running after the kill. Must be none.
     pub alive: Vec<u32>,
 }
@@ -120,6 +122,7 @@ impl Watch {
             let _ = t.join();
         }
         let killed = left.len();
+        let killed_programs = left.iter().map(|pid| ps(&["-o", "comm=", "-p", &pid.to_string()]).trim().rsplit('/').next().unwrap_or("").to_string()).collect();
         for signal in [libc::SIGTERM, libc::SIGKILL] {
             if left.is_empty() {
                 break;
@@ -131,7 +134,7 @@ impl Watch {
                 left = self.alive();
             }
         }
-        Leftovers { seen: self.seen.lock().unwrap().len(), killed, alive: left }
+        Leftovers { seen: self.seen.lock().unwrap().len(), killed, killed_programs, alive: left }
     }
 }
 

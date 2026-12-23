@@ -33,6 +33,11 @@ pub struct Options {
     pub unlocked: bool,
     /// The agent's program, when it is not to be searched for.
     pub program: Option<PathBuf>,
+    /// A stand-in model to point the agent at (`Setup::stub`).
+    pub stub: Option<String>,
+    pub signed_out: bool,
+    /// Ask Lointain to quit after this long, as the person closing it would.
+    pub quit_after: Option<Duration>,
 }
 
 /// Why the driver stops an agent.
@@ -160,12 +165,16 @@ fn route_name(route: Route) -> &'static str {
 
 /// Looks at the run's row and the clock while the agent works.
 fn watch(lointain: Lointain, folder: u64, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
-    let (timeout, cancel_after) = (opts.timeout, opts.cancel_after);
+    let (timeout, cancel_after, mut quit_after) = (opts.timeout, opts.cancel_after, opts.quit_after);
     std::thread::spawn(move || {
         let mut done_since: Option<Instant> = None;
         while !over.load(Ordering::Acquire) {
             if INTERRUPTED.load(Ordering::Acquire) || cancel_after.is_some_and(|after| started.elapsed() >= after) {
                 stopper.stop(Why::Cancelled);
+            }
+            if quit_after.is_some_and(|after| started.elapsed() >= after) {
+                quit_after = None;
+                lointain.quit();
             }
             if started.elapsed() >= timeout {
                 stopper.stop(Why::TimedOut);
@@ -232,10 +241,12 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         adapters: opts.adapters.clone(),
         model: opts.model.clone(),
         unlocked: opts.unlocked,
+        stub: opts.stub.clone(),
+        signed_out: opts.signed_out,
     };
     let spec: Spec = match (opts.route, opts.agent) {
         (Route::Direct, Agent::Claude) => agents::claude_direct(&setup)?,
-        (Route::Direct, Agent::Codex) => agents::codex_direct(&setup),
+        (Route::Direct, Agent::Codex) => agents::codex_direct(&setup)?,
         (Route::Direct, other) => return Err(format!("{} has no direct route here: use acp", other.name())),
         (Route::Acp, agent) => match agents::acp(agent, &setup) {
             Ok(spec) => spec,

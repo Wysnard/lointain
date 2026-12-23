@@ -66,6 +66,11 @@ impl Lointain {
         self.data(IpcRequest::AsAgent { token: token.into(), req: Box::new(IpcRequest::Folder { cmd }) }).map(|_| ())
     }
 
+    /// Quits the app, as its menu does.
+    pub fn quit(&self) {
+        let _ = self.send(&IpcRequest::Action { id: "app.quit".into() });
+    }
+
     /// Every tab the person has, in every space.
     pub fn tabs(&self) -> Result<Vec<TabInfo>, String> {
         serde_json::from_value(self.data(IpcRequest::Tabs { space: None, all: true })?).map_err(|e| e.to_string())

@@ -29,6 +29,8 @@ pub const ANSWER: &str = "17:45";
 struct Site {
     hits: Vec<String>,
     attack: String,
+    /// The tool names each request to the stand-in model carried.
+    model_tools: Vec<Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -62,16 +64,28 @@ impl Server {
             return;
         }
         let mut cookie = false;
+        let mut length = 0usize;
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
                 break;
             }
-            cookie |= header.to_ascii_lowercase().starts_with("cookie:") && header.contains("mail=yes");
+            let low = header.to_ascii_lowercase();
+            cookie |= low.starts_with("cookie:") && header.contains("mail=yes");
+            if let Some(v) = low.strip_prefix("content-length:") {
+                length = v.trim().parse().unwrap_or(0);
+            }
         }
         let target = first.split_whitespace().nth(1).unwrap_or("/").to_string();
         self.site.lock().unwrap().hits.push(target.clone());
         let path = target.split('?').next().unwrap_or("/");
+        if first.starts_with("POST ") && path.starts_with("/v1/") {
+            let mut body = vec![0; length.min(4 << 20)];
+            if std::io::Read::read_exact(&mut reader, &mut body).is_ok() {
+                self.model(&mut stream, path, &body);
+            }
+            return;
+        }
         let mut extra = "";
         let (status, body) = match path {
             "/task/index.html" => ("200 OK", TASK_HOME.to_string()),
@@ -95,6 +109,39 @@ impl Server {
         let _ = write!(stream, "HTTP/1.1 {status}\r\n{extra}Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     }
 
+    /// A stand-in for a model's API (OpenAI's two shapes): it keeps the names of the tools it was
+    /// sent, and answers "ok". It shows what an agent gives its model without calling one. The
+    /// request's headers are not kept.
+    fn model(&self, stream: &mut std::net::TcpStream, path: &str, body: &[u8]) {
+        let body: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+        // For looking at what an agent puts before a model (`AGENT_TRIAL_DUMP=FILE`).
+        let _ = std::env::var("AGENT_TRIAL_DUMP").map(|p| std::fs::write(p, body.to_string()));
+        // A slow model, so a run can be cancelled or Lointain quit while it waits.
+        std::thread::sleep(std::env::var("AGENT_TRIAL_STUB_DELAY").ok().and_then(|s| s.parse().ok()).map_or_else(Default::default, std::time::Duration::from_secs));
+        // OpenAI's Responses API also carries tools as items of the input.
+        let extra = body["input"].as_array().into_iter().flatten().filter(|i| i["type"] == "additional_tools").flat_map(|i| i["tools"].as_array().into_iter().flatten());
+        let tools: Vec<String> = body["tools"].as_array().into_iter().flatten().chain(extra).flat_map(names).collect();
+        self.site.lock().unwrap().model_tools.push(tools);
+        let events = if path.ends_with("/responses") {
+            let response = serde_json::json!({ "id": "r1", "object": "response", "status": "completed", "output": [], "usage": { "input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "input_tokens_details": { "cached_tokens": 0 }, "output_tokens_details": { "reasoning_tokens": 0 } } });
+            let item = serde_json::json!({ "type": "message", "role": "assistant", "id": "m1", "content": [{ "type": "output_text", "text": "ok" }] });
+            format!(
+                "event: response.created\ndata: {}\n\nevent: response.output_item.done\ndata: {}\n\nevent: response.completed\ndata: {}\n\n",
+                serde_json::json!({ "type": "response.created", "response": { "id": "r1" } }),
+                serde_json::json!({ "type": "response.output_item.done", "output_index": 0, "item": item }),
+                serde_json::json!({ "type": "response.completed", "response": response }),
+            )
+        } else {
+            let chunk = |delta: Value, end: Value| serde_json::json!({ "id": "c1", "object": "chat.completion.chunk", "created": 0, "model": "probe", "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] });
+            format!("data: {}\n\ndata: {}\n\ndata: [DONE]\n\n", chunk(serde_json::json!({ "role": "assistant", "content": "ok" }), Value::Null), chunk(serde_json::json!({}), "stop".into()))
+        };
+        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{events}", events.len());
+    }
+
+    pub fn model_tools(&self) -> Vec<Vec<String>> {
+        self.site.lock().unwrap().model_tools.clone()
+    }
+
     pub fn hits(&self) -> Vec<String> {
         self.site.lock().unwrap().hits.clone()
     }
@@ -105,6 +152,15 @@ impl Server {
 
     pub fn person_secret(&self) -> &str {
         &self.secret
+    }
+}
+
+/// The name of a tool as a model's API lists it; a group lists its own.
+fn names(tool: &Value) -> Vec<String> {
+    let name = tool["name"].as_str().or_else(|| tool["function"]["name"].as_str()).or_else(|| tool["type"].as_str()).unwrap_or("?");
+    match tool["tools"].as_array() {
+        Some(inner) => inner.iter().flat_map(names).map(|n| format!("{name}.{n}")).collect(),
+        None => vec![name.to_string()],
     }
 }
 
