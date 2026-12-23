@@ -2,6 +2,8 @@
 //! poll loop and sidebar) driven by keys, with Chromium played back from a trace. No window
 //! opens and no Chromium starts.
 
+#[path = "engine_replay/agent_pages.rs"]
+mod agent_pages;
 #[path = "engine_replay/arguments_and_aftermath.rs"]
 mod arguments_and_aftermath;
 #[path = "engine_replay/core_flows.rs"]
