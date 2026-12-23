@@ -275,7 +275,6 @@ fn settings_general_only_and_headless_interactive_flow_works() {
 fn onboarding_apply_import_remains_intact() {
     let mut b = lointain_core::Browser::new("Personal");
     let sp = b.active_space;
-    let mut hist = Vec::new();
     let bundle = ImportBundle {
         bookmarks: vec![ImportedBookmark {
             title: "Rust".into(),
@@ -284,9 +283,10 @@ fn onboarding_apply_import_remains_intact() {
         }],
         history: vec![],
     };
-    let summary = apply_import(&mut b, sp, &mut hist, &bundle, 4);
+    let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
     assert_eq!(summary.bookmarks_added, 1);
     assert_eq!(summary.pinned_added, 1);
     assert_eq!(b.current().pinned.len(), 1);
+    assert_eq!(pages.len(), 1, "and a page for history");
     let _ = EngineCmd::ClosePopover;
 }

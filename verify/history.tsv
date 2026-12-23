@@ -4449,3 +4449,10 @@ ts	id	event	commit	hash	note	result
 2026-12-23T00:30:54Z	browser-break-scenarios	run	56425a4	00964211550a82d9	exit 0, 0.9 s	holds
 2026-12-23T00:42:31Z	folder-whole-steps	run	c9ee31b	9e3a43e71e3a2f31	exit 0, 0.3 s	holds
 2026-12-23T00:42:36Z	folder-whole-steps	sync	c9ee31b	9e3a43e71e3a2f31	archive_space and archive_space_with_id now ask whether the Space may be archived before taking an id; folder archiving itself is unchanged	holds
+2026-12-23T01:59:22Z	history-store	add	0b68e1b	51122e97879c5662	Any sequence of visits, titles, failed pages, imports, removals and Undos leaves history.db with the same pages, titles, counts and dates as the plain list in session.rs and with every visit's time and jar; a page id never names two pages; nothing private is stored; removed addresses are in neither the file nor its log; a damaged file is set aside, a newer one left alone	unchecked
+2026-12-23T02:01:22Z	history-store	mutate	0b68e1b	51122e97879c5662	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/history-store.txt	killed 15 of 15
+2026-12-23T02:03:59Z	history-store	run	0b68e1b	51122e97879c5662	exit 0, 0.8 s	holds
+2026-12-23T02:04:00Z	session-titled	run	0b68e1b	fd27d1daee7f370a	exit 0, 10.8 s	holds
+2026-12-23T02:04:10Z	private-no-leak	run	0b68e1b	d4ae82c085d0c150	exit 0, 4 s	holds
+2026-12-23T02:04:14Z	private-flow	run	0b68e1b	00f0e947f4a04e98	exit 0, 0.5 s	holds
+2026-12-23T02:04:19Z	session-titled	sync	0b68e1b	fd27d1daee7f370a	titled and retitle are unchanged; same_page compares page_key, the same rule without allocating; history left the saved session for history_store.rs, which sends every retitle on to the database	holds

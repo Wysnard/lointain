@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use lointain::history_store::HistoryStore;
 use lointain::state::State;
 use lointain_core::Browser;
 use lointain_core::config::Config;
@@ -357,6 +358,40 @@ fn opening_a_new_tab_is_cheap() {
     assert!(cmds <= 6.0, "opening a tab sends {cmds} commands to Chromium (budget 6); {sample:?}");
     assert!(hosts <= 6.0, "opening a tab makes {hosts} window calls (budget 6); {sample:?}");
     assert!(ms < 20.0, "opening a tab from the bar (⌘T, typing, Enter: ~30 frames) takes {ms:.2} ms of the main thread in the browser UI (budget 20 ms)");
+}
+
+/// The database is another thread's work: with its file locked by another program, so that no
+/// write can end, opening pages and clearing them costs the browser UI what it always does, and
+/// idle frames still do nothing. Everything lands once the lock is gone.
+#[test]
+fn history_on_disk_never_holds_up_the_browser_ui() {
+    let (mut rt, replay) = ready_app();
+    let dir = rt.state.dir.clone();
+    std::fs::create_dir_all(&dir).unwrap();
+    rt.update(|s, _| s.use_history(HistoryStore::open(&dir)));
+    let other = rusqlite::Connection::open(dir.join("history.db")).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (_, _, _, ms, _) = cost(&mut rt, &replay, 20, |rt, i| {
+        open(rt, &format!("127.0.0.1:47183/next.html?{i}"));
+        if i == 9 {
+            rt.update(|s, _| s.remove_history_urls(vec!["http://127.0.0.1:47183/next.html?3".into()]));
+        }
+    });
+    eprintln!("new tab, history locked: {ms:.3} ms");
+    assert!(ms < 20.0, "opening a tab with the history file locked takes {ms:.2} ms of the main thread (budget 20 ms, as without)");
+    for _ in 0..100 {
+        rt.frame(0.1);
+    }
+    let before = redraws();
+    for _ in 0..240 {
+        rt.frame(1.0 / 120.0);
+    }
+    assert_eq!(redraws() - before, 0, "240 idle frames redrew with history on disk");
+    let written: i64 = other.query_row("SELECT count(*) FROM page", [], |r| r.get(0)).unwrap();
+    assert_eq!(written, 0, "the lock held: nothing above waited for the file");
+    other.execute_batch("COMMIT").unwrap();
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
+    assert_eq!(rt.state.history.len(), 19);
 }
 
 #[test]

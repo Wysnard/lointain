@@ -99,7 +99,7 @@ impl State {
                     self.link_status.clear_tab(id);
                     self.on_tab_audio_navigated(id, old_host.as_deref(), new_host.as_deref());
                     if !self.b.is_private(id) {
-                        self.record_visit(&u, "");
+                        self.record_visit(id, &u, "");
                     }
                     self.dirty = true;
                 }
@@ -140,7 +140,7 @@ impl State {
                     }
                     let u = t.url.clone();
                     if !private {
-                        session::retitle(&mut self.history, &u, &title);
+                        self.retitle_history(id, &u, &title);
                     }
                     self.dirty = true;
                 }
@@ -495,9 +495,7 @@ impl State {
                 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
                     self.close_zoom_popover();
                 }
-                if !self.b.is_private(id) {
-                    session::forget(&mut self.history, &u);
-                }
+                self.forget_history(id, &u);
                 let target_url = if !u.is_empty() {
                     u
                 } else {

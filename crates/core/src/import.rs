@@ -6,7 +6,6 @@ use serde_json::Value;
 
 use crate::commands::HistoryEntry;
 use crate::model::{Browser, SpaceId};
-use crate::session;
 
 /// Supported browsers for first-run migration on macOS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -233,19 +232,19 @@ pub fn parse_tsv_bookmarks(tsv: &str) -> Vec<ImportedBookmark> {
 /// When a page was last visited, for one with no visit to date (as old saves' small counters).
 const UNDATED: u64 = 1;
 
-/// Merges imported bookmarks and history into Lointain's browser model and history list.
+/// Brings imported bookmarks into Lointain's browser model, and says which pages to merge into
+/// its history (the caller does: `session::merge`, and the database).
 ///
 /// - Top bookmarks (up to `max_pins`) are added as pinned tabs in `space` if not already present.
-/// - All imported bookmarks and history entries are merged into `history` so they rank immediately
-///   in the `⌘T` command bar. A bookmark has no visit to date, so it goes in as an undated page
+/// - All imported bookmarks and history entries are returned as pages for history, so they rank
+///   immediately in the `⌘T` command bar. A bookmark has no visit to date, so it goes in as an undated page
 ///   ("Earlier"): in a full history it never pushes out a real visit.
 pub fn apply_import(
     b: &mut Browser,
     space: SpaceId,
-    history: &mut Vec<HistoryEntry>,
     bundle: &ImportBundle,
     max_pins: usize,
-) -> ImportSummary {
+) -> (ImportSummary, Vec<HistoryEntry>) {
     let mut summary = ImportSummary::default();
 
     // 1. Pin up to `max_pins` unique bookmarks in the target space.
@@ -274,7 +273,7 @@ pub fn apply_import(
         }
     }
 
-    // 2. Merge history entries (preserving visit counts and timestamps).
+    // 2. History entries (preserving visit counts and timestamps).
     for item in &bundle.history {
         if !is_importable_url(&item.url) {
             continue;
@@ -282,14 +281,14 @@ pub fn apply_import(
         pages.push(HistoryEntry { url: item.url.clone(), title: item.title.clone(), visits: item.visits, last: item.last.max(UNDATED) });
         summary.history_added += 1;
     }
-    session::merge(history, pages);
 
-    summary
+    (summary, pages)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session;
 
     #[test]
     fn parses_chromium_bookmarks_recursively_and_skips_internal_urls() {
@@ -366,7 +365,8 @@ mod tests {
             ],
             history: hist,
         };
-        let summary = apply_import(&mut b, sp, &mut h, &bundle, 4);
+        let (summary, pages) = apply_import(&mut b, sp, &bundle, 4);
+        session::merge(&mut h, pages);
         assert_eq!(summary.bookmarks_added, 2);
         assert_eq!(summary.pinned_added, 2);
         assert_eq!(summary.history_added, 1);
@@ -396,7 +396,7 @@ mod tests {
         let mut b = Browser::new("Personal");
         let sp = b.active_space;
         let mut h = full.clone();
-        apply_import(&mut b, sp, &mut h, &bundle, 4);
+        session::merge(&mut h, apply_import(&mut b, sp, &bundle, 4).1);
         assert_eq!(h.len(), cap, "an import never cuts history below what browsing keeps");
         let has = |u: &str| h.iter().any(|x| x.url == u);
         assert!(has("https://newer.example/") && !has("https://visited.example/0"), "one newer visit takes the oldest one's place");

@@ -1,0 +1,30 @@
+$ sh verify/cargo-test.sh -q -p lointain --lib history_store::tests
+mutate history-store
+files crates/app/src/history_store.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     15 of 15 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/history_store.rs:442  edit: a second visit is not counted. exit 101
+  killed    crates/app/src/history_store.rs:442  edit: an untitled visit wipes the title. exit 101
+  killed    crates/app/src/history_store.rs:446  edit: every visit goes to the first Space's jar. exit 101
+  killed    crates/app/src/history_store.rs:197  edit: private visits are recorded. exit 101
+  killed    crates/app/src/history_store.rs:408  edit: removed pages stay readable in the file. exit 101
+  killed    crates/app/src/history_store.rs:465  edit: removed pages stay readable in the log. exit 101
+  killed    crates/app/src/history_store.rs:43  edit: a removed page's id is given to another. exit 101
+  killed    crates/app/src/history_store.rs:500  edit: the first second of a cleared range stays. exit 101
+  killed    crates/app/src/history_store.rs:522  edit: Undo drops the visits made since. exit 101
+  killed    crates/app/src/history_store.rs:526  edit: Undo brings back the page without its visits. exit 101
+  killed    crates/app/src/history_store.rs:389  edit: others can read the file. exit 101
+  killed    crates/app/src/history_store.rs:295  edit: damage found while running reopens the same file. exit 101
+  killed    crates/app/src/history_store.rs:238  edit: a page removed while the list fills comes back. exit 101
+  killed    crates/app/src/history_store.rs:404  edit: a newer Lointain's file is taken over. exit 101
+  killed    crates/app/src/history_store.rs:486  edit: importing twice doubles the visits. exit 101

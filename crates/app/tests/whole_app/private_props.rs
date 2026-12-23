@@ -89,7 +89,8 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, ever_pri
     for h in &s.history {
         assert!(!h.url.contains("secret") && !h.title.contains("secret"), "after {step}: history holds a private page: {h:?}");
     }
-    let saved = serde_json::to_string(&lointain_core::session::save(&s.b, &s.history)).unwrap();
+    assert_eq!(s.check_history(), Vec::<String>::new(), "after {step}: the history database has what the list has");
+    let saved = serde_json::to_string(&lointain_core::session::save(&s.b)).unwrap();
     assert!(!saved.contains("secret"), "after {step}: the saved session holds a private page: {saved}");
     assert!(s.host_icons.keys().all(|h| !h.contains("secret")), "after {step}: a private site's icon is kept");
     if let Ok(dir) = std::fs::read_dir(s.dir.join("favicons")) {

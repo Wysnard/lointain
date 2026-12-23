@@ -119,7 +119,9 @@ pub struct State {
     pub config: Config,
     pub theme: Theme,
     pub b: Browser,
+    /// The newest pages visited, as the database has them. Changed only in `history_store.rs`.
     pub history: Vec<HistoryEntry>,
+    pub history_store: crate::history_store::HistoryStore,
     pub created: HashSet<TabId>,
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
     /// whose tab moved to a space with another jar (`jars.rs`).
@@ -259,7 +261,6 @@ pub struct State {
     /// A running sidebar animation: (start clock, value at start). Start is NaN until the
     /// first poll of the animation stamps it.
     pub sidebar_anim: Option<(f64, f32)>,
-    pub tick: u64,
     pub saver: Option<files::Saver>,
     /// `Profile/jars.json` as this start wrote it, kept up to date: every save of the session
     /// rewrites it, a drop or a forgotten jar at once (`jars.rs`).
@@ -479,7 +480,6 @@ impl State {
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
-        let last_visit = history.iter().map(|h| h.last).max().unwrap_or(0);
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config, b.current().color.as_deref());
         let copy_hint_learned = files::read_copy_hint_learned(&dir);
@@ -491,6 +491,7 @@ impl State {
             config,
             theme,
             b,
+            history_store: crate::history_store::HistoryStore::in_memory(&history),
             history,
             created: HashSet::new(),
             page_jars: HashMap::new(),
@@ -582,8 +583,6 @@ impl State {
             mods,
             mod_commands,
             closed: vec![],
-            // History's order goes on from the last launch, so today's pages are the newest.
-            tick: last_visit,
             saver: None,
             jar_map: Default::default(),
             jar_map_version: 0,
@@ -751,13 +750,6 @@ impl State {
         if let Some(rec) = self.recovery.get_mut(&id) {
             rec.details_open = !rec.details_open;
         }
-    }
-
-    /// Records a real non-private visit with a Unix epoch timestamp.
-    pub(crate) fn record_visit(&mut self, url: &str, title: &str) {
-        let now = session::unix_now_secs();
-        self.tick = self.tick.max(now);
-        session::visit(&mut self.history, url, title, now, session::HISTORY_CAP);
     }
 
     /// Closes the inline custom picker and discards any transient draft, releasing mouse capture

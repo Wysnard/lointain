@@ -497,7 +497,7 @@ mod tests {
     fn a_renamed_first_space_keeps_the_original_profile_and_nothing_is_deleted() {
         let mut b = Browser::first_run(&["Personal".into(), "Work".into()]);
         b.new_space("Side");
-        let saved = crate::session::save(&b, &[]);
+        let saved = crate::session::save(&b);
         let prev = b.jar_map();
         // restore_session = false, and config.toml now says Home, Work.
         let mut fresh = crate::session::fresh_with_archives(&["Home".into(), "Work".into()], &saved);
@@ -511,7 +511,7 @@ mod tests {
         // itself (review of 9fc7708, finding 6): a new space is not the old one. The jar stays
         // kept until the person forgets it.
         // The first start saved its own session (Home, Work): that is what the next one reads.
-        let saved = crate::session::save(&fresh, &[]);
+        let saved = crate::session::save(&fresh);
         let mut again = crate::session::fresh_with_archives(&["Home".into(), "Work".into(), "Side".into()], &saved);
         let map2 = again.settle_jars(&map, &[1, 2]);
         assert_ne!(again.spaces[2].jar, JarId(2), "a new Side starts empty");
@@ -573,8 +573,8 @@ mod tests {
         assert!(map.dropped.is_empty());
         assert_eq!(map.kept, vec![("Bank".to_string(), 2)], "Bank's jar is kept");
         // The next start, from that session: Bank's jar is still not deleted.
-        let saved = crate::session::save(&first, &[]);
-        let (mut next, _) = crate::session::restore(&saved).unwrap();
+        let saved = crate::session::save(&first);
+        let mut next = crate::session::restore(&saved).unwrap();
         let map2 = next.settle_jars(&map, &[1, 2]);
         assert!(map2.dropped.is_empty() && map2.kept == vec![("Bank".to_string(), 2)]);
     }
@@ -615,8 +615,8 @@ mod tests {
         b.reorder_space(kids, 0).unwrap();
         assert_eq!(b.spaces[0].id, kids);
         for start in 0..2 {
-            let saved = crate::session::save(&b, &[]);
-            let (mut next, _) = crate::session::restore(&saved).unwrap();
+            let saved = crate::session::save(&b);
+            let mut next = crate::session::restore(&saved).unwrap();
             map = next.settle_jars(&map.with_spaces_of(&next), &[1]);
             // What main.rs does once the wipe is done: 0 leaves `dropped`, `original_gone` stays.
             map.dropped.retain(|j| *j != 0);
@@ -648,12 +648,12 @@ mod tests {
     #[test]
     fn a_recorded_drop_wins_over_a_session_that_still_names_the_jar() {
         let (mut b, _, w) = two();
-        let saved = crate::session::save(&b, &[]);
+        let saved = crate::session::save(&b);
         let mut map = b.jar_map();
         b.renew_jar(w).unwrap();
         map.drop_jar(1);
         // Crash: the session on disk still gives Work jar 1.
-        let (mut back, _) = crate::session::restore(&saved).unwrap();
+        let mut back = crate::session::restore(&saved).unwrap();
         let next = back.settle_jars(&map, &[1]);
         assert_eq!(next.dropped, vec![1], "jar 1 goes at this start, whoever names it");
         assert!(next.kept.is_empty());
@@ -701,9 +701,9 @@ mod tests {
                         let _ = b.renew_jar(pick);
                     }
                     6 => {
-                        let saved = crate::session::save(&b, &[]);
+                        let saved = crate::session::save(&b);
                         let json = serde_json::to_string(&saved).unwrap();
-                        b = crate::session::restore(&serde_json::from_str(&json).unwrap()).unwrap().0;
+                        b = crate::session::restore(&serde_json::from_str(&json).unwrap()).unwrap();
                         assert!(b.jar_seeds.is_empty(), "a save with jars seeds nothing");
                         // A restart: no undo reaches back past it (space ids are new).
                         snapshot = None;

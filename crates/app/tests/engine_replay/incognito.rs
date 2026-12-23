@@ -27,7 +27,8 @@ fn private_browsing_forgets_everything() {
     assert!(private.iter().all(|t| rt.state.b.is_private(*t)));
     assert_eq!(rt.state.b.tab(private[0]).map(|t| t.title.as_str()), Some("cookie: none"), "the private jar starts empty");
     assert!(rt.state.history.is_empty(), "private pages never reach history: {:?}", rt.state.history);
-    let saved = lointain_core::session::save(&rt.state.b, &rt.state.history);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "nor its database");
+    let saved = lointain_core::session::save(&rt.state.b);
     assert!(saved.spaces.iter().all(|s| s.tabs.is_empty() && s.pinned.is_empty()), "the saved session holds no private tab: {saved:?}");
 
     shortcut(&mut rt, &replay, "tab.close");
@@ -44,6 +45,7 @@ fn private_browsing_forgets_everything() {
     assert_eq!(rt.state.b.tab(normal).map(|t| t.title.as_str()), Some("cookie: none"), "a normal page never sees the private cookie");
     let urls: Vec<&str> = rt.state.history.iter().map(|h| h.url.as_str()).collect();
     assert_eq!(urls, vec![format!("http://{COOKIE}").as_str()], "history holds only the normal page");
+    assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and its database");
     rt.state.bar.query = rune::TextEdit::new("home");
     assert!(rt.state.results().iter().all(|i| !i.subtitle.contains("home.html") && !i.title.contains("Lointain test home")), "the bar does not offer the private page");
     assert!(!rt.state.dir.join("favicons").exists() || std::fs::read_dir(rt.state.dir.join("favicons")).unwrap().next().is_none(), "no icon was kept");

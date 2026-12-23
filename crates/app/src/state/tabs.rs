@@ -237,7 +237,7 @@ impl State {
         self.settings.pending_conflict = None;
         self.settings.reset_armed = false;
         if !self.b.is_private(id) && crate::extensions::extension_id_of_url(&clean).is_none() {
-            self.record_visit(&clean, "");
+            self.record_visit(id, &clean, "");
         }
         self.ensure_engine_tab(id);
         self.engine.send(Command::FocusPage(id.0));
@@ -273,7 +273,7 @@ impl State {
                     t.loading = true;
                 }
                 if !self.b.is_private(id) {
-                    self.record_visit(&clean, "");
+                    self.record_visit(id, &clean, "");
                 }
                 self.ensure_engine_tab(id);
                 self.engine.send(Command::FocusPage(id.0));

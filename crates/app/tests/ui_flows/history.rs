@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use lointain::drag::{Drag, Spot};
 use lointain::history::{HistoryModal, RowContextMenu, ToolbarMenu, seed_demo_scene};
+use lointain::history_store::HistoryStore;
 use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
 use lointain_core::commands::{Action, HistoryEntry};
@@ -54,6 +55,7 @@ fn replay_state(steps: Vec<Step>, tweak: impl FnOnce(&mut State)) -> (Runtime<St
 fn demo_rt(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> Runtime<State> {
     let mut s = State::demo();
     seed_demo_scene(&mut s);
+    s.history_store = HistoryStore::in_memory(&s.history);
     s.open_history();
     tweak(&mut s);
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -155,8 +157,8 @@ fn history_opens_via_shortcut_command_bar_and_url_with_normal_tab_lifecycle() {
     assert!(!rt.state.created.contains(&reopened), "reopened History must not create a CEF tab");
 
     // 5. Session save/restore preserves lointain://history cleanly.
-    let saved = session::save(&rt.state.b, &rt.state.history);
-    let (restored_b, _) = session::restore(&saved).expect("session restores cleanly");
+    let saved = session::save(&rt.state.b);
+    let restored_b = session::restore(&saved).expect("session restores cleanly");
     let restored_active = restored_b.current().active.expect("active tab restored");
     assert!(url::is_history(&restored_b.tab(restored_active).unwrap().url));
 
@@ -366,9 +368,11 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
     settle(&mut rt, &mut t);
     click_key(&mut rt, "history-ctx-remove", &mut t);
     assert_eq!(rt.state.history.len(), before - 1);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(!rt.state.history.iter().any(|h| h.url == sample_url));
     rt.state.undo_move();
     assert_eq!(rt.state.history.len(), before);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(rt.state.history.iter().any(|h| h.url == sample_url));
 }
 
@@ -402,9 +406,11 @@ fn bulk_selection_select_group_select_all_and_bulk_remove_modal() {
     // Confirm removal, then Undo restores both entries.
     click_key(&mut rt, "history-confirm-remove", &mut t);
     assert_eq!(rt.state.history.len(), 16);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(!rt.state.history_ui.multi);
     rt.state.undo_move();
     assert_eq!(rt.state.history.len(), 18);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
 }
 
 #[test]
@@ -475,9 +481,11 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
     // Confirm clearing Today -> removes 7 entries, kept link in Personal Space stays intact, Undo restores them!
     click_key(&mut rt, "history-clear-confirm", &mut t);
     assert_eq!(rt.state.history.len(), 11);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(rt.state.b.has_kept_url(personal, "https://fieldwork.press/the-dolomites-fieldwork"));
     rt.update(|s, _| s.undo_move());
     assert_eq!(rt.state.history.len(), 18);
+    assert_eq!(rt.state.check_history(), Vec::<String>::new());
 
     // When history is empty, Clear history confirm button is disabled.
     rt.update(|s, _| {
@@ -494,31 +502,22 @@ fn clear_history_counts_across_all_websites_ignores_filters_and_keeps_space_link
 }
 
 #[test]
-fn real_persistence_timestamps_and_legacy_small_counter_backcompat() {
+fn visits_have_timestamps_and_a_page_never_visited_is_earlier() {
     let mut s = State::demo();
-    s.history.clear();
-    // Real visit records Unix epoch seconds >= EPOCH_TIMESTAMP_MIN.
+    s.use_history(HistoryStore::in_memory(&[]));
     s.open_tab("https://example.org/guide");
-    assert_eq!(s.history.len(), 1);
     assert!(s.history[0].last >= EPOCH_TIMESTAMP_MIN, "live visits store Unix epoch seconds");
 
-    // Add a legacy small monotonic counter entry (from pre-timestamp session.json).
-    s.history.push(HistoryEntry {
-        url: "https://legacy.example/archive".into(),
-        title: "Legacy Archive".into(),
-        visits: 2,
-        last: 42,
-    });
+    // An imported bookmark has no visit to date: it comes back from the database as it went in.
+    let bookmark = HistoryEntry { url: "https://legacy.example/archive".into(), title: "Archive".into(), visits: 2, last: 1 };
+    let pages: Vec<HistoryEntry> = s.history.iter().cloned().chain([bookmark.clone()]).collect();
+    s.use_history(HistoryStore::in_memory(&pages));
+    let loaded_history = s.history.clone();
+    assert_eq!((loaded_history.len(), &loaded_history[0]), (2, &bookmark), "oldest first");
 
-    // Save & reload round-trip preserves both entries verbatim.
-    let saved = session::save(&s.b, &s.history);
-    let (_, loaded_history) = session::restore(&saved).expect("loads cleanly");
-    assert_eq!(loaded_history.len(), 2);
-    assert_eq!(loaded_history[1].last, 42);
-
-    // Timeline places legacy entry in "Earlier" under All dates, excludes it from Today/Last7Days,
+    // Timeline places the bookmark in "Earlier" under All dates, excludes it from Today/Last7Days,
     // and includes it in ClearRange::All.
-    let now = s.history[0].last + 120;
+    let now = s.history[1].last + 120;
     let today = LocalDate::from_days_since_epoch((now / 86_400) as i64);
     let q_all = HistoryQuery {
         search: "",

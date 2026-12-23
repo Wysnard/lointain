@@ -1,4 +1,7 @@
-//! History and the saved session, as plain data the app writes to disk off the UI thread.
+//! The list of pages visited, and the saved session, as plain data the app writes to disk off the
+//! UI thread (the session to `session.json`, history to its own database).
+
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,18 +10,22 @@ use crate::model::{
     ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
 };
 
-/// How many pages history keeps, whoever adds to it: browsing, or importing from another browser.
+/// How many pages the list in memory holds, whoever adds to it: browsing, or importing from
+/// another browser. The bar, name completion, the start screen and the History tab read this list;
+/// the database (`history_store.rs` in the app) keeps every page.
 /// One number on purpose: an import with a smaller one of its own deleted history.
 pub const HISTORY_CAP: usize = 5000;
 
-/// The same page whatever the trailing slash on a bare host: `https://a.b` and `https://a.b/`.
+/// What makes two addresses one page: the address, without the slash of a bare host
+/// (`https://a.b` and `https://a.b/`). The history database keeps one page per key.
+pub fn page_key(url: &str) -> &str {
+    let t = url.strip_suffix('/').unwrap_or(url);
+    // Only a bare origin's slash folds: `/docs/` and `/docs` can be different pages.
+    if t.matches('/').count() <= 2 { t } else { url }
+}
+
 fn same_page(a: &str, b: &str) -> bool {
-    let trim = |u: &str| -> String {
-        let t = u.strip_suffix('/').unwrap_or(u);
-        // Only a bare origin's slash folds: `/docs/` and `/docs` can be different pages.
-        if t.matches('/').count() <= 2 { t.to_string() } else { u.to_string() }
-    };
-    a == b || trim(a) == trim(b)
+    page_key(a) == page_key(b)
 }
 
 /// Current wall-clock Unix epoch time in seconds.
@@ -34,38 +41,63 @@ pub fn forget(history: &mut Vec<HistoryEntry>, url: &str) {
     history.retain(|h| !same_page(&h.url, url));
 }
 
-/// Removes all entries matching any URL in `urls`, returning the removed entries in order so an
-/// Undo action can restore them losslessly.
-pub fn remove_urls(history: &mut Vec<HistoryEntry>, urls: &[String]) -> Vec<HistoryEntry> {
-    if urls.is_empty() {
-        return Vec::new();
+/// Pages to take out of history, with every visit they had.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Gone {
+    pub urls: Vec<String>,
+    /// And those last visited from the first second up to (not including) the second.
+    pub range: Option<(u64, u64)>,
+}
+
+impl Gone {
+    pub const ALL: Gone = Gone { urls: Vec::new(), range: Some((0, u64::MAX)) };
+
+    pub fn pages(urls: Vec<String>) -> Gone {
+        Gone { urls, range: None }
     }
-    let mut removed = Vec::new();
-    let mut kept = Vec::with_capacity(history.len());
-    for entry in history.drain(..) {
-        if urls.iter().any(|u| same_page(&entry.url, u)) {
-            removed.push(entry);
-        } else {
-            kept.push(entry);
-        }
-    }
+}
+
+/// Takes `gone` out, returning it in order so an Undo can restore it losslessly.
+pub fn remove(history: &mut Vec<HistoryEntry>, gone: &Gone) -> Vec<HistoryEntry> {
+    let keys: HashSet<&str> = gone.urls.iter().map(|u| page_key(u)).collect();
+    let in_range = |t: u64| gone.range.is_some_and(|(from, to)| from <= t && t < to);
+    let (removed, kept) = history.drain(..).partition(|h| keys.contains(page_key(&h.url)) || in_range(h.last));
     *history = kept;
     removed
 }
 
-/// Restores previously removed history entries (for Undo) without duplicating URLs that were
-/// revisited in the meantime.
+/// Restores previously removed history entries (for Undo). A page visited again in the meantime
+/// keeps those visits, and gets the removed ones back too.
 pub fn restore_entries(history: &mut Vec<HistoryEntry>, entries: Vec<HistoryEntry>) {
+    let at = places(history);
     for entry in entries {
-        if !history.iter().any(|h| same_page(&h.url, &entry.url)) {
-            history.push(entry);
+        match at.get(page_key(&entry.url)) {
+            Some(&i) => {
+                let h = &mut history[i];
+                h.visits = h.visits.saturating_add(entry.visits);
+                h.last = h.last.max(entry.last);
+                if h.title.is_empty() {
+                    h.title = entry.title;
+                }
+            }
+            None => history.push(entry),
         }
     }
 }
 
+/// Where each page is in `history`.
+fn places(history: &[HistoryEntry]) -> HashMap<String, usize> {
+    history.iter().enumerate().map(|(i, h)| (page_key(&h.url).to_string(), i)).collect()
+}
+
+/// Whether a visit to `url` belongs in history: not Lointain's own pages, nor ones with no address.
+pub fn recordable(url: &str) -> bool {
+    !(url.is_empty() || url.starts_with("about:") || url.starts_with("data:") || crate::url::is_internal(url))
+}
+
 /// Adds a visit. Same URL bumps its count; the list keeps the `cap` most recent.
 pub fn visit(history: &mut Vec<HistoryEntry>, url: &str, title: &str, now: u64, cap: usize) {
-    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") || crate::url::is_internal(url) {
+    if !recordable(url) {
         return;
     }
     if let Some(pos) = history.iter().position(|h| same_page(&h.url, url)) {
@@ -103,16 +135,21 @@ fn keep_newest(history: &mut Vec<HistoryEntry>, cap: usize) {
 /// visits, the higher count and its title: importing is not visiting. Beyond [`HISTORY_CAP`] the
 /// oldest visits go, as when browsing.
 pub fn merge(history: &mut Vec<HistoryEntry>, pages: Vec<HistoryEntry>) {
+    let mut at = places(history);
     for page in pages {
-        match history.iter_mut().find(|h| same_page(&h.url, &page.url)) {
-            Some(h) => {
+        match at.get(page_key(&page.url)) {
+            Some(&i) => {
+                let h = &mut history[i];
                 h.last = h.last.max(page.last);
                 h.visits = h.visits.max(page.visits);
                 if h.title.is_empty() {
                     h.title = page.title;
                 }
             }
-            None => history.push(page),
+            None => {
+                at.insert(page_key(&page.url).to_string(), history.len());
+                history.push(page);
+            }
         }
     }
     keep_newest(history, HISTORY_CAP);
@@ -135,7 +172,6 @@ pub fn retitle(history: &mut [HistoryEntry], url: &str, title: &str) {
 pub struct Saved {
     pub spaces: Vec<SavedSpace>,
     pub active_space: usize,
-    pub history: Vec<SavedVisit>,
     /// Archived spaces persisted out of active navigation. Older saves have none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archived: Vec<SavedArchivedSpace>,
@@ -330,18 +366,9 @@ impl Default for SavedTab {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct SavedVisit {
-    pub url: String,
-    pub title: String,
-    pub visits: u32,
-    pub last: u64,
-}
-
 /// The session to write to disk. The private session is never in it: not its space, not its
 /// tabs. While it is the current space, the save says the space it was opened from.
-pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
+pub fn save(b: &Browser) -> Saved {
     let tab = |id, preserved: bool| {
         let t = b.tab(id).expect("listed tab exists");
         if preserved {
@@ -386,7 +413,6 @@ pub fn save(b: &Browser, history: &[HistoryEntry]) -> Saved {
             })
             .collect(),
         active_space: normal.iter().position(|s| s.id == current).unwrap_or(0),
-        history: history.iter().map(|h| SavedVisit { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect(),
         archived: b
             .archived
             .iter()
@@ -478,8 +504,9 @@ fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
     Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner() })
 }
 
-/// Rebuilds a browser from a save. Returns `None` for a save with no spaces.
-pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
+/// Rebuilds a browser from a save. Returns `None` for a save with no spaces. Older saves also hold
+/// a `history` list, which nothing reads any more.
+pub fn restore(saved: &Saved) -> Option<Browser> {
     let first = saved.spaces.first()?;
     let mut b = Browser::new(&first.name);
     let mut ids: Vec<SpaceId> = vec![b.active_space];
@@ -606,11 +633,10 @@ pub fn restore(saved: &Saved) -> Option<(Browser, Vec<HistoryEntry>)> {
     load_archives(&mut b, saved);
     let jars = saved.spaces.iter().map(|s| s.jar).collect();
     restore_jars(&mut b, saved, jars);
-    let history = saved.history.iter().map(|h| HistoryEntry { url: h.url.clone(), title: h.title.clone(), visits: h.visits, last: h.last }).collect();
-    Some((b, history))
+    Some(b)
 }
 
-/// Explicit archives survive even when startup skips the previous tabs and history.
+/// Explicit archives survive even when startup skips the previous tabs.
 pub fn fresh_with_archives(names: &[String], saved: &Saved) -> Browser {
     let mut b = Browser::first_run(names);
     load_archives(&mut b, saved);
@@ -775,8 +801,8 @@ mod tests {
         let g = b.create_folder(s1, "Gone", Section::Regular, &[t]).unwrap();
         b.archive_folder(s1, g, 7).unwrap();
 
-        let json = serde_json::to_string(&save(&b, &[])).unwrap();
-        let (r, _) = restore(&serde_json::from_str(&json).unwrap()).unwrap();
+        let json = serde_json::to_string(&save(&b)).unwrap();
+        let r = restore(&serde_json::from_str(&json).unwrap()).unwrap();
         assert!(r.check().is_empty(), "{:?}", r.check());
         let sp = r.current();
         let run = sp.folders.iter().find(|x| x.name == "Run").unwrap();
@@ -793,7 +819,7 @@ mod tests {
         let mut running = r.clone();
         let rs = running.active_space;
         let rf = running.create_agent_folder(rs, "Live run", "codex").unwrap();
-        let (after, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&running, &[])).unwrap()).unwrap()).unwrap();
+        let after = restore(&serde_json::from_str(&serde_json::to_string(&save(&running)).unwrap()).unwrap()).unwrap();
         let live = after.current().folders.iter().find(|f| f.name == "Live run").unwrap();
         assert_eq!(live.owner, Some(FolderOwner { agent: "codex".into(), done: true }));
         let _ = rf;
@@ -802,18 +828,18 @@ mod tests {
         let mut r2 = r.clone();
         let sid = r2.active_space;
         r2.rename_space(sid, "Office").unwrap();
-        let (r3, _) = restore(&serde_json::from_str(&serde_json::to_string(&save(&r2, &[])).unwrap()).unwrap()).unwrap();
+        let r3 = restore(&serde_json::from_str(&serde_json::to_string(&save(&r2)).unwrap()).unwrap()).unwrap();
         assert_eq!(r3.archived_folders[0].space, r3.active_space);
         assert_eq!(r3.archived_folders[0].space_name, "Office");
 
         // A save from before folders had colours, owners or archives loads as before.
         let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"folders":[{"name":"F","regular":true,"tabs":[{"url":"https://o.example","title":"O"}]}],"tabs":[],"active":null}],"active_space":0,"history":[]}"#;
-        let (o, _) = restore(&serde_json::from_str(old).unwrap()).unwrap();
+        let o = restore(&serde_json::from_str(old).unwrap()).unwrap();
         let f = &o.current().folders[0];
         assert_eq!((f.color.clone(), f.owner.clone()), (None, None));
         assert!(o.archived_folders.is_empty());
         // And a save with none of them writes none of their keys.
-        let plain = serde_json::to_string(&save(&o, &[])).unwrap();
+        let plain = serde_json::to_string(&save(&o)).unwrap();
         assert!(!plain.contains("agent") && !plain.contains("hue\":null") && !plain.contains("archived_folders"), "{plain}");
     }
 
@@ -830,12 +856,10 @@ mod tests {
         b.set_color(w, crate::model::SpaceColor::Own("#A1B2C3".into())).unwrap();
         b.set_color(s1, crate::model::SpaceColor::Palette(3)).unwrap();
         b.switch_space(s1).unwrap();
-        let mut h = vec![];
-        visit(&mut h, "https://a.example", "A", 1, 100);
-        let saved = save(&b, &h);
-        let (r, rh) = restore(&saved).unwrap();
+        let saved = save(&b);
+        let r = restore(&saved).unwrap();
         assert!(r.check().is_empty());
-        assert_eq!(save(&r, &rh), saved);
+        assert_eq!(save(&r), saved);
         assert_eq!(r.spaces[1].color.as_deref(), Some("#A1B2C3"), "a picked colour comes back");
         assert_eq!((r.spaces[0].hue, r.spaces[0].color.as_deref()), (3, None), "and a palette pick");
         assert_eq!(r.current().name, "Personal");
@@ -851,7 +875,7 @@ mod tests {
             {"url":"chrome://extensions/?id=cfgkpmnofieeifbffhinkhnpglkipllp","title":"Extensions"},
             {"url":"https://a.example","title":"A"}],"active":2}],"active_space":0,"history":[]}"#;
         let saved: Saved = serde_json::from_str(saved).unwrap();
-        let (r, _) = restore(&saved).unwrap();
+        let r = restore(&saved).unwrap();
         assert!(r.check().is_empty());
         let urls: Vec<(&str, &str)> = r.current().ordered().filter_map(|id| r.tab(id)).map(|t| (t.url.as_str(), t.title.as_str())).collect();
         assert_eq!(urls, vec![(crate::url::SETTINGS_URL, "Settings"), (crate::url::SETTINGS_URL, "Settings"), ("https://a.example", "A")]);
@@ -862,7 +886,7 @@ mod tests {
         let theme = crate::theme::Theme::default_theme();
         let legacy = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null},{"name":"Work","hue":1,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[]}"#;
         let saved: Saved = serde_json::from_str(legacy).unwrap();
-        let (r, _) = restore(&saved).unwrap();
+        let r = restore(&saved).unwrap();
         assert_eq!(r.spaces[0].hue, 0);
         assert_eq!(r.spaces[0].color(&theme), "#8FB3E6", "saved hue 0 remains Blue");
         assert_eq!(r.spaces[1].hue, 1);
@@ -883,7 +907,7 @@ mod tests {
         b.place_tab(t[0], home, true, 0).unwrap();
         b.place_tab(t[2], work, false, 0).unwrap();
         let urls = |b: &Browser, ids: &[crate::TabId]| ids.iter().map(|i| b.tab(*i).unwrap().url.clone()).collect::<Vec<_>>();
-        let (r, _) = restore(&save(&b, &[])).unwrap();
+        let r = restore(&save(&b)).unwrap();
         let (rh, rw) = (r.spaces[0].clone(), r.spaces[1].clone());
         assert_eq!(urls(&r, &rh.pinned), ["https://a.example", "https://b.example"]);
         assert_eq!(urls(&r, &rh.tabs), ["https://d.example"]);
@@ -946,22 +970,30 @@ mod tests {
         assert_eq!(h[1].title, "A updated");
 
         // Remove and restore losslessly (Undo).
-        let removed = remove_urls(&mut h, &["https://a.example/".into()]);
+        let removed = remove(&mut h, &Gone::pages(vec!["https://a.example/".into()]));
         assert_eq!(removed.len(), 1);
         assert_eq!(h.len(), 1);
-        restore_entries(&mut h, removed);
+        restore_entries(&mut h, removed.clone());
         assert_eq!(h.len(), 2);
 
-        // Session round-trips both modern epoch timestamps and legacy small counters.
-        visit(&mut h, "https://legacy.example", "Old", 5, 100);
-        let b = Browser::new("Personal");
-        let saved = save(&b, &h);
-        let json = serde_json::to_string(&saved).unwrap();
-        let parsed: Saved = serde_json::from_str(&json).unwrap();
-        let (_, rh) = restore(&parsed).unwrap();
-        assert_eq!(rh.len(), 3);
-        assert_eq!(rh.iter().find(|e| e.url == "https://a.example").unwrap().last, 1_797_118_200);
-        assert_eq!(rh.iter().find(|e| e.url == "https://legacy.example").unwrap().last, 5);
+        // Visited again before the Undo: both the old visits and the new one count.
+        remove(&mut h, &Gone::pages(vec!["https://a.example".into()]));
+        visit(&mut h, "https://a.example", "", 1_797_118_300, 100);
+        restore_entries(&mut h, removed);
+        let a = h.iter().find(|x| x.url == "https://a.example").unwrap();
+        assert_eq!((h.len(), a.visits, a.last, a.title.as_str()), (2, 3, 1_797_118_300, "A updated"));
+    }
+
+    /// History is in a database of its own now: a save from before still brings its tabs back,
+    /// and the next one holds no address that is only in history.
+    #[test]
+    fn an_old_save_with_history_in_it_still_restores_its_tabs() {
+        let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"tabs":[{"url":"https://a.example","title":"A"}],"active":0}],"active_space":0,
+            "history":[{"url":"https://visited.example/","title":"V","visits":3,"last":1797118200}]}"#;
+        let b = restore(&serde_json::from_str(old).unwrap()).unwrap();
+        assert_eq!(b.active_tab().unwrap().url, "https://a.example");
+        let json = serde_json::to_string(&save(&b)).unwrap();
+        assert!(!json.contains("history") && !json.contains("visited.example"), "{json}");
     }
 }
 
@@ -980,28 +1012,28 @@ mod split_tests {
         b.pin(z).unwrap();
         b.split(x, z, Side::Bottom).unwrap();
         b.select_tab(y).unwrap();
-        let saved = save(&b, &[]);
+        let saved = save(&b);
         assert_eq!(saved.spaces[0].splits, vec![SavedSplit { a: 1, b: 0, stacked: true, share: 500 }]);
-        let (r, _) = restore(&saved).unwrap();
+        let r = restore(&saved).unwrap();
         assert!(r.check().is_empty());
         let sp = r.current().splits[0];
         assert_eq!((r.tab(sp.a).unwrap().url.as_str(), r.tab(sp.b).unwrap().url.as_str(), sp.axis), ("https://x.example", "https://z.example", Axis::Column));
-        assert_eq!(save(&r, &[]), saved);
+        assert_eq!(save(&r), saved);
     }
 
     #[test]
     fn an_old_save_with_no_splits_loads_and_a_broken_split_is_dropped() {
         let old = r#"{"spaces":[{"name":"P","hue":0,"pinned":[],"tabs":[{"url":"https://a.example","title":""},{"url":"https://b.example","title":""}],"active":0}],"active_space":0,"history":[]}"#;
         let saved: Saved = serde_json::from_str(old).unwrap();
-        let (r, _) = restore(&saved).unwrap();
+        let r = restore(&saved).unwrap();
         assert!(r.current().splits.is_empty());
         // A split saved before the divider existed has no share: it comes back even.
         let unshared = old.replace(r#""active":0}"#, r#""active":0,"splits":[{"a":0,"b":1,"stacked":false}]}"#);
-        let (r, _) = restore(&serde_json::from_str(&unshared).unwrap()).unwrap();
+        let r = restore(&serde_json::from_str(&unshared).unwrap()).unwrap();
         assert_eq!(r.current().splits[0].share, Split::EVEN);
         let mut bad = saved.clone();
         bad.spaces[0].splits = vec![SavedSplit { a: 0, b: 0, stacked: false, share: 0 }, SavedSplit { a: 0, b: 9, stacked: false, share: 0 }, SavedSplit { a: 1, b: 0, stacked: false, share: 9999 }];
-        let (r, _) = restore(&bad).unwrap();
+        let r = restore(&bad).unwrap();
         assert!(r.check().is_empty());
         assert_eq!(r.current().splits.len(), 1, "only the good one stays");
         assert_eq!(r.current().splits[0].share, Split::MAX, "a damaged share is held to the range");
@@ -1046,13 +1078,13 @@ mod split_tests {
         let _ = b.create_folder(priv_id, "SecretFolder", Section::Kept, &[priv_tab]).unwrap();
         b.switch_space(s).unwrap();
 
-        let saved = save(&b, &[]);
+        let saved = save(&b);
         let json = serde_json::to_string(&saved).unwrap();
         assert!(!json.contains("secret.example"), "private kept link must never persist");
         assert!(!json.contains("SecretFolder"), "private folder must never persist");
 
         let parsed: Saved = serde_json::from_str(&json).unwrap();
-        let (r, _) = restore(&parsed).unwrap();
+        let r = restore(&parsed).unwrap();
         assert!(r.check().is_empty());
         let rs = &r.spaces[0];
         assert_eq!(rs.pinned.len(), 2);
@@ -1076,7 +1108,7 @@ mod split_tests {
         assert_eq!(rs.tabs.len(), 1);
         assert_eq!(r.tab(rs.tabs[0]).unwrap().url, "https://trains.example/bolzano");
         assert_eq!(rs.active, Some(rs.kept[0]));
-        assert_eq!(save(&r, &[]), parsed);
+        assert_eq!(save(&r), parsed);
         let _ = reg_loose;
     }
 
@@ -1084,7 +1116,7 @@ mod split_tests {
     fn old_pre_markers_session_loads_cleanly_with_pin_saved_url() {
         let old = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[{"url":"https://mail.example","title":"Mail"}],"tabs":[{"url":"https://news.example","title":"News"}],"active":1}],"active_space":0,"history":[]}"#;
         let saved: Saved = serde_json::from_str(old).unwrap();
-        let (r, _) = restore(&saved).unwrap();
+        let r = restore(&saved).unwrap();
         assert!(r.check().is_empty());
         let sp = &r.spaces[0];
         assert_eq!(sp.pinned.len(), 1);
@@ -1154,11 +1186,11 @@ mod split_tests {
         assert_eq!(b.archive_space(personal, 1_797_127_000), Err(crate::Refused::LastSpace));
 
         // JSON round-trip preserves stable ArchiveId and every archived field, excluding private.
-        let saved = save(&b, &[]);
+        let saved = save(&b);
         let json = serde_json::to_string(&saved).unwrap();
         assert!(!json.contains("Private"));
         let parsed: Saved = serde_json::from_str(&json).unwrap();
-        let (mut r, _) = restore(&parsed).unwrap();
+        let mut r = restore(&parsed).unwrap();
         assert!(r.check().is_empty(), "check after restore: {:?}", r.check());
         assert_eq!(r.archived.len(), 2);
         assert_eq!(r.archived[0].id, arch_id, "ArchiveId stays stable across restarts");
@@ -1166,8 +1198,8 @@ mod split_tests {
         let fresh = fresh_with_archives(&["New profile".into()], &parsed);
         assert!(fresh.tabs.is_empty());
         assert_eq!(fresh.spaces[0].name, "New profile");
-        assert_eq!(save(&fresh, &[]).archived, parsed.archived);
-        assert_eq!(save(&r, &[]), parsed);
+        assert_eq!(save(&fresh).archived, parsed.archived);
+        assert_eq!(save(&r), parsed);
 
         // Restoring the archived Space reproduces layout, URLs, metadata, open/closed, collapse, splits, colour, active.
         let restored_sid = r.restore_archived_space(arch_id).unwrap();
@@ -1207,7 +1239,7 @@ mod split_tests {
         // Backward compatibility: damaged archive JSON sanitizes cleanly.
         let damaged = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[],"archived":[{"id":0,"name":"Old","hue":2,"color":"bad-hex","pinned":[],"kept":[],"folders":[{"name":"","regular":false,"open":false,"tabs":[{"url":"https://a.example","title":"A","open":false}]},{"name":"Dup","regular":true,"open":true,"tabs":[{"url":"https://b.example","title":"B"}]},{"name":"dup","regular":true,"open":true,"tabs":[{"url":"https://c.example","title":"C"}]}],"tabs":[],"active":0,"splits":[{"a":0,"b":1,"stacked":false,"share":9999}]}]}"#;
         let parsed_bad: Saved = serde_json::from_str(damaged).unwrap();
-        let (r_bad, _) = restore(&parsed_bad).unwrap();
+        let r_bad = restore(&parsed_bad).unwrap();
         assert!(r_bad.check().is_empty(), "sanitized damaged archive passes check: {:?}", r_bad.check());
         assert_eq!(r_bad.archived.len(), 1);
         assert_ne!(r_bad.archived[0].id.0, 0);
@@ -1225,8 +1257,8 @@ mod split_tests {
         b.archive_space(side, 5).unwrap();
         let work = b.spaces[1].id;
         b.renew_jar(work).unwrap();
-        let json = serde_json::to_string(&save(&b, &[])).unwrap();
-        let (r, _) = restore(&serde_json::from_str(&json).unwrap()).unwrap();
+        let json = serde_json::to_string(&save(&b)).unwrap();
+        let r = restore(&serde_json::from_str(&json).unwrap()).unwrap();
         assert_eq!(r.spaces.iter().map(|s| s.jar).collect::<Vec<_>>(), vec![JarId(0), JarId(3)]);
         assert_eq!(r.archived[0].jar, JarId(2));
         assert_eq!(r.next_jar(), 4);
@@ -1240,11 +1272,11 @@ mod split_tests {
     fn a_save_from_before_jars_seeds_every_other_space_from_the_original_profile() {
         use crate::model::{JarId, JarPlan};
         let legacy = r#"{"spaces":[{"name":"Personal","hue":0,"pinned":[],"tabs":[],"active":null},{"name":"Work","hue":1,"pinned":[],"tabs":[],"active":null}],"active_space":0,"history":[],"archived":[{"id":9,"name":"Old","hue":2,"pinned":[],"tabs":[],"active":null}]}"#;
-        let (r, _) = restore(&serde_json::from_str(legacy).unwrap()).unwrap();
+        let r = restore(&serde_json::from_str(legacy).unwrap()).unwrap();
         assert_eq!(r.jar_plan(), JarPlan { keep: vec![JarId(0), JarId(1), JarId(2)], seed: vec![JarId(1), JarId(2)], wipe_original: false });
-        let again = serde_json::to_string(&save(&r, &[])).unwrap();
+        let again = serde_json::to_string(&save(&r)).unwrap();
         assert!(again.contains("\"next_jar\":3"), "{again}");
-        let (r2, _) = restore(&serde_json::from_str(&again).unwrap()).unwrap();
+        let r2 = restore(&serde_json::from_str(&again).unwrap()).unwrap();
         assert!(r2.jar_seeds.is_empty(), "seeded once: the next start copies nothing");
     }
 
@@ -1257,7 +1289,7 @@ mod split_tests {
         b.renew_jar(w).unwrap(); // Work: jar 2
         let side = b.new_space("Side"); // jar 3
         b.archive_space(side, 1).unwrap();
-        let saved = save(&b, &[]);
+        let saved = save(&b);
         // By name, not by place: Work first, Personal second, and a new name gets a fresh jar.
         let f = fresh_with_archives(&["Work".into(), "Personal".into(), "Reading".into()], &saved);
         assert_eq!(f.spaces.iter().map(|s| (s.name.as_str(), s.jar)).collect::<Vec<_>>(), vec![("Work", JarId(2)), ("Personal", JarId(0)), ("Reading", JarId(4))]);
@@ -1267,7 +1299,7 @@ mod split_tests {
         let mut d = Browser::first_run(&["Personal".into(), "Work".into()]);
         let p = d.spaces[0].id;
         d.close_space(p).unwrap();
-        let g = fresh_with_archives(&["Personal".into(), "Work".into()], &save(&d, &[]));
+        let g = fresh_with_archives(&["Personal".into(), "Work".into()], &save(&d));
         assert_eq!(g.spaces.iter().map(|s| (s.name.as_str(), s.jar)).collect::<Vec<_>>(), vec![("Personal", JarId(2)), ("Work", JarId(1))]);
     }
 }
