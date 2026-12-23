@@ -39,6 +39,8 @@ pub struct Options {
     pub own_nothing: bool,
     /// Ask Lointain to quit after this long, as the person closing it would.
     pub quit_after: Option<Duration>,
+    /// Print each step as the agent takes it, for a person watching the terminal.
+    pub live: bool,
 }
 
 /// Why the driver stops an agent.
@@ -206,16 +208,30 @@ fn on_a_command_line(token: &str) -> bool {
     crate::procs::ps(&["-axwwo", "command="]).contains(token)
 }
 
+/// Prints the steps taken since the last look. A step is said once its answer is in, so that a
+/// refused one says so; at the end (`all`) whatever is left is said.
+fn announce(record: &Record, shown: &mut usize, all: bool) {
+    let seen = record.seen.lock().unwrap();
+    while let Some(step) = seen.steps.get(*shown).filter(|s| all || s.ok.is_some()) {
+        *shown += 1;
+        eprintln!("  {:>2}  {}", *shown, crate::show::step_line(step));
+    }
+}
+
 /// Looks at the run's row, the clock and the process list while the agent works. Returns
 /// whether the token ever showed on a command line.
 #[allow(clippy::too_many_arguments)]
 fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<bool> {
-    let (timeout, cancel_after, mut quit_after, unlocked, agent) = (opts.timeout, opts.cancel_after, opts.quit_after, opts.unlocked, opts.agent.name());
+    let (timeout, cancel_after, mut quit_after, unlocked, agent, live) = (opts.timeout, opts.cancel_after, opts.quit_after, opts.unlocked, opts.agent.name(), opts.live);
     std::thread::spawn(move || {
         let mut done_since: Option<Instant> = None;
         let mut listed = false;
         let mut revoked = false;
+        let mut shown = 0;
         while !over.load(Ordering::Acquire) {
+            if live {
+                announce(&record, &mut shown, false);
+            }
             listed |= on_a_command_line(&token);
             if INTERRUPTED.load(Ordering::Acquire) || cancel_after.is_some_and(|after| started.elapsed() >= after) {
                 stopper.stop(Why::Cancelled);
@@ -252,6 +268,9 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
             }
             stopper.kill_if_stuck();
             std::thread::sleep(Duration::from_millis(250));
+        }
+        if live {
+            announce(&record, &mut shown, true);
         }
         listed
     })
@@ -306,6 +325,16 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     // Claude has no stand-in model: going on would start the real one on the person's plan.
     if opts.stub.is_some() && opts.agent == Agent::Claude {
         return Err("--stub: there is no stand-in model for Claude, so nothing was started".into());
+    }
+    // A real agent is never started with more than the browser: these two would do that.
+    if opts.stub.is_none() && opts.unlocked && opts.agent != Agent::Fake {
+        return Err("--unlocked: only with --stub. A real agent with its lock off could reach your files, so nothing was started".into());
+    }
+    if opts.stub.is_none() && opts.agent == Agent::Codex && opts.route == Route::Acp {
+        return Err("Codex over its ACP adapter keeps your AGENTS.md, your command rules and a file-patching tool, so it is not given a real task: use --route direct (the default), or add --stub to see what it keeps".into());
+    }
+    if opts.live {
+        eprintln!("{}: working (Ctrl-C stops it)", opts.agent.name());
     }
     std::fs::create_dir_all(&opts.out).map_err(|e| format!("cannot make {}: {e}", opts.out.display()))?;
     let transcript = opts.out.join("transcript.jsonl");

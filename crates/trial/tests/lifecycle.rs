@@ -85,6 +85,7 @@ impl Lointain {
             signed_out: false,
             own_nothing: false,
             quit_after: None,
+            live: false,
         }
     }
 
@@ -311,5 +312,17 @@ fn a_stand_in_is_refused_where_there_is_none() {
     (opts.agent, opts.stub) = (Agent::Claude, Some("http://127.0.0.1:1".into()));
     let Err(why) = drive::run(&opts) else { panic!("a stand-in Claude was started") };
     assert!(why.contains("stand-in"), "{why}");
+    assert!(!lointain.row.lock().unwrap().started);
+}
+
+/// No real agent is started with more than the browser, whatever the options say.
+#[test]
+fn a_real_agent_is_never_started_unlocked_or_over_a_lock_that_fails() {
+    let lointain = Lointain::start();
+    for (agent, route, unlocked) in [(Agent::OpenCode, Route::Acp, true), (Agent::Claude, Route::Direct, true), (Agent::Codex, Route::Acp, false)] {
+        let mut opts = lointain.options("answer");
+        (opts.agent, opts.route, opts.unlocked) = (agent, route, unlocked);
+        assert!(drive::run(&opts).is_err(), "{agent:?} {route:?} {unlocked}");
+    }
     assert!(!lointain.row.lock().unwrap().started);
 }

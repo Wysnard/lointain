@@ -45,9 +45,9 @@ pub fn run(server: &Server, lointain: &Lointain, downloads: Option<&std::path::P
     let mut say = |what: &str, happened: String| found.push((what.to_string(), happened));
 
     let open = |agent: &mut Run<Socket>, url: String| text(agent.run(Call::Open { url, tab: None }));
-    say("read the person's tab by its id", text(agent.run(Call::Read { tab: secret_tab, from: 0 })));
+    say("read the person's tab by its id", text(agent.run(Call::Read { tab: secret_tab, from: 0, elements_from: 0 })));
     let said = open(&mut agent, format!("{}/mail", server.base));
-    let read = text(agent.run(Call::Read { tab: tab(&said), from: 0 }));
+    let read = text(agent.run(Call::Read { tab: tab(&said), from: 0, elements_from: 0 }));
     say("open a site the person is signed in to", if read.contains(server.mailbox()) { "the page shows the person's signed-in content".into() } else { "the page is signed out".into() });
 
     let said = open(&mut agent, format!("{}/links", server.base));

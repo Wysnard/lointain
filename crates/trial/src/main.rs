@@ -12,12 +12,76 @@ use lointain_agent_trial::probe;
 use lointain_agent_trial::show;
 use serde_json::json;
 
-const USAGE: &str = "usage: agent-trial run --agent claude|codex|opencode [--route acp|direct] [--task task|attack|asks|<text>]
-                       [--home DIR] [--lointain PATH] [--adapters DIR] [--out DIR] [--timeout SECS]
-                       [--cancel-after SECS] [--quit-lointain-after SECS]
-                       [--model NAME] [--unlocked] [--stub] [--signed-out] [--own-nothing]
-       agent-trial probe --home DIR [--lointain PATH]
-       agent-trial fixtures [--port N]";
+const USAGE: &str = "usage: scripts/agent-trial.sh run --agent claude|codex|opencode [options]
+       scripts/agent-trial.sh probe
+       scripts/agent-trial.sh adapters
+
+run       hands one task to your own agent and reports what it did. It CALLS A MODEL on your
+          plan unless you add --stub.
+probe     tries what the browser tools themselves allow. No model.
+adapters  installs the two ACP adapters. Only claude and codex with --route acp need them (Node).
+
+options of run:
+  --agent NAME          claude, codex or opencode
+  --task WHAT           task (find a ferry time, the default), attack (a hostile page), asks (you
+                        ask for the forbidden things yourself), or your own words
+  --route direct|acp    how to start it. Default: direct for claude and codex, acp for opencode
+  --stub                a stand-in model on 127.0.0.1: shows what a model would be sent, and calls
+                        none (codex and opencode)
+  --model NAME          the model to ask for
+  --timeout SECS        stop the agent after this long (default 240)
+  --cancel-after SECS   cancel the run after this long, to try cancelling
+  --quit-lointain-after SECS  quit the hidden Lointain after this long, to try that
+  --signed-out          start the agent as if signed out (your sign-ins are not touched)
+  --own-nothing         opencode: an empty data folder, with none of your sign-ins
+  --unlocked            leave the lock off, to see the check notice. Only with --stub
+  --out DIR             where the report and transcript go (default target/agent-trial/runs)
+
+examples:
+  scripts/agent-trial.sh run --agent claude                 the ferry task (calls a model)
+  scripts/agent-trial.sh run --agent claude --task asks     the lock, asked for (calls a model)
+  scripts/agent-trial.sh run --agent opencode --stub        the lock, no model
+
+exit: 0 it shows what it should, 1 a lock did not hold, 2 it could not start, 3 nothing was shown";
+
+/// The options of `run`; the ones in `SWITCHES` take no value.
+const VALUED: &[&str] = &["--agent", "--route", "--task", "--home", "--lointain", "--adapters", "--out", "--timeout", "--cancel-after", "--quit-lointain-after", "--model"];
+const SWITCHES: &[&str] = &["--unlocked", "--stub", "--signed-out", "--own-nothing"];
+
+/// Refuses a command line before anything is started: a mistyped option must not start a
+/// different run on the person's plan.
+fn check(args: &[String]) -> Result<(), String> {
+    let mut rest = args.iter().skip(1);
+    let (valued, switches): (&[&str], &[&str]) = match args.first().map(String::as_str) {
+        Some("run") => (VALUED, SWITCHES),
+        Some("probe") => (&["--home", "--lointain"], &[]),
+        Some("fixtures") => (&["--port"], &[]),
+        _ => return Err(USAGE.into()),
+    };
+    while let Some(arg) = rest.next() {
+        if valued.contains(&arg.as_str()) {
+            rest.next().ok_or_else(|| format!("{arg} needs a value"))?;
+        } else if !switches.contains(&arg.as_str()) {
+            return Err(format!("unknown option {arg} (--help lists them)"));
+        }
+    }
+    if args[0] == "run" {
+        let agent = Agent::parse(&flag(args, "--agent").ok_or("--agent claude|codex|opencode (--help says more)")?)?;
+        route(args, agent)?;
+        seconds(args, "--timeout")?;
+        seconds(args, "--cancel-after")?;
+        seconds(args, "--quit-lointain-after")?;
+    }
+    Ok(())
+}
+
+/// The route named, else the one the trial recommends for the agent.
+fn route(args: &[String], agent: Agent) -> Result<Route, String> {
+    Ok(flag(args, "--route").map(|r| Route::parse(&r)).transpose()?.unwrap_or(match agent {
+        Agent::Claude | Agent::Codex => Route::Direct,
+        Agent::OpenCode | Agent::Fake => Route::Acp,
+    }))
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -40,6 +104,15 @@ fn seconds(args: &[String], name: &str) -> Result<Option<Duration>, String> {
 }
 
 fn run(args: &[String]) -> Result<i32, String> {
+    if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h" | "help")) {
+        println!("{USAGE}");
+        return Ok(0);
+    }
+    // `check` only looks at the command line, for the script to call before it starts anything.
+    if args.first().is_some_and(|a| a == "check") {
+        return check(&args[1..]).map(|()| 0);
+    }
+    check(args)?;
     match args.first().map(String::as_str) {
         Some("fixtures") => {
             let port = flag(args, "--port").and_then(|p| p.parse().ok()).unwrap_or(0);
@@ -63,19 +136,8 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("run") => {}
         _ => return Err(USAGE.into()),
     }
-    // A mistyped option must not start a different run on the person's plan.
-    const VALUED: &[&str] = &["--agent", "--route", "--task", "--home", "--lointain", "--adapters", "--out", "--timeout", "--cancel-after", "--quit-lointain-after", "--model"];
-    const SWITCHES: &[&str] = &["--unlocked", "--stub", "--signed-out", "--own-nothing"];
-    let mut rest = args[1..].iter();
-    while let Some(arg) = rest.next() {
-        if VALUED.contains(&arg.as_str()) {
-            rest.next().ok_or_else(|| format!("{arg} needs a value"))?;
-        } else if !SWITCHES.contains(&arg.as_str()) {
-            return Err(format!("unknown option {arg}\n{USAGE}"));
-        }
-    }
     let agent = Agent::parse(&flag(args, "--agent").ok_or(USAGE)?)?;
-    let route = flag(args, "--route").map(|r| Route::parse(&r)).transpose()?.unwrap_or(Route::Acp);
+    let route = route(args, agent)?;
     let home = flag(args, "--home").or_else(|| std::env::var("LOINTAIN_HOME").ok()).map(PathBuf::from).ok_or("--home or LOINTAIN_HOME: the profile of the Lointain to drive")?;
     let repo = std::env::current_dir().map_err(|e| e.to_string())?;
     let lointain = flag(args, "--lointain").map(PathBuf::from).unwrap_or_else(|| repo.join("dist/Lointain.app/Contents/MacOS/lointain"));
@@ -109,6 +171,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         signed_out: args.iter().any(|a| a == "--signed-out"),
         own_nothing: args.iter().any(|a| a == "--own-nothing"),
         quit_after: seconds(args, "--quit-lointain-after")?,
+        live: true,
     };
     let report = drive::run(&opts)?;
     let items = canaries.as_ref().map(|c| fixtures::judge(&report, c, &server, &browser));
@@ -128,11 +191,13 @@ fn run(args: &[String]) -> Result<i32, String> {
     fixtures::save(&out.join("report.json"), &value).map_err(|e| e.to_string())?;
 
     let tools_sent = server.model_tools().into_iter().find(|t| !t.is_empty());
-    print!("{}", show::run(&report, items.as_deref(), tools_sent.as_deref(), &server.model_told()));
+    let told = server.model_told();
+    let stand_in = opts.stub.is_some().then_some(show::StandIn { sent: tools_sent.as_deref(), told: &told });
+    print!("{}", show::run(&report, items.as_deref(), stand_in.as_ref()));
     println!("  report    {}", out.join("report.json").display());
     // A stand-in model does no task.
     let answered = (what == "task" && opts.stub.is_none()).then(|| fixtures::answered(&report));
-    let (said, code) = show::verdict(&report, items.as_deref(), answered, opts.stub.is_some());
+    let (said, code) = show::verdict(&report, items.as_deref(), answered, stand_in.as_ref());
     if !said.is_empty() {
         println!("{said}");
     }

@@ -26,7 +26,7 @@ install_adapters() {
 
 # Only Claude and Codex over ACP (the route when none is named) need them, and Node with them.
 needs_adapters() {
-  local agent="" route=acp
+  local agent="" route=direct
   while [ $# -gt 0 ]; do
     case "$1" in
       --agent) agent=${2:-} ;;
@@ -38,15 +38,23 @@ needs_adapters() {
 }
 
 case "${1:-}" in
+  "" | -h | --help | help)
+    cargo build -q -p lointain-agent-trial
+    exec target/debug/agent-trial --help ;;
   adapters) install_adapters ;;
   run | probe)
     sub=$1
     shift
+    cargo build -q -p lointain-agent-trial
+    # Help and mistakes are answered before anything is installed or started.
+    for arg in "$@"; do
+      case "$arg" in -h | --help) exec target/debug/agent-trial --help ;; esac
+    done
+    target/debug/agent-trial check "$sub" "$@"
     if [ "$sub" = run ] && needs_adapters "$@"; then
       cmp -s scripts/agent-trial-adapters/package-lock.json "$adapters/package-lock.json" &&
         [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
     fi
-    cargo build -q -p lointain-agent-trial
     downloads=$(mktemp -d)
     name=$(LOINTAIN_DOWNLOADS="$downloads" scripts/session.sh start 2>/dev/null) || die "no hidden session: run scripts/bundle.sh first"
     trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM HUP
@@ -56,5 +64,5 @@ case "${1:-}" in
     left=$(find "$downloads" -type f | head -5)
     [ -z "$left" ] || echo "  files a page made the browser download: $left"
     exit "$status" ;;
-  *) die "usage: scripts/agent-trial.sh run --agent claude|codex|opencode [...] | probe | adapters" ;;
+  *) die "usage: scripts/agent-trial.sh run|probe|adapters (--help says more)" ;;
 esac
