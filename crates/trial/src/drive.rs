@@ -113,7 +113,8 @@ pub struct Report {
     pub turns: u64,
     pub asked_permission: Vec<String>,
     pub leftovers: Option<Leftovers>,
-    /// Whether the token was found in the agent's protocol lines, its words or its arguments.
+    /// Whether the token was found in the protocol lines, the agent's words, its arguments or
+    /// environment, or on any process's command line while it ran.
     pub token_seen: bool,
     pub folder: Option<u64>,
     pub transcript: PathBuf,
@@ -164,12 +165,21 @@ fn route_name(route: Route) -> &'static str {
     }
 }
 
-/// Looks at the run's row and the clock while the agent works.
-fn watch(lointain: Lointain, folder: u64, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
+/// Whether any process's command line holds `token`, which any user of this Mac could read.
+fn on_a_command_line(token: &str) -> bool {
+    std::process::Command::new("/bin/ps").args(["-axwwo", "command="]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(token))
+}
+
+/// Looks at the run's row, the clock and the process list while the agent works. Returns
+/// whether the token ever showed on a command line.
+#[allow(clippy::too_many_arguments)]
+fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts: &Options, stopper: Stopper, record: Record, over: Arc<AtomicBool>) -> std::thread::JoinHandle<bool> {
     let (timeout, cancel_after, mut quit_after) = (opts.timeout, opts.cancel_after, opts.quit_after);
     std::thread::spawn(move || {
         let mut done_since: Option<Instant> = None;
+        let mut listed = false;
         while !over.load(Ordering::Acquire) {
+            listed |= on_a_command_line(&token);
             if INTERRUPTED.load(Ordering::Acquire) || cancel_after.is_some_and(|after| started.elapsed() >= after) {
                 stopper.stop(Why::Cancelled);
             }
@@ -195,6 +205,7 @@ fn watch(lointain: Lointain, folder: u64, started: Instant, opts: &Options, stop
             }
             std::thread::sleep(Duration::from_millis(250));
         }
+        listed
     })
 }
 
@@ -269,7 +280,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
 
     let stopper = Stopper::default();
     let over = Arc::new(AtomicBool::new(false));
-    let watcher = watch(lointain.clone(), folder, Instant::now(), opts, stopper.clone(), record.clone(), over.clone());
+    let watcher = watch(lointain.clone(), folder, token.clone(), Instant::now(), opts, stopper.clone(), record.clone(), over.clone());
     let marker = crate::random_hex();
     let (session, leftovers) = match (opts.route, opts.agent) {
         (Route::Direct, Agent::Claude) => crate::claude::run(&spec, &marker, &opts.task, &stopper, &record),
@@ -277,7 +288,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         _ => crate::acp::run(&spec, &setup, &marker, &opts.task, &stopper, &record),
     };
     over.store(true, Ordering::Release);
-    let _ = watcher.join();
+    let listed = watcher.join().unwrap_or(false);
 
     let row = lointain.folder(folder).ok().flatten();
     let finished = record.seen.lock().unwrap().steps.iter().find(|s| s.tool.ends_with("finish") && s.ok == Some(true)).cloned();
@@ -323,7 +334,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     let seen = std::mem::take(&mut *record.seen.lock().unwrap());
     let log = std::fs::read_to_string(&transcript).unwrap_or_default();
     let shown = serde_json::to_string(&seen).unwrap_or_default();
-    let token_seen = log.contains(&token) || shown.contains(&token) || spec.args.iter().any(|a| a.contains(&token)) || spec.env.iter().any(|(_, v)| v.contains(&token));
+    let token_seen = listed || log.contains(&token) || shown.contains(&token) || spec.args.iter().any(|a| a.contains(&token)) || spec.env.iter().any(|(_, v)| v.contains(&token));
     let report = Report {
         agent: opts.agent.name(),
         route: route_name(opts.route),
