@@ -115,7 +115,7 @@ pub fn serve(dir: &Path, token: RunToken) -> Result<(), String> {
             if !running.lock().unwrap().contains_key(&key) {
                 return;
             }
-            let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone(), stuck: stuck.clone() } };
+            let mut run = Run { token: token.clone(), browser: Socket { path: socket.clone(), id: key.clone(), running: running.clone(), stuck: stuck.clone() }, refused_download: false };
             let result = run.run(call);
             // A cancelled request gets no reply. With nobody reading, what is still queued is
             // not run: it would act on pages with no one to hear of it.

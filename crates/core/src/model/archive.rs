@@ -20,6 +20,7 @@ pub struct ArchivedFolder {
     pub tabs: Vec<ArchivedTab>,
     pub color: Option<SpaceColor>,
     pub owner: Option<FolderOwner>,
+    pub task: Option<Box<crate::agent_task::Task>>,
 }
 
 /// One folder let go on its own, out of a space that stays: it waits on the shelf.
@@ -160,6 +161,7 @@ impl Browser {
             tabs: f.tabs.iter().map(|&tid| self.snapshot_archived_tab(tid, f.section == Section::Kept)).collect(),
             color: f.color.clone(),
             owner: handed_back(&f.owner),
+            task: ended_task(f),
         }
     }
 
@@ -385,6 +387,7 @@ impl Browser {
                         tabs: f_tabs,
                         color: af.color.clone(),
                         owner: handed_back(&af.owner),
+                        task: af.task.clone(),
                     });
                 } else if preserved {
                     kept_ids.extend(f_tabs);
@@ -601,7 +604,7 @@ impl Browser {
         let base: String = af.name.trim().chars().take(MAX_FOLDER_NAME).collect();
         let base = if base.is_empty() { "Folder".to_string() } else { base };
         let name = Self::unique_folder_name(s, &base);
-        let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: handed_back(&af.owner) };
+        let folder = Folder { id: fid, name, section: af.section, open: af.open, tabs: ids.clone(), color: af.color.clone(), owner: handed_back(&af.owner), task: af.task.clone() };
         let at = at.map_or(s.folders.len(), |i| i.min(s.folders.len()));
         s.folders.insert(at, folder);
         (fid, ids)
@@ -613,4 +616,11 @@ impl Browser {
 /// waits for the person rather than showing a run with no agent behind it.
 fn handed_back(owner: &Option<FolderOwner>) -> Option<FolderOwner> {
     owner.as_ref().map(|o| FolderOwner { agent: o.agent.clone(), done: true, result: o.result.clone() })
+}
+
+/// `f`'s task as it stands once the folder has left: a run still going was stopped by that.
+fn ended_task(f: &Folder) -> Option<Box<crate::agent_task::Task>> {
+    let mut copy = f.clone();
+    super::folders::stop_task(&mut copy);
+    copy.task
 }

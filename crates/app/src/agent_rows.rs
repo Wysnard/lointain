@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lointain_core::agent_row::{self, AskRefused, Desk, Ending, Verb};
+use lointain_core::agent_task::{Fix, Outcome};
 use lointain_core::cli::IpcResponse;
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId, url};
@@ -37,6 +38,8 @@ pub struct AgentRows {
     pub now_ms: u64,
     /// Questions already announced by a notice, or seen on their row.
     told: BTreeSet<u64>,
+    /// Questions the person has had on screen. Put out of sight again, one gets its notice.
+    sighted: BTreeSet<u64>,
     /// What the person has just answered on a run's row, and when: the row says so for a
     /// moment, so a press is seen to have landed.
     answered: BTreeMap<FolderId, (String, u64)>,
@@ -114,7 +117,12 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
             let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
             let newest = own.last().and_then(|&t| host(s, t));
-            (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false)
+            // A task from the bar that has opened nothing yet is not idle: say what it is at.
+            match f.task.is_some() && own.is_empty() && loading.is_none() {
+                true if !crate::agent_task::started(s, f.id) => (format!("Starting {agent}…"), false),
+                true => (format!("{agent} is thinking"), false),
+                false => (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false),
+            }
         }
     };
     let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: q.armed(now) });
@@ -149,6 +157,108 @@ pub fn buttons_look_ready(s: &State, fid: FolderId) -> bool {
 /// is when the tab on screen is in it.
 pub fn folder_keys(s: &State, fid: FolderId) -> Option<(String, String)> {
     (s.bar_folder() == Some(fid)).then(|| (s.keymap.hint("folder.keep"), s.keymap.hint("folder.let_go")))
+}
+
+// ---- A task's buttons ----------------------------------------------------------------------------
+
+/// What can be pressed on the folder of a task from the bar, besides Keep and Let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Stop,
+    Read,
+    /// The row already shows the whole answer: all that is left to do with it is copy it.
+    Copy,
+    SignIn,
+    Install,
+    Again,
+}
+
+impl Act {
+    /// The end of its element's key.
+    pub fn name(self) -> &'static str {
+        match self {
+            Act::Stop => "stop",
+            Act::Read => "read",
+            Act::Copy => "copy",
+            Act::SignIn => "signin",
+            Act::Install => "install",
+            Act::Again => "again",
+        }
+    }
+
+    pub const ALL: [Act; 6] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again];
+
+    pub fn words(self) -> &'static str {
+        match self {
+            Act::Stop => "Stop",
+            Act::Read => "Read answer",
+            Act::Copy => "Copy answer",
+            Act::SignIn => "Sign in with Claude Code",
+            Act::Install => "How to install it",
+            Act::Again => "Run again",
+        }
+    }
+}
+
+/// Why the task on `f` has no answer; `None` when it has one, or `f` has no task. A task that left
+/// neither a sentence nor a reason was stopped.
+pub fn unanswered(f: &Folder) -> Option<Outcome> {
+    let t = f.task.as_deref()?;
+    t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped))
+}
+
+/// The buttons `f` shows now, top to bottom.
+pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
+    let Some(t) = f.task.as_deref() else { return vec![] };
+    let read = t.sentence.as_ref().map(|_| if t.has_more() { Act::Read } else { Act::Copy });
+    match &f.owner {
+        Some(o) if !o.done => crate::agent_task::stoppable(s, f.id).then_some(Act::Stop).into_iter().collect(),
+        Some(_) => {
+            let outcome = unanswered(f);
+            let fix = outcome.and_then(Outcome::fix).map(|fix| match fix {
+                Fix::SignIn => Act::SignIn,
+                Fix::Install => Act::Install,
+            });
+            let again = (s.config.agents.ask).then_some(Act::Again).filter(|_| outcome.is_some());
+            fix.into_iter().chain(again).chain(read.filter(|_| f.open)).collect()
+        }
+        // Kept: the answer stays to read while the folder is open.
+        None => read.filter(|_| f.open).into_iter().collect(),
+    }
+}
+
+/// The person pressed `act` on folder `fid`.
+pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
+    if !buttons_ready(s, fid, tx.clock()) {
+        return;
+    }
+    match act {
+        Act::Stop => crate::agent_task::stop(s, fid),
+        Act::Read => return crate::agent_task::open_answer(s, fid, tx),
+        Act::Copy => {
+            crate::agent_task::seen(s, fid);
+            s.copy_answer(fid, tx);
+        }
+        Act::SignIn => crate::agent_task::sign_in(s),
+        Act::Install => crate::agent_task::get_claude(s),
+        Act::Again => {
+            if crate::agent_task::run_again(s, fid, tx.clock()) {
+                vacate(s, fid);
+            }
+        }
+    }
+    tx.animated();
+}
+
+/// Buttons on `fid` are about to be replaced by others: the new ones take no press for a moment,
+/// so one meant for the old ones does nothing.
+pub fn vacate(s: &mut State, fid: FolderId) {
+    s.agent_rows.vacated.insert(fid, None);
+}
+
+/// For scenes: as if the wait of buttons that have just changed were over.
+pub(crate) fn settle_buttons(s: &mut State) {
+    s.agent_rows.vacated.clear();
 }
 
 // ---- The run's steps ----------------------------------------------------------------------------
@@ -218,6 +328,7 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
 /// Sends the one reply question `id`'s caller gets.
 fn tell(s: &mut State, id: u64, ending: Ending, label: Option<String>) {
     s.agent_rows.told.remove(&id);
+    s.agent_rows.sighted.remove(&id);
     if let Some(fid) = s.agent_rows.asked_in.remove(&id) {
         s.toast.clear_source(ToastSource::Question(fid.0));
         if can_answer_see(s, fid) {
@@ -329,6 +440,11 @@ fn sidebar_showing(s: &State) -> bool {
     (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
 }
 
+/// The sidebar shows the Space folder `fid` is in: its row is at most a scroll away.
+pub fn row_reachable(s: &State, fid: FolderId) -> bool {
+    sidebar_showing(s) && s.b.current().folder(fid).is_some()
+}
+
 /// The person can see folder `fid`'s row now.
 fn in_view(s: &State, fid: FolderId) -> bool {
     sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.seen.contains(&fid)
@@ -396,7 +512,12 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
             // Seen: its notice has done its work.
             said |= s.toast.clear_source(ToastSource::Question(fid.0));
             s.agent_rows.told.insert(id);
+            s.agent_rows.sighted.insert(id);
             continue;
+        }
+        // Seen, and then the sidebar went away or the person left the Space: the run still waits.
+        if !row_reachable(s, fid) && s.agent_rows.sighted.remove(&id) {
+            s.agent_rows.told.remove(&id);
         }
         if s.agent_rows.told.contains(&id) {
             continue;

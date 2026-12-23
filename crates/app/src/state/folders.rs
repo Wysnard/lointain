@@ -499,6 +499,8 @@ impl State {
     /// it back waiting for the person, never as a run with no agent behind it.
     pub fn end_run(&mut self, fid: FolderId) {
         self.runs.end(fid);
+        // A task still going when its run ends was stopped by whatever ended it.
+        self.b.stop_running_task(fid);
         if let Some(sp) = self.b.folder_space(fid)
             && self.b.space(sp).and_then(|x| x.folder(fid)).is_some_and(|f| f.agent_running())
         {

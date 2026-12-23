@@ -97,6 +97,7 @@ impl Browser {
             tabs: vec![],
             color: None,
             owner: None,
+            task: None,
         });
         for (idx, &tid) in initial_tabs.iter().enumerate() {
             self.place_tab_at(tid, space, Placement::Folder(fid), idx)?;
@@ -152,6 +153,7 @@ impl Browser {
         f.section = section;
         // Keeping a folder makes it the person's: an agent's run over it ends there.
         if preserved {
+            stop_task(f);
             f.owner = None;
         }
         Ok(())
@@ -418,6 +420,42 @@ impl Browser {
         Ok(())
     }
 
+    /// The task kept with folder `fid`, wherever it is.
+    pub fn task_mut(&mut self, fid: FolderId) -> Option<&mut crate::agent_task::Task> {
+        let space = self.folder_space(fid)?;
+        self.space_mut(space)?.folder_mut(fid)?.task.as_deref_mut()
+    }
+
+    /// Puts `task` on folder `fid`.
+    pub fn set_task(&mut self, fid: FolderId, task: crate::agent_task::Task) -> Result<(), Refused> {
+        let space = self.folder_space(fid).ok_or(Refused::NoSuchFolder)?;
+        self.space_mut(space).and_then(|s| s.folder_mut(fid)).ok_or(Refused::NoSuchFolder)?.task = Some(Box::new(task));
+        Ok(())
+    }
+
+    /// Sets a handed-back task's folder going again, without its old answer. Returns the words
+    /// to hand over; `None` for a folder whose run is still going or that has no task.
+    pub fn restart_task(&mut self, fid: FolderId) -> Option<String> {
+        let space = self.folder_space(fid)?;
+        let f = self.space_mut(space)?.folder_mut(fid)?;
+        let owner = f.owner.as_mut().filter(|o| o.done)?;
+        let task = f.task.as_mut()?;
+        let words = task.words.clone();
+        **task = crate::agent_task::Task::new(&words);
+        owner.done = false;
+        owner.result = None;
+        Some(words)
+    }
+
+    /// The task of a folder whose run is about to be taken away was stopped by that.
+    pub fn stop_running_task(&mut self, fid: FolderId) {
+        if let Some(space) = self.folder_space(fid)
+            && let Some(f) = self.space_mut(space).and_then(|s| s.folder_mut(fid))
+        {
+            stop_task(f);
+        }
+    }
+
     /// The sentence a handed-back run leaves on its folder, cleaned as any agent's words are;
     /// nothing for an empty one. Refused (`NotOwned`) on a folder no agent owns.
     pub fn set_folder_result(&mut self, space: SpaceId, fid: FolderId, words: &str) -> Result<(), Refused> {
@@ -490,6 +528,7 @@ impl Browser {
             self.snapshot_archived_folder(f)
         };
         af.owner = None;
+        af.task = None;
         if af.section == Section::Kept {
             for t in &mut af.tabs {
                 // A copy starts at the kept link, not where its page wandered.
@@ -548,5 +587,16 @@ impl Browser {
     pub fn put_back_folder(&mut self, space: SpaceId, af: &ArchivedFolder, position: usize) -> Result<(FolderId, Vec<TabId>), Refused> {
         self.space(space).ok_or(Refused::NoSuchSpace)?;
         Ok(self.insert_folder_copy_at(space, af, Some(position)))
+    }
+}
+
+/// Marks the task of a folder whose run is still going as stopped, before the run is taken away.
+pub(super) fn stop_task(f: &mut Folder) {
+    let running = f.owner.as_ref().is_some_and(|o| !o.done);
+    if let Some(t) = f.task.as_mut()
+        && running
+        && t.outcome.is_none()
+    {
+        t.outcome = Some(crate::agent_task::Outcome::Stopped);
     }
 }

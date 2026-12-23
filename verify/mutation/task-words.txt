@@ -1,0 +1,50 @@
+$ cargo test -q -p lointain-core agent_task::tests
+mutate task-words
+files crates/core/src/agent_task.rs
+planted 25 of 216 possible edits (sampled, seed 1, at most 25).
+killed    19. The check failed on a planted defect.
+survived  6. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     19 of 25 caught of the defects that ran, 76%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/agent_task.rs:21  number: 1000 becomes 1001
+  crates/core/src/agent_task.rs:257  number: 500 becomes 501
+  crates/core/src/agent_task.rs:263  word: "x" becomes "no_credit"
+  crates/core/src/agent_task.rs:263  word: "x" becomes "outdated"
+  crates/core/src/agent_task.rs:264  number: 3 becomes 4
+  crates/core/src/agent_task.rs:297  word: "x" becomes "offline"
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  crates/core/src/agent_task.rs:21  number: 1000 becomes 1001
+  killed    crates/core/src/agent_task.rs:33  compare: < becomes <=. exit 101
+  killed    crates/core/src/agent_task.rs:35  compare: > becomes >=. exit 101
+  killed    crates/core/src/agent_task.rs:92  word: "not_signed_in" becomes "no_credit". exit 101
+  killed    crates/core/src/agent_task.rs:92  word: "not_signed_in" becomes "unlocked". exit 101
+  killed    crates/core/src/agent_task.rs:94  word: "no_credit" becomes "not_signed_in". exit 101
+  killed    crates/core/src/agent_task.rs:94  word: "no_credit" becomes "plan_limit". exit 101
+  killed    crates/core/src/agent_task.rs:95  word: "offline" becomes "plan_limit". exit 101
+  killed    crates/core/src/agent_task.rs:96  word: "outdated" becomes "not_installed". exit 101
+  killed    crates/core/src/agent_task.rs:96  word: "outdated" becomes "not_signed_in". exit 101
+  killed    crates/core/src/agent_task.rs:97  word: "unlocked" becomes "outdated". exit 101
+  killed    crates/core/src/agent_task.rs:102  word: "interrupted" becomes "offline". exit 101
+  killed    crates/core/src/agent_task.rs:102  word: "interrupted" becomes "outdated". exit 101
+  killed    crates/core/src/agent_task.rs:185  arithmetic: + becomes -. exit 101
+  killed    crates/core/src/agent_task.rs:216  word: "Task" becomes "not_signed_in". exit 101
+  killed    crates/core/src/agent_task.rs:216  word: "Task" becomes "offline". exit 101
+  survived  crates/core/src/agent_task.rs:257  number: 500 becomes 501
+  killed    crates/core/src/agent_task.rs:258  word: "a" becomes "not_signed_in". exit 101
+  killed    crates/core/src/agent_task.rs:258  word: "a" becomes "no_credit". exit 101
+  survived  crates/core/src/agent_task.rs:263  word: "x" becomes "no_credit"
+  survived  crates/core/src/agent_task.rs:263  word: "x" becomes "outdated"
+  survived  crates/core/src/agent_task.rs:264  number: 3 becomes 4
+  killed    crates/core/src/agent_task.rs:287  word: "a" becomes "not_signed_in". exit 101
+  killed    crates/core/src/agent_task.rs:288  word: "Task" becomes "no_credit". exit 101
+  survived  crates/core/src/agent_task.rs:297  word: "x" becomes "offline"

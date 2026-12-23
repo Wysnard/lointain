@@ -3,7 +3,9 @@
 
 pub mod agent_row;
 pub mod agent_run;
+pub mod agent_task;
 pub mod bookmark_import;
+pub mod claude_code;
 pub mod cli;
 pub mod commands;
 pub mod config;

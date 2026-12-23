@@ -9,6 +9,8 @@ mod address_pill;
 mod agent_rows;
 #[path = "ui_flows/archived_spaces.rs"]
 mod archived_spaces;
+#[path = "ui_flows/ask_agent.rs"]
+mod ask_agent;
 #[path = "ui_flows/audio_tabs.rs"]
 mod audio_tabs;
 #[path = "ui_flows/bar_numbers.rs"]

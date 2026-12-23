@@ -305,6 +305,7 @@ impl State {
                     {
                         // Its page opened it: the run's own.
                         self.runs.opened(fid, id);
+                        crate::agent_task::block(self, id, fid);
                         self.ensure_engine_tab(id);
                         self.dirty = true;
                         return true;
@@ -312,7 +313,13 @@ impl State {
                     return false;
                 }
                 let before = self.b.current().active;
+                // Opened by a run's page the person is looking at: theirs to keep, but it saves
+                // nothing while the run goes.
+                let run = crate::agent_task::run_of(self, TabId(from));
                 if let Ok(id) = self.b.new_tab(space, &clean) {
+                    if let Some(fid) = run {
+                        crate::agent_task::block(self, id, fid);
+                    }
                     self.ensure_engine_tab(id);
                     if foreground && space == self.b.active_space {
                         self.close_site_info();
@@ -325,6 +332,7 @@ impl State {
             }
             E::Shortcut(s) => self.shortcut(&s, tx),
             E::PopoverClosed => self.popover = None,
+            E::DownloadRefused { tab } => crate::agent_task::refused(self, TabId(tab)),
             E::Download(d) => {
                 // Chromium may deliver a final update after End Private cleared the list.
                 if d.private && self.b.private_space().is_none() {

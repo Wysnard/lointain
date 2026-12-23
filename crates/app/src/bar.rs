@@ -517,7 +517,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         })
         .unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
-    let room = (bottom - top - 58.0 - 1.0 - 1.0 - FOOTER_H - 6.0).max(ROW * 2.0 + 12.0);
+    let asks = crate::agent_task::words_in_bar(s).is_some();
+    let ask_h = if asks { ASK_H } else { 0.0 };
+    let room = (bottom - top - 58.0 - 1.0 - 1.0 - FOOTER_H - ask_h - 6.0).max(ROW * 2.0 + 12.0);
     let row_h = if scoped.is_some() { ROW } else { RESULT_ROW };
     let sep = bar_line(&l);
     let section_color = if l.dark { l.muted.alpha(0.86) } else { l.muted.alpha(0.92) };
@@ -813,7 +815,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(glass)
         .child(head.key("bar-head"))
         .child(el().key("bar-sep").w_full().h(1.0).fill(sep));
-    let content = content.child(list.key("bar-list")).child(foot);
+    let content = content.child(list.key("bar-list"));
+    let content = if asks { content.child(ask_strip(&l, look_key)) } else { content };
+    let content = content.child(foot);
     let rim = if l.dark { l.ink.alpha(0.06) } else { Color::WHITE.alpha(if blur { 0.60 } else { 0.45 }) };
     let mut glass_layer = col()
         .w_full()
@@ -874,6 +878,37 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .items_center()
         .pt(top)
         .child(panel)
+}
+
+/// The height of the line that offers the person's agent.
+const ASK_H: f32 = 42.0;
+
+/// The line under the results that hands what is typed to the person's agent: a button, with
+/// its key. Not a row of the list, so it never takes the selection or a number.
+fn ask_strip(l: &Look, look_key: u64) -> El {
+    memo("bar-ask", look_key, || {
+        let button = row()
+            .key("bar-ask")
+            .role("button")
+            .label("Ask your agent, which runs Claude Code")
+            .shortcut_hint("⌥↵")
+            .w_full()
+            .h(ASK_H - 9.0)
+            // The columns of a result row. No fill until the pointer is on it: a filled row reads
+            // as the selected one.
+            .px(13.0)
+            .gap(12.0)
+            .center_y()
+            .radius(9.0)
+            .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, tx))
+            .child(ui_bar::result_lead(icon(&icons::SPARK, 16.0).color(l.command_tone().ink)))
+            .child(text("Ask your agent").font(l.font(13.5, 580.0)).color(l.ink).shrink_by(0.0))
+            .child(text("runs Claude Code").font(l.font(12.0, 450.0)).color(bar_meta_color(l, false)).grow(1.0).min_w(0.0).truncate())
+            .child(ui_bar::key_cap(l, "⌥↵"));
+        row().w_full().h(ASK_H).px(8.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], bar_line(l)).child(button)
+    })
 }
 
 /// The top of each row in the list, as [`view`] lays it out: a heading over each new group, and a
@@ -1730,6 +1765,14 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => {
             if s.bar.query.preedit().is_some() {
                 return false;
+            }
+            // ⌥↵ hands the words to the person's agent, and is never ↵ by another name: where
+            // there is nothing to hand over it does nothing. With the feature off it is ↵.
+            if ev.mods.alt && s.config.agents.ask {
+                if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.shift && !tx.key_repeat() {
+                    crate::agent_task::ask_from_bar(s, tx);
+                }
+                return true;
             }
             if scoped {
                 let items = s.scope_items();

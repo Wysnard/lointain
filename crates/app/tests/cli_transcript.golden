@@ -779,6 +779,9 @@ stdout:
   },
   "history": {
     "keep_days": 365
+  },
+  "agents": {
+    "ask": true
   }
 }
 stderr:
@@ -804,6 +807,7 @@ downloads.sidebar        On                       [bool (true|false)]
 downloads.preview_pdfs   On                       [bool (true|false)]
 restore_session          On                       [bool (true|false)]
 home                     None                     [string]
+agents.ask               On                       [bool (true|false)]
 tabs.sleep_after         2 h                      [minutes (whole number, 0 = never)]
 tabs.max_awake           No limit                 [tabs (whole number, 0 = no limit)]
 shelf.keep_days          30 days                  [days (whole number, 0 = never)]
@@ -981,6 +985,15 @@ stdout:
     "value": ""
   },
   {
+    "description": "⌥↵ hands what you typed to your agent, which runs Claude Code in your Space with the accounts you are signed in to there",
+    "display": "On",
+    "key": "agents.ask",
+    "section": "GENERAL",
+    "title": "Ask your agent from the command bar",
+    "type": "bool (true|false)",
+    "value": true
+  },
+  {
     "description": "Minutes a tab stays out of view before its page is let go (0 = never)",
     "display": "2 h",
     "key": "tabs.sleep_after",
@@ -1080,12 +1093,12 @@ $ lointain config get nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
 
 $ lointain --json config get nope.key
 exit: Some(1)
 stdout:
-{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys."}
+{"ok":false,"error":"unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys."}
 stderr:
 
 $ lointain config set transparency high
@@ -1099,6 +1112,9 @@ exit: Some(0)
 stdout:
 {
   "config": {
+    "agents": {
+      "ask": true
+    },
     "ai": {
       "endpoint": "",
       "model": "",
@@ -1187,6 +1203,9 @@ exit: Some(0)
 stdout:
 {
   "config": {
+    "agents": {
+      "ask": true
+    },
     "ai": {
       "endpoint": "",
       "model": "",
@@ -1251,13 +1270,16 @@ $ lointain config reset nope.key
 exit: Some(1)
 stdout:
 stderr:
-error: unknown config key 'nope.key'. Run `lointain config list` to see all 26 keys.
+error: unknown config key 'nope.key'. Run `lointain config list` to see all 27 keys.
 
 $ lointain --json config reset
 exit: Some(0)
 stdout:
 {
   "config": {
+    "agents": {
+      "ask": true
+    },
     "ai": {
       "endpoint": "",
       "model": "",

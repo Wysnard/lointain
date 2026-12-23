@@ -1574,6 +1574,7 @@ Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig 
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("DOWNLOADS") | false
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
@@ -1606,6 +1607,7 @@ Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit 
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 ## settings default "dark"
@@ -1613,6 +1615,7 @@ Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(Sett
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
@@ -1631,6 +1634,7 @@ Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig 
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("SIDEBAR") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
+Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
@@ -2030,6 +2034,25 @@ Command | Set Home page URL to “https://x.example/?q={}” | home · currently
 Command | Set Home page URL to “two” | home · currently None | Save | SetConfig { key: "home", raw: "two" } | None | Some("NEW VALUE") | false
 ## setting_edit default home "bad value"
 Command | Set Home page URL to “bad value” | home · currently None | Save | SetConfig { key: "home", raw: "bad value" } | None | Some("NEW VALUE") | false
+## setting_edit default agents.ask ""
+Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "on"
+Command | On | agents.ask = true | Current | SetConfig { key: "agents.ask", raw: "true" } | Some("Current") | None | false
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "off"
+Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw: "false" } | None | None | false
+## setting_edit default agents.ask "auto"
+## setting_edit default agents.ask "90"
+## setting_edit default agents.ask "3 h"
+## setting_edit default agents.ask "30 m"
+## setting_edit default agents.ask "never"
+## setting_edit default agents.ask "soonish"
+## setting_edit default agents.ask "Kagi"
+## setting_edit default agents.ask "duck"
+## setting_edit default agents.ask "https://x.example/?q={}"
+## setting_edit default agents.ask "two"
+## setting_edit default agents.ask "bad value"
 ## setting_edit default tabs.sleep_after ""
 Command | Never | tabs.sleep_after = 0 | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 Command | 30 min | tabs.sleep_after = 30 | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } | None | None | false
@@ -2387,6 +2410,7 @@ Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig 
 Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("DOWNLOADS") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
@@ -2418,6 +2442,7 @@ Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit 
 Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 ## settings changed "dark"
@@ -2425,6 +2450,7 @@ Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(Setti
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
@@ -2445,6 +2471,7 @@ Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit
 Command | Swipe between spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
+Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
@@ -2938,6 +2965,29 @@ Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig 
 ## setting_edit changed home "bad value"
 Command | Set Home page URL to “bad value” | home · currently Custom | Save | SetConfig { key: "home", raw: "bad value" } | None | Some("NEW VALUE") | false
 Command | Reset Home page URL to default | Currently Custom | Reset | SetConfig { key: "home", raw: "" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask ""
+Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "on"
+Command | On | agents.ask = true | Apply | SetConfig { key: "agents.ask", raw: "true" } | None | None | false
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "off"
+Command | Off | agents.ask = false | Current | SetConfig { key: "agents.ask", raw: "false" } | Some("Current") | None | false
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "auto"
+Command | Reset Ask your agent from the command bar to default | Currently Off | Reset | SetConfig { key: "agents.ask", raw: "true" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.ask "90"
+## setting_edit changed agents.ask "3 h"
+## setting_edit changed agents.ask "30 m"
+## setting_edit changed agents.ask "never"
+## setting_edit changed agents.ask "soonish"
+## setting_edit changed agents.ask "Kagi"
+## setting_edit changed agents.ask "duck"
+## setting_edit changed agents.ask "https://x.example/?q={}"
+## setting_edit changed agents.ask "two"
+## setting_edit changed agents.ask "bad value"
 ## setting_edit changed tabs.sleep_after ""
 Command | Never | tabs.sleep_after = 0 | Apply | SetConfig { key: "tabs.sleep_after", raw: "0" } | None | None | false
 Command | 30 min | tabs.sleep_after = 30 | Apply | SetConfig { key: "tabs.sleep_after", raw: "30" } | None | None | false

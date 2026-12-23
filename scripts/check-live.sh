@@ -29,6 +29,9 @@
 #      own files: a page visited two days ago too keeps that visit in both
 #  16. visits past [history] keep_days go at the next start: from Chromium's own files too when it
 #      is below 90, and a page visited since keeps its newer visit in both
+#  17. a task handed to an agent as ⌥↵ does (a stand-in for Claude Code, no model): its pages
+#      save nothing by a link, a script, a popup or a new tab, the person's own tab still saves,
+#      a left page saves once looked at, and Stop leaves no process
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -430,8 +433,36 @@ run_16() {
   is "a page visited since is as it was" ours "$site/next.html" "0 older, 1 newer"
 }
 
+run_17() {
+  echo "run 17: a task from the bar (a stand-in agent): no downloads from its pages, nothing left running"
+  rm -rf "$home"; mkdir -p "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local site="http://127.0.0.1:$port/task" dl="$PWD/target/check-task-downloads" said="$home/agent.log" pids="$home/agent.pids"
+  local person="title-from=document.getElementById('dl').click()"
+  rm -rf "$dl"; mkdir -p "$dl"
+  # Its tabs: 4 the page it opens, 5 the popup's, 6 the new tab's. The person looks at 4 only
+  # after the run is over. A download there before the person has clicked in the page (one the
+  # run started, still on its way) is refused; after a real click it saves.
+  LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_DOWNLOADS="$dl" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 \
+    launch 22 "2:ask=log $said; open $site/index.html; click #dl; click #script; click #popup; click #tab; sleep 3; read; finish Done; answer Two boats.,11:tasks?,12:state?,13:select=4,14:$person,14.6:state?,15:click-page,15.8:$person,17:ask=pids $pids; child; grandchild; hang,19.5:task=stop,20.5:tasks?"
+  kill $srv 2>/dev/null
+  if grep -F '[claude] init tools=[' "$log" | grep -v 'tools=\[\("mcp__lointain__[a-z]*",\?\)*\] ' >/dev/null || ! grep -qF '[claude] init tools=[' "$log"; then bad "the run has Lointain's tools only"; else ok "the run has Lointain's tools only"; fi
+  expect "it ran to its answer" 'sentence=Some("Done") answer=Some("Two boats.")'
+  if grep -qF 'download Done' <<<"$(sed -n '1,/\[poke\] tasks?/p' "$log")"; then bad "a run's page saved a file"; else ok "nothing was saved while it ran"; fi
+  if grep -qF 'Downloads are blocked in your tabs' "$said" 2>/dev/null; then ok "the agent is told why"; else bad "the agent was not told"; fi
+  if grep -qF 'download Done' <<<"$(sed -n '1,/\[poke\] click-page/p' "$log")"; then bad "a left page saved before the person touched it"; else ok "a left page saves nothing until the person touches it"; fi
+  expect "a left page saves once the person clicks in it" 'download Done'
+  if [ "$(ls "$dl" | wc -l | tr -d ' ')" = 1 ]; then ok "one file, the person's"; else bad "files: $(ls "$dl")"; fi
+  expect "Stop ends the second run" 'outcome=Some(Stopped)'
+  local left=0 p
+  for p in $(cat "$pids" 2>/dev/null); do kill -0 "$p" 2>/dev/null && left=1; done
+  if [ "$(wc -l <"$pids" 2>/dev/null | tr -d ' ')" = 2 ] && [ $left = 0 ]; then ok "nothing it started is left"; else bad "processes left or never started: $(cat "$pids" 2>/dev/null)"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
@@ -456,7 +487,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "16 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "17 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -466,13 +497,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (16 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (17 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

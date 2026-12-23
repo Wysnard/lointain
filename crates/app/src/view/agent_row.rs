@@ -3,10 +3,11 @@
 
 use std::time::Duration;
 
+use lointain_core::agent_task::Outcome;
 use lointain_core::{Folder, FolderId, Section};
 use rune::{Cursor, El, Tx, col, icon, row, text};
 
-use crate::agent_rows::{self, Running};
+use crate::agent_rows::{self, Act, Running};
 use crate::icons;
 use crate::look::Look;
 use crate::state::State;
@@ -20,12 +21,17 @@ fn name(f: &Folder) -> String {
 const INDENT: f32 = 52.0;
 
 /// What the header carries at its end: the time and the spark while a run goes, a check once it
-/// is handed back.
+/// is handed back. A task that left no answer is not checked off: it has a mark of its own.
 pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Option<El> {
     let o = f.owner.as_ref()?;
     let base = row().key(format!("folder-agent-{}", fid.0)).gap(5.0).center_y().shrink_by(0.0);
     if o.done {
-        return Some(base.label(format!("Handed back: {}", o.agent)).child(icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0)));
+        let (glyph, ink, said) = match agent_rows::unanswered(f) {
+            None => (&icons::CHECK, l.command_tone().ink, "Handed back"),
+            Some(Outcome::Stopped) => (&icons::MINUS, l.muted, "Stopped"),
+            Some(_) => (&icons::ALERT, l.ink.alpha(0.72), "Did not finish"),
+        };
+        return Some(base.label(format!("{said}: {}", o.agent)).child(icon(glyph, 11.0).color(ink).shrink_by(0.0)));
     }
     let time = run.map(|r| r.time.clone());
     let label = match &time {
@@ -59,6 +65,8 @@ enum Pill {
     Main,
     Quiet,
     Agents,
+    /// A step of Lointain's on a task from the bar (Stop, Read answer, Run again).
+    Step,
 }
 
 /// One button, its label whole however wide its letters are. Lit by the sidebar's keys when
@@ -71,6 +79,7 @@ fn pill(s: &State, l: &Look, key: String, label: String, word: String, cap: Opti
         Pill::Quiet => (l.ink.alpha(if l.dark { 0.07 } else { 0.045 }), l.ink.alpha(0.11), l.ink.alpha(0.0)),
         // Solid and centred, as buttons are: an outlined box reads as a field to type in.
         Pill::Agents => (l.ink.alpha(if l.dark { 0.14 } else { 0.085 }), l.ink.alpha(if l.dark { 0.22 } else { 0.14 }), l.ink.alpha(0.0)),
+        Pill::Step => (l.ink.alpha(if l.dark { 0.10 } else { 0.06 }), l.ink.alpha(if l.dark { 0.18 } else { 0.11 }), l.ink.alpha(0.0)),
     };
     let mut words = text(word).font(l.font(11.5, if kind == Pill::Quiet { 500.0 } else { 600.0 })).color(if kind == Pill::Quiet { l.muted } else { l.ink }).min_w(0.0);
     if kind == Pill::Agents {
@@ -115,6 +124,77 @@ fn words(l: &Look, key: String, line: String, strong: bool) -> El {
     t.wrap().wrap_anywhere()
 }
 
+/// What a task answered: the thing to read, so the largest words under the name.
+fn answer_line(l: &Look, key: String, line: String) -> El {
+    let t = text(line.clone()).key(key).label(line).font(l.font(13.0, 500.0).lh(18.0)).color(l.ink).w_full();
+    t.wrap().wrap_anywhere()
+}
+
+/// The buttons of a task from the bar, one under another; `None` when it has none. A task that
+/// left no answer leads with the one thing to do; Stop stays small beside what the run says.
+fn steps(s: &State, l: &Look, f: &Folder) -> Option<El> {
+    let fid = f.id;
+    let acts = agent_rows::actions(s, f);
+    if acts.is_empty() {
+        return None;
+    }
+    let mut list = col().w_full().gap(4.0);
+    let failed = f.owner.as_ref().is_some_and(|o| o.done) && agent_rows::unanswered(f).is_some();
+    for (i, act) in acts.into_iter().enumerate() {
+        let on_keys = s.sidebar_keys.on_act(fid, act);
+        let label = match act {
+            Act::Stop => format!("Stop “{}”", f.name),
+            Act::Read => format!("Read the answer for “{}”", f.name),
+            Act::Copy => format!("Copy the answer for “{}”", f.name),
+            Act::Again => format!("Run “{}” again", f.name),
+            Act::SignIn | Act::Install => act.words().to_string(),
+        };
+        // Accent only on what mends it. A run the person stopped, or one out of plan, is not
+        // pushed to go again.
+        let mends = matches!(act, Act::SignIn | Act::Install) || (act == Act::Again && agent_rows::unanswered(f).is_some_and(|o| o.next() == "Run this again."));
+        let kind = match act {
+            Act::Stop | Act::Copy => Pill::Quiet,
+            _ if failed && i == 0 && mends => Pill::Main,
+            _ if failed && i > 0 => Pill::Quiet,
+            _ => Pill::Step,
+        };
+        let mut b = pill(s, l, format!("folder-act-{}-{}", act.name(), fid.0), label, act.words().into(), None, kind, on_keys, move |s, tx| {
+            agent_rows::press(s, fid, act, tx);
+        });
+        // Stop and Copy are small: what the run says, and its answer, are the things to read.
+        let small = matches!(act, Act::Stop | Act::Copy);
+        if !small {
+            b = b.w_full();
+        }
+        if !agent_rows::buttons_look_ready(s, fid) {
+            b = b.opacity(0.45);
+        }
+        list = list.child(if small { row().w_full().child(b) } else { b });
+    }
+    Some(list)
+}
+
+/// Why a task from the bar has no answer, in Lointain's own words, then the one thing to do, then
+/// what Claude Code itself said where that helps.
+fn ended(s: &State, l: &Look, f: &Folder) -> Option<El> {
+    let t = f.task.as_deref()?;
+    let outcome = agent_rows::unanswered(f)?;
+    let fid = f.id.0;
+    let name = name(f);
+    let mut out = col()
+        .w_full()
+        .gap(3.0)
+        .child(words(l, format!("folder-result-{fid}"), outcome.line(&name), true).font(l.font(12.0, 620.0)));
+    // Where the one thing to do is only the button under it, the button says it.
+    if !(outcome.next() == "Run this again." && s.config.agents.ask) {
+        out = out.child(words(l, format!("folder-next-{fid}"), outcome.next().into(), false));
+    }
+    if let Some(d) = t.detail.as_ref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed)) {
+        out = out.child(words(l, format!("folder-detail-{fid}"), lointain_core::agent_row::quoted(&name, "", d), false).max_lines(3));
+    }
+    Some(out)
+}
+
 /// Everything under an agent folder's header; `None` for a folder with no run to speak of.
 pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El> {
     let fid = f.id;
@@ -126,7 +206,9 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         let keys = |first: bool| s.sidebar_keys.on_button(fid, first);
         // They may have come up under a press meant for an answer: until they count, they look it.
         let ready = |b: El| if agent_rows::buttons_look_ready(s, fid) { b } else { b.opacity(0.45) };
-        let keep = pill(s, l, format!("folder-keep-{}", fid.0), format!("Keep “{name}”"), "Keep".into(), caps.as_ref().map(|c| c.0.clone()), Pill::Main, keys(true), move |s, tx| {
+        // On a task the answer, or what to do without one, leads: filing it away can wait.
+        let filing = if f.task.is_some() { Pill::Quiet } else { Pill::Main };
+        let keep = pill(s, l, format!("folder-keep-{}", fid.0), format!("Keep “{name}”"), "Keep".into(), caps.as_ref().map(|c| c.0.clone()), filing, keys(true), move |s, tx| {
             if !agent_rows::buttons_ready(s, fid, tx.clock()) {
                 return;
             }
@@ -140,7 +222,26 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             s.let_go_folder(fid);
             tx.animated();
         });
-        return Some(block.child(words(l, format!("folder-result-{}", fid.0), line, said)).child(buttons(ready(keep), ready(let_go))));
+        let block = match f.task.is_some().then(|| ended(s, l, f)).flatten() {
+            Some(why) => block.child(why),
+            // Folded, the folder shows two lines of its answer: enough to know it by.
+            None if f.task.is_some() => block.child(answer_line(l, format!("folder-result-{}", fid.0), line).max_lines(if f.open { usize::MAX } else { 2 })),
+            None => block.child(words(l, format!("folder-result-{}", fid.0), line, said)),
+        };
+        let block = match steps(s, l, f) {
+            Some(steps) => block.child(steps),
+            None => block,
+        };
+        return Some(block.child(buttons(ready(keep), ready(let_go))));
+    }
+    // A kept folder keeps its task's answer, while it is open.
+    if f.owner.is_none() {
+        let steps = steps(s, l, f)?;
+        let block = match f.task.as_deref().and_then(|t| t.sentence.as_deref()) {
+            Some(sentence) => block.child(answer_line(l, format!("folder-result-{}", fid.0), lointain_core::agent_row::quoted(lointain_core::claude_code::NAME, "", sentence))),
+            None => block,
+        };
+        return Some(block.child(steps));
     }
     let run = run?;
     let Some(q) = run.question else {
@@ -149,9 +250,18 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             let line = words(l, format!("folder-say-{}", fid.0), run.line, false);
             let check = icon(&icons::CHECK, 11.0).color(l.command_tone().ink).shrink_by(0.0);
             // The check follows the words, so they start on the column every line does.
-            return Some(block.child(row().w_full().gap(5.0).center_y().child(line.grow(1.0).min_w(0.0)).child(check)));
+            let block = block.child(row().w_full().gap(5.0).center_y().child(line.grow(1.0).min_w(0.0)).child(check));
+            return Some(match steps(s, l, f) {
+                Some(steps) => block.child(steps),
+                None => block,
+            });
         }
-        return Some(block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said)));
+        // A task's step is what the person follows: it reads in ink, Lointain's words too.
+        let block = block.child(words(l, format!("folder-say-{}", fid.0), run.line, run.said || f.task.is_some()));
+        return Some(match steps(s, l, f) {
+            Some(steps) => block.child(steps),
+            None => block,
+        });
     };
     let id = q.id;
     let keys = |first: bool| s.sidebar_keys.on_answer(fid, id, first);
@@ -173,12 +283,22 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         .wrap();
     let yes = pill(s, l, format!("folder-yes-{}", fid.0), format!("Answer {}: {}", q.line, q.yes), q.yes, None, Pill::Agents, keys(true), answer(true));
     let no = pill(s, l, format!("folder-no-{}", fid.0), format!("Answer {}: {}", q.line, q.no), q.no, None, Pill::Agents, keys(false), answer(false));
-    Some(block.child(words(l, format!("folder-question-{}", fid.0), q.line, true))// The agent's two answers stand one under the other, alike and the same width: its
-        // labels may be long, and a button cut off by the sidebar's edge is one nobody can read.
-        .child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no).on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
-            // The wait before a press counts starts once both answers can be seen.
-            agent_rows::buttons_in_view(s, fid, on);
-            tx.live_only();
-            tx.wake_after(Duration::ZERO);
-        }))))
+    // The agent's two answers stand one under the other, alike and the same width: its labels may
+    // be long, and a button cut off by the sidebar's edge is one nobody can read.
+    // On a task the question is as large as an answer: it is the one thing that needs the person.
+    let question = match f.task.is_some() {
+        true => answer_line(l, format!("folder-question-{}", fid.0), q.line),
+        false => words(l, format!("folder-question-{}", fid.0), q.line, true),
+    };
+    let block = block.child(question).child(note).child(col().w_full().gap(4.0).child(ready(yes)).child(ready(no).on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
+        // The wait before a press counts starts once both answers can be seen.
+        agent_rows::buttons_in_view(s, fid, on);
+        tx.live_only();
+        tx.wake_after(Duration::ZERO);
+    })));
+    Some(match steps(s, l, f) {
+        // Set apart: it ends the whole task, not the question.
+        Some(steps) => block.child(steps.pt(4.0)),
+        None => block,
+    })
 }

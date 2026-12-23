@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent_task::MAX_FULL_ANSWER;
 
 const TOKEN: &str = "abababababababababababababababababababababababababababababababab";
 
@@ -20,7 +21,7 @@ impl<F: FnMut(&IpcRequest) -> Result<IpcResponse, String>> Browser for Fake<F> {
 }
 
 fn run<F: FnMut(&IpcRequest) -> Result<IpcResponse, String>>(answer: F) -> Run<Fake<F>> {
-    Run { token: TOKEN.into(), browser: Fake { sent: vec![], slept: Duration::ZERO, answer } }
+    Run { token: TOKEN.into(), browser: Fake { sent: vec![], slept: Duration::ZERO, answer }, refused_download: false }
 }
 
 /// What a well-behaved browser answers, with one tab that has loaded.
@@ -148,7 +149,7 @@ fn a_refused_token_says_so_and_to_stop_and_a_browser_that_is_gone_says_that() {
 #[test]
 fn a_sentence_the_row_would_cut_is_refused_and_a_page_that_did_not_load_is_not_called_open() {
     let mut run = run(page);
-    let Out::Error(why) = run.run(Call::Finish { result: "word ".repeat(40), stopped: false }) else { panic!() };
+    let Out::Error(why) = run.run(Call::Finish { result: "word ".repeat(40), answer: None, stopped: false }) else { panic!() };
     assert!(why.contains("at most 160") && why.contains("still going"), "{why}");
     assert!(run.browser.sent.is_empty(), "nothing was sent");
     let mut failed = super::tests::run(|req: &IpcRequest| {
@@ -260,7 +261,7 @@ fn bad_arguments_are_said_to_the_agent_and_nothing_is_sent() {
         assert!(err.contains(part), "{name} {args}: {err}");
     }
     assert_eq!(parse_call("read", &json!({ "tab": "12" })), Ok(Call::Read { tab: 12, from: 0, elements_from: 0 }));
-    assert_eq!(parse_call("finish", &json!({ "result": "x" })), Ok(Call::Finish { result: "x".into(), stopped: false }));
+    assert_eq!(parse_call("finish", &json!({ "result": "x" })), Ok(Call::Finish { result: "x".into(), answer: None, stopped: false }));
 }
 
 #[test]
@@ -341,4 +342,36 @@ fn every_element_of_a_long_page_can_be_listed() {
         from = next.split_whitespace().next().unwrap().parse().unwrap();
     }
     assert!((1..=400).all(|n| seen.contains(&format!("[@e{n}]\n"))), "some are never listed");
+}
+
+#[test]
+fn a_refused_download_is_said_to_the_agent_with_its_next_look_at_the_page() {
+    // The browser reports the refusal once, on the next look at the run's tabs.
+    let mut reported = false;
+    let mut run = run(move |req: &IpcRequest| {
+        let IpcRequest::AsAgent { req, .. } = req else { unreachable!() };
+        if matches!(&**req, IpcRequest::Folder { cmd: FolderCmd::Tabs }) {
+            let refused = !std::mem::replace(&mut reported, true);
+            return Ok(IpcResponse::ok(json!({ "tabs": [{ "id": 7, "url": "https://a.example", "loading": false, "download_refused": refused }] })));
+        }
+        Ok(IpcResponse::ok(json!({ "text": "Report" })))
+    });
+    let Out::Text(said) = run.run(parse_call("read", &args("read")).unwrap()) else { panic!() };
+    assert!(said.ends_with(DOWNLOAD_REFUSED), "{said}");
+    let Out::Text(again) = run.run(parse_call("read", &args("read")).unwrap()) else { panic!() };
+    assert!(!again.contains(DOWNLOAD_REFUSED), "once: {again}");
+}
+
+#[test]
+fn a_finish_with_a_longer_answer_sends_it_beside_the_sentence_and_refuses_one_too_long() {
+    let mut run = run(|_| Ok(IpcResponse::ok(json!({}))));
+    let call = |answer: &str| parse_call("finish", &json!({ "result": "Three fares.", "answer": answer })).unwrap();
+    assert!(matches!(run.run(call("a\nb")), Out::Text(_)));
+    let IpcRequest::AsAgent { req, .. } = run.browser.sent.last().unwrap() else { panic!() };
+    assert_eq!(**req, IpcRequest::Folder { cmd: FolderCmd::FinishWith { result: "Three fares.".into(), answer: "a\nb".into(), stopped: false } });
+    let sent = run.browser.sent.len();
+    let Out::Error(why) = run.run(call(&"x".repeat(MAX_FULL_ANSWER + 1))) else { panic!() };
+    assert!(why.contains("4000") && run.browser.sent.len() == sent, "{why}");
+    // An empty answer is the sentence alone.
+    assert_eq!(call("  "), Call::Finish { result: "Three fares.".into(), answer: None, stopped: false });
 }

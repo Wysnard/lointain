@@ -223,6 +223,14 @@ fn main() {
     state.saver = Some(files::Saver::new(&dir));
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
+    // What ⌥↵ in the bar starts: the person's own `claude`, with this program serving its tools.
+    // What a Lointain that died left running and in the temporary folder.
+    std::thread::spawn(|| lointain::agent_proc::sweep_leftovers(&std::env::temp_dir()));
+    state.tasks.starter = std::env::current_exe().ok().map(|lointain| lointain::agent_task::Starter {
+        program: std::env::var_os("LOINTAIN_CLAUDE").filter(|v| !v.is_empty()).map(Into::into),
+        lointain,
+        terminal: !background,
+    });
     // jars.json as this start wrote it: every save of the session rewrites it from here.
     state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not

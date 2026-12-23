@@ -1,0 +1,45 @@
+$ cargo test -q -p lointain-core claude_code::tests
+mutate claude-lock
+files crates/core/src/claude_code.rs
+planted 30 of 1065 possible edits (sampled, seed 1, at most 30).
+killed    30. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     30 of 30 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/claude_code.rs:24  word: "mcp__lointain__" becomes "--output-format". exit 101
+  killed    crates/core/src/claude_code.rs:47  word: "--model" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:48  word: "dontAsk" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:55  word: "--settings" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:63  word: "lointain" becomes "--input-format". exit 101
+  killed    crates/core/src/claude_code.rs:66  word: "LOINTAIN_HOME" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:74  word: "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:76  word: "CLAUDE_CODE_DISABLE_ATTACHMENTS" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:88  word: "ANTHROPIC_BASE_URL" becomes "claude". exit 101
+  killed    crates/core/src/claude_code.rs:89  word: "ANTHROPIC_CUSTOM_HEADERS" becomes "claude". exit 101
+  killed    crates/core/src/claude_code.rs:90  word: "CLAUDE_CODE_OAUTH_TOKEN" becomes "--input-format". exit 101
+  killed    crates/core/src/claude_code.rs:107  word: "ANTHROPIC_BEDROCK_BASE_URL" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:113  word: "ANTHROPIC_DEFAULT_HAIKU_MODEL" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:127  word: "no_proxy" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:129  word: "SSL_CERT_FILE" becomes "--input-format". exit 101
+  killed    crates/core/src/claude_code.rs:133  word: "AWS_BEARER_TOKEN_BEDROCK" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:138  compare: < becomes <=. exit 101
+  killed    crates/core/src/claude_code.rs:143  word: "HOME" becomes "-p". exit 101
+  killed    crates/core/src/claude_code.rs:154  word: "1" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:162  word: "awsCredentialExport" becomes "--input-format". exit 101
+  killed    crates/core/src/claude_code.rs:199  word: "message" becomes "claude". exit 101
+  killed    crates/core/src/claude_code.rs:238  word: "network" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:259  word: "subtype" becomes "sonnet". exit 101
+  killed    crates/core/src/claude_code.rs:265  word: "lointain" becomes "claude". exit 101
+  killed    crates/core/src/claude_code.rs:285  word: "assistant" becomes "mcp__lointain__". exit 101
+  killed    crates/core/src/claude_code.rs:295  word: "mcp_tool_use" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:305  word: "error" becomes "sonnet". exit 101
+  killed    crates/core/src/claude_code.rs:307  word: "rate_limit" becomes "sonnet". exit 101
+  killed    crates/core/src/claude_code.rs:307  word: "rate_limit" becomes "stream-json". exit 101
+  killed    crates/core/src/claude_code.rs:319  word: "is_error" becomes "mcp__lointain__". exit 101

@@ -57,6 +57,9 @@ pub struct Folder {
     pub color: Option<SpaceColor>,
     /// The agent run that made this folder, until the person keeps it or lets it go.
     pub owner: Option<FolderOwner>,
+    /// The task the person handed to their agent from the bar, with its answer. It stays with the
+    /// folder when the person keeps it.
+    pub task: Option<Box<crate::agent_task::Task>>,
 }
 
 /// An agent run that owns a folder: it opens tabs into it, then hands it back (`done`).

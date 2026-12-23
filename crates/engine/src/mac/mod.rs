@@ -179,10 +179,14 @@ define_class!(
                 use objc2_app_kit::NSEventType as T;
                 if matches!(event.r#type(), T::LeftMouseDown | T::RightMouseDown | T::OtherMouseDown) {
                     crate::mouse_down_in(event.windowNumber());
+                    crate::person_acted_in(event.windowNumber());
                     peek_mouse_down(event);
                 }
                 if matches!(event.r#type(), T::LeftMouseDragged | T::RightMouseDragged | T::OtherMouseDragged) {
                     peek_mouse_dragged();
+                }
+                if event.r#type() == T::KeyDown {
+                    crate::person_acted_in(event.windowNumber());
                 }
                 if event.r#type() == T::ScrollWheel {
                     note_scroll(event);

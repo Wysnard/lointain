@@ -39,6 +39,9 @@ pub enum ToastSource {
     /// An agent's question the person cannot see, by its folder: cleared once it is answered,
     /// seen or gone.
     Question(u64),
+    /// A task's answer that arrived out of sight, by its folder: cleared once its row is in view,
+    /// read, copied or gone.
+    Answer(u64),
 }
 
 /// Optional single action button rendered inside the toast pill.
@@ -61,6 +64,10 @@ pub enum ToastAction {
     OpenInSpace { space: u64, url: String },
     /// Go to the question waiting on an agent's folder, with the sidebar's keys on its answers.
     ShowQuestion(u64),
+    /// Open the whole answer of the task on an agent's folder.
+    ReadAnswer(u64),
+    /// Copy the answer of the task on an agent's folder, when the notice already shows it all.
+    CopyAnswer(u64),
 }
 
 impl ToastAction {
@@ -75,6 +82,8 @@ impl ToastAction {
             ToastAction::OpenSettings => "Open Settings",
             ToastAction::OpenInSpace { .. } => "Open there",
             ToastAction::ShowQuestion(_) => "Show",
+            ToastAction::ReadAnswer(_) => "Read",
+            ToastAction::CopyAnswer(_) => "Copy",
         }
     }
 }

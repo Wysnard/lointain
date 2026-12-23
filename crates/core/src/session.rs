@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent_task::Task;
 use crate::commands::HistoryEntry;
 use crate::model::{
     ArchiveId, ArchivedFolder, ArchivedFolderEntry, ArchivedSpace, ArchivedSplit, ArchivedTab, Axis, Browser, Folder, FolderId, FolderOwner, Section, SpaceColor, SpaceId, Split,
@@ -288,16 +289,34 @@ pub struct SavedFolder {
     /// The sentence that run handed back with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_result: Option<String>,
+    /// The task the person handed to their agent from the bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<SavedTask>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SavedTask {
+    pub words: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sentence: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// [`crate::agent_task::Outcome::code`]; absent when it answered or is still running.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl Default for SavedFolder {
     fn default() -> Self {
-        Self { name: String::new(), regular: false, open: true, tabs: vec![], hue: None, color: None, agent: None, agent_done: false, agent_result: None }
+        Self { name: String::new(), regular: false, open: true, tabs: vec![], hue: None, color: None, agent: None, agent_done: false, agent_result: None, task: None }
     }
 }
 
 impl SavedFolder {
-    fn new(name: &str, section: Section, open: bool, tabs: Vec<SavedTab>, color: &Option<SpaceColor>, owner: &Option<FolderOwner>) -> Self {
+    fn new(name: &str, section: Section, open: bool, tabs: Vec<SavedTab>, color: &Option<SpaceColor>, owner: &Option<FolderOwner>, task: &Option<Box<Task>>) -> Self {
         let (hue, color) = match color {
             None => (None, None),
             Some(SpaceColor::Palette(i)) => (Some(*i), None),
@@ -313,7 +332,23 @@ impl SavedFolder {
             agent: owner.as_ref().map(|o| o.agent.clone()),
             agent_done: owner.as_ref().is_some_and(|o| o.done),
             agent_result: owner.as_ref().and_then(|o| o.result.clone()),
+            task: task.as_ref().map(|t| SavedTask { words: t.words.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
         }
+    }
+
+    /// The folder's task as saved, cleaned again. One saved while it ran was cut off by the quit.
+    fn folder_task(&self) -> Option<Box<Task>> {
+        use crate::agent_task::{MAX_DETAIL, MAX_FULL_ANSWER, Outcome, agent_block};
+        let saved = self.task.as_ref()?;
+        let mut task = Task::new(&saved.words);
+        task.sentence = saved.sentence.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
+        task.answer = saved.answer.as_deref().map(|a| agent_block(a, MAX_FULL_ANSWER)).filter(|a| !a.is_empty());
+        task.outcome = saved.outcome.as_deref().map(|c| Outcome::from_code(c).unwrap_or(Outcome::Failed));
+        task.detail = saved.detail.as_deref().map(|d| crate::agent_row::agent_text(d, MAX_DETAIL)).filter(|d| !d.is_empty());
+        if self.agent.is_some() && !self.agent_done && task.outcome.is_none() {
+            task.outcome = Some(Outcome::Interrupted);
+        }
+        Some(Box::new(task))
     }
 
     /// The folder's colour as saved; a broken `#hex` falls back to the palette pick, or none.
@@ -393,7 +428,7 @@ pub fn save(b: &Browser) -> Saved {
                 let folders = s
                     .folders_in(Section::Kept)
                     .chain(s.folders_in(Section::Regular))
-                    .map(|f| SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner))
+                    .map(|f| SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner, &f.task))
                     .collect();
                 SavedSpace {
                     name: s.name.clone(),
@@ -485,7 +520,7 @@ fn saved_archived_tab(t: &ArchivedTab, preserved: bool) -> SavedTab {
 
 fn saved_archived_folder(f: &ArchivedFolder) -> SavedFolder {
     let tabs = f.tabs.iter().map(|t| saved_archived_tab(t, f.section == Section::Kept)).collect();
-    SavedFolder::new(&f.name, f.section, f.open, tabs, &f.color, &f.owner)
+    SavedFolder::new(&f.name, f.section, f.open, tabs, &f.color, &f.owner, &f.task)
 }
 
 /// A saved folder as an archived one, or `None` when its name is empty.
@@ -507,7 +542,7 @@ fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
             saved_title: if preserved { st.saved_title.clone().filter(|t| t != &st.title) } else { None },
         })
         .collect();
-    Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner() })
+    Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() })
 }
 
 /// Rebuilds a browser from a save. Returns `None` for a save with no spaces. Older saves also hold
@@ -586,6 +621,7 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
                         tabs: f_tabs,
                         color: sf.folder_color(),
                         owner: sf.folder_owner(),
+                        task: sf.folder_task(),
                     });
                 } else if preserved {
                     kept_ids.extend(f_tabs);
@@ -734,7 +770,7 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
                 }
                 let clean: String = sf.name.trim().chars().take(crate::model::MAX_FOLDER_NAME).collect();
                 if !clean.is_empty() && seen_names.insert(clean.to_ascii_lowercase()) {
-                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner() });
+                    folders.push(ArchivedFolder { name: clean, section, open: sf.open, tabs: f_tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() });
                 } else if preserved {
                     kept.extend(f_tabs);
                 } else {
@@ -794,6 +830,34 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_stays_with_its_folder_and_one_cut_off_by_a_quit_says_so() {
+        use crate::agent_task::{Outcome, Task};
+        let mut b = Browser::first_run(&crate::config::Config::default().spaces);
+        let s = b.active_space;
+        let mut folder = |name: &str, task: Task, done: bool| {
+            let fid = b.create_agent_folder(s, name, "Claude Code").unwrap();
+            b.set_task(fid, task).unwrap();
+            if done {
+                b.hand_back_folder(s, fid).unwrap();
+            }
+            fid
+        };
+        folder("running", Task::new("one"), false);
+        folder("answered", Task { sentence: Some("17:45.".into()), answer: Some("17:45.\nFrom Pier 2.".into()), ..Task::new("two") }, true);
+        folder("failed", Task { outcome: Some(Outcome::Offline), detail: Some("no route".into()), ..Task::new("three") }, true);
+        let kept = folder("kept", Task { sentence: Some("Yes.".into()), ..Task::new("four") }, true);
+        b.convert_folder(s, kept, Section::Kept).unwrap();
+        let back = restore(&save(&b)).unwrap();
+        let task = |name: &str| back.current().folders.iter().find(|f| f.name == name).unwrap().task.as_deref().cloned().unwrap();
+        assert_eq!(task("running"), Task { outcome: Some(Outcome::Interrupted), ..Task::new("one") });
+        assert_eq!(task("answered").answer.as_deref(), Some("17:45.\nFrom Pier 2."));
+        assert_eq!((task("answered").sentence.as_deref(), task("answered").outcome), (Some("17:45."), None));
+        assert_eq!((task("failed").outcome, task("failed").detail.as_deref()), (Some(Outcome::Offline), Some("no route")));
+        assert_eq!(task("kept").sentence.as_deref(), Some("Yes."));
+        assert_eq!(task("kept").outcome, None);
+    }
 
     #[test]
     fn folder_colour_owner_and_archived_folders_round_trip_and_old_saves_load() {

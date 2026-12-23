@@ -35,11 +35,12 @@ struct Layout {
 }
 
 impl Layout {
-    fn compute(win_w: f32, win_h: f32) -> Self {
+    /// `tall`: the first step holds the agent's card too, so the slot every step shares is taller.
+    fn compute(win_w: f32, win_h: f32, tall: bool) -> Self {
         let single_col = win_w < 700.0;
         let compact_w = (700.0..=860.0).contains(&win_w);
         let medium_w = win_w > 860.0 && win_w <= 1080.0;
-        let short_h = win_h <= 650.0;
+        let short_h = win_h <= if tall { 720.0 } else { 650.0 };
         let tiny_h = win_h <= 550.0;
 
         let (left_frac, right_frac, section_px, fig_width_frac) = if single_col {
@@ -55,7 +56,8 @@ impl Layout {
         let footer_h = if short_h { 62.0 } else { 82.0 };
         let card_w = (win_w - 16.0).max(0.0);
         let card_h = (win_h - 42.0 - 8.0).max(0.0);
-        let content_fixed_h = if short_h { None } else { Some(490.0f32.min((card_h - footer_h).max(260.0))) };
+        let slot: f32 = if tall { 580.0 } else { 490.0 };
+        let content_fixed_h = if short_h { None } else { Some(slot.min((card_h - footer_h).max(260.0))) };
 
         let right_col_w = card_w * right_frac;
         let panel_w = (right_col_w - 12.0).max(0.0);
@@ -114,7 +116,7 @@ impl Layout {
 
 pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool, reduced_motion: bool) -> El {
     s.welcome.reduced_motion.store(reduced_motion, Ordering::Relaxed);
-    let lay = Layout::compute(win_w, win_h);
+    let lay = Layout::compute(win_w, win_h, s.config.agents.ask);
     let raw_glass = s.glass();
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
 
@@ -358,6 +360,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
         .size(logo_sz, logo_sz)
         .pixels_fit(asset_beacon(), SurfaceFit::Fit);
 
+    // With the agent's card, a short window has no room for the pictures' extras.
+    let agent = s.config.agents.ask;
     let heading = text("Welcome to Lointain")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
         .color(color("#171717"))
@@ -379,12 +383,13 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     let choice_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 520.0);
 
     let mut choices = col().key("welcome-demo-choices").role("radiogroup").label("Feature demonstrations").w_full().gap(2.0);
-    for demo in DemoView::ALL {
+    for demo in DemoView::ALL.into_iter().take(demos(s)) {
         let active = s.welcome.demo == demo;
         let glyph = match demo {
             DemoView::Command => &icons::SEARCH,
             DemoView::Sidebar => &icons::SIDEBAR_LEFT,
             DemoView::Split => &icons::SPLIT,
+            DemoView::Agent => &icons::SPARK,
         };
         let mut btn = row()
             .key(format!("welcome-demo-{}", demo.id()))
@@ -406,17 +411,33 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .child(icon(glyph, 20.0).color(color("#171717")))
             .child(text(demo.title()).font(choice_font).color(color("#171717")).grow(1.0).min_w(0.0).truncate());
 
+        if demo == DemoView::Agent {
+            btn = btn.child(key_chip(l, "⌥↵"));
+            // Its whole statement is always on screen, in the body's ink: reading it and going
+            // on is what accepts it, so none of it waits for a click or sits in small grey.
+            let card = col()
+                .key("welcome-agent-card")
+                .w_full()
+                .radius(9.0)
+                .fill(if active { color("#F3F3F2") } else { Color::TRANSPARENT })
+                .border(1.0, color("#E4E4E3"))
+                .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
+                .child(
+                    el().w_full().pl(47.0).pr(14.0).pb(if lay.short_h { 8.0 } else { 12.0 }).child(
+                        text(AGENT_STATEMENT)
+                            .key("welcome-agent-statement")
+                            .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
+                            .color(color("#2B2B2E"))
+                            .wrap()
+                            .w_full(),
+                    ),
+                );
+            choices = choices.child(el().w_full().pt(if lay.short_h { 4.0 } else { 8.0 }).child(card));
+            continue;
+        }
+
         if demo == DemoView::Command {
-            btn = btn.child(
-                row()
-                    .px(7.0)
-                    .py(3.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(Color::WHITE)
-                    .border(1.0, color("#DDDDDD"))
-                    .child(text(bar_kbd.clone()).font(l.font(12.5, 450.0)).color(color("#171717"))),
-            );
+            btn = btn.child(key_chip(l, &bar_kbd));
         }
         choices = choices.child(btn);
     }
@@ -424,7 +445,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     let tip = row()
         .key("welcome-tip")
         .w_full()
-        .pl(14.0)
+        // Under the agent's card it starts where the card's words do.
+        .pl(if s.welcome.demo == DemoView::Agent { 47.0 } else { 14.0 })
         .pt(if lay.tiny_h { 8.0 } else { 14.0 })
         .child(
             text(s.welcome.demo.tip(&bar_hint))
@@ -434,24 +456,40 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 .w_full(),
         );
 
-    col()
-        .w_full()
-        .child(el().pb(if lay.short_h { 9.0 } else { 21.0 }).child(logo))
-        .child(heading)
-        .child(
+    let mut content = col().w_full();
+    if !(agent && lay.short_h) {
+        content = content.child(el().pb(if lay.short_h { 9.0 } else if agent { 14.0 } else { 21.0 }).child(logo));
+    }
+    content = content.child(heading);
+    if !(agent && lay.tiny_h) {
+        content = content.child(
             el().w_full()
-                .pt(if lay.short_h { 8.0 } else { 13.0 })
+                .pt(if lay.short_h { 8.0 } else if agent { 10.0 } else { 13.0 })
                 .pb(if lay.tiny_h {
                     10.0
                 } else if lay.short_h {
-                    15.0
+                    10.0
+                } else if agent {
+                    16.0
                 } else {
                     29.0
                 })
                 .child(subtitle),
-        )
-        .child(choices)
-        .child(tip)
+        );
+    }
+    content.child(choices).child(tip)
+}
+
+/// A key beside a demonstration's name.
+fn key_chip(l: &Look, keys: &str) -> El {
+    row()
+        .px(7.0)
+        .py(3.0)
+        .center_y()
+        .radius(5.0)
+        .fill(Color::WHITE)
+        .border(1.0, color("#DDDDDD"))
+        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(color("#171717")))
 }
 
 fn format_kbd_spaced(hint: &str) -> String {
@@ -1171,6 +1209,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
             DemoView::Command => asset_command(),
             DemoView::Sidebar => asset_active(),
             DemoView::Split => asset_split(),
+            DemoView::Agent => asset_agent(),
         },
         Step::MakeItYours => asset_personal(),
         Step::Ready => asset_active(),
@@ -1242,11 +1281,12 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ));
             }
             RevealKind::Sidebar => {
+                let base = if s.welcome.demo == DemoView::Agent { asset_agent() } else { asset_active() };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(
                         "welcome-reveal-page",
-                        asset_active(),
+                        base,
                         fig_w,
                         fig_h,
                         [0.197, 0.0, 0.803, 1.0],
@@ -1258,7 +1298,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ))
                     .child(clipped_layer(
                         "welcome-reveal-sidebar",
-                        asset_active(),
+                        base,
                         fig_w,
                         fig_h,
                         [0.0, 0.0, 0.197, 1.0],

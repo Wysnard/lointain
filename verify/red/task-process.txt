@@ -1,0 +1,35 @@
+# made by 100x verify mutate
+# command: cargo test -q -p lointain --test whole_app -- agent_proc::
+# defect: crates/app/src/agent_proc.rs:249 logic: || becomes &&
+# exit: 101
+# digest: a98a2674fe848932
+FAIL  task-process. a planted defect made the check fail at crates/app/src/agent_proc.rs:249: logic: || becomes && (exit 101)
+error[E0277]: expected an `Fn()` closure, found `std::option::Option<PathBuf>`
+   --> crates/app/src/agent_proc.rs:249:81
+    |
+249 | ...).map(PathBuf::from).or_else(&& Some(PathBuf::from(std::env::var_os("HOME")?).join(".claude")))?;
+    |                         -------  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `Fn()` closure, found `std::option::Option<PathBuf>`
+    |                         |
+    |                         required by a bound introduced by this call
+    |
+    = help: the trait `Fn()` is not implemented for `std::option::Option<PathBuf>`
+    = note: wrap the `std::option::Option<PathBuf>` in a closure with no arguments: `|| { /* code */ }`
+    = note: required for `&std::option::Option<PathBuf>` to implement `FnOnce()`
+note: required by a bound in `std::option::Option::<T>::or_else`
+   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+
+error[E0277]: expected an `FnOnce()` closure, found `std::option::Option<PathBuf>`
+   --> crates/app/src/agent_proc.rs:249:80
+    |
+249 | ...).map(PathBuf::from).or_else(&& Some(PathBuf::from(std::env::var_os("HOME")?).join(".claude")))?;
+    |                         ------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected an `FnOnce()` closure, found `std::option::Option<PathBuf>`
+    |                         |
+    |                         required by a bound introduced by this call
+    |
+    = help: the trait `FnOnce()` is not implemented for `std::option::Option<PathBuf>`
+    = note: wrap the `std::option::Option<PathBuf>` in a closure with no arguments: `|| { /* code */ }`
+note: required by a bound in `std::option::Option::<T>::or_else`
+   --> /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/option.rs:1643:4
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `lointain` (lib) due to 2 previous errors
