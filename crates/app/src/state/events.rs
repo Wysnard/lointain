@@ -18,9 +18,9 @@ impl State {
         if page == engine::SWEEPER {
             return crate::history_sweep::on_event(self, &e);
         }
-        // Nor is a closed tab's page waiting behind Undo.
+        // Nor is a closed tab's page, waiting to come back. Only an open shelf shows what it says.
         if self.on_held_event(&e) {
-            return false;
+            return self.on_shelf() && matches!(e, E::Busy { .. });
         }
         match e {
             E::Ready => {

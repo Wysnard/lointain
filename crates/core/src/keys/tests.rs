@@ -255,3 +255,21 @@ fn mac_key_presses_read_as_chords() {
     assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 0), None);
     assert_eq!(Chord::from_mac(0x60, "\u{F708}", 0), Some(Chord::new(Key::F(5))));
 }
+
+/// keys.toml may name a command by an earlier build's id, or by both: one command, under today's.
+#[test]
+fn keys_named_by_an_earlier_id_run_todays_command() {
+    let actions: Vec<&str> = crate::commands::Action::ALL.iter().map(|a| a.id()).collect();
+    let src = "# mine\n\"folder.archive\" = \"ctrl+shift+a\"\n\"folder.let_go\" = \"ctrl+shift+g\"\n\"space.archived\" = \"ctrl+shift+s\"\n\"folder.archived\" = \"ctrl+shift+s\"\n\"tab.release\" = \"ctrl+shift+r\"\n";
+    let km = Keymap::parse(src, &actions).unwrap();
+    let run = |k: &str| km.lookup(&Chord::parse(k).unwrap());
+    assert_eq!((run("ctrl+shift+a"), run("ctrl+shift+g")), (Some("folder.let_go"), Some("folder.let_go")));
+    assert_eq!((run("ctrl+shift+s"), run("ctrl+shift+r")), (Some("shelf.open"), Some("tab.release")));
+    assert_eq!(km.chords("folder.archive").len(), 2, "asked by either name");
+    assert!(Keymap::parse("\"folder.archive\" = \"ctrl+a\"\n\"space.let_go\" = \"ctrl+a\"\n", &actions).is_err(), "two commands, one chord");
+    // Setting it anew leaves one line, whatever name the file used.
+    let next = crate::config_edit::set_key_binding(src, "folder.let_go", Some(&["ctrl+shift+l".into()]));
+    assert!(next.contains("\"folder.let_go\" = \"ctrl+shift+l\"") && !next.contains("folder.archive\"") && next.starts_with("# mine"), "{next}");
+    let none = crate::config_edit::reset_key_bindings(src);
+    assert_eq!(Keymap::parse(&none, &actions).unwrap(), Keymap::default(), "{none}");
+}

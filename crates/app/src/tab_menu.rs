@@ -170,8 +170,7 @@ pub enum Action {
     FolderColourHex,
     DuplicateFolder,
     SplitInFolder,
-    ArchiveFolder,
-    /// Closes every tab in the folder and removes it.
+    /// Lets the whole folder go to the shelf (in private browsing, closes it for good).
     LetGoFolder,
     // Space actions
     SwitchToSpace(SpaceId),
@@ -393,7 +392,7 @@ fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
     if s.b.in_private() || !s.b.can_archive_normal() {
         return;
     }
-    let mut archive = entry("Archive Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
+    let mut archive = entry("Let go of Space…", Lead::Icon(&icons::ARCHIVE), Action::ArchiveSpace(sid));
     archive.sep_before = true;
     out.push(archive);
     let mut delete = entry("Delete Space…", Lead::Icon(&icons::TRASH), Action::DeleteSpace(sid));
@@ -445,16 +444,13 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             // One order for every folder: its lifetime (keep or move), then organise, then its
             // pages, then leaving it. An agent's folder offers letting go next to keeping.
             let mut out = vec![];
-            if reg {
-                out.push(entry("Keep this folder", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(FolderSection::Kept)));
-            } else {
-                out.push(entry("Move to regular tabs", Lead::Icon(&icons::STACK), Action::ConvertFolder(FolderSection::Regular)));
-            }
+            // Keep is one row, checked while it holds.
+            let mut keep = entry("Keep", Lead::Icon(&icons::BOOKMARK), Action::ConvertFolder(if reg { FolderSection::Kept } else { FolderSection::Regular }));
+            keep.checked = !reg;
+            out.push(keep);
             if let Some(owner) = &f.owner {
-                let label = if owner.done { "Let go" } else { "Stop and let go" };
-                let mut go = entry(label, Lead::Icon(&icons::TRASH), Action::LetGoFolder);
+                let mut go = entry(if owner.done { "Let go" } else { "Stop and let go" }, Lead::Icon(&icons::ARCHIVE), Action::LetGoFolder);
                 go.shortcut = count(n);
-                go.danger = true;
                 out.push(go);
             }
             let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
@@ -476,7 +472,7 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
             split.sep_before = true;
             out.push(split);
             if reg {
-                let mut close_all = entry("Close all tabs", Lead::Icon(&icons::CLOSE), Action::CloseAllRegularInFolder);
+                let mut close_all = entry("Close tabs", Lead::Icon(&icons::CLOSE), Action::CloseAllRegularInFolder);
                 close_all.enabled = has_members;
                 close_all.shortcut = count(n);
                 out.push(close_all);
@@ -484,22 +480,25 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
                 let mut open_all = entry("Open all tabs", Lead::Icon(&icons::STACK), Action::OpenAllInFolder);
                 open_all.enabled = has_members;
                 out.push(open_all);
-                let mut close_keep = entry("Close all and keep links", Lead::Icon(&icons::MINUS), Action::CloseAllKeepingLinks);
+                let mut close_keep = entry("Close tabs", Lead::Icon(&icons::MINUS), Action::CloseAllKeepingLinks);
                 close_keep.enabled = open > 0;
+                close_keep.shortcut = "Links stay".into();
                 out.push(close_keep);
             }
 
-            let mut archive = entry("Archive folder", Lead::Icon(&icons::ARCHIVE), Action::ArchiveFolder);
-            archive.enabled = !sp.private;
-            archive.sep_before = true;
-            out.push(archive);
-            // Removing only the folder loses nothing: its tabs stay, loose.
-            out.push(entry("Remove folder only", Lead::Icon(&icons::FOLDER), Action::DissolveFolder));
-            // A kept folder is let go by archiving it, so it has no second row for it.
-            if reg && f.owner.is_none() {
-                let mut go = entry("Let go", Lead::Icon(&icons::TRASH), Action::LetGoFolder);
+            // Ungrouping loses nothing: the tabs stay, loose.
+            let mut ungroup = entry("Ungroup", Lead::Icon(&icons::FOLDER), Action::DissolveFolder);
+            ungroup.sep_before = true;
+            out.push(ungroup);
+            // An agent's folder has it beside Keep, above. Private browsing has no shelf: there a
+            // folder closes for good, and says so.
+            if sp.private {
+                let mut go = entry("Close folder for good", Lead::Icon(&icons::TRASH), Action::LetGoFolder);
                 go.danger = true;
-                go.enabled = has_members;
+                go.shortcut = count(n);
+                out.push(go);
+            } else if f.owner.is_none() {
+                let mut go = entry("Let go", Lead::Icon(&icons::ARCHIVE), Action::LetGoFolder);
                 go.shortcut = count(n);
                 out.push(go);
             }
@@ -553,10 +552,11 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             pin.sep_before = true;
             out.push(pin);
 
-            if preserved {
-                out.push(entry("Move to regular tabs", Lead::Icon(&icons::BOOKMARK), Action::ReleaseTab));
-            } else {
-                out.push(entry("Keep link", Lead::Icon(&icons::BOOKMARK), Action::KeepTab));
+            // Unpinning is already the way back for a pinned tab.
+            if !pinned {
+                let mut keep = entry("Keep", Lead::Icon(&icons::BOOKMARK), if preserved { Action::ReleaseTab } else { Action::KeepTab });
+                keep.checked = preserved;
+                out.push(keep);
             }
 
             let mut to_folder = entry("Move to folder", Lead::Icon(&icons::FOLDER), Action::OpenMoveToFolder);
@@ -636,7 +636,7 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
 
             if preserved {
                 if tab.open {
-                    let mut close_keep = entry("Close, keep link", Lead::Icon(&icons::MINUS), Action::CloseTab);
+                    let mut close_keep = entry("Close tab", Lead::Icon(&icons::MINUS), Action::CloseTab);
                     close_keep.shortcut = close_hint;
                     close_keep.sep_before = true;
                     out.push(close_keep);
@@ -886,7 +886,7 @@ impl State {
         self.open_menu_common(MenuTarget::Space(sid), TabId(0), p, return_key, tx);
     }
 
-    /// Opens the Space header context menu (rename, colour, folders, archive and delete) with
+    /// Opens the Space header context menu (rename, colour, folders, let go and delete) with
     /// keyboard focus return to `return_key` on Escape.
     pub fn open_space_header_menu(&mut self, p: PointerEvent, return_key: String, tx: &mut Tx) {
         self.open_menu_common(MenuTarget::Sidebar(None), TabId(0), p, return_key, tx);
@@ -1405,11 +1405,6 @@ impl State {
             Action::SplitInFolder => {
                 if let MenuTarget::Folder(fid) = menu.target {
                     self.split_in_folder(fid);
-                }
-            }
-            Action::ArchiveFolder => {
-                if let MenuTarget::Folder(fid) = menu.target {
-                    self.let_go_folder(fid);
                 }
             }
             Action::LetGoFolder => {
@@ -2012,7 +2007,7 @@ mod tests {
         let root = entries(&s, &l, &m);
         assert!(root.iter().all(|e| e.enabled));
         assert!(root.iter().any(|e| e.label == "Pin tab"));
-        assert!(root.iter().any(|e| e.label == "Keep link"));
+        assert!(root.iter().any(|e| e.label == "Keep" && !e.checked));
         assert!(root.iter().any(|e| e.label == "Move to folder"));
         assert!(root.iter().any(|e| e.label == "Split with"));
         assert!(root.iter().any(|e| e.label == "Mute tab" && e.action == Action::ToggleTabMute));
@@ -2028,13 +2023,13 @@ mod tests {
         assert!(audio_sub.iter().any(|e| e.label == "Mute other tabs" && !e.enabled));
         m.section = Section::Root;
 
-        // Pinned tab shows "Unpin tab", "Move to regular tabs", "Close, keep link" (non-danger), "Remove from Space" (danger).
+        // Pinned tab shows "Unpin tab" (its only way back: no Keep row), "Close tab" (non-danger), "Remove from Space" (danger).
         let pin0 = s.b.current().pinned[0];
         m.target = MenuTarget::Tab(pin0);
         m.tab = pin0;
         let pin_root = entries(&s, &l, &m);
         assert!(pin_root.iter().any(|e| e.label == "Unpin tab"));
-        assert!(pin_root.iter().any(|e| e.label == "Close, keep link" && !e.danger));
+        assert!(pin_root.iter().any(|e| e.label == "Close tab" && !e.danger));
         assert!(pin_root.iter().any(|e| e.label == "Remove from Space" && e.danger));
 
         // Split tab shows "Separate tabs" instead of "Split with".
@@ -2410,7 +2405,7 @@ mod tests {
     }
 
     #[test]
-    fn kept_tab_close_keep_link_vs_remove_from_space_fits_compact_and_preserves_undo() {
+    fn kept_tab_close_vs_remove_from_space_fits_compact_and_preserves_undo() {
         let (mut rt, _) = runtime_with((720.0, 480.0), |s| {
             let kept = s.b.current().tabs[0];
             s.b.keep_tab(kept).unwrap();
@@ -2423,9 +2418,9 @@ mod tests {
         rclick_key(&mut rt, &format!("tab-{}", kept.0));
         let l = look(&rt.state);
         let list = entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap());
-        let close_idx = list.iter().position(|e| e.label == "Close, keep link").unwrap();
+        let close_idx = list.iter().position(|e| e.label == "Close tab").unwrap();
         let remove_idx = list.iter().position(|e| e.label == "Remove from Space").unwrap();
-        assert!(!list[close_idx].danger, "Close, keep link must not use danger styling");
+        assert!(!list[close_idx].danger, "Close tab must not use danger styling");
         assert!(list[remove_idx].danger, "Remove from Space must use danger styling");
 
         let menu_r = rect_of(&rt, "tab-menu");
@@ -2433,17 +2428,17 @@ mod tests {
         assert!(rm_r[1] + rm_r[3] <= menu_r[1] + menu_r[3] + 0.5, "Remove from Space fits inside compact menu card: rm={rm_r:?} menu={menu_r:?}");
         assert!(menu_r[1] + menu_r[3] <= 480.0 - EDGE_PAD + 0.5, "compact kept menu stays inside 720x480");
 
-        // 1. "Close, keep link" closes the running page immediately while keeping the saved link in the Space + offers Undo.
+        // 1. "Close tab" closes the running page immediately while keeping the saved link in the Space + offers Undo.
         click_key(&mut rt, &format!("tab-menu-item-{close_idx}"));
         assert!(rt.state.b.tab(kept).is_some(), "saved link stays in Space");
         assert!(!rt.state.b.tab(kept).unwrap().open, "running page is closed");
         assert_eq!(rt.state.b.current().active, Some(active));
-        assert!(rt.state.undo.is_some(), "Close, keep link offers Undo");
+        assert!(rt.state.undo.is_some(), "Close tab offers Undo");
 
-        // 2. Reopen menu on closed kept tab: only Remove from Space appears (not Close, keep link) and removes immediately with Undo.
+        // 2. Reopen menu on closed kept tab: only Remove from Space appears (not Close tab) and removes immediately with Undo.
         rclick_key(&mut rt, &format!("tab-{}", kept.0));
         let list2 = entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap());
-        assert!(!list2.iter().any(|e| e.label == "Close, keep link"));
+        assert!(!list2.iter().any(|e| e.label == "Close tab"));
         let rm_idx2 = list2.iter().position(|e| e.label == "Remove from Space").unwrap();
         click_key(&mut rt, &format!("tab-menu-item-{rm_idx2}"));
         assert!(rt.state.b.tab(kept).is_none(), "Remove from Space deletes saved link");

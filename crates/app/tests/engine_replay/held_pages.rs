@@ -543,3 +543,56 @@ fn page_news_does_not_end_a_folders_undo_but_an_edit_does() {
     let sent = sent_by(&mut rt, &replay, settle);
     assert!(!sent.contains(&let_go(1)), "its page still waits for ⇧⌘T: {sent:?}");
 }
+
+/// The shelf says a page's text is still there while it is, on a closed tab, a folder and a Space,
+/// and gives it back. It stops saying so the moment the page goes, and deleting ends it at once.
+#[test]
+fn the_shelf_says_when_text_is_still_there() {
+    let (mut rt, replay) = live();
+    let sp = rt.state.b.active_space;
+    let says = |rt: &Runtime<State>, name: &str| rt.state.shelf_rows("").into_iter().find(|r| r.title == name).unwrap_or_else(|| panic!("{name} on the shelf")).subtitle;
+    let (a, b, c) = (open(&mut rt, "https://a.example/"), open(&mut rt, "https://b.example/"), open(&mut rt, "https://c.example/"));
+    rt.state.close(a);
+    assert!(!says(&rt, "a.example").contains("kept"), "not before the page has said so");
+    rt.update(|s, tx| s.open_shelf(tx));
+    settle(&mut rt);
+    answer(&mut rt, &replay, 1, "typing");
+    assert!(says(&rt, "a.example").contains("Closed tab · Text kept for now"));
+    let fid = rt.state.b.create_folder(sp, "Trip", Section::Regular, &[b, c]).unwrap();
+    rt.state.let_go_folder(fid);
+    answer(&mut rt, &replay, 2, "guarded");
+    answer(&mut rt, &replay, 3, "");
+    assert!(says(&rt, "Trip").contains("Folder · Page kept for now"));
+
+    let folder = rt.state.b.archived_folders[0].id;
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_from_shelf(lointain_core::shelf::ShelfId::Folder(folder)));
+    assert!(sent.contains(&back(2, rt.state.b.current().folders[0].tabs[0])), "{sent:?}");
+    let id = rt.state.closed[0].id;
+    let sent = sent_by(&mut rt, &replay, |rt| assert!(rt.state.delete_from_shelf(lointain_core::shelf::ShelfId::Tab(id))));
+    assert_eq!(sent, [let_go(1)], "deleting does not wait");
+
+    // Left alone, the words go with the page.
+    let fid = rt.state.b.current().folders[0].id;
+    rt.state.let_go_folder(fid);
+    answer(&mut rt, &replay, 4, "typing");
+    rt.frame(1.0);
+    assert!(says(&rt, "Trip").contains("Text kept for now"));
+    rt.frame(lointain::held::HELD_FOR);
+    assert!(!says(&rt, "Trip").contains("kept for now"));
+}
+
+/// Two busy tabs in private browsing: their text comes back while the session lasts, and never
+/// shows on the shelf from outside.
+#[test]
+fn a_private_page_never_shows_on_the_shelf() {
+    let (mut rt, replay) = live();
+    rt.state.open_private();
+    let (_, b) = (open(&mut rt, "https://a.example/"), open(&mut rt, "https://secret.example/"));
+    rt.state.close(b);
+    answer(&mut rt, &replay, 1, "typing");
+    assert!(rt.state.shelf_rows("").is_empty(), "out of reach inside");
+    rt.state.open_private(); // ⇧⌘N steps back out; the session goes on
+    settle(&mut rt);
+    assert!(!rt.state.b.in_private() && rt.state.held.tabs() == [b]);
+    assert!(rt.state.shelf_rows("").iter().all(|r| !format!("{r:?}").contains("secret")));
+}

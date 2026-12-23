@@ -1,5 +1,6 @@
 //! Named starting states for headless snapshots (`--scene NAME`) and the demo fixtures they build.
 
+use lointain_core::shelf::ShelfId;
 use super::*;
 
 /// Named starting states for headless snapshots (`--scene NAME`).
@@ -1203,8 +1204,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // Folders as the one grouping unit: an agent's folder while its run is on and once handed
     // back (with the person's Keep / Let go menu), a folder with its own colour and the colour
-    // submenu, the bar searching one folder, the folder commands, the bar's colour picker and the
-    // folder archive.
+    // submenu, the bar searching one folder, the folder commands, the bar's colour picker.
     ("folders-agent", |s| {
         demo_folders(s, false);
     }),
@@ -1243,17 +1243,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::FolderColour));
-    }),
-    ("folders-archived", |s| {
-        demo_folders(s, true);
-        let sp = s.b.active_space;
-        let a = s.b.new_tab(sp, "https://www.dolomiti-ski.it/").unwrap();
-        let b = s.b.new_tab(sp, "https://www.skipass-dolomiti.com/").unwrap();
-        let f = s.b.create_folder(sp, "Winter ideas", lointain_core::Section::Regular, &[a, b]).unwrap();
-        let _ = s.b.archive_folder(sp, f, 1);
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::ArchivedFolders));
     }),
     // ---- History & space search in the bar ------------------------------------------------------
     // Native History Timeline (Variant 01 — Timeline) scenes: Air, Private Night, select/bulk,
@@ -1673,70 +1662,53 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             edge_repeated: false,
         });
     }),
-    // Archived Spaces scenes: confirm warning, normal exact-name invisibility, explicit picker,
-    // empty picker, permanent delete danger confirmation, Undo toast, and Private Night isolation.
-    ("archive-confirm", |s| {
-        let dolomites = demo_archived_spaces(s, false);
+    // The shelf: letting a Space go (confirm, Undo toast), a Space let go staying out of ordinary
+    // search, the one list (folders, Spaces and closed tabs, one with its text still there), found
+    // by a tab inside, empty, deleting from it, and out of reach in private browsing.
+    ("let-go-space-confirm", |s| {
+        let dolomites = demo_let_go_spaces(s, false);
         s.bar_inline = true;
         s.confirm = Some(crate::confirm::SpaceConfirm::Archive { space: dolomites, return_focus: None });
     }),
-    ("archive-normal-search", |s| {
-        let _ = demo_archived_spaces(s, true);
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.query = rune::TextEdit::new("Dolomites");
-        s.bar.last_len = s.bar.query.text.len();
-        s.bar.sel = 0;
-    }),
-    ("archive-picker", |s| {
-        let _ = demo_archived_spaces(s, true);
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
-            lointain_core::scope::CommandScope::ArchivedSpaces,
-        ));
-        s.bar.saved_query = "Archived Spaces".into();
-        s.bar.query = rune::TextEdit::new("");
-        s.bar.sel = 0;
-    }),
-    ("archive-picker-empty", |s| {
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.scope = Some(lointain_core::scope::BarScope::Command(
-            lointain_core::scope::CommandScope::ArchivedSpaces,
-        ));
-        s.bar.saved_query = "Archived Spaces".into();
-        s.bar.query = rune::TextEdit::new("");
-        s.bar.sel = 0;
-    }),
-    ("archive-delete-confirm", |s| {
-        let _ = demo_archived_spaces(s, true);
-        let kyoto_id = s
-            .b
-            .archived
-            .iter()
-            .find(|a| a.name == "Kyoto")
-            .map(|a| a.id)
-            .expect("Kyoto archived");
-        s.bar_inline = true;
-        s.confirm = Some(crate::confirm::SpaceConfirm::DeleteArchived {
-            archive: kyoto_id,
-            return_archived_filter: Some(String::new()),
-            return_focus: None,
-        });
-    }),
-    ("archive-toast-undo", |s| {
-        let dolomites = demo_archived_spaces(s, false);
+    ("let-go-space-toast", |s| {
+        let dolomites = demo_let_go_spaces(s, false);
         s.archive_space(dolomites); // sweep: allow, headless scene starting state, not app behaviour
     }),
-    ("archive-private", |s| {
-        let _ = demo_archived_spaces(s, true);
-        demo_private(s);
-        s.bar.open = true;
-        s.bar_inline = true;
-        s.bar.query = rune::TextEdit::new("Archived Spaces");
+    ("let-go-normal-search", |s| {
+        let _ = demo_let_go_spaces(s, true);
+        demo_type(s, "Dolomites");
+    }),
+    ("shelf", |s| {
+        demo_shelf(s);
+        demo_scope(s, "Shelf", lointain_core::scope::CommandScope::Shelf);
+    }),
+    ("shelf-search", |s| {
+        demo_shelf(s);
+        demo_scope(s, "Shelf", lointain_core::scope::CommandScope::Shelf);
+        s.bar.query = rune::TextEdit::new("ski pass");
         s.bar.last_len = s.bar.query.text.len();
-        s.bar.sel = 0;
+    }),
+    ("shelf-command", |s| {
+        demo_shelf(s);
+        demo_type(s, "archive");
+    }),
+    ("shelf-empty", |s| demo_scope(s, "Shelf", lointain_core::scope::CommandScope::Shelf)),
+    ("shelf-delete-confirm", |s| {
+        demo_shelf(s);
+        let kyoto = s.b.archived.iter().find(|a| a.name == "Kyoto").map(|a| a.id).expect("Kyoto let go");
+        s.bar_inline = true;
+        s.confirm = Some(confirm::SpaceConfirm::DeleteShelved { item: ShelfId::Space(kyoto), return_filter: Some(String::new()), return_focus: None });
+    }),
+    ("shelf-delete-folder-confirm", |s| {
+        demo_shelf(s);
+        let winter = s.b.archived_folders[0].id;
+        s.bar_inline = true;
+        s.confirm = Some(confirm::SpaceConfirm::DeleteShelved { item: ShelfId::Folder(winter), return_filter: Some(String::new()), return_focus: None });
+    }),
+    ("shelf-private", |s| {
+        demo_shelf(s);
+        demo_private(s);
+        demo_type(s, "Shelf");
     }),
     // ---- Peek, sleeping tabs & audio ------------------------------------------------------------
     // Auto-reveal floating sidebar ("peek") scenes for focused mode (`target/peek-native/`).
@@ -2463,7 +2435,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         ed.focused = true;
         s.renaming = Some((sp, ed));
     }),
-    // Right-click Space header context menu showing Rename Space alongside folder & archive actions.
+    // Right-click Space header context menu showing Rename Space alongside folder & let go actions.
     ("space-rename-menu", |s| {
         s.bar_inline = true;
         s.tab_menu = Some(tab_menu::TabMenu {
@@ -2560,13 +2532,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.tab_selection.tabs.extend([t1, t2, t3]);
         s.close_selected_tabs();
     }),
-    // Spec 14: compact Archive Space confirmation popup with truthful consequences (Air).
-    ("confirm-archive-space", |s| {
+    // Spec 14: compact confirmation popup for letting a Space go, with truthful consequences (Air).
+    ("confirm-let-go-space", |s| {
         let sp = s.b.active_space;
         s.confirm = Some(confirm::SpaceConfirm::Archive { space: sp, return_focus: None });
     }),
-    // Spec 14: compact Permanent Space deletion confirmation popup with truthful counts (Air).
-    ("confirm-delete-archived", |s| {
+    // Spec 14: compact confirmation popup for deleting a Space from the shelf with truthful counts (Air).
+    ("confirm-delete-shelved", |s| {
         let trip = s.b.new_space("Italy trip");
         let _ = s.b.set_color(trip, lointain_core::SpaceColor::Own("#8CCB9B".into()));
         for i in 1..=12 {
@@ -2582,9 +2554,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         if let Ok((aid, _, _)) = s.b.archive_space(trip, 1_797_125_000) {
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);
-            s.confirm = Some(confirm::SpaceConfirm::DeleteArchived {
-                archive: aid,
-                return_archived_filter: None,
+            s.confirm = Some(confirm::SpaceConfirm::DeleteShelved {
+                item: ShelfId::Space(aid),
+                return_filter: None,
                 return_focus: None,
             });
         }
@@ -2596,7 +2568,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let extra = s.b.new_tab(priv_id, "https://private.example/draft").unwrap();
         s.close(extra);
     }),
-    // Right-click active Space dot context menu (Rename Space, Change colour, Archive Space…).
+    // Right-click active Space dot context menu (Rename Space, Change colour, Let go of Space…).
     ("space-context-dot", |s| {
         s.bar_inline = true;
         let sp = s.b.active_space;
@@ -3109,10 +3081,61 @@ fn demo_sleeping(s: &mut State) -> (lointain_core::TabId, lointain_core::TabId) 
     (asleep, awake)
 }
 
+/// The bar open with `text` typed.
+fn demo_type(s: &mut State, text: &str) {
+    s.bar.open = true;
+    s.bar_inline = true;
+    s.bar.query = rune::TextEdit::new(text);
+    s.bar.last_len = s.bar.query.text.len();
+    s.bar.sel = 0;
+}
+
+/// The bar open in `scope`, reached by typing `from`.
+fn demo_scope(s: &mut State, from: &str, scope: lointain_core::scope::CommandScope) {
+    demo_type(s, "");
+    s.bar.saved_query = from.into();
+    s.bar.scope = Some(lointain_core::scope::BarScope::Command(scope));
+}
+
+/// A shelf with some of everything: three Spaces, a kept folder, a regular one about to fade, an
+/// agent's, and two closed tabs, the last still holding its text.
+fn demo_shelf(s: &mut State) {
+    const NOW: u64 = 1_797_130_000;
+    let _ = demo_let_go_spaces(s, true);
+    s.history_ui.fixed_clock = Some((NOW, 0));
+    let sp = s.b.active_space;
+    let mut folder = |name: &str, section, tabs: &[(&str, &str)], ago: u64| {
+        let ids: Vec<_> = tabs
+            .iter()
+            .map(|(url, title)| {
+                let id = s.b.new_tab(sp, url).unwrap();
+                s.b.tab_mut(id).unwrap().title = (*title).into();
+                id
+            })
+            .collect();
+        let f = s.b.create_folder(sp, name, section, &ids).unwrap();
+        let _ = s.b.archive_folder(sp, f, NOW - ago);
+    };
+    let regular = lointain_core::Section::Regular;
+    folder("Winter ideas", regular, &[("https://www.dolomiti-ski.it/", "Dolomiti Ski"), ("https://www.skipass-dolomiti.com/", "Ski pass prices")], 27 * 86_400);
+    folder("Recipes", lointain_core::Section::Kept, &[("https://www.seriouseats.com/risotto", "Risotto, step by step"), ("https://www.kingarthurbaking.com/focaccia", "Focaccia"), ("https://smittenkitchen.com/lemon-cake", "Lemon cake")], 3 * 3_600);
+    folder("Flights", regular, &[("https://www.skyscanner.net/zrh-kix", "Zurich to Osaka")], 40 * 60);
+    for (url, title, why) in [("https://www.meteoswiss.admin.ch/", "MeteoSwiss", ""), ("https://forum.example.org/t/huts", "Reply: huts open in May", "typing")] {
+        let t = s.b.new_tab(sp, url).unwrap();
+        s.b.tab_mut(t).unwrap().title = title.into();
+        s.created.insert(t);
+        s.close(t); // sweep: allow, headless scene starting state, not app behaviour
+        let (tab, req) = (s.closed.last().and_then(|c| c.page).expect("a page kept for its text"), 1);
+        s.on_engine(lointain_engine::Event::BusyReason { tab, req, why: why.into() }, &mut Tx::default());
+        s.on_engine(lointain_engine::Event::Busy { tab, req, busy: !why.is_empty() }, &mut Tx::default());
+    }
+    s.toast = Default::default();
+}
+
 /// Seeds the approved `archived-spaces.html` scenario (Personal, Work, Dolomites with kept folder
-/// & tabs, Research, plus archived Kyoto and Studio move). When `archive_dolomites` is true,
-/// Dolomites is also archived and independent history remains available.
-fn demo_archived_spaces(s: &mut State, archive_dolomites: bool) -> lointain_core::SpaceId {
+/// & tabs, Research, plus Kyoto and Studio move let go). When `let_go_dolomites` is true,
+/// Dolomites is let go too and independent history remains available.
+fn demo_let_go_spaces(s: &mut State, let_go_dolomites: bool) -> lointain_core::SpaceId {
     let first = s.b.spaces[0].id;
     let _ = s.b.rename_space(first, "Personal");
     while s.b.spaces.len() > 1 {
@@ -3156,7 +3179,7 @@ fn demo_archived_spaces(s: &mut State, archive_dolomites: bool) -> lointain_core
         t.loading = false;
     }
 
-    // Pre-archive Studio move (older) and Kyoto (newer).
+    // Let go first: Studio move (older) and Kyoto (newer).
     let studio = s.b.new_space("Studio move");
     let _ = s.b.set_color(studio, lointain_core::SpaceColor::Own("#89BBA7".into()));
     let st1 = s.b.new_tab(studio, "https://github.com/lointain/studio").unwrap();
@@ -3178,13 +3201,13 @@ fn demo_archived_spaces(s: &mut State, archive_dolomites: bool) -> lointain_core
     let _ = s.b.add_kept_link(kyoto, "https://github.com/lointain/kyoto", "Kyoto itinerary", None, None);
     let _ = s.b.archive_space(kyoto, 1_797_110_000);
 
-    // Independent browsing history stays available even after Spaces are archived.
+    // Independent browsing history stays available even after Spaces are let go.
     s.history.clear();
     lointain_core::session::visit(&mut s.history, "https://fieldwork.press/the-dolomites", "The Dolomites — Fieldwork", 1_797_120_000, 1000);
     lointain_core::session::visit(&mut s.history, "https://komoot.com/lago-di-braies-loop", "Lago di Braies loop", 1_797_119_000, 1000);
 
     let _ = s.b.switch_space(dolomites);
-    if archive_dolomites {
+    if let_go_dolomites {
         let _ = s.b.archive_space(dolomites, 1_797_125_000);
         let _ = s.b.switch_space(first);
     }

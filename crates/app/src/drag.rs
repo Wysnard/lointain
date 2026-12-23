@@ -567,7 +567,7 @@ impl State {
                 }
                 let now_kind = self.b.current().tab_kind(tab);
                 if was_kind != now_kind && now_kind == Some(lointain_core::TabKind::Regular) {
-                    let note = "Moved to regular tabs".to_string();
+                    let note = "No longer kept".to_string();
                     self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: Some(tab) });
                     self.notify_undo(note);
                 }
@@ -600,7 +600,7 @@ impl State {
                 }
                 let converted = match (was_kind, target_section) {
                     (Some(lointain_core::TabKind::Regular), Section::Kept) => Some(format!("Kept in {}", self.b.current().name)),
-                    (Some(lointain_core::TabKind::Kept | lointain_core::TabKind::Pinned), Section::Regular) => Some("Moved to regular tabs".into()),
+                    (Some(lointain_core::TabKind::Kept | lointain_core::TabKind::Pinned), Section::Regular) => Some("No longer kept".into()),
                     _ => Some("Moved to folder".into()),
                 };
                 if let Some(note) = converted {
@@ -689,7 +689,7 @@ impl State {
                 self.dirty = true;
                 let name = self.b.current().folder(fid).map(|f| f.name.clone()).unwrap_or_default();
                 let note = if old_section != section {
-                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") }
+                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("“{name}” is no longer kept") }
                 } else {
                     "Folder moved".to_string()
                 };

@@ -165,7 +165,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     r = r.child(lead).child(text(t.label()).font(half_font).color(half_ink).truncate().grow(1.0));
     if show_close {
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
-        let close_lbl = if preserved { "Close tab and keep link" } else { "Close tab" };
+        let close_lbl = "Close tab";
         let mut close_glyph = icon(close_ic, 11.0).color(l.muted);
         if !l.dark {
             close_glyph = close_glyph.group_color(l.ink);
@@ -390,7 +390,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         }
         ui_sidebar::mark_button(l, g)
             .key(format!("tab-mark-{}", id.0))
-            .label("Move to regular tabs")
+            .label("Stop keeping")
             .hover_group()
             .on_press(move |s: &mut State| s.release_tab(id))
     } else if (hovered || focused || chosen) && s.drag.is_none() {
@@ -400,7 +400,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         }
         ui_sidebar::mark_button(l, g)
             .key(format!("tab-mark-{}", id.0))
-            .label("Keep link")
+            .label("Keep")
             .hover_group()
             .on_press(move |s: &mut State| s.keep_tab(id))
     } else {
@@ -440,7 +440,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     }
     if show_close {
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
-        let close_lbl = if preserved { "Close tab and keep link" } else { "Close tab" };
+        let close_lbl = "Close tab";
         r = r.child(
             ui_sidebar::close_button(l, close_ic, !hovered && !focused && !chosen)
                 .key(format!("tab-close-{}", id.0))

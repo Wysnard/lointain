@@ -74,6 +74,16 @@ pub struct Held {
     sound: crate::audio::TabSound,
 }
 
+impl Held {
+    pub(crate) fn key(&self) -> TabKey {
+        self.key
+    }
+
+    pub(crate) fn shelf(&self) -> Option<ArchiveId> {
+        self.shelf
+    }
+}
+
 pub struct HeldPages {
     /// In the order they were closed.
     pages: Vec<Held>,
@@ -93,9 +103,25 @@ impl Default for HeldPages {
 }
 
 impl HeldPages {
+    pub fn len(&self) -> usize {
+        self.pages.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pages.is_empty()
+    }
+
     /// The tabs whose pages wait (tests and the live checks).
     pub fn tabs(&self) -> Vec<TabId> {
         self.pages.iter().map(|h| h.tab).collect()
+    }
+
+    /// What the shelf says of a row while one of the pages `which` picks waits with it. Only of a
+    /// page that said it holds something: the others are about to go.
+    pub(crate) fn note(&self, which: impl Fn(&Held) -> bool) -> Option<&'static str> {
+        let mut held = self.pages.iter().filter(|h| h.busy && which(h)).peekable();
+        held.peek()?;
+        Some(if held.any(|h| h.why == "typing") { "Text kept for now" } else { "Page kept for now" })
     }
 
     /// A reopened tab is about to take over a kept page.
@@ -220,6 +246,11 @@ impl State {
     /// Lets the pages kept in `jar` go: its logins are about to be deleted.
     pub(crate) fn release_held_in(&mut self, jar: JarId) {
         self.release_held_if(|h| h.jar == Some(jar));
+    }
+
+    /// Lets one kept page go.
+    pub(crate) fn release_held_page(&mut self, key: Option<TabKey>) {
+        self.release_held_if(|h| Some(h.key) == key);
     }
 
     /// Lets the pages of a folder or Space deleted from the shelf go.

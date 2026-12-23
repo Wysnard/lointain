@@ -133,11 +133,11 @@ fn an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu() {
 
     right_click(&mut rt, &format!("folder-{}", fa.0));
     let texts = menu_texts(&rt);
-    let keep = texts.iter().position(|t| t == "Keep this folder").expect("Keep leads an agent's menu");
-    // The row's own pills read "Let go" too: the menu's is the one after its Keep row.
+    let keep = texts.iter().rposition(|t| t == "Keep").expect("Keep leads an agent's menu");
+    // The row's own pills read "Keep" and "Let go" too: the menu's come after them.
     let go = keep + 1 + texts[keep + 1..].iter().position(|t| t == "Let go").expect("Let go is offered");
     assert!(keep < go && texts.iter().position(|t| t == "Rename folder").unwrap() > go, "{texts:?}");
-    click_text(&mut rt, "Keep this folder");
+    click_key(&mut rt, "tab-menu-item-0");
     let f = rt.state.b.current().folder(fa).unwrap();
     assert_eq!((f.section, f.owner.clone()), (Section::Kept, None));
     assert!(f.tabs.iter().all(|&t| rt.state.b.current().tab_kind(t) == Some(TabKind::Kept)));
@@ -312,7 +312,7 @@ fn the_bar_keeps_searches_archives_restores_duplicates_and_splits_a_folder() {
     assert!(rt.state.b.current().folder(f).is_none());
     assert_eq!(rt.state.b.archived_folders.len(), 1);
     bar(&mut rt, "Archived folders");
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedFolders)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     press(&mut rt, Key::Enter, false);
     let back = rt.state.b.current().folders.iter().find(|x| x.name == "Alps").expect("restored");
     let urls: Vec<String> = back.tabs.iter().map(|t| rt.state.b.tab(*t).unwrap().url.clone()).collect();
@@ -365,10 +365,11 @@ fn letting_go_keeps_a_folder_recoverable() {
         let loose = open_tab(s, sp, "https://loose.example", "Loose");
         s.b.select_tab(loose).unwrap();
     });
-    // A kept folder has no separate Let go row in its menu: Archive is it. The bar's folder scope
-    // still offers Let go, which archives.
+    // A kept folder's menu and the bar's folder scope both offer it, and no other word for it.
     right_click(&mut rt, &format!("folder-{}", refs.0));
-    assert!(!menu_texts(&rt).iter().any(|t| t == "Let go"), "{:?}", menu_texts(&rt));
+    let menu = menu_texts(&rt);
+    assert_eq!(menu.iter().filter(|t| *t == "Let go").count(), 1, "{menu:?}");
+    assert!(!menu.iter().any(|t| t.contains("Archive") || t.contains("Remove")), "{menu:?}");
     press(&mut rt, Key::Escape, false);
     rt.state.open_folder_scope(refs, &mut rune::Tx::default());
     frames(&mut rt);
@@ -518,7 +519,7 @@ fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     assert!(rt.state.b.current().folder(b).is_none());
 }
 
-/// Forgetting an archived folder asks first, as for an archived space (review r2 F5).
+/// Deleting a folder from the shelf asks first, as for a Space (review r2 F5).
 #[test]
 fn deleting_an_archived_folder_asks_first() {
     let (mut rt, _) = harness(|s| {
@@ -528,18 +529,19 @@ fn deleting_an_archived_folder_asks_first() {
         s.b.archive_folder(sp, f, 1).unwrap();
     });
     bar(&mut rt, "Archived folders");
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedFolders)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     let mut mods = Mods::default();
     mods.cmd = true;
     rt.key(KeyEvent { key: Key::Backspace, mods });
     frames(&mut rt);
-    assert!(matches!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedFolder(_)))));
+    assert!(matches!(rt.state.confirm, Some(lointain::confirm::SpaceConfirm::DeleteShelved { .. })));
     press(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.b.archived_folders.len(), 1, "Enter on the untouched confirm cancels");
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)), "back on the shelf");
     rt.key(KeyEvent { key: Key::Backspace, mods });
     frames(&mut rt);
-    type_str(&mut rt, "delete");
-    press(&mut rt, Key::Enter, false);
+    rt.click("confirm-primary");
+    frames(&mut rt);
     assert!(rt.state.b.archived_folders.is_empty());
 }
 
@@ -592,11 +594,11 @@ fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
     press(&mut rt, Key::Escape, false);
     press(&mut rt, Key::Escape, false);
 
-    // "archive transit" finds the row titled Archive “Transit”.
+    // "archive transit" finds the row titled Let go of “Transit”.
     press(&mut rt, Key::Command('t'), true);
     type_str(&mut rt, "archive transit");
     let titles: Vec<String> = rt.state.results().into_iter().map(|it| it.title).collect();
-    assert!(titles.iter().any(|t| t == "Archive “Transit”"), "{titles:?}");
+    assert!(titles.iter().any(|t| t == "Let go of “Transit”"), "{titles:?}");
     press(&mut rt, Key::Escape, false);
     press(&mut rt, Key::Escape, false);
 

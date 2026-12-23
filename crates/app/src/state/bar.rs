@@ -54,7 +54,7 @@ impl State {
             BarScope::Command(CommandScope::NewTabInSplit) => scope::new_tab_in_split_followups(filter, &self.config.search.name, &self.config.search.url),
             BarScope::Command(CommandScope::MoveTab) => scope::move_tab_followups(&self.b, filter),
             BarScope::Command(CommandScope::EndPrivate) => scope::end_private_followups(&self.b, filter),
-            BarScope::Command(CommandScope::ArchivedSpaces) => scope::archived_spaces_followups(&self.b, filter),
+            BarScope::Command(CommandScope::Shelf) => self.shelf_rows(filter),
             BarScope::Command(CommandScope::Zoom) => scope::zoom_followups(filter),
             BarScope::Command(CommandScope::Spaces) => scope::space_followups(&self.b, filter),
             BarScope::Command(CommandScope::Extensions) => {
@@ -161,8 +161,6 @@ impl State {
             BarScope::Command(CommandScope::ResetSettings) => scope::reset_settings_followups(filter),
             BarScope::Space(id) => scope::space_scope_followups(&self.b, *id, filter),
             BarScope::Folder(id) => scope::folder_scope_followups(&self.b, *id, filter),
-            BarScope::Command(CommandScope::ArchivedFolders) => scope::archived_folders_followups(&self.b, filter),
-            BarScope::Command(CommandScope::DeleteArchivedFolder(id)) => scope::delete_archived_folder_followups(&self.b, *id, filter),
             BarScope::Command(CommandScope::FolderColour) => crate::appearance::folder_colour_items(self, self.colour_folder.or(self.bar_folder())),
         }
     }
@@ -206,10 +204,7 @@ impl State {
             && matches!(
                 sc,
                 BarScope::Command(
-                    CommandScope::RenameSpace { .. }
-                        | CommandScope::ArchivedSpaces
-                        | CommandScope::ArchivedFolders
-                        | CommandScope::DeleteArchivedFolder(_)
+                    CommandScope::RenameSpace { .. } | CommandScope::Shelf
                 )
             )
         {
@@ -254,7 +249,7 @@ impl State {
     fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
         // Rows that answer a waiting folder, by any target: its own rows, the two commands, and,
         // while the active tab is inside a waiting folder, every command that acts on the active
-        // tab's folder (Keep, Let go, Archive, Close all, Move to regular tabs…).
+        // tab's folder (Keep, Let go, Close tabs…).
         let in_waiting = self.b.active_folder().is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done));
         let acts_on_waiting = |it: &Item| {
             matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))
@@ -340,7 +335,6 @@ impl State {
             Some(BarScope::SearchQuery { target }) => Some(*target),
             _ => None,
         };
-        let returning_to_archived = matches!(self.bar.scope, Some(BarScope::Command(CommandScope::DeleteArchivedFolder(_))));
         let Some((next, restored, kept)) = scope::pop_scope(
             self.bar.scope.as_ref(),
             &self.bar.query.text,
@@ -351,11 +345,6 @@ impl State {
         self.bar.scope = next;
         self.bar.from_space_header = false;
         self.bar.saved_query = kept;
-        let restored = if returning_to_archived {
-            std::mem::take(&mut self.bar.archived_filter)
-        } else {
-            restored
-        };
         self.bar.pop_swallow_repeat = !restored.is_empty();
         self.reset_bar_input(&restored, 0);
         if self.bar.scope == Some(BarScope::SearchPicker) {
@@ -376,10 +365,7 @@ impl State {
         if self.b.in_private()
             && matches!(
                 next_cmd,
-                CommandScope::RenameSpace { .. }
-                    | CommandScope::ArchivedSpaces
-                    | CommandScope::ArchivedFolders
-                    | CommandScope::DeleteArchivedFolder(_)
+                CommandScope::RenameSpace { .. } | CommandScope::Shelf
             )
         {
             return;
@@ -397,22 +383,6 @@ impl State {
         crate::suggest::clear(self);
     }
 
-    /// Enters the confirmation for forgetting an archived folder, keeping the list's filter so
-    /// Cancel returns to it.
-    pub fn enter_delete_archived_folder_scope(&mut self, id: ArchiveId) -> bool {
-        if self.b.in_private() || !self.b.archived_folders.iter().any(|a| a.id == id) {
-            return false;
-        }
-        self.bar.archived_filter = self.bar.query.text.clone();
-        self.enter_command_scope(CommandScope::DeleteArchivedFolder(id));
-        true
-    }
-
-    /// Return to the filtered picker on cancellation.
-    pub fn ask_delete_archived_space(&mut self, id: ArchiveId, tx: &mut Tx) -> bool {
-        self.open_delete_archived_space_popup(id, Some(self.bar.query.text.clone()), None, tx)
-    }
-
     /// Opens the command bar directly into the Rename Space scope for `space` (used for background
     /// Spaces from the footer context menu, or when the sidebar is hidden in Focused Mode).
     pub fn open_rename_space_bar(&mut self, space: SpaceId, tx: &mut Tx) {
@@ -424,13 +394,13 @@ impl State {
         tx.instant();
     }
 
-    /// Opens the command bar directly into the searchable Archived Spaces picker.
-    pub fn open_archived_spaces_picker(&mut self, tx: &mut Tx) {
+    /// Opens the command bar on the shelf.
+    pub fn open_shelf(&mut self, tx: &mut Tx) {
         if self.b.in_private() {
             return;
         }
         self.open_bar(BarMode::NewTab, tx);
-        self.enter_command_scope(CommandScope::ArchivedSpaces);
+        self.enter_command_scope(CommandScope::Shelf);
         tx.instant();
     }
 
@@ -461,14 +431,6 @@ impl State {
             }
             FollowupTarget::EnterScope(next_cmd) => {
                 self.enter_command_scope(next_cmd);
-                tx.instant();
-                return;
-            }
-            FollowupTarget::DeleteArchivedFolder(id) => {
-                // Forgotten for good; the list stays open on what is left.
-                self.delete_let_go_folder(id);
-                self.bar.archived_filter.clear();
-                self.enter_command_scope(CommandScope::ArchivedFolders);
                 tx.instant();
                 return;
             }
@@ -548,14 +510,12 @@ impl State {
             FollowupTarget::ArchiveSpace(id) => {
                 self.open_archive_space_popup(id, None, tx);
             }
-            FollowupTarget::RestoreArchivedSpace(id) => self.restore_archived_space(id),
-            FollowupTarget::RestoreArchivedFolder(id) => self.restore_archived_folder(id),
+            FollowupTarget::Restore(id) => self.restore_from_shelf(id),
             FollowupTarget::FolderAction { folder, action } => self.run_folder_action(folder, action, tx),
             FollowupTarget::SetFolderColour { folder, color } => {
                 self.colour_folder = None;
                 self.set_folder_colour(folder, color);
             }
-            FollowupTarget::DeleteArchivedFolder(_) => {}
             FollowupTarget::SplitWithTab(id) => self.split_with(id, lointain_core::Side::Right),
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
@@ -753,14 +713,11 @@ impl State {
         let active_toast = self.visible_toast().cloned();
         let active_tab_id = self.b.current().active;
         let active_tab = active_tab_id.and_then(|id| self.b.tab(id));
-        let active_preserved = active_tab_id.is_some_and(|id| self.b.current().is_preserved(id));
         let active_away = active_tab.is_some_and(|t| t.is_away());
-        let active_kept_loose = active_tab_id.is_some_and(|id| self.b.current().kept.contains(&id));
         items.retain(|it| match &it.target {
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
-            Target::Action(Action::KeepTab) => active_tab_id.is_some() && !active_kept_loose,
-            Target::Action(Action::ReleaseTab) => active_preserved,
+            Target::Action(Action::KeepTab) => active_tab_id.is_some(),
             Target::Action(Action::ReturnToOriginal) => active_away,
             Target::Action(Action::UpdateSavedUrl) => active_away,
             // Private tabs never sleep, so the private space does not offer it.
@@ -977,7 +934,6 @@ impl State {
             scope: None,
             saved_query: String::new(),
             saved_sel: 0,
-            archived_filter: String::new(),
             pop_swallow_repeat: false,
             from_space_header: false,
             last_pointer: self.bar.last_pointer,
@@ -1007,7 +963,6 @@ impl State {
         self.colour_folder = None;
         self.bar.saved_query.clear();
         self.bar.saved_sel = 0;
-        self.bar.archived_filter.clear();
         self.bar.pop_swallow_repeat = false;
         crate::suggest::clear(self);
         if std::mem::take(&mut self.return_to_appearance) {
@@ -1059,12 +1014,12 @@ impl State {
             return;
         }
         if let Some(ref it) = item
-            && let Target::Action(Action::ArchivedSpaces) = it.target
+            && let Target::Action(Action::Shelf) = it.target
             && !self.b.in_private()
         {
             self.bar.saved_query = self.bar.query.text.clone();
             self.bar.saved_sel = self.bar.sel;
-            self.enter_command_scope(CommandScope::ArchivedSpaces);
+            self.enter_command_scope(CommandScope::Shelf);
             tx.instant();
             return;
         }

@@ -843,7 +843,7 @@ pub fn all_shortcut_commands() -> Vec<(&'static str, &'static str)> {
 
 /// Returns `Ok(())` if `id` is a valid bindable shortcut command id.
 pub fn validate_shortcut_id(id: &str) -> Result<(), String> {
-    if all_shortcut_commands().iter().any(|(cmd, _)| *cmd == id) {
+    if all_shortcut_commands().iter().any(|(cmd, _)| *cmd == crate::commands::current_id(id)) || Action::from_id(id).is_some() {
         Ok(())
     } else {
         Err(format!("unknown shortcut command '{id}'. Run `lointain keys list` to see all commands."))
@@ -854,8 +854,9 @@ pub fn validate_shortcut_id(id: &str) -> Result<(), String> {
 pub fn shortcut_title(id: &str) -> &str {
     all_shortcut_commands()
         .into_iter()
-        .find(|(cmd, _)| *cmd == id)
+        .find(|(cmd, _)| *cmd == crate::commands::current_id(id))
         .map(|(_, title)| title)
+        .or_else(|| Action::from_id(id).map(Action::title))
         .unwrap_or(id)
 }
 

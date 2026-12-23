@@ -1,8 +1,10 @@
-//! Closed tabs and how they come back (⇧⌘T): what the app keeps of each
-//! ([`ClosedTab`](lointain_core::shelf::ClosedTab)), and which live page, if one still waits
-//! (`held.rs`), goes back to which tab.
+//! The shelf on the app's side: its rows in the bar, restoring and deleting from it, and closed
+//! tabs, which wait there too: what the app keeps of each
+//! ([`ClosedTab`](lointain_core::shelf::ClosedTab)), how ⇧⌘T brings the last one back, and which
+//! live page, if one still waits (`held.rs`), goes back to which tab.
 
-use lointain_core::shelf::{ClosedTab, MAX_CLOSED};
+use lointain_core::scope::{BarScope, CommandScope, FollowupItem};
+use lointain_core::shelf::{self, ClosedTab, MAX_CLOSED, ShelfId};
 use lointain_core::{ArchiveId, SpaceId, Tab, TabId, TabKind, session};
 use lointain_engine::TabKey;
 
@@ -10,6 +12,72 @@ use crate::drag::{ClosedTabRestore, UndoKind};
 use crate::state::State;
 
 impl State {
+    /// The bar's rows for what is on the shelf, newest first.
+    pub fn shelf_rows(&self, filter: &str) -> Vec<FollowupItem> {
+        let (now, _) = crate::history::now_and_today(self.history_ui.fixed_clock);
+        shelf::rows(&self.b, &self.closed, &|id| self.waits_with(id), now, filter)
+    }
+
+    /// The bar is open on the shelf.
+    pub(crate) fn on_shelf(&self) -> bool {
+        self.bar.open && self.bar.scope == Some(BarScope::Command(CommandScope::Shelf))
+    }
+
+    /// What still waits with `id` and would come back with it: "Text kept for now".
+    pub(crate) fn waits_with(&self, id: ShelfId) -> Option<&'static str> {
+        // A page only goes back to its own cookie jar: a folder or a tab whose Space is gone opens
+        // elsewhere, at its address.
+        let home = |sp: SpaceId| self.b.space(sp).is_some();
+        match id {
+            ShelfId::Space(a) => self.held.note(|h| h.shelf() == Some(a)),
+            ShelfId::Folder(a) if self.b.archived_folders.iter().any(|x| x.id == a && home(x.space)) => self.held.note(|h| h.shelf() == Some(a)),
+            ShelfId::Folder(_) => None,
+            ShelfId::Tab(n) => {
+                let c = self.closed.iter().find(|c| c.id == n && home(c.tab.space))?;
+                self.held.note(|h| Some(h.key()) == c.page)
+            }
+        }
+    }
+
+    /// Return on a shelf row: a folder or a Space comes back whole, a closed tab reopens.
+    pub fn restore_from_shelf(&mut self, id: ShelfId) {
+        match id {
+            ShelfId::Space(a) => self.restore_archived_space(a),
+            ShelfId::Folder(a) => self.restore_archived_folder(a),
+            ShelfId::Tab(n) => {
+                if let Some(i) = self.closed.iter().position(|c| c.id == n) {
+                    self.reopen_closed(i);
+                }
+            }
+        }
+    }
+
+    /// Deletes something from the shelf for good (its dialog said yes). A page still waiting with
+    /// it goes at once. False when it is not there any more.
+    pub fn delete_from_shelf(&mut self, id: ShelfId) -> bool {
+        match id {
+            ShelfId::Space(a) => self.delete_archived_space(a),
+            ShelfId::Folder(a) => self.delete_let_go_folder(a),
+            ShelfId::Tab(n) => {
+                let Some(i) = self.closed.iter().position(|c| c.id == n) else { return false };
+                let c = self.closed.remove(i);
+                self.undo_no_longer_covers(&c);
+                self.release_held_page(c.page);
+                self.notify(format!("Deleted “{}” for good", c.tab.label()));
+                true
+            }
+        }
+    }
+
+    /// The name of something on the shelf, while it is there.
+    pub(crate) fn shelf_name(&self, id: ShelfId) -> Option<String> {
+        match id {
+            ShelfId::Space(a) => self.b.archived_space(a).map(|x| x.name.clone()),
+            ShelfId::Folder(a) => self.b.archived_folders.iter().find(|x| x.id == a).map(|x| x.folder.name.clone()),
+            ShelfId::Tab(n) => self.closed.iter().find(|c| c.id == n).map(|c| c.tab.label()),
+        }
+    }
+
     /// Where tab `id` sits: pinned, kept or regular.
     pub(crate) fn kind_of(&self, id: TabId) -> Option<TabKind> {
         self.b.tab(id).and_then(|t| self.b.space(t.space)).and_then(|s| s.tab_kind(id))

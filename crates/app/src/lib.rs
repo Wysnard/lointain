@@ -633,9 +633,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
+    let waiting = s.held.len();
     if let Some(secs) = s.reap_held(clock) {
         tx.wake_after(Duration::from_secs_f64(secs));
     }
+    // An open shelf says what is kept: only then is a page going worth a redraw.
+    changed |= waiting != s.held.len() && s.on_shelf();
     changed |= history_store::poll(s);
     history_sweep::poll(s);
     if let Some(fb) = &s.settings.feedback

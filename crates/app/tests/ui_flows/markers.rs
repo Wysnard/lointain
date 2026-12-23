@@ -260,7 +260,7 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
     rt.pointer_move(ra[0] + ra[2] * 0.5, ra[1] + ra[3] * 0.5);
     rt.frame(1.0 / 60.0);
     let mark_info = info_of(&rt, &format!("tab-mark-{}", reg_a.0)).expect("hover outline bookmark shown");
-    assert_eq!(mark_info.label.as_deref(), Some("Keep link"));
+    assert_eq!(mark_info.label.as_deref(), Some("Keep"));
     click_key(&mut rt, &format!("tab-mark-{}", reg_a.0));
     assert_eq!(rt.state.b.current().tab_kind(reg_a), Some(TabKind::Kept));
 
@@ -268,7 +268,7 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
     rt.pointer_move(600.0, 500.0);
     rt.frame(1.0 / 60.0);
     let kept_mark = info_of(&rt, &format!("tab-mark-{}", reg_a.0)).expect("persistent filled bookmark on kept row");
-    assert_eq!(kept_mark.label.as_deref(), Some("Move to regular tabs"));
+    assert_eq!(kept_mark.label.as_deref(), Some("Stop keeping"));
 
     // Navigate kept tab away via real engine event: mark becomes return arrow, clicking it navigates back to original URL.
     replay.borrow_mut().deliver(Event::Url(reg_a.0, "https://rifugi.example/lagazuoi/ridge".into()));
@@ -349,7 +349,7 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
     assert_eq!(rt.state.b.current().folder(kf).unwrap().name, "Mountain Huts");
 
     // Hover folder and click its `…` overflow button to open the kept folder menu,
-    // then run "Close all and keep links", "Open all tabs", and "Remove folder only" + Undo.
+    // then run "Close tabs", "Open all tabs", and "Ungroup" + Undo.
     let open_menu = |rt: &mut Runtime<State>| {
         let r = rect_of(rt, &format!("folder-{}", kf.0)).unwrap();
         rt.pointer_move(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
@@ -358,7 +358,7 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
     };
 
     open_menu(&mut rt);
-    click_label(&mut rt, "Close all and keep links");
+    click_label(&mut rt, "Close tabs");
     assert!(!rt.state.b.tab(t1).unwrap().open && !rt.state.b.tab(t2).unwrap().open);
     assert_eq!(rt.state.b.current().active, Some(reg));
 
@@ -369,7 +369,7 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
 
     // Remove folder only retains its kept members; Undo brings the folder back!
     open_menu(&mut rt);
-    click_label(&mut rt, "Remove folder only");
+    click_label(&mut rt, "Ungroup");
     assert!(rt.state.b.current().folder(kf).is_none());
     assert_eq!(rt.state.b.current().kept, vec![t1, t2]);
     assert!(rt.state.undo.is_some());
@@ -550,12 +550,12 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
         s.b.select_tab(kept).unwrap();
     });
 
-    // Right-click / overflow on regular folder -> "Close all tabs" removes both regular tabs.
+    // Right-click / overflow on regular folder -> "Close tabs" removes both regular tabs.
     let fr = rect_of(&rt, &format!("folder-{}", rf.0)).unwrap();
     rt.pointer_move(fr[0] + fr[2] * 0.5, fr[1] + fr[3] * 0.5);
     rt.frame(1.0 / 60.0);
     click_key(&mut rt, &format!("folder-more-{}", rf.0));
-    click_label(&mut rt, "Close all tabs");
+    click_label(&mut rt, "Close tabs");
     assert!(rt.state.b.tab(r1).is_none() && rt.state.b.tab(r2).is_none(), "Close all regular removes tabs");
 
     // Right-click blank Space header opens sidebar menu with New kept folder & New regular folder.
@@ -580,7 +580,7 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
     let menu_labels: Vec<String> = rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect();
-    for expected in ["Reload", "Copy link", "Pin tab", "Move to Space", "Move to folder", "Move to regular tabs", "Close, keep link", "Remove from Space"] {
+    for expected in ["Reload", "Copy link", "Pin tab", "Move to Space", "Move to folder", "Close tab", "Remove from Space"] {
         assert!(menu_labels.iter().any(|t| t == expected), "tab menu missing {expected:?}; got {menu_labels:?}");
     }
     click_label(&mut rt, "Remove from Space");

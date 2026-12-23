@@ -53,11 +53,7 @@ impl State {
                     self.open_sign_out_space_popup(cur, None, tx);
                 }
             }
-            Action::ArchivedSpaces => {
-                if !self.b.in_private() {
-                    self.open_archived_spaces_picker(tx);
-                }
-            }
+            Action::Shelf => self.open_shelf(tx),
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
@@ -133,7 +129,7 @@ impl State {
             }
             Action::KeepTab => {
                 if let Some(t) = active {
-                    self.keep_tab(t);
+                    self.toggle_keep(t);
                 }
             }
             Action::ReleaseTab => {
@@ -161,7 +157,6 @@ impl State {
             | Action::ReleaseFolder
             | Action::CloseFolderTabs
             | Action::LetGoFolder
-            | Action::ArchiveFolder
             | Action::SplitInFolder
             | Action::DuplicateFolder
             | Action::SearchInFolder
@@ -177,13 +172,6 @@ impl State {
                     } else {
                         self.let_go_folder(fid);
                     }
-                }
-            }
-            Action::ArchivedFolders => {
-                if !self.b.in_private() {
-                    self.open_bar(BarMode::NewTab, tx);
-                    self.enter_command_scope(CommandScope::ArchivedFolders);
-                    tx.instant();
                 }
             }
             Action::MoveTabUp | Action::MoveTabDown => {

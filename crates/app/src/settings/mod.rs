@@ -998,10 +998,7 @@ pub fn reset_all_shortcuts_from_bar(s: &mut State) -> Result<String, String> {
         if !src.trim().is_empty() {
             Keymap::parse(&src, &actions).map_err(|e| format!("keys.toml has an error ({e})"))?;
         }
-        let mut updated = src;
-        for (id, _) in lointain_core::settings::all_shortcut_commands() {
-            updated = lointain_core::config_edit::set_key_binding(&updated, id, None);
-        }
+        let updated = lointain_core::config_edit::reset_key_bindings(&src);
         let km = Keymap::parse(&updated, &actions)?;
         lointain_core::config_edit::write_preserving_symlink(&path, &updated)
             .map_err(|e| format!("Couldn't save keys.toml ({e})"))?;

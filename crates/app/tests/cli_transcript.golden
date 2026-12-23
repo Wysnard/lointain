@@ -22,9 +22,9 @@ LIVE BROWSER CONTROL:
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   folders [cmd]        Yours, on any folder (as the bar and its menu):
                        list [--space NAME] | new <name> [--space NAME] [--kept]
-                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       keep | release | close | let-go | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
-                       archived | restore <archive-id> | forget <archive-id>
+                       shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
@@ -86,9 +86,9 @@ LIVE BROWSER CONTROL:
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   folders [cmd]        Yours, on any folder (as the bar and its menu):
                        list [--space NAME] | new <name> [--space NAME] [--kept]
-                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       keep | release | close | let-go | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
-                       archived | restore <archive-id> | forget <archive-id>
+                       shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
@@ -150,9 +150,9 @@ LIVE BROWSER CONTROL:
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   folders [cmd]        Yours, on any folder (as the bar and its menu):
                        list [--space NAME] | new <name> [--space NAME] [--kept]
-                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       keep | release | close | let-go | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
-                       archived | restore <archive-id> | forget <archive-id>
+                       shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
@@ -270,8 +270,8 @@ space.rename         Rename Space
 private.open         Private browsing
 private.end          End private browsing
 space.delete         Delete this space
-space.archive        Archive this space
-space.archived       Archived Spaces
+space.let_go         Let go of this Space
+shelf.open           Shelf
 space.reset          Reset this space's logins and site data
 space.forget-unused  Forget unused logins…
 space.next           Next space
@@ -282,18 +282,14 @@ settings.open        Settings
 welcome.open         Welcome and setup
 tab.close            Close tab
 tab.pin              Pin or unpin tab
-tab.keep             Keep link
-tab.release          Move to regular tabs
+tab.keep             Keep tab
 tab.return_original  Return to original URL
 tab.update_saved     Update saved URL
 folder.new_kept      New kept folder
 folder.new_regular   New regular folder
 folder.keep          Keep this folder
-folder.release       Move folder to regular tabs
-folder.close_tabs    Close all tabs in this folder
+folder.close_tabs    Close tabs in this folder
 folder.let_go        Let go of this folder
-folder.archive       Archive this folder
-folder.archived      Archived folders
 folder.split         Split two tabs in this folder
 folder.duplicate     Duplicate this folder
 folder.search        Search in this folder
@@ -357,12 +353,12 @@ stdout:
     "title": "Delete this space"
   },
   {
-    "id": "space.archive",
-    "title": "Archive this space"
+    "id": "space.let_go",
+    "title": "Let go of this Space"
   },
   {
-    "id": "space.archived",
-    "title": "Archived Spaces"
+    "id": "shelf.open",
+    "title": "Shelf"
   },
   {
     "id": "space.reset",
@@ -406,11 +402,7 @@ stdout:
   },
   {
     "id": "tab.keep",
-    "title": "Keep link"
-  },
-  {
-    "id": "tab.release",
-    "title": "Move to regular tabs"
+    "title": "Keep tab"
   },
   {
     "id": "tab.return_original",
@@ -433,24 +425,12 @@ stdout:
     "title": "Keep this folder"
   },
   {
-    "id": "folder.release",
-    "title": "Move folder to regular tabs"
-  },
-  {
     "id": "folder.close_tabs",
-    "title": "Close all tabs in this folder"
+    "title": "Close tabs in this folder"
   },
   {
     "id": "folder.let_go",
     "title": "Let go of this folder"
-  },
-  {
-    "id": "folder.archive",
-    "title": "Archive this folder"
-  },
-  {
-    "id": "folder.archived",
-    "title": "Archived folders"
   },
   {
     "id": "folder.split",
@@ -1312,25 +1292,21 @@ keys.open              (unbound)      Keyboard shortcuts
 space.rename           (unbound)      Rename Space
 private.end            (unbound)      End private browsing
 space.delete           (unbound)      Delete this space
-space.archive          (unbound)      Archive this space
-space.archived         (unbound)      Archived Spaces
+space.let_go           (unbound)      Let go of this Space
+shelf.open             (unbound)      Shelf
 space.reset            (unbound)      Reset this space's logins and site data
 space.forget-unused    (unbound)      Forget unused logins…
 appearance.open        (unbound)      Colour and transparency
 welcome.open           (unbound)      Welcome and setup
 tab.pin                (unbound)      Pin or unpin tab
-tab.keep               (unbound)      Keep link
-tab.release            (unbound)      Move to regular tabs
+tab.keep               (unbound)      Keep tab
 tab.return_original    (unbound)      Return to original URL
 tab.update_saved       (unbound)      Update saved URL
 folder.new_kept        (unbound)      New kept folder
 folder.new_regular     (unbound)      New regular folder
 folder.keep            (unbound)      Keep this folder
-folder.release         (unbound)      Move folder to regular tabs
-folder.close_tabs      (unbound)      Close all tabs in this folder
+folder.close_tabs      (unbound)      Close tabs in this folder
 folder.let_go          (unbound)      Let go of this folder
-folder.archive         (unbound)      Archive this folder
-folder.archived        (unbound)      Archived folders
 folder.split           (unbound)      Split two tabs in this folder
 folder.duplicate       (unbound)      Duplicate this folder
 folder.search          (unbound)      Search in this folder
@@ -1676,14 +1652,14 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "space.archive",
-    "title": "Archive this space"
+    "id": "space.let_go",
+    "title": "Let go of this Space"
   },
   {
     "chords": [],
     "glyphs": "",
-    "id": "space.archived",
-    "title": "Archived Spaces"
+    "id": "shelf.open",
+    "title": "Shelf"
   },
   {
     "chords": [],
@@ -1719,13 +1695,7 @@ stdout:
     "chords": [],
     "glyphs": "",
     "id": "tab.keep",
-    "title": "Keep link"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "tab.release",
-    "title": "Move to regular tabs"
+    "title": "Keep tab"
   },
   {
     "chords": [],
@@ -1760,32 +1730,14 @@ stdout:
   {
     "chords": [],
     "glyphs": "",
-    "id": "folder.release",
-    "title": "Move folder to regular tabs"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
     "id": "folder.close_tabs",
-    "title": "Close all tabs in this folder"
+    "title": "Close tabs in this folder"
   },
   {
     "chords": [],
     "glyphs": "",
     "id": "folder.let_go",
     "title": "Let go of this folder"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "folder.archive",
-    "title": "Archive this folder"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "folder.archived",
-    "title": "Archived folders"
   },
   {
     "chords": [],
@@ -2540,14 +2492,14 @@ $ lointain folders let-go 7
 exit: Some(0)
 sent: {"op":"folder","cmd":{"let_go":{"folder":"7"}}}
 stdout:
-folder removed
+folder closed
 stderr:
 
 $ lointain folders fly
 exit: Some(2)
 stdout:
 stderr:
-error: unknown folders subcommand 'fly' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)
+error: unknown folders subcommand 'fly' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)
 
 $ lointain open example.com --space Work --private --background
 exit: Some(0)

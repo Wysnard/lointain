@@ -1,10 +1,10 @@
 use super::*;
 
 impl State {
-    // ---- archived spaces --------------------------------------------------------------------
+    // ---- Spaces let go --------------------------------------------------------------------
 
-    /// Archives a normal space (current or background), closing its running Chromium pages,
-    /// removing it from active navigation and stale reopen queues, and offering immediate Undo.
+    /// Lets a normal space (current or background) go to the shelf, closing its running Chromium
+    /// pages and offering immediate Undo.
     pub fn archive_space(&mut self, id: SpaceId) {
         if self.b.in_private() {
             return;
@@ -66,7 +66,7 @@ impl State {
             }
         }
         crate::spaces_footer::reveal_active(self);
-        let note = format!("{name} archived");
+        let note = format!("Let go of {name}");
         self.undo = Some(crate::drag::Undo {
             kind: crate::drag::UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space },
             note: note.clone(),
@@ -76,7 +76,7 @@ impl State {
         self.dirty = true;
     }
 
-    /// Restores an archived space back to active browsing, switching to it with safe lazy loading
+    /// Brings a space back from the shelf, switching to it with safe lazy loading
     /// (only its active web tab — and split partner when drawn — loads in Chromium) and offering
     /// immediate Undo.
     pub fn restore_archived_space(&mut self, id: ArchiveId) {
@@ -152,8 +152,8 @@ impl State {
         self.dirty = true;
     }
 
-    /// Permanently deletes an archived space without touching browsing history, invalidating any
-    /// stale Undo toast/state so the deleted archive can never be resurrected.
+    /// Permanently deletes a space from the shelf without touching browsing history, invalidating
+    /// any stale Undo toast/state so it can never be resurrected.
     pub fn delete_archived_space(&mut self, id: ArchiveId) -> bool {
         if self.b.in_private() {
             return false;
@@ -167,7 +167,7 @@ impl State {
         self.let_jar_go(gone.jar);
         self.undo = None;
         self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
-        self.notify_success("Archive deleted");
+        self.notify_success(format!("Deleted {} for good", gone.name));
         self.dirty = true;
         true
     }
@@ -628,7 +628,6 @@ impl State {
         self.bar.scope = None;
         self.bar.saved_query.clear();
         self.bar.saved_sel = 0;
-        self.bar.archived_filter.clear();
         self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;

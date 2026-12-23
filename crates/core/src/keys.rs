@@ -9,7 +9,10 @@
 //! "page.dev_tools" = "cmd+alt+i"
 //! ```
 
+use std::collections::BTreeSet;
 use std::fmt;
+
+use crate::commands::{Action, current_id};
 
 /// The default `keys.toml`, written to the config folder on first run.
 pub const DEFAULT_FILE: &str = include_str!("../../../defaults/keys.toml");
@@ -445,7 +448,8 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
 
 /// Ids keys.toml accepts beyond [`BINDINGS`]: every command bar action (`page.zoom_in`).
 pub fn known(id: &str, actions: &[&str]) -> bool {
-    BINDINGS.iter().any(|(b, _, _)| *b == id) || actions.contains(&id)
+    let id = current_id(id);
+    BINDINGS.iter().any(|(b, _, _)| *b == id) || actions.contains(&id) || Action::UNLISTED.iter().any(|a| a.id() == id)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -485,6 +489,9 @@ impl Keymap {
         }
         flatten("", &parsed, &mut table);
         let mut map = Keymap::default();
+        // The commands the file names, under today's ids: an old id and the new one are one
+        // command, and the file's chords for both run it.
+        let mut named: BTreeSet<&str> = BTreeSet::new();
         for (id, v) in &table {
             if !known(id, actions) {
                 return Err(format!("keys.toml: \"{id}\" is not a command (see the list at the top of the file)"));
@@ -498,10 +505,13 @@ impl Keymap {
                     .collect::<Result<_, _>>()?,
                 _ => return Err(format!("keys.toml: {id} should be \"cmd+x\", a list of those, or \"\"")),
             };
-            map.binds.retain(|(_, b)| b != id);
+            let now = current_id(id);
+            if named.insert(now) {
+                map.binds.retain(|(_, b)| b != now);
+            }
             for c in chords.iter().filter(|c| !c.trim().is_empty()) {
                 let chord = Chord::parse(c).map_err(|e| format!("keys.toml: {id}: {e}"))?;
-                map.binds.push((chord, id.clone()));
+                map.binds.push((chord, now.to_string()));
             }
         }
         // A chord the file gives to one command leaves the default that had it, unless the
@@ -509,7 +519,7 @@ impl Keymap {
         let mut out: Vec<(Chord, String)> = vec![];
         for (c, id) in map.binds.into_iter().rev() {
             match out.iter().find(|(o, _)| *o == c) {
-                Some((_, other)) if table.contains_key(other) && table.contains_key(&id) && *other != id => {
+                Some((_, other)) if named.contains(other.as_str()) && named.contains(id.as_str()) && *other != id => {
                     return Err(format!("keys.toml: {} is given to both {id} and {other}", c.text()));
                 }
                 Some(_) => {}
@@ -526,11 +536,13 @@ impl Keymap {
 
     /// The chords that run `id`, in file order.
     pub fn chords(&self, id: &str) -> Vec<Chord> {
+        let id = current_id(id);
         self.binds.iter().filter(|(_, b)| b == id).map(|(c, _)| *c).collect()
     }
 
     /// The first chord for `id` in menu form (`⌘T`), or "" when it has none.
     pub fn hint(&self, id: &str) -> String {
+        let id = current_id(id);
         self.binds.iter().find(|(_, b)| b == id).map(|(c, _)| c.glyphs()).unwrap_or_default()
     }
 

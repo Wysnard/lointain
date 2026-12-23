@@ -37,12 +37,27 @@ impl State {
         }
     }
 
+    /// Keep, pressed: a kept tab moves back to regular tabs, any other (a pinned one too, whose
+    /// tile it leaves) is kept.
+    pub fn toggle_keep(&mut self, id: TabId) {
+        match self.kind_of(id) {
+            Some(lointain_core::TabKind::Kept) => self.release_tab(id),
+            _ => self.keep_tab(id),
+        }
+    }
+
+    /// Keep, pressed on a folder: kept becomes regular, regular kept.
+    pub fn toggle_keep_folder(&mut self, fid: FolderId) {
+        let kept = self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|s| s.folder(fid)).is_some_and(|f| f.section == Section::Kept);
+        self.convert_folder(fid, if kept { Section::Regular } else { Section::Kept });
+    }
+
     /// Releases a pinned or kept tab back to regular tabs (opening it if closed, with Undo toast).
     pub fn release_tab(&mut self, id: TabId) {
-        let snap = self.snapshot_undo("Moved to regular tabs", Some(id));
+        let snap = self.snapshot_undo("No longer kept", Some(id));
         if self.b.release_tab(id).is_ok() {
             self.undo = Some(snap);
-            self.notify_undo("Moved to regular tabs");
+            self.notify_undo("No longer kept");
             self.landed = Some(id);
             self.dirty = true;
         }
@@ -429,7 +444,7 @@ impl State {
         self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
         let name = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
-        let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") };
+        let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("“{name}” is no longer kept") };
         let snap = self.snapshot_undo(note.clone(), None);
         if self.b.convert_folder(sp, fid, target).is_ok() {
             self.undo = Some(snap);
@@ -503,10 +518,12 @@ impl State {
     pub fn dissolve_folder(&mut self, fid: FolderId) {
         self.end_run(fid);
         let sp = self.b.active_space;
-        let snap = self.snapshot_undo("Folder removed · Contents kept", None);
+        let Some(name) = self.b.current().folder(fid).map(|f| f.name.clone()) else { return };
+        let note = format!("Ungrouped “{name}”");
+        let snap = self.snapshot_undo(note.clone(), None);
         if self.b.dissolve_folder(sp, fid).is_ok() {
             self.undo = Some(snap);
-            self.notify_undo("Folder removed · Contents kept");
+            self.notify_undo(note);
             self.dirty = true;
         }
     }
@@ -672,7 +689,7 @@ impl State {
         true
     }
 
-    /// Restores an archived folder into its space (or the current one) and shows it.
+    /// Brings a folder back from the shelf into its space (or the current one) and shows it.
     pub fn restore_archived_folder(&mut self, id: lointain_core::ArchiveId) {
         let cur = self.b.active_space;
         let Ok((into, fid, tabs)) = self.b.restore_archived_folder(id, cur) else { return };
@@ -775,11 +792,10 @@ impl State {
     /// Runs a whole-folder command on folder `fid` (from the bar, its scope or its menu).
     pub fn run_folder_action(&mut self, fid: FolderId, a: Action, tx: &mut Tx) {
         match a {
-            Action::KeepFolder => self.convert_folder(fid, Section::Kept),
+            Action::KeepFolder => self.toggle_keep_folder(fid),
             Action::ReleaseFolder => self.convert_folder(fid, Section::Regular),
             Action::CloseFolderTabs => self.close_folder_tabs(fid),
             Action::LetGoFolder => self.let_go_folder(fid),
-            Action::ArchiveFolder => self.let_go_folder(fid),
             Action::SplitInFolder => self.split_in_folder(fid),
             Action::DuplicateFolder => self.duplicate_folder(fid),
             Action::SearchInFolder => self.open_folder_scope(fid, tx),

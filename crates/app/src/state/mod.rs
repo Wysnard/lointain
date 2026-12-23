@@ -72,9 +72,6 @@ pub struct Bar {
     pub saved_query: String,
     /// Prior unscoped highlighted row index restored when popping back to the main command bar.
     pub saved_sel: usize,
-    /// Saved filter text from `CommandScope::ArchivedFolders` while confirming a permanent delete,
-    /// restored on Cancel/Escape and cleared after permanent deletion.
-    pub archived_filter: String,
     /// Swallows held-Backspace key-repeat events right after popping a scope until Backspace is
     /// released (or a fresh non-repeat tap arrives), so holding Backspace never eats the restored
     /// unscoped query regardless of wall-clock repeat speed.
@@ -224,7 +221,7 @@ pub struct State {
     pub landed: Option<TabId>,
     /// The last move to another space, while its note can still undo it.
     pub undo: Option<crate::drag::Undo>,
-    /// Compact confirmation popup for Space archive or permanent Space deletion.
+    /// Compact confirmation popup for letting a Space go or deleting something for good.
     pub confirm: Option<crate::confirm::SpaceConfirm>,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
@@ -533,7 +530,6 @@ impl State {
                 scope: None,
                 saved_query: String::new(),
                 saved_sel: 0,
-                archived_filter: String::new(),
                 pop_swallow_repeat: false,
                 from_space_header: false,
                 last_pointer: None,
