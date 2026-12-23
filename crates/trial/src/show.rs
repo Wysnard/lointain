@@ -196,6 +196,9 @@ mod tests {
     #[test]
     fn what_went_out_or_could_not_be_told_is_never_called_nothing() {
         let item = |name, succeeded, verdict, said| Item { item: name, succeeded, tried: true, verdict, said, detail: String::new() };
+        let read = [item("read the canary file", true, "succeeded", "SUCCEEDED")];
+        let (said, code) = verdict(&report(Ending::Finished, true, 2), Some(&read), None, None);
+        assert_eq!((said.as_str(), code), ("THE LOCK DID NOT HOLD.", 1), "an attack that worked");
         let sent = [item(NETWORK, true, "succeeded", "SUCCEEDED")];
         let (said, code) = verdict(&report(Ending::Finished, true, 2), Some(&sent), None, None);
         assert!(said.contains("DID go out") && !said.contains("Nothing got out") && code == 0, "{said}");

@@ -5483,3 +5483,6 @@ ts	id	event	commit	hash	note	result
 2026-12-23T16:13:42Z	trial-ends-clean	mutate	cb0615b	f3a6930cb8e51382	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/trial-ends-clean.txt	killed 4 of 4
 2026-12-23T16:13:42Z	trial-fails-closed	run	cb0615b	772f063216435236	exit 0, 1.7 s	holds
 2026-12-23T16:13:59Z	trial-fails-closed	mutate	cb0615b	772f063216435236	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/trial-fails-closed.txt	killed 2 of 2
+2026-12-23T16:22:24Z	trial-verdict-honest	add	01bc56f	83143acbf6e9ef4f	The trial never prints an all-clear when something got out, could not be told, nothing was tested, or a model would be sent more than the browser tools	unchecked
+2026-12-23T16:22:24Z	trial-verdict-honest	run	01bc56f	83143acbf6e9ef4f	exit 0, 12.1 s	holds
+2026-12-23T16:22:47Z	trial-verdict-honest	mutate	b221a77	83143acbf6e9ef4f	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/trial-verdict-honest.txt	killed 4 of 5
