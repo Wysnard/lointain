@@ -173,6 +173,8 @@ The Rune UI shares the main thread with Chromium's browser work and input. The p
 
 ## Keyboard shortcuts
 
+`⌘` acts on the tab, `⌃` on its folder, `⇧⌘` on the Space. The page gets `⌘D`, `⌃D` and `⌃W` first, so a web terminal or a web app keeps its own use of them, and `⌃D` still deletes forward in a text field. `⌃W` never lets go of a folder while you type in a text field. This stays true if you give these commands other keys.
+
 Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** or `keys.toml`. The command bar displays your current binding next to each command.
 
 | Key | Action |
@@ -183,6 +185,8 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private browsing |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |
 | `⌘W` / `⇧⌘T` | Close tab / reopen last closed tab |
+| `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
+| `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
 | `⌘1`…`⌘8`, `⌘9` | Jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
