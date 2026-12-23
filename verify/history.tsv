@@ -5655,3 +5655,24 @@ ts	id	event	commit	hash	note	result
 2026-12-23T19:12:50Z	task-process	sync	b2939aeb	43b42c5e3e6a0bef	Read the round 1 judge fixes to the covered files; reran the check	holds
 2026-12-23T19:12:50Z	task-run-tabs	run	b2939aeb	959820a18018bdfb	exit 0, 2.4 s	holds
 2026-12-23T19:12:53Z	task-run-tabs	sync	b2939aeb	959820a18018bdfb	Read the round 1 judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:26Z	seam-replay	run	7531cf69	e40f8bc7211929ed	exit 0, 0.3 s	holds
+2026-12-23T19:13:26Z	seam-replay	sync	7531cf69	e40f8bc7211929ed	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:26Z	seam-check	run	7531cf69	e40f8bc7211929ed	exit 0, 0.3 s	holds
+2026-12-23T19:13:27Z	seam-check	sync	7531cf69	e40f8bc7211929ed	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:27Z	seam-sweep	run	7531cf69	03042612b7dbe757	exit 0, 5.6 s	holds
+2026-12-23T19:13:32Z	seam-sweep	sync	7531cf69	03042612b7dbe757	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:33Z	private-jars	run	7531cf69	ec667f9bc4b610c7	exit 0, 11.4 s	holds
+2026-12-23T19:13:44Z	private-jars	sync	7531cf69	ec667f9bc4b610c7	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:44Z	toast-notifications	run	7531cf69	8e168f4aa43b4928	exit 0, 6.4 s	holds
+2026-12-23T19:13:51Z	toast-notifications	sync	7531cf69	8e168f4aa43b4928	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:51Z	folder-app-flows	run	7531cf69	01d5cb52b647801c	exit 0, 0.9 s	holds
+2026-12-23T19:13:52Z	folder-app-flows	sync	7531cf69	01d5cb52b647801c	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:52Z	agent-run-tokens	run	7531cf69	9ad5422cf5e05729	exit 0, 6.2 s	holds
+2026-12-23T19:13:58Z	agent-run-tokens	sync	7531cf69	9ad5422cf5e05729	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:58Z	leave-site-dialogs	run	7531cf69	a71f66d1d6057937	exit 0, 0.4 s	holds
+2026-12-23T19:13:58Z	leave-site-dialogs	sync	7531cf69	a71f66d1d6057937	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:59Z	cli-space-name-cap	run	7531cf69	a2a018c189663491	exit 0, 0.2 s	holds
+2026-12-23T19:13:59Z	cli-space-name-cap	sync	7531cf69	a2a018c189663491	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:13:59Z	agent-ask-never-hangs	run	7531cf69	ee5a5df06dd4f60f	exit 0, 6 s	holds
+2026-12-23T19:14:05Z	agent-ask-never-hangs	sync	7531cf69	ee5a5df06dd4f60f	Read the judge fixes to the covered files; reran the check	holds
+2026-12-23T19:14:05Z	waived-crates-core-src-claude-code-tests-rs	waive	7531cf69		test code: it is the check for claude_code.rs	waived
