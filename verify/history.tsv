@@ -5238,3 +5238,27 @@ ts	id	event	commit	hash	note	result
 2026-12-23T09:08:50Z	seam-events-sweep	mutate	2b30592	3cf552b64d412f4c	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/seam-events-sweep.txt	killed 1 of 1
 2026-12-23T09:08:50Z	seam-events-sweep	run	2b30592	3cf552b64d412f4c	exit 0, 8.7 s	holds
 2026-12-23T09:08:59Z	seam-events-sweep	sync	2b30592	3cf552b64d412f4c	events.rs, downloads.rs and find.rs are as when swept. The last note was wrong about find: the test then covered Cmd+F, not a key someone gave find. It now covers both, and 117 of 117 are caught	holds
+2026-12-23T11:36:15Z	seam-sweep	mutate	28a9eef	c09c9af8cdbb7a64	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/seam-sweep.txt	killed 1 of 1
+2026-12-23T11:38:44Z	agent-ask-never-hangs	mutate	28a9eef	bbbf17ebed91474d	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/agent-ask-never-hangs.txt	killed 7 of 7
+2026-12-23T11:40:26Z	seam-open-page	run	28a9eef	0e9aaeb51a9d9904	exit 0, 21.3 s	holds
+2026-12-23T11:40:48Z	seam-open-page	sync	28a9eef	0e9aaeb51a9d9904	#121: choose now notes which page was picked before it closes the bar and records it after; an address typed in full is no pick, so this flow sends the same commands	holds
+2026-12-23T11:40:48Z	split-flows	run	28a9eef	b41cbda14eaf0e7b	exit 0, 0.5 s	holds
+2026-12-23T11:40:48Z	split-flows	sync	28a9eef	b41cbda14eaf0e7b	#121 touches only state/bar.rs here: the bar's clock, and the pick noted around the unchanged steps of choose, split choices included	holds
+2026-12-23T11:40:49Z	private-no-leak	run	28a9eef	1af0bdac1002c008	exit 0, 6.4 s	holds
+2026-12-23T11:40:55Z	private-no-leak	sync	28a9eef	1af0bdac1002c008	#121 keeps what was typed for a page picked in the bar: never in private browsing (picked_page and record_pick both refuse), and only for a page already in the history, so no private address can enter. command_bar.rs tests that nothing typed in private browsing is kept; this test compares the picks with the database after each step	holds
+2026-12-23T11:40:55Z	bar-scope	run	28a9eef	012618a953f4abfb	exit 0, 21.8 s	holds
+2026-12-23T11:41:17Z	bar-scope	sync	28a9eef	012618a953f4abfb	#121: scope.rs changed only its tests' Sources (now, picks); state/bar.rs gained the bar's clock and picks. Scopes, Right, Tab and the tones are the same lines	holds
+2026-12-23T11:41:17Z	score-early-reject	run	28a9eef	449ae07025e3c438	exit 0, 0.2 s	holds
+2026-12-23T11:41:17Z	score-early-reject	sync	28a9eef	449ae07025e3c438	#121 split score_ascii into its strong and fuzzy halves, tried in the same order after the same early reject, and reordered one comparison in the word loop; the values are the same	holds
+2026-12-23T11:41:18Z	folder-app-flows	run	28a9eef	fb518a56a1a60309	exit 0, 7.5 s	holds
+2026-12-23T11:41:25Z	folder-app-flows	sync	28a9eef	fb518a56a1a60309	#121 touches only state/bar.rs here: the bar's clock and picks; a folder command is no pick, and its rows are built as before	holds
+2026-12-23T11:41:25Z	cmd-t-bar-overlay-and-battle-invariants	run	28a9eef	d7b6f6ce2f49ca87	exit 0, 1.9 s	holds
+2026-12-23T11:41:27Z	cmd-t-bar-overlay-and-battle-invariants	sync	28a9eef	d7b6f6ce2f49ca87	#121: open_bar also notes the time and choose notes the pick before the same close_bar; overlay, exclusivity and key repeat are unchanged	holds
+2026-12-23T11:41:27Z	site-rest-and-colours	run	28a9eef	04bed3f9e3e3e747	exit 0, 17 s	holds
+2026-12-23T11:41:44Z	site-rest-and-colours	sync	28a9eef	04bed3f9e3e3e747	#121 gives the hero's Sources a fixed time and no picks; the tree, the resting state and the colours are unchanged	holds
+2026-12-23T11:41:45Z	agent-run-tokens	run	28a9eef	71fa6c3deac0f2c1	exit 0, 5.5 s	holds
+2026-12-23T11:41:50Z	agent-run-tokens	sync	28a9eef	71fa6c3deac0f2c1	#123 in agent_rows.rs: Keep and Let go wait 1.5 s when they take the place of a question that was on screen; tokens, the gate, reach and what a run's words show are unchanged	holds
+2026-12-23T11:41:50Z	agent-ask-never-hangs	run	28a9eef	bbbf17ebed91474d	exit 0, 5.2 s	holds
+2026-12-23T11:41:55Z	agent-ask-never-hangs	sync	28a9eef	bbbf17ebed91474d	#123: tell also notes that the question has left the screen, before the unchanged reply to the waiting command, and poll runs until that note is gone. 7 of 7 planted defects are caught on this code	holds
+2026-12-23T11:41:56Z	seam-sweep	run	28a9eef	c09c9af8cdbb7a64	exit 0, 3.2 s	holds
+2026-12-23T11:41:59Z	seam-sweep	sync	28a9eef	c09c9af8cdbb7a64	Regenerated after #121 and #123: the same 798 calls. Only close_bar in choose has new lines around it; planted again, it is caught as before, so 459 stands. The others were not planted again	holds

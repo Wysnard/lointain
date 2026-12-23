@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test whole_app -- cli_ipc::every_way_a_waiting_ask cli_ipc::an_ask_ends_when && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- agent_rows::
 # defect: crates/app/src/ipc.rs:403 edit: an interrupted command is not noticed
 # exit: 101
-# digest: bbd929634786dc6a
+# digest: 65d77b0235a76157
 FAIL  agent-ask-never-hangs. a planted defect made the check fail at crates/app/src/ipc.rs:403: edit: an interrupted command is not noticed (exit 101)
 running 2 tests
 . 1/2
@@ -12,7 +12,7 @@ failures:
 
 ---- cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command stdout ----
 
-thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (7997468) panicked at crates/app/tests/whole_app/cli_ipc.rs:1101:5:
+thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (8731515) panicked at crates/app/tests/whole_app/cli_ipc.rs:1127:5:
 
 running 1 test
 test cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command ... FAILED
@@ -22,10 +22,10 @@ failures:
 failures:
     cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 23.80s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 23.47s
 
 
-thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (7997472) panicked at crates/app/tests/whole_app/cli_ipc.rs:1137:13:
+thread 'cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command' (8731519) panicked at crates/app/tests/whole_app/cli_ipc.rs:1163:13:
 still waiting for the question to leave
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -35,6 +35,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     cli_ipc::every_way_a_waiting_ask_ends_reaches_its_command
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 22 filtered out; finished in 23.81s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 23.48s
 
 error: test failed, to rerun pass `-p lointain --test whole_app`

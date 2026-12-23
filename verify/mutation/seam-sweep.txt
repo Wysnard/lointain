@@ -2,6 +2,7 @@ seam-sweep: 459 of 798 planted calls caught (57.5%), 339 survivors, in two runs 
 1. All 793 calls of the code before #122: 456 caught, 337 alive. Line numbers below are that code's.
    Three of those calls are gone or moved since (scenes.rs:1967 and sidebar.rs:1490 alive, sidebar.rs:1492 caught): 455 of 790 still count.
 2. The 8 calls new since: 4 caught, 4 alive.
+3. After #121 and #123 the list is the same 798 calls; one, close_bar in State::choose, has new lines around it. Planted again alone: caught, as before.
 Run 1's list of each caught defect was not kept, so how many of its 456 were timeouts is not known.
 
 ---- run 1 ----
