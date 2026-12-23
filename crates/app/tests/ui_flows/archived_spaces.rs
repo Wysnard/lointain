@@ -1,5 +1,6 @@
-//! Comprehensive integration, replay, keyboard, isolation, Undo, and perf tests for Archived Spaces.
+//! Comprehensive integration, replay, keyboard, isolation, Undo, and perf tests for Spaces let go to the shelf.
 
+use lointain_core::shelf::ShelfId;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -94,6 +95,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
             let _ = s.b.set_color(kyoto, SpaceColor::Own("#DF9E88".into()));
             let k1 = s.b.new_tab(kyoto, "https://kyoto.example/ryokan").unwrap();
             s.b.tab_mut(k1).unwrap().title = "Kyoto Ryokan".into();
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(kyoto, 1_797_124_000);
 
             let dolomites = s.b.new_space("Dolomites");
@@ -101,6 +103,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
             let t1 = s.b.new_tab(dolomites, "https://fieldwork.press/dolomites").unwrap();
             s.b.tab_mut(t1).unwrap().title = "Unique Dolomites Tab".into();
             let _ = s.b.add_kept_link(dolomites, "https://forestis.it/rooms", "Forestis Kept Retreat", None, None);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(dolomites, 1_797_125_000);
             // Independent browsing history remains available even after archiving Dolomites.
             lointain_core::session::visit(&mut s.history, "https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", 99, 1000);
@@ -121,7 +124,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
     assert!(kyoto_rows.iter().all(|r| r.kind != Kind::Space), "archived Space must not appear: {kyoto_rows:?}");
     assert!(kyoto_rows.iter().all(|r| r.kind != Kind::Tab), "archived tabs must not appear: {kyoto_rows:?}");
     assert!(
-        kyoto_rows.iter().all(|r| r.target != Target::Action(Action::ArchivedSpaces)),
+        kyoto_rows.iter().all(|r| r.target != Target::Action(Action::Shelf)),
         "exact archived Space name must not surface Archived Spaces command"
     );
     assert!(wait_for(Duration::from_secs(2), || suggest::poll(&mut rt.state)));
@@ -141,7 +144,7 @@ fn archived_spaces_are_completely_invisible_by_default_even_exact_name_while_his
     assert!(rows.iter().all(|r| r.kind != Kind::Space), "archived Space must not appear in normal search: {rows:?}");
     assert!(rows.iter().all(|r| r.kind != Kind::Tab), "archived tabs/kept links must not appear in normal search: {rows:?}");
     assert!(
-        rows.iter().all(|r| r.target != Target::Action(Action::ArchivedSpaces)),
+        rows.iter().all(|r| r.target != Target::Action(Action::Shelf)),
         "exact archived Space name must not surface Archived Spaces command"
     );
     assert!(
@@ -179,7 +182,8 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
             let st1 = s.b.new_tab(studio, "https://studio.example/plan").unwrap();
             s.b.tab_mut(st1).unwrap().title = "Floorplan".into();
             let _ = s.b.add_kept_link(studio, "https://studio.example/budget", "Budget", None, None);
-            let _ = s.b.archive_space(studio, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(studio, 1_797_125_100);
 
             let kyoto = s.b.new_space("Kyoto");
             let _ = s.b.set_color(kyoto, SpaceColor::Own("#DF9E88".into()));
@@ -187,7 +191,8 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
             s.b.tab_mut(k1).unwrap().title = "Ryokan".into();
             let _ = s.b.add_kept_link(kyoto, "https://kyoto.example/trains", "JR Pass", None, None);
             let _ = s.b.add_kept_link(kyoto, "https://kyoto.example/map", "Kyoto Map", None, None);
-            let _ = s.b.archive_space(kyoto, 200);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(kyoto, 1_797_125_200);
 
             lointain_core::session::visit(&mut s.history, "https://kyoto.example/ryokan", "Ryokan", 50, 1000);
             let personal = s.b.spaces[0].id;
@@ -199,38 +204,38 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
 
     // 1. Explicit "Archived Spaces" command opens searchable scoped pill (most recently archived first).
     type_text(&mut rt, "Archived Spaces");
-    assert_eq!(rt.state.results()[0].target, Target::Action(Action::ArchivedSpaces));
+    assert_eq!(rt.state.results()[0].target, Target::Action(Action::Shelf));
     press(&mut rt, Key::Enter);
     assert!(rt.state.bar.open);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     let items = rt.state.scope_items();
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].title, "Kyoto");
-    assert_eq!(items[0].subtitle, "1 tab · 2 kept links");
+    assert!(items[0].subtitle.starts_with("Shelved Space · ") && items[0].subtitle.ends_with("1 tab · 2 kept links"), "{}", items[0].subtitle);
     assert_eq!(items[1].title, "Studio move");
-    assert_eq!(items[1].subtitle, "1 tab · 1 kept link");
+    assert!(items[1].subtitle.starts_with("Shelved Space · ") && items[1].subtitle.ends_with("1 tab · 1 kept link"), "{}", items[1].subtitle);
 
-    // 2. Filter by Space name works; non-match shows "No matching Spaces".
+    // 2. Filter by Space name works; a non-match says so.
     type_text(&mut rt, "Kyo");
     assert_eq!(rt.state.scope_items().len(), 1);
     assert_eq!(rt.state.scope_items()[0].title, "Kyoto");
     type_text(&mut rt, "zzz");
     assert!(rt.state.scope_items().is_empty());
-    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("No matching Spaces")));
+    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("Nothing on the shelf matches")));
     for _ in 0..3 {
         press(&mut rt, Key::Backspace);
     }
     assert_eq!(rt.state.bar.query.text, "Kyo");
 
     // Trash opens the dialog with Cancel focused.
-    rt.click(&format!("archive-erase-{}", kyoto_arch_id.0));
+    rt.click(&format!("shelf-delete-space-{}", kyoto_arch_id.0));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.bar.open);
-    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteArchived { archive, .. }) if archive == kyoto_arch_id));
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteShelved { item: ShelfId::Space(archive), .. }) if archive == kyoto_arch_id));
 
     // Pressing Enter immediately safely cancels and returns to Archived Spaces with "Kyo" filter preserved!
     press(&mut rt, Key::Enter);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     assert_eq!(rt.state.bar.query.text, "Kyo");
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_some(), "Cancel kept Kyoto archived");
 
@@ -240,14 +245,14 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
     rt.click("confirm-cancel");
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.bar.query.text, "Kyo");
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_some());
     // Delete requires explicit confirmation, then returns to the unfiltered list.
     press(&mut rt, Key::Delete);
     assert!(!rt.state.bar.open);
     rt.click("confirm-primary");
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     assert_eq!(rt.state.bar.query.text, "");
     assert!(rt.state.b.archived_space(kyoto_arch_id).is_none(), "Kyoto permanently deleted");
     assert!(rt.state.history.iter().any(|h| h.url == "https://kyoto.example/ryokan"), "browsing history unchanged");
@@ -268,18 +273,17 @@ fn explicit_archived_spaces_picker_filters_restores_and_confirms_permanent_delet
     // Undo re-archives Studio move; then Restore via Enter works identically.
     rt.state.undo_move();
     assert_eq!(rt.state.b.archived.len(), 1);
-    rt.update(|s, tx| s.open_archived_spaces_picker(tx));
+    rt.update(|s, tx| s.open_shelf(tx));
     rt.frame(1.0 / 60.0);
     press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert_eq!(rt.state.b.current().name, "Studio move");
     assert!(rt.state.b.archived.is_empty());
 
-    // 5. Reopening Archived Spaces when empty shows "No archived Spaces".
-    rt.update(|s, tx| s.open_archived_spaces_picker(tx));
+    // 5. Reopening the shelf when it is empty says so.
+    rt.update(|s, tx| s.open_shelf(tx));
     rt.frame(1.0 / 60.0);
-    assert!(rt.state.scope_items().is_empty());
-    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("No archived Spaces")));
+    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("The shelf is empty")));
 }
 
 #[test]
@@ -306,7 +310,7 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     press(&mut rt, Key::Enter);
     assert!(!rt.state.bar.open);
     assert!(matches!(rt.state.confirm, Some(SpaceConfirm::Archive { space, .. }) if space == work_id));
-    assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("unsaved page edits"))));
+    assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains("from the shelf in the command bar"))));
     rt.click("confirm-primary");
     rt.frame(1.0 / 60.0);
     assert!(rt.state.confirm.is_none());
@@ -315,7 +319,7 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     assert!(rt.state.b.space(work_id).is_none());
     assert_eq!(rt.state.b.archived.len(), 1);
     assert_eq!(rt.state.b.archived[0].name, "Work");
-    assert_eq!(rt.state.toast.active().map(|t| t.message.as_str()), Some("Work archived"));
+    assert_eq!(rt.state.toast.active().map(|t| t.message.as_str()), Some("Let go of Work"));
 
     // 2. Make a newer edit in Personal (open a new tab), then click Undo on "Work archived":
     //    Work returns to index 1 WITHOUT losing Personal's newer tab!
@@ -332,7 +336,10 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     rt.state.close(work_tab);
     assert!(!rt.state.closed.is_empty());
     rt.state.archive_space(work_id2);
-    assert!(rt.state.closed.iter().all(|(sp, _)| *sp != work_id2), "archiving purges stale reopen queue for that Space");
+    assert!(rt.state.closed.iter().all(|c| c.with_space.is_some()), "a tab closed in that Space waits with it");
+    let tabs = rt.state.b.tabs.len();
+    rt.update(|s, _| s.reopen());
+    assert_eq!(rt.state.b.tabs.len(), tabs, "⇧⌘T does not open it in another Space");
     let work_arch_id = rt.state.b.archived[0].id;
     assert!(rt.state.can_undo_move());
     assert!(rt.state.delete_archived_space(work_arch_id));
@@ -385,7 +392,8 @@ fn private_browsing_strictly_isolates_archived_spaces() {
     let mut rt = runtime_with(
         |s| {
             let work = s.b.spaces[1].id;
-            let _ = s.b.archive_space(work, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(work, 1_797_125_100);
             let (priv_id, _) = s.b.open_private("Private");
             let _ = s.b.new_tab(priv_id, "https://private.example/secret");
         },
@@ -396,21 +404,21 @@ fn private_browsing_strictly_isolates_archived_spaces() {
 
     // Command bar in Private hides both ArchivedSpaces and ArchiveSpace.
     type_text(&mut rt, "Archived Spaces");
-    assert!(rt.state.results().iter().all(|r| r.target != Target::Action(Action::ArchivedSpaces)));
+    assert!(rt.state.results().iter().all(|r| r.target != Target::Action(Action::Shelf)));
     rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
     rt.frame(1.0 / 60.0);
     type_text(&mut rt, "archive");
     assert!(rt.state.results().iter().all(|r| r.target != Target::Action(Action::ArchiveSpace)));
 
     // Direct calls from Private refuse cleanly without touching normal archives or Private space.
-    rt.update(|s, tx| s.open_archived_spaces_picker(tx));
-    assert_ne!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    rt.update(|s, tx| s.open_shelf(tx));
+    assert_ne!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     rt.state.archive_space(priv_id);
     rt.state.restore_archived_space(arch_id);
     assert!(!rt.state.delete_archived_space(arch_id));
     assert_eq!(rt.state.b.archived.len(), 1);
     assert_eq!(rt.state.b.active_space, priv_id);
-    assert!(scope::archived_spaces_followups(&rt.state.b, "").is_empty());
+    assert!(rt.state.shelf_rows("").is_empty());
 }
 
 #[test]
@@ -442,6 +450,12 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     assert!(archive_cmds.contains(&hold(tab_b.0, 2)), "running tab_b closed: {archive_cmds:?}");
     assert_eq!(archive_cmds.iter().filter(|c| matches!(c, Command::HoldTab { .. } | Command::CloseTab(_))).count(), 2, "the closed kept link and the native tab had no CEF page: {archive_cmds:?}");
     assert!(!rt.state.created.contains(&tab_a) && !rt.state.created.contains(&tab_b));
+    // Neither page holds anything: both go.
+    for n in 1..=2 {
+        replay.borrow_mut().deliver(lointain_engine::Event::Busy { tab: lointain_engine::HELD_BASE + n, req: n, busy: false });
+    }
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.held.tabs().is_empty());
 
     // Restore Work -> safe lazy loading: ONLY the active web tab (`b.example/two`) gets CreateTab!
     let work_arch = rt.state.b.archived[0].id;
@@ -462,7 +476,7 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     let sent_before_undo = replay.borrow().sent.len();
     rt.state.undo_move();
     let undo_cmds: Vec<Command> = replay.borrow().sent[sent_before_undo..].to_vec();
-    assert!(undo_cmds.contains(&Command::CloseTab(active_after_restore.0)), "Undo of Restore closes created page");
+    assert!(undo_cmds.contains(&hold(active_after_restore.0, 3)), "Undo of Restore closes the page it made: {undo_cmds:?}");
     assert_eq!(rt.state.b.archived.len(), 1);
     assert_eq!(rt.state.b.archived[0].id, work_arch, "Undo of Restore preserves original ArchiveId");
     let _ = dolomites_id;
@@ -474,12 +488,13 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
     let (mut rt, replay) = replay_app(vec![Step::Got(Event::Ready)], |s| {
         let dolomites = s.b.spaces[2].id;
         let _ = s.b.new_tab(dolomites, "https://fieldwork.press/dolomites");
-        let _ = s.b.archive_space(dolomites, 100);
+        s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+        let _ = s.b.archive_space(dolomites, 1_797_125_100);
     });
     for _ in 0..5 {
         rt.frame(1.0 / 60.0);
     }
-    rt.update(|s, tx| s.open_archived_spaces_picker(tx));
+    rt.update(|s, tx| s.open_shelf(tx));
     for _ in 0..20 {
         rt.frame(1.0 / 60.0);
     }
@@ -503,14 +518,15 @@ fn archived_scopes_idle_with_zero_redraws_and_fit_compact_720x480_viewport() {
             s.slot = Some([252.0, 12.0, 456.0, 456.0]);
             let kyoto = s.b.new_space("Kyoto");
             let _ = s.b.new_tab(kyoto, "https://kyoto.example");
-            let _ = s.b.archive_space(kyoto, 100);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+            let _ = s.b.archive_space(kyoto, 1_797_125_100);
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);
         },
         (720.0, 480.0),
     );
     {
-        let scope = BarScope::Command(CommandScope::ArchivedSpaces);
+        let scope = BarScope::Command(CommandScope::Shelf);
         let sc = scope.clone();
         rt_c.update(move |s, tx| {
             s.bar.scope = Some(sc);

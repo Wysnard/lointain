@@ -69,6 +69,8 @@ mod sidebar_scroll;
 mod site_info;
 #[path = "ui_flows/sleeping_tabs.rs"]
 mod sleeping_tabs;
+#[path = "ui_flows/shelf.rs"]
+mod shelf;
 #[path = "ui_flows/space_context_menu.rs"]
 mod space_context_menu;
 #[path = "ui_flows/space_create.rs"]

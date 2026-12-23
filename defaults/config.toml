@@ -47,6 +47,11 @@ sleep_after = 120
 # leave it (kept, unread background, and private tabs do not count). 0 = no limit.
 max_awake = 0
 
+[shelf]
+# Folders and Spaces you let go wait on the shelf (⌘T, then Shelf). Whole days before they are
+# deleted for good, a Space with its logins. 0 = never. Closed tabs stay there until you quit.
+keep_days = 30
+
 [pages]
 # Light or dark mode for pages and extension popups: "system" (the Mac's, so sites use their
 # own dark mode on a dark Mac), "light", "dark", or "theme" (the Lointain theme's).

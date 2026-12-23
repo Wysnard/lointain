@@ -132,8 +132,8 @@ fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
     if t.message.starts_with("Moved ") || t.message.starts_with("Kept ") {
         return (icon(&icons::MOVE_SPACE, 15.0).color(pal.muted).label("Moved").shrink_by(0.0), 15.0);
     }
-    if t.message.starts_with("Archived ") || t.message.starts_with("Archive ") {
-        return (icon(&icons::ARCHIVE, 15.0).color(pal.muted).label("Archived").shrink_by(0.0), 15.0);
+    if t.message.starts_with("Let go of ") {
+        return (icon(&icons::ARCHIVE, 15.0).color(pal.muted).label("Let go").shrink_by(0.0), 15.0);
     }
     match t.kind {
         ToastKind::Success => (icon(&icons::CHECK, 15.0).color(pal.muted).label("Done").shrink_by(0.0), 15.0),

@@ -119,18 +119,21 @@ pub enum FolderCmd {
     Keep { folder: String },
     Release { folder: String },
     Close { folder: String },
+    /// Lets the folder go, whole, to the shelf (`archive` to an earlier build).
+    #[serde(alias = "archive")]
     LetGo { folder: String },
-    Archive { folder: String },
     Duplicate { folder: String },
     Split { folder: String },
     /// `space` (its space's colour), a palette name, or `#hex`.
     Color { folder: String, color: String },
-    /// The folders archived on their own, with their archive ids.
-    Archived,
-    /// Puts an archived folder back (archive id from `folders archived`).
+    /// The folders on the shelf, with their ids there.
+    #[serde(alias = "archived")]
+    Shelf,
+    /// Brings a folder back from the shelf (its id from `folders shelf`).
     Restore { archive: u64 },
-    /// Forgets an archived folder for good.
-    Forget { archive: u64 },
+    /// Deletes a folder from the shelf for good.
+    #[serde(alias = "forget")]
+    Delete { archive: u64 },
 }
 
 /// One folder, as `folders list` and the folder commands answer.
@@ -588,11 +591,11 @@ fn parse_spaces(args: &[String]) -> Result<SpaceCmd, String> {
 
 // ---- Folders: agent runs and whole-folder commands ---------------------------------------------
 
-const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|archive|duplicate|split <folder> | color <folder> <space|name|#hex> | archived | restore <archive-id> | forget <archive-id> | open <url>|tabs|done|stop --token TOKEN";
+const FOLDERS_USAGE: &str = "usage: lointain folders [list [--space NAME]] | new <name> [--agent NAME] [--space NAME] [--kept] | keep|release|close|let-go|duplicate|split <folder> | color <folder> <space|name|#hex> | shelf | restore <shelf-id> | delete <shelf-id> | open <url>|tabs|done|stop --token TOKEN";
 
-/// An archive id as `folders archived` prints it (`12` or `#12`).
-fn archive_id(v: &str) -> Result<u64, String> {
-    v.trim_start_matches('#').parse().map_err(|_| format!("invalid archive id: {v} (see lointain folders archived)"))
+/// A folder's id on the shelf, as `folders shelf` prints it (`12` or `#12`).
+fn shelf_id(v: &str) -> Result<u64, String> {
+    v.trim_start_matches('#').parse().map_err(|_| format!("invalid shelf id: {v} (see lointain folders shelf)"))
 }
 
 fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
@@ -642,16 +645,16 @@ fn parse_folders(args: &[String]) -> Result<FolderCmd, String> {
         Some("keep") => Ok(FolderCmd::Keep { folder: folder()? }),
         Some("release") => Ok(FolderCmd::Release { folder: folder()? }),
         Some("close") => Ok(FolderCmd::Close { folder: folder()? }),
-        Some("let-go" | "letgo") => Ok(FolderCmd::LetGo { folder: folder()? }),
-        Some("archive") => Ok(FolderCmd::Archive { folder: folder()? }),
+        // `archive`, `archived` and `forget` are the words of earlier builds.
+        Some("let-go" | "letgo" | "archive") => Ok(FolderCmd::LetGo { folder: folder()? }),
         Some("duplicate" | "dup") => Ok(FolderCmd::Duplicate { folder: folder()? }),
         Some("split") => Ok(FolderCmd::Split { folder: folder()? }),
         Some("color" | "colour") => Ok(FolderCmd::Color { folder: folder()?, color: arg_at(args, 2, FOLDERS_USAGE)? }),
-        Some("archived") => Ok(FolderCmd::Archived),
-        Some("restore") => Ok(FolderCmd::Restore { archive: archive_id(&folder()?)? }),
-        Some("forget") => Ok(FolderCmd::Forget { archive: archive_id(&folder()?)? }),
+        Some("shelf" | "archived") => Ok(FolderCmd::Shelf),
+        Some("restore") => Ok(FolderCmd::Restore { archive: shelf_id(&folder()?)? }),
+        Some("delete" | "forget") => Ok(FolderCmd::Delete { archive: shelf_id(&folder()?)? }),
         Some(other) => Err(format!(
-            "unknown folders subcommand '{other}' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, archive, duplicate, split, color, archived, restore, forget)"
+            "unknown folders subcommand '{other}' (expected list, new, open, tabs, done, stop, keep, release, close, let-go, duplicate, split, color, shelf, restore, delete)"
         )),
     }
 }
@@ -1046,9 +1049,9 @@ LIVE BROWSER CONTROL:
   spaces [cmd]         list | switch <name|id> | new <name> | delete <name|id> --yes | reset <name|id> --yes
   folders [cmd]        Yours, on any folder (as the bar and its menu):
                        list [--space NAME] | new <name> [--space NAME] [--kept]
-                       keep | release | close | let-go | archive | duplicate | split <folder>
+                       keep | release | close | let-go | duplicate | split <folder>
                        color <folder> <space|name|#hex>   (<folder>: name in this space, or #id)
-                       archived | restore <archive-id> | forget <archive-id>
+                       shelf | restore <shelf-id> | delete <shelf-id>   (folders let go of)
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs | done | stop   with LOINTAIN_RUN_TOKEN=TOKEN (or --token)

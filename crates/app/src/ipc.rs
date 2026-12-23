@@ -564,7 +564,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             IPC_PENDING.store(false, Ordering::Release);
             q.drain(..).collect()
         };
-        // Runs whose folder went away since (its space deleted or archived, the folder kept, let
+        // Runs whose folder went away since (its space deleted or let go, the folder kept, let
         // go or removed) are forgotten when requests come, not every frame: a token is checked
         // against the live folders on every request anyway (`Runs::folder`).
         if !s.runs.is_empty() {
@@ -1180,11 +1180,11 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     // A command from the terminal is not a gesture in the window: it leaves the window's Undo
     // (what the person last did there) and toasts as they were.
-    // Pages it closes have no Undo to wait for; those waiting behind the window's Undo stay.
-    let (undo, toast) = (s.undo.take(), s.toast.clone());
-    let kept = s.set_held_aside();
+    // Pages it closes with typed text wait for ⇧⌘T or the shelf, as any.
+    let (undo, toast, offer) = (s.undo.take(), s.toast.clone(), s.held.offer());
     let out = folder_step(s, cmd);
-    s.put_held_back(kept);
+    s.held.seal();
+    s.held.set_offer(offer);
     s.undo = undo;
     s.toast = toast;
     out
@@ -1369,7 +1369,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             s.dirty = true;
             changed(s, fid)
         }
-        FolderCmd::Archived => {
+        FolderCmd::Shelf => {
             let list: Vec<serde_json::Value> = s
                 .b
                 .archived_folders
@@ -1381,34 +1381,37 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
         FolderCmd::Restore { archive } => {
             let cur = s.b.active_space;
             match s.b.restore_archived_folder(lointain_core::ArchiveId(archive), cur) {
-                Ok((_, fid, _)) => {
+                Ok((_, fid, tabs)) => {
+                    s.bring_back_shelved(lointain_core::ArchiveId(archive), &tabs);
                     s.settle_runs();
                     s.dirty = true;
                     changed(s, fid)
                 }
                 Err(lointain_core::Refused::AcrossPrivate) => (
                     IpcResponse::err(format!(
-                        "archived folder #{archive} comes from a space that is gone, and folders never restore into private browsing: leave private browsing first, then restore it"
+                        "folder #{archive} on the shelf comes from a space that is gone, and folders never restore into private browsing: leave private browsing first, then restore it"
                     )),
                     false,
                 ),
-                Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
+                Err(_) => (IpcResponse::err(format!("no folder #{archive} on the shelf (see lointain folders shelf)")), false),
             }
         }
-        FolderCmd::Forget { archive } => match s.b.delete_archived_folder(lointain_core::ArchiveId(archive)) {
-            Ok(a) => {
-                s.dirty = true;
-                (IpcResponse::ok(serde_json::json!({ "forgot": archive, "name": a.folder.name })), true)
+        FolderCmd::Delete { archive } => {
+            let id = lointain_core::ArchiveId(archive);
+            match s.b.archived_folders.iter().find(|a| a.id == id).map(|a| a.folder.name.clone()) {
+                Some(name) => {
+                    s.delete_let_go_folder(id);
+                    (IpcResponse::ok(serde_json::json!({ "deleted": archive, "forgot": archive, "name": name })), true)
+                }
+                None => (IpcResponse::err(format!("no folder #{archive} on the shelf (see lointain folders shelf)")), false),
             }
-            Err(_) => (IpcResponse::err(format!("no archived folder #{archive} (see lointain folders archived)")), false),
-        },
+        }
         cmd => {
             let q = match &cmd {
                 FolderCmd::Keep { folder }
                 | FolderCmd::Release { folder }
                 | FolderCmd::Close { folder }
                 | FolderCmd::LetGo { folder }
-                | FolderCmd::Archive { folder }
                 | FolderCmd::Duplicate { folder }
                 | FolderCmd::Split { folder } => folder.clone(),
                 _ => unreachable!("handled above"),
@@ -1423,7 +1426,7 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
             // A step that would change nothing says so, rather than answering as if it had.
             let nothing = match &cmd {
                 FolderCmd::Keep { .. } if kept => Some(format!("folder '{q}' is already kept")),
-                FolderCmd::Release { .. } if !kept => Some(format!("folder '{q}' already holds regular tabs")),
+                FolderCmd::Release { .. } if !kept => Some(format!("folder '{q}' is not kept")),
                 FolderCmd::Close { .. } if !has_open => Some(format!("folder '{q}' has no open tab")),
                 FolderCmd::Split { .. } if sid != s.b.active_space => Some(format!("folder '{q}' is in another space: switch to it first")),
                 _ => None,
@@ -1436,21 +1439,13 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
                 FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),
                 FolderCmd::Close { .. } => s.close_folder_tabs(fid),
                 FolderCmd::LetGo { .. } => {
-                    let archive = kept && !s.b.space(sid).is_some_and(|x| x.private);
-                    let before = s.b.archived_folders.last().map(|a| a.id);
+                    let private = s.b.space(sid).is_some_and(|x| x.private);
                     s.let_go_folder(fid);
-                    let after = s.b.archived_folders.last().map(|a| a.id);
-                    if archive && after != before {
-                        return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": after.map(|a| a.0) })), true);
-                    }
-                }
-                FolderCmd::Archive { .. } => {
-                    if s.b.space(sid).is_some_and(|x| x.private) {
-                        return (IpcResponse::err("private folders are never archived"), false);
-                    }
-                    s.archive_folder(fid);
                     let id = s.b.archived_folders.last().map(|a| a.id.0);
-                    return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "archived": id })), true);
+                    if !private {
+                        // `archived`: the same id, for scripts written to an earlier build.
+                        return (IpcResponse::ok(serde_json::json!({ "folder": fid.0, "shelf": id, "archived": id })), true);
+                    }
                 }
                 FolderCmd::Duplicate { .. } => {
                     let before: Vec<_> = s.b.space(sid).map(|x| x.folders.iter().map(|f| f.id).collect()).unwrap_or_default();

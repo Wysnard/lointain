@@ -18,6 +18,7 @@ pub mod link_status;
 pub mod model;
 pub mod scope;
 pub mod session;
+pub mod shelf;
 pub mod settings;
 pub mod suggest;
 pub mod theme;

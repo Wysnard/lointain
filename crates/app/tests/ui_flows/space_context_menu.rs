@@ -15,6 +15,7 @@ use lointain::confirm::SpaceConfirm;
 use lointain::state::State;
 use lointain_core::commands::Action as CoreAction;
 use lointain_core::SpaceColor;
+use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Key, Runtime};
 
 use crate::common::{main_runtime, press_key, right_click_key};
@@ -40,6 +41,32 @@ fn visible_texts(rt: &Runtime<State>) -> Vec<String> {
     rt.elements().into_iter().filter(|e| !e.exiting).filter_map(|e| e.text).collect()
 }
 
+/// The way to the shelf for someone who does not know the command: a click in the Space's menu, for
+/// the last Space too (its folders go there), with no count. Never in private browsing.
+#[test]
+fn the_space_menu_opens_the_shelf() {
+    let on_shelf = |rt: &Runtime<State>| rt.state.bar.open && rt.state.bar.scope == Some(BarScope::Command(CommandScope::Shelf));
+    for spaces in [2, 1] {
+        let mut rt = main_runtime(
+            |s| {
+                while s.b.spaces.len() > spaces {
+                    let last = s.b.spaces.last().unwrap().id;
+                    s.b.close_space(last).unwrap(); // sweep: allow, test set-up
+                }
+            },
+            (1280.0, 1024.0),
+        );
+        right_click_key(&mut rt, "space-title");
+        let row = rect_of_text(&rt, "Shelf").expect("a Shelf row, and nothing else on it");
+        assert_eq!(rect_of_text(&rt, "Let go of Space…").is_some(), spaces == 2);
+        click_rect(&mut rt, row);
+        assert!(rt.state.tab_menu.is_none() && on_shelf(&rt), "{spaces} Spaces");
+    }
+    let mut rt = main_runtime(|s| s.open_private(), (1280.0, 1024.0));
+    right_click_key(&mut rt, "space-title");
+    assert!(rect_of_text(&rt, "Shelf").is_none());
+}
+
 #[test]
 fn space_header_menu_exposes_rename_change_colour_folders_and_archive() {
     let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
@@ -53,7 +80,7 @@ fn space_header_menu_exposes_rename_change_colour_folders_and_archive() {
     assert!(labels.iter().any(|l| l == "Change colour"), "missing Change colour: {labels:?}");
     assert!(labels.iter().any(|l| l == "New kept folder"), "missing New kept folder: {labels:?}");
     assert!(labels.iter().any(|l| l == "New regular folder"), "missing New regular folder: {labels:?}");
-    assert!(labels.iter().any(|l| l == "Archive Space…"), "missing Archive Space…: {labels:?}");
+    assert!(labels.iter().any(|l| l == "Let go of Space…"), "missing Archive Space…: {labels:?}");
 
     // Escape closes the header menu cleanly without switching Space.
     press_key(&mut rt, Key::Escape);
@@ -86,7 +113,7 @@ fn space_header_menu_exposes_rename_change_colour_folders_and_archive() {
 
     // Archive Space… opens the dialog directly.
     right_click_key(&mut rt, "space-title");
-    let arch_rect = rect_of_text(&rt, "Archive Space…").expect("Archive Space… row");
+    let arch_rect = rect_of_text(&rt, "Let go of Space…").expect("Archive Space… row");
     click_rect(&mut rt, arch_rect);
     assert!(rt.state.tab_menu.is_none());
     assert!(!rt.state.bar.open);
@@ -108,7 +135,7 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
     assert!(!active_labels.iter().any(|l| l.starts_with("Switch to ")));
     assert!(active_labels.iter().any(|l| l == "Rename Space"));
     assert!(active_labels.iter().any(|l| l == "Change colour"));
-    assert!(active_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(active_labels.iter().any(|l| l == "Let go of Space…"));
     assert!(active_labels.iter().any(|l| l == "Delete Space…"));
 
     // Clicking Rename Space on active dot enters existing inline edit (name only, no setup dialog).
@@ -127,7 +154,7 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
     assert!(bg_labels.iter().any(|l| l == "Switch to Work"), "missing Switch to Work: {bg_labels:?}");
     assert!(bg_labels.iter().any(|l| l == "Rename Space"));
     assert!(bg_labels.iter().any(|l| l == "Change colour"));
-    assert!(bg_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(bg_labels.iter().any(|l| l == "Let go of Space…"));
 
     // 3. Change colour on background Space opens persistent Appearance picker for Work WITHOUT switching.
     let colour_rect = rect_of_text(&rt, "Change colour").expect("Change colour row");
@@ -188,7 +215,7 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
 
     // 4. Archive Space… on background Space dispatches confirmation for Work without switching.
     right_click_key(&mut rt, &format!("space-{}", work.0));
-    let arch_rect = rect_of_text(&rt, "Archive Space…").expect("Archive Space… row");
+    let arch_rect = rect_of_text(&rt, "Let go of Space…").expect("Archive Space… row");
     click_rect(&mut rt, arch_rect);
     assert_eq!(rt.state.b.active_space, personal);
     assert_eq!(rt.state.b.current().active, orig_active);
@@ -214,7 +241,7 @@ fn delete_confirms_the_right_clicked_space_and_keeps_the_current_page() {
     for (key, target) in [("space-title".to_owned(), personal), (format!("space-{}", work.0), work)] {
         right_click_key(&mut rt, &key);
         let delete = rect_of_text(&rt, "Delete Space…").expect("Delete Space row");
-        assert!(delete[1] > rect_of_text(&rt, "Archive Space…").unwrap()[1]);
+        assert!(delete[1] > rect_of_text(&rt, "Let go of Space…").unwrap()[1]);
         click_rect(&mut rt, delete);
         assert!(rt.state.tab_menu.is_none() && !rt.state.bar.open);
         assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteSpace { space, .. }) if space == target));
@@ -238,7 +265,8 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
         |s| {
             let others: Vec<_> = s.b.spaces.iter().skip(1).filter(|sp| !sp.private).map(|sp| sp.id).collect();
             for id in others {
-                let _ = s.b.archive_space(id, 100);
+                s.history_ui.fixed_clock = Some((1_797_130_000, 0));
+                let _ = s.b.archive_space(id, 1_797_125_100);
             }
         },
         (1280.0, 1024.0),
@@ -251,7 +279,7 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     let header_labels = visible_texts(&rt);
     assert!(header_labels.iter().any(|l| l == "Rename Space"));
     assert!(header_labels.iter().any(|l| l == "Change colour"));
-    assert!(!header_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(!header_labels.iter().any(|l| l == "Let go of Space…"));
     assert!(!header_labels.iter().any(|l| l == "Delete Space…"));
     press_key(&mut rt, Key::Escape);
 
@@ -260,7 +288,7 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     let dot_labels = visible_texts(&rt);
     assert!(dot_labels.iter().any(|l| l == "Rename Space"));
     assert!(dot_labels.iter().any(|l| l == "Change colour"));
-    assert!(!dot_labels.iter().any(|l| l == "Archive Space…"));
+    assert!(!dot_labels.iter().any(|l| l == "Let go of Space…"));
     assert!(!dot_labels.iter().any(|l| l == "Delete Space…"));
     press_key(&mut rt, Key::Escape);
 

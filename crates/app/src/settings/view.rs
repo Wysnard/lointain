@@ -1282,6 +1282,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
 
     startup_card(s, l, query, compact, narrow, &mut out);
     tabs_card(s, l, query, compact, narrow, &mut out);
+    shelf_card(s, l, query, compact, narrow, &mut out);
     downloads_card(s, l, query, compact, narrow, &mut out);
     privacy_card(s, l, query, compact, narrow, &mut out);
     logins_card(s, l, query, compact, narrow, &mut out);
@@ -1881,6 +1882,43 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
     if !rows.is_empty() {
         out.push(general_card(s, l, "Tabs", compact, rows));
     }
+}
+
+/// 2c. The shelf: how long what was let go waits there. The one place that says it is deleted.
+fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !matches_query(query, "shelf delete shelved items after days let go archive folders spaces expire keep never general") {
+        return;
+    }
+    let days = s.config.shelf.keep_days;
+    let options: Vec<(&'static str, String)> = KEEP_DAYS_KEYS
+        .iter()
+        .zip(lointain_core::settings::KEEP_DAYS_CHOICES)
+        .map(|(key, (_, label))| (*key, (*label).to_string()))
+        .collect();
+    let seg = segmented(l, s.theme.radius.control, "settings-keep-days", &options, &days.to_string(), false, compact || narrow, |s, val, tx| {
+        if let Ok(days) = val.parse::<u32>() {
+            set_keep_days(s, days);
+        }
+        tx.animated();
+    });
+    let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
+        s,
+        l,
+        "Delete shelved items after",
+        "Folders and Spaces you let go wait on the shelf (⌘T, then Shelf) this long, then they are deleted for good, a Space with its logins. Tabs you close stay there until you quit.",
+        seg,
+        true,
+    ));
+    if !lointain_core::settings::KEEP_DAYS_CHOICES.iter().any(|(d, _)| *d == days) {
+        block = block.child(
+            text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days)))
+                .key("settings-keep-days-custom")
+                .font(l.small())
+                .color(muted_fg(l))
+                .wrap(),
+        );
+    }
+    out.push(general_card(s, l, "Shelf", compact, vec![block]));
 }
 
 /// 3. Downloads

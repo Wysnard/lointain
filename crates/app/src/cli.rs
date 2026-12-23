@@ -394,22 +394,22 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
                         }
                     }
                 }
-                FolderCmd::Archived => {
+                FolderCmd::Shelf => {
                     let list = data.as_array().cloned().unwrap_or_default();
                     if list.is_empty() {
-                        println!("no archived folders");
+                        println!("no folders on the shelf");
                     }
                     for a in list {
                         let n = a["tabs"].as_u64().unwrap_or(0);
                         println!("#{} {} · from {} · {} ({n} tab{})", a["archive"], a["name"].as_str().unwrap_or(""), a["space"].as_str().unwrap_or(""), a["section"].as_str().unwrap_or(""), if n == 1 { "" } else { "s" });
                     }
                 }
-                FolderCmd::Forget { archive } => println!("forgot archived folder #{archive}"),
+                FolderCmd::Delete { archive } => println!("deleted folder #{archive} from the shelf"),
                 _ => match FolderInfo::deserialize(&data) {
                     Ok(f) => println!("{}", line(&f)),
                     Err(_) => match data.get("archived").and_then(|v| v.as_u64()) {
-                        Some(id) => println!("archived as #{id} (lointain folders restore {id} brings it back)"),
-                        None => println!("folder removed"),
+                        Some(id) => println!("let go: on the shelf as #{id} (lointain folders restore {id} brings it back)"),
+                        None => println!("folder closed"),
                     },
                 },
             });
@@ -749,6 +749,8 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
             Ok(0)
         }
         KeysCmd::Set { id, chords, replace } => {
+            // An earlier build's id sets today's command.
+            let id = lointain_core::commands::current_id(id);
             settings_schema::validate_shortcut_id(id)?;
             let mut parsed_chords = Vec::with_capacity(chords.len());
             for raw in chords {
@@ -827,10 +829,7 @@ fn run_keys(dir: &Path, kc: &KeysCmd, json: bool) -> Result<i32, String> {
                     Keymap::parse(&src, &actions)
                         .map_err(|e| format!("keys.toml has an error ({e}); fix it before resetting"))?;
                 }
-                let mut updated = src;
-                for (id, _) in settings_schema::all_shortcut_commands() {
-                    updated = config_edit::set_key_binding(&updated, id, None);
-                }
+                let updated = config_edit::reset_key_bindings(&src);
                 let _ = Keymap::parse(&updated, &actions)?;
                 config_edit::write_preserving_symlink(&path, &updated)
                     .map_err(|e| format!("write failed ({e})"))?;
@@ -1680,6 +1679,7 @@ mod tests {
             ("ai.endpoint", "http://127.0.0.1:11434"),
             ("tabs.sleep_after", "45"),
             ("tabs.max_awake", "8"),
+            ("shelf.keep_days", "2 weeks"),
         ];
         assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
 
@@ -1728,6 +1728,7 @@ mod tests {
         assert_eq!(loaded.config.ai.endpoint, "http://127.0.0.1:11434");
         assert_eq!(loaded.config.tabs.sleep_after, 45);
         assert_eq!(loaded.config.tabs.max_awake, 8);
+        assert_eq!(loaded.config.shelf.keep_days, 14);
 
         // Sleeping tabs from the CLI: any whole number of minutes, `never`, or a number with a unit.
         for (raw, minutes) in [("0", 0), ("never", 0), ("7", 7), ("2h", 120), ("720", 720)] {
@@ -1849,14 +1850,14 @@ fn print_jars(profile: &std::path::Path, json: bool) {
         println!("{name}: jar {j}, {}", folder(*j));
     }
     for (id, j) in &map.archived {
-        println!("archived space {id}: jar {j}, {}", folder(*j));
+        println!("space on the shelf #{id}: jar {j}, {}", folder(*j));
     }
     for (name, j) in &map.kept {
         let last = if name.is_empty() { String::new() } else { format!(", last used by {name} (a Space named {name} takes it back)") };
         println!("kept: jar {j}, {}{last}: no Space uses it now", folder(*j));
     }
     for j in &map.dropped {
-        println!("let go: jar {j}, {}: removed at the next start", folder(*j));
+        println!("dropped: jar {j}, {}: removed at the next start", folder(*j));
     }
     if map.spaces.is_empty() && on_disk.is_empty() {
         println!("no cookie jars yet: they are listed after Lointain has started once");

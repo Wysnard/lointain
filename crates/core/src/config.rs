@@ -29,6 +29,21 @@ pub struct Config {
     pub private: Private,
     pub ai: Ai,
     pub tabs: Tabs,
+    pub shelf: Shelf,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Shelf {
+    /// Whole days a folder or Space let go stays on the shelf before it is deleted for good, with
+    /// a Space's logins. 0 = never deleted.
+    pub keep_days: u32,
+}
+
+impl Default for Shelf {
+    fn default() -> Self {
+        Shelf { keep_days: 30 }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -214,6 +229,7 @@ impl Default for Config {
             private: Private::default(),
             ai: Ai::default(),
             tabs: Tabs::default(),
+            shelf: Shelf::default(),
         }
     }
 }

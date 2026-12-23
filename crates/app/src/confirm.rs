@@ -1,19 +1,20 @@
-//! Native Close & Undo helpers and compact confirmation popups for Space archiving and permanent
-//! Space deletion (spec 14).
+//! Native Close & Undo helpers and compact confirmation popups for letting a Space go and for
+//! deleting a Space, or anything on the shelf, for good (spec 14).
 //!
 //! - Single and bulk tab close always execute immediately without an added confirmation dialog,
 //!   posting a small Undo notification pill with targeted restore (preserving unrelated edits,
 //!   kept/pinned links, and private isolation).
-//! - Archiving a normal Space and permanently deleting a Space use compact centered confirmation
+//! - Letting a normal Space go and deleting for good use compact centered confirmation
 //!   popups with truthful consequences, safe cancellation (`Cancel`, `Escape`, backdrop click,
 //!   and initial focus on `Cancel` so accidental `Enter` never destroys data), and dispatch
-//!   through `archive_space`, `delete_archived_space`, and `delete_confirmed_space`.
+//!   through `archive_space`, `delete_from_shelf`, and `delete_confirmed_space`.
 //!
 //! Live runs render the popup inside the shared full-window overlay (`bar_window`) above native
 //! CEF child windows; headless snapshots and tests (`s.bar_inline`) draw the identical layer
 //! inline in the main window.
 
-use lointain_core::{ArchiveId, ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
+use lointain_core::shelf::ShelfId;
+use lointain_core::{ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, Undo, UndoKind};
@@ -24,16 +25,16 @@ use crate::state::State;
 /// Compact confirmation popup target for destructive or Space-hiding actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpaceConfirm {
-    /// Confirm archiving a normal Space (recoverable via Archived Spaces or immediate Undo).
+    /// Confirm letting a normal Space go (recoverable from the shelf or with immediate Undo).
     Archive {
         space: SpaceId,
         return_focus: Option<String>,
     },
-    /// Confirm permanently deleting an archived Space (irreversible; history stays intact).
-    DeleteArchived {
-        archive: ArchiveId,
-        /// Optional Archived Spaces search filter to restore if cancelled.
-        return_archived_filter: Option<String>,
+    /// Confirm deleting something from the shelf for good (irreversible; history stays intact).
+    DeleteShelved {
+        item: ShelfId,
+        /// What was typed on the shelf, to return to if cancelled.
+        return_filter: Option<String>,
         return_focus: Option<String>,
     },
     /// Confirm permanently deleting an active normal Space.
@@ -129,7 +130,6 @@ pub fn single_close_undo(cap: SingleCloseCapture, kept_closed: bool) -> (Undo, &
             placement: cap.placement,
             index: cap.index,
             fallback_section: cap.fallback_section,
-            had_closed_entry: true,
         }
     };
     let undo = Undo {
@@ -198,30 +198,42 @@ fn archived_item_counts(arch: &ArchivedSpace) -> (usize, usize, usize) {
     (kept_and_pinned, regular_tabs, folders)
 }
 
-/// Truthful heading and consequence copy for archiving a normal Space.
-pub fn archive_copy(sp: &Space) -> (String, String) {
-    let title = format!("Archive {}?", sp.name);
+/// Truthful heading and consequence copy for letting a normal Space go.
+pub fn let_go_copy(sp: &Space) -> (String, String) {
+    let title = format!("Let go of {}?", sp.name);
     let (kept, tabs, folders) = space_item_counts(sp);
-    let body = match truthful_counts(kept, tabs, folders) {
-        Some(items) => format!(
-            "{items} will leave the sidebar, and unsaved page edits may be lost. Restore them from Archived Spaces in the command bar; the Space stays signed in for then."
-        ),
-        None => "This Space will leave the sidebar. Restore it from Archived Spaces in the command bar; it stays signed in for then.".into(),
+    let what = truthful_counts(kept, tabs, folders);
+    let (leaves, them) = match &what {
+        Some(items) => (format!("{items} will leave the sidebar"), "them"),
+        None => ("This Space will leave the sidebar".into(), "it"),
     };
-    (title, body)
+    let text = if tabs + kept > 0 { " Text typed in its pages is kept for a few minutes only." } else { "" };
+    (title, format!("{leaves}. Restore {them} from the shelf in the command bar; the Space stays signed in for then.{text}"))
 }
 
-/// Truthful heading and consequence copy for permanently deleting an archived Space.
+/// Heading and copy for deleting a folder or a closed tab from the shelf; `kept_text`: a page
+/// with typed text still waits with it.
+fn delete_shelved_copy(name: &str, what: Option<String>, kept_text: bool) -> (String, String) {
+    let title = format!("Delete “{name}” permanently?");
+    let text = if kept_text { ", with the text still kept in it" } else { "" };
+    let gone = match what {
+        Some(items) => format!("The folder and {items} will be deleted{text}."),
+        None => format!("This leaves the shelf for good{text}."),
+    };
+    (title, format!("{gone} Browsing history is unchanged. This can’t be undone."))
+}
+
+/// Truthful heading and consequence copy for permanently deleting a Space from the shelf.
 pub fn delete_archived_copy(arch: &ArchivedSpace) -> (String, String) {
     let title = format!("Delete {} permanently?", arch.name);
     let (kept, tabs, folders) = archived_item_counts(arch);
     let body = if arch.jar == lointain_core::JarId::ORIGINAL {
-        let what = truthful_counts(kept, tabs, folders).unwrap_or_else(|| "This archived Space".into());
+        let what = truthful_counts(kept, tabs, folders).unwrap_or_else(|| "This Space".into());
         format!("{what} will be deleted, with its cookies, saved passwords and autofill. {ORIGINAL_STAYS} Browsing history is unchanged. This can’t be undone.")
     } else {
         match truthful_counts(kept, tabs, folders) {
             Some(items) => format!("{items} will be deleted, with this Space’s logins and cookies. Browsing history is unchanged. This can’t be undone."),
-            None => "This archived Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
+            None => "This Space will be deleted, with its logins and cookies. Browsing history is unchanged. This can’t be undone.".into(),
         }
     };
     (title, body)
@@ -292,7 +304,7 @@ fn reset_body(sp: &Space, l: &Look, pal: &ConfirmPalette) -> El {
 }
 
 impl State {
-    /// Opens the compact confirmation popup for archiving normal Space `space`.
+    /// Opens the compact confirmation popup for letting normal Space `space` go.
     /// Refuses in Private browsing or when `space` is the last normal Space.
     pub fn open_archive_space_popup(&mut self, space: SpaceId, return_focus: Option<String>, tx: &mut Tx) -> bool {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
@@ -308,20 +320,14 @@ impl State {
         true
     }
 
-    /// Opens the compact confirmation popup for permanently deleting an archived Space.
-    /// Refuses in Private browsing or when the archive no longer exists.
-    pub fn open_delete_archived_space_popup(
-        &mut self,
-        archive: ArchiveId,
-        return_archived_filter: Option<String>,
-        return_focus: Option<String>,
-        tx: &mut Tx,
-    ) -> bool {
-        if self.b.in_private() || self.b.archived_space(archive).is_none() {
+    /// Opens the compact confirmation popup for deleting `item` from the shelf for good. Refuses in
+    /// Private browsing or when it is not there any more.
+    pub fn open_delete_shelved_popup(&mut self, item: ShelfId, return_filter: Option<String>, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        if self.b.in_private() || self.shelf_name(item).is_none() {
             return false;
         }
         self.prepare_for_confirm(tx);
-        self.confirm = Some(SpaceConfirm::DeleteArchived { archive, return_archived_filter, return_focus });
+        self.confirm = Some(SpaceConfirm::DeleteShelved { item, return_filter, return_focus });
         self.show_confirm_overlay(tx);
         true
     }
@@ -393,25 +399,25 @@ impl State {
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {
         self.engine.send(lointain_engine::Command::FocusUi);
         crate::sync_bar_overlay(self, None, false, tx);
-        // Safe default: focus Cancel first so an accidental Enter never archives or deletes.
+        // Safe default: focus Cancel first so an accidental Enter never lets go or deletes.
         tx.focus_when_shown("confirm-cancel", false);
         tx.animated();
     }
 
-    /// Safely cancels the active confirmation popup without mutating any Space or archive.
+    /// Safely cancels the active confirmation popup without changing anything.
     pub fn cancel_confirm(&mut self, tx: &mut Tx) -> bool {
         let Some(c) = self.confirm.take() else { return false };
         crate::sync_bar_overlay(self, None, false, tx);
         match c {
-            SpaceConfirm::DeleteArchived { return_archived_filter: Some(filter), .. } if !self.b.in_private() => {
-                self.open_archived_spaces_picker(tx);
+            SpaceConfirm::DeleteShelved { return_filter: Some(filter), .. } if !self.b.in_private() => {
+                self.open_shelf(tx);
                 if !filter.is_empty() {
                     self.bar.query = rune::TextEdit::new(&filter);
                     self.bar.query.focused = true;
                 }
             }
             SpaceConfirm::Archive { return_focus, .. }
-            | SpaceConfirm::DeleteArchived { return_focus, .. }
+            | SpaceConfirm::DeleteShelved { return_focus, .. }
             | SpaceConfirm::DeleteSpace { return_focus, .. }
             | SpaceConfirm::SignOut { return_focus, .. }
             | SpaceConfirm::ForgetJars { return_focus, .. } => {
@@ -449,10 +455,10 @@ impl State {
             SpaceConfirm::Archive { space, .. } => {
                 self.archive_space(space);
             }
-            SpaceConfirm::DeleteArchived { archive, return_archived_filter, .. } => {
-                self.delete_archived_space(archive);
-                if return_archived_filter.is_some() {
-                    self.open_archived_spaces_picker(tx);
+            SpaceConfirm::DeleteShelved { item, return_filter, .. } => {
+                self.delete_from_shelf(item);
+                if return_filter.is_some() {
+                    self.open_shelf(tx);
                 }
             }
             SpaceConfirm::MoveBusy { op, .. } => {
@@ -604,15 +610,28 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
                 return el().w_full().h_full();
             };
-            let (t, b) = archive_copy(sp);
-            (t, paragraph(b), "Archive Space", false, sp.name.clone(), color(sp.color(&s.theme)))
+            let (t, b) = let_go_copy(sp);
+            (t, paragraph(b), "Let go", false, sp.name.clone(), color(sp.color(&s.theme)))
         }
-        SpaceConfirm::DeleteArchived { archive, .. } => {
-            let Some(arch) = s.b.archived_space(*archive) else {
+        SpaceConfirm::DeleteShelved { item, .. } => {
+            let Some(name) = s.shelf_name(*item) else {
                 return el().w_full().h_full();
             };
-            let (t, b) = delete_archived_copy(arch);
-            (t, paragraph(b), "Delete permanently", true, arch.name.clone(), color(arch.color(&s.theme)))
+            let kept_text = s.waits_with(*item).is_some();
+            let ((t, b), dot) = match item {
+                ShelfId::Space(id) => {
+                    let arch = s.b.archived_space(*id).expect("named above");
+                    (delete_archived_copy(arch), color(arch.color(&s.theme)))
+                }
+                ShelfId::Folder(id) => {
+                    let a = s.b.archived_folders.iter().find(|a| a.id == *id).expect("named above");
+                    let n = a.folder.tabs.len();
+                    let items = if a.folder.section == Section::Kept { truthful_counts(n, 0, 0) } else { truthful_counts(0, n, 0) };
+                    (delete_shelved_copy(&name, items, kept_text), pal.muted)
+                }
+                ShelfId::Tab(_) => (delete_shelved_copy(&name, None, kept_text), pal.muted),
+            };
+            (t, paragraph(b), "Delete permanently", true, name, dot)
         }
         SpaceConfirm::DeleteSpace { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
@@ -776,7 +795,7 @@ mod tests {
             let surf = blend(p.bg, page_bg);
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: heading ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: body muted contrast < 4.5");
-            assert!(wcag_contrast(p.accent_fg, p.accent_bg) >= 7.0, "{label}: archive button contrast < 7.0");
+            assert!(wcag_contrast(p.accent_fg, p.accent_bg) >= 7.0, "{label}: let go button contrast < 7.0");
             assert!(wcag_contrast(p.danger_fg, p.danger_bg) >= 4.5, "{label}: danger button contrast < 4.5");
             assert!(wcag_contrast(p.danger_fg, p.danger_hover) >= 4.5, "{label}: danger hover contrast < 4.5");
         }

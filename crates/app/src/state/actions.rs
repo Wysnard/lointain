@@ -53,11 +53,7 @@ impl State {
                     self.open_sign_out_space_popup(cur, None, tx);
                 }
             }
-            Action::ArchivedSpaces => {
-                if !self.b.in_private() {
-                    self.open_archived_spaces_picker(tx);
-                }
-            }
+            Action::Shelf => self.open_shelf(tx),
             Action::NextSpace => self.cycle_space(1),
             Action::PrevSpace => self.cycle_space(-1),
             Action::ToggleSidebar => {
@@ -133,7 +129,7 @@ impl State {
             }
             Action::KeepTab => {
                 if let Some(t) = active {
-                    self.keep_tab(t);
+                    self.toggle_keep(t);
                 }
             }
             Action::ReleaseTab => {
@@ -161,7 +157,6 @@ impl State {
             | Action::ReleaseFolder
             | Action::CloseFolderTabs
             | Action::LetGoFolder
-            | Action::ArchiveFolder
             | Action::SplitInFolder
             | Action::DuplicateFolder
             | Action::SearchInFolder
@@ -177,13 +172,6 @@ impl State {
                     } else {
                         self.let_go_folder(fid);
                     }
-                }
-            }
-            Action::ArchivedFolders => {
-                if !self.b.in_private() {
-                    self.open_bar(BarMode::NewTab, tx);
-                    self.enter_command_scope(CommandScope::ArchivedFolders);
-                    tx.instant();
                 }
             }
             Action::MoveTabUp | Action::MoveTabDown => {
@@ -336,7 +324,7 @@ impl State {
         let name = space.name.clone();
         let jar = space.jar;
         // Reopen individual pages in the remaining Space with ⇧⌘T.
-        let urls: Vec<String> = space.ordered().filter_map(|t| self.b.tab(t)).map(|t| t.url.clone()).collect();
+        let gone: Vec<(lointain_core::Tab, lointain_core::TabKind)> = space.ordered().filter_map(|t| self.b.tab(t).cloned().zip(space.tab_kind(t))).collect();
         match self.b.close_space(id) {
             Ok(closed) => {
                 crate::spaces_footer::reveal_active(self);
@@ -345,7 +333,14 @@ impl State {
                     self.hover_preview.on_tab_closed(t);
                 }
                 self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-                self.closed.extend(urls.into_iter().rev().map(|u| (id, u)));
+                for (tab, _) in gone.iter().rev() {
+                    // They come back as plain tabs: the Space that kept them is gone.
+                    self.note_closed(tab, lointain_core::TabKind::Regular, false, None);
+                    if let Some(c) = self.closed.last_mut() {
+                        c.space_name = name.clone();
+                    }
+                }
+                self.held.seal();
                 closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));
                 self.created.retain(|t| !closed.contains(t));
                 // Its logins go with it: cookies now, the jar's folder at the next start.

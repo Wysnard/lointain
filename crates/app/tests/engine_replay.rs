@@ -208,7 +208,7 @@ fn moved(steps: Vec<Step>, before: &[Command], tab: u64, after: &[Command]) -> V
     with(steps, after)
 }
 
-/// What closing `tab` sends when it has a page: its page waits behind Undo, the `n`th to do so.
+/// What closing `tab` sends when it has a page: its page waits, hidden, the `n`th to do so.
 fn hold(tab: u64, n: u64) -> Command {
     Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
 }

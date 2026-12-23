@@ -428,7 +428,6 @@ pub enum ClosedTabRestore {
         placement: Placement,
         index: usize,
         fallback_section: Section,
-        had_closed_entry: bool,
     },
     KeptClosed {
         id: TabId,
@@ -476,8 +475,12 @@ pub enum UndoKind {
     Snapshot { browser: lointain_core::Browser, expected: Option<Box<lointain_core::Browser>> },
     /// Removed history entries (single delete, bulk delete, or Clear history).
     HistoryRemoved { entries: Vec<lointain_core::commands::HistoryEntry>, removed: crate::history_store::Removed },
-    /// Letting go of a folder: Undo puts the folder back (same addresses, colour, owner, place)
-    /// however the rest of the browser changed since, while its space is still there.
+    /// Letting go of a folder: Undo takes it back from the shelf to its place, however the rest of
+    /// the browser changed since, while it is there and so is its Space. `tabs`: its tabs as they
+    /// were, in order, for the `splits` that had one and the tab that was active.
+    ShelveFolder { archive: ArchiveId, tabs: Vec<TabId>, splits: Vec<lointain_core::Split>, was_active: Option<TabId> },
+    /// Letting go of a private folder, which reaches no shelf: Undo puts it back (same addresses,
+    /// colour, place) while the session lasts.
     LetGoFolder { space: SpaceId, folder: Box<lointain_core::ArchivedFolder>, position: usize },
     /// Archiving a normal Space: Undo restores that exact archive to its original sidebar index
     /// without touching newer edits in other spaces, and refuses if the archive was permanently deleted.
@@ -564,7 +567,7 @@ impl State {
                 }
                 let now_kind = self.b.current().tab_kind(tab);
                 if was_kind != now_kind && now_kind == Some(lointain_core::TabKind::Regular) {
-                    let note = "Moved to regular tabs".to_string();
+                    let note = "No longer kept".to_string();
                     self.undo = Some(Undo { kind: UndoKind::Snapshot { browser: snapshot, expected: None }, note: note.clone(), landed: Some(tab) });
                     self.notify_undo(note);
                 }
@@ -597,7 +600,7 @@ impl State {
                 }
                 let converted = match (was_kind, target_section) {
                     (Some(lointain_core::TabKind::Regular), Section::Kept) => Some(format!("Kept in {}", self.b.current().name)),
-                    (Some(lointain_core::TabKind::Kept | lointain_core::TabKind::Pinned), Section::Regular) => Some("Moved to regular tabs".into()),
+                    (Some(lointain_core::TabKind::Kept | lointain_core::TabKind::Pinned), Section::Regular) => Some("No longer kept".into()),
                     _ => Some("Moved to folder".into()),
                 };
                 if let Some(note) = converted {
@@ -686,7 +689,7 @@ impl State {
                 self.dirty = true;
                 let name = self.b.current().folder(fid).map(|f| f.name.clone()).unwrap_or_default();
                 let note = if old_section != section {
-                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") }
+                    if section == Section::Kept { format!("Kept “{name}”") } else { format!("“{name}” is no longer kept") }
                 } else {
                     "Folder moved".to_string()
                 };
@@ -777,6 +780,9 @@ impl State {
             Some(UndoKind::ArchiveSpace { archive_id, .. }) => {
                 !self.b.in_private() && self.b.archived_space(*archive_id).is_some()
             }
+            Some(UndoKind::ShelveFolder { archive, .. }) => {
+                !self.b.in_private() && self.b.archived_folders.iter().any(|a| a.id == *archive && self.b.space(a.space).is_some())
+            }
             Some(UndoKind::LetGoFolder { space, .. }) => self.b.space(*space).is_some(),
             Some(UndoKind::RestoreArchivedSpace { space_id, expected_space, expected_tabs, .. }) => {
                 if self.b.in_private() || !self.b.can_archive_normal() {
@@ -817,8 +823,9 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         self.undo_move_inner();
-        // Pages the Undo did not take back (it could not run) have nothing left to wait for.
-        self.release_held();
+        // It ran, or it cannot: the pages it did not take back wait for ⇧⌘T or the shelf, if those
+        // name them.
+        self.held.set_offer(0);
         // A tab put back in a space with another jar gets its page made again there.
         self.rehome_pages();
         // What the Undo brought back never shows a run going with no agent behind it.
@@ -959,27 +966,22 @@ impl State {
                 if !self.b.space(space).is_some_and(|sp| sp.private == private) {
                     return;
                 }
-                let mut removed: Vec<(Tab, Placement, usize, Section, bool)> = Vec::new();
+                self.clear_way_for_undo();
+                let mut removed: Vec<(Tab, Placement, usize, Section)> = Vec::new();
                 let mut kept_reopen: Vec<(TabId, String, String)> = Vec::new();
                 for e in entries {
                     match e {
-                        ClosedTabRestore::Removed { tab, placement, index, fallback_section, had_closed_entry } => {
-                            removed.push((tab, placement, index, fallback_section, had_closed_entry));
+                        ClosedTabRestore::Removed { tab, placement, index, fallback_section } => {
+                            removed.push((tab, placement, index, fallback_section));
                         }
                         ClosedTabRestore::KeptClosed { id, prev_url, prev_title } => {
                             kept_reopen.push((id, prev_url, prev_title));
                         }
                     }
                 }
-                // Remove corresponding closed-tab stack entries from the tail in reverse push order.
-                for (tab, _, _, _, had_closed) in removed.iter().rev() {
-                    if *had_closed && self.closed.last().is_some_and(|(sp, u)| *sp == space && u == &tab.url) {
-                        self.closed.pop();
-                    }
-                }
                 // Re-insert removed tabs in ascending original index order so list ordering matches exactly.
-                removed.sort_by_key(|(_, _, idx, _, _)| *idx);
-                for (tab, placement, index, fallback_section, _) in removed {
+                removed.sort_by_key(|(_, _, idx, _)| *idx);
+                for (tab, placement, index, fallback_section) in removed {
                     let _ = self.b.restore_removed_tab(tab, space, placement, index, fallback_section);
                 }
                 for (id, prev_url, prev_title) in kept_reopen {
@@ -1004,6 +1006,7 @@ impl State {
             UndoKind::Snapshot { mut browser, .. } => {
                 browser.carry_jars_from(&self.b);
                 browser.carry_page_news_from(&self.b);
+                self.clear_way_for_undo();
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
                     .created
@@ -1030,12 +1033,23 @@ impl State {
                 self.put_back_history(entries, removed);
                 self.keep_swept_history();
             }
+            UndoKind::ShelveFolder { archive, tabs, splits, was_active } => {
+                if let Ok((space, _, ids)) = self.b.restore_archived_folder(archive, self.b.active_space) {
+                    self.bring_back_held(Some(&ids));
+                    let now = |id: TabId| tabs.iter().position(|t| *t == id).and_then(|i| ids.get(i).copied()).unwrap_or(id);
+                    for sp in splits {
+                        let _ = self.b.restore_split(space, lointain_core::Split { a: now(sp.a), b: now(sp.b), ..sp });
+                    }
+                    if let Some(a) = was_active.map(now).filter(|a| self.b.active_space == space && self.b.tab(*a).is_some_and(|t| t.open)) {
+                        let _ = self.b.select_tab(a);
+                        self.keys_to_page(had_page);
+                    }
+                    self.dirty = true;
+                }
+            }
             UndoKind::LetGoFolder { space, folder, position } => {
                 if let Ok((_, ids)) = self.b.put_back_folder(space, &folder, position) {
                     self.bring_back_held(Some(&ids));
-                    // Its pages come back with the folder: take them off the reopen list.
-                    let urls: Vec<&str> = folder.tabs.iter().map(|t| t.url.as_str()).collect();
-                    self.closed.retain(|(s, u)| *s != space || !urls.contains(&u.as_str()));
                     self.dirty = true;
                 }
             }
@@ -1043,6 +1057,7 @@ impl State {
                 if let Ok(back) = self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space) {
                     let ids: Vec<TabId> = self.b.space(back).map(|s| s.ordered().collect()).unwrap_or_default();
                     self.bring_back_held(Some(&ids));
+                    self.closed_back_with_space(archive_id, back);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
                     if was_active_space {
@@ -1051,18 +1066,23 @@ impl State {
                 }
             }
             UndoKind::RestoreArchivedSpace { space_id, archive_id, archive_index, archived_at, .. } => {
-                if let Ok(closed) = self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)) {
-                    for id in closed {
+                let before: Vec<Tab> = self.b.space(space_id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
+                if self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)).is_ok() {
+                    for (slot, tab) in before.iter().enumerate() {
+                        let id = tab.id;
                         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                        if self.created.remove(&id) {
-                            self.engine.send(lointain_engine::Command::CloseTab(id.0));
+                        if self.created.contains(&id) {
+                            self.hold_or_close(tab, slot);
                         }
                         self.favicons.remove(&id);
                         self.favicon_origin.remove(&id);
                         self.nav.remove(&id);
                         self.forget_tab(id);
                     }
-                    self.closed.retain(|(sp, _)| *sp != space_id);
+                    // What was typed in its pages since waits with it, as when it was let go.
+                    self.held.went_with(archive_id);
+                    self.held.seal();
+                    self.closed_wait_with_space(space_id, archive_id);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
                     self.keys_to_page(had_page);

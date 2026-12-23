@@ -128,6 +128,9 @@ pub(crate) fn tidy(root: &Path, dropped: &[u64], seed: &[u64], wipe_original: bo
             }
         }
     }
+    if !removed.is_empty() {
+        forget_profiles(root, &removed);
+    }
     let original = folder(root, 0);
     let items: &[&str] = if dropped.contains(&0) { ORIGINAL_SITE_DATA } else if wipe_original { ORIGINAL_RESET_DATA } else { &[] };
     for item in items {
@@ -163,6 +166,33 @@ pub(crate) fn tidy(root: &Path, dropped: &[u64], seed: &[u64], wipe_original: bo
         eprintln!("lointain: space jars: removed {removed:?}, started {seeded:?} from your logins in {} ms", started.elapsed().as_millis());
     }
     (removed, seeded)
+}
+
+/// Takes the folders of `jars` out of Chromium's own list of profiles (`Local State`). It opens the
+/// profiles it had open last at its next start, and would make an empty one again under the name of
+/// a jar just removed, which then reads as logins no Space uses.
+fn forget_profiles(root: &Path, jars: &[u64]) {
+    let file = root.join("Local State");
+    let Some(mut state) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return };
+    let Some(profile) = state.get_mut("profile").and_then(|p| p.as_object_mut()) else { return };
+    let gone = |v: &serde_json::Value| v.as_str().and_then(jar_of).is_some_and(|j| jars.contains(&j));
+    for list in ["last_active_profiles", "profiles_order"] {
+        if let Some(l) = profile.get_mut(list).and_then(|l| l.as_array_mut()) {
+            l.retain(|v| !gone(v));
+        }
+    }
+    if let Some(known) = profile.get_mut("info_cache").and_then(|c| c.as_object_mut()) {
+        known.retain(|name, _| !jar_of(name).is_some_and(|j| jars.contains(&j)));
+    }
+    if profile.get("last_used").is_some_and(gone) {
+        profile.remove("last_used");
+    }
+    let tmp = root.join("Local State.lointain");
+    if let Ok(json) = serde_json::to_vec(&state)
+        && std::fs::write(&tmp, json).is_ok()
+    {
+        let _ = std::fs::rename(&tmp, &file);
+    }
 }
 
 /// Copies a file or a folder: on APFS a clone (copy-on-write: instant, and no disk used until
@@ -214,6 +244,26 @@ mod tests {
         std::fs::create_dir_all(d.join("Default/Cache")).unwrap();
         std::fs::write(d.join("Default/Cache/blob"), "big").unwrap();
         d
+    }
+
+    /// Chromium is not told to open a removed jar again, and every other word of its state stays.
+    #[test]
+    fn a_removed_jar_leaves_chromiums_list_of_profiles() {
+        let d = root();
+        for j in [2, 3] {
+            std::fs::create_dir_all(folder(&d, j)).unwrap();
+        }
+        let file = d.join("Local State");
+        std::fs::write(&file, r#"{"os_crypt":{"key":"k"},"profile":{"info_cache":{"Default":{},"Jar-2":{},"Jar-3":{"name":"x"}},"last_active_profiles":["Jar-2","Jar-3"],"last_used":"Jar-2","profiles_order":["Default","Jar-2","Jar-3"]}}"#).unwrap();
+        assert_eq!(tidy(&d, &[2], &[], false).0, [2]);
+        let now: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let want = serde_json::json!({"os_crypt":{"key":"k"},"profile":{"info_cache":{"Default":{},"Jar-3":{"name":"x"}},"last_active_profiles":["Jar-3"],"profiles_order":["Default","Jar-3"]}});
+        assert_eq!(now, want);
+        // A state that cannot be read is left alone.
+        std::fs::write(&file, "not json").unwrap();
+        tidy(&d, &[3], &[], false);
+        assert_eq!(std::fs::read(&file).unwrap(), b"not json");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

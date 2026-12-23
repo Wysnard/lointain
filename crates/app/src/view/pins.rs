@@ -315,7 +315,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
                 .center()
                 .radius(5.0)
                 .role("button")
-                .label("Close tab and keep link")
+                .label("Close tab")
                 .focusable(true)
                 .press_on_return()
                 .fill(if l.dark { l.surface.alpha(0.92) } else { Color::WHITE.alpha(0.92) })

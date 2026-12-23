@@ -72,9 +72,6 @@ pub struct Bar {
     pub saved_query: String,
     /// Prior unscoped highlighted row index restored when popping back to the main command bar.
     pub saved_sel: usize,
-    /// Saved filter text from `CommandScope::ArchivedFolders` while confirming a permanent delete,
-    /// restored on Cancel/Escape and cleared after permanent deletion.
-    pub archived_filter: String,
     /// Swallows held-Backspace key-repeat events right after popping a scope until Backspace is
     /// released (or a fresh non-repeat tap arrives), so holding Backspace never eats the restored
     /// unscoped query regardless of wall-clock repeat speed.
@@ -126,7 +123,7 @@ pub struct State {
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
     /// whose tab moved to a space with another jar (`jars.rs`).
     pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
-    /// Closed tabs' pages waiting behind Undo (`held.rs`).
+    /// Closed tabs' pages that hold something, waiting to come back (`held.rs`).
     pub held: crate::held::HeldPages,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
@@ -224,7 +221,7 @@ pub struct State {
     pub landed: Option<TabId>,
     /// The last move to another space, while its note can still undo it.
     pub undo: Option<crate::drag::Undo>,
-    /// Compact confirmation popup for Space archive or permanent Space deletion.
+    /// Compact confirmation popup for letting a Space go or deleting something for good.
     pub confirm: Option<crate::confirm::SpaceConfirm>,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
@@ -254,7 +251,11 @@ pub struct State {
     pub nothing_loaded: bool,
     pub mods: Mods,
     pub mod_commands: Vec<ModCommand>,
-    pub closed: Vec<(SpaceId, String)>,
+    /// Closed tabs, oldest first, for ⇧⌘T (`shelf.rs`): memory only, never saved.
+    pub closed: Vec<lointain_core::shelf::ClosedTab>,
+    pub(crate) closed_seq: u64,
+    /// When what has been on the shelf too long is looked for next (`shelf.rs`).
+    pub(crate) shelf_time: crate::shelf::ShelfTime,
     pub sidebar: bool,
     /// How far the sidebar is out, 0 (hidden) to 1 (shown). Eases toward `sidebar`.
     pub sidebar_shown: f32,
@@ -531,7 +532,6 @@ impl State {
                 scope: None,
                 saved_query: String::new(),
                 saved_sel: 0,
-                archived_filter: String::new(),
                 pop_swallow_repeat: false,
                 from_space_header: false,
                 last_pointer: None,
@@ -583,6 +583,8 @@ impl State {
             mods,
             mod_commands,
             closed: vec![],
+            closed_seq: 0,
+            shelf_time: Default::default(),
             saver: None,
             jar_map: Default::default(),
             jar_map_version: 0,

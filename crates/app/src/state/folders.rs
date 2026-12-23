@@ -9,6 +9,17 @@ pub(crate) fn is_handed_back_row(id: &str) -> bool {
     id.starts_with(HANDED_KEEP) || id.starts_with(HANDED_LET_GO)
 }
 
+/// What left the sidebar when a folder's tabs went.
+#[derive(Clone, Copy)]
+enum Went {
+    /// The tabs, each on its own: ⇧⌘T brings them back.
+    Tabs,
+    /// Their pages alone: the links stay.
+    Pages,
+    /// The whole folder, to the shelf.
+    Folder,
+}
+
 impl State {
     // ---- markers: kept links & folders ------------------------------------------------------
 
@@ -26,12 +37,27 @@ impl State {
         }
     }
 
+    /// Keep, pressed: a kept tab moves back to regular tabs, any other (a pinned one too, whose
+    /// tile it leaves) is kept.
+    pub fn toggle_keep(&mut self, id: TabId) {
+        match self.kind_of(id) {
+            Some(lointain_core::TabKind::Kept) => self.release_tab(id),
+            _ => self.keep_tab(id),
+        }
+    }
+
+    /// Keep, pressed on a folder: kept becomes regular, regular kept.
+    pub fn toggle_keep_folder(&mut self, fid: FolderId) {
+        let kept = self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|s| s.folder(fid)).is_some_and(|f| f.section == Section::Kept);
+        self.convert_folder(fid, if kept { Section::Regular } else { Section::Kept });
+    }
+
     /// Releases a pinned or kept tab back to regular tabs (opening it if closed, with Undo toast).
     pub fn release_tab(&mut self, id: TabId) {
-        let snap = self.snapshot_undo("Moved to regular tabs", Some(id));
+        let snap = self.snapshot_undo("No longer kept", Some(id));
         if self.b.release_tab(id).is_ok() {
             self.undo = Some(snap);
-            self.notify_undo("Moved to regular tabs");
+            self.notify_undo("No longer kept");
             self.landed = Some(id);
             self.dirty = true;
         }
@@ -418,7 +444,7 @@ impl State {
         self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
         let name = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
-        let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("Moved “{name}” to regular tabs") };
+        let note = if target == Section::Kept { format!("Kept “{name}”") } else { format!("“{name}” is no longer kept") };
         let snap = self.snapshot_undo(note.clone(), None);
         if self.b.convert_folder(sp, fid, target).is_ok() {
             self.undo = Some(snap);
@@ -492,10 +518,12 @@ impl State {
     pub fn dissolve_folder(&mut self, fid: FolderId) {
         self.end_run(fid);
         let sp = self.b.active_space;
-        let snap = self.snapshot_undo("Folder removed · Contents kept", None);
+        let Some(name) = self.b.current().folder(fid).map(|f| f.name.clone()) else { return };
+        let note = format!("Ungrouped “{name}”");
+        let snap = self.snapshot_undo(note.clone(), None);
         if self.b.dissolve_folder(sp, fid).is_ok() {
             self.undo = Some(snap);
-            self.notify_undo("Folder removed · Contents kept");
+            self.notify_undo(note);
             self.dirty = true;
         }
     }
@@ -532,7 +560,7 @@ impl State {
         if let Ok(closed) = self.b.close_all_keeping_links(sp, fid)
             && !closed.is_empty()
         {
-            self.drop_tab_pages(&closed, &pages);
+            self.drop_tab_pages(&closed, &pages, Went::Pages);
             self.undo = Some(snap);
             self.notify_undo("Tabs closed · Links kept");
             self.sync_focus_after_close(false);
@@ -548,7 +576,7 @@ impl State {
         if let Ok(removed) = self.b.close_all_regular_in_folder(sp, fid)
             && !removed.is_empty()
         {
-            self.drop_tab_pages(&removed, &pages);
+            self.drop_tab_pages(&removed, &pages, Went::Tabs);
             if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
                 self.end_private();
                 return;
@@ -573,13 +601,19 @@ impl State {
     }
 
     /// Closes the pages of tabs the model just let go of (`pages`: its folder's tabs before), and
-    /// forgets them. A page holding typed text waits behind the Undo the caller offers next.
-    fn drop_tab_pages(&mut self, ids: &[TabId], pages: &[lointain_core::Tab]) {
+    /// forgets them. A page holding typed text waits to come back: with the whole folder when it
+    /// went to the shelf, else as a closed tab of its own.
+    fn drop_tab_pages(&mut self, ids: &[TabId], pages: &[lointain_core::Tab], went: Went) {
         for &id in ids {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-            let before = pages.iter().enumerate().find(|(_, t)| t.id == id);
-            if let Some((slot, tab)) = before.filter(|(_, t)| !url::is_native(&t.url) && (self.created.contains(&id) || !self.engine_live)) {
-                self.hold_or_close(tab, slot);
+            if let Some((slot, tab)) = pages.iter().enumerate().find(|(_, t)| t.id == id) {
+                let had_page = !url::is_native(&tab.url) && (self.created.contains(&id) || !self.engine_live);
+                let page = if had_page { self.hold_or_close(tab, slot) } else { None };
+                match went {
+                    Went::Tabs => self.note_closed(tab, lointain_core::TabKind::Regular, false, page),
+                    Went::Pages => self.note_closed(tab, lointain_core::TabKind::Kept, true, page),
+                    Went::Folder => {}
+                }
             }
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
@@ -598,74 +632,73 @@ impl State {
         }
     }
 
-    /// Lets folder `fid` go. A kept folder holds the person's links, so it goes to the folder
-    /// archive (Archived folders brings it back); a regular folder's tabs close, their pages go
-    /// on the reopen list (⇧⌘T) and the folder is removed, with Undo.
+    /// Lets folder `fid` go, kept or regular: it leaves the sidebar whole for the shelf, which
+    /// brings it back whole. An agent's run over it ends. In private browsing, which leaves nothing
+    /// behind, its tabs close for good.
     pub fn let_go_folder(&mut self, fid: FolderId) {
         self.end_run(fid);
         let Some(sp) = self.b.folder_space(fid) else { return };
-        let Some((name, section)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.section)) else { return };
-        let was_private = self.b.space(sp).is_some_and(|x| x.private);
-        if section == Section::Kept && !was_private {
-            // A kept folder's links are the person's: letting it go archives it.
-            self.archive_folder(fid);
+        if self.b.space(sp).is_some_and(|x| x.private) {
+            self.let_go_private_folder(sp, fid);
             return;
         }
-        let note = format!("Removed “{name}” · ⇧⌘T reopens its tabs");
-        let snap = self.b.folder_snapshot(sp, fid).map(|(folder, position)| crate::drag::Undo {
-            kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position },
-            note: note.clone(),
-            landed: None,
-        });
+        let Some((name, tabs)) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| (f.name.clone(), f.tabs.clone())) else { return };
+        let splits = self.b.space(sp).into_iter().flat_map(|s| &s.splits).filter(|x| tabs.contains(&x.a) || tabs.contains(&x.b)).copied().collect();
+        let was_active = self.b.space(sp).and_then(|s| s.active).filter(|a| tabs.contains(a));
         let pages = self.folder_pages(sp, fid);
-        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
-        if !was_private {
-            // ⇧⌘T reopens them one by one, as after deleting a space.
-            self.closed.extend(pages.iter().rev().map(|t| (sp, t.url.clone())));
-        }
-        self.drop_tab_pages(&removed, &pages);
+        let now = lointain_core::session::unix_now_secs();
+        let Ok((archive, removed)) = self.b.archive_folder(sp, fid, now) else { return };
+        self.drop_tab_pages(&removed, &pages, Went::Folder);
+        self.held.went_with(archive);
         if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
             self.dismiss_tab_menu_quiet();
         }
-        if was_private && self.b.private_space().and_then(|p| self.b.space(p)).is_some_and(|p| p.is_empty()) {
+        let note = format!("Let go of “{name}”");
+        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });
+        self.notify_undo(note);
+        self.sync_focus_after_close(false);
+        self.dirty = true;
+    }
+
+    fn let_go_private_folder(&mut self, sp: SpaceId, fid: FolderId) {
+        let Some((folder, position)) = self.b.folder_snapshot(sp, fid) else { return };
+        let pages = self.folder_pages(sp, fid);
+        let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
+        self.drop_tab_pages(&removed, &pages, Went::Tabs);
+        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
+            self.dismiss_tab_menu_quiet();
+        }
+        if self.b.space(sp).is_some_and(|p| p.is_empty()) {
             self.end_private();
             return;
         }
-        self.undo = snap;
+        let note = format!("Closed “{}”", folder.name);
+        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::LetGoFolder { space: sp, folder: Box::new(folder), position }, note: note.clone(), landed: None });
         self.notify_undo(note);
         self.sync_focus_after_close(false);
         self.dirty = true;
     }
 
-    /// Archives folder `fid` out of the sidebar (its pages close); the bar's Archived folders
-    /// brings it back. Not in private browsing, whose pages are never kept.
-    pub fn archive_folder(&mut self, fid: FolderId) {
-        self.end_run(fid);
-        let Some(sp) = self.b.folder_space(fid) else { return };
-        let Some(name) = self.b.space(sp).and_then(|x| x.folder(fid)).map(|f| f.name.clone()) else { return };
-        if self.b.space(sp).is_some_and(|x| x.private) {
-            self.notify("Private folders are never archived");
-            return;
-        }
-        let note = format!("Archived “{name}”");
-        let snap = self.snapshot_undo(note.clone(), None);
-        let at = lointain_core::session::unix_now_secs();
-        let pages = self.folder_pages(sp, fid);
-        let Ok((_, removed)) = self.b.archive_folder(sp, fid, at) else { return };
-        self.drop_tab_pages(&removed, &pages);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
-        self.undo = Some(snap);
-        self.notify_undo(note);
-        self.sync_focus_after_close(false);
-        self.dirty = true;
+    /// Deletes a folder from the shelf for good, with any page of it still waiting.
+    pub fn delete_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> bool {
+        let Some(name) = self.forget_let_go_folder(id) else { return false };
+        self.notify(format!("Deleted “{name}” for good"));
+        true
     }
 
-    /// Restores an archived folder into its space (or the current one) and shows it.
+    /// A folder leaves the shelf for good, by hand or because its time is up. Its name.
+    pub(crate) fn forget_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> Option<String> {
+        let gone = self.b.delete_archived_folder(id).ok()?;
+        self.release_held_of(id);
+        self.dirty = true;
+        Some(gone.folder.name)
+    }
+
+    /// Brings a folder back from the shelf into its space (or the current one) and shows it.
     pub fn restore_archived_folder(&mut self, id: lointain_core::ArchiveId) {
         let cur = self.b.active_space;
-        let Ok((into, fid, _)) = self.b.restore_archived_folder(id, cur) else { return };
+        let Ok((into, fid, tabs)) = self.b.restore_archived_folder(id, cur) else { return };
+        self.bring_back_shelved(id, &tabs);
         self.settle_runs();
         let name = self.b.space(into).and_then(|s| s.folder(fid)).map(|f| f.name.clone()).unwrap_or_default();
         if into != cur {
@@ -764,11 +797,10 @@ impl State {
     /// Runs a whole-folder command on folder `fid` (from the bar, its scope or its menu).
     pub fn run_folder_action(&mut self, fid: FolderId, a: Action, tx: &mut Tx) {
         match a {
-            Action::KeepFolder => self.convert_folder(fid, Section::Kept),
+            Action::KeepFolder => self.toggle_keep_folder(fid),
             Action::ReleaseFolder => self.convert_folder(fid, Section::Regular),
             Action::CloseFolderTabs => self.close_folder_tabs(fid),
             Action::LetGoFolder => self.let_go_folder(fid),
-            Action::ArchiveFolder => self.archive_folder(fid),
             Action::SplitInFolder => self.split_in_folder(fid),
             Action::DuplicateFolder => self.duplicate_folder(fid),
             Action::SearchInFolder => self.open_folder_scope(fid, tx),

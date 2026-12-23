@@ -1,10 +1,10 @@
 use super::*;
 
 impl State {
-    // ---- archived spaces --------------------------------------------------------------------
+    // ---- Spaces let go --------------------------------------------------------------------
 
-    /// Archives a normal space (current or background), closing its running Chromium pages,
-    /// removing it from active navigation and stale reopen queues, and offering immediate Undo.
+    /// Lets a normal space (current or background) go to the shelf, closing its running Chromium
+    /// pages and offering immediate Undo.
     pub fn archive_space(&mut self, id: SpaceId) {
         if self.b.in_private() {
             return;
@@ -23,15 +23,16 @@ impl State {
             let t = &page.id;
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
             if self.created.contains(t) {
-                self.hold_or_close(page, slot);
+                self.hold_or_close(page, slot); // its key goes with the Space (`went_with`)
             }
             self.favicons.remove(t);
             self.favicon_origin.remove(t);
             self.nav.remove(t);
             self.forget_tab(*t);
         }
-        // Archived tabs stay inside the archive, never in ⇧⌘T reopen history.
-        self.closed.retain(|(sp, _)| *sp != id);
+        self.held.went_with(archive_id);
+        // Tabs closed in it before wait with it: ⇧⌘T never opens one in another Space.
+        self.closed_wait_with_space(id, archive_id);
         self.space_dot_rects.remove(&id);
         if self.renaming.as_ref().is_some_and(|(sid, _)| *sid == id) {
             self.renaming = None;
@@ -65,7 +66,7 @@ impl State {
             }
         }
         crate::spaces_footer::reveal_active(self);
-        let note = format!("{name} archived");
+        let note = format!("Let go of {name}");
         self.undo = Some(crate::drag::Undo {
             kind: crate::drag::UndoKind::ArchiveSpace { archive_id, restore_index, was_active_space },
             note: note.clone(),
@@ -75,7 +76,7 @@ impl State {
         self.dirty = true;
     }
 
-    /// Restores an archived space back to active browsing, switching to it with safe lazy loading
+    /// Brings a space back from the shelf, switching to it with safe lazy loading
     /// (only its active web tab — and split partner when drawn — loads in Chromium) and offering
     /// immediate Undo.
     pub fn restore_archived_space(&mut self, id: ArchiveId) {
@@ -91,6 +92,9 @@ impl State {
             return;
         };
         self.settle_runs();
+        let ids: Vec<TabId> = self.b.space(new_space_id).map(|s| s.ordered().collect()).unwrap_or_default();
+        self.bring_back_shelved(id, &ids);
+        self.closed_back_with_space(id, new_space_id);
         let expected_space = self.b.space(new_space_id).expect("restored space exists").clone();
         let expected_tabs: Vec<lointain_core::Tab> = expected_space
             .ordered()
@@ -148,22 +152,34 @@ impl State {
         self.dirty = true;
     }
 
-    /// Permanently deletes an archived space without touching browsing history, invalidating any
-    /// stale Undo toast/state so the deleted archive can never be resurrected.
+    /// Permanently deletes a space from the shelf without touching browsing history, invalidating
+    /// any stale Undo toast/state so it can never be resurrected.
     pub fn delete_archived_space(&mut self, id: ArchiveId) -> bool {
         if self.b.in_private() {
             return false;
         }
-        let Ok(gone) = self.b.delete_archived_space(id) else {
+        let Some(gone) = self.forget_archived_space(id) else {
             return false;
         };
-        // Its logins go with it: cookies now, the jar's folder at the next start.
-        self.let_jar_go(gone.jar);
         self.undo = None;
         self.toast.clear_source(lointain_core::toast::ToastSource::MoveTab);
-        self.notify_success("Archive deleted");
-        self.dirty = true;
+        self.notify_success(format!("Deleted {} for good", gone.name));
         true
+    }
+
+    /// A Space leaves the shelf for good, by hand or because its time is up. Its logins go with
+    /// it: cookies now, the jar's folder at the next start. So do the tabs closed in it, and any
+    /// page still waiting. A jar another Space still has is never touched.
+    pub(crate) fn forget_archived_space(&mut self, id: ArchiveId) -> Option<lointain_core::ArchivedSpace> {
+        let gone = self.b.delete_archived_space(id).ok()?;
+        self.closed.retain(|c| c.with_space != Some(id));
+        self.release_held_of(id);
+        let shared = self.b.spaces.iter().any(|s| !s.private && s.jar == gone.jar) || self.b.archived.iter().any(|a| a.jar == gone.jar);
+        if !shared {
+            self.let_jar_go(gone.jar);
+        }
+        self.dirty = true;
+        Some(gone)
     }
 
     // ---- tabs -------------------------------------------------------------------------------
@@ -340,11 +356,11 @@ impl State {
     }
 
     /// Closes `id`'s running page (`Cmd+W`, direct `×` / `−`):
-    /// - Regular tabs are removed completely and pushed onto `self.closed` for `⇧⌘T`.
+    /// - Regular tabs are removed completely and remembered (`State::closed`) for `⇧⌘T`.
     /// - Pinned and kept tabs close their running CEF page, reset to original URL/title, and
     ///   remain in the sidebar as muted links (with Undo toast).
     ///
-    /// A page holding typed text waits behind that Undo (`held.rs`).
+    /// A page holding typed text waits for Undo or ⇧⌘T to bring it back (`held.rs`).
     pub fn close(&mut self, id: TabId) {
         self.close_page_of(id, true);
     }
@@ -362,27 +378,15 @@ impl State {
         let was_private = self.b.is_private(id);
         let was_settings = self.is_settings_tab(id);
         let was_native = self.is_native_tab(id);
-        let is_preserved = self.b.tab(id).and_then(|t| self.b.space(t.space)).is_some_and(|s| s.is_preserved(id));
         let capture = crate::confirm::capture_single_close(self, id);
-        let before = self.b.tab(id).cloned().filter(|_| hold);
-        let url_for_reopen = if !is_preserved {
-            self.b.tab(id).map(|t| (t.space, t.url.clone()))
-        } else {
-            None
-        };
+        let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         match self.b.close_page(id) {
             Ok(CloseOutcome::Removed) => {
-                if let Some(entry) = url_for_reopen {
-                    self.closed.push(entry);
-                }
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                if !was_native {
-                    match &before {
-                        Some(tab) => self.hold_or_close(tab, 0),
-                        None => self.engine.send(Command::CloseTab(id.0)),
-                    }
-                } else if was_settings {
+                let page = self.close_or_hold(&before, hold && !was_native, !was_native);
+                self.note_closed(&before, kind, false, page);
+                if was_settings {
                     self.settings.recording_key = None;
                     self.settings.reset_armed = false;
                     self.settings.feedback = None;
@@ -409,12 +413,9 @@ impl State {
             Ok(CloseOutcome::KeptClosed) => {
                 self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                if !was_native && (self.created.contains(&id) || !self.engine_live) {
-                    match &before {
-                        Some(tab) => self.hold_or_close(tab, 0),
-                        None => self.engine.send(Command::CloseTab(id.0)),
-                    }
-                }
+                let had_page = !was_native && (self.created.contains(&id) || !self.engine_live);
+                let page = self.close_or_hold(&before, hold && had_page, had_page);
+                self.note_closed(&before, kind, true, page);
                 self.created.remove(&id);
                 self.nav.remove(&id);
                 self.forget_tab(id);
@@ -430,20 +431,30 @@ impl State {
         }
     }
 
+    /// Closes the page of `before`: held for its text with `hold`, else gone, when it `had_page`.
+    fn close_or_hold(&mut self, before: &lointain_core::Tab, hold: bool, had_page: bool) -> Option<engine::TabKey> {
+        if hold {
+            return self.hold_or_close(before, 0);
+        }
+        if had_page {
+            self.engine.send(Command::CloseTab(before.id.0));
+        }
+        None
+    }
+
     /// Explicitly removes any tab (regular, kept, or pinned — open or closed) from its Space,
     /// closing its CEF page if open and offering Undo.
     pub fn remove_tab(&mut self, id: TabId) {
         let was_private = self.b.is_private(id);
         let was_native = self.is_native_tab(id);
-        let before = self.b.tab(id).cloned();
-        let was_open = before.as_ref().is_some_and(|t| t.open);
+        let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let snap = self.snapshot_undo("Removed from Space", Some(id));
         if self.b.close_tab(id).is_ok() {
             self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-            if let Some(tab) = before.filter(|_| !was_native && (self.created.contains(&id) || (was_open && !self.engine_live))) {
-                self.hold_or_close(&tab, 0);
-            }
+            let had_page = !was_native && (self.created.contains(&id) || (before.open && !self.engine_live));
+            let page = self.close_or_hold(&before, had_page, had_page);
+            self.note_closed(&before, kind, false, page);
             self.favicons.remove(&id);
             self.favicon_origin.remove(&id);
             self.nav.remove(&id);
@@ -616,10 +627,10 @@ impl State {
             self.nav.remove(t);
             self.forget_tab(*t);
         }
-        // Nothing of the session waits behind an Undo either.
-        self.release_held();
+        // Nothing of the session waits to come back either.
+        self.release_held_private();
         self.engine.send(Command::EndPrivate);
-        self.closed.retain(|(sp, _)| *sp != pid);
+        self.closed.retain(|c| c.tab.space != pid);
         // Words typed into find on a private page are not kept for the next ⌘F.
         self.find = Default::default();
         // The bar may show a private address (⌘L on a private page): it closes, emptied.
@@ -627,7 +638,6 @@ impl State {
         self.bar.scope = None;
         self.bar.saved_query.clear();
         self.bar.saved_sel = 0;
-        self.bar.archived_filter.clear();
         self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;
@@ -660,26 +670,6 @@ impl State {
         .with_private(false);
         self.push_toast(ended);
         self.dirty = true;
-    }
-
-    pub fn reopen(&mut self) {
-        if let Some((space, url)) = self.closed.pop() {
-            self.landed = None;
-            // Back where it was closed. A normal page whose space is gone comes back in a
-            // normal space, never in the private one (private pages leave this list as
-            // private browsing ends, so they always find theirs).
-            let home = Some(space).filter(|s| self.b.space(*s).is_some()).or_else(|| {
-                if self.b.in_private() { self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id)) } else { None }
-            });
-            if let Some(home) = home {
-                let _ = self.b.switch_space(home);
-                crate::spaces_footer::reveal_active(self);
-            }
-            // The page itself, when it still waits behind the close's Undo.
-            self.reopen_with_held(space, &url);
-            self.open_tab(&url);
-            self.end_reopening();
-        }
     }
 
     /// Creates the Chromium window for a tab the first time it is shown: restored sessions

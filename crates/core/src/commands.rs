@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 use crate::model::{Browser, SpaceId, TabId};
 use crate::url::{self, Typed};
 
+// ---- Actions: ids, titles & keywords ------------------------------------------------------------
+
 /// A built-in action the bar, keys and mods all reach by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -13,8 +15,10 @@ pub enum Action {
     NewPrivate,
     EndPrivate,
     DeleteSpace,
+    /// Lets this Space go: it leaves the sidebar for the shelf (after a confirm).
     ArchiveSpace,
-    ArchivedSpaces,
+    /// The shelf: let-go folders and Spaces and closed tabs, to restore or delete.
+    Shelf,
     /// Resets this space's logins and site data: it starts a new, empty cookie jar (after a
     /// confirm that lists what goes).
     SignOutSpace,
@@ -30,24 +34,23 @@ pub enum Action {
     Welcome,
     CloseTab,
     PinTab,
+    /// Keeps the active tab above the line; on a kept one, moves it back to regular tabs.
     KeepTab,
+    /// Only moves a kept tab back. Not listed ([`Action::UNLISTED`]): [`Action::KeepTab`] does both.
     ReleaseTab,
     ReturnToOriginal,
     UpdateSavedUrl,
     NewKeptFolder,
     NewRegularFolder,
-    /// Keeps the active tab's folder: its tabs become kept links (and an agent's run ends).
+    /// Keeps the active tab's folder: its tabs become kept links (and an agent's run ends). On a
+    /// kept one, moves it back to regular tabs.
     KeepFolder,
-    /// Moves the active tab's kept folder to regular tabs.
+    /// Only moves a kept folder back. Not listed, as [`Action::ReleaseTab`].
     ReleaseFolder,
     /// Closes every tab in the active tab's folder (a kept folder keeps its links).
     CloseFolderTabs,
-    /// Closes every tab in the active tab's folder and removes the folder.
+    /// Lets the active tab's folder go whole, to the shelf (in private browsing it closes for good).
     LetGoFolder,
-    /// Archives the active tab's folder out of its space, to restore later.
-    ArchiveFolder,
-    /// Lists archived folders to restore.
-    ArchivedFolders,
     /// Shows two tabs of the active tab's folder side by side.
     SplitInFolder,
     /// Duplicates the active tab's folder.
@@ -95,15 +98,26 @@ pub enum Action {
     Quit,
 }
 
+/// Command ids of earlier builds and the ones that took their place: keys.toml, mods and scripts
+/// may still name them.
+pub const OLD_IDS: [(&str, &str); 4] =
+    [("folder.archive", "folder.let_go"), ("space.archive", "space.let_go"), ("space.archived", "shelf.open"), ("folder.archived", "shelf.open")];
+
+/// Today's id for `id`: itself, unless an earlier build called the command that.
+pub fn current_id(id: &str) -> &str {
+    OLD_IDS.iter().find(|(old, _)| *old == id).map_or(id, |(_, now)| now)
+}
+
 impl Action {
-    pub const ALL: [Action; 65] = [
+    /// Every command the bar, Settings, keys.toml and the CLI list.
+    pub const ALL: [Action; 61] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
         Action::EndPrivate,
         Action::DeleteSpace,
         Action::ArchiveSpace,
-        Action::ArchivedSpaces,
+        Action::Shelf,
         Action::SignOutSpace,
         Action::ForgetUnusedLogins,
         Action::NextSpace,
@@ -115,17 +129,13 @@ impl Action {
         Action::CloseTab,
         Action::PinTab,
         Action::KeepTab,
-        Action::ReleaseTab,
         Action::ReturnToOriginal,
         Action::UpdateSavedUrl,
         Action::NewKeptFolder,
         Action::NewRegularFolder,
         Action::KeepFolder,
-        Action::ReleaseFolder,
         Action::CloseFolderTabs,
         Action::LetGoFolder,
-        Action::ArchiveFolder,
-        Action::ArchivedFolders,
         Action::SplitInFolder,
         Action::DuplicateFolder,
         Action::SearchInFolder,
@@ -163,6 +173,9 @@ impl Action {
         Action::CheckForUpdates,
         Action::Quit,
     ];
+    /// Commands still run by id (a key, a mod, a script) but listed nowhere: another does the same
+    /// and more.
+    pub const UNLISTED: [Action; 2] = [Action::ReleaseTab, Action::ReleaseFolder];
     pub fn id(self) -> &'static str {
         match self {
             Action::NewSpace => "space.new",
@@ -170,8 +183,8 @@ impl Action {
             Action::NewPrivate => "private.open",
             Action::EndPrivate => "private.end",
             Action::DeleteSpace => "space.delete",
-            Action::ArchiveSpace => "space.archive",
-            Action::ArchivedSpaces => "space.archived",
+            Action::ArchiveSpace => "space.let_go",
+            Action::Shelf => "shelf.open",
             Action::SignOutSpace => "space.reset",
             Action::ForgetUnusedLogins => "space.forget-unused",
             Action::NextSpace => "space.next",
@@ -192,8 +205,6 @@ impl Action {
             Action::ReleaseFolder => "folder.release",
             Action::CloseFolderTabs => "folder.close_tabs",
             Action::LetGoFolder => "folder.let_go",
-            Action::ArchiveFolder => "folder.archive",
-            Action::ArchivedFolders => "folder.archived",
             Action::SplitInFolder => "folder.split",
             Action::DuplicateFolder => "folder.duplicate",
             Action::SearchInFolder => "folder.search",
@@ -232,8 +243,10 @@ impl Action {
             Action::Quit => "app.quit",
         }
     }
+    /// The command an id names, under today's name or an earlier one ([`current_id`]).
     pub fn from_id(id: &str) -> Option<Action> {
-        Action::ALL.into_iter().find(|a| a.id() == id)
+        let id = current_id(id);
+        Action::ALL.into_iter().chain(Action::UNLISTED).find(|a| a.id() == id)
     }
     pub fn title(self) -> &'static str {
         match self {
@@ -242,8 +255,8 @@ impl Action {
             Action::NewPrivate => "Private browsing",
             Action::EndPrivate => "End private browsing",
             Action::DeleteSpace => "Delete this space",
-            Action::ArchiveSpace => "Archive this space",
-            Action::ArchivedSpaces => "Archived Spaces",
+            Action::ArchiveSpace => "Let go of this Space",
+            Action::Shelf => "Shelf",
             Action::SignOutSpace => "Reset this space's logins and site data",
             Action::ForgetUnusedLogins => "Forget unused logins…",
             Action::NextSpace => "Next space",
@@ -254,18 +267,16 @@ impl Action {
             Action::Welcome => "Welcome and setup",
             Action::CloseTab => "Close tab",
             Action::PinTab => "Pin or unpin tab",
-            Action::KeepTab => "Keep link",
-            Action::ReleaseTab => "Move to regular tabs",
+            Action::KeepTab => "Keep tab",
+            Action::ReleaseTab => "Stop keeping tab",
             Action::ReturnToOriginal => "Return to original URL",
             Action::UpdateSavedUrl => "Update saved URL",
             Action::NewKeptFolder => "New kept folder",
             Action::NewRegularFolder => "New regular folder",
             Action::KeepFolder => "Keep this folder",
-            Action::ReleaseFolder => "Move folder to regular tabs",
-            Action::CloseFolderTabs => "Close all tabs in this folder",
+            Action::ReleaseFolder => "Stop keeping this folder",
+            Action::CloseFolderTabs => "Close tabs in this folder",
             Action::LetGoFolder => "Let go of this folder",
-            Action::ArchiveFolder => "Archive this folder",
-            Action::ArchivedFolders => "Archived folders",
             Action::SplitInFolder => "Split two tabs in this folder",
             Action::DuplicateFolder => "Duplicate this folder",
             Action::SearchInFolder => "Search in this folder",
@@ -304,6 +315,20 @@ impl Action {
             Action::Quit => "Quit Lointain",
         }
     }
+    /// What earlier builds called the command, in lower case. Someone who types that, or most of it,
+    /// gets the command first, as they always did.
+    fn old_titles(self) -> &'static [&'static str] {
+        match self {
+            Action::ArchiveSpace => &["archive this space", "archive space"],
+            Action::LetGoFolder => &["archive this folder", "archive folder"],
+            Action::Shelf => &["archived spaces", "archived folders"],
+            Action::KeepTab => &["keep link"],
+            Action::ReleaseTab => &["move to regular tabs"],
+            Action::ReleaseFolder => &["move folder to regular tabs"],
+            Action::CloseFolderTabs => &["close all tabs in this folder"],
+            _ => &[],
+        }
+    }
     pub fn keywords(self) -> &'static str {
         match self {
             Action::NewSpace => "create workspace profile",
@@ -311,8 +336,8 @@ impl Action {
             Action::NewPrivate => "incognito private secret anonymous",
             Action::EndPrivate => "incognito close private session forget",
             Action::DeleteSpace => "remove close workspace",
-            Action::ArchiveSpace => "archive stow hide workspace",
-            Action::ArchivedSpaces => "archived restore unarchive stowed hidden spaces",
+            Action::ArchiveSpace => "let go archive this space stow hide workspace shelf",
+            Action::Shelf => "archive archives archived spaces archived folders restore unarchive stowed hidden spaces folders let go forget delete closed tabs reopen recently",
             Action::SignOutSpace => "logins cookies cookie jar site data clear sign out log out logout account profile container workspace",
             Action::ForgetUnusedLogins => "forget unused kept old logins cookies jars site data renamed deleted space",
             Action::NextSpace | Action::PrevSpace => "workspace switch",
@@ -322,18 +347,16 @@ impl Action {
             Action::Welcome => "onboarding setup migrate import browser",
             Action::CloseTab => "remove",
             Action::PinTab => "favorite tile",
-            Action::KeepTab => "preserve bookmark save link marker",
-            Action::ReleaseTab => "release unkeep unpreserve bookmark regular tabs",
+            Action::KeepTab => "keep link preserve bookmark save marker",
+            Action::ReleaseTab => "keep link release unkeep unpreserve bookmark move to regular tabs",
             Action::ReturnToOriginal => "back origin reset saved link preserved",
             Action::UpdateSavedUrl => "save replace origin link preserved",
             Action::NewKeptFolder => "create group folder preserved bookmark links",
             Action::NewRegularFolder => "create group folder regular tabs",
             Action::KeepFolder => "folder keep preserve bookmark save links group adopt agent",
-            Action::ReleaseFolder => "folder release unkeep regular tabs group",
-            Action::CloseFolderTabs => "folder close all tabs group",
-            Action::LetGoFolder => "folder let go delete remove close discard group agent",
-            Action::ArchiveFolder => "folder archive stow hide group",
-            Action::ArchivedFolders => "folder archived restore unarchive stowed group",
+            Action::ReleaseFolder => "folder keep release unkeep move folder to regular tabs group",
+            Action::CloseFolderTabs => "folder close all tabs in this folder group",
+            Action::LetGoFolder => "folder let go archive this folder stow hide delete remove close discard group agent shelf",
             Action::SplitInFolder => "folder split view side by side two pages pair group",
             Action::DuplicateFolder => "folder duplicate copy clone group",
             Action::SearchInFolder => "folder search find filter tabs inside within group",
@@ -371,6 +394,8 @@ impl Action {
         }
     }
 }
+
+// ---- Bar rows & sources -------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -466,6 +491,8 @@ pub struct Sources<'a> {
     /// Whether `[downloads] preview_pdfs` is enabled (controls local PDF row labels).
     pub preview_pdfs: bool,
 }
+
+// ---- Scoring one text ---------------------------------------------------------------------------
 
 /// Query preprocessed once per `rank` call so scoring every tab, history entry, action and mod
 /// avoids repeating allocations and case conversions.
@@ -770,9 +797,15 @@ fn score_unicode(pq: &PreparedQuery, text: &str, need_hits: bool) -> Option<(i64
     Some((s - spread, hits))
 }
 
+// ---- Ranking every source -----------------------------------------------------------------------
+
 struct ActionEntry {
     action: Action,
+    /// Keep is one command with two faces: this one shows while its tab or folder is kept
+    /// (`Some(true)`), or while it is not.
+    when_kept: Option<bool>,
     title: &'static str,
+    old_titles: &'static [&'static str],
     title_lower: String,
     words_lower: String,
     /// `ascii_mask` of `words_lower`, and whether it is all ASCII (the mask then says it all).
@@ -780,26 +813,35 @@ struct ActionEntry {
     words_is_ascii: bool,
 }
 
+/// The score of a query that is an earlier title, or starts one past its first word. One word alone
+/// ranks by title and keywords like any other.
+fn old_title_score(ql: &str, old: &[&str]) -> Option<(i64, Vec<usize>)> {
+    old.iter().any(|o| *o == ql || (ql.contains(' ') && o.starts_with(ql))).then_some((WORD + 100, vec![]))
+}
+
 fn action_entries() -> &'static [ActionEntry] {
     static ENTRIES: OnceLock<Vec<ActionEntry>> = OnceLock::new();
     ENTRIES.get_or_init(|| {
-        Action::ALL
-            .into_iter()
-            .map(|action| {
-                let title = action.title();
+        let faces = Action::ALL.into_iter().flat_map(|a| match a {
+            Action::KeepTab => vec![(a, a, Some(false)), (a, Action::ReleaseTab, Some(true))],
+            Action::KeepFolder => vec![(a, a, Some(false)), (a, Action::ReleaseFolder, Some(true))],
+            _ => vec![(a, a, None)],
+        });
+        faces
+            .map(|(action, words, when_kept)| {
+                let title = words.title();
                 let title_lower = title.to_lowercase();
-                let words_lower = format!("{title} {}", action.keywords()).to_lowercase();
+                let words_lower = format!("{title} {}", words.keywords()).to_lowercase();
                 let words_ascii_mask = ascii_mask(words_lower.as_bytes());
                 let words_is_ascii = words_lower.is_ascii();
-                ActionEntry { action, title, title_lower, words_lower, words_ascii_mask, words_is_ascii }
+                ActionEntry { action, when_kept, title, old_titles: words.old_titles(), title_lower, words_lower, words_ascii_mask, words_is_ascii }
             })
             .collect()
     })
 }
 
-/// Whether a whole-folder command can run now: the active tab must be in a folder (Keep only for
-/// a regular one, Move to regular tabs only for a kept one, Split with two open tabs, Archive
-/// outside private browsing); Archived folders needs an archived folder. Other actions: true.
+/// Whether a whole-folder command can run now: the active tab must be in a folder (Split with two
+/// open tabs), and the shelf is out of reach in private browsing. Other actions: true.
 pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
     FolderFacts::of(b).applies(action)
 }
@@ -808,7 +850,9 @@ pub fn folder_action_applies(action: Action, b: &Browser) -> bool {
 #[derive(Clone, Copy)]
 struct FolderFacts {
     in_folder: bool,
+    /// The folder is kept, and so is the active tab.
     kept: bool,
+    tab_kept: bool,
     open: usize,
     private: bool,
     /// An agent handed a folder back and it waits for an answer (any normal space).
@@ -821,6 +865,7 @@ impl FolderFacts {
         FolderFacts {
             in_folder: folder.is_some(),
             kept: folder.is_some_and(|f| f.section == crate::model::Section::Kept),
+            tab_kept: b.current().active.and_then(|a| b.current().tab_kind(a)) == Some(crate::model::TabKind::Kept),
             open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
             private: b.in_private(),
             waiting: b.waiting_folder().is_some(),
@@ -828,15 +873,13 @@ impl FolderFacts {
     }
     fn applies(self, action: Action) -> bool {
         match action {
-            Action::KeepFolder => self.in_folder && !self.kept,
             Action::ReleaseFolder => self.kept,
             Action::SplitInFolder => self.open >= 2,
-            Action::ArchiveFolder => self.in_folder && !self.private,
             Action::CloseFolderTabs => self.open > 0,
-            Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
+            Action::KeepFolder | Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
             Action::KeepWaitingFolder | Action::LetGoWaitingFolder => self.waiting,
-            // Always reachable outside private browsing: an empty archive says so.
-            Action::ArchivedFolders => !self.private,
+            // Always reachable outside private browsing: an empty shelf says so.
+            Action::Shelf => !self.private,
             _ => true,
         }
     }
@@ -849,7 +892,7 @@ const FOLDER_ACTION_SHADE: i64 = 40;
 pub fn is_bulk_folder_action(a: Action) -> bool {
     matches!(
         a,
-        Action::KeepFolder | Action::ReleaseFolder | Action::CloseFolderTabs | Action::LetGoFolder | Action::ArchiveFolder | Action::SplitInFolder | Action::DuplicateFolder | Action::FolderColour
+        Action::KeepFolder | Action::ReleaseFolder | Action::CloseFolderTabs | Action::LetGoFolder | Action::SplitInFolder | Action::DuplicateFolder | Action::FolderColour
     )
 }
 
@@ -1069,9 +1112,9 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         || (words.contains(&"sign") && words.contains(&"out"))
         || (words.contains(&"reset")
             && words.iter().any(|w| ["login", "logins", "cookie", "cookies", "site", "data", "space", "this", "sign"].contains(w) || b.current().name.to_lowercase() == *w));
-    let has_archive_word = ql
-        .split_whitespace()
-        .any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
+    let asks_to_let_go = ql.starts_with("let go")
+        || (ql.len() >= 3 && "let go".starts_with(ql))
+        || ql.split_whitespace().any(|w| w.len() >= 4 && ("archive".starts_with(w) || "stow".starts_with(w)));
     let q_chars = ql.chars().count();
     let in_private = b.in_private();
     let can_archive = !in_private && b.can_archive_normal();
@@ -1081,6 +1124,11 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         // A folder command acts on the active tab's folder: none offered outside one, so they
         // never take a row from what the query matches.
         if !folder_facts.applies(entry.action) {
+            continue;
+        }
+        if let Some(kept) = entry.when_kept
+            && kept != if entry.action == Action::KeepTab { folder_facts.tab_kept } else { folder_facts.kept }
+        {
             continue;
         }
         // Destructive: only for the whole word, never a guess from a few letters.
@@ -1100,21 +1148,22 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         if entry.action == Action::RenameSpace && in_private {
             continue;
         }
-        // Archived Spaces stay completely out of normal browsing unless explicitly requested (>= 3 chars)
-        // and are never exposed inside private browsing.
-        if entry.action == Action::ArchivedSpaces && (in_private || q_chars < 3) {
+        // What is on the shelf stays out of normal browsing: its command comes only when asked for
+        // (>= 3 chars), and never inside private browsing.
+        if entry.action == Action::Shelf && (in_private || q_chars < 3) {
             continue;
         }
-        // Archiving is only available outside private browsing when more than one normal Space exists,
-        // and only when the user actually types "arch..." / "stow..." (never hijacking a Space name query).
+        // Letting a Space go needs another normal one to stay, outside private browsing, and the
+        // words for it ("let go", "arch...", "stow..."), never a Space's name alone.
         if entry.action == Action::ArchiveSpace {
-            if !can_archive || !has_archive_word {
+            if !can_archive || !asks_to_let_go {
                 continue;
             }
-            let dynamic_title = format!("Archive {} Space", b.current().name);
+            let dynamic_title = format!("Let go of {} Space", b.current().name);
             let dyn_lower = dynamic_title.to_lowercase();
-            let dyn_words = format!("{dyn_lower} {} {}", entry.title_lower, entry.action.keywords());
-            let best = command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words)
+            let dyn_words = format!("{dyn_lower} {} archive {} space {}", entry.title_lower, b.current().name.to_lowercase(), entry.action.keywords());
+            let best = old_title_score(ql, entry.old_titles)
+                .or_else(|| command_score_prepared(&pq, &dynamic_title, &dyn_lower, &dyn_words))
                 .or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower).map(|(s, _)| (s, vec![])));
             if let Some((s, hits)) = best {
                 out.push(Item {
@@ -1131,10 +1180,16 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         // A folder command is shown with its folder's name ("Keep “Transit”"): rank it by that
         // name too, so the words on screen find it; "this folder" still does.
         if let Some(f) = active_folder.filter(|_| entry.title.contains("this folder")) {
-            let shown = entry.title.replace("this folder", &format!("“{}”", f.name));
+            // Private browsing has no shelf: there it closes for good, and says so.
+            let title = if in_private && entry.action == Action::LetGoFolder { "Close this folder for good" } else { entry.title };
+            let shown = title.replace("this folder", &format!("“{}”", f.name));
             let shown_lower = shown.to_lowercase();
-            let words = format!("{shown_lower} {} {}", f.name.to_lowercase(), entry.words_lower);
-            if let Some((s, hits)) = command_score_prepared(&pq, &shown, &shown_lower, &words) {
+            // "archive trip", the words of earlier builds, finds Let go of “Trip”.
+            let name = f.name.to_lowercase();
+            let once = if entry.action == Action::LetGoFolder { format!("archive {name}") } else { String::new() };
+            let words = format!("{shown_lower} {name} {once} {}", entry.words_lower);
+            let old = old_title_score(ql, entry.old_titles).or_else(|| if once.is_empty() { None } else { old_title_score(ql, &[once.as_str()]) });
+            if let Some((s, hits)) = old.or_else(|| command_score_prepared(&pq, &shown, &shown_lower, &words)) {
                 let s = if is_bulk_folder_action(entry.action) { s - FOLDER_ACTION_SHADE } else { s };
                 out.push(Item { kind: Kind::Command, title: shown, subtitle: "Command".into(), target: Target::Action(entry.action), score: s, hits });
             }
@@ -1145,7 +1200,7 @@ pub fn rank(query: &str, src: &Sources) -> Vec<Item> {
         if pq.is_ascii && entry.words_is_ascii && pq.ascii_req_mask & !entry.words_ascii_mask != 0 {
             continue;
         }
-        if let Some((s, hits)) = command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower) {
+        if let Some((s, hits)) = old_title_score(ql, entry.old_titles).or_else(|| command_score_prepared(&pq, entry.title, &entry.title_lower, &entry.words_lower)) {
             // A native tab with the same title must not bury its own open command.
             // Keep an exact Space match ahead so web search still leads in that case.
             let s = if matches!(entry.action, Action::Settings | Action::History) && ql == entry.title_lower {
@@ -1271,6 +1326,8 @@ pub fn tab_context_label(b: &Browser, t: &crate::model::Tab) -> String {
         parts.join(" · ")
     }
 }
+
+// ---- Suggestions & inline completion ------------------------------------------------------------
 
 /// Inserts search suggestion rows directly under the `Kind::Search` row in `items`, never
 /// replacing row 0. Duplicates of the search query or earlier suggestions are skipped, and the

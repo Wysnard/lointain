@@ -139,7 +139,7 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, ever_pri
     }
     if !open {
         assert!(!s.find.searched.contains("secret") && !s.bar.query.text.contains("secret"), "after {step}: words typed on a private page outlived it: find {:?}, bar {:?}", s.find.searched, s.bar.query.text);
-        assert!(s.closed.iter().all(|(_, u)| !u.contains("secret")), "after {step}: ⇧⌘T could bring back a private page: {:?}", s.closed);
+        assert!(s.closed.iter().all(|c| !c.tab.url.contains("secret")), "after {step}: ⇧⌘T could bring back a private page: {:?}", s.closed);
         assert!(s.b.tabs.values().all(|t| !t.url.contains("secret")), "after {step}: a private tab outlived private browsing");
     }
     *was_open = open;

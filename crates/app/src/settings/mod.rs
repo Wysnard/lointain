@@ -550,6 +550,18 @@ pub fn set_max_awake(s: &mut State, count: u32) {
     persist_config(s, Some("tabs"), "max_awake", &TomlValue::Int(count), &format!("Tabs kept awake: {label}"));
 }
 
+/// "Delete shelved items after": whole days (0 = never). It counts from the shelf's next look
+/// (`shelf.rs`), never while it is being changed.
+pub fn set_keep_days(s: &mut State, days: u32) {
+    s.config.shelf.keep_days = days;
+    let label = lointain_core::settings::days_label(days);
+    persist_config(s, Some("shelf"), "keep_days", &TomlValue::Int(days), &format!("Delete shelved items after: {label}"));
+}
+
+/// The "Delete shelved items after" choices as the segmented control keys them, matching
+/// `KEEP_DAYS_CHOICES`.
+const KEEP_DAYS_KEYS: [&str; 5] = ["0", "7", "30", "90", "365"];
+
 /// The "Sleep tabs after" choices as the segmented control keys them: the minutes, as text.
 /// The same choices, in the same order, as `SLEEP_AFTER_CHOICES` (a test holds them together).
 const SLEEP_AFTER_KEYS: [&str; 6] = ["0", "30", "60", "120", "240", "720"];
@@ -998,10 +1010,7 @@ pub fn reset_all_shortcuts_from_bar(s: &mut State) -> Result<String, String> {
         if !src.trim().is_empty() {
             Keymap::parse(&src, &actions).map_err(|e| format!("keys.toml has an error ({e})"))?;
         }
-        let mut updated = src;
-        for (id, _) in lointain_core::settings::all_shortcut_commands() {
-            updated = lointain_core::config_edit::set_key_binding(&updated, id, None);
-        }
+        let updated = lointain_core::config_edit::reset_key_bindings(&src);
         let km = Keymap::parse(&updated, &actions)?;
         lointain_core::config_edit::write_preserving_symlink(&path, &updated)
             .map_err(|e| format!("Couldn't save keys.toml ({e})"))?;
@@ -1225,6 +1234,8 @@ mod sleep_after_tests {
     fn the_sleep_after_keys_are_the_registry_choices() {
         let minutes: Vec<String> = lointain_core::settings::SLEEP_AFTER_CHOICES.iter().map(|(m, _)| m.to_string()).collect();
         assert_eq!(minutes, super::SLEEP_AFTER_KEYS);
+        let days: Vec<String> = lointain_core::settings::KEEP_DAYS_CHOICES.iter().map(|(d, _)| d.to_string()).collect();
+        assert_eq!(days, super::KEEP_DAYS_KEYS);
     }
 }
 
@@ -1482,6 +1493,7 @@ mod tests {
             ("mods.enabled", "false".into()),
             ("tabs.sleep_after", "45".into()),
             ("tabs.max_awake", "8".into()),
+            ("shelf.keep_days", "14".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::offered().count());
 
@@ -1540,6 +1552,7 @@ mod tests {
         assert!(!parsed.mods.enabled);
         assert_eq!(parsed.tabs.sleep_after, 45);
         assert_eq!(parsed.tabs.max_awake, 8);
+        assert_eq!(parsed.shelf.keep_days, 14);
         assert!(raw_toml.contains("sleep_after = 45"), "written as a bare whole number");
 
         // 3. Invalid inline `set` refuses cleanly without modifying config.toml.

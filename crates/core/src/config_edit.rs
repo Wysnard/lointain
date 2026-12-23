@@ -261,9 +261,12 @@ fn is_keys_assignment(line: &str, id: &str) -> bool {
 
 /// Updates or removes a shortcut binding in `keys.toml` while preserving comments and other keys.
 /// New bindings are inserted before the first `[table]` header so table sections never swallow them.
+/// A line that names the command by an earlier id ([`crate::commands::OLD_IDS`]) is its line too.
 pub fn set_key_binding(src: &str, id: &str, chords: Option<&[String]>) -> String {
     let src = src.strip_prefix('\u{FEFF}').unwrap_or(src);
     let eol = if src.contains("\r\n") { "\r\n" } else { "\n" };
+    let id = crate::commands::current_id(id);
+    let names: Vec<&str> = std::iter::once(id).chain(crate::commands::OLD_IDS.iter().filter(|(_, now)| *now == id).map(|(old, _)| *old)).collect();
     let formatted = chords.map(|list| match list {
         [] => format!("\"{id}\" = \"\""),
         [one] => format!("\"{id}\" = \"{}\"", escape_toml_str(one)),
@@ -291,7 +294,7 @@ pub fn set_key_binding(src: &str, id: &str, chords: Option<&[String]>) -> String
             out.push(l.to_string());
             continue;
         }
-        if !in_table && is_keys_assignment(l, id) {
+        if !in_table && names.iter().any(|n| is_keys_assignment(l, n)) {
             if !done {
                 if let Some(ref line) = formatted {
                     out.push(format!("{line}{}", inline_comment(l)));
@@ -321,6 +324,13 @@ pub fn set_key_binding(src: &str, id: &str, chords: Option<&[String]>) -> String
         text.push_str(eol);
     }
     text
+}
+
+/// `src` with every shortcut back to its default: no command, listed or not, keeps a line.
+pub fn reset_key_bindings(src: &str) -> String {
+    let unlisted = crate::commands::Action::UNLISTED.map(|a| a.id());
+    let ids = crate::settings::all_shortcut_commands().into_iter().map(|(id, _)| id).chain(unlisted);
+    ids.fold(src.to_string(), |src, id| set_key_binding(&src, id, None))
 }
 
 /// Resolves symlinks so rewriting a config file edits the real target (preserving dotfiles

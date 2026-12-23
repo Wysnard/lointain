@@ -152,6 +152,7 @@ fn main() {
     };
     let from_session = restored.is_some();
     let mut browser = restored.unwrap_or_else(|| Browser::first_run(&loaded.config.spaces));
+    browser.saw_time(session::unix_now_secs());
     // Jar folders already on disk: whatever the session says, no new space is given one of them
     // (a lost, unreadable or empty session would otherwise start numbering on top of them).
     let profile = dir.join("Profile");

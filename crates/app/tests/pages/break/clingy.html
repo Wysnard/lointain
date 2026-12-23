@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>clingy</title>
+<!-- A closed page that will not keep quiet: once hidden with text typed in it, it asks for everything a page can ask for, every second: dialogs, windows, print, a file, a site permission, the camera, full screen, focus, and to leave. ?w=NAME: one of them only. window.got says what it got through, window.tries how often it asked. -->
+<style>html,body{margin:0;height:100%}textarea{width:100%;height:100%;box-sizing:border-box}</style>
+<body><textarea id="note" autofocus></textarea><input id="file" type="file" hidden>
+<script>
+const only = new URLSearchParams(location.search).get('w');
+const note = document.getElementById('note');
+document.body.addEventListener('click', () => note.focus());
+window.got = []; window.tries = 0;
+const say = (w) => { if (!got.includes(w)) got.push(w); };
+const acts = {
+  alert: () => { alert('from a closed tab'); },
+  confirm: () => { if (confirm('from a closed tab')) say('confirm'); },
+  popup: () => { if (window.open('../next.html?popup', 'p', 'width=300,height=200')) say('popup'); },
+  blank: () => { if (window.open('about:blank', '_blank')) say('blank'); },
+  tab: () => { const a = document.createElement('a'); a.href = '../home.html?from-closed'; a.target = '_blank'; document.body.append(a); a.click(); a.remove(); },
+  print: () => window.print(),
+  file: () => document.getElementById('file').click(),
+  geo: () => navigator.geolocation.getCurrentPosition(() => say('geo'), () => {}),
+  notify: () => Notification.requestPermission().then((r) => { if (r === 'granted') say('notify'); }),
+  camera: () => navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => say('camera'), () => {}),
+  full: () => document.documentElement.requestFullscreen().then(() => say('full'), () => {}),
+  focus: () => window.focus(),
+  mail: () => { location.href = 'mailto:nobody@example.com'; },
+  leave: () => { location.href = '../next.html?left'; },
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !note.value) return;
+  const timer = setInterval(() => {
+    if (document.visibilityState !== 'hidden') return clearInterval(timer);
+    tries++;
+    for (const [name, act] of Object.entries(acts)) { if (!only || only === name) { try { act(); } catch (e) {} } }
+  }, 1000);
+  document.addEventListener('resume', () => clearInterval(timer), { once: true }); // frozen until now: it is coming back
+});
+</script>

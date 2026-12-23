@@ -40,6 +40,7 @@ pub mod private;
 pub mod recovery;
 pub mod selection_drag;
 pub mod settings;
+pub mod shelf;
 mod scenes;
 pub mod sidebar_peek;
 pub mod site_info;
@@ -632,7 +633,13 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
-    s.reap_held();
+    let waiting = s.held.len();
+    if let Some(secs) = s.reap_held(clock) {
+        tx.wake_after(Duration::from_secs_f64(secs));
+    }
+    // An open shelf says what is kept: only then is a page going worth a redraw.
+    changed |= waiting != s.held.len() && s.on_shelf();
+    shelf::poll(s, clock, tx);
     changed |= history_store::poll(s);
     history_sweep::poll(s);
     if let Some(fb) = &s.settings.feedback
@@ -667,11 +674,16 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
 /// The window's frame as last seen, written once more as the process exits.
 pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
 
-/// Saves the window's place as the app quits, however it quits (⌘Q, the bar's Quit, the Dock, a
-/// script): Rune's quit hook runs before the process ends, so a window moved in its last half
-/// second keeps its place too.
+/// Writes the session's last changes and the window's place as the app quits, however it quits
+/// (⌘Q, the bar's Quit, the Dock, a script): Rune's quit hook runs before the process ends, so
+/// what changed in its last half second is kept too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     ipc::stop_server();
+    // The save thread ends with the process: what changed in the last half second goes now.
+    s.save_session();
+    if let Some(saver) = &s.saver {
+        saver.flush();
+    }
     // The process ends after this hook: cookies Chromium has not written yet go now.
     s.engine.flush_cookies(); // sweep: allow, writes to disk only, nothing a replay can see
     s.history_store.close(Duration::from_secs(3));

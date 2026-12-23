@@ -1,4 +1,5 @@
 use super::*;
+use crate::shelf::ShelfId;
 use proptest::prelude::*;
 
 fn three() -> (Browser, Vec<TabId>) {
@@ -1033,4 +1034,90 @@ fn a_snapshot_undo_survives_page_news_and_nothing_else() {
     let mut edited = now.clone();
     edited.create_folder(s, "Mine", Section::Regular, &[]).unwrap();
     assert!(!base.same_but_for_page_news(&edited), "a new folder is");
+}
+
+/// `[shelf] keep_days` is the only rule: every folder, kept or not, and every Space goes after that
+/// many whole days, 0 keeps all, and however many there are, none goes early.
+#[test]
+fn the_shelf_keeps_things_for_whole_days() {
+    const DAY: u64 = 86_400;
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let start = 1_800_000_000;
+    let go = |b: &mut Browser, name: &str, section, at| {
+        let t = b.new_tab(home, "https://a.example").unwrap();
+        let f = b.create_folder(home, name, section, &[t]).unwrap();
+        b.archive_folder(home, f, at).unwrap().0
+    };
+    let kept = go(&mut b, "Kept", Section::Kept, start);
+    let (space, ..) = b.archive_space(work, start).unwrap();
+    for i in 0..150 {
+        go(&mut b, &format!("Run {i}"), Section::Regular, start + 1);
+    }
+    assert!(b.past_their_time(30, start + 30 * DAY - 1).is_empty());
+    assert_eq!(b.past_their_time(30, start + 30 * DAY), [ShelfId::Folder(kept), ShelfId::Space(space)]);
+    assert_eq!(b.past_their_time(30, start + 30 * DAY + 1).len(), 152);
+    assert_eq!(b.past_their_time(1, start + DAY).len(), 2);
+    assert!(b.past_their_time(0, u64::MAX).is_empty(), "0 is never");
+}
+
+/// A clock set back takes nothing away: not while it is wrong, nor what was let go meanwhile once
+/// it is right again, also across a restart.
+#[test]
+fn a_clock_set_back_takes_nothing_off_the_shelf() {
+    const DAY: u64 = 86_400;
+    let (today, wrong) = (1_800_000_000, 978_307_200);
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let home = b.spaces[0].id;
+    let f = b.create_folder(home, "Before", Section::Kept, &[]).unwrap();
+    b.archive_folder(home, f, today).unwrap();
+    assert!(b.past_their_time(1, wrong).is_empty());
+    // Nothing is left on the shelf to say what day it was: the session does.
+    b.delete_archived_folder(b.archived_folders[0].id).unwrap();
+    let mut b = crate::session::restore(&crate::session::save(&b)).unwrap();
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let f = b.create_folder(home, "Meanwhile", Section::Kept, &[]).unwrap();
+    b.archive_folder(home, f, wrong).unwrap();
+    b.archive_space(work, wrong).unwrap();
+    assert!(!b.start_shelf_time(wrong));
+    assert!(b.past_their_time(1, today + DAY - 1).is_empty(), "let go under the wrong date, still new");
+    assert_eq!(b.past_their_time(1, today + DAY).len(), 2);
+}
+
+/// Undo of a restore puts the Space back on the shelf with its whole time: it was just in use.
+#[test]
+fn a_space_put_back_on_the_shelf_starts_its_time_again() {
+    const DAY: u64 = 86_400;
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (id, ..) = b.archive_space(b.spaces[1].id, 1_000 * DAY).unwrap();
+    b.start_shelf_time(1_029 * DAY);
+    let back = b.restore_archived_space(id).unwrap();
+    b.archive_space_with_id(back, id, 1_000 * DAY, Some(0)).unwrap();
+    assert!(b.past_their_time(30, 1_031 * DAY).is_empty());
+    assert_eq!(b.archived[0].archived_at, 1_000 * DAY, "the list still says when it left");
+}
+
+/// A folder let go, then its Space (renamed in between): the folder waits, and once the Space is
+/// back it goes back into it, at its place. While the Space is away it lands in the current one.
+#[test]
+fn a_folder_finds_its_space_again_once_that_is_back() {
+    let mut b = Browser::first_run(&["Home".into(), "Work".into()]);
+    let (home, work) = (b.spaces[0].id, b.spaces[1].id);
+    let mut ids = vec![];
+    for name in ["One", "Two", "Three"] {
+        let t = b.new_tab(work, "https://a.example").unwrap();
+        ids.push(b.create_folder(work, name, Section::Regular, &[t]).unwrap());
+    }
+    let (two, _) = b.archive_folder(work, ids[1], 1).unwrap();
+    let (three, _) = b.archive_folder(work, ids[2], 2).unwrap();
+    b.rename_space(work, "Office").unwrap();
+    let (office, _, _) = b.archive_space(work, 3).unwrap();
+    assert_eq!(b.restore_archived_folder(three, home).unwrap().0, home);
+    // Over a restart too, where only names say which Space is which.
+    let mut b = crate::session::restore(&crate::session::save(&b)).unwrap();
+    let back = b.restore_archived_space(office).unwrap();
+    let here = b.spaces[0].id;
+    assert_eq!(b.restore_archived_folder(two, here).unwrap().0, back);
+    assert_eq!(b.space(back).unwrap().folders.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
+    assert!(b.check().is_empty(), "{:?}", b.check());
 }

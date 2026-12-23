@@ -739,8 +739,8 @@ fn folder_commands_rank_only_inside_a_folder() {
             })
             .collect()
     };
-    assert!(folder_actions(&b, "this folder").iter().all(|a| *a == Action::ArchivedFolders));
-    assert!(folder_actions(&b, "tab").iter().all(|a| *a == Action::ArchivedFolders));
+    assert!(folder_actions(&b, "this folder").is_empty());
+    assert!(folder_actions(&b, "tab").is_empty());
     let s = b.active_space;
     let tabs: Vec<TabId> = b.current().tabs.clone();
     let f = b.create_folder(s, "Read", crate::model::Section::Regular, &tabs[..2]).unwrap();
@@ -749,11 +749,64 @@ fn folder_commands_rank_only_inside_a_folder() {
     for a in [Action::KeepFolder, Action::SearchInFolder, Action::SplitInFolder, Action::DuplicateFolder] {
         assert!(got.contains(&a), "{a:?} offered inside a folder: {got:?}");
     }
-    assert!(!got.contains(&Action::ReleaseFolder), "a regular folder is not released");
-    // Archived folders is always there outside private browsing; an empty archive says so.
-    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
-    b.archive_folder(s, f, 1).unwrap();
-    assert!(folder_actions(&b, "archived folders").contains(&Action::ArchivedFolders));
+    assert!(!got.contains(&Action::ReleaseFolder), "Keep does both, and is listed once");
+    let keep = |b: &Browser| rank("keep", &src(b, &[])).into_iter().filter(|it| it.target == Target::Action(Action::KeepFolder)).map(|it| it.title).collect::<Vec<_>>();
+    assert_eq!(keep(&b), ["Keep “Read”"]);
+    b.convert_folder(s, f, crate::model::Section::Kept).unwrap();
+    assert_eq!(keep(&b), ["Stop keeping “Read”"], "one command, whose words say what it does now");
+}
+
+/// The words of earlier builds still lead to the commands that took their place, first; each is
+/// listed once; and private browsing, which has no shelf, promises none.
+#[test]
+fn old_words_and_old_ids_lead_to_let_go_and_the_shelf() {
+    let mut b = browser();
+    b.new_space("Work");
+    b.switch_space(b.spaces[0].id).unwrap();
+    let s = b.active_space;
+    let tabs: Vec<TabId> = b.current().tabs.clone();
+    b.create_folder(s, "Trip", crate::model::Section::Regular, &tabs[..2]).unwrap();
+    b.select_tab(tabs[0]).unwrap();
+    let found = |b: &Browser, q: &str| -> Vec<(Action, String)> {
+        rank(q, &src(b, &[])).into_iter().filter_map(|it| if let Target::Action(a) = it.target { Some((a, it.title)) } else { None }).collect()
+    };
+    for q in ["archive", "let go", "stow"] {
+        let got: Vec<Action> = found(&b, q).into_iter().map(|(a, _)| a).collect();
+        for a in [Action::LetGoFolder, Action::ArchiveSpace, Action::Shelf] {
+            assert_eq!(got.iter().filter(|x| **x == a).count(), 1, "{q}: {a:?} in {got:?}");
+        }
+    }
+    for (q, a, title) in [
+        ("archived spaces", Action::Shelf, "Shelf"),
+        ("archived folders", Action::Shelf, "Shelf"),
+        ("restore", Action::Shelf, "Shelf"),
+        ("closed tabs", Action::Shelf, "Shelf"),
+        ("archive trip", Action::LetGoFolder, "Let go of “Trip”"),
+        ("archive this folder", Action::LetGoFolder, "Let go of “Trip”"),
+        ("keep link", Action::KeepTab, "Keep tab"),
+        ("close all tabs in this folder", Action::CloseFolderTabs, "Close tabs in “Trip”"),
+    ] {
+        let got = found(&b, q);
+        assert_eq!(got.first(), Some(&(a, title.to_string())), "{q}: {got:?}");
+    }
+    assert!(found(&b, "forget").iter().any(|(a, _)| *a == Action::Shelf), "Forget is Delete on the shelf now");
+    let space = format!("Let go of {} Space", b.current().name);
+    assert_eq!(found(&b, "archive this space").first(), Some(&(Action::ArchiveSpace, space)));
+    b.keep_tab(tabs[0]).unwrap();
+    assert_eq!(found(&b, "move to regular tabs").first(), Some(&(Action::KeepTab, "Stop keeping tab".into())));
+
+    for (old, now) in OLD_IDS {
+        assert_eq!(Action::from_id(old).map(Action::id), Some(now));
+        assert!(Action::ALL.iter().all(|a| a.id() != old), "{old} is not listed");
+    }
+    assert_eq!((Action::from_id("tab.release"), Action::from_id("folder.release")), (Some(Action::ReleaseTab), Some(Action::ReleaseFolder)));
+
+    let (p, _) = b.open_private("Private");
+    let t = b.new_tab(p, "https://secret.example").unwrap();
+    b.create_folder(p, "Hidden", crate::model::Section::Regular, &[t]).unwrap();
+    b.select_tab(t).unwrap();
+    let got = found(&b, "archive");
+    assert_eq!(got, [(Action::LetGoFolder, "Close “Hidden” for good".to_string())], "no shelf there, and no word of one");
 }
 
 /// Inside a folder, "folder" leads with Search in this folder (it changes nothing) and "close"
@@ -771,6 +824,6 @@ fn folder_commands_never_outrank_the_safe_choice() {
     let order: Vec<Target> = rank("folder", &src(&b, &[])).into_iter().map(|it| it.target).collect();
     let at = |a: Action| order.iter().position(|t| *t == Target::Action(a)).unwrap_or(usize::MAX);
     assert!(at(Action::SearchInFolder) != usize::MAX, "{order:?}");
-    assert!(at(Action::SearchInFolder) < at(Action::ArchiveFolder) && at(Action::SearchInFolder) < at(Action::LetGoFolder));
+    assert!(at(Action::SearchInFolder) < at(Action::LetGoFolder));
     assert_eq!(first_command("close"), Some(Target::Action(Action::CloseTab)));
 }

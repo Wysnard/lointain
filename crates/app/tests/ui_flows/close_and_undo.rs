@@ -6,6 +6,7 @@
 //!   consequences, safe cancellation (Cancel, Escape, backdrop click, safe default Cancel focus),
 //!   and existing dispatch paths.
 
+use lointain_core::shelf::ShelfId;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -79,7 +80,7 @@ fn single_regular_and_preserved_tab_close_immediately_with_targeted_undo_and_no_
     assert!(rt.state.b.tab(t1).is_some(), "Undo restored closed regular tab");
     assert_eq!(rt.state.b.current().active, Some(t1), "Undo restored activity");
     assert!(rt.state.b.tab(newer).is_some(), "targeted Undo preserved unrelated newer tab");
-    assert!(rt.state.closed.iter().all(|(_, u)| u != "https://fieldnotes.travel/dolomites"));
+    assert!(rt.state.closed.iter().all(|c| c.tab.url != "https://fieldnotes.travel/dolomites"));
 
     // 2. Closing a regular tab inside a folder restores exact folder membership on Undo.
     rt.state.close(t2);
@@ -203,9 +204,9 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
         .find(|e| e.key.as_deref() == Some("confirm-body") && !e.exiting)
         .and_then(|e| e.text)
         .expect("confirm-body");
-    assert_eq!(title, format!("Archive {work_name}?"));
+    assert_eq!(title, format!("Let go of {work_name}?"));
     assert!(body.contains("1 kept link") && body.contains("tab"), "truthful counts in body: {body}");
-    assert!(body.contains("unsaved page edits") && body.contains("Archived Spaces"), "truthful consequences: {body}");
+    assert!(body.contains("Restore them from the shelf") && body.contains("a few minutes only"), "truthful consequences: {body}");
 
     // 2. Escape safely cancels without archiving.
     press_key(&mut rt, Key::Escape);
@@ -222,7 +223,7 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
     assert!(rt.state.confirm.is_none());
     assert!(rt.state.b.space(work).is_some());
 
-    // 4. Reopen and click primary "Archive Space" -> dispatches existing archive_space with Undo!
+    // 4. Reopen and click primary "Let go" -> dispatches existing archive_space with Undo!
     rt.update(|s, tx| {
         assert!(s.open_archive_space_popup(work, None, tx));
     });
@@ -233,7 +234,7 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
     assert!(rt.state.b.space(work).is_none(), "Work archived via existing dispatch");
     assert_eq!(rt.state.b.archived.len(), 1);
     assert_eq!(rt.state.b.active_space, personal);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(format!("{work_name} archived").as_str()));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(format!("Let go of {work_name}").as_str()));
     assert!(rt.state.can_undo_move());
 
     // Undo restores Work cleanly.
@@ -243,7 +244,8 @@ fn archive_space_compact_popup_shows_truthful_consequences_cancels_safely_and_di
     // 5. Final normal Space cannot be archived.
     let others: Vec<_> = rt.state.b.spaces.iter().skip(1).filter(|s| !s.private).map(|s| s.id).collect();
     for id in others {
-        let _ = rt.state.b.archive_space(id, 100);
+        rt.state.history_ui.fixed_clock = Some((1_797_130_000, 0));
+        let _ = rt.state.b.archive_space(id, 1_797_125_100);
     }
     rt.update(|s, tx| {
         assert!(!s.open_archive_space_popup(personal, None, tx));
@@ -264,6 +266,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
                 let _ = s.b.new_tab(trip, &format!("https://italy.example/t-{i}"));
             }
             lointain_core::session::visit(&mut s.history, "https://italy.example/t-1", "Italy 1", 10, 1000);
+            s.history_ui.fixed_clock = Some((1_797_130_000, 0));
             let _ = s.b.archive_space(trip, 1_797_125_000);
             let personal = s.b.spaces[0].id;
             let _ = s.b.switch_space(personal);
@@ -274,7 +277,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
 
     // 1. Open compact permanent delete confirmation popup with preserved filter.
     rt.update(|s, tx| {
-        assert!(s.open_delete_archived_space_popup(aid, Some("Italy".into()), None, tx));
+        assert!(s.open_delete_shelved_popup(ShelfId::Space(aid), Some("Italy".into()), None, tx));
     });
     rt.frame(1.0 / 60.0);
     let title = rt
@@ -296,13 +299,13 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
     press_key(&mut rt, Key::Enter);
     assert!(rt.state.confirm.is_none());
     assert!(rt.state.b.archived_space(aid).is_some(), "accidental Enter must never delete");
-    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::ArchivedSpaces)));
+    assert_eq!(rt.state.bar.scope, Some(BarScope::Command(CommandScope::Shelf)));
     assert_eq!(rt.state.bar.query.text, "Italy");
 
     // 3. Confirming permanent delete removes archive, keeps browsing history, invalidates Undo,
-    //    and posts a plain "Archive deleted" toast with NO Undo button!
+    //    and posts a plain "Deleted … for good" toast with NO Undo button!
     rt.update(|s, tx| {
-        assert!(s.open_delete_archived_space_popup(aid, None, None, tx));
+        assert!(s.open_delete_shelved_popup(ShelfId::Space(aid), None, None, tx));
     });
     rt.frame(1.0 / 60.0);
     rt.click("confirm-primary");
@@ -312,7 +315,7 @@ fn permanent_space_delete_popup_shows_truthful_counts_cancels_safely_and_cannot_
     assert!(rt.state.history.iter().any(|h| h.url == "https://italy.example/t-1"), "history untouched");
     assert!(!rt.state.can_undo_move(), "permanent delete must not offer Undo");
     let toast = rt.state.visible_toast().expect("Archive deleted toast");
-    assert_eq!(toast.message, "Archive deleted");
+    assert_eq!(toast.message, "Deleted Italy trip for good");
     assert_eq!(toast.action, None, "permanent delete toast must have no Undo button");
 }
 

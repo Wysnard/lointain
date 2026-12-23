@@ -19,7 +19,7 @@ Early software: no DRM and no H.264/AAC video yet (see [Honest limits](#honest-l
 
 ### One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **65 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **61 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
@@ -31,7 +31,7 @@ Every Space is its own Chromium profile with separate cookies, logins, site stor
 
 - **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom.
 - **Reloads on move, asks if busy.** Moving a tab reloads it under the destination Space's logins, asking first if the page is in a call, playing media, downloading, or holding typed text. On a sign-in page, a quiet note offers **Open there** if another open Space holds cookies for that site.
-- **Tint, rename, archive, or reset.** Give each Space a pastel wash or any `#hex`, rename it inline, archive finished projects out of sight, or reset a Space to sign out of every site in one step.
+- **Tint, rename, let go, or reset.** Give each Space a pastel wash or any `#hex`, rename it inline, let go of finished projects, or reset a Space to sign out of every site in one step.
 
 ![Lointain tinted with a custom peach Space colour and the command bar offering Options and Apply](docs/images/space-colour.png)
 
@@ -40,8 +40,9 @@ Every Space is its own Chromium profile with separate cookies, logins, site stor
 A Space is a context. Inside it, folders are the single way to group tabs.
 
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
-- **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, archive it, close its tabs, or search inside it.
+- **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
 - **Agent folders.** Agents can open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
+- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
 ![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](docs/images/command-bar.png)
 
@@ -153,7 +154,7 @@ lointain folders keep "Flight research"
 | **Tabs & navigation** | `launch [urls]`, `status`, `tabs [--all \| --space NAME]`, `open <url> [--space NAME] [--private] [--background]`, `focus <id>`, `close [id]`, `action [id \| --list]` |
 | **Page automation** | `goto <url>`, `snapshot [--interactive]`, `click <@ref\|css>`, `type <@ref\|css> <text> [--clear] [--submit]`, `press <key>`, `scroll <dir>`, `eval <js>`, `text [selector]`, `screenshot [--out FILE] [--full-page]`, `wait ...` |
 | **Spaces & jars** | `spaces list`, `spaces new <name>`, `spaces switch <name>`, `spaces delete <name> --yes`, `spaces reset <name> --yes`, `spaces jars`, `spaces jars forget <id> --yes` |
-| **Folders & agents** | `folders list`, `folders new <name> [--agent NAME] [--kept]`, `folders open <url>`, `folders tabs`, `folders done`, `folders stop`, `folders keep`, `folders release`, `folders close`, `folders let-go`, `folders duplicate`, `folders split`, `folders archive`, `folders archived`, `folders restore`, `folders forget`, `folders color` |
+| **Folders & agents** | `folders list`, `folders new <name> [--agent NAME] [--kept]`, `folders open <url>`, `folders tabs`, `folders done`, `folders stop`, `folders keep`, `folders release`, `folders close`, `folders let-go`, `folders duplicate`, `folders split`, `folders color`, `folders shelf`, `folders restore <id>`, `folders delete <id>` |
 | **Config & themes** | `config` (`path`, `show`, `list`, `get`, `set`, `reset`), `keys` (`path`, `list`, `get`, `set`, `unbind`, `reset`), `theme` (`show`, `transparency`, `scheme`, `private-look`, `space-color`) |
 | **Extensions & mods** | `extensions` (`list`, `add`, `remove`, `pin`, `unpin`, `info`, `enable`, `disable`, `access`, `shortcuts`, `reload`, `update`, `uninstall --yes`), `mods` (`list`, `path`, `enable`, `disable`) |
 | **Headless sessions** | `--headless` with a URL runs once and exits. Other page commands with `--headless` start a background session named `default` (stop with `lointain session stop default`), or name one with `--session <name>` (`session list`, `stop`, `stop-all`) |
@@ -229,6 +230,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[sidebar] pinned_extensions` | `[]` | Extension IDs kept in the dock, in order (empty shows all with a page). |
 | `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
 | `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
+| `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
 | `[pages] scheme` | `"system"` | Page and popup scheme: `"system"`, `"light"`, `"dark"`, or `"theme"`. |
 | `[private] look` | `"night"` | Private browsing frame: `"night"` (dark `#0B0A10`) or `"theme"` (Air light). |
 | `[downloads] folder` | `"~/Downloads"` | Folder where downloads save directly with no dialog. |
@@ -290,11 +292,11 @@ See `mods/examples.luau` in your config folder for working examples.
 </details>
 
 <details>
-<summary><strong>Per-Space logins: reset, archive, delete, and unused jars</strong></summary>
+<summary><strong>Per-Space logins: reset, let go, delete, and unused jars</strong></summary>
 
 - Disk layout: `Profile/Default` holds the original profile (the first Space), and each other Space gets `Profile/Jar-N`. `Profile/jars.json` maps every Space to its jar so a crash or lost session never mixes them up.
 - Resetting a Space: **Reset…** (Space panel, Settings → General → Logins per Space, **⌘T → Reset this space**, or `lointain spaces reset <name> --yes`) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
-- Archiving vs. deleting: Archiving keeps a Space's logins until you restore it. Deleting a Space or archive removes its logins.
+- Letting go vs. deleting: A Space on the shelf keeps its logins for as long as it is there. Deleting a Space, from the sidebar or the shelf, removes its logins.
 - Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space**, **⌘T → Forget unused logins…**, or `lointain spaces jars forget <jar> --yes`.
 - Upgrading: Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
 - Private browsing (`⇧⌘N`): Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.

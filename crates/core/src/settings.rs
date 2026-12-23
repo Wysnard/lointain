@@ -100,6 +100,9 @@ pub enum SettingKind {
     /// Whole tab count, with the `(count, label)` choices the pickers offer. Any whole number is
     /// valid; 0 means no limit.
     Count(&'static [(u32, &'static str)]),
+    /// Whole days, with the `(days, label)` choices the pickers offer. Any whole number is valid;
+    /// 0 means never.
+    Days(&'static [(u32, &'static str)]),
 }
 
 /// Metadata and validation specification for one `config.toml` parameter.
@@ -224,6 +227,42 @@ pub fn parse_minutes(raw: &str) -> Option<u32> {
         "" | "m" | "min" | "mins" | "minute" | "minutes" => Some(n),
         "h" | "hr" | "hrs" | "hour" | "hours" => n.checked_mul(60),
         "d" | "day" | "days" => n.checked_mul(1440),
+        _ => None,
+    }
+}
+
+/// The choices Settings and the command bar offer for `shelf.keep_days`, in days.
+pub const KEEP_DAYS_CHOICES: &[(u32, &str)] = &[
+    (0, "Never"),
+    (7, "7 days"),
+    (30, "30 days"),
+    (90, "90 days"),
+    (365, "1 year"),
+];
+
+/// A count of days as people say it: "Never" for 0, "1 day", "30 days", "1 year".
+pub fn days_label(days: u32) -> String {
+    match days {
+        0 => "Never".into(),
+        1 => "1 day".into(),
+        365 => "1 year".into(),
+        n => format!("{n} days"),
+    }
+}
+
+/// Days from what a person types: a whole number of days (`30`), `never` or `off` (0), or a number
+/// with a unit (`30 days`, `2 weeks`, `1 year`). `None` for anything else.
+pub fn parse_days(raw: &str) -> Option<u32> {
+    let t = raw.trim().to_ascii_lowercase();
+    if matches!(t.as_str(), "never" | "off") {
+        return Some(0);
+    }
+    let digits = t.find(|c: char| !c.is_ascii_digit()).unwrap_or(t.len());
+    let n: u32 = t[..digits].parse().ok()?;
+    match t[digits..].trim() {
+        "" | "d" | "day" | "days" => Some(n),
+        "w" | "week" | "weeks" => n.checked_mul(7),
+        "y" | "year" | "years" => n.checked_mul(365),
         _ => None,
     }
 }
@@ -432,6 +471,16 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Count(MAX_AWAKE_CHOICES),
     },
     SettingSpec {
+        key: "shelf.keep_days",
+        table: Some("shelf"),
+        field: "keep_days",
+        title: "Delete shelved items after",
+        description: "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
+        keywords: "shelf shelved let go archive delete expire keep days weeks forever never folders spaces",
+        section: SettingSection::General,
+        kind: SettingKind::Days(KEEP_DAYS_CHOICES),
+    },
+    SettingSpec {
         key: "spaces",
         table: None,
         field: "spaces",
@@ -632,6 +681,9 @@ pub fn parse_value(spec: &SettingSpec, raw: &str) -> Result<TomlValue, String> {
         SettingKind::Minutes(_) => parse_minutes(trimmed).map(TomlValue::Int).ok_or_else(|| {
             format!("invalid value '{raw}' for '{}' (expected whole minutes, such as 120, or 'never')", spec.key)
         }),
+        SettingKind::Days(_) => parse_days(trimmed).map(TomlValue::Int).ok_or_else(|| {
+            format!("invalid value '{raw}' for '{}' (expected whole days, such as 30, or 'never')", spec.key)
+        }),
         SettingKind::Count(_) => parse_max_awake(trimmed).map(TomlValue::Int).ok_or_else(|| {
             format!("invalid value '{raw}' for '{}' (expected 0..={MAX_AWAKE_CEILING} tabs, or 'no limit')", spec.key)
         }),
@@ -701,6 +753,7 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
         "ai.endpoint" => TomlValue::Str(cfg.ai.endpoint.clone()),
         "tabs.sleep_after" => TomlValue::Int(cfg.tabs.sleep_after),
         "tabs.max_awake" => TomlValue::Int(cfg.tabs.max_awake),
+        "shelf.keep_days" => TomlValue::Int(cfg.shelf.keep_days),
         other => panic!("unhandled SettingSpec key: {other}"),
     }
 }
@@ -739,6 +792,7 @@ pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) ->
         ("ai.endpoint", TomlValue::Str(s)) => cfg.ai.endpoint = s.clone(),
         ("tabs.sleep_after", TomlValue::Int(n)) => cfg.tabs.sleep_after = *n,
         ("tabs.max_awake", TomlValue::Int(n)) => cfg.tabs.max_awake = *n,
+        ("shelf.keep_days", TomlValue::Int(n)) => cfg.shelf.keep_days = *n,
         _ => return Err(format!("type mismatch applying value to '{}'", spec.key)),
     }
     Ok(())
@@ -762,6 +816,7 @@ pub fn display_value(cfg: &Config, spec: &SettingSpec) -> String {
         TomlValue::Int(n) => match spec.kind {
             SettingKind::Minutes(_) => minutes_label(n),
             SettingKind::Count(_) => max_awake_label(n),
+            SettingKind::Days(_) => days_label(n),
             _ => n.to_string(),
         },
         TomlValue::StrArray(items) => {
@@ -796,6 +851,7 @@ pub fn type_summary(kind: SettingKind) -> String {
         }
         SettingKind::Minutes(_) => "minutes (whole number, 0 = never)".into(),
         SettingKind::Count(_) => "tabs (whole number, 0 = no limit)".into(),
+        SettingKind::Days(_) => "days (whole number, 0 = never)".into(),
     }
 }
 
@@ -843,7 +899,7 @@ pub fn all_shortcut_commands() -> Vec<(&'static str, &'static str)> {
 
 /// Returns `Ok(())` if `id` is a valid bindable shortcut command id.
 pub fn validate_shortcut_id(id: &str) -> Result<(), String> {
-    if all_shortcut_commands().iter().any(|(cmd, _)| *cmd == id) {
+    if all_shortcut_commands().iter().any(|(cmd, _)| *cmd == crate::commands::current_id(id)) || Action::from_id(id).is_some() {
         Ok(())
     } else {
         Err(format!("unknown shortcut command '{id}'. Run `lointain keys list` to see all commands."))
@@ -854,8 +910,9 @@ pub fn validate_shortcut_id(id: &str) -> Result<(), String> {
 pub fn shortcut_title(id: &str) -> &str {
     all_shortcut_commands()
         .into_iter()
-        .find(|(cmd, _)| *cmd == id)
+        .find(|(cmd, _)| *cmd == crate::commands::current_id(id))
         .map(|(_, title)| title)
+        .or_else(|| Action::from_id(id).map(Action::title))
         .unwrap_or(id)
 }
 
@@ -971,6 +1028,7 @@ mod tests {
             ("ai.endpoint", "http://127.0.0.1:11434"),
             ("tabs.sleep_after", "45"),
             ("tabs.max_awake", "8"),
+            ("shelf.keep_days", "14"),
         ];
         assert_eq!(samples.len(), SETTINGS.len(), "sample list must cover every setting");
 
@@ -1034,6 +1092,11 @@ mod tests {
             ("tabs.sleep_after", "soon"),
             ("tabs.sleep_after", "2 weeks"),
             ("tabs.sleep_after", "99999999999"),
+            ("shelf.keep_days", ""),
+            ("shelf.keep_days", "-1"),
+            ("shelf.keep_days", "0.5"),
+            ("shelf.keep_days", "3 months"),
+            ("shelf.keep_days", "99999999 years"),
         ];
         for (key, raw) in bad_cases {
             assert!(
@@ -1099,6 +1162,20 @@ mod tests {
         // A file without the table gets it.
         let fresh = set_config_key("transparency = \"low\"\n", spec.table, spec.field, &TomlValue::Int(30));
         assert_eq!(Config::parse(&fresh).unwrap().tabs.sleep_after, 30);
+    }
+
+    /// `shelf.keep_days`: whole days, default 30, 0 = never, any number valid and shown as it is.
+    #[test]
+    fn keep_days_takes_any_whole_days() {
+        let spec = find("shelf.keep_days").expect("registered");
+        assert_eq!(default_value(spec), TomlValue::Int(30));
+        for (raw, days) in [("0", 0), ("never", 0), ("30", 30), ("45 days", 45), ("1 day", 1), ("2 weeks", 14), ("1 year", 365)] {
+            assert_eq!(parse_assignment(spec.key, raw).unwrap().1, TomlValue::Int(days), "{raw:?}");
+        }
+        for (days, label) in KEEP_DAYS_CHOICES.iter().copied().chain([(1, "1 day"), (45, "45 days")]) {
+            assert_eq!(days_label(days), label);
+            assert_eq!(parse_days(label), Some(days), "what a row shows reads back");
+        }
     }
 
     #[test]
