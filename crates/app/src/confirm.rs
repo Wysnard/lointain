@@ -129,7 +129,6 @@ pub fn single_close_undo(cap: SingleCloseCapture, kept_closed: bool) -> (Undo, &
             placement: cap.placement,
             index: cap.index,
             fallback_section: cap.fallback_section,
-            had_closed_entry: true,
         }
     };
     let undo = Undo {

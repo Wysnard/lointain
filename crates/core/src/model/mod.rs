@@ -558,6 +558,11 @@ impl Browser {
         id
     }
 
+    /// The id the next thing made gets: ids only grow, so it says what came before what.
+    pub fn next_id(&self) -> u64 {
+        self.next_id
+    }
+
     pub(crate) fn alloc_id(&mut self) -> u64 {
         self.fresh()
     }

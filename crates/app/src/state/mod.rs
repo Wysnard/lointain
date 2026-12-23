@@ -126,7 +126,7 @@ pub struct State {
     /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
     /// whose tab moved to a space with another jar (`jars.rs`).
     pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
-    /// Closed tabs' pages waiting behind Undo (`held.rs`).
+    /// Closed tabs' pages that hold something, waiting to come back (`held.rs`).
     pub held: crate::held::HeldPages,
     pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
@@ -254,7 +254,9 @@ pub struct State {
     pub nothing_loaded: bool,
     pub mods: Mods,
     pub mod_commands: Vec<ModCommand>,
-    pub closed: Vec<(SpaceId, String)>,
+    /// Closed tabs, oldest first, for ⇧⌘T (`shelf.rs`): memory only, never saved.
+    pub closed: Vec<lointain_core::shelf::ClosedTab>,
+    pub(crate) closed_seq: u64,
     pub sidebar: bool,
     /// How far the sidebar is out, 0 (hidden) to 1 (shown). Eases toward `sidebar`.
     pub sidebar_shown: f32,
@@ -583,6 +585,7 @@ impl State {
             mods,
             mod_commands,
             closed: vec![],
+            closed_seq: 0,
             saver: None,
             jar_map: Default::default(),
             jar_map_version: 0,

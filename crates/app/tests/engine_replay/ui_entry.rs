@@ -659,9 +659,8 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
         Command::FocusPage(4),
         // 5. Hover tile and click its close × button -> closes tab 4 and focuses tab 3.
         hold(4, 1),
-        // 6. Enter Private space -> extension tiles are hidden, and the close's Undo ends.
+        // 6. Enter Private space -> extension tiles are hidden.
         Command::FocusUi,
-        let_go(1),
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![bw]);
 

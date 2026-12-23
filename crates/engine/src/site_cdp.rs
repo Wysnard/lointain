@@ -13,6 +13,8 @@ pub(crate) enum SiteCdpOp {
     Busy { tab: TabKey, req: u64 },
     /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
     AudioSubscribe,
+    /// Fire-and-forget [`set_frozen`] acknowledgement.
+    Freeze,
     /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
     NavHistory { tab: TabKey, req: u64 },
     /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
@@ -240,10 +242,13 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             }
             if let Some(Some(why)) = answer {
                 emit(Event::BusyReason { tab, req, why: why.into() });
+                if is_held_key(tab) && why != "playing" {
+                    freeze_later(tab);
+                }
             }
             emit(Event::Busy { tab, req, busy });
         }
-        SiteCdpOp::AudioSubscribe => {}
+        SiteCdpOp::AudioSubscribe | SiteCdpOp::Freeze => {}
         SiteCdpOp::NavHistory { tab, req } => {
             let (current_index, entries) = if ok {
                 parse_nav_history_result(text).unwrap_or_default()
@@ -323,6 +328,34 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
         serde_json::Value::String(s) if s == "playing" => Some(Some("playing")),
         _ => None,
     }
+}
+
+/// Stops `key`'s page where it is, or lets it go on: Chromium's own page freezing, which keeps the
+/// document and everything typed in it but runs no timer, script or request. A closed tab's page
+/// waits frozen (`hold_tab`), so it does nothing behind the person's back: it stops talking to its
+/// site, costs no processor time and asks for nothing. One with a download running is not frozen:
+/// the page may be making the file.
+pub(crate) fn set_frozen(key: TabKey, frozen: bool) {
+    send_internal_site_cdp(key, "Page.setWebLifecycleState", serde_json::json!({ "state": if frozen { "frozen" } else { "active" } }), SiteCdpOp::Freeze);
+}
+
+thread_local! {
+    static FREEZE_DUE: RefCell<Vec<TabKey>> = const { RefCell::new(Vec::new()) };
+}
+
+/// [`set_frozen`] on the next turn of the main loop: Chromium takes no new question from inside
+/// the answer to another. A page given back to its tab meanwhile has another key, and stays awake.
+fn freeze_later(key: TabKey) {
+    FREEZE_DUE.with(|d| d.borrow_mut().push(key));
+    extern "C" fn due(_: *mut c_void) {
+        for key in FREEZE_DUE.with(|d| std::mem::take(&mut *d.borrow_mut())) {
+            set_frozen(key, true);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    mac::on_main_after(0, due);
+    #[cfg(not(target_os = "macos"))]
+    due(std::ptr::null_mut());
 }
 
 /// Drops the questions `key`'s page has not answered, so they do not pile up behind a page that

@@ -550,7 +550,7 @@ impl State {
     }
 
     /// Closes all currently selected tabs using Lointain's close semantics:
-    /// - Regular tabs are removed and pushed to `self.closed`.
+    /// - Regular tabs are removed and remembered (`State::closed`).
     /// - Open kept tabs close their running page and remain as muted links.
     /// - Already-closed resting kept links stay intact.
     /// Records a targeted Undo entry that restores exact ordering, folder membership, splits, and
@@ -591,18 +591,18 @@ impl State {
             let Some(tab_before) = self.b.tab(id).cloned() else { continue };
             let was_native = self.is_native_tab(id);
             let was_settings = self.is_settings_tab(id);
+            let Some(kind) = self.kind_of(id) else { continue };
             let Some(&(placement, index, fallback_section)) = origins.get(&id) else { continue };
             if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
                 self.close_link_preview_quiet();
             }
             match self.b.close_page(id) {
                 Ok(CloseOutcome::Removed) => {
-                    self.closed.push((space, tab_before.url.clone()));
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                    if !was_native {
-                        self.hold_or_close(&tab_before, entries.len());
-                    } else if was_settings {
+                    let page = if was_native { None } else { self.hold_or_close(&tab_before, entries.len()) };
+                    self.note_closed(&tab_before, kind, false, page);
+                    if was_settings {
                         self.settings.recording_key = None;
                         self.settings.reset_armed = false;
                         self.settings.feedback = None;
@@ -617,7 +617,6 @@ impl State {
                         placement,
                         index,
                         fallback_section,
-                        had_closed_entry: true,
                     });
                 }
                 Ok(CloseOutcome::KeptClosed) => {
@@ -625,7 +624,8 @@ impl State {
                     self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                     if !was_native && (self.created.contains(&id) || !self.engine_live) {
-                        self.hold_or_close(&tab_before, entries.len());
+                        let page = self.hold_or_close(&tab_before, entries.len());
+                        self.note_closed(&tab_before, kind, true, page);
                     }
                     self.nav.remove(&id);
                     self.forget_tab(id);

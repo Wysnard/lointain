@@ -120,14 +120,9 @@ pub fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
     false
 }
 
-/// What closing `tab` sends when it has a page: its page waits behind Undo, the `n`th to do so.
+/// What closing `tab` sends when it has a page: its page waits, hidden, the `n`th to do so.
 pub fn hold(tab: u64, n: u64) -> Command {
     Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
-}
-
-/// The `n`th page kept behind Undo is let go.
-pub fn let_go(n: u64) -> Command {
-    Command::CloseTab(lointain_engine::HELD_BASE + n)
 }
 
 pub fn cmd(c: char) -> KeyEvent {

@@ -40,6 +40,7 @@ pub mod private;
 pub mod recovery;
 pub mod selection_drag;
 pub mod settings;
+pub mod shelf;
 mod scenes;
 pub mod sidebar_peek;
 pub mod site_info;
@@ -632,7 +633,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     } else {
         s.toast_last_clock = None;
     }
-    s.reap_held();
+    if let Some(secs) = s.reap_held(clock) {
+        tx.wake_after(Duration::from_secs_f64(secs));
+    }
     changed |= history_store::poll(s);
     history_sweep::poll(s);
     if let Some(fb) = &s.settings.feedback

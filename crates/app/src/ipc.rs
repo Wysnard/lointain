@@ -1180,11 +1180,11 @@ fn folder_info(s: &State, fid: lointain_core::FolderId) -> Option<FolderInfo> {
 fn folder_request(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
     // A command from the terminal is not a gesture in the window: it leaves the window's Undo
     // (what the person last did there) and toasts as they were.
-    // Pages it closes have no Undo to wait for; those waiting behind the window's Undo stay.
-    let (undo, toast) = (s.undo.take(), s.toast.clone());
-    let kept = s.set_held_aside();
+    // Pages it closes with typed text wait for ⇧⌘T or the shelf, as any.
+    let (undo, toast, offer) = (s.undo.take(), s.toast.clone(), s.held.offer());
     let out = folder_step(s, cmd);
-    s.put_held_back(kept);
+    s.held.seal();
+    s.held.set_offer(offer);
     s.undo = undo;
     s.toast = toast;
     out
@@ -1381,7 +1381,8 @@ fn folder_step(s: &mut State, cmd: FolderCmd) -> (IpcResponse, bool) {
         FolderCmd::Restore { archive } => {
             let cur = s.b.active_space;
             match s.b.restore_archived_folder(lointain_core::ArchiveId(archive), cur) {
-                Ok((_, fid, _)) => {
+                Ok((_, fid, tabs)) => {
+                    s.bring_back_shelved(lointain_core::ArchiveId(archive), &tabs);
                     s.settle_runs();
                     s.dirty = true;
                     changed(s, fid)

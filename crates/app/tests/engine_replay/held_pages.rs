@@ -3,7 +3,7 @@ use lointain::drag::UndoKind;
 use lointain_core::{Section, SpaceId};
 use lointain_engine::HELD_BASE;
 
-// ---- closed pages kept behind Undo (`held.rs`) ---------------------------------------------------
+// ---- closed pages kept for what was typed in them (`held.rs`) ---------------------------------------------------
 
 const FORM: &str = "127.0.0.1:47183/form.html";
 
@@ -55,7 +55,8 @@ fn undo(rt: &mut Runtime<State>) {
 
 /// ⌘W on a page with a half-written reply, against real Chromium's answers (hold.jsonl): the tab
 /// goes at once, with no dialog; Undo brings back the page itself, whose text is still there (it
-/// says "typing" when a move asks). Closed again and left alone, it goes when Undo's time is up.
+/// says "typing" when a move asks). Closed again, it waits past the toast and goes when its own
+/// time is up.
 #[test]
 fn undo_brings_back_the_page_with_its_text() {
     let (mut rt, replay) = app(trace("hold.jsonl"));
@@ -81,7 +82,9 @@ fn undo_brings_back_the_page_with_its_text() {
         rt.frame(1.0);
     }
     assert!(rt.state.visible_toast().is_none(), "Undo's time is up");
-    assert!(rt.state.held.tabs().is_empty(), "and the page went with it");
+    assert_eq!(rt.state.held.tabs(), vec![TabId(3)], "and the page still waits");
+    rt.frame(lointain::held::HELD_FOR);
+    assert!(rt.state.held.tabs().is_empty(), "until its own time is up");
     played_to_the_end(&replay, "hold");
 }
 
@@ -105,43 +108,102 @@ fn only_a_page_holding_something_is_kept() {
     }
 }
 
-/// A page that never answers (its own dialog holds it) is kept, and goes when Undo goes: another
-/// notice, a dismissed toast, a change no Undo survives.
+/// The gap this closes: a page with typed text no longer goes with its toast. Whatever ends the
+/// Undo (another notice, a dismissal, private browsing), ⇧⌘T still brings the page itself back.
 #[test]
-fn a_kept_page_goes_when_its_undo_does() {
-    let ends: [(&str, fn(&mut Runtime<State>)); 3] = [
+fn a_kept_page_outlives_its_toast() {
+    let ends: [(&str, fn(&mut Runtime<State>)); 4] = [
         ("another notice", |rt| rt.state.notify("Copied")),
         ("dismissed", |rt| {
             rt.state.dismiss_toast();
         }),
-        ("private browsing opened", |rt| rt.state.open_private()),
+        ("its time was up", |rt| {
+            for _ in 0..8 {
+                rt.frame(1.0);
+            }
+        }),
+        ("private browsing came and went", |rt| {
+            rt.state.open_private();
+            settle(rt);
+            rt.state.end_private();
+        }),
     ];
     for (what, end) in ends {
         let (mut rt, replay) = live();
         let t = open(&mut rt, "https://a.example/");
         rt.state.close(t);
-        settle(&mut rt);
-        assert_eq!(rt.state.held.tabs(), vec![t]);
+        answer(&mut rt, &replay, 1, "typing");
         let sent = sent_by(&mut rt, &replay, end);
-        assert!(sent.contains(&let_go(1)), "{what}: {sent:?}");
-        assert!(rt.state.held.tabs().is_empty());
+        assert!(!sent.contains(&let_go(1)), "{what}: {sent:?}");
+        assert!(!rt.state.can_undo_move() || !rt.state.toast.offers_undo(), "{what}: no Undo any more");
+        assert_eq!(rt.state.held.tabs(), vec![t], "{what}");
+        let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+        assert!(sent.contains(&back(1, rt.state.b.current().active.unwrap())), "{what}: {sent:?}");
     }
 }
 
-/// Closing one tab after another: the last close is the one Undo brings back, so the page of the
-/// one before goes when its Undo is replaced.
+/// Two tabs closed one after the other: Undo brings the second back with its text, and ⇧⌘T the
+/// first with its own. The same with ⇧⌘T alone, for two tabs at one address.
 #[test]
-fn a_second_close_lets_the_first_page_go() {
+fn closing_one_tab_after_another_loses_neither_page() {
     let (mut rt, replay) = live();
     let (a, b) = (open(&mut rt, "https://a.example/"), open(&mut rt, "https://b.example/"));
     rt.state.close(b);
     answer(&mut rt, &replay, 1, "typing");
     let sent = sent_by(&mut rt, &replay, |rt| rt.state.close(a));
-    assert_eq!(sent, [hold(a.0, 2), let_go(1)]);
+    assert_eq!(sent, [hold(a.0, 2)]);
     answer(&mut rt, &replay, 2, "typing");
     let sent = sent_by(&mut rt, &replay, undo);
     assert!(sent.contains(&back(2, a)), "{sent:?}");
     assert!(rt.state.b.tab(b).is_none());
+    assert_eq!(rt.state.held.tabs(), vec![b], "the first still waits");
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+    assert!(sent.contains(&back(1, rt.state.b.current().active.unwrap())), "{sent:?}");
+    assert!(rt.state.held.tabs().is_empty() && rt.state.closed.is_empty());
+
+    let (c, d) = (open(&mut rt, "https://same.example/"), open(&mut rt, "https://same.example/"));
+    for (t, n, title) in [(c, 3, "Draft C"), (d, 4, "Draft D")] {
+        deliver(&mut rt, &replay, Event::Title(t.0, title.into()));
+        rt.state.close(t);
+        answer(&mut rt, &replay, n, "typing");
+    }
+    for (n, title) in [(4, "Draft D"), (3, "Draft C")] {
+        let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+        let again = rt.state.b.current().active.unwrap();
+        assert!(sent.contains(&back(n, again)), "{title}: {sent:?}");
+        assert_eq!(rt.state.b.tab(again).map(|t| t.title.as_str()), Some(title));
+    }
+}
+
+/// At most HELD_MAX pages wait, the last ones closed, and those of an Undo still on offer never
+/// count: closing many at once loses none while Undo can bring them all back. A page that has not
+/// answered yet pushes none out.
+#[test]
+fn only_the_last_few_pages_wait_but_all_of_an_undo_on_offer_do() {
+    use lointain::held::HELD_MAX;
+    let (mut rt, replay) = live();
+    let n = HELD_MAX + 3;
+    let tabs: Vec<TabId> = (0..n).map(|i| open(&mut rt, &format!("https://{i}.example/"))).collect();
+    close_selected(&mut rt, &tabs);
+    for i in 1..=n {
+        answer(&mut rt, &replay, i as u64, "typing");
+    }
+    assert_eq!(rt.state.held.tabs(), tabs, "Undo can bring all of them back");
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert_eq!(rt.state.held.tabs(), tabs[3..], "then only the last few wait");
+    assert_eq!(rt.state.closed.len(), n, "the others still reopen, at their address");
+
+    // Empty pages closed after them, not answered yet, take nobody's place.
+    let empty: Vec<TabId> = (0..3).map(|i| open(&mut rt, &format!("https://e{i}.example/"))).collect();
+    close_selected(&mut rt, &empty);
+    rt.state.dismiss_toast();
+    settle(&mut rt);
+    assert_eq!(rt.state.held.tabs().len(), HELD_MAX + 3);
+    for i in 1..=3 {
+        answer(&mut rt, &replay, (n + i) as u64, "");
+    }
+    assert_eq!(rt.state.held.tabs(), tabs[3..]);
 }
 
 /// Several selected tabs closed at once: Undo gives the one with text its page, and the others
@@ -221,7 +283,8 @@ fn an_archived_spaces_undo_brings_back_its_page_with_text() {
 }
 
 /// A pinned or kept tab closes its page and keeps its row. Undo gives the row its page back, even
-/// when the row was opened again meanwhile (that newer page gives way).
+/// when the row was opened again meanwhile: that newer page steps aside, kept too if it holds
+/// text, and ⇧⌘T swaps the two back.
 #[test]
 fn a_kept_tabs_undo_brings_back_its_page_with_text() {
     for (pinned, reopened) in [(false, false), (true, false), (false, true)] {
@@ -236,16 +299,109 @@ fn a_kept_tabs_undo_brings_back_its_page_with_text() {
             rt.state.select(t);
             settle(&mut rt);
             assert!(rt.state.created.contains(&t));
+            assert_eq!(rt.state.b.tab(t).map(|t| t.url.as_str()), Some("https://a.example/start"), "the link opens where it was kept");
         }
         let sent = sent_by(&mut rt, &replay, undo);
         assert!(sent.contains(&back(1, t)), "{sent:?}");
-        assert_eq!(sent.contains(&Command::CloseTab(t.0)), reopened, "{sent:?}");
-        // Chromium's word that the newer page closed does not close the tab.
-        if reopened {
-            deliver(&mut rt, &replay, Event::Closed(t.0));
-        }
+        assert_eq!(sent.contains(&hold(t.0, 2)), reopened, "{sent:?}");
         assert_eq!(rt.state.b.tab(t).map(|t| (t.url.as_str(), t.open)), Some(("https://a.example/draft", true)));
+        if reopened {
+            answer(&mut rt, &replay, 2, "typing");
+            let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+            assert!(sent.contains(&back(2, t)) && sent.contains(&hold(t.0, 3)), "{sent:?}");
+            assert_eq!(rt.state.b.tab(t).map(|t| t.url.as_str()), Some("https://a.example/start"));
+        }
+        assert!(rt.state.b.check().is_empty());
     }
+}
+
+/// A kept tab's page outlives the toast too: ⇧⌘T opens the row with it. Once the page is gone
+/// there is nothing to reopen (the link is still in the sidebar), and a link removed from its
+/// Space comes back as a kept link.
+#[test]
+fn reopening_a_kept_tab_uses_its_row() {
+    let (mut rt, replay) = live();
+    let front = open(&mut rt, "https://front.example/");
+    let t = open(&mut rt, "https://a.example/");
+    rt.state.b.keep_tab(t).unwrap();
+    for (n, why) in [(1, "typing"), (2, "")] {
+        rt.state.close(t);
+        answer(&mut rt, &replay, n, why);
+        rt.state.notify("Copied");
+        settle(&mut rt);
+        let tabs = rt.state.b.tabs.len();
+        let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+        assert_eq!(sent.contains(&back(n, t)), why == "typing", "{sent:?}");
+        assert_eq!(rt.state.b.tabs.len(), tabs, "no second tab");
+        assert_eq!(rt.state.b.current().active, Some(if why == "typing" { t } else { front }));
+    }
+    rt.state.remove_tab(t);
+    rt.state.notify("Copied");
+    settle(&mut rt);
+    rt.state.reopen();
+    let again = rt.state.b.current().active.unwrap();
+    assert_eq!(rt.state.b.current().kept, vec![again]);
+}
+
+/// A folder's page with text comes back when the folder does, long after the Undo went: from the
+/// archive, in its own place, whatever else closed since.
+#[test]
+fn a_restored_folder_or_space_gets_its_page_back() {
+    let (mut rt, replay) = live();
+    let sp = rt.state.b.active_space;
+    let tabs: Vec<TabId> = ["a", "a", "b"].iter().map(|h| open(&mut rt, &format!("https://{h}.example/"))).collect();
+    let other = open(&mut rt, "https://other.example/");
+    let fid = rt.state.b.create_folder(sp, "Trip", Section::Kept, &tabs).unwrap();
+    rt.state.archive_folder(fid);
+    for (n, why) in [(1, ""), (2, "typing"), (3, "")] {
+        answer(&mut rt, &replay, n, why);
+    }
+    assert_eq!(rt.state.held.tabs(), vec![tabs[1]]);
+    rt.state.close(other);
+    answer(&mut rt, &replay, 4, "typing");
+    let id = rt.state.b.archived_folders[0].id;
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_archived_folder(id));
+    let f = rt.state.b.current().folders[0].tabs.clone();
+    assert!(sent.contains(&back(2, f[1])), "the second of two tabs at one address: {sent:?}");
+    assert_eq!(rt.state.held.tabs(), vec![other], "the other page still waits for its own tab");
+
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.state.switch_space(work);
+    let (x, y) = (open(&mut rt, "https://x.example/"), open(&mut rt, "https://y.example/"));
+    rt.state.close(y);
+    answer(&mut rt, &replay, 5, "typing");
+    rt.state.archive_space(work);
+    answer(&mut rt, &replay, 6, "typing");
+    rt.state.notify("Copied");
+    let sent = sent_by(&mut rt, &replay, settle);
+    assert!(sent.is_empty(), "both wait with the Space, and so does the tab closed in it before: {sent:?}");
+    let aid = rt.state.b.archived[0].id;
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_archived_space(aid));
+    let again = rt.state.b.current().tabs[0];
+    assert_ne!(again, x);
+    assert!(sent.contains(&back(6, again)) && !sent.iter().any(|c| matches!(c, Command::CreateTab { .. })), "its page, and no other is made: {sent:?}");
+    // Undoing the restore keeps the text as well: it goes back to waiting.
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.contains(&hold(again.0, 7)), "{sent:?}");
+    answer(&mut rt, &replay, 7, "typing");
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.restore_archived_space(aid));
+    assert!(sent.contains(&back(7, rt.state.b.current().tabs[0])), "{sent:?}");
+    let sent = sent_by(&mut rt, &replay, |rt| rt.state.reopen());
+    assert!(sent.contains(&back(5, rt.state.b.current().active.unwrap())), "{sent:?}");
+    assert_eq!(rt.state.b.current().name, "Work", "and the tab closed in Work before opens in Work");
+
+    // Deleting it for good does not wait.
+    let work = rt.state.b.active_space;
+    rt.state.archive_space(work);
+    answer(&mut rt, &replay, 8, "typing");
+    answer(&mut rt, &replay, 9, "typing");
+    assert_eq!(rt.state.held.tabs().len(), 3);
+    rt.state.delete_archived_space(aid);
+    let aid = rt.state.b.archived.last().map(|a| a.id);
+    if let Some(aid) = aid {
+        rt.state.delete_archived_space(aid);
+    }
+    assert_eq!(rt.state.held.tabs(), vec![other]);
 }
 
 /// ⌘W then ⇧⌘T: the reopened tab takes the page itself, and Undo no longer offers a second copy.
@@ -280,18 +436,22 @@ fn reopening_a_tab_takes_its_kept_page() {
 #[test]
 fn nothing_kept_outlives_private_browsing() {
     let (mut rt, replay) = live();
+    let normal = open(&mut rt, "https://normal.example/");
+    rt.state.close(normal);
+    answer(&mut rt, &replay, 1, "typing");
     rt.state.open_private();
     let (a, b) = (open(&mut rt, "https://a.example/"), open(&mut rt, "https://b.example/"));
     rt.state.close(b);
-    answer(&mut rt, &replay, 1, "typing");
-    let sent = sent_by(&mut rt, &replay, undo);
-    assert!(sent.contains(&back(1, b)), "Undo works inside: {sent:?}");
-    rt.state.close(b);
     answer(&mut rt, &replay, 2, "typing");
+    let sent = sent_by(&mut rt, &replay, undo);
+    assert!(sent.contains(&back(2, b)), "Undo works inside: {sent:?}");
+    rt.state.close(b);
+    answer(&mut rt, &replay, 3, "typing");
     let sent = sent_by(&mut rt, &replay, |rt| rt.state.end_private());
     let at = |c: &Command| sent.iter().position(|s| s == c).unwrap_or_else(|| panic!("{c:?} in {sent:?}"));
-    assert!(at(&let_go(2)) < at(&Command::EndPrivate) && at(&Command::CloseTab(a.0)) < at(&Command::EndPrivate));
-    assert!(rt.state.held.tabs().is_empty() && rt.state.undo.is_none());
+    assert!(at(&let_go(3)) < at(&Command::EndPrivate) && at(&Command::CloseTab(a.0)) < at(&Command::EndPrivate));
+    assert_eq!(rt.state.held.tabs(), vec![normal], "a normal Space's page is not the session's: it stays");
+    assert!(rt.state.undo.is_none() && rt.state.closed.iter().all(|c| c.tab.id == normal));
 
     rt.state.open_private();
     let only = open(&mut rt, "https://a.example/");
@@ -381,5 +541,5 @@ fn page_news_does_not_end_a_folders_undo_but_an_edit_does() {
     rt.state.b.rename_space(sp, "Home").unwrap();
     assert!(!rt.state.can_undo_move());
     let sent = sent_by(&mut rt, &replay, settle);
-    assert!(sent.contains(&let_go(1)), "the page has nothing left to wait for: {sent:?}");
+    assert!(!sent.contains(&let_go(1)), "its page still waits for ⇧⌘T: {sent:?}");
 }

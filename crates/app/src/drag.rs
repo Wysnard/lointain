@@ -428,7 +428,6 @@ pub enum ClosedTabRestore {
         placement: Placement,
         index: usize,
         fallback_section: Section,
-        had_closed_entry: bool,
     },
     KeptClosed {
         id: TabId,
@@ -817,8 +816,9 @@ impl State {
     /// restoring a Markers browser snapshot), closing any CEF pages no longer open and refocusing.
     pub fn undo_move(&mut self) {
         self.undo_move_inner();
-        // Pages the Undo did not take back (it could not run) have nothing left to wait for.
-        self.release_held();
+        // It ran, or it cannot: the pages it did not take back wait for ⇧⌘T or the shelf, if those
+        // name them.
+        self.held.set_offer(0);
         // A tab put back in a space with another jar gets its page made again there.
         self.rehome_pages();
         // What the Undo brought back never shows a run going with no agent behind it.
@@ -959,27 +959,22 @@ impl State {
                 if !self.b.space(space).is_some_and(|sp| sp.private == private) {
                     return;
                 }
-                let mut removed: Vec<(Tab, Placement, usize, Section, bool)> = Vec::new();
+                self.clear_way_for_undo();
+                let mut removed: Vec<(Tab, Placement, usize, Section)> = Vec::new();
                 let mut kept_reopen: Vec<(TabId, String, String)> = Vec::new();
                 for e in entries {
                     match e {
-                        ClosedTabRestore::Removed { tab, placement, index, fallback_section, had_closed_entry } => {
-                            removed.push((tab, placement, index, fallback_section, had_closed_entry));
+                        ClosedTabRestore::Removed { tab, placement, index, fallback_section } => {
+                            removed.push((tab, placement, index, fallback_section));
                         }
                         ClosedTabRestore::KeptClosed { id, prev_url, prev_title } => {
                             kept_reopen.push((id, prev_url, prev_title));
                         }
                     }
                 }
-                // Remove corresponding closed-tab stack entries from the tail in reverse push order.
-                for (tab, _, _, _, had_closed) in removed.iter().rev() {
-                    if *had_closed && self.closed.last().is_some_and(|(sp, u)| *sp == space && u == &tab.url) {
-                        self.closed.pop();
-                    }
-                }
                 // Re-insert removed tabs in ascending original index order so list ordering matches exactly.
-                removed.sort_by_key(|(_, _, idx, _, _)| *idx);
-                for (tab, placement, index, fallback_section, _) in removed {
+                removed.sort_by_key(|(_, _, idx, _)| *idx);
+                for (tab, placement, index, fallback_section) in removed {
                     let _ = self.b.restore_removed_tab(tab, space, placement, index, fallback_section);
                 }
                 for (id, prev_url, prev_title) in kept_reopen {
@@ -1004,6 +999,7 @@ impl State {
             UndoKind::Snapshot { mut browser, .. } => {
                 browser.carry_jars_from(&self.b);
                 browser.carry_page_news_from(&self.b);
+                self.clear_way_for_undo();
                 // Close CEF tabs for any tab that is absent or closed in the restored snapshot.
                 let to_close: Vec<TabId> = self
                     .created
@@ -1033,9 +1029,6 @@ impl State {
             UndoKind::LetGoFolder { space, folder, position } => {
                 if let Ok((_, ids)) = self.b.put_back_folder(space, &folder, position) {
                     self.bring_back_held(Some(&ids));
-                    // Its pages come back with the folder: take them off the reopen list.
-                    let urls: Vec<&str> = folder.tabs.iter().map(|t| t.url.as_str()).collect();
-                    self.closed.retain(|(s, u)| *s != space || !urls.contains(&u.as_str()));
                     self.dirty = true;
                 }
             }
@@ -1043,6 +1036,7 @@ impl State {
                 if let Ok(back) = self.b.restore_archived_space_at(archive_id, Some(restore_index), was_active_space) {
                     let ids: Vec<TabId> = self.b.space(back).map(|s| s.ordered().collect()).unwrap_or_default();
                     self.bring_back_held(Some(&ids));
+                    self.closed_back_with_space(archive_id, back);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
                     if was_active_space {
@@ -1051,18 +1045,23 @@ impl State {
                 }
             }
             UndoKind::RestoreArchivedSpace { space_id, archive_id, archive_index, archived_at, .. } => {
-                if let Ok(closed) = self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)) {
-                    for id in closed {
+                let before: Vec<Tab> = self.b.space(space_id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
+                if self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)).is_ok() {
+                    for (slot, tab) in before.iter().enumerate() {
+                        let id = tab.id;
                         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                        if self.created.remove(&id) {
-                            self.engine.send(lointain_engine::Command::CloseTab(id.0));
+                        if self.created.contains(&id) {
+                            self.hold_or_close(tab, slot);
                         }
                         self.favicons.remove(&id);
                         self.favicon_origin.remove(&id);
                         self.nav.remove(&id);
                         self.forget_tab(id);
                     }
-                    self.closed.retain(|(sp, _)| *sp != space_id);
+                    // What was typed in its pages since waits with it, as when it was let go.
+                    self.held.went_with(archive_id);
+                    self.held.seal();
+                    self.closed_wait_with_space(space_id, archive_id);
                     crate::spaces_footer::reveal_active(self);
                     self.dirty = true;
                     self.keys_to_page(had_page);

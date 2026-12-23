@@ -79,7 +79,7 @@ fn single_regular_and_preserved_tab_close_immediately_with_targeted_undo_and_no_
     assert!(rt.state.b.tab(t1).is_some(), "Undo restored closed regular tab");
     assert_eq!(rt.state.b.current().active, Some(t1), "Undo restored activity");
     assert!(rt.state.b.tab(newer).is_some(), "targeted Undo preserved unrelated newer tab");
-    assert!(rt.state.closed.iter().all(|(_, u)| u != "https://fieldnotes.travel/dolomites"));
+    assert!(rt.state.closed.iter().all(|c| c.tab.url != "https://fieldnotes.travel/dolomites"));
 
     // 2. Closing a regular tab inside a folder restores exact folder membership on Undo.
     rt.state.close(t2);

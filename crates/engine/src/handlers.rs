@@ -33,8 +33,14 @@ wrap_client! {
             Some(LointainDownloads::new(self.key.clone()))
         }
         fn dialog_handler(&self) -> Option<DialogHandler> {
-            // Only the hidden extension manager page: pages keep Chromium's own file picker.
-            (key_of(&self.key) == MANAGER).then(LointainManagerDialogs::new)
+            // Only the hidden extension manager page and a closed tab's kept page: pages on
+            // screen keep Chromium's own file picker.
+            let k = key_of(&self.key);
+            if is_held_key(k) { Some(HeldFileDialogs::new()) } else { (k == MANAGER).then(LointainManagerDialogs::new) }
+        }
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            // A page on screen keeps Chromium's own prompts.
+            is_held_key(key_of(&self.key)).then(HeldPermissions::new)
         }
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
             Some(LointainJsDialogs::new(self.key.clone()))
@@ -55,9 +61,9 @@ wrap_client! {
 // Chrome-style browser still asks), so its "Leave site?" came up after the tab was gone: over the
 // window, for a page nobody could see, and Cancel left that page running with no tab (a ghost
 // that kept its network, timers and sound until quit). The person already chose to close it:
-// such a page is let go at once. A page kept behind Undo (`hold_tab`) says nothing either: it is
-// not on screen, so its own dialogs are dropped, and leaving by itself is refused, as the text it
-// guards is what Undo brings back.
+// such a page is let go at once. A closed tab's page kept for its text (`hold_tab`) says nothing
+// either: it is not on screen, so its own dialogs are dropped, and leaving by itself is refused,
+// as the text it guards is what Undo, ⇧⌘T and the shelf bring back.
 wrap_jsdialog_handler! {
     pub(crate) struct LointainJsDialogs {
         key: SharedKey,
@@ -120,7 +126,7 @@ mod unload_tests {
     fn only_a_closed_tab_s_leave_site_is_answered_without_asking() {
         assert!(leaving_page(7, false), "a closed tab's page is let go");
         assert!(!leaving_page(7, true), "an open tab's page asks the person");
-        assert!(leaving_page(HELD_BASE + 1, false), "a page kept behind Undo is let go once Undo is over");
+        assert!(leaving_page(HELD_BASE + 1, false), "a closed tab's kept page is let go without asking");
         assert!(!leaving_page(LINK_PREVIEW_BASE + 1, false), "a preview window keeps Chromium's dialog");
         assert!(!leaving_page(POPOVER, false), "the extension popup keeps Chromium's dialog");
     }
@@ -152,6 +158,60 @@ wrap_dialog_handler! {
                 }
                 None => cb.cancel(),
             }
+            1
+        }
+    }
+}
+
+// A closed tab's page kept for its text (`hold_tab`) is out of sight for minutes: whatever it
+// asks the person for is refused at once, with nothing shown.
+wrap_permission_handler! {
+    pub(crate) struct HeldPermissions;
+    impl PermissionHandler {
+        fn on_request_media_access_permission(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _requesting_origin: Option<&CefString>,
+            _requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            cb.cancel();
+            1
+        }
+        fn on_show_permission_prompt(
+            &self,
+            _browser: Option<&mut Browser>,
+            _prompt_id: u64,
+            _requesting_origin: Option<&CefString>,
+            _requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            // Not a "no" Chromium would remember for the site.
+            cb.cont(PermissionRequestResult::DISMISS);
+            1
+        }
+    }
+}
+
+wrap_dialog_handler! {
+    pub(crate) struct HeldFileDialogs;
+    impl DialogHandler {
+        fn on_file_dialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _mode: FileDialogMode,
+            _title: Option<&CefString>,
+            _default_file_path: Option<&CefString>,
+            _accept_filters: Option<&mut CefStringList>,
+            _accept_extensions: Option<&mut CefStringList>,
+            _accept_descriptions: Option<&mut CefStringList>,
+            callback: Option<&mut FileDialogCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            cb.cancel();
             1
         }
     }
@@ -537,10 +597,16 @@ wrap_display_handler! {
             } else {
                 tabs.remove(&key);
             }
+            drop(tabs);
+            if using && is_held_key(key) {
+                // A closed tab's page never holds the camera or the microphone: the app lets it go.
+                emit(Event::BusyReason { tab: key, req: 0, why: "in a call".into() });
+                emit(Event::Busy { tab: key, req: 0, busy: true });
+            }
         }
         fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
             let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) {
+            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) || is_held_key(key) {
                 return;
             }
             set_tab_html_fullscreen(key, fullscreen != 0);
@@ -644,6 +710,10 @@ wrap_life_span_handler! {
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
             let key = key_of(&self.key);
+            if is_held_key(key) {
+                // A closed tab's page opens nothing.
+                return 1;
+            }
             let url = target_url.map(|u| u.to_string()).unwrap_or_default();
             let frame_name = target_frame_name.map(|n| n.to_string()).unwrap_or_default();
             let unnamed_blank = frame_name.is_empty() || frame_name.eq_ignore_ascii_case("_blank");
@@ -861,6 +931,11 @@ wrap_request_handler! {
             }
             let (Some(frame), Some(request)) = (frame, request) else { return 0 };
             let is_main = frame.is_main() != 0;
+            if is_main && is_held_key(key) {
+                // A closed tab's page is kept for what is typed in it: leaving by itself (a
+                // timed sign-out, a redirect, a mail link) would lose that.
+                return 1;
+            }
             if !is_main || user_gesture == 0 || is_redirect != 0 {
                 return 0;
             }

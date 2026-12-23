@@ -94,12 +94,12 @@ pub const SWEEPER: TabKey = u64::MAX - 5;
 /// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
 pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
 
-/// Base key for the pages of tabs closed a moment ago, kept while Undo can bring them back
+/// Base key for the pages of closed tabs that hold something, kept while they can come back
 /// ([`seam::Command::HoldTab`]): between the lingering downloads' range and the previews'. The
 /// app picks the keys. No tab uses one, so whatever such a page reports lands on no row.
 pub const HELD_BASE: TabKey = 3 << 59;
 
-/// True when `key` belongs to a closed tab's page kept behind Undo.
+/// True when `key` belongs to a closed tab's kept page.
 pub fn is_held_key(key: TabKey) -> bool {
     (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)
 }
@@ -1623,6 +1623,10 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     });
     // A question asked under the old key would be answered with it.
     forget_busy_questions(from);
+    if is_held_key(from) {
+        set_frozen(from, false);
+        eval(from, LET_PRINT);
+    }
     TABS.with(|t| {
         let mut map = t.borrow_mut();
         if let Some(mut win) = map.remove(&from) {
@@ -1896,7 +1900,14 @@ fn leave_page_slot(key: TabKey) -> bool {
     fullscreen.is_some()
 }
 
-/// Answers [`seam::Command::HoldTab`]: the person closed tab `key`, and Undo may bring it back.
+/// `window.print()` in a page kept out of sight does nothing: Chromium has no say in it to give,
+/// and its print window would stop the page and come up once the page is shown again. The rest of
+/// what a page can ask the person for is refused by the handlers (`HeldPermissions` and beside it).
+const HUSH_PRINT: &str = "(() => { const k = Symbol.for('lointain.print'); if (!window[k]) { window[k] = window.print; window.print = () => {}; } })()";
+/// Gives a page shown again its `window.print` back.
+const LET_PRINT: &str = "(() => { const k = Symbol.for('lointain.print'); if (window[k]) { window.print = window[k]; delete window[k]; } })()";
+
+/// Answers [`seam::Command::HoldTab`]: the person closed tab `key`, and may want it back.
 /// Its live page moves off the tab's key to `hold` (the tab's key may get a new page at once),
 /// out of sight and silent, and is asked whether it holds anything worth keeping ([`ask_busy`]).
 /// The app then lets it go ([`close_tab`] on `hold`) or gives it back ([`promote_tab`]).
@@ -1932,8 +1943,9 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
     });
     promote_tab(key, hold);
     set_audio_muted(hold, true);
+    eval(hold, HUSH_PRINT);
     if debug() {
-        eprintln!("[hold] tab {key} closed: its page waits behind Undo as {hold}");
+        eprintln!("[hold] tab {key} closed: its page waits as {hold}");
     }
     ask_busy(hold, req);
 }

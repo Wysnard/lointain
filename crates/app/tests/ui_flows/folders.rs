@@ -381,7 +381,7 @@ fn letting_go_keeps_kept_links_recoverable() {
     click_text(&mut rt, "Let go");
     assert!(rt.state.b.current().folder(task).is_none());
     assert_eq!(rt.state.b.archived_folders.len(), 1, "a regular folder is not archived");
-    assert_eq!(rt.state.closed.last().map(|(_, u)| u.as_str()), Some("https://task.example"), "⇧⌘T reopens its page");
+    assert_eq!(rt.state.closed.last().map(|c| c.tab.url.as_str()), Some("https://task.example"), "⇧⌘T reopens its page");
 }
 
 /// A handed-back folder is answered from the bar while the person is on another tab, and its

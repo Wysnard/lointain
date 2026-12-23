@@ -158,7 +158,7 @@ impl AudioState {
         self.applied_muted.remove(&id);
     }
 
-    /// What to keep of a closed tab's sound while its page waits behind Undo (`held.rs`).
+    /// What to keep of a closed tab's sound while its page waits, hidden (`held.rs`).
     pub fn sound_of(&self, id: TabId) -> TabSound {
         TabSound { playing: self.playing.contains(&id), muted: self.tab_muted.contains(&id), unmuted: self.tab_unmuted_override.contains(&id) }
     }

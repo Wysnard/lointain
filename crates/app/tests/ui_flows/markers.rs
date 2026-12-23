@@ -23,7 +23,7 @@ use lointain_engine::seam::{Replay, Step, World};
 use lointain_engine::{Command, Event};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::common::{click_point, hold, info_of, let_go, rect_of, texts_in};
+use crate::common::{click_point, hold, info_of, rect_of, texts_in};
 
 fn harness(steps: Vec<Step>, size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>, Rc<RefCell<Replay>>) {
     let (engine, replay) = Replay::shared(steps);
@@ -140,7 +140,6 @@ fn stage1_cmd_w_and_minus_release_cef_leave_muted_link_start_screen_and_lazy_reo
         // 2. Direct minus on pinned tab (TabId 3) closes last open CEF page -> returns Start screen.
         // Its Undo takes the place of the first one, whose page goes.
         Step::Sent(hold(3, 2)),
-        Step::Sent(let_go(1)),
         // 3. Clicking muted kept link (TabId 4) lazily creates CEF page at its ORIGINAL URL.
         Step::Sent(Command::CreateTab { tab: 4, url: "https://rifugi.example/lagazuoi".into(), jar: 0 }),
         Step::Sent(Command::FocusPage(4)),
@@ -304,8 +303,6 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
         Step::Sent(Command::CreateTab { tab: 3, url: "https://huts.example/lagazuoi".into(), jar: 0 }),
         Step::Sent(Command::CreateTab { tab: 4, url: "https://huts.example/nuvolau".into(), jar: 0 }),
         // Its Undo takes the place of the close's, whose pages go.
-        Step::Sent(let_go(1)),
-        Step::Sent(let_go(2)),
         Step::Sent(Command::FocusPage(3)),
         Step::Sent(Command::FocusPage(3)),
     ];
@@ -535,8 +532,6 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
         // Right-click menus dismiss any open extension popover cleanly. A change made from one
         // ends the close's Undo, so its pages go.
         Step::Sent(Command::ClosePopover),
-        Step::Sent(let_go(1)),
-        Step::Sent(let_go(2)),
         Step::Sent(Command::ClosePopover),
         // Explicit "Remove from Space" on kept tab 3 removes it completely.
         Step::Sent(hold(3, 3)),

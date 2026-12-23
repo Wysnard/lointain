@@ -332,7 +332,10 @@ fn archive_via_current_background_and_sidebar_space_actions_with_confirmation_an
     rt.state.close(work_tab);
     assert!(!rt.state.closed.is_empty());
     rt.state.archive_space(work_id2);
-    assert!(rt.state.closed.iter().all(|(sp, _)| *sp != work_id2), "archiving purges stale reopen queue for that Space");
+    assert!(rt.state.closed.iter().all(|c| c.with_space.is_some()), "a tab closed in that Space waits with it");
+    let tabs = rt.state.b.tabs.len();
+    rt.update(|s, _| s.reopen());
+    assert_eq!(rt.state.b.tabs.len(), tabs, "⇧⌘T does not open it in another Space");
     let work_arch_id = rt.state.b.archived[0].id;
     assert!(rt.state.can_undo_move());
     assert!(rt.state.delete_archived_space(work_arch_id));
@@ -442,6 +445,12 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     assert!(archive_cmds.contains(&hold(tab_b.0, 2)), "running tab_b closed: {archive_cmds:?}");
     assert_eq!(archive_cmds.iter().filter(|c| matches!(c, Command::HoldTab { .. } | Command::CloseTab(_))).count(), 2, "the closed kept link and the native tab had no CEF page: {archive_cmds:?}");
     assert!(!rt.state.created.contains(&tab_a) && !rt.state.created.contains(&tab_b));
+    // Neither page holds anything: both go.
+    for n in 1..=2 {
+        replay.borrow_mut().deliver(lointain_engine::Event::Busy { tab: lointain_engine::HELD_BASE + n, req: n, busy: false });
+    }
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.held.tabs().is_empty());
 
     // Restore Work -> safe lazy loading: ONLY the active web tab (`b.example/two`) gets CreateTab!
     let work_arch = rt.state.b.archived[0].id;
@@ -462,7 +471,7 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     let sent_before_undo = replay.borrow().sent.len();
     rt.state.undo_move();
     let undo_cmds: Vec<Command> = replay.borrow().sent[sent_before_undo..].to_vec();
-    assert!(undo_cmds.contains(&Command::CloseTab(active_after_restore.0)), "Undo of Restore closes created page");
+    assert!(undo_cmds.contains(&hold(active_after_restore.0, 3)), "Undo of Restore closes the page it made: {undo_cmds:?}");
     assert_eq!(rt.state.b.archived.len(), 1);
     assert_eq!(rt.state.b.archived[0].id, work_arch, "Undo of Restore preserves original ArchiveId");
     let _ = dolomites_id;
