@@ -194,7 +194,8 @@ Codex confirms the isolation.
 OpenCode's own `opencode acp` is its direct route and needs no Node. So the recommendation: **a
 person installs only the agent they already use, signed in.** Lointain ships three small clients.
 The official `agent-client-protocol` crate worked well and is what the OpenCode client uses; keep
-it for OpenCode and for any later agent that only speaks ACP.
+it for OpenCode and for any later agent that only speaks ACP (see the JSON side effect under
+Findings before putting it in the app).
 
 ## `lointain mcp`
 
@@ -217,6 +218,11 @@ Calls run one at a time in the order they arrive (a question waiting for you hol
 click on a disabled, hidden or covered element, or typing into something that is not a field, is an
 error. It cannot choose from a drop-down, pick a file or fill a date field, it does not read inside
 frames, and `open` says "Opened" for a page that answers 404.
+
+Clicking has known gaps that reviewers found and that are not fixed: a drawn radio whose inner
+button does the work is not pressed; on React Aria's hidden inputs a click is refused as covered;
+and on a page that scrolls inside panels, an open popup that blocks nothing (a cookie bar, a draft)
+is scrolled instead of the page behind it.
 
 From a terminal, with Lointain running:
 
@@ -266,6 +272,11 @@ and is terminated.
   records under `~/.codex/sessions/2026/12/23/`. OpenCode records sessions in its own database
   under `~/.local/share/opencode`. Each program read its own sign-in as it normally does; the
   trial never called a Keychain API.
+- The protocol library the driver uses (`agent-client-protocol`) turns on a JSON option that, built
+  in one workspace with the browser, reorders the keys of `lointain`'s own JSON output. CI would
+  have failed. The trial is therefore a cargo workspace of its own (`crates/trial`), which CI does
+  not test: `cargo test --manifest-path crates/trial/Cargo.toml`. A product that uses the library
+  in the app would meet the same thing.
 - A fault the tests found in the driver: two processes starting at once could leave one holding
   the other's pipe, and the driver then waited for ever. Fixed; a product that starts agents needs
   the same care.
