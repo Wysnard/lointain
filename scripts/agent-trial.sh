@@ -13,6 +13,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 adapters=target/agent-trial/adapters
+bin=target/agent-trial/build/debug/agent-trial
+# The trial is a cargo workspace of its own.
+build() { cargo build -q --locked --manifest-path crates/trial/Cargo.toml --target-dir target/agent-trial/build; }
 die() { echo "agent-trial: $1" >&2; exit "${2:-2}"; }
 
 install_adapters() {
@@ -39,18 +42,18 @@ needs_adapters() {
 
 case "${1:-}" in
   "" | -h | --help | help)
-    cargo build -q -p lointain-agent-trial
-    exec target/debug/agent-trial --help ;;
+    build
+    exec "$bin" --help ;;
   adapters) install_adapters ;;
   run | probe)
     sub=$1
     shift
-    cargo build -q -p lointain-agent-trial
+    build
     # Help and mistakes are answered before anything is installed or started.
     for arg in "$@"; do
-      case "$arg" in -h | --help) exec target/debug/agent-trial --help ;; esac
+      case "$arg" in -h | --help) exec "$bin" --help ;; esac
     done
-    target/debug/agent-trial check "$sub" "$@"
+    "$bin" check "$sub" "$@"
     if [ "$sub" = run ] && needs_adapters "$@"; then
       cmp -s scripts/agent-trial-adapters/package-lock.json "$adapters/package-lock.json" &&
         [ -d "$adapters/node_modules/@agentclientprotocol" ] || install_adapters >&2
@@ -60,7 +63,7 @@ case "${1:-}" in
     trap 'scripts/session.sh stop "$name" >/dev/null 2>&1 || true; rm -rf "$downloads"' EXIT INT TERM HUP
     home=$(scripts/session.sh home "$name")
     status=0
-    LOINTAIN_HOME="$home" LOINTAIN_DOWNLOADS="$downloads" target/debug/agent-trial "$sub" --home "$home" "$@" || status=$?
+    LOINTAIN_HOME="$home" LOINTAIN_DOWNLOADS="$downloads" "$bin" "$sub" --home "$home" "$@" || status=$?
     left=$(find "$downloads" -type f | head -5)
     [ -z "$left" ] || echo "  files a page made the browser download: $left"
     exit "$status" ;;

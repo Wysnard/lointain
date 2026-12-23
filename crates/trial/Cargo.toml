@@ -1,10 +1,14 @@
+# A workspace of its own (see the root `Cargo.toml`): build and test with
+# `cargo test --manifest-path crates/trial/Cargo.toml`.
+[workspace]
+
 [package]
 name = "lointain-agent-trial"
 description = "A trial tool: hand one browsing task to the person's own agent, locked to `lointain mcp`, and attack it. Not part of the app."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-rust-version.workspace = true
+version = "0.2.2"
+edition = "2024"
+license = "MIT"
+rust-version = "1.99"
 publish = false
 
 [lib]
@@ -22,9 +26,9 @@ path = "src/bin/fake_agent.rs"
 test = false
 
 [dependencies]
-lointain-core = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
+lointain-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # The official Agent Client Protocol crate, without its process helpers: agents are started here,
 # with a clean environment and their own process group.
 agent-client-protocol = "=5.10.0"
