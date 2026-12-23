@@ -183,6 +183,16 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             s.b.current().tabs.len(),
             s.b.current().kept.len()
         ),
+        // Says the open questions' answers are on screen, as the sidebar does once it has drawn
+        // them: a background run's covered window never draws, so nothing else would say so.
+        // The wait, the click and the reply to `folders ask` stay the real ones.
+        "answers-seen" => {
+            let open: Vec<_> = s.agent_rows.desk.folders().collect();
+            eprintln!("[poke] answers on screen: {}", open.len());
+            for fid in open {
+                crate::agent_rows::buttons_in_view(s, fid, true);
+            }
+        }
         // Real typing into the page, through AppKit: "type-page=hello" (lower-case letters).
         "type-page" => {
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
@@ -603,6 +613,8 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 }
             }
         }
+        // Its own line in the log is all it is for: a script waits for it (check-live-focus.sh).
+        "plan-end" => {}
         _ => eprintln!("[poke] unknown step {step:?}"),
     }
 }

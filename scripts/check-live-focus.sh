@@ -31,9 +31,18 @@ only=" $* "
 want() { [ "$only" = "  " ] || case "$only" in *" $1 "*) ;; *) false;; esac; }
 runs=0
 quit() { runs=$((runs + 1)); cp "$log" "target/check-focus-run-$runs.log" 2>/dev/null; osascript -e "tell application \"$PWD/dist/Lointain.app\" to quit" >/dev/null 2>&1; sleep 3; pkill -f "^$PWD/dist/Lointain.app/Contents/MacOS/lointain$" 2>/dev/null; sleep 1; }
+# Starts the app on a plan and returns once the plan's own clock has passed SECONDS. That clock
+# starts with the app's first frame, seconds after the launch on a busy Mac: a sleep counted from
+# the launch read the log, and quit the app, before the last steps had run.
 launch() { # seconds poke [url]
-  LOINTAIN_HOME="$home" LOINTAIN_POKE="$2" scripts/live.sh "${3:-}" >/dev/null
-  sleep "$1"
+  local pid
+  pid=$(LOINTAIN_HOME="$home" LOINTAIN_POKE="$2,$1:plan-end" scripts/live.sh "${3:-}")
+  for _ in $(seq 1 $((($1 + 30) * 5))); do
+    grep -qxF '[poke] plan-end' "$log" 2>/dev/null && return
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.2
+  done
+  bad "the plan did not reach its end: the checks below read a log cut short"
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }

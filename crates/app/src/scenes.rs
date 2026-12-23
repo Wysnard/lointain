@@ -1314,7 +1314,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
-        sidebar_keys::show_on(s, sidebar_keys::Row::Button(agent, true));
+        let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
+        sidebar_keys::show_on(s, sidebar_keys::Row::Answer(agent, id, true));
     }),
     ("agent-handed-back", |s| {
         let (agent, _) = demo_folders(s, true);

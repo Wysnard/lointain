@@ -11,7 +11,7 @@ use lointain_core::cli::IpcResponse;
 use lointain_core::{FolderId, Section};
 use rune::{Key, Runtime};
 
-use crate::common::{STANDARD, all_texts, click_point, has_key, info_of, press, rect_of, redraws, run_scene, texts_in};
+use crate::common::{STANDARD, all_texts, click_point, has_key, info_of, press, rect_of, rects_overlap, redraws, run_scene, texts_in};
 
 fn folder(s: &State) -> FolderId {
     s.b.spaces.iter().flat_map(|sp| &sp.folders).find(|f| f.name == "Hut availability").expect("the agent's folder").id
@@ -121,14 +121,14 @@ fn the_sidebar_keys_reach_the_answers() {
     frames(&mut rt, 4, 1.0 / 60.0);
     press(&mut rt, Key::Right);
     frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, false)));
     // Stacked as they are, up and down step between them too.
     press(&mut rt, Key::Up);
     frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, true)));
     press(&mut rt, Key::Down);
     frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, false)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, false)));
     // Letters that act on rows do nothing to a question.
     for c in ["k", "l"] {
         press(&mut rt, Key::Text(c.into()));
@@ -229,10 +229,129 @@ fn a_question_that_waited_out_of_sight_is_not_answered_by_the_keys_that_bring_it
         press(&mut rt, k);
         frames(&mut rt, 4, 1.0 / 60.0);
     }
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Button(fid, true)));
+    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, true)));
     assert_eq!(answer_of(&rx), None, "the buttons have just appeared");
     frames(&mut rt, 120, 1.0 / 60.0);
     press(&mut rt, Key::Enter);
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
+}
+
+// ---- A press meant for an answer never acts on the folder ---------------------------------------
+
+/// The sidebar's keys on the first or second answer of the question on `fid`.
+fn keys_on_answer(rt: &mut Runtime<State>, first: bool) {
+    frames(rt, 120, 1.0 / 60.0);
+    lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
+    frames(rt, 4, 1.0 / 60.0);
+    for _ in 0..if first { 1 } else { 2 } {
+        press(rt, Key::Down);
+        frames(rt, 4, 1.0 / 60.0);
+    }
+}
+
+/// What a press could have done to the folder: gone, kept, collapsed.
+fn left_alone(rt: &Runtime<State>, fid: FolderId, ctx: &str) {
+    let f = rt.state.b.current().folder(fid).unwrap_or_else(|| panic!("{ctx}: the folder was let go"));
+    assert_eq!((f.section, f.open), (Section::Regular, true), "{ctx}");
+}
+
+/// The run ends with the keys on an answer: they land on the folder's row, never on the Keep or
+/// Let go that took the answer's place, and the key already on its way does nothing, whether it
+/// comes before the next frame, just after it, or with the keys walked on to a button at once.
+#[test]
+fn a_key_meant_for_an_answer_never_acts_on_the_folder_its_run_handed_back() {
+    for first in [true, false] {
+        for key in [Key::Enter, Key::Text(" ".into()), Key::Text("k".into()), Key::Text("l".into())] {
+            for wait in [0, 1, 4, 60] {
+                let ctx = format!("first={first} {key:?} after {wait} frames");
+                let (mut rt, fid, rx) = asking(|_| {});
+                keys_on_answer(&mut rt, first);
+                rt.state.end_run(fid);
+                frames(&mut rt, wait, 1.0 / 60.0);
+                press(&mut rt, key.clone());
+                frames(&mut rt, 4, 1.0 / 60.0);
+                left_alone(&rt, fid, &ctx);
+                assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "{ctx}");
+                assert_eq!(answer_of(&rx).as_deref(), Some("the run ended before anyone answered"), "{ctx}");
+            }
+        }
+    }
+    // Once the folder has been under the keys a moment, its letters are its own again.
+    let (mut rt, fid, _rx) = asking(|_| {});
+    keys_on_answer(&mut rt, false);
+    rt.state.end_run(fid);
+    frames(&mut rt, 100, 1.0 / 60.0);
+    press(&mut rt, Key::Text("l".into()));
+    assert!(rt.state.b.current().folder(fid).is_none(), "L lets the handed-back folder go");
+    // Walked on to Let go at once, Return still waits for the buttons; then all of it works.
+    let (mut rt, fid, _rx) = asking(|_| {});
+    keys_on_answer(&mut rt, false);
+    rt.state.end_run(fid);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    for k in [Key::Down, Key::Down, Key::Enter] {
+        press(&mut rt, k);
+    }
+    left_alone(&rt, fid, "Return on Let go as it appears");
+    frames(&mut rt, 100, 1.0 / 60.0);
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.b.current().folder(fid).is_none(), "Let go works once it has been there a moment");
+}
+
+/// A question withdrawn and another asked in its place: the keys were on an answer to the first,
+/// so they leave the buttons, and no press meant for the one answers the other.
+#[test]
+fn the_keys_on_one_question_do_not_answer_the_next() {
+    for wait in [0, 1, 200] {
+        let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let theirs = gone.clone();
+        let (reply, _first) = mpsc::channel();
+        let mut rt = run_scene("folders-agent", STANDARD, move |s| {
+            let fid = folder(s);
+            lointain::agent_rows::ask(s, fid, "Fill in the dates?", None, None, 3600, 0.0, reply, theirs);
+        });
+        let fid = folder(&rt.state);
+        keys_on_answer(&mut rt, true);
+        gone.store(true, std::sync::atomic::Ordering::Release);
+        let (reply, rx) = mpsc::channel();
+        rt.update(move |s, tx| lointain::agent_rows::ask(s, fid, "Send the form?", None, None, 3600, tx.clock(), reply, Default::default()));
+        frames(&mut rt, wait, 1.0 / 60.0);
+        press(&mut rt, Key::Enter);
+        frames(&mut rt, 4, 1.0 / 60.0);
+        assert_eq!(answer_of(&rx), None, "after {wait} frames");
+        assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "after {wait} frames");
+    }
+}
+
+/// A click aimed at an answer can land where Keep or Let go has just appeared. The two take a
+/// press only once they have stood there as long as an answer must, and only after a question:
+/// a run that hands back with none open has them ready at once.
+#[test]
+fn a_click_meant_for_an_answer_never_lands_on_keep_or_let_go() {
+    let (mut rt, fid, _rx) = asking(|_| {});
+    frames(&mut rt, 120, 1.0 / 60.0);
+    let answers = ["yes", "no"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
+    let sp = rt.state.b.active_space;
+    rt.update(|s, _| {
+        s.end_run(fid);
+        s.b.set_folder_result(sp, fid, "2 of 3 huts have beds on 15 July, Averau is full, and Nuvolau wants a deposit of 40 euros a head by Friday evening at the latest").unwrap();
+    });
+    frames(&mut rt, 4, 1.0 / 60.0);
+    let buttons = ["keep", "let-go"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
+    for b in buttons {
+        assert!(answers.iter().any(|a| rects_overlap(*a, b)), "a real overlap: {answers:?} and {b:?}");
+    }
+    for w in ["keep", "let-go"] {
+        click(&mut rt, &format!("folder-{w}-{}", fid.0));
+        left_alone(&rt, fid, w);
+    }
+    frames(&mut rt, 100, 1.0 / 60.0);
+    click(&mut rt, &format!("folder-let-go-{}", fid.0));
+    assert!(rt.state.b.current().folder(fid).is_none(), "and then it works");
+
+    let mut rt = run_scene("folders-agent", STANDARD, |_| {});
+    rt.update(|s, _| s.end_run(fid));
+    frames(&mut rt, 2, 1.0 / 60.0);
+    click(&mut rt, &format!("folder-let-go-{}", fid.0));
+    assert!(rt.state.b.current().folder(fid).is_none(), "no question, no wait");
 }

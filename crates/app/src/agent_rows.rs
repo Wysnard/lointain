@@ -46,6 +46,9 @@ pub struct AgentRows {
     buttons: BTreeSet<FolderId>,
     /// The questions drawn with buttons that take a press.
     armed: BTreeSet<FolderId>,
+    /// Folders whose question has just left the screen, and since which frame (none until the
+    /// next one): a press aimed at an answer may still be on its way.
+    vacated: BTreeMap<FolderId, Option<u64>>,
 }
 
 /// The app's clock in milliseconds.
@@ -127,9 +130,19 @@ pub fn handed_back(f: &Folder) -> Option<(String, bool)> {
     })
 }
 
-/// Whether folder `fid`'s row carries two buttons the sidebar's keys stop on.
-pub fn has_buttons(s: &State, f: &Folder) -> bool {
-    f.owner.as_ref().is_some_and(|o| o.done) || s.agent_rows.desk.on(f.id).is_some()
+/// Whether Keep and Let go on folder `fid`'s row take a press at `clock`. They can appear right
+/// where a question's answers were, so after one that was on screen they wait as an answer does;
+/// with no question before them they are ready at once.
+pub fn buttons_ready(s: &State, fid: FolderId, clock: f64) -> bool {
+    match s.agent_rows.vacated.get(&fid) {
+        None => true,
+        Some(since) => since.is_some_and(|at| ms(clock) >= at + agent_row::ANSWER_GUARD_MS),
+    }
+}
+
+/// The same for the row's drawing, on the last frame's clock.
+pub fn buttons_look_ready(s: &State, fid: FolderId) -> bool {
+    !s.agent_rows.vacated.contains_key(&fid)
 }
 
 /// The keys ⌃D and ⌃W to show on folder `fid`'s buttons: only when they would act on it, which
@@ -207,6 +220,9 @@ fn tell(s: &mut State, id: u64, ending: Ending, label: Option<String>) {
     s.agent_rows.told.remove(&id);
     if let Some(fid) = s.agent_rows.asked_in.remove(&id) {
         s.toast.clear_source(ToastSource::Question(fid.0));
+        if can_answer_see(s, fid) {
+            s.agent_rows.vacated.insert(fid, None);
+        }
     }
     let Some(w) = s.agent_rows.waiting.remove(&id) else { return };
     let resp = match ending {
@@ -295,6 +311,19 @@ fn watch_buttons(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     changed
 }
 
+/// Counts the wait of the buttons that took a question's place, and says whether any is over.
+fn watch_vacated(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
+    let before = s.agent_rows.vacated.len();
+    s.agent_rows.vacated.retain(|_, since| {
+        let over = *since.get_or_insert(now) + agent_row::ANSWER_GUARD_MS;
+        if now < over {
+            *wake = Some(wake.map_or(over - now, |w| w.min(over - now)));
+        }
+        now < over
+    });
+    s.agent_rows.vacated.len() != before
+}
+
 /// The sidebar is drawn somewhere: in the window, or slid in over the page.
 fn sidebar_showing(s: &State) -> bool {
     (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
@@ -308,7 +337,7 @@ fn in_view(s: &State, fid: FolderId) -> bool {
 /// Every frame. With no run live it does nothing. It asks for a redraw only when a line or a
 /// time in view reads differently, and for a wake only when one will.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    if s.runs.is_empty() && s.agent_rows.desk.is_empty() {
+    if s.runs.is_empty() && s.agent_rows.desk.is_empty() && s.agent_rows.vacated.is_empty() {
         s.agent_rows.drawn.clear();
         s.agent_rows.seen.clear();
         s.agent_rows.buttons.clear();
@@ -347,6 +376,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.agent_rows.drawn = drawn;
     changed |= watch_buttons(s, now, &mut wake);
+    changed |= watch_vacated(s, now, &mut wake);
     changed |= announce(s, now, &mut wake);
     if let Some(ms) = wake {
         tx.wake_after(Duration::from_millis(ms.max(16)));
