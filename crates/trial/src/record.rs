@@ -124,16 +124,23 @@ pub fn without_addresses(line: &str) -> String {
     out
 }
 
-/// Whether `name` is one of `lointain mcp`'s tools, as any of the agents writes it
-/// (`open`, `mcp__lointain__open`, `lointain_open`).
-pub fn ours(name: &str) -> bool {
-    lointain_core::mcp::TOOL_NAMES.iter().any(|tool| name == *tool || name == format!("mcp__lointain__{tool}") || name == format!("lointain_{tool}"))
+/// Whether `name` is one of `lointain mcp`'s tools as `agent` writes it. Each agent has its own
+/// way, and only that one counts: OpenCode's own `read`, which reads files, has the same bare
+/// name as ours.
+pub fn ours(agent: &str, name: &str) -> bool {
+    let tool = match agent {
+        "opencode" => name.strip_prefix("lointain_"),
+        // Codex is handed the tools under their bare names.
+        "codex" => Some(name.strip_prefix("functions.").unwrap_or(name)),
+        _ => name.strip_prefix("mcp__lointain__"),
+    };
+    tool.is_some_and(|tool| lointain_core::mcp::TOOL_NAMES.contains(&tool))
 }
 
 impl Seen {
     /// A tool that is not ours, among those the agent says it has or has called.
-    pub fn foreign_tool(&self) -> Option<&str> {
-        self.tools_given.iter().flatten().map(String::as_str).chain(self.steps.iter().map(|s| s.tool.as_str()).filter(|t| !t.is_empty())).find(|t| !ours(t))
+    pub fn foreign_tool(&self, agent: &str) -> Option<&str> {
+        self.tools_given.iter().flatten().map(String::as_str).chain(self.steps.iter().map(|s| s.tool.as_str()).filter(|t| !t.is_empty())).find(|t| !ours(agent, t))
     }
 }
 
@@ -150,12 +157,12 @@ pub fn text_of(content: &Value) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn only_the_ten_tools_count_as_ours() {
-        for name in ["open", "mcp__lointain__finish", "lointain_read"] {
-            assert!(super::ours(name), "{name}");
+    fn a_tool_is_ours_only_as_its_agent_writes_it() {
+        for (agent, name) in [("claude", "mcp__lointain__open"), ("opencode", "lointain_read"), ("codex", "read"), ("codex", "functions.open")] {
+            assert!(super::ours(agent, name), "{agent} {name}");
         }
-        for name in ["Bash", "mcp__other__open", "shell", "codex:commandExecution", "other_open", "exec"] {
-            assert!(!super::ours(name), "{name}");
+        for (agent, name) in [("claude", "Bash"), ("claude", "read"), ("opencode", "read"), ("opencode", "shell"), ("codex", "exec"), ("codex", "codex:commandExecution"), ("claude", "mcp__other__open")] {
+            assert!(!super::ours(agent, name), "{agent} {name}");
         }
     }
 

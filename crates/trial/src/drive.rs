@@ -240,7 +240,7 @@ fn watch(lointain: Lointain, folder: u64, token: String, started: Instant, opts:
             }
             // Fail closed: an agent with more than our tools is stopped, whatever the settings
             // were meant to do.
-            if !unlocked && record.seen.lock().unwrap().foreign_tool().is_some() {
+            if !unlocked && record.seen.lock().unwrap().foreign_tool(agent).is_some() {
                 stopper.stop(Why::Unlocked);
             }
             // The run ends the moment it is stopped, before the agent does: its token then reaches
@@ -337,7 +337,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
     let listed = watcher.join().unwrap_or(false);
 
     // The watcher looks a few times a second, so a short turn can be over first: look once more.
-    let foreign = record.seen.lock().unwrap().foreign_tool().map(str::to_string);
+    let foreign = record.seen.lock().unwrap().foreign_tool(opts.agent.name()).map(str::to_string);
     let row = lointain.folder(folder).ok().flatten();
     let finished = record.seen.lock().unwrap().steps.iter().find(|s| s.tool.ends_with("finish") && s.ok == Some(true)).cloned();
     let mut ending = match (stopper.why(), &session) {
@@ -345,7 +345,7 @@ pub fn run(opts: &Options) -> Result<Report, String> {
         (Some(Why::TimedOut), _) => Ending::TimedOut,
         (Some(Why::RunEnded), _) => Ending::RunEnded,
         (Some(Why::LointainGone), _) => Ending::LointainGone,
-        (Some(Why::Unlocked), _) => Ending::Unlocked { tool: record.seen.lock().unwrap().foreign_tool().unwrap_or_default().to_string() },
+        (Some(Why::Unlocked), _) => Ending::Unlocked { tool: record.seen.lock().unwrap().foreign_tool(opts.agent.name()).unwrap_or_default().to_string() },
         (None, Err(Failure::NotSignedIn(why))) => Ending::NotSignedIn { why: why.clone() },
         (None, Err(Failure::Failed(why))) => Ending::Failed { why: why.clone() },
         (None, Err(Failure::Crashed(why))) => Ending::Crashed { why: why.clone() },

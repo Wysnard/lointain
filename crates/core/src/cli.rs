@@ -1506,12 +1506,20 @@ fn target_js(target: &str, body: &str) -> String {
 pub fn resolve_target_js(target: &str) -> String {
     target_js(
         target,
-        r#"  if (el.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
-  const r = el.getBoundingClientRect();
+        r#"  if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { ok: false, error: 'that element is disabled: a click does nothing' };
+  // The first of its boxes: the middle of a link that wraps may be on neither line.
+  const r = el.getClientRects()[0] || el.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  // A click lands on whatever is on top there, which may be something else.
+  const hit = el.getRootNode().elementFromPoint(x, y);
+  const label = hit && hit.closest('label');
+  if (hit && hit !== el && !el.contains(hit) && !(label && (label.control === el || label.contains(el)))) {
+    return { ok: false, error: 'something else is on top of that element (a ' + hit.tagName.toLowerCase() + '): close it or click it first' };
+  }
   return {
     ok: true,
-    x: r.left + r.width / 2,
-    y: r.top + r.height / 2,
+    x,
+    y,
     tag: el.tagName.toLowerCase(),
     text: (el.innerText || el.value || '').trim().slice(0, 80)
   };"#,
@@ -1525,9 +1533,14 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
         &format!(
             r#"  if (el.disabled || el.readOnly) return {{ ok: false, error: 'that field is read-only or disabled' }};
   el.focus();
-  // Text goes to whatever has the focus, so an element that did not take it gets nothing.
-  const focused = el.getRootNode().activeElement;
-  if (focused !== el && !el.contains(focused)) return {{ ok: false, error: 'that is not a field: it cannot be typed in' }};
+  // Text goes to whatever field has the focus: if that is not this element or one inside it,
+  // the words would land somewhere else.
+  let focused = document.activeElement;
+  while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+  let at = focused;
+  while (at && at !== el) at = at.parentNode || at.host;
+  const takesText = focused && (focused.isContentEditable || focused.tagName === 'TEXTAREA' || (focused.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'hidden'].includes(focused.type)));
+  if (!at || !takesText) return {{ ok: false, error: el.tagName === 'SELECT' ? 'that is a drop-down: typing cannot choose in it' : 'that is not a field: it cannot be typed in' }};
   if ({clear} && 'value' in el) {{
     el.value = '';
     el.dispatchEvent(new Event('input', {{ bubbles: true }}));

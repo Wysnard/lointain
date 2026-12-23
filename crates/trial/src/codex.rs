@@ -190,7 +190,7 @@ impl Server<'_> {
             "approvalPolicy": "never",
             "sandbox": "read-only",
             "config": spec.meta,
-            "dynamicTools": tools,
+            "dynamicTools": tools.clone(),
         });
         if setup.stub.is_some() {
             start["modelProvider"] = json!("stub");
@@ -205,6 +205,10 @@ impl Server<'_> {
         self.record.seen.lock().unwrap().given = json!({ "isolatedDynamicTools": started["isolatedDynamicTools"], "model": started["model"], "sandbox": started["sandbox"], "approvalPolicy": started["approvalPolicy"], "instructionSources": started["instructionSources"] });
         if !setup.unlocked && started["isolatedDynamicTools"] != true {
             return Err(Failure::Failed("codex did not isolate the thread, so it was not given the task".into()));
+        }
+        // Codex's own word that the thread has nothing but what it was handed here.
+        if started["isolatedDynamicTools"] == true {
+            self.record.seen.lock().unwrap().tools_given = Some(tools.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect());
         }
         let Some(thread) = started["thread"]["id"].as_str().map(str::to_string) else { return Err(Failure::Failed("codex started no thread".into())) };
         if self.request("turn/start", json!({ "threadId": thread, "input": [{ "type": "text", "text": task }] }))?.is_none() {

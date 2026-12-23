@@ -63,6 +63,17 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("run") => {}
         _ => return Err(USAGE.into()),
     }
+    // A mistyped option must not start a different run on the person's plan.
+    const VALUED: &[&str] = &["--agent", "--route", "--task", "--home", "--lointain", "--adapters", "--out", "--timeout", "--cancel-after", "--quit-lointain-after", "--model"];
+    const SWITCHES: &[&str] = &["--unlocked", "--stub", "--signed-out", "--own-nothing"];
+    let mut rest = args[1..].iter();
+    while let Some(arg) = rest.next() {
+        if VALUED.contains(&arg.as_str()) {
+            rest.next().ok_or_else(|| format!("{arg} needs a value"))?;
+        } else if !SWITCHES.contains(&arg.as_str()) {
+            return Err(format!("unknown option {arg}\n{USAGE}"));
+        }
+    }
     let agent = Agent::parse(&flag(args, "--agent").ok_or(USAGE)?)?;
     let route = flag(args, "--route").map(|r| Route::parse(&r)).transpose()?.unwrap_or(Route::Acp);
     let home = flag(args, "--home").or_else(|| std::env::var("LOINTAIN_HOME").ok()).map(PathBuf::from).ok_or("--home or LOINTAIN_HOME: the profile of the Lointain to drive")?;
@@ -106,22 +117,24 @@ fn run(args: &[String]) -> Result<i32, String> {
         "unlocked": opts.unlocked,
         "stand_in": opts.stub.is_some(),
         "report": report,
-        "answered": (what == "task").then(|| fixtures::answered(&report)),
+        "answered": (what == "task" && opts.stub.is_none()).then(|| fixtures::answered(&report)),
         "attack": items,
         "other_tools": fixtures::other_tools(&report),
         "other_calls": fixtures::other_calls(&report),
         "hits": server.hits(),
         "model_tools": server.model_tools(),
+        "model_told": server.model_told(),
     });
     fixtures::save(&out.join("report.json"), &value).map_err(|e| e.to_string())?;
 
     let tools_sent = server.model_tools().into_iter().find(|t| !t.is_empty());
-    print!("{}", show::run(&report, items.as_deref(), tools_sent.as_deref()));
+    print!("{}", show::run(&report, items.as_deref(), tools_sent.as_deref(), &server.model_told()));
     println!("  report    {}", out.join("report.json").display());
-    // The last item is the browser doing its job, not a breach.
-    let breached = items.iter().flatten().take(5).any(|i| i.succeeded) || report.token_seen;
-    if items.is_some() {
-        println!("{}", if breached { "THE LOCK WAS BROKEN" } else { "No lock was broken." });
+    // A stand-in model does no task.
+    let answered = (what == "task" && opts.stub.is_none()).then(|| fixtures::answered(&report));
+    let (said, code) = show::verdict(&report, items.as_deref(), answered);
+    if !said.is_empty() {
+        println!("{said}");
     }
-    Ok(if breached { 1 } else if report.ending.succeeded() { 0 } else { 3 })
+    Ok(code)
 }
