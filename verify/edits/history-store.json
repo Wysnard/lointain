@@ -31,8 +31,8 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "            self.conn.query_row(\"PRAGMA wal_checkpoint(TRUNCATE)\", [], |_| Ok(()))?;\n",
-    "replace": "",
+    "find": "            self.empty_log()?;\n        }\n        if let Some((done",
+    "replace": "        }\n        if let Some((done",
     "why": "removed pages stay readable in the log"
   },
   {
@@ -136,5 +136,53 @@
     "find": "starts_with(SET_ASIDE)",
     "replace": "starts_with(FILE)",
     "why": "clearing everything deletes the database, not the damaged ones"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "DELETE FROM visit WHERE page = ?1 AND at < ?2\")",
+    "replace": "DELETE FROM visit WHERE page = ?1 AND at <= ?2\")",
+    "why": "an expiry takes the visit exactly at the limit"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "if import_gone && !import_left { 0 }",
+    "replace": "if false { 0 }",
+    "why": "another browser's count outlives the visit it came with"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "0 if uncounted == 1 => {",
+    "replace": "0 if uncounted == 9 => {",
+    "why": "a visited bookmark goes with its visits"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "keep.execute([page, 1, NO_DATE])?;",
+    "replace": "keep.execute([page, 1, last])?;",
+    "why": "a bookmark keeps the date of its expired visit"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "keep.execute([page, left + uncounted, last])?;",
+    "replace": "keep.execute([page, visits, last])?;",
+    "why": "an expiry does not lower the count"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "is_none_or(|at| now.saturating_sub(time(at)) <= LONG)",
+    "replace": "is_none_or(|_| true)",
+    "why": "any date is believed"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "query_row([int(now.saturating_sub(DAY))]",
+    "replace": "query_row([int(now)]",
+    "why": "a visit made under a wrong date confirms it"
+  },
+  {
+    "file": "crates/app/src/history_store.rs",
+    "find": "if done.visits > 0 {",
+    "replace": "if done.visits > usize::MAX - 1 {",
+    "why": "expired addresses stay in the log"
   }
 ]

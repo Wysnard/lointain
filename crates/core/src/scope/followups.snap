@@ -1577,6 +1577,7 @@ Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) 
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
+Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
@@ -1597,6 +1598,7 @@ Command | Startup spaces | spaces · Personal, Work | Edit | EnterScope(SettingE
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("APPEARANCE") | false
 Command | Home page URL | home · None | Edit | EnterScope(SettingEdit("home")) | None | Some("GENERAL") | false
+Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("SIDEBAR") | false
@@ -1617,6 +1619,7 @@ Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(Setti
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
+Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings default "search"
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://duckduckgo.com/?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
@@ -1636,6 +1639,7 @@ Command | Private browsing look | private.look · Night | Choose | EnterScope(Se
 Command | Enable Luau mods | mods.enabled · On | Turn off | SetConfig { key: "mods.enabled", raw: "false" } | Some("On") | Some("EXTENSIONS & MODS") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
+Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Restore previous session | restore_session · On | Turn off | SetConfig { key: "restore_session", raw: "false" } | Some("On") | Some("GENERAL") | false
 ## settings default "zzzz"
 ## setting_edit default transparency ""
@@ -2123,6 +2127,39 @@ Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 wee
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default shelf.keep_days "bad value"
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days ""
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
+Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
+## setting_edit default history.keep_days "on"
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Current | SetConfig { key: "history.keep_days", raw: "365" } | Some("Current") | None | false
+## setting_edit default history.keep_days "off"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "auto"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "90"
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+## setting_edit default history.keep_days "3 h"
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+## setting_edit default history.keep_days "30 m"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "never"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "soonish"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "Kagi"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "duck"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "https://x.example/?q={}"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "two"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit default history.keep_days "bad value"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit default spaces ""
 Command | Remove “Personal” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Work\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “Work” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"Personal\"]" } | None | Some("CURRENT ITEMS") | true
@@ -2353,6 +2390,7 @@ Command | Home page URL | home · Custom | Edit | EnterScope(SettingEdit("home")
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("GENERAL") | false
+Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
@@ -2373,6 +2411,7 @@ Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig 
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("SIDEBAR") | false
 Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("DOWNLOADS") | false
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
+Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
 Command | Startup spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("GENERAL") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
@@ -2391,6 +2430,7 @@ Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(Se
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("APPEARANCE") | false
+Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings changed "search"
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Search engine URL | search.url · https://kagi.com/search?q={} | Edit | EnterScope(SettingEdit("search.url")) | None | Some("SEARCH") | false
@@ -2409,6 +2449,7 @@ Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("GENERAL") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS & MODS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("SIDEBAR") | false
+Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Restore previous session | restore_session · Off | Turn on | SetConfig { key: "restore_session", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS & MODS") | false
 ## settings changed "zzzz"
@@ -3000,6 +3041,42 @@ Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 wee
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed shelf.keep_days "bad value"
 Command | Invalid value for shelf.keep_days | Type whole days (30), weeks (2 weeks), or never | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days ""
+Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 1 year | history.keep_days = 365 | Apply | SetConfig { key: "history.keep_days", raw: "365" } | None | None | false
+Command | Forever | history.keep_days = 0 | Apply | SetConfig { key: "history.keep_days", raw: "0" } | None | None | false
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "on"
+Command | 6 months | history.keep_days = 180 | Apply | SetConfig { key: "history.keep_days", raw: "180" } | None | None | false
+Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "off"
+Command | Reset Keep history for to default | Currently 14 days | Reset | SetConfig { key: "history.keep_days", raw: "365" } | None | Some("ACTIONS") | false
+## setting_edit changed history.keep_days "auto"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "90"
+Command | 90 days | history.keep_days = 90 | Apply | SetConfig { key: "history.keep_days", raw: "90" } | None | None | false
+## setting_edit changed history.keep_days "3 h"
+Command | 30 days | history.keep_days = 30 | Apply | SetConfig { key: "history.keep_days", raw: "30" } | None | None | false
+## setting_edit changed history.keep_days "30 m"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "never"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "soonish"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "Kagi"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "duck"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "https://x.example/?q={}"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "two"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
+## setting_edit changed history.keep_days "bad value"
+Command | Invalid value for history.keep_days | Type whole days (30), weeks (2 weeks), or forever | Fix input | Prompt | Some("Invalid") | None | false
 ## setting_edit changed spaces ""
 Command | Remove “one” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"two\",\"three\"]" } | None | Some("CURRENT ITEMS") | true
 Command | Remove “two” | From spaces | Remove | SetConfig { key: "spaces", raw: "[\"one\",\"three\"]" } | None | Some("CURRENT ITEMS") | true

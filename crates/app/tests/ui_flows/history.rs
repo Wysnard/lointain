@@ -603,6 +603,32 @@ fn a_long_history_is_read_as_it_is_scrolled() {
     assert_eq!(rt.state.history_ui.listing.shown.as_ref().unwrap().timeline.rows.len(), of_site);
 }
 
+/// Settings → General → "Keep history for": a click applies the choice and saves it, and nothing
+/// goes; a value from the file that is none of the choices is shown as it is.
+#[test]
+fn keep_history_for_is_chosen_in_settings_and_deletes_nothing_then() {
+    let mut t = 1.0;
+    let mut rt = demo_rt((1320.0, 860.0), |s| {
+        s.dir = std::env::temp_dir().join(format!("lointain-keep-history-{}", std::process::id()));
+        std::fs::create_dir_all(&s.dir).unwrap();
+        s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(s.config.history.keep_days));
+        s.open_settings();
+        s.settings.search = TextEdit::new("keep history");
+    });
+    let pages = rt.state.history.len();
+    let labels: Vec<_> = ["30", "90", "180", "365", "0"].iter().map(|c| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&format!("settings-keep-history-{c}"))).unwrap().label.unwrap()).collect();
+    assert_eq!(labels, ["30 days", "90 days", "6 months", "1 year", "Forever"]);
+    click_key(&mut rt, "settings-keep-history-30", &mut t);
+    let saved = std::fs::read_to_string(rt.state.dir.join("config.toml")).unwrap();
+    assert_eq!(Config::parse(&saved).unwrap().history.keep_days, 30);
+    assert_eq!(rt.state.history.len(), pages);
+    rt.update(|s, _| s.config.history.keep_days = 45);
+    settle(&mut rt, &mut t);
+    let note = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("settings-keep-history-custom")).and_then(|e| e.text);
+    assert_eq!(note.as_deref(), Some("Now 45 days, set in config.toml."));
+    std::fs::remove_dir_all(&rt.state.dir).unwrap();
+}
+
 fn listed_first(rt: &Runtime<State>) -> String {
     rt.state.history_ui.listing.shown.as_ref().unwrap().rows[0].title.clone()
 }

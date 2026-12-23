@@ -1,0 +1,28 @@
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- history_sweep
+mutate history-expiry
+files crates/app/src/history_expiry.rs, crates/app/src/history_sweep.rs
+planted 13 edits from the list you wrote.
+killed    13. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     13 of 13 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/history_expiry.rs:80  edit: a changed setting counts at once. exit 101
+  killed    crates/app/src/history_expiry.rs:82  edit: once in two days. exit 101
+  killed    crates/app/src/history_expiry.rs:82  edit: every hour. exit 101
+  killed    crates/app/src/history_expiry.rs:75  edit: forever is no days at all. exit 101
+  killed    crates/app/src/history_expiry.rs:83  edit: an expiry does not wait for an Undo. exit 101
+  killed    crates/app/src/history_expiry.rs:100  edit: at 90 days Chromium is asked too. exit 101
+  killed    crates/app/src/history_expiry.rs:100  edit: below 90 days Chromium is not asked. exit 101
+  killed    crates/app/src/history_expiry.rs:105  edit: the list keeps what went. exit 101
+  killed    crates/app/src/history_expiry.rs:55  edit: a config.toml that cannot be read deletes by the default. exit 101
+  killed    crates/app/src/history_expiry.rs:61  edit: a config.toml put right never counts. exit 101
+  killed    crates/app/src/history_sweep.rs:129  edit: Chromium is asked at every start. exit 101
+  killed    crates/app/src/history_sweep.rs:134  edit: failed sweeps pile up. exit 101
+  killed    crates/app/src/history_sweep.rs:246  edit: the last sweep is not written down. exit 101

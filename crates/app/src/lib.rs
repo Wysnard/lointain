@@ -21,6 +21,7 @@ pub mod files;
 pub mod find;
 pub mod held;
 pub mod history;
+pub mod history_expiry;
 pub mod history_store;
 pub mod history_sweep;
 pub mod hover_preview;
@@ -644,6 +645,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     // An open shelf says what is kept: only then is a page going worth a redraw.
     changed |= waiting != s.held.len() && s.on_shelf();
     shelf::poll(s, clock, tx);
+    changed |= history_expiry::poll(s, clock, tx);
     changed |= history_store::poll(s);
     history_sweep::poll(s);
     if let Some(fb) = &s.settings.feedback

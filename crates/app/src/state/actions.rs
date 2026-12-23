@@ -453,6 +453,7 @@ impl State {
                 }
             }
             self.config = loaded.config;
+            self.history_expiry.config_read();
         }
         if self.config.mods.enabled {
             self.mods = Mods::load(&self.dir.join("mods"));

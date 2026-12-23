@@ -1,0 +1,80 @@
+[
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "if changed {\n",
+    "replace": "if false {\n",
+    "why": "a changed setting counts at once"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "abs_diff(s.history_expiry.since) >= DAY",
+    "replace": "abs_diff(s.history_expiry.since) >= 2 * DAY",
+    "why": "once in two days"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "abs_diff(s.history_expiry.since) >= DAY",
+    "replace": "abs_diff(s.history_expiry.since) >= 3_600",
+    "why": "every hour"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "(days == 0 || clock",
+    "replace": "(clock",
+    "why": "forever is no days at all"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "if s.history_undo_offered() {",
+    "replace": "if false {",
+    "why": "an expiry does not wait for an Undo"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "(1..CHROMIUM_KEEPS)",
+    "replace": "(1..=CHROMIUM_KEEPS)",
+    "why": "at 90 days Chromium is asked too"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "(1..CHROMIUM_KEEPS)",
+    "replace": "(1..30)",
+    "why": "below 90 days Chromium is not asked"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "            self.history_expired();\n",
+    "replace": "",
+    "why": "the list keeps what went"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "On::On } else { On::Unread }",
+    "replace": "On::On } else { On::On }",
+    "why": "a config.toml that cannot be read deletes by the default"
+  },
+  {
+    "file": "crates/app/src/history_expiry.rs",
+    "find": "            self.state = On::On;\n",
+    "replace": "",
+    "why": "a config.toml put right never counts"
+  },
+  {
+    "file": "crates/app/src/history_sweep.rs",
+    "find": ".contains(&to) {\n            return;",
+    "replace": ".contains(&to) {",
+    "why": "Chromium is asked at every start"
+  },
+  {
+    "file": "crates/app/src/history_sweep.rs",
+    "find": "sweeps.due.retain(|x| !x.within(&sweep));",
+    "replace": "",
+    "why": "failed sweeps pile up"
+  },
+  {
+    "file": "crates/app/src/history_sweep.rs",
+    "find": "std::fs::write(last_file(&s.dir), to.to_string())",
+    "replace": "std::fs::write(last_file(&s.dir), \"\")",
+    "why": "the last sweep is not written down"
+  }
+]

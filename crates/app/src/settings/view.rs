@@ -1283,6 +1283,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     startup_card(s, l, query, compact, narrow, &mut out);
     tabs_card(s, l, query, compact, narrow, &mut out);
     shelf_card(s, l, query, compact, narrow, &mut out);
+    history_card(s, l, query, compact, narrow, &mut out);
     downloads_card(s, l, query, compact, narrow, &mut out);
     privacy_card(s, l, query, compact, narrow, &mut out);
     logins_card(s, l, query, compact, narrow, &mut out);
@@ -1911,7 +1912,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
     ));
     if !lointain_core::settings::KEEP_DAYS_CHOICES.iter().any(|(d, _)| *d == days) {
         block = block.child(
-            text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days)))
+            text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Never")))
                 .key("settings-keep-days-custom")
                 .font(l.small())
                 .color(muted_fg(l))
@@ -1919,6 +1920,43 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
         );
     }
     out.push(general_card(s, l, "Shelf", compact, vec![block]));
+}
+
+/// 2d. History: how long a visit is kept.
+fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !matches_query(query, "keep history for visits pages delete old expire retention privacy days months year forever general") {
+        return;
+    }
+    let days = s.config.history.keep_days;
+    let options: Vec<(&'static str, String)> = KEEP_HISTORY_KEYS
+        .iter()
+        .zip(lointain_core::settings::KEEP_HISTORY_CHOICES)
+        .map(|(key, (_, label))| (*key, (*label).to_string()))
+        .collect();
+    let seg = segmented(l, s.theme.radius.control, "settings-keep-history", &options, &days.to_string(), false, compact || narrow, |s, val, tx| {
+        if let Ok(days) = val.parse::<u32>() {
+            set_keep_history(s, days);
+        }
+        tx.animated();
+    });
+    let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
+        s,
+        l,
+        "Keep history for",
+        "Pages you visited longer ago than this are deleted for good. A change takes effect the next time Lointain starts, or about a day later if you leave it open.",
+        seg,
+        true,
+    ));
+    if !lointain_core::settings::KEEP_HISTORY_CHOICES.iter().any(|(d, _)| *d == days) {
+        block = block.child(
+            text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Forever")))
+                .key("settings-keep-history-custom")
+                .font(l.small())
+                .color(muted_fg(l))
+                .wrap(),
+        );
+    }
+    out.push(general_card(s, l, "History", compact, vec![block]));
 }
 
 /// 3. Downloads

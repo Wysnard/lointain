@@ -321,6 +321,8 @@ pub struct State {
     pub ext_bridge: crate::ext_bridge::Bridge,
     /// Cleared history on its way out of Chromium's own copy (see `history_sweep`).
     pub history_sweeps: crate::history_sweep::HistorySweeps,
+    /// When visits past `[history] keep_days` go next (see `history_expiry`).
+    pub history_expiry: crate::history_expiry::HistoryExpiry,
     pub renaming: Option<(SpaceId, TextEdit)>,
     pub(crate) renaming_dead: TextEdit,
     pub(crate) renaming_focused: bool,
@@ -623,6 +625,7 @@ impl State {
             ext_manager: Default::default(),
             ext_bridge: Default::default(),
             history_sweeps: Default::default(),
+            history_expiry: Default::default(),
             renaming: None,
             renaming_dead: TextEdit::new(""),
             renaming_focused: false,
