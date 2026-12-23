@@ -160,7 +160,9 @@ fn each_ending_says_what_happened_and_the_one_thing_to_do() {
         assert_eq!(tasks(&rt.state), [(fid, false)], "{outcome:?}");
         assert!(!rt.state.runs.owns(fid), "{outcome:?}");
         assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [outcome.line("Claude Code")], "{outcome:?}");
-        assert_eq!(texts_in(&rt, &format!("folder-next-{}", fid.0)), [outcome.next()], "{outcome:?}");
+        // Where the one thing to do is just the button, no line says it again.
+        let next: Vec<&str> = (outcome.next() != "Run this again.").then_some(outcome.next()).into_iter().collect();
+        assert_eq!(texts_in(&rt, &format!("folder-next-{}", fid.0)), next, "{outcome:?}");
         let folder = rt.state.b.current().folder(fid).unwrap().clone();
         let want: Vec<Act> = fix.into_iter().chain([Act::Again]).collect();
         assert_eq!(lointain::agent_rows::actions(&rt.state, &folder), want, "{outcome:?}");
@@ -197,7 +199,7 @@ fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
     assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Claude Code: “The last ferry leaves at 17:45.”"]);
     click(&mut rt, &format!("folder-act-read-{}", fid.0));
     assert_eq!(texts_in(&rt, "answer-task"), [TASK]);
-    assert_eq!(texts_in(&rt, "answer-text"), ["The last ferry leaves at 17:45. Sailings:\n- 09:10\n- 17:45"]);
+    assert_eq!(texts_in(&rt, "answer-text"), ["The last ferry leaves at 17:45. Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
     click(&mut rt, "answer-copy");
     assert!(rt.state.visible_toast().is_some_and(|t| t.message == "Answer copied"));
     let copied = lointain::agent_task::answer_text(rt.state.b.task_mut(fid).unwrap());

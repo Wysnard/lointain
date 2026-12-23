@@ -1703,6 +1703,7 @@ mod tests {
             ("tabs.max_awake", "8"),
             ("shelf.keep_days", "2 weeks"),
             ("history.keep_days", "forever"),
+            ("agents.ask", "false"),
         ];
         assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
 

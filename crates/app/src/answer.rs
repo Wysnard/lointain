@@ -14,7 +14,7 @@ use crate::state::State;
 
 pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
     let found = s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).and_then(|sp| sp.folder(fid).map(|f| (sp, f)));
-    let Some((sp, f, t)) = found.and_then(|(sp, f)| f.task.as_deref().map(|t| (sp, f, t))) else { return el().w_full().h_full() };
+    let Some((sp, t)) = found.and_then(|(sp, f)| f.task.as_deref().map(|t| (sp, t))) else { return el().w_full().h_full() };
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = Look::new(&s.theme, sp.color(&s.theme));
@@ -34,7 +34,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
-                .child(text(f.name.clone()).key("answer-title").font(l.font(14.0, 620.0)).color(pal.ink).truncate().w_full())
+                .child(text("Answer").key("answer-title").font(l.font(14.0, 620.0)).color(pal.ink).truncate().w_full())
                 .child(text(format!("{NAME} in {}", sp.name)).font(l.font(11.5, 450.0)).color(pal.muted).truncate().w_full()),
         );
     let asked = col()
@@ -42,7 +42,8 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
         .gap(2.0)
         .child(text("You asked").font(l.font(11.0, 600.0)).color(pal.muted))
         .child(text(t.words.clone()).key("answer-task").font(l.font(12.5, 440.0).lh(18.0)).color(pal.ink).wrap().wrap_anywhere().max_lines(3).w_full());
-    let answer = crate::agent_task::answer_text(t);
+    // A list's dashes are drawn as points; Copy keeps the words as they came.
+    let answer = crate::agent_task::answer_text(t).lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
     let said = col()
         .w_full()
         .gap(4.0)

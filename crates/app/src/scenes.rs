@@ -1381,6 +1381,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_rows::settle_buttons(s);
         s.bar_inline = true;
     }),
+    // The same with the sidebar away: the notice stays until the answer is seen.
+    ("ask-notice-hidden", |s| {
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        let fid = demo_task_at_work(s);
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry to Morrowmere leaves at 17:45.".into())));
+        s.bar_inline = true;
+    }),
     ("ask-answered-long", |s| {
         demo_long_answer(s);
     }),
@@ -3646,6 +3654,10 @@ fn demo_task(s: &mut State) -> lointain_core::FolderId {
 fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
     let fid = demo_task(s);
     crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+    // A minute in, as the person would first look up at it.
+    if let Some(log) = s.runs.log_mut(fid) {
+        log.started_ms = -64_000;
+    }
     let sp = s.b.active_space;
     for (url, title) in [("https://www.morrowmere.example/museum", "Morrowmere museum"), ("https://ferries.example/sunday", "Sunday ferries")] {
         let id = s.b.new_tab_in_folder(sp, fid, url).expect("the folder");

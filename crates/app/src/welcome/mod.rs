@@ -160,7 +160,7 @@ impl DemoView {
 }
 
 /// What statement the welcome makes about the person's own agent, wherever it offers it.
-pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵. The Claude Code you already have does it in your Space, with the accounts you are signed in to there: it can read and act on those pages. Watch it in the sidebar and stop it any time.";
+pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵. The Claude Code you already have does it in your Space, with the accounts you are signed in to there. It can read and act on those pages. Watch it in the sidebar and stop it any time.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealKind {

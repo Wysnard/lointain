@@ -1515,6 +1515,7 @@ mod tests {
             ("tabs.max_awake", "8".into()),
             ("shelf.keep_days", "14".into()),
             ("history.keep_days", "3 months".into()),
+            ("agents.ask", "false".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::offered().count());
 

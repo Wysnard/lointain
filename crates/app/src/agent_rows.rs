@@ -164,6 +164,8 @@ pub fn folder_keys(s: &State, fid: FolderId) -> Option<(String, String)> {
 pub enum Act {
     Stop,
     Read,
+    /// The row already shows the whole answer: all that is left to do with it is copy it.
+    Copy,
     SignIn,
     Install,
     Again,
@@ -175,18 +177,20 @@ impl Act {
         match self {
             Act::Stop => "stop",
             Act::Read => "read",
+            Act::Copy => "copy",
             Act::SignIn => "signin",
             Act::Install => "install",
             Act::Again => "again",
         }
     }
 
-    pub const ALL: [Act; 5] = [Act::Stop, Act::Read, Act::SignIn, Act::Install, Act::Again];
+    pub const ALL: [Act; 6] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again];
 
     pub fn words(self) -> &'static str {
         match self {
             Act::Stop => "Stop",
             Act::Read => "Read answer",
+            Act::Copy => "Copy answer",
             Act::SignIn => "Sign in with Claude Code",
             Act::Install => "How to install it",
             Act::Again => "Run again",
@@ -194,15 +198,21 @@ impl Act {
     }
 }
 
+/// Why the task on `f` has no answer; `None` when it has one, or `f` has no task. A task that left
+/// neither a sentence nor a reason was stopped.
+pub fn unanswered(f: &Folder) -> Option<Outcome> {
+    let t = f.task.as_deref()?;
+    t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped))
+}
+
 /// The buttons `f` shows now, top to bottom.
 pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
     let Some(t) = f.task.as_deref() else { return vec![] };
-    let read = t.sentence.as_ref().map(|_| Act::Read);
+    let read = t.sentence.as_ref().map(|_| if t.has_more() { Act::Read } else { Act::Copy });
     match &f.owner {
         Some(o) if !o.done => crate::agent_task::stoppable(s, f.id).then_some(Act::Stop).into_iter().collect(),
         Some(_) => {
-            // A task that left neither a sentence nor a reason was stopped.
-            let outcome = t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped));
+            let outcome = unanswered(f);
             let fix = outcome.and_then(Outcome::fix).map(|fix| match fix {
                 Fix::SignIn => Act::SignIn,
                 Fix::Install => Act::Install,
@@ -223,6 +233,10 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
     match act {
         Act::Stop => crate::agent_task::stop(s, fid),
         Act::Read => return crate::agent_task::open_answer(s, fid, tx),
+        Act::Copy => {
+            crate::agent_task::seen(s, fid);
+            s.copy_answer(fid, tx);
+        }
         Act::SignIn => crate::agent_task::sign_in(s),
         Act::Install => crate::agent_task::get_claude(s),
         Act::Again => {
@@ -421,6 +435,11 @@ fn watch_vacated(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
 /// The sidebar is drawn somewhere: in the window, or slid in over the page.
 fn sidebar_showing(s: &State) -> bool {
     (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
+}
+
+/// The sidebar shows the Space folder `fid` is in: its row is at most a scroll away.
+pub fn row_reachable(s: &State, fid: FolderId) -> bool {
+    sidebar_showing(s) && s.b.current().folder(fid).is_some()
 }
 
 /// The person can see folder `fid`'s row now.

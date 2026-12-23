@@ -894,15 +894,16 @@ fn ask_strip(l: &Look, look_key: u64) -> El {
             .shortcut_hint("⌥↵")
             .w_full()
             .h(ASK_H - 9.0)
-            .px(11.0)
-            .gap(9.0)
+            // The columns of a result row. No fill until the pointer is on it: a filled row reads
+            // as the selected one.
+            .px(13.0)
+            .gap(12.0)
             .center_y()
             .radius(9.0)
-            .fill(l.ink.alpha(if l.dark { 0.07 } else { 0.045 }))
             .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, tx))
-            .child(icon(&icons::SPARK, 15.0).color(l.command_tone().ink).shrink_by(0.0))
+            .child(ui_bar::result_lead(icon(&icons::SPARK, 16.0).color(l.command_tone().ink)))
             .child(text("Ask your agent").font(l.font(13.5, 580.0)).color(l.ink).shrink_by(0.0))
             .child(text("runs Claude Code").font(l.font(12.0, 450.0)).color(bar_meta_color(l, false)).grow(1.0).min_w(0.0).truncate())
             .child(ui_bar::key_cap(l, "⌥↵"));

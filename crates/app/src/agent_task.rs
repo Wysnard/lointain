@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, Outcome, Task, WORK_LIMIT_MS};
 use lointain_core::claude_code::{self, NAME};
-use lointain_core::toast::{Toast, ToastAction};
+use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId};
 use lointain_engine::seam::Host;
 use rune::Tx;
@@ -65,6 +65,8 @@ pub struct Tasks {
     told: Vec<u64>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
+    /// Answers whose notice waits for its row to come into view.
+    unseen: BTreeSet<FolderId>,
     /// The sign-in script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
 }
@@ -272,13 +274,33 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     announce(s, fid);
 }
 
-/// The answer itself, wherever the person is, with one press to read it whole.
+/// The answer itself, wherever the person is: one press reads it whole, or copies it when the
+/// notice already shows all of it. With the row out of sight the notice stays until it is seen.
 pub fn announce(s: &mut State, fid: FolderId) {
-    let Some(sentence) = folder(s, fid).and_then(|f| f.task.as_ref()?.sentence.clone()) else { return };
-    let said = lointain_core::agent_row::quoted(NAME, "", &lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS));
-    let note = format!("{said}{}", elsewhere(s, fid));
-    let toast = Toast::success(note).with_action(ToastAction::ReadAnswer(fid.0)).with_private(s.b.in_private());
-    s.push_toast(toast);
+    let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
+    let Some(sentence) = t.sentence.clone() else { return };
+    let shown = lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS);
+    let action = match t.has_more() || shown != sentence {
+        true => ToastAction::ReadAnswer(fid.0),
+        false => ToastAction::CopyAnswer(fid.0),
+    };
+    let note = format!("{}{}", lointain_core::agent_row::quoted(NAME, "", &shown), elsewhere(s, fid));
+    let toast = match crate::agent_rows::row_reachable(s, fid) {
+        true => Toast::success(note).with_action(action),
+        false => {
+            s.tasks.unseen.insert(fid);
+            let mut toast = Toast::persistent_info(note).with_action(action);
+            toast.remaining_ms = None; // an action would otherwise put it on a timer
+            toast
+        }
+    };
+    s.push_toast(toast.with_source(ToastSource::Answer(fid.0)));
+}
+
+/// The person has the answer of `fid` in front of them: its notice has done its work.
+pub fn seen(s: &mut State, fid: FolderId) -> bool {
+    s.tasks.unseen.remove(&fid);
+    s.toast.clear_source(ToastSource::Answer(fid.0))
 }
 
 /// " (Work)" for a folder in another Space than the one on screen; nothing for this one.
@@ -370,6 +392,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     sync_tabs(s);
+    if !s.tasks.unseen.is_empty() {
+        let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| crate::agent_rows::row_reachable(s, f) || folder(s, f).is_none()).collect();
+        for fid in over {
+            changed |= seen(s, fid);
+        }
+    }
     // The panel of an answer whose folder has gone would be a dialog nobody can see.
     if let Some(crate::confirm::SpaceConfirm::Answer { folder: fid }) = s.confirm
         && folder(s, fid).is_none_or(|f| f.task.as_ref().is_none_or(|t| t.sentence.is_none()))
@@ -493,6 +521,7 @@ pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
     if folder(s, fid).and_then(|f| f.task.as_ref()).is_none_or(|t| t.sentence.is_none()) {
         return;
     }
+    seen(s, fid);
     s.open_answer_popup(fid, tx);
 }
 

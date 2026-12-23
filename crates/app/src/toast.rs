@@ -14,6 +14,8 @@ pub const BOTTOM_INSET: f32 = 20.0;
 pub const SIDE_MARGIN: f32 = 24.0;
 /// Maximum width of the toast pill before wrapping long error messages.
 pub const PILL_MAX_W: f32 = 540.0;
+/// The same for a task's answer.
+pub const ANSWER_MAX_W: f32 = 660.0;
 /// Minimum height of a single-line pill.
 pub const PILL_MIN_H: f32 = 40.0;
 
@@ -83,18 +85,26 @@ fn palette(dark: bool, wash: Color, glass: f32) -> Palette {
     }
 }
 
-/// Maximum pill width allowed inside `card_width` while keeping [`SIDE_MARGIN`] on each side.
-pub fn max_pill_width(card_width: f32) -> f32 {
-    (card_width - SIDE_MARGIN * 2.0).clamp(160.0, PILL_MAX_W)
+/// Maximum pill width allowed inside `card_width` while keeping [`SIDE_MARGIN`] on each side, and
+/// no wider than `cap` ([`cap`]).
+pub fn max_pill_width(card_width: f32, cap: f32) -> f32 {
+    (card_width - SIDE_MARGIN * 2.0).clamp(160.0, cap)
+}
+
+/// How wide the notice on screen may grow. An agent's answer gets room for its sentence, so the
+/// last word does not stand on a line of its own.
+pub fn cap(s: &State) -> f32 {
+    let answer = s.visible_toast().is_some_and(|t| matches!(t.source, lointain_core::toast::ToastSource::Answer(_)));
+    if answer { ANSWER_MAX_W } else { PILL_MAX_W }
 }
 
 /// Computes the tight overlay window rect (top-left content-view coordinates) matching the pill's
-/// measured bounds (or `max_pill_width(card[2]) × 88` on frame 1 before `on_layout` measures the
+/// measured bounds (or `max_pill_width(card[2], cap) × 88` on frame 1 before `on_layout` measures the
 /// real shrink-wrapped pill width and height), centered horizontally over `card` and resting
 /// [`BOTTOM_INSET`] pt above its bottom edge.
-pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>) -> [f64; 4] {
+pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>, cap: f32) -> [f64; 4] {
     let [cx, cy, cw, ch] = card;
-    let max_w = max_pill_width(cw);
+    let max_w = max_pill_width(cw, cap);
     let [pw, ph] = match measured {
         Some([w, h]) => [w.clamp(120.0, max_w), h.clamp(PILL_MIN_H, 160.0)],
         None => [max_w, 88.0],
@@ -248,6 +258,7 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
             ToastAction::OpenInSpace { .. } => "Open this page in the Space where you are signed in",
             ToastAction::ShowQuestion(_) => "Show the agent's question",
             ToastAction::ReadAnswer(_) => "Read the whole answer",
+            ToastAction::CopyAnswer(_) => "Copy the answer",
         };
         p = p.child(
             row()
@@ -326,7 +337,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     let win_w = s.slot.map(|r| r[0] + r[2] + right).unwrap_or(crate::WINDOW.0);
     let card_w = (win_w - left - right).max(160.0);
     let pal = surface(s, l, cx.system_reduced_transparency());
-    let p = pill(s, l, pal, true, max_pill_width(card_w), cx.system_reduced_motion())?;
+    let p = pill(s, l, pal, true, max_pill_width(card_w, cap(s)), cx.system_reduced_motion())?;
     let bottom = g + BOTTOM_INSET;
     Some(
         col()
@@ -357,7 +368,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let card_w = s.slot.map(|r| r[2]).unwrap_or(crate::WINDOW.0);
     let pal = surface(s, &l, cx.system_reduced_transparency());
     cx.focus_ring(2.0, 1.0, pal.action_ink);
-    let Some(p) = pill(s, &l, pal, false, max_pill_width(card_w), reduced_motion) else {
+    let Some(p) = pill(s, &l, pal, false, max_pill_width(card_w, cap(s)), reduced_motion) else {
         return el().w_full().h_full();
     };
     col().w_full().h_full().justify_end().items_center().child(p)
@@ -441,10 +452,10 @@ mod tests {
     fn overlay_rect_uses_measured_size_and_keeps_24pt_side_margin() {
         let card = [252.0, 8.0, 1060.0, 844.0];
         // Before layout measures, frame 1 opens wide enough for unconstrained layout.
-        let r0 = overlay_rect(card, None);
+        let r0 = overlay_rect(card, None, PILL_MAX_W);
         assert_eq!(r0[2], PILL_MAX_W as f64);
         // After layout measures a 382×40 pill, the window snaps to exact 382×40 centered.
-        let r1 = overlay_rect(card, Some([382.0, 40.0]));
+        let r1 = overlay_rect(card, Some([382.0, 40.0]), PILL_MAX_W);
         assert_eq!(r1[2], 382.0);
         assert_eq!(r1[3], 40.0);
         let card_mid_x = 252.0 + 1060.0 * 0.5;
@@ -455,7 +466,7 @@ mod tests {
         assert!((pill_bottom_y - expected_bottom).abs() < 0.01);
         // Minimum window (720×480 with 252 sidebar -> card width 460) keeps 24pt side margins.
         let small = [252.0, 8.0, 460.0, 464.0];
-        let rs = overlay_rect(small, Some([540.0, 56.0]));
+        let rs = overlay_rect(small, Some([540.0, 56.0]), PILL_MAX_W);
         assert_eq!(rs[2], 460.0 - SIDE_MARGIN as f64 * 2.0);
     }
 

@@ -1,7 +1,6 @@
 use super::*;
 
-// ---------------------------------------------------------------------------------------------
-// CEF handlers
+// ---- CEF handlers: the client, dialogs and permissions --------------------------------------
 
 wrap_client! {
     pub(crate) struct LointainClient {
@@ -228,6 +227,8 @@ thread_local! {
     /// Downloads refused to an agent's page, by id: they are never shown.
     static REFUSED_DOWNLOADS: RefCell<std::collections::HashSet<u32>> = RefCell::new(std::collections::HashSet::new());
 }
+
+// ---- Downloads and extension installs -------------------------------------------------------
 
 /// Notes a download refused to `key`'s page and says so once.
 fn refuse_download(key: TabKey, id: u32) {
@@ -527,6 +528,8 @@ extern "C" fn hide_download_bubbles(_: *mut c_void) {
 pub(crate) fn debug() -> bool {
     std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
 }
+
+// ---- Tab display, popups and lifespan -------------------------------------------------------
 
 wrap_display_handler! {
     struct LointainDisplay {
@@ -1092,6 +1095,8 @@ wrap_request_handler! {
         }
     }
 }
+
+// ---- Loading, find, focus and keys ----------------------------------------------------------
 
 wrap_load_handler! {
     struct LointainLoad {

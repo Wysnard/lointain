@@ -445,7 +445,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     let tip = row()
         .key("welcome-tip")
         .w_full()
-        .pl(14.0)
+        // Under the agent's card it starts where the card's words do.
+        .pl(if s.welcome.demo == DemoView::Agent { 47.0 } else { 14.0 })
         .pt(if lay.tiny_h { 8.0 } else { 14.0 })
         .child(
             text(s.welcome.demo.tip(&bar_hint))

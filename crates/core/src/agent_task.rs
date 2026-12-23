@@ -39,6 +39,12 @@ impl Task {
     pub fn new(words: &str) -> Task {
         Task { words: clean_task(words), ..Task::default() }
     }
+
+    /// Whether the answer says more than the one sentence a row shows, line breaks aside.
+    pub fn has_more(&self) -> bool {
+        let flat = |w: &str| w.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.answer.as_deref().is_some_and(|a| Some(flat(a)) != self.sentence.as_deref().map(flat))
+    }
 }
 
 /// Why a task ended without an answer.
@@ -235,6 +241,17 @@ pub fn folder_name(words: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_has_more_only_when_it_says_more_than_its_sentence() {
+        let mut t = Task::new("when is the last ferry");
+        t.sentence = Some("It leaves at 17:45.".into());
+        assert!(!t.has_more());
+        t.answer = Some("It leaves\nat 17:45.".into());
+        assert!(!t.has_more());
+        t.answer = Some("It leaves at 17:45.\n\nThe one before is at 13:30.".into());
+        assert!(t.has_more());
+    }
 
     #[test]
     fn every_outcome_says_what_happened_and_one_thing_to_do_and_keeps_its_saved_name() {

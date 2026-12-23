@@ -972,8 +972,11 @@ impl State {
                 self.open_in_space(lointain_core::SpaceId(*space), url, tx);
             }
             lointain_core::toast::ToastAction::ReadAnswer(folder) => {
-                self.dismiss_toast();
                 crate::agent_task::open_answer(self, lointain_core::FolderId(*folder), tx);
+            }
+            lointain_core::toast::ToastAction::CopyAnswer(folder) => {
+                crate::agent_task::seen(self, lointain_core::FolderId(*folder));
+                self.copy_answer(lointain_core::FolderId(*folder), tx);
             }
             lointain_core::toast::ToastAction::ShowQuestion(folder) => {
                 self.dismiss_toast();

@@ -753,6 +753,7 @@ impl State {
                 lointain_core::toast::ToastAction::OpenInSpace { .. } => t.message.clone(),
                 lointain_core::toast::ToastAction::ShowQuestion(_) => "Show the agent's question".into(),
                 lointain_core::toast::ToastAction::ReadAnswer(_) => "Read the agent's answer".into(),
+                lointain_core::toast::ToastAction::CopyAnswer(_) => "Copy the agent's answer".into(),
             };
             for it in &mut items {
                 if matches!(it.target, Target::Action(Action::ToastAction)) {

@@ -1049,7 +1049,7 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let card = card_rect(s, laid);
-        Some(toast::overlay_rect(card, s.toast_measured_size))
+        Some(toast::overlay_rect(card, s.toast_measured_size, toast::cap(s)))
     } else {
         None
     };
