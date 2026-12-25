@@ -1434,6 +1434,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-pill-answered", |s| {
         demo_agent_answers(s);
     }),
+    // The answer collapsed back to a one-line pill over the page.
+    ("agent-pill-answered-collapsed", |s| {
+        demo_agent_answers(s);
+        crate::agent_pill::scene_collapsed(s);
+    }),
     // The folder opened: its answer is one press away, not said twice.
     ("agent-pill-folder", |s| {
         let fid = demo_agent_answers(s);
