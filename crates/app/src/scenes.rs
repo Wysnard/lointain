@@ -1375,6 +1375,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (reply, _) = std::sync::mpsc::channel();
         crate::agent_rows::ask(s, fid, "Send the booking form for Sunday?", Some("Yes, send it"), Some("Not now"), 3600, 0.0, reply, Default::default());
     }),
+    ("agent-chat-working", |s| {
+        let fid = demo_task(s);
+        let page = s.b.new_tab(s.b.active_space, "https://ferries.example/sunday").ok();
+        if let Some(t) = page.and_then(|id| s.b.tab_mut(id)) {
+            t.title = "Sunday ferries".into();
+            t.loading = false;
+        }
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+        if let Some(id) = page {
+            crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);
+        }
+        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
+    }),
+    ("agent-chat-question", |s| {
+        let fid = demo_task(s);
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        let (reply, _) = std::sync::mpsc::channel();
+        crate::agent_rows::ask(s, fid, "Check the return ferry too?", Some("Yes"), Some("No"), 3600, 0.0, reply, Default::default());
+    }),
+    ("agent-chat", |s| {
+        let fid = demo_task(s);
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry leaves at 17:45.\n\nBoard at Pier 2 by 17:30. The crossing takes 35 minutes.".into())));
+    }),
     ("ask-answered", |s| {
         let fid = demo_task_at_work(s);
         crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry to Morrowmere leaves at 17:45.".into())));

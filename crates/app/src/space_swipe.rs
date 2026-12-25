@@ -638,7 +638,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         new_tab = new_tab.child(text(hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
     }
     c = c.child(new_tab);
-    let regular: Vec<El> = sp.folders_in(Section::Regular).map(folder).collect();
+    let regular: Vec<El> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(folder).collect();
     if !regular.is_empty() {
         c = c.child(zone(regular));
     }

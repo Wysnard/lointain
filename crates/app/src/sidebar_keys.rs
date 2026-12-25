@@ -116,7 +116,7 @@ pub fn rows(s: &State) -> Vec<Row> {
     let mut out: Vec<Row> = pin_stops(sp).into_iter().map(Row::Tab).collect();
     out.extend(sp.kept.iter().copied().map(Row::Tab));
     for section in [Section::Kept, Section::Regular] {
-        for f in sp.folders_in(section) {
+        for f in sp.folders_in(section).filter(|f| !s.tasks.chats.contains_key(&f.id)) {
             out.push(Row::Folder(f.id));
             if !handed_back(f)
                 && let Some(q) = s.agent_rows.desk.on(f.id)
@@ -198,7 +198,11 @@ fn start_row(s: &State) -> Option<Row> {
     let all = rows(s);
     // An agent waiting for an answer comes before the tab on screen. The keys land on its
     // folder, just above the answers: never on one, so no press meant for something else sends it.
-    let asking = all.iter().find(|r| matches!(r, Row::Folder(f) if s.agent_rows.desk.on(*f).is_some()));
+    let asking = all.iter().find(|r| match r {
+        Row::Folder(f) => s.agent_rows.desk.on(*f).is_some(),
+        Row::Tab(tab) => s.tasks.chats.iter().any(|(fid,c)| c.tab == *tab && s.agent_rows.desk.on(*fid).is_some()),
+        _ => false,
+    });
     if let Some(r) = asking {
         return Some(*r);
     }

@@ -570,7 +570,7 @@ impl Browser {
     /// The first folder an agent handed back that still waits for an answer: in the current
     /// space first, then in the other normal spaces (none from inside private browsing).
     pub fn waiting_folder(&self) -> Option<(SpaceId, FolderId)> {
-        let waits = |s: &Space| s.folders.iter().find(|f| f.owner.as_ref().is_some_and(|o| o.done)).map(|f| (s.id, f.id));
+        let waits = |s: &Space| s.folders.iter().find(|f| f.task.as_ref().is_none_or(|t| t.conversation.is_none()) && f.owner.as_ref().is_some_and(|o| o.done)).map(|f| (s.id, f.id));
         waits(self.current()).or_else(|| if self.in_private() { None } else { self.spaces.iter().filter(|s| !s.private).find_map(waits) })
     }
 

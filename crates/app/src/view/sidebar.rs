@@ -1232,7 +1232,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
 fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
+    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(|f| f.id).collect();
     if reg_folders.is_empty() && !creating_reg {
         return None;
     }

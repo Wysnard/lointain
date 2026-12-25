@@ -39,7 +39,11 @@ fn tasks(s: &State) -> Vec<(FolderId, bool)> {
 /// A run handed over from the bar with the words of the demo, a second into it.
 fn running() -> (Runtime<State>, FolderId) {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
-    send_key(&mut rt, Key::Enter, option());
+    // Older folder-backed tasks must still work when restored.
+    rt.update(|s, tx| {
+        s.close_bar(tx);
+        lointain::agent_task::ask(s, TASK, tx.clock()).unwrap();
+    });
     frames(&mut rt, 100);
     let fid = tasks(&rt.state)[0].0;
     (rt, fid)
@@ -52,7 +56,7 @@ fn say(rt: &mut Runtime<State>, fid: FolderId, msg: Msg) {
 }
 
 #[test]
-fn option_return_hands_the_words_over_and_leaves_the_person_where_they_were() {
+fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
     let (tab, tabs) = (rt.state.b.current().active, rt.state.b.tabs.len());
     assert!(has_key(&rt, "bar-ask"), "the offer is on screen");
@@ -60,12 +64,117 @@ fn option_return_hands_the_words_over_and_leaves_the_person_where_they_were() {
     send_key(&mut rt, Key::Enter, option());
     frames(&mut rt, 5);
     assert!(!rt.state.bar.open);
-    assert_eq!(rt.state.b.current().active, tab, "the tab on screen stays");
-    assert_eq!(rt.state.b.tabs.len(), tabs, "nothing opened yet");
+    let chat = rt.state.b.current().active.unwrap();
+    assert!(rt.state.is_native_tab(chat));
+    assert_eq!(rt.state.b.tabs.len(), tabs + 1);
     let [(fid, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
     assert_eq!(rt.state.tasks.handed, [(fid, TASK.to_string())]);
     assert_eq!(texts_in(&rt, &format!("folder-say-{}", fid.0)), ["Starting Claude Code…"]);
     assert!(rt.state.runs.owns(fid), "the run has its token");
+    assert!(!has_key(&rt, &format!("folder-{}", fid.0)));
+    rt.update(|s,tx| {
+        s.sidebar = false;
+        tx.animated();
+    });
+    let (reply,rx) = std::sync::mpsc::channel();
+    rt.update(|s,tx| lointain::agent_rows::ask(s,fid,"Continue?",None,None,60,tx.clock(),reply,Default::default()));
+    frames(&mut rt,120);
+    click(&mut rt, &format!("folder-yes-{}",fid.0));
+    assert!(rx.try_recv().is_ok());
+    let page = tab.unwrap();
+    click(&mut rt, &format!("chat-split-{}", fid.0));
+    assert!(rt.state.b.current().split_of(chat).is_some());
+    lointain::agent_rows::note(&mut rt.state, fid, page, lointain_core::agent_row::Verb::Read, 1.0);
+    assert!(lointain::agent_task::working(&rt.state, page));
+    let next = rt.state.b.current().ordered().find(|&id| id != chat && id != page && rt.state.b.tab(id).unwrap().open).unwrap();
+    rt.update(|s,tx| {
+        lointain::agent_rows::note(s,fid,next,lointain_core::agent_row::Verb::Read,tx.clock());
+        tx.animated();
+    });
+    frames(&mut rt,5);
+    click(&mut rt,&format!("chat-split-{}",fid.0));
+    assert_eq!(rt.state.b.current().split_of(chat).unwrap().partner(chat),Some(next));
+    assert!(rt.state.b.tab(page).is_some());
+    frames(&mut rt, 5);
+    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
+    assert!(!lointain::agent_task::working(&rt.state, page));
+    assert_eq!(texts_in(&rt, &format!("chat-answer-{}",fid.0)), ["The last ferry leaves at 17:45."]);
+    rt.update(|s, tx| {
+        s.tasks.chats.get_mut(&fid).unwrap().draft = rune::TextEdit::new("And Monday?");
+        tx.animated();
+    });
+    frames(&mut rt, 5);
+    click(&mut rt, &format!("send-{}",fid.0));
+    let prompt = &rt.state.tasks.handed.last().unwrap().1;
+    assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
+    assert_eq!(rt.state.tasks.chats[&fid].tab, chat);
+    let saved = lointain_core::session::save(&rt.state.b);
+    let restored = lointain_core::session::restore(&saved).unwrap();
+    let tasks = lointain::agent_task::restored(&restored);
+    let recovered = tasks.chats.values().next().unwrap();
+    assert_eq!(recovered.turns[0].0, TASK);
+    assert_eq!(restored.tab(recovered.tab).unwrap().url, "lointain://agent");
+    rt.state.close(chat);
+    frames(&mut rt, 5);
+    assert!(!rt.state.runs.owns(fid));
+    assert!(rt.state.b.tab(page).is_some());
+    rt.state.reopen();
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.tasks.chats[&fid].turns[0].0,TASK);
+    assert_eq!(rt.state.b.current().active, Some(rt.state.tasks.chats[&fid].tab));
+    assert!(!rt.state.runs.owns(fid));
+}
+
+#[test]
+fn an_answer_survives_navigation_and_archiving_its_space() {
+    let mut rt = run_scene("agent-chat", STANDARD, |_| {});
+    let chat = rt.state.b.current().active.unwrap();
+    let space = rt.state.b.active_space;
+    assert!(rt.state.handed_back_commands().is_empty());
+    assert!(rt.state.b.waiting_folder().is_none());
+    rt.state.navigate_active("https://ferry.example/");
+    assert_eq!(rt.state.b.tab(chat).unwrap().url, "lointain://agent");
+    assert_ne!(rt.state.b.current().active, Some(chat));
+    rt.state.archive_space(space);
+    frames(&mut rt, 5);
+    let archive = rt.state.b.archived.last().unwrap().id;
+    rt.state.restore_archived_space(archive);
+    frames(&mut rt, 5);
+    let (&fid,c) = rt.state.tasks.chats.iter().find(|(_,c)| c.space == rt.state.b.active_space).unwrap();
+    let tab = c.tab;
+    rt.update(|s,tx| {
+        s.select(tab);
+        s.tasks.chats.get_mut(&fid).unwrap().draft = rune::TextEdit::new("What about Monday?");
+        lointain::agent_task::follow(s,fid,tx);
+    });
+    assert!(rt.state.tasks.handed.last().unwrap().1.contains("17:45"));
+}
+
+#[test]
+fn space_tools_list_existing_pages_and_open_loose_tabs_without_stealing_focus() {
+    use lointain_core::cli::{IpcRequest, FolderCmd, RunToken};
+    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
+    let page = rt.state.b.current().active.unwrap();
+    send_key(&mut rt, Key::Enter, option());
+    frames(&mut rt, 5);
+    let chat = rt.state.b.current().active.unwrap();
+    let fid = tasks(&rt.state)[0].0;
+    let token = rt.state.runs.start(fid, &[42;32]);
+    rt.state.runs.bind_conversation(fid, rt.state.b.active_space, chat);
+    rt.update(|s,tx| {
+        let mut call = |cmd| {
+            let req = IpcRequest::AsAgent { token: RunToken::from(token.as_str()), req: Box::new(IpcRequest::Folder {cmd}) };
+            lointain::ipc::answer_now(s,tx,req).0.unwrap().data.unwrap()
+        };
+        let list = call(FolderCmd::Tabs);
+        let tabs = list["tabs"].as_array().unwrap();
+        assert!(tabs.iter().any(|t| t["id"] == page.0));
+        assert!(!tabs.iter().any(|t| t["id"] == chat.0));
+        let opened = call(FolderCmd::Open { url:"https://ferry.example/".into() });
+        let id = lointain_core::TabId(opened["id"].as_u64().unwrap());
+        assert!(s.b.current().tabs.contains(&id));
+        assert_eq!(s.b.current().active, Some(chat));
+    });
 }
 
 #[test]

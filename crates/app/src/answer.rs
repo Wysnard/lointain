@@ -13,6 +13,90 @@ use crate::icons;
 use crate::look::{Edges, Look};
 use crate::state::State;
 
+pub fn conversation(s: &State, l: &Look, tab: lointain_core::TabId) -> El {
+    use crate::{agent_rows, agent_task};
+    use lointain_ui::field::Field;
+    let page = col().key(format!("conversation-{}", tab.0)).w_full().h_full().min_w(0.0).grow(1.0)
+        .radius(s.theme.radius.page).fill(l.page).edge(l.border_page).px(22.0).py(18.0).gap(16.0);
+    let Some((&fid, c, f, task)) = s.tasks.chats.iter().find_map(|(fid,c)| {
+        let f = s.b.current().folder(*fid)?;
+        (c.tab == tab).then_some((fid,c,f,f.task.as_deref()?))
+    }) else { return page.child(text("Conversation closed. Start another from the command bar.").color(l.ink).wrap()); };
+    let run = agent_rows::running(s, f);
+    let status = if run.as_ref().is_some_and(|r| r.question.is_some()) { "Needs you" }
+        else if run.is_some() { "Working" } else if task.outcome.is_some() { "Stopped" } else { "Answered" };
+    let status = run.as_ref().map_or_else(|| status.to_owned(), |r| format!("{status} · {}", r.time));
+    let header = row().w_full().center_y().gap(10.0)
+        .child(icon(&icons::SPARK, 18.0).color(l.command_tone().ink))
+        .child(col().grow(1.0).min_w(0.0).gap(2.0)
+            .child(text(NAME).font(l.font(15.0,620.0)).color(l.ink))
+            .child(text(format!("{} · Web tabs in {}",status,s.b.current().name)).font(l.font(12.0,460.0)).color(l.muted).truncate().w_full()));
+    let target = c.previous;
+    let header = if let Some(other) = target.filter(|&id| s.b.tab(id).is_some_and(|t| t.space == c.space && t.open) && s.b.current().split_of(id).is_none() ) {
+        let split = s.b.current().split_of(tab).is_some();
+        header.child(Button::new(l,if split { "Show tab" } else { "Split view" }).small().press(move |s: &mut State, tx| {
+            if split {
+                if s.b.replace_in_split(tab, other).is_ok() { s.select(other); }
+            } else {
+                s.select(tab);
+                s.split_with(other, lointain_core::Side::Right);
+            }
+            tx.animated();
+        }).key(format!("chat-split-{}",fid.0)))
+    } else { header };
+    let label = |words: &str| text(words.to_owned()).font(l.font(12.0,620.0)).color(l.muted);
+    let message = |words: String| text(words).font(l.font(15.0,440.0).lh(23.0)).color(l.ink).wrap().wrap_anywhere().w_full().selectable(true);
+    let prompt = |q: String| col().w_full().radius(12.0).fill(l.accent.alpha(0.09)).px(16.0).py(13.0).gap(5.0).child(label("You")).child(message(q));
+    let mut body = col().key(format!("chat-scroll-{}",fid.0)).grow(1.0).min_h(0.0).w_full().scroll(ScrollSpec::stick_bottom()).gap(14.0);
+    for (q,a) in &c.turns {
+        body = body.child(prompt(q.clone())).child(label(NAME)).child(message(a.clone()));
+    }
+    body = body.child(prompt(task.words.clone()));
+    // The pinned status already quotes the agent's newest update.
+    let duplicate = run.as_ref().is_some_and(|r| r.said && r.question.is_none())
+        && c.steps.last().is_some_and(|line| line.starts_with("Claude Code · "));
+    let recent = &c.steps[..c.steps.len() - usize::from(duplicate)];
+    if !recent.is_empty() {
+        let mut steps = col().w_full().gap(6.0).px(12.0).border_sides([0.0,0.0,0.0,2.0], l.accent.alpha(0.45));
+        for line in recent.iter().rev().take(4).rev() {
+            steps = steps.child(text(line.clone()).font(l.font(13.0,460.0)).color(l.muted).truncate().w_full());
+        }
+        body = body.child(steps);
+    }
+    let mut page = page.child(header);
+    if let Some(r) = run.as_ref().filter(|r| r.question.is_none()) {
+        let controls = row().w_full().gap(12.0).center_y()
+            .child(text(r.line.clone()).key(format!("folder-say-{}",fid.0)).font(l.font(13.0,480.0)).color(l.ink).wrap().wrap_anywhere().grow(1.0).min_w(0.0))
+            .child(Button::new(l,"Stop").press(move |s: &mut State,tx| {
+                agent_task::stop(s,fid);
+                tx.animated();
+            }).key(format!("chat-stop-{}",fid.0)));
+        page = page.child(body).child(controls);
+    } else if run.is_some() {
+        if let Some(controls) = crate::view::agent_row::under(s,l,f,run) {
+            page = page.child(body).child(controls);
+        } else { page = page.child(body); }
+    } else {
+        if let Some(outcome) = task.outcome {
+            body = body.child(message(outcome.line(NAME).to_string()));
+            if let Some(detail) = &task.detail { body = body.child(message(detail.clone())); }
+            for act in agent_rows::actions(s,f).into_iter().filter(|a| !matches!(a,agent_rows::Act::Read | agent_rows::Act::Copy)) {
+                body = body.child(Button::new(l,act.words()).press(move |s: &mut State, tx| agent_rows::press(s,fid,act,tx)));
+            }
+        }
+        if task.sentence.is_some() {
+            body = body.child(label(NAME)).child(message(agent_task::answer_text(task)).key(format!("chat-answer-{}",fid.0)))
+                .child(row().child(Button::new(l,"Copy answer").quiet().press(move |s: &mut State,tx| s.copy_answer(fid,tx)).key(format!("answer-copy-{}",fid.0))));
+        }
+        let field = Field::new(l,format!("follow-{}",fid.0),"Follow-up",&c.draft).placeholder("Ask a follow-up…")
+            .on_enter(move |s: &mut State, tx| agent_task::follow(s,fid,tx))
+            .edit(move |s: &mut State| &mut s.tasks.chats.get_mut(&fid).unwrap().draft).grow(1.0).min_w(0.0);
+        page = page.child(body).child(row().w_full().center_y().gap(8.0).child(field)
+            .child(Button::new(l,"Send").primary().disabled(c.draft.text.trim().is_empty()).press(move |s: &mut State,tx| agent_task::follow(s,fid,tx)).key(format!("send-{}",fid.0))));
+    }
+    page
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
     let found = s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).and_then(|sp| sp.folder(fid).map(|f| (sp, f)));
     let Some((sp, t)) = found.and_then(|(sp, f)| f.task.as_deref().map(|t| (sp, t))) else { return el().w_full().h_full() };

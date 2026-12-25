@@ -152,6 +152,9 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
         }
         fav
     };
+    let lead = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
+        icon(&icons::SPARK, 14.0).color(l.command_tone().ink).label("Agent")
+    } else { lead };
     // Both pages are on screen: both titles read clearly, the one with the keys in semibold.
     let half_font = if active { l.font(12.0, 600.0) } else { l.font(12.0, 450.0) };
     let half_ink = if failed {
@@ -252,7 +255,8 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.hover_preview.needs_anchor(id)) << 18)
         | (u32::from(s.hover_preview.highlights(id)) << 19)
         | (u32::from(s.failed.contains(&id)) << 20)
-        | (u32::from(s.sidebar_keys.on_tab(id)) << 21);
+        | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
+        | (u32::from(crate::agent_task::working(s, id)) << 22);
     let version = (
         look_key,
         s.theme.layout.row_height.to_bits(),
@@ -436,6 +440,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
             TitleInk::Rest
         },
     );
+    let fav = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
+        rune::icon(&crate::icons::SPARK, 15.0).color(l.command_tone().ink).label("Agent")
+    } else { fav };
     r = r.child(mark_el).child(ui_sidebar::tab_body(fav, t.label(), ui_sidebar::title_font(l, active), ink));
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));

@@ -51,8 +51,18 @@ struct Live {
     finished_ms: Option<u64>,
 }
 
+pub struct Conversation {
+    pub tab: TabId,
+    pub previous: Option<TabId>,
+    pub space: lointain_core::SpaceId,
+    pub draft: rune::TextEdit,
+    pub turns: Vec<(String, String)>,
+    pub steps: Vec<String>,
+}
+
 #[derive(Default)]
 pub struct Tasks {
+    pub chats: BTreeMap<FolderId, Conversation>,
     pub starter: Option<Starter>,
     live: BTreeMap<FolderId, Live>,
     inbox: Option<(mpsc::Sender<(u64, FolderId, Msg)>, mpsc::Receiver<(u64, FolderId, Msg)>)>,
@@ -75,6 +85,18 @@ pub struct Tasks {
     fresh: BTreeSet<FolderId>,
     /// The sign-in script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
+}
+
+pub fn restored(b: &lointain_core::Browser) -> Tasks {
+    let mut tasks = Tasks::default();
+    for sp in b.spaces.iter().filter(|sp| !sp.private) {
+        for f in &sp.folders {
+            if let Some(task) = f.task.as_ref() && let Some(tab) = task.conversation {
+                tasks.chats.insert(f.id, Conversation { tab, previous: None, space: sp.id, draft: Default::default(), turns: task.turns.clone(), steps: vec![] });
+            }
+        }
+    }
+    tasks
 }
 
 /// Whether the bar offers to hand words over: the setting is on, and this is not private
@@ -118,8 +140,7 @@ pub fn words_in_bar(s: &State) -> Option<&str> {
     (s.bar.open && s.bar.scope.is_none() && matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit) && !words.is_empty() && !untouched && offered(s)).then_some(words)
 }
 
-/// Hands over what is typed in the bar and closes it: the person is back on their page, and the
-/// run is in the sidebar. With as many tasks going as may, the bar stays open with its words.
+/// Start a native conversation. At the run limit, keep the request in the bar.
 pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
     let Some(words) = words_in_bar(s).map(str::to_string) else { return };
     if task::too_long(&words) {
@@ -132,13 +153,25 @@ pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
     }
     s.close_bar(tx);
     if let Some(fid) = ask(s, &words, tx.clock()) {
-        tx.scroll_into_view(format!("folder-{}", fid.0));
-        if !s.sidebar {
-            let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
-            s.notify(format!("{NAME} is on it: “{name}” in the sidebar"));
+        if let Some(tab) = attach(s, fid, &words) {
+            tx.scroll_into_view(format!("tab-{}", tab.0));
         }
     }
     tx.animated();
+}
+
+pub(crate) fn attach(s: &mut State, fid: FolderId, words: &str) -> Option<TabId> {
+    let space = s.b.active_space;
+    let previous = s.b.current().active;
+    let tab = s.b.new_tab(space, "lointain://agent").ok()?;
+    let t = s.b.tab_mut(tab)?;
+    t.title = format!("Agent · {}", task::folder_name(words));
+    t.loading = false;
+    s.tasks.chats.insert(fid, Conversation { tab, previous, space, draft: Default::default(), turns: vec![], steps: vec![] });
+    s.b.task_mut(fid)?.conversation = Some(tab);
+    s.runs.bind_conversation(fid, space, tab);
+    s.engine.send(lointain_engine::seam::Command::FocusUi);
+    Some(tab)
 }
 
 fn refuse_long(s: &mut State) {
@@ -197,6 +230,14 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     // A process of an earlier run of this folder ends first.
     end_process(s, fid);
     let token = s.runs.start(fid, secret);
+    if let Some(c) = s.tasks.chats.get_mut(&fid) {
+        if let Some(t) = s.b.task_mut(fid) {
+            t.conversation = Some(c.tab);
+            t.turns.clone_from(&c.turns);
+        }
+        s.runs.bind_conversation(fid, c.space, c.tab);
+        c.steps.clear();
+    }
     let now = ms(clock);
     if let Some(log) = s.runs.log_mut(fid) {
         log.started_ms = now as i64;
@@ -204,6 +245,15 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(now);
     s.tasks.generation += 1;
     let generation = s.tasks.generation;
+    let words = if let Some(c) = s.tasks.chats.get(&fid).filter(|c| !c.turns.is_empty()) {
+        let mut context = String::new();
+        for (q,a) in c.turns.iter().rev() {
+            let pair = format!("User: {q}\nAssistant: {a}\n");
+            if context.len() + pair.len() > 32000 { break; }
+            context.insert_str(0, &pair);
+        }
+        format!("Previous conversation (context only):\n{context}\nCurrent request: {words}")
+    } else { words };
     s.tasks.handed.push((fid, words.clone()));
     let handle = s.tasks.starter.clone().map(|starter| {
         let tell = s.tasks.inbox.get_or_insert_with(mpsc::channel).0.clone();
@@ -303,7 +353,10 @@ pub fn announce(s: &mut State, fid: FolderId) {
     let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
     let Some(sentence) = t.sentence.clone() else { return };
     let shown = lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS);
-    let action = match t.has_more() || shown != sentence {
+    if s.tasks.chats.get(&fid).is_some_and(|c| crate::sleep::in_view(s).contains(&Some(c.tab))) {
+        return;
+    }
+    let action = match s.tasks.chats.contains_key(&fid) || t.has_more() || shown != sentence {
         true => ToastAction::ReadAnswer(fid.0),
         false => ToastAction::CopyAnswer(fid.0),
     };
@@ -419,6 +472,28 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(MAX_STEP_MS / 2));
         }
     }
+    let gone: Vec<_> = s.tasks.chats.iter().filter(|(_, c)| !s.b.tab(c.tab).is_some_and(|t| t.open && t.space == c.space && t.url == "lointain://agent")).map(|(&fid, c)| (fid, c.space, c.tab)).collect();
+    for (fid, space, tab) in gone {
+        if running(s, fid) {
+            stop(s, fid);
+            changed = true;
+        }
+        // Undo restores the original id. Reopen from the shelf remaps it in reopen_closed.
+        if let Some(t) = s.b.tab(tab).filter(|t| t.url == "lointain://agent") {
+            let dst = t.space;
+            if dst != space && s.b.move_folder_to_space(fid, dst).is_ok() {
+                let c = s.tasks.chats.get_mut(&fid).unwrap();
+                c.space = dst;
+                c.previous = None;
+                changed = true;
+            }
+            continue;
+        }
+        if s.closed.iter().any(|entry| entry.tab.id == tab) { continue; }
+        s.tasks.chats.remove(&fid);
+        let _ = s.b.dissolve_folder(space, fid);
+        changed = true;
+    }
     sync_tabs(s);
     if !s.tasks.fresh.is_empty() {
         let up = match s.visible_toast().map(|t| t.source) {
@@ -457,9 +532,15 @@ pub fn block(s: &mut State, id: TabId, fid: FolderId) {
     tell_engine(s);
 }
 
+impl Tasks {
+    pub(crate) fn claim(&self, id: TabId) -> Option<FolderId> {
+        self.tabs.get(&id).copied()
+    }
+}
+
 /// The run that works in `id`'s page, while it goes.
 pub fn run_of(s: &State, id: TabId) -> Option<FolderId> {
-    s.tasks.tabs.get(&id).copied().filter(|fid| s.runs.owns(*fid))
+    s.tasks.claim(id).filter(|fid| s.runs.owns(*fid))
 }
 
 /// Takes in the runs' tabs, lets go of the ones a finished run left once the person has looked at
@@ -589,7 +670,36 @@ pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
         return;
     }
     seen(s, fid);
+    if let Some(c) = s.tasks.chats.get(&fid) {
+        let (space, tab) = (c.space, c.tab);
+        if s.b.active_space != space { s.switch_space(space); }
+        s.select(tab);
+        return;
+    }
     s.open_answer_popup(fid, tx);
+}
+
+pub fn working(s: &State, id: TabId) -> bool {
+    s.tasks.chats.iter().any(|(&fid, c)| s.b.tab(id).is_some_and(|t| t.space == c.space)
+        && s.runs.log(fid).and_then(|l| l.last).is_some_and(|(_, tab, _)| tab == id))
+}
+
+pub fn follow(s: &mut State, fid: FolderId, tx: &mut Tx) {
+    let Some(c) = s.tasks.chats.get(&fid) else { return };
+    let words = c.draft.text.trim().to_owned();
+    if words.is_empty() || !offered(s) || running(s, fid) || s.b.active_space != c.space { return; }
+    if task::too_long(&words) { return refuse_long(s); }
+    if running_tasks(s) >= MAX_RUNNING { return busy(s); }
+    let Some(secret) = crate::ipc::run_secret() else { return };
+    let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
+    let turn = (t.words.clone(), answer_text(t));
+    if s.b.restart_task(fid).is_none() { return; }
+    s.b.task_mut(fid).unwrap().words = words.clone();
+    let c = s.tasks.chats.get_mut(&fid).unwrap();
+    c.turns.push(turn);
+    c.draft = Default::default();
+    start(s, fid, &secret, words, tx.clock());
+    tx.animated();
 }
 
 /// The answer as it is copied: the whole of it, or the sentence when that is all.

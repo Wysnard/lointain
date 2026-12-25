@@ -1,6 +1,9 @@
 use super::*;
 
 impl State {
+    pub(crate) fn focus_tab_surface(&mut self, id: TabId) {
+        self.engine.send(if self.is_native_tab(id) { Command::FocusUi } else { Command::FocusPage(id.0) });
+    }
     // ---- Spaces let go --------------------------------------------------------------------
 
     /// Lets a normal space (current or background) go to the shelf, closing its running Chromium
@@ -60,7 +63,7 @@ impl State {
                     self.engine.send(Command::FocusUi);
                 } else {
                     self.ensure_engine_tab(t);
-                    self.engine.send(Command::FocusPage(t.0));
+                    self.focus_tab_surface(t);
                 }
             } else {
                 self.engine.send(Command::FocusUi);
@@ -131,7 +134,7 @@ impl State {
                 self.engine.send(Command::FocusUi);
             } else {
                 self.ensure_engine_tab(t);
-                self.engine.send(Command::FocusPage(t.0));
+                self.focus_tab_surface(t);
             }
         } else {
             self.engine.send(Command::FocusUi);
@@ -259,7 +262,7 @@ impl State {
             self.record_visit(id, &clean, "");
         }
         self.ensure_engine_tab(id);
-        self.engine.send(Command::FocusPage(id.0));
+        self.focus_tab_surface(id);
         self.dirty = true;
         Some(id)
     }
@@ -284,6 +287,9 @@ impl State {
         let clean = url::strip_pdf_navpanes(url);
         let engine_url = url::with_pdf_navpanes_hidden(&clean);
         match self.b.current().active {
+            Some(id) if self.b.tab(id).is_some_and(|t| t.url == "lointain://agent") => {
+                self.open_new_tab(url);
+            }
             Some(id) if self.is_native_tab(id) => {
                 self.hover_preview.on_tab_navigated(id);
                 if let Some(t) = self.b.tab_mut(id) {
@@ -295,7 +301,7 @@ impl State {
                     self.record_visit(id, &clean, "");
                 }
                 self.ensure_engine_tab(id);
-                self.engine.send(Command::FocusPage(id.0));
+                self.focus_tab_surface(id);
                 self.dirty = true;
             }
             Some(id) => {
@@ -310,7 +316,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = true;
                 }
-                self.engine.send(Command::FocusPage(id.0));
+                self.focus_tab_surface(id);
                 self.dirty = true;
             }
             None => self.open_tab(&clean),
@@ -353,7 +359,7 @@ impl State {
                 self.engine.send(Command::FocusUi);
             } else {
                 self.ensure_engine_tab(id);
-                self.engine.send(Command::FocusPage(id.0));
+                self.focus_tab_surface(id);
             }
             self.dirty = true;
         }
@@ -497,7 +503,7 @@ impl State {
             } else {
                 self.ensure_engine_tab(next);
                 if was_native {
-                    self.engine.send(Command::FocusPage(next.0));
+                    self.focus_tab_surface(next);
                 }
             }
         }
@@ -556,7 +562,7 @@ impl State {
         crate::spaces_footer::reveal_active(self);
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t); // sweep: allow, defensive: a private tab gets its page when it opens (open_tab, OpenTab)
-            self.engine.send(Command::FocusPage(t.0));
+            self.focus_tab_surface(t);
         } else {
             self.engine.send(Command::FocusUi);
         }
@@ -665,7 +671,7 @@ impl State {
 
         if let Some(t) = self.b.current().active {
             self.ensure_engine_tab(t); // sweep: allow, defensive: the space ended into was shown before, so its active page exists
-            self.engine.send(Command::FocusPage(t.0));
+            self.focus_tab_surface(t);
         } else {
             self.engine.send(Command::FocusUi);
         }
@@ -813,7 +819,7 @@ impl State {
                     self.engine.send(Command::FocusUi);
                 } else {
                     self.ensure_engine_tab(t);
-                    self.engine.send(Command::FocusPage(t.0));
+                    self.focus_tab_surface(t);
                 }
             } else {
                 self.engine.send(Command::FocusUi);

@@ -267,6 +267,21 @@ pub(crate) fn settle_buttons(s: &mut State) {
 pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
     if let Some(log) = s.runs.log_mut(fid) {
         log.last = Some((verb, tab, ms(clock)));
+        if let Some(chat) = s.tasks.chats.get_mut(&fid) { chat.previous = Some(tab); }
+        if let Some(t) = s.b.tab(tab) {
+            let action = match verb {
+                Verb::Open => "Opening", Verb::Read => "Reading", Verb::Click => "Clicking",
+                Verb::Type => "Typing", Verb::Scroll => "Scrolling", Verb::Wait => "Waiting",
+            };
+            record(s, fid, format!("{action}  ·  {}", t.label()));
+        }
+    }
+}
+
+fn record(s: &mut State, fid: FolderId, line: String) {
+    if let Some(c) = s.tasks.chats.get_mut(&fid) && c.steps.last() != Some(&line) {
+        if c.steps.len() >= 40 { c.steps.remove(0); }
+        c.steps.push(line.chars().take(180).collect());
     }
 }
 
@@ -277,6 +292,7 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
         log.said = said.clone();
+        if let Some(line) = &said { record(s, fid, format!("Claude Code · {line}")); }
     }
     said
 }
@@ -399,7 +415,7 @@ pub fn buttons_in_view(s: &mut State, fid: FolderId, on: bool) {
 
 /// The person can see the answers to the question on `fid`.
 fn can_answer_see(s: &State, fid: FolderId) -> bool {
-    sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.buttons.contains(&fid)
+    row_reachable(s, fid) && s.agent_rows.buttons.contains(&fid)
 }
 
 /// Starts each question's wait when its buttons are on screen, and says whether any came to life.
@@ -442,11 +458,13 @@ fn sidebar_showing(s: &State) -> bool {
 
 /// The sidebar shows the Space folder `fid` is in: its row is at most a scroll away.
 pub fn row_reachable(s: &State, fid: FolderId) -> bool {
+    if let Some(c) = s.tasks.chats.get(&fid) { return crate::sleep::in_view(s).contains(&Some(c.tab)); }
     sidebar_showing(s) && s.b.current().folder(fid).is_some()
 }
 
 /// The person can see folder `fid`'s row now.
 fn in_view(s: &State, fid: FolderId) -> bool {
+    if s.tasks.chats.contains_key(&fid) { return row_reachable(s, fid); }
     sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.seen.contains(&fid)
 }
 
@@ -554,6 +572,10 @@ pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) {
     }
     if space != s.b.active_space {
         s.switch_space(space);
+    }
+    if let Some(c) = s.tasks.chats.get(&fid) {
+        s.select(c.tab);
+        return;
     }
     if s.sidebar_keys.is_on() {
         crate::sidebar_keys::leave(s, tx);

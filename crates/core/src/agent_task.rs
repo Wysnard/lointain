@@ -23,6 +23,11 @@ pub const WORK_LIMIT_MS: u64 = 15 * 60 * 1000;
 /// What a folder keeps of a task, beside the run's sentence.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Task {
+    /// Native conversation tab, remapped through the Space's saved tab order.
+    pub conversation: Option<crate::TabId>,
+    /// Archived Spaces have positions instead of live tab ids.
+    pub archived_position: Option<usize>,
+    pub turns: Vec<(String, String)>,
     /// The person's words.
     pub words: String,
     /// The one sentence it answered with, kept when the person keeps the folder.
