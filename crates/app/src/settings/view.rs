@@ -1,3 +1,4 @@
+pub(super) use lointain_ui::inputs::{active_accent, muted_fg, quiet_line, segmented, toggle_switch};
 use lointain_ui::button::{Button, IconButton};
 
 use super::*;
@@ -16,29 +17,9 @@ pub(super) fn err_border(l: &Look) -> Color {
     err_fg(l).alpha(if l.dark { 0.55 } else { 0.45 })
 }
 
-/// Quiet structural hairline used for chrome dividers and inner row separators.
-pub(super) fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.line } else { l.ink.alpha(0.07) }
-}
-
 /// Crisp card outline matching `border-on-surface/10` on Air and theme line in dark mode.
 pub(super) fn card_border(l: &Look) -> Color {
     if l.dark { l.line } else { l.ink.alpha(0.10) }
-}
-
-/// Accent ink for selected controls and active status labels: harmonizes with coloured spaces and
-/// falls back to Air's calm slate-blue on neutral (Grey/Stone) spaces.
-pub(super) fn active_accent(l: &Look) -> Color {
-    if l.dark {
-        return l.space;
-    }
-    let lab = l.space.to_oklab();
-    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    if chroma < 0.04 {
-        mix_oklab(color(&l.t.colors.query), l.ink, 0.52)
-    } else {
-        mix_oklab(l.space, l.ink, 0.35)
-    }
 }
 
 /// Subtle fill wash paired with `active_accent(l)`.
@@ -62,11 +43,6 @@ pub(super) fn display_path(path: &std::path::Path) -> String {
         return format!("~/{}", rest.display());
     }
     resolved.display().to_string()
-}
-
-/// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
-pub(super) fn muted_fg(l: &Look) -> Color {
-    if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { l.muted }
 }
 
 // ---- view ---------------------------------------------------------------------------------------
@@ -838,7 +814,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             effective_level,
             disabled,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_transparency(s, val);
                 tx.animated();
             },
@@ -855,7 +831,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &s.config.pages.scheme,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
             },
@@ -872,7 +848,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             &s.config.private.look,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_private_look(s, val);
                 tx.animated();
             },
@@ -1476,7 +1452,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             sug_mode,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_search_suggest_mode(s, val);
                 tx.animated();
             },
@@ -1680,7 +1656,7 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             &s.config.sidebar.side,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_sidebar_side(s, val);
                 tx.animated();
             },
@@ -1781,7 +1757,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             &minutes.to_string(),
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 if let Ok(minutes) = val.parse::<u32>() {
                     set_sleep_after(s, minutes);
                 }
@@ -1823,7 +1799,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             &count.to_string(),
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 if let Ok(count) = val.parse::<u32>() {
                     set_max_awake(s, count);
                 }
@@ -1876,7 +1852,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
         .zip(lointain_core::settings::KEEP_DAYS_CHOICES)
         .map(|(key, (_, label))| (*key, (*label).to_string()))
         .collect();
-    let seg = segmented(l, s.theme.radius.control, "settings-keep-days", &options, &days.to_string(), false, compact || narrow, |s, val, tx| {
+    let seg = segmented(l, s.theme.radius.control, "settings-keep-days", &options, &days.to_string(), false, compact || narrow, |s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
             set_keep_days(s, days);
         }
@@ -1913,7 +1889,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         .zip(lointain_core::settings::KEEP_HISTORY_CHOICES)
         .map(|(key, (_, label))| (*key, (*label).to_string()))
         .collect();
-    let seg = segmented(l, s.theme.radius.control, "settings-keep-history", &options, &days.to_string(), false, compact || narrow, |s, val, tx| {
+    let seg = segmented(l, s.theme.radius.control, "settings-keep-history", &options, &days.to_string(), false, compact || narrow, |s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
             set_keep_history(s, days);
         }
@@ -2189,7 +2165,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
             current_provider,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_ai_provider(s, val);
                 tx.animated();
             },
@@ -2780,7 +2756,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             &s.config.sidebar.extension_open,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_sidebar_extension_open(s, val);
                 tx.animated();
             },
@@ -2803,7 +2779,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             &s.config.sidebar.popup,
             false,
             compact || narrow,
-            |s, val, tx| {
+            |s: &mut State, val, tx| {
                 set_sidebar_popup(s, val);
                 tx.animated();
             },
@@ -2975,113 +2951,3 @@ fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack:
     }
 }
 
-pub(crate) fn toggle_switch<S: 'static>(l: &Look, key: impl Into<String>, label: impl Into<String>, on: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-    let track = if on { active_accent(l) } else { l.wash(0.18) };
-    let thumb_x = if on { 18.0 } else { 2.0 };
-    el()
-        .key(key.into())
-        .role("switch")
-        .checked(on)
-        .focusable(true)
-        .label(label.into())
-        .size(38.0, 22.0)
-        .radius(11.0)
-        .fill(track)
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(
-            el()
-                .size(18.0, 18.0)
-                .radius(9.0)
-                .fill(Color::WHITE)
-                .shadow(0.0, 2.0, Color::BLACK.alpha(0.20))
-                .pin(Some(thumb_x), Some(2.0), None, None)
-                .transition(Transition::none()),
-        )
-}
-
-#[allow(clippy::too_many_arguments)]
-/// How much of a stretched segmented control a segment takes: 1 for labels of up to four
-/// characters, more for longer ones, at most 1.5 ("Medium" gets 1.5, "Low" 1).
-fn segment_weight(label: &str) -> f32 {
-    (label.chars().count() as f32 / 4.0).clamp(1.0, 1.5)
-}
-
-pub(crate) fn segmented<S: 'static>(
-    l: &Look,
-    r: f32,
-    key_prefix: &'static str,
-    options: &[(&'static str, String)],
-    current: &str,
-    disabled: bool,
-    stretch: bool,
-    on_pick: fn(&mut S, &'static str, &mut Tx),
-) -> El {
-    let mut bar = row()
-        .role("radiogroup")
-        .focus_group()
-        .padding(2.0)
-        .gap(2.0)
-        .radius(r)
-        .fill(l.wash(0.055))
-        .border(1.0, quiet_line(l));
-    if stretch {
-        bar = bar.w_full().min_w(0.0);
-    }
-    let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
-    for (idx, &(val, ref label)) in options.iter().enumerate() {
-        let on = current.eq_ignore_ascii_case(val) && !disabled;
-        let mut b = row()
-            .key(format!("{key_prefix}-{val}"))
-            .role("radio")
-            .checked(on)
-            .aria_disabled(disabled)
-            .focusable(!disabled)
-            .focus_selected(on)
-            .label(label.clone())
-            .h(26.0)
-            .px(if stretch { 5.0 } else { 11.0 })
-            .center()
-            .radius((r - 2.0).max(4.0))
-            .child(
-                text(label.clone())
-                    .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
-                    .color(if on { l.ink } else { muted_fg(l) })
-                    .truncate(),
-            );
-        if stretch {
-            // Like the Appearance popover's transparency levels: a longer label ("Medium") takes
-            // width from its shorter neighbours ("Low", "High") so it never truncates.
-            b = b.grow(segment_weight(label)).w(0.0).min_w(0.0);
-        }
-        if !disabled {
-            let next_val = vals[(idx + 1) % vals.len()];
-            let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
-            b = b
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut S, tx: &mut rune::Tx| on_pick(s, val, tx))
-                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Right => {
-                        on_pick(s, next_val, tx);
-                        tx.focus(format!("{key_prefix}-{next_val}"), true);
-                        true
-                    }
-                    Key::Left => {
-                        on_pick(s, prev_val, tx);
-                        tx.focus(format!("{key_prefix}-{prev_val}"), true);
-                        true
-                    }
-                    _ => false,
-                });
-        }
-        if on {
-            b = b
-                .fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
-                .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
-        } else if !disabled {
-            b = b.hover_fill(l.wash(0.05));
-        }
-        bar = bar.child(b);
-    }
-    if disabled { bar.opacity(0.55) } else { bar }
-}

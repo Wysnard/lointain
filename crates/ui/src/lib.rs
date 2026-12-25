@@ -7,6 +7,7 @@
 pub mod bar;
 pub mod button;
 pub mod icons;
+pub mod inputs;
 mod look;
 pub mod sidebar;
 
