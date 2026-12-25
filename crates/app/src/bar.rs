@@ -1475,8 +1475,11 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             RowFav::Icon(&icons::TRASH, 17.0, if selected { active_tint } else { l.danger_tone().ink })
         }
         FollowupTarget::EnterScope(CommandScope::Settings | CommandScope::SettingEdit(_))
-        | FollowupTarget::SetConfig { .. }
-        | FollowupTarget::SetSearchPreset { .. } => RowFav::Icon(&icons::SETTINGS, 17.0, muted_or_active),
+        | FollowupTarget::SetConfig { .. } => RowFav::Icon(&icons::SETTINGS, 17.0, muted_or_active),
+        FollowupTarget::SetSearchPreset { name, .. } => match icons::site_pixels(name) {
+            Some(px) => RowFav::Brand(px, 18.0),
+            None => RowFav::Icon(&icons::SEARCH, 17.0, muted_or_active),
+        },
         FollowupTarget::Cancel => RowFav::Icon(&icons::BACK, 16.0, if selected { l.ink } else { l.muted }),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::Appearance))) => RowFav::Icon(&icons::PALETTE, 17.0, muted_or_active),
         FollowupTarget::Prompt if matches!(s.bar.scope, Some(BarScope::Command(CommandScope::NewTabInSplit))) => RowFav::Icon(&icons::SPLIT, 17.0, muted_or_active),
