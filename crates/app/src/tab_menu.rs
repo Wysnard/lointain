@@ -374,19 +374,17 @@ fn sidebar_entries(s: &State, sec: Option<FolderSection>) -> Vec<Entry> {
     }
 }
 
-/// Whether the Space `sid` has a context menu now: the private one always, the others outside
-/// private browsing only.
-fn space_has_menu(s: &State, sid: SpaceId) -> bool {
-    s.b.space(sid).is_some_and(|sp| sp.private || !s.b.in_private())
-}
-
 fn space_entries(s: &State, sid: SpaceId) -> Vec<Entry> {
-    let Some(sp) = s.b.space(sid).filter(|_| space_has_menu(s, sid)) else {
+    let Some(sp) = s.b.space(sid) else {
         return vec![];
     };
     let mut out = Vec::new();
     if sid != s.b.active_space {
         out.push(entry(format!("Switch to {}", sp.name), Lead::Icon(&icons::CHEVRON_RIGHT), Action::SwitchToSpace(sid)));
+    }
+    // From private browsing the other Spaces are only a way out: nothing in them changes from here.
+    if s.b.in_private() && !sp.private {
+        return out;
     }
     // The private Space's name and look are its own.
     if !sp.private {
@@ -919,7 +917,7 @@ impl State {
 
     /// Opens the Space context menu targeting `sid` (current or background Space dot).
     pub fn open_space_menu(&mut self, sid: SpaceId, p: PointerEvent, return_key: String, tx: &mut Tx) {
-        if !space_has_menu(self, sid) {
+        if self.b.space(sid).is_none() {
             return;
         }
         self.open_menu_common(MenuTarget::Space(sid), TabId(0), p, return_key, tx);
@@ -1066,7 +1064,7 @@ impl State {
 
     /// Opens the Space context menu directly at a known anchor rect (for headless scenes and tests).
     pub fn open_space_menu_at(&mut self, sid: SpaceId, anchor: [f32; 4], return_key: impl Into<String>, keyboard: bool) {
-        if !space_has_menu(self, sid) {
+        if self.b.space(sid).is_none() {
             return;
         }
         self.hover_preview.cancel_for_menu();
@@ -1104,7 +1102,7 @@ impl State {
             MenuTarget::Tab(id) => self.b.tab(id).is_some() && self.b.current().contains(id),
             MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
             MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-            MenuTarget::Space(sid) => space_has_menu(self, sid),
+            MenuTarget::Space(sid) => self.b.space(sid).is_some(),
             MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
         };
         if restore_tab_focus && !menu.return_key.is_empty() && can_restore {
@@ -1498,7 +1496,7 @@ impl State {
                 MenuTarget::Tab(id) => self.b.current().contains(id),
                 MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
                 MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-                MenuTarget::Space(sid) => space_has_menu(self, sid),
+                MenuTarget::Space(sid) => self.b.space(sid).is_some(),
                 MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
             };
             if valid {
@@ -1689,7 +1687,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         MenuTarget::Tab(id) => s.b.current().contains(id),
         MenuTarget::Folder(fid) => s.b.current().folder(fid).is_some(),
         MenuTarget::Sidebar(_) => true,
-        MenuTarget::Space(sid) => space_has_menu(s, sid),
+        MenuTarget::Space(sid) => s.b.space(sid).is_some(),
         MenuTarget::Selection => !s.ordered_selected_tabs().is_empty(),
     };
     if !target_valid || (!s.sidebar && !s.peek.is_visible()) {

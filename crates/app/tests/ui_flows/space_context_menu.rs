@@ -294,7 +294,7 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     assert!(!dot_labels.iter().any(|l| l == "Delete Space…"));
     press_key(&mut rt, Key::Escape);
 
-    // Private mode: Space dot context menu is refused and Change colour for Private is refused.
+    // Private mode: another Space's dot only offers the way to it, and Change colour for Private is refused.
     rt.update(|s, _| {
         let (priv_id, _) = s.b.open_private("Private");
         let _ = s.b.set_color(personal, SpaceColor::Palette(2));
@@ -304,8 +304,15 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     assert!(rt.state.b.in_private());
     rt.update(|s, tx| s.open_appearance_for(personal, tx));
     assert!(!rt.state.appearance_open, "Private mode must block normal Space appearance open");
-    rt.state.open_space_menu_at(personal, [10.0, 982.0, 28.0, 28.0], format!("space-{}", personal.0), false);
-    assert!(rt.state.tab_menu.is_none(), "Private mode must block Space dot menu");
+    right_click_key(&mut rt, &format!("space-{}", personal.0));
+    let rows = visible_texts(&rt);
+    for no in ["Rename Space", "Change colour", "Shelf", "Let go of Space…", "Delete Space…", "End Private…"] {
+        assert!(!rows.iter().any(|l| l == no), "{no} from private browsing: {rows:?}");
+    }
+    let go = rect_of_text(&rt, "Switch to Personal").expect("the way to it");
+    click_rect(&mut rt, go);
+    assert_eq!(rt.state.b.active_space, personal);
+    assert!(rt.state.b.private_space().is_some(), "stepping out keeps the session");
 }
 
 /// The private Space is a Space: ⇧⌘W asks to let it go, and so does a right click on its dot or
