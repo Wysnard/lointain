@@ -396,10 +396,89 @@ mod tests {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
                 continue;
             }
+            assert!(p.play.is_some() && !p.when.is_empty(), "{} can be tried, and says when to use it", p.slug);
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
         }
+    }
+
+    /// What a file of `crates/ui` lets others draw: the types with a public method that gives an
+    /// `El`, and the public functions that give one.
+    fn drawn_in(src: &str) -> (Vec<String>, Vec<String>) {
+        let word = |s: &str| s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+        let (mut types, mut functions, mut of) = (Vec::new(), Vec::new(), None);
+        let mut lines = src.lines();
+        while let Some(line) = lines.next() {
+            if let Some(rest) = line.strip_prefix("impl") {
+                // Past `<'a, S: 'static>`, to the type's own name.
+                let mut depth = 0;
+                let name = rest.trim_start_matches(|c| {
+                    depth += i32::from(c == '<') - i32::from(c == '>');
+                    depth > 0 || c == '>' || c == ' '
+                });
+                of = Some(word(name));
+            } else if line.starts_with('}') {
+                of = None;
+            }
+            let Some(rest) = line.trim_start().strip_prefix("pub fn ") else { continue };
+            // A long signature goes on over the next lines.
+            let mut signature = line.to_string();
+            while !signature.ends_with('{') && !signature.ends_with('}') {
+                let Some(next) = lines.next() else { break };
+                signature.push_str(next);
+            }
+            if !signature.contains(") -> El {") {
+                continue;
+            }
+            match &of {
+                Some(t) if !types.contains(t) => types.push(t.clone()),
+                None if !line.starts_with(' ') => functions.push(word(rest)),
+                _ => {}
+            }
+        }
+        (types, functions)
+    }
+
+    fn ui_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            if path.is_dir() {
+                ui_files(&path, found);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// AGENTS.md: a new shared component comes with its page, in the same change. The files are
+    /// read from the folder, so a new one joins by itself.
+    #[test]
+    fn every_component_in_the_code_has_its_docs() {
+        let mut files = Vec::new();
+        ui_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src"), &mut files);
+        files.sort();
+        let shown = include_str!("examples.rs");
+        let pieces: Vec<&str> = pages::ALL.iter().flat_map(|p| source::pieces(p.pieces)).map(|(name, _)| name.as_str()).collect();
+        let (mut seen, mut missing) = (0, Vec::new());
+        for path in files {
+            let file = path.file_stem().unwrap().to_str().unwrap();
+            let (types, functions) = drawn_in(&std::fs::read_to_string(&path).unwrap());
+            seen += types.len() + functions.len();
+            missing.extend(types.iter().filter(|t| !pages::ALL.iter().any(|p| p.item == t.as_str())).map(|t| format!("{file}::{t}: add a Page with `item: \"{t}\"`")));
+            missing.extend(functions.iter().map(|f| format!("{file}::{f}")).filter(|f| !pieces.contains(&f.as_str()) && !shown.contains(&format!("{f}("))).map(|f| format!("{f}: list it in the `pieces` of a Page, or use it in an example")));
+        }
+        assert!(seen > 30, "the components are found in crates/ui: {seen}");
+        assert!(
+            missing.is_empty(),
+            "in crates/ui but not in the component docs (crates/docs/src/pages.rs; its examples go in examples.rs, its controls in play.rs, a new file in source.rs):\n  {}",
+            missing.join("\n  ")
+        );
+    }
+
+    #[test]
+    fn a_new_component_is_seen_however_it_is_written() {
+        let src = "impl<'a, S: 'static> Slider<'a, S> {\n    pub fn new() -> Self {\n    }\n    pub fn view(self) -> El {\n    }\n}\nimpl Plain {\n    pub fn face(\n        self,\n    ) -> El {\n    }\n}\nimpl Quiet {\n    pub fn mark(self, draw: impl Fn() -> El) -> Self {\n    }\n    fn own(self) -> El {\n    }\n}\npub fn rule(\n    l: &Look,\n) -> El {\n}\npub fn ink(l: &Look) -> Color {\n}\nfn own() -> El {\n}\n";
+        assert_eq!(drawn_in(src), (vec!["Slider".to_string(), "Plain".into()], vec!["rule".to_string()]));
     }
 
     #[test]

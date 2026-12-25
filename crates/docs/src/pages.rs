@@ -302,7 +302,7 @@ pub const ALL: &[Page] = &[
             "Use a key cap where the keys are the point: the command bar’s foot, a list of shortcuts.",
             "Inside a button or a menu row, use its own `keys` option instead: plain text, so it does not compete with the words.",
         ],
-        pieces: &["key_cap", "return_cap", "hint", "row_number"],
+        pieces: &["key_cap", "return_cap", "hint", "key_hint", "row_number"],
         ..NONE
     },
     Page {
@@ -317,7 +317,7 @@ pub const ALL: &[Page] = &[
             "Use it for anything that sits in the sidebar’s list: a tab, a kept link, a finished download.",
             "The row on screen is lifted. Only one is.",
         ],
-        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "close_button", "tab_number", "keys_on"],
+        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "mark_button", "mark_spacer", "close_button", "tab_number", "keys_on"],
         ..NONE
     },
     Page {
@@ -344,7 +344,7 @@ pub const ALL: &[Page] = &[
             "Use it for a list that is moved through with the arrow keys and answered with Return.",
             "Only the selected row says what Return does.",
         ],
-        pieces: &["result_row", "result_lead", "result_title", "result_words", "select_row", "action_cue"],
+        pieces: &["result_row", "result_lead", "result_title", "result_words", "select_row", "marker", "action_cue"],
         ..NONE
     },
     Page {
