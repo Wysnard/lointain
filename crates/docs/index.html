@@ -75,7 +75,7 @@
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
-          if (e.textContent.startsWith("Click the bar and type.")) e.textContent = "This is a still picture. To type in it, open the page in a browser with WebGPU.";
+          if (e.textContent.startsWith("Click the bar and type.")) (e.querySelector("p, div") ?? e).textContent = "This is a still picture. To type in it, open the page in a browser with WebGPU.";
         }
       }
 

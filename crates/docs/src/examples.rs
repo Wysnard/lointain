@@ -809,7 +809,7 @@ examples! {
         let list = bar::list(false)
             .child(search.selected(true).verb("Search").view())
             .child(bar::divider(l, false))
-            .child(bar::heading(l, "Tabs", false))
+            .child(bar::heading(l, "Tabs and kept links", false))
             .child(tab.number(Some(2)).view());
         let foot = bar::foot(l)
             .child(bar::hint(l, "↑↓", "Move"))
@@ -925,7 +925,7 @@ examples! {
             let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
             ResultRow::new(l, title).two_lines(true).lead(mark).detail(detail)
         };
-        let go = row("Go to Italy trip", "2 tabs", &icons::CHEVRON_RIGHT);
+        let go = row("Switch to Italy trip", "2 open tabs", &icons::CHEVRON_RIGHT);
         let rename = row("Rename", "Give it another name", &icons::PENCIL);
         let list = bar::list(true)
             .child(go.selected(true).verb("Switch").view())

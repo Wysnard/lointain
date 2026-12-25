@@ -323,7 +323,7 @@ fn bar_icon(label: &str) -> Option<&'static str> {
         "Zoom Earth" => "HISTORY",
         "Zoom in" => "ZOOM_IN",
         "Zoom out" => "ZOOM_OUT",
-        "Go to Italy trip" => "CHEVRON_RIGHT",
+        "Switch to Italy trip" => "CHEVRON_RIGHT",
         "Rename" => "PENCIL",
         "Cancel" => "BACK",
         "Back" => "BACKSPACE",
@@ -343,7 +343,7 @@ fn still_bars(html: &str) -> String {
     const FIELD: &str = r#"<div class="FIELD" aria-hidden="true"></div></div>"#;
     let svgs = icon_svgs();
     // The fields of the page, from the top: the live one, then the examples'. (Words, typed.)
-    let mut fields = [("Search, open a tab, or run a command", false), ("rust", true), ("Up, down, then Return", false), ("Find a page", false), ("Return resets", false)].into_iter();
+    let mut fields = [("Search or open a tab", false), ("rust", true), ("Up, down, then Return", false), ("Find a page", false), ("Return resets", false)].into_iter();
     let (mut out, mut rest) = (String::with_capacity(html.len() + 4096), html);
     let tail = FIELD.split("FIELD").nth(1).expect("the text has a gap");
     while let Some(at) = rest.find(tail) {
@@ -783,6 +783,12 @@ mod tests {
         assert_eq!(rt.state.play.bar.words(), "gits", "a press on the agent's line leaves the keys in the field");
         press(&mut rt, Key::Escape);
         assert!(has(&rt, "RECENT"), "empty again");
+        rt.click("live-agent");
+        rt.frame(1.0);
+        "hut".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        press(&mut rt, Key::Enter);
+        assert!(has(&rt, "Would ask your agent: “hut”"), "the task it asked for goes to the agent");
+        press(&mut rt, Key::Escape);
         // The page's own buttons put it in the middle of things, and give it the keys.
         rt.click("show-scope");
         rt.frame(1.0);

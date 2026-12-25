@@ -185,6 +185,9 @@ pub struct LiveBar {
     sel: Option<usize>,
     /// ⌥ is held, or the page's own control says so: Return is the agent's.
     agent: bool,
+    /// The agent's line was pressed with no words yet: the task is typed next, and plain Return
+    /// hands it over.
+    asking: bool,
     /// ⌘ or ⇧⌘ is held: Return opens a page somewhere else.
     opens: Opens,
     /// The person deleted: the rest of an address is not offered again until they type on.
@@ -207,17 +210,24 @@ pub const SHOWS: [(Show, &str); 5] =
     [(Show::Empty, "Empty"), (Show::Results, "Results"), (Show::Scope, "In a Space"), (Show::Destructive, "Destructive"), (Show::Agent, "For your agent")];
 
 impl LiveBar {
+    /// What fits of what was found.
     fn rows(&self) -> Rows {
+        self.found().0
+    }
+
+    /// The rows that fit, and how many there are.
+    fn found(&self) -> (Rows, usize) {
         let mut rows = world(|w| match &self.scope {
             None => Rows::Found(w.found(&self.typed.text)),
             Some(sc) => Rows::Scoped(w.rows_of(sc, &self.typed.text, &self.carried).unwrap_or_default()),
         });
+        let all = rows.len();
         let n = fits(&rows, self.typed.text.trim().is_empty());
         match &mut rows {
             Rows::Found(r) => r.truncate(n),
             Rows::Scoped(r) => r.truncate(n),
         }
-        rows
+        (rows, all)
     }
 
     /// The row Return runs. The buttons for the tab on screen are only reached by the arrows.
@@ -240,14 +250,19 @@ impl LiveBar {
         self.typed = TextEdit::new(words);
         self.typed.focused = focused;
         self.len = words.len();
-        (self.sel, self.deleted, self.agent) = (None, false, false);
+        (self.sel, self.deleted, self.agent, self.asking) = (None, false, false, false);
+    }
+
+    /// The next letter replaces the words.
+    fn select_words(&mut self) {
+        (self.typed.anchor, self.typed.focus) = (0, self.typed.text.len());
     }
 
     /// The text changed under the person's keys.
     fn changed(&mut self) {
         self.deleted = self.typed.text.len() < self.len;
         self.len = self.typed.text.len();
-        (self.sel, self.agent, self.said) = (None, false, None);
+        (self.sel, self.agent, self.said) = (None, self.asking, None);
     }
 
     fn enter(&mut self, sc: BarScope, carried: String) -> bool {
@@ -276,7 +291,7 @@ impl LiveBar {
     fn step(&mut self, down: bool) {
         let rows = self.rows();
         let (n, line) = (rows.len(), rows.buttons());
-        self.agent = false;
+        (self.agent, self.asking) = (false, false);
         let Some(at) = self.selected(&rows) else { return };
         // The buttons are one line: the arrows step over it.
         self.sel = Some(match (down, at < line) {
@@ -335,11 +350,11 @@ impl LiveBar {
                 self.run(None);
             }
             Key::Enter => {
-                (self.opens, self.agent) = (Opens::of(m), false);
+                (self.opens, self.agent) = (Opens::of(m), self.asking);
                 self.run(None);
                 // The browser's bar closes here. The next word starts afresh.
                 if self.said.is_some() {
-                    (self.typed.anchor, self.typed.focus) = (0, self.typed.text.len());
+                    self.select_words();
                 }
             }
             Key::Left | Key::Right if plain && self.typed.text.is_empty() && self.selected(&rows).is_some_and(|s| s < rows.buttons()) => {
@@ -376,7 +391,10 @@ impl LiveBar {
         *self = LiveBar::default();
         match what {
             Show::Empty => {}
-            Show::Results => self.write("rust"),
+            Show::Results => {
+                self.write("rust");
+                self.select_words();
+            }
             Show::Scope => {
                 let trip = world(|w| w.browser.spaces[1].id);
                 self.enter(BarScope::Space(trip), String::new());
@@ -386,6 +404,7 @@ impl LiveBar {
             }
             Show::Agent => {
                 self.write("find a hut near Tre Cime");
+                self.select_words();
                 self.agent = true;
             }
         }
@@ -525,7 +544,7 @@ fn fits(rows: &Rows, empty: bool) -> usize {
 
 /// The bar, and under it what Return did.
 pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
-    let rows = b.rows();
+    let (rows, all) = b.found();
     let sel = b.selected(&rows);
     let scoped = b.scope.is_some();
     let phone = w == Width::Phone;
@@ -556,7 +575,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         .on_physical_input(|s: &mut Docs, ev: &PhysicalInput, tx: &mut Tx| {
             let PhysicalInput::Modifiers(m) = ev else { return false };
             let b = bar_of(s);
-            let held = (m.alt && b.scope.is_none(), if b.scope.is_none() { Opens::of(m) } else { Opens::Here });
+            let held = (b.asking || m.alt && b.scope.is_none(), if b.scope.is_none() { Opens::of(m) } else { Opens::Here });
             if (b.agent, b.opens) == held {
                 return false;
             }
@@ -599,7 +618,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
             };
             let head = head.child(bar::lead(l, glyph, red)).child(slot);
             let n = rows.len();
-            if b.typed.text.trim().is_empty() || n == 0 || b.agent { head } else { head.child(bar::count(l, format!("{n} result{}", if n == 1 { "" } else { "s" }))) }
+            if b.typed.text.trim().is_empty() || n == 0 || b.agent { head } else { head.child(bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) })) }
         }
     };
 
@@ -718,7 +737,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         foot = foot.gap(12.0);
     }
     if b.agent {
-        foot = foot.child(bar::hint(l, "⌥↵", "Ask your agent"));
+        foot = foot.child(bar::hint(l, if b.asking { "↵" } else { "⌥↵" }, "Ask your agent"));
     } else {
         if !phone && rows.len() > 1 && keys_held.is_none() {
             foot = foot.child(bar::hint(l, "↑↓", "Move"));
@@ -746,10 +765,11 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let mut card = CommandBar::new(l).head(head).list(list).foot(foot);
     if !scoped {
         let words = b.typed.text.trim();
-        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(bar::icon_ink(l)), "Ask your agent", b.agent.then_some(words), if phone { "" } else { "⌥↵" }, b.agent);
+        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(bar::icon_ink(l)), "Ask your agent", b.agent.then_some(words), if phone { "" } else if b.asking { "↵" } else { "⌥↵" }, b.agent);
         card = card.agent(bar::agent_strip(l, vec![line.key("live-agent").on_press(|s: &mut Docs, tx: &mut Tx| {
-            bar_of(s).agent = true;
-            bar_of(s).run(None);
+            let b = bar_of(s);
+            (b.agent, b.asking) = (true, b.typed.text.trim().is_empty());
+            b.run(None);
             tx.focus("live-bar", false);
         })]).key("live-ask"));
     }
@@ -823,6 +843,16 @@ mod tests {
         }
         assert!(all.len() > 300, "{} states", all.len());
         all
+    }
+
+    #[test]
+    fn a_task_typed_after_a_press_on_the_agents_line_is_handed_over() {
+        let mut b = LiveBar { agent: true, asking: true, ..LiveBar::default() };
+        b.typed = TextEdit::new("book a hut");
+        b.changed();
+        assert_eq!(after(&b, 4).said.as_deref(), Some("Would ask your agent: “book a hut”"));
+        assert!(!after(&after(&b, 5), 8).agent, "Escape starts again");
+        assert!(after(&after(&b, 0), 4).said.is_some_and(|w| w.starts_with("Would search")), "the arrows go back to the rows");
     }
 
     #[test]

@@ -284,7 +284,7 @@ fn field_font(l: &Look, scoped: bool) -> rune::TextStyle {
 }
 
 /// Where you type. `label` is what a screen reader says it is. A little smaller beside a scope
-/// chip (`scoped`). The caller adds its key, what it edits and what its keys do.
+/// chip (`scoped`), with a red caret for something that destroys (`danger`). The caller adds its key, what it edits and what its keys do.
 pub fn field(l: &Look, typed: &TextEdit, label: &str, placeholder: &str, scoped: bool, danger: Option<ModeTone>) -> El {
     let font = field_font(l, scoped);
     let caret = danger.map_or(l.accent, |t| t.ink);
@@ -377,7 +377,8 @@ pub fn scope_chip(l: &Look, tone: ModeTone, lead: ScopeLead, name: &str) -> El {
 
 // ---- The list -----------------------------------------------------------------------------------
 
-/// The rows, their headings and the lines between groups.
+/// The rows, their headings and the lines between groups. `scoped` spaces them for the two-line
+/// rows of a scope.
 pub fn list(scoped: bool) -> El {
     let (pad, gap) = list_spacing(scoped);
     col().w_full().px(8.0).py(pad).gap(gap).role("listbox").label("Results")
@@ -388,13 +389,13 @@ pub fn scroller(list: El, room: f32) -> El {
     col().w_full().max_h(room).scroll(ScrollSpec::default()).child(list)
 }
 
-/// What the rows under it are: "Tabs", drawn in capitals.
+/// What the rows under it are: "Tabs", drawn in capitals. `scoped` as for the list.
 pub fn heading(l: &Look, words: &str, scoped: bool) -> El {
     let words = text(words.to_uppercase()).font(l.font(10.0, 600.0).tracking(0.9)).color(meta(l, false));
     row().w_full().h(heading_h(scoped)).px(12.0).center_y().child(words)
 }
 
-/// The hairline over every group but the first.
+/// The hairline over every group but the first. `scoped` as for the list.
 pub fn divider(l: &Look, scoped: bool) -> El {
     let (above, below) = if scoped { SCOPED_RULE } else { RULE };
     el().w_full().h(1.0).mt(above).mb(below).fill(line(l))
