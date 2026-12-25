@@ -1440,6 +1440,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let space = s.b.active_space;
         let _ = s.b.set_folder_open(space, fid, true);
     }),
+    // The answer closed: its folder is on the shelf.
+    ("agent-pill-closed", |s| {
+        demo_agent_answers(s);
+        crate::agent_pill::scene_closed(s);
+    }),
     ("agent-pill-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
     // A notice makes room for the pill.
     ("agent-pill-notice", |s| {

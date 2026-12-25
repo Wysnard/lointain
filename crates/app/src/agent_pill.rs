@@ -268,6 +268,15 @@ pub(crate) fn scene_card(s: &mut State) {
     s.pills.card = here(s).map(|(_, p, _)| (s.b.active_space, p));
 }
 
+/// For scenes: the answer was read, and closed.
+pub(crate) fn scene_closed(s: &mut State) {
+    s.agent_rows.now_ms = s.agent_rows.now_ms.max(ANSWER_GUARD_MS);
+    if let Some(k) = s.pills.by_space.get_mut(&s.b.active_space) {
+        k.over_ms = Some(0);
+    }
+    put_away_now(s);
+}
+
 pub(crate) fn put_away_now(s: &mut State) {
     // An ending that came up under a press meant for something else stays.
     if let Some((_, phase, _)) = here(s).filter(|(_, p, _)| !p.over() || read(s, s.b.active_space))
