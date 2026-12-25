@@ -74,7 +74,7 @@ def lay_out(doc: dict, scenes: set[str]) -> dict:
             for i, step in enumerate(row["step"]):
                 if step["scene"] not in scenes:
                     fail(f"\"{step['name']}\" names the scene \"{step['scene']}\", which is not in SCENES")
-                s = {**step, "id": f"{code}.{i + 1}", "x": x0 + i * (TILE[0] + GAP), "y": top}
+                s = {**step, "id": f"{code}.{i + 1}", "journey": f"{j['number']} {j['name']}", "row": row["name"], "x": x0 + i * (TILE[0] + GAP), "y": top}
                 if i:
                     mid = top + TILE[1] // 2
                     lines.append(f"M{s['x'] - GAP + 40} {mid}H{s['x'] - 40}m-28 -28l28 28l-28 28")
@@ -202,6 +202,7 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
         full_url = f"{asset_prefix}/{s['scene']}.{ext}"
         parts.append(
             f'<a class="step" id="s{s["id"]}" href="#{s["id"]}" data-note="{esc(s["note"])}" '
+            f'data-journey="{esc(s["journey"])}" data-row="{esc(s["row"])}" '
             f'data-x="{s["x"]}" data-y="{s["y"]}" data-mid="{mid_url}" data-full="{full_url}" '
             f'draggable="false" style="left:{s["x"]}px;top:{s["y"]}px">'
             f'<span>{s["id"]} {esc(s["name"])}</span>'
@@ -216,8 +217,9 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
     finder_html = (
         '<div id="finder" hidden role="dialog" aria-modal="true" aria-label="Jump to step">'
         '<div class="finder-card">'
-        '<input id="finder-input" type="search" placeholder="Jump to a step (e.g. 5A.2, split, private)…" autocomplete="off" spellcheck="false">'
-        '<div id="finder-list" role="listbox"></div></div></div>'
+        '<input id="finder-input" type="text" placeholder="Jump to a step (e.g. 5A.2, split view, private)…" autocomplete="off" spellcheck="false">'
+        '<div id="finder-list" role="listbox"></div>'
+        '<div id="finder-foot" aria-live="polite"></div></div></div>'
     ) if has_finder else ""
     replacements = {
         "PATHS": paths,

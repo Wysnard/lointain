@@ -203,6 +203,7 @@ fn export_all_html(out_dir: &str, template_path: &str) {
     // Pre-warm shared source & theme caches once before parallel threads start.
     let _ = theme_for(false);
     let _ = theme_for(true);
+    web::set_static_export(true);
 
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pages::ALL.len()).min(8);
     let chunk = pages::ALL.len().div_ceil(workers);
@@ -236,6 +237,7 @@ fn export_all_html(out_dir: &str, template_path: &str) {
     if let Some(first) = pages::ALL.first() {
         std::fs::copy(out.join(format!("{}.html", first.slug)), out.join("index.html")).expect("copy index.html");
     }
+    web::set_static_export(false);
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
@@ -253,6 +255,9 @@ pub fn start() {
         {
             export_all_html(out_dir, template_path);
             return;
+        }
+        if args.iter().any(|a| a == "--html") {
+            web::set_static_export(true);
         }
         app().run();
     }

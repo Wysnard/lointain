@@ -17,8 +17,21 @@ extern "C" {
     pub fn scroll_top();
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn is_static_export() -> bool {
+    false
+}
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STATIC_EXPORT: AtomicBool = AtomicBool::new(false);
+
+    pub fn set_static_export(on: bool) {
+        STATIC_EXPORT.store(on, Ordering::Relaxed);
+    }
+    pub fn is_static_export() -> bool {
+        STATIC_EXPORT.load(Ordering::Relaxed)
+    }
     pub fn path() -> String {
         String::new()
     }
@@ -30,4 +43,4 @@ mod native {
     pub fn scroll_top() {}
 }
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{path, read_night, scroll_top, set_title, write_night};
+pub use native::{is_static_export, path, read_night, scroll_top, set_static_export, set_title, write_night};

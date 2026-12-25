@@ -1,15 +1,16 @@
 // Quick-jump finder for the 127-step user paths board (`/` or Cmd/Ctrl+K).
-// Cut hint: delete design/board-finder.js and remove the {{FINDER}} / #find-btn seam in design/board.html + scripts/board.py.
+// Cut hint: delete design/board-finder.js and remove the {{FINDER_*}} / #find-btn seam in design/board.html + scripts/board.py.
 
-export function filterSteps(items, query, limit = 8) {
+export function filterSteps(items, query, limit = 20) {
   const q = String(query || '').trim().toLowerCase();
-  if (!q) return items.slice(0, limit);
+  if (!q) return { items: items.slice(0, limit), total: items.length };
   const terms = q.split(/\s+/).filter(Boolean);
   const scored = [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const id = it.idLower;
     const title = it.titleLower;
+    const journey = it.journeyLower || '';
     const hay = it.haystack;
     let ok = true;
     for (let t = 0; t < terms.length; t++) {
@@ -18,14 +19,17 @@ export function filterSteps(items, query, limit = 8) {
     if (!ok) continue;
     let score = 0;
     if (id === q) score += 1000;
-    else if (id.startsWith(q)) score += 600;
-    else if (title.startsWith(q)) score += 400;
-    else if (title.includes(q)) score += 200;
+    else if (id.startsWith(q)) score += 700;
+    else if (journey.startsWith(q) || journey.includes(q)) score += 500;
+    else if (title.startsWith(q)) score += 450;
+    else if (title.includes(q)) score += 250;
     else score += 50;
+    // Prefer the opening step of a matched journey when searching a journey name like "split" or "split view".
+    if (journey.includes(q) && (id.endsWith('.1') && !/[A-Z]/i.test(id))) score += 120;
     scored.push({ item: it, score, index: i });
   }
   scored.sort((a, b) => b.score - a.score || a.index - b.index);
-  return scored.slice(0, limit).map(s => s.item);
+  return { items: scored.slice(0, limit).map(s => s.item), total: scored.length };
 }
 
 export function initBoardFinder({ steps, go, focusReturn }) {
@@ -33,21 +37,26 @@ export function initBoardFinder({ steps, go, focusReturn }) {
   const modal = document.getElementById('finder');
   const input = document.getElementById('finder-input');
   const list = document.getElementById('finder-list');
+  const foot = document.getElementById('finder-foot');
   if (!btn || !modal || !input || !list) return;
 
   const items = steps.map(el => {
     const label = el.querySelector('span')?.textContent || '';
     const id = el.id.slice(1);
     const note = el.dataset.note || '';
+    const journey = el.dataset.journey || '';
+    const rowName = el.dataset.row || '';
     const title = label.startsWith(id + ' ') ? label.slice(id.length + 1) : label;
     return {
       el,
       id,
       title,
       note,
+      journey,
       idLower: id.toLowerCase(),
       titleLower: title.toLowerCase(),
-      haystack: `${id} ${title} ${note}`.toLowerCase(),
+      journeyLower: journey.toLowerCase(),
+      haystack: `${id} ${journey} ${rowName} ${title} ${note}`.toLowerCase(),
     };
   });
 
@@ -55,7 +64,8 @@ export function initBoardFinder({ steps, go, focusReturn }) {
   let sel = 0;
 
   function render() {
-    shown = filterSteps(items, input.value, 8);
+    const result = filterSteps(items, input.value, 20);
+    shown = result.items;
     if (sel >= shown.length) sel = Math.max(0, shown.length - 1);
     list.textContent = '';
     if (!shown.length) {
@@ -63,33 +73,41 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       empty.className = 'finder-empty';
       empty.textContent = 'No matching steps';
       list.appendChild(empty);
-      return;
+    } else {
+      shown.forEach((it, idx) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'finder-row' + (idx === sel ? ' on' : '');
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', idx === sel ? 'true' : 'false');
+        const code = document.createElement('code');
+        code.textContent = it.id;
+        const body = document.createElement('span');
+        const strong = document.createElement('b');
+        strong.textContent = it.title;
+        const small = document.createElement('small');
+        small.textContent = it.note;
+        body.append(strong, small);
+        row.append(code, body);
+        row.onmouseenter = () => { if (sel !== idx) { sel = idx; syncSelection(false); } };
+        row.onclick = () => pick(idx);
+        list.appendChild(row);
+      });
     }
-    shown.forEach((it, idx) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'finder-row' + (idx === sel ? ' on' : '');
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', idx === sel ? 'true' : 'false');
-      const code = document.createElement('code');
-      code.textContent = it.id;
-      const body = document.createElement('span');
-      const strong = document.createElement('b');
-      strong.textContent = it.title;
-      const small = document.createElement('small');
-      small.textContent = it.note;
-      body.append(strong, small);
-      row.append(code, body);
-      row.onmouseenter = () => { if (sel !== idx) { sel = idx; syncSelection(); } };
-      row.onclick = () => pick(idx);
-      list.appendChild(row);
-    });
+    if (foot) {
+      const q = input.value.trim();
+      const countText = result.total > shown.length
+        ? `Showing ${shown.length} of ${result.total} steps`
+        : `${result.total} ${result.total === 1 ? 'step' : 'steps'}`;
+      foot.textContent = q ? countText : `${countText} · type a step, path or topic`;
+    }
   }
 
-  function syncSelection() {
+  function syncSelection(scroll = true) {
     [...list.children].forEach((el, idx) => {
       el.classList.toggle('on', idx === sel);
       el.setAttribute('aria-selected', idx === sel ? 'true' : 'false');
+      if (scroll && idx === sel) el.scrollIntoView({ block: 'nearest' });
     });
   }
 
@@ -101,26 +119,28 @@ export function initBoardFinder({ steps, go, focusReturn }) {
     input.focus();
   }
 
-  function close() {
+  function close(restoreFocus = false) {
     if (modal.hidden) return;
     modal.hidden = true;
-    focusReturn?.();
+    input.blur();
+    btn.blur();
+    if (restoreFocus) focusReturn?.();
   }
 
   function pick(idx) {
     const hit = shown[idx];
     if (!hit) return;
-    close();
+    close(false);
     go(hit.el);
   }
 
   btn.onclick = open;
-  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  modal.addEventListener('click', e => { if (e.target === modal) close(false); });
   input.addEventListener('input', () => { sel = 0; render(); });
   input.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); if (shown.length) { sel = (sel + 1) % shown.length; syncSelection(); } }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) { sel = (sel - 1 + shown.length) % shown.length; syncSelection(); } }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (shown.length) { sel = (sel + 1) % shown.length; syncSelection(true); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) { sel = (sel - 1 + shown.length) % shown.length; syncSelection(true); } }
     else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
   });
 
@@ -129,7 +149,7 @@ export function initBoardFinder({ steps, go, focusReturn }) {
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      modal.hidden ? open() : close();
+      modal.hidden ? open() : close(true);
       return;
     }
     if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {

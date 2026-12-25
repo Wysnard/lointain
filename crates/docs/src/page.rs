@@ -46,8 +46,7 @@ fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
     let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
-    let paths_h = if w == Width::Phone || w == Width::Narrow { 44.0 } else { 30.0 };
-    let paths = row().href(BOARD).h(paths_h).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
+    let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(look));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
 }
@@ -57,8 +56,7 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     let link = |i: usize, p: &Page| {
         let here = i == s.page;
         let words = text(p.title).font(l.font(13.5, if here { 600.0 } else { 400.0 })).color(if here { l.ink } else { l.muted }).group_color(l.ink);
-        let row_h = if inline { 44.0 } else { 32.0 };
-        let e = row().key(format!("nav-{}", p.slug)).h(row_h).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
+        let e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
         let e = if here { e.fill(l.wash(0.07)).current(Current::Page) } else { e };
         // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while
         // `on_press` switches pages client-side in-app with zero reload in live WebGPU and native modes.
@@ -69,7 +67,10 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         return nav(pages::ALL.iter().enumerate().fold(row().w_full().flex_wrap().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
-    list = list.child(row().px(10.0).pb(10.0).w_full().child(jump::input(s, l)));
+    // In static non-WebGPU HTML fallback, omit the live Rune textbox so visitors never see an inert grey box.
+    if !web::is_static_export() {
+        list = list.child(row().px(10.0).pb(10.0).w_full().child(jump::input(s, l)));
+    }
     let mut group = "";
     let mut shown = 0usize;
     for (i, p) in pages::ALL.iter().enumerate() {
