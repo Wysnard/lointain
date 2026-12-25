@@ -10,6 +10,9 @@
 #      most recently built checkout instead, as before.
 #   3. cargo fetch (git and registry deps ready offline), alongside step 2.
 #   4. The repo's git hooks for this worktree (scripts/install-hooks.sh).
+#   5. When the seed's dependencies are not origin/main's any more, its rebuild, in the background
+#      at low priority, for the next worktree. The post-merge hook on main does the same, but a
+#      pull made with hooks off (as T3 runs git) never runs it.
 #
 # Run from the root of the new worktree. Safe to run again: it skips what is done.
 # Prints how long each step took. LOINTAIN_SKIP_TARGET=1 skips the target clone.
@@ -82,7 +85,7 @@ if [ "${LOINTAIN_SKIP_TARGET:-0}" != 1 ] && [ ! -d target/debug ]; then
       echo "  This branch's dependencies differ from the seed's: cargo rebuilds what changed."
     fi
   else
-    echo "No target seed yet (scripts/target-seed.sh builds one; the post-merge hook on main keeps it fresh)."
+    echo "No target seed yet (it is built below, in the background, for the next worktree)."
     # Fall back: the most recently built checkout, preferring one whose cargo is idle (a build
     # in progress creates and deletes files while cp walks the tree; cargo holds .cargo-lock).
     best= best_time=0 busy= busy_time=0
@@ -122,4 +125,11 @@ fi
 # 4. Git hooks (pre-commit: replay tests, UI flows, perf gate).
 scripts/install-hooks.sh >/dev/null
 step "Hooks on (scripts/hooks)"
+
+# 5. The seed for the next worktree. The script returns at once when the seed is warm, when another
+# build of it is running, or with LOINTAIN_TARGET_SEED=0; what it does is in the seed's seed.log.
+if [ "${LOINTAIN_SKIP_TARGET:-0}" != 1 ]; then
+  nohup scripts/target-seed.sh origin/main </dev/null >/dev/null 2>&1 &
+  step "Target seed: rebuilding in the background if origin/main's dependencies changed ($seeds/seed.log)"
+fi
 step "Worktree ready."
