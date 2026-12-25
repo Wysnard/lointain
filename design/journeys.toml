@@ -791,6 +791,12 @@ mark = "notice"
 note = "A file saved in private is on the Mac for good, and the browser says so by showing where."
 
 [[journey.row.step]]
+name = "Asked once"
+scene = "confirm-end-private"
+mark = "confirm-dialog"
+note = "⇧⌘W, or a right click on the mask, lets this Space go like any other. It asks first, because nothing comes back."
+
+[[journey.row.step]]
 name = "Ended"
 scene = "private-ended"
 mark = "notice"

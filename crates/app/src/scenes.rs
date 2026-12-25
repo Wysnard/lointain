@@ -2869,6 +2869,18 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let work = s.b.spaces[1].id;
         s.open_space_menu_at(work, [42.0, 982.0, 28.0, 28.0], format!("space-{}", work.0), false);
     }),
+    // Right-click the private Space's dot, inside it: one way out, on the key that lets a Space go.
+    ("space-context-private-dot", |s| {
+        demo_private(s);
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        s.open_space_menu_at(sp, [106.0, 982.0, 28.0, 28.0], format!("space-{}", sp.0), false);
+    }),
+    // ⇧⌘W in private browsing: ending it is asked like letting any Space go.
+    ("confirm-end-private", |s| {
+        demo_private(s);
+        s.confirm = Some(confirm::SpaceConfirm::EndPrivate { return_focus: None });
+    }),
     // Persistent Appearance picker opened for background Space Work without switching off Personal.
     ("space-context-bg-colour", |s| {
         s.bar_inline = true;

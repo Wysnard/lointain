@@ -36,7 +36,10 @@ impl State {
                 self.open_delete_space_popup(self.b.active_space, None, tx);
             }
             Action::ArchiveSpace => {
-                if !self.b.in_private() {
+                // Nothing private goes to the shelf: letting go of that Space ends it.
+                if self.b.in_private() {
+                    self.open_end_private_popup(None, tx);
+                } else {
                     let cur = self.b.active_space;
                     self.open_archive_space_popup(cur, None, tx);
                 }

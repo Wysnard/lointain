@@ -1246,13 +1246,14 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             }
         }
 
-        if !sp.private && !dragging {
+        if !dragging {
             if !any_drag {
                 dot = dot.on_secondary_press_local(move |s: &mut State, p, tx| {
                     s.open_space_menu(id, p, format!("space-{}", id.0), tx);
                 });
             }
-            if normal_count > 1 {
+            // The private Space stays last: its dot does not move.
+            if !sp.private && normal_count > 1 {
                 dot = dot
                     .on_focus_change(move |s: &mut State, focused: bool, _| {
                         if focused {
