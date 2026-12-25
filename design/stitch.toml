@@ -1,6 +1,0 @@
-# Where scripts/design-system.py mirrors the component design system in Stitch.
-# Written by its first push; keep it in git so every worktree updates the same assets.
-project = "17396770438875356456"
-design_system = "2136081967462893896"
-sheet_screen = "10986988972062805595"
-placed = "yes"

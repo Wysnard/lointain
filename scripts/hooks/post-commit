@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# After a commit on main that touches the UI, mirrors the component design system into Stitch
-# in the background (scripts/design-sync.sh, log: target/design-sync.log). Never blocks.
-# Installed by scripts/install-hooks.sh.
-cd "$(git rev-parse --show-toplevel)" || exit 0
-nohup scripts/design-sync.sh HEAD~1..HEAD >/dev/null 2>&1 &
-exit 0
