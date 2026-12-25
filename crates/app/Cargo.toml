@@ -42,3 +42,7 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled", 
 sha2 = "0.11"
 png = "0.18"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+[dev-dependencies]
+# Reading design/journeys.toml (tests/ui_flows/board.rs).
+toml = { workspace = true }

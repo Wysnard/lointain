@@ -3,7 +3,8 @@
 # runs the headless replay tests, the headless UI flows (ui_flows, which the event sweep rests on)
 # and the headless perf gate (crates/app/tests/perf_gate.rs: idle frames do nothing, repeated page
 # news costs no redraw, a frame of the loop stays cheap, and Chromium's work is scheduled on time)
-# when the commit touches Rust code, and the seam's and the pump's unit tests when it touches the
+# when the commit touches Rust code or the board's paths (design/journeys.toml, which the UI flows
+# check), and the seam's and the pump's unit tests when it touches the
 # engine. No window, no Chromium, no focus taken. The live perf audit (real Chromium) runs before
 # a push: pre-push. Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`.
 #
@@ -15,7 +16,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 staged=$(git diff --cached --name-only)
-if ! printf '%s\n' "$staged" | grep -qE '^(crates/|Cargo\.(toml|lock)$)'; then
+if ! printf '%s\n' "$staged" | grep -qE '^(crates/|Cargo\.(toml|lock)$|design/journeys\.toml$)'; then
   exit 0
 fi
 started=$(date +%s)

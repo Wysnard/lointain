@@ -13,7 +13,8 @@
 #   note    what the person does or sees, in a sentence or two
 # Where a path has several side paths, the one that leaves furthest to the right comes first, so
 # no line crosses another row.
-# An unknown scene, mark or `from` stops the build.
+# An unknown scene, mark or `from` stops the build. A test finds it first, and also fails on a
+# scene that is not placed here (the end of this file).
 
 [[journey]]
 number = 1
@@ -134,6 +135,12 @@ name = "The page's menu"
 scene = "page-menu"
 mark = "page-menu"
 note = "A right-click on the page: back, reload, copy the link, find, zoom."
+
+[[journey.row.step]]
+name = "Copy the link"
+scene = "copy-hint"
+mark = "address"
+note = "⇧⌘C copies the page's link. Resting on the address shows the keys, until they have been used once."
 
 [[journey.row]]
 name = "Find and zoom"
@@ -345,6 +352,40 @@ scene = "agent-pill-closed"
 mark = "notice"
 note = "Closing the answer takes the agent's folder out of the sidebar, to the shelf. Undo brings it back, and the tab on screen always stays."
 
+[[journey.row]]
+name = "When a task does not finish"
+from = "Hand it a task"
+
+[[journey.row.step]]
+name = "Not installed"
+scene = "ask-not-installed"
+mark = "agent-pill"
+note = "Without an agent on this Mac, the pill says so and offers how to install one."
+
+[[journey.row.step]]
+name = "Plan's limit"
+scene = "ask-limit"
+mark = "agent-pill"
+note = "It says the limit was reached and quotes when it resets."
+
+[[journey.row.step]]
+name = "Offline"
+scene = "ask-offline"
+mark = "agent-pill"
+note = "It could not reach its server. Check the connection, then run it again."
+
+[[journey.row.step]]
+name = "Could not finish"
+scene = "ask-failed"
+mark = "agent-pill"
+note = "For anything else, the agent's own error is quoted and Run again is one click away."
+
+[[journey.row.step]]
+name = "Stopped"
+scene = "ask-stopped"
+mark = "folder-block-11"
+note = "The pill leaves. The pages it had opened stay in its folder, to keep or let go."
+
 [[journey]]
 number = 3
 name = "Work with tabs"
@@ -499,6 +540,34 @@ name = "A look at a tab"
 scene = "hover-preview"
 mark = "hover-preview"
 note = "Resting on a row shows the page without opening it."
+
+[[journey.row.step]]
+name = "Go by number"
+scene = "sidebar-command-held"
+mark = "sidebar"
+note = "Holding ⌘ for a moment shows each tab's number. ⌘ and that digit goes to it."
+
+[[journey.row]]
+name = "Move to another Space"
+from = "Find a tab"
+
+[[journey.row.step]]
+name = "Drop on a Space"
+scene = "drag-space"
+mark = "spaces"
+note = "A tab dragged onto a Space's dot moves there. The dot grows to say which one."
+
+[[journey.row.step]]
+name = "Several together"
+scene = "selection-drag-space"
+mark = "spaces"
+note = "Selected tabs move as one, with their number on the badge."
+
+[[journey.row.step]]
+name = "It asks if busy"
+scene = "move-busy-confirm"
+mark = "confirm-dialog"
+note = "Each Space has its own logins, so a moved page may reload. If it is playing or holds typed text, it asks first."
 
 [[journey]]
 number = 4
@@ -677,6 +746,12 @@ name = "Forget unused logins"
 scene = "forget-jars-confirm"
 mark = "confirm-dialog"
 note = "Logins that no Space uses any more can be deleted too."
+
+[[journey.row.step]]
+name = "Delete a Space at once"
+scene = "confirm-delete-space"
+mark = "confirm-dialog"
+note = "Delete Space… skips the shelf. The question lists what goes and what stays, because it cannot be undone."
 
 [[journey]]
 number = 6
@@ -958,3 +1033,163 @@ name = "Its popup"
 scene = "ext-manager-popup"
 mark = "ext-popup-panel"
 note = "It opens over the page, in the corner chosen in Settings."
+
+[[journey]]
+number = 9
+name = "Work beside an agent"
+
+[[journey.row]]
+name = "An agent in its own folder"
+
+[[journey.row.step]]
+name = "A folder of its own"
+scene = "folders-agent"
+mark = "folder-block-25"
+note = "An agent running outside the browser gets one folder, with its mark and a clock. The person's own tabs stay apart."
+
+[[journey.row.step]]
+name = "What it is doing"
+scene = "agent-said"
+mark = "folder-block-25"
+note = "It can say its step in a few words, always quoted as its own."
+
+[[journey.row.step]]
+name = "It asks"
+scene = "agent-asks"
+mark = "folder-block-25"
+note = "One question at a time, with two answers. The answer goes to the agent only."
+
+[[journey.row.step]]
+name = "Handed back"
+scene = "agent-handed-back"
+mark = "folder-block-25"
+note = "When it is done, one sentence says what it found. Keep or let go of the whole folder."
+
+[[journey.row.step]]
+name = "The folder's menu"
+scene = "folders-agent-done-menu"
+mark = "tab-menu"
+note = "From here it is a folder like any other: rename, search, move, split."
+
+[[journey.row]]
+name = "Answer from the command bar"
+from = "Handed back"
+
+[[journey.row.step]]
+name = "Waiting for you"
+scene = "agent-handed-back-bar"
+mark = "bar"
+note = "A folder handed back comes first in the empty bar, to keep or let go without the mouse."
+
+[[journey.row]]
+name = "When the folder is out of sight"
+from = "It asks"
+
+[[journey.row.step]]
+name = "From another Space"
+scene = "agent-asks-other-space"
+mark = "notice"
+note = "One quiet notice says where the question is, and that Space's dot is marked. Show goes there."
+
+[[journey.row.step]]
+name = "With the sidebar hidden"
+scene = "agent-asks-hidden"
+mark = "notice"
+note = "The same notice, over the page."
+
+# ---- The scenes that are not steps ----
+#
+# Every scene in SCENES is a step above or is listed once below; the test `board` in
+# crates/app/tests/ui_flows/board.rs fails on one that is neither. For a new scene, ask whether a
+# person now does or sees something the paths above leave out. If so it is a step.
+
+[scenes_without_a_step]
+# Not part of any path: the plain demo, pictures made for the site and the welcome, design checks.
+no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
+
+# Another look of a step: the step's scene, then the scenes that show the same moment in another
+# theme, size, place or detail.
+[scenes_without_a_step.looks_of]
+"welcome-look" = ["welcome-sidebar", "welcome-split"]
+"bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
+"bar-complete" = ["bar", "bar-pdf"]
+"bar-suggest" = ["bar-search", "bar-command", "bar-command-held", "bar-keys", "bar-scope-search", "bar-scope-search-carried", "bar-scope-search-query", "bar-long-scoped"]
+"nav-history-back" = ["nav-history-forward", "nav-history-private", "nav-history-strip", "nav-history-right", "nav-history-long", "nav-history-split"]
+"page-menu" = ["page-menu-zoom", "page-menu-edit", "page-menu-private", "page-menu-split"]
+"find" = ["focused-find", "focused-find-empty", "private-focused-find"]
+"zoom-air" = ["zoom-private", "zoom-default"]
+"link-status" = ["link-status-right", "link-status-focused", "link-status-split", "link-status-private", "link-status-long"]
+"link-preview" = ["link-preview-compact", "link-preview-private"]
+"downloads" = ["downloads-air-done", "downloads-overflow"]
+"toast-light-error" = ["downloads-air-fail", "downloads-private-fail", "toast-collapsed-error", "toast-dark-error"]
+"downloads-drawer" = ["downloads-drawer-paused", "downloads-drawer-search", "downloads-drawer-empty", "downloads-drawer-private"]
+"pdf-tab" = ["pdf-tab-private"]
+"site-info" = ["site-info-work", "site-info-private", "site-info-right"]
+"site-info-data" = ["site-info-data-cleared", "site-info-private-data"]
+"recovery-unavailable" = ["recovery-split", "recovery-focused", "recovery-private"]
+"ask-bar" = ["ask-bar-private"]
+"bar-tab-search" = ["bar-tab-search-private"]
+"bar-duplicate" = ["bar-duplicate-switch", "bar-duplicate-private"]
+"switcher" = ["switcher-private", "switcher-sleeping"]
+"drag-reorder" = ["drag-reorder-right", "drag-private", "drag-split-row"]
+"tab-menu" = ["tab-menu-space", "tab-menu-split", "tab-menu-private", "tab-menu-right"]
+"confirm-tab-closed" = ["confirm-tab-closed-private", "toast-light-undo"]
+"selection-air" = ["selection-night", "selection-right", "selection-peek", "selection-mixed"]
+"selection-drag-folder" = ["selection-drag-reorder", "selection-drag-compact", "selection-drag-night"]
+"drag-pin" = ["drag-pin-pair"]
+"audio-tabs" = ["audio-private"]
+"peek-air" = ["sidebar-sliding", "peek-focused", "peek-right", "peek-private", "peek-split", "peek-menu", "peek-hover"]
+"sidebar-keys" = ["sidebar-keys-folder", "sidebar-keys-current", "sidebar-keys-pin", "sidebar-keys-private"]
+"hover-preview" = ["hover-preview-kept", "hover-preview-unavailable", "hover-preview-split", "hover-preview-private", "hover-preview-right", "hover-preview-menu"]
+"split-drop" = ["split-drop-private", "split-drop-moving", "split-drop-slide"]
+"split-group" = ["split", "split-group-left", "split-private", "split-work"]
+"split-controls-stacked" = ["split-stacked", "split-group-stacked"]
+"space-create-inline" = ["space-create-typed", "space-create-private", "space-create-right", "bar-scope-new-space"]
+"space-rename-inline" = ["space-rename-menu", "space-rename-bar", "space-rename-toast", "space-rename-right", "space-rename-peek"]
+"space-context-dot" = ["space-context-bg-dot", "space-context-private-dot", "space-context-bg-colour"]
+"space-reorder-drag" = ["space-reorder-undo", "space-reorder-compact", "space-reorder-overflow", "space-reorder-private"]
+"spaces-overflow-10" = ["spaces-overflow-4", "spaces-overflow-6", "spaces-picker", "spaces-overflow-scrolled", "spaces-overflow-drag-arrow", "spaces-overflow-private", "spaces-overflow-right", "spaces-overflow-compact"]
+"space-swipe" = ["space-swipe-far", "space-swipe-edge", "space-swipe-folders-in", "space-swipe-folders-landed", "space-swipe-back"]
+"bar-space-selected" = ["bar-space-private"]
+"bar-space-scope" = ["bar-space-current"]
+"let-go-space-confirm" = ["confirm-let-go-space"]
+"shelf" = ["shelf-search", "shelf-command", "shelf-empty", "shelf-private", "let-go-normal-search"]
+"shelf-delete-confirm" = ["shelf-delete-folder-confirm", "confirm-delete-shelved"]
+"sign-out-confirm" = ["bar-scope-reset"]
+"markers-air" = ["markers-air-collapsed", "markers-private", "markers-private-collapsed"]
+"empty-folder-drag" = ["empty-folder"]
+"folders-current-menu" = ["markers-folder-menu"]
+"folders-bar-scope" = ["markers-bar-folder", "folders-bar-commands"]
+"folders-colour-menu" = ["folders-bar-colour"]
+"history" = ["history-private", "history-context", "history-split", "history-no-match", "history-empty"]
+"history-drag-kept" = ["history-drag-space"]
+"history-clear" = ["history-clear-older"]
+"private-start" = ["private-start-collapsed", "private-start-theme"]
+"private-start-expanded" = ["private-start-collapsed-expanded", "private-start-theme-expanded"]
+"private" = ["private-no-sidebar"]
+"private-bar" = ["bar-private-command", "bar-private-search"]
+"private-ended" = ["downloads-private-ended"]
+"settings" = ["settings-private", "settings-split"]
+"settings-search" = ["sidebar-right", "settings-downloads"]
+"appearance" = ["appearance-custom", "appearance-preset-open", "appearance-error", "appearance-right", "appearance-private", "colour-own"]
+"bar-setting-edit" = ["bar-setting-search"]
+"bar-colour" = ["bar-colour-list", "bar-scope-colour"]
+"keys-typo" = ["toast-dark-scheme-error"]
+"settings-extensions" = ["settings-extensions-09", "settings-extensions-developer", "settings-extensions-error"]
+"extensions" = ["extensions-bg", "extensions-private", "extensions-many", "extensions-dock-end", "extensions-dock-narrow", "bar-extensions", "bar-extensions-open", "bar-scope-extensions"]
+"ext-manager-popup" = ["ext-manager-popup-left", "ext-manager-private"]
+"folders-agent" = ["folders-agent-short", "agent-reading"]
+"agent-asks" = ["agent-asks-long", "agent-asks-keys", "agent-answered"]
+"agent-asks-other-space" = ["agent-asks-private"]
+"agent-handed-back" = ["agent-handed-back-quiet"]
+"drag-space" = ["drag-space-reading", "drag-space-right"]
+"selection-drag-space" = ["selection-drag-right"]
+"sidebar-command-held" = ["sidebar-command-held-split"]
+"copy-hint" = ["copy-hint-long", "copy-hint-private", "copy-hint-private-short", "copy-hint-custom", "copy-hint-right", "copy-hint-peek"]
+"agent-pill" = ["agent-pill-notice", "agent-pill-split", "ask-starting", "ask-running"]
+"agent-pill-minimized" = ["agent-pill-strip", "agent-pill-put-off"]
+"agent-pill-asks" = ["agent-pill-held", "agent-card-asks", "ask-asking"]
+"agent-pill-answered" = ["agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
+"agent-card-answered" = ["agent-card-long", "ask-answer"]
+"agent-pill-signed-out" = ["ask-signed-out"]
+"ask-offline" = ["agent-card-failed", "ask-keys"]
