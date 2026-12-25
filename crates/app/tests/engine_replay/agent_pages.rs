@@ -165,6 +165,15 @@ impl Task {
         self.scripts().iter().any(|(_, p)| p.contains("elementFromPoint"))
     }
 
+    /// The agent asks `question` itself, and the person says yes.
+    fn ask_and_yes(&mut self, question: &str) {
+        let (reply, rx) = std::sync::mpsc::channel();
+        let (fid, reply) = (self.fid, RefCell::new(Some(reply)));
+        self.rt.update(|s, tx| lointain::agent_rows::ask(s, fid, question, None, None, 60, tx.clock(), reply.take().unwrap(), Default::default()));
+        self.answer(true);
+        assert!(rx.try_recv().unwrap().ok);
+    }
+
     fn answer(&mut self, yes: bool) {
         let (fid, id) = (self.fid, self.rt.state.agent_rows.desk.on(self.fid).expect("a question").id);
         self.rt.state.agent_rows.desk.see(fid, true, 0);
@@ -249,6 +258,44 @@ fn a_held_press_goes_with_its_agent_and_with_its_tab_and_so_does_its_question() 
     assert!(!rx.try_recv().unwrap().ok && t.rt.state.agent_rows.desk.is_empty());
 }
 
+/// "Confirm booking" on a page that shows `total`.
+fn at(total: &str) -> serde_json::Value {
+    let mut b = button("Confirm booking");
+    b["totals"] = serde_json::json!([total]);
+    b
+}
+
+#[test]
+fn a_yes_is_to_the_amount_the_person_was_shown() {
+    let mut t = task();
+    let _rx = t.press();
+    t.page_says(at("£280"));
+    let q = |t: &Task| t.rt.state.agent_rows.desk.on(t.fid).cloned();
+    assert_eq!(q(&t).unwrap().details.as_deref(), Some("£280"));
+    t.answer(true);
+    t.page_says(at("£2,800"));
+    assert!(!t.pressed(), "the page changed its price while the question waited");
+    let again = q(&t).unwrap();
+    assert!(again.text.starts_with("It changed.") && again.details.as_deref() == Some("£2,800"), "{again:?}");
+    t.answer(true);
+    t.page_says(at("£2,800"));
+    assert!(t.pressed());
+
+    // The agent's own question: its amount is what they agreed to.
+    for (total, covered) in [("£280.00", true), ("£2,800", false)] {
+        let mut t = task();
+        t.ask_and_yes("Book Mill Street Hall for £280?");
+        let _rx = t.press();
+        t.page_says(at(total));
+        assert_eq!((t.pressed(), q(&t).is_none()), (covered, covered), "{total}");
+    }
+    let mut t = task();
+    t.ask_and_yes("Book Mill Street Hall?");
+    let _rx = t.press();
+    t.page_says(at("£280"));
+    assert!(!t.pressed(), "nobody told them what it costs");
+}
+
 #[test]
 fn a_press_that_only_looks_is_made_at_once() {
     for words in ["Search", "Add to basket", "Next", "Accept cookies"] {
@@ -263,13 +310,7 @@ fn a_press_that_only_looks_is_made_at_once() {
 
 #[test]
 fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
-    let ask_and_yes = |t: &mut Task, question: &str| {
-        let (reply, rx) = std::sync::mpsc::channel();
-        let (fid, reply) = (t.fid, RefCell::new(Some(reply)));
-        t.rt.update(|s, tx| lointain::agent_rows::ask(s, fid, question, None, None, 60, tx.clock(), reply.take().unwrap(), Default::default()));
-        t.answer(true);
-        assert!(rx.try_recv().unwrap().ok);
-    };
+    let ask_and_yes = Task::ask_and_yes;
     let mut t = task();
     ask_and_yes(&mut t, "Book Mill Street Hall for £280?");
     let _rx = t.press();

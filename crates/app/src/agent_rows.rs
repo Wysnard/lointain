@@ -356,9 +356,10 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
     let label = s.agent_rows.desk.on(fid).map(|q| if yes { q.yes.clone() } else { q.no.clone() });
     // A yes to a question that asks to pay, send or delete covers the press it is about.
     let covers = s.agent_rows.desk.on(fid).filter(|q| yes && !q.ours).and_then(|q| lointain_core::agent_risk::asked_for(&q.text, &q.yes));
+    let told = s.agent_rows.desk.on(fid).map(|q| lointain_core::agent_risk::amounts(&format!("{} {}", q.text, q.details.as_deref().unwrap_or_default()))).unwrap_or_default();
     let Some(ending) = s.agent_rows.desk.answer(fid, id, yes, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
-    crate::agent_task::grant(s, fid, covers, ms(clock));
+    crate::agent_task::grant(s, fid, covers, told, ms(clock));
     if let Some(label) = &label {
         s.agent_rows.answered.insert(fid, (label.clone(), ms(clock)));
     }
@@ -611,10 +612,7 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         s.agent_rows.told.insert(id);
         // It stays until the question is seen, answered or gone: the run is waiting.
         let mut toast = Toast::persistent_info(note).with_action(ToastAction::ShowQuestion(fid.0)).with_source(ToastSource::Question(fid.0)).with_private(s.b.in_private());
-        // Where the dots are in sight, that Space's says it after the notice has gone.
-        if !(is_task(s, fid) && sidebar_showing(s) && !s.b.in_private()) {
-            toast.remaining_ms = None; // an action would otherwise put it on a timer
-        }
+        toast.remaining_ms = None; // an action would otherwise put it on a timer
         s.push_toast(toast);
         said = true;
     }

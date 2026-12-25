@@ -44,17 +44,19 @@ pub const LINE_H: f32 = 38.0;
 struct Kept {
     fid: FolderId,
     pill: Pill,
-    /// What was being typed on the card when it closed.
-    draft: String,
     /// The pages the run used, kept once it is over.
     pages: Vec<Visit>,
     /// Since when its ending has been in front of the person: closed before that, it was not read.
     over_ms: Option<u64>,
+    /// The person has had its ending open on the card.
+    read: bool,
 }
 
 #[derive(Default)]
 pub struct Pills {
     by_space: BTreeMap<SpaceId, Kept>,
+    /// What was being typed on a task's card when it closed: for that task, and for no other.
+    drafts: BTreeMap<FolderId, String>,
     /// What waits in each Space for its agent to be free.
     pub next: BTreeMap<SpaceId, VecDeque<String>>,
     pub window: Option<rune::WindowHandle>,
@@ -78,7 +80,7 @@ pub struct Pills {
 impl Pills {
     /// Space `space`'s agent is the run over `fid` from now on.
     pub fn begin(&mut self, space: SpaceId, fid: FolderId) {
-        self.by_space.insert(space, Kept { fid, pill: Pill::default(), draft: String::new(), pages: vec![], over_ms: None });
+        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false });
     }
 
     /// The task Space `space`'s pill is about.
@@ -161,14 +163,20 @@ pub fn question_in_sight(s: &State, fid: FolderId) -> bool {
     here(s).is_some_and(|(f, phase, shape)| f == fid && matches!(phase, Phase::Asks(_)) && (shape == Shape::Grown || card_open(s)))
 }
 
-/// A task that could not run in `space` waits for the person: what comes next waits with it.
+/// What comes next in `space` waits: for a task that could not run, until the person has seen
+/// that, and for an ending they have open, whose card would become another task's in their hands.
 pub fn holds_next(s: &State, space: SpaceId) -> bool {
+    if card_open(s) && s.pills.card.is_some_and(|(sp, _)| sp == space) {
+        return true;
+    }
     s.pills.by_space.get(&space).is_some_and(|k| phase(s, k.fid) == Some(Phase::Failed) && k.pill.shape(Phase::Failed) != Shape::Hidden)
 }
 
-/// Whether `was`, the task `space`'s pill was about, ended with an answer nobody has closed.
-pub fn unread(s: &State, space: SpaceId, was: Option<FolderId>) -> bool {
-    s.pills.of(space) != was && was.is_some_and(|fid| phase(s, fid) == Some(Phase::Answered))
+/// The task of `space`'s pill, when it ended with an answer the person has neither opened nor
+/// closed.
+pub fn unread(s: &State, space: SpaceId) -> Option<FolderId> {
+    let k = s.pills.by_space.get(&space).filter(|k| !k.read)?;
+    (phase(s, k.fid) == Some(Phase::Answered) && k.pill.shape(Phase::Answered) != Shape::Hidden).then_some(k.fid)
 }
 
 /// The room a notice leaves under it for the pill.
@@ -200,7 +208,7 @@ pub fn open(s: &mut State, tx: &mut Tx) {
         return;
     }
     s.open_bar(BarMode::Agent, tx);
-    let draft = s.pills.by_space.get(&s.b.active_space).map(|k| k.draft.clone()).unwrap_or_default();
+    let draft = s.pills.of(s.b.active_space).and_then(|fid| s.pills.drafts.remove(&fid)).unwrap_or_default();
     s.bar.query = TextEdit::new(&draft);
     s.bar.query.set_selection(draft.len(), draft.len());
     s.bar.last_len = draft.len();
@@ -224,8 +232,15 @@ pub fn closing(s: &mut State) {
     // By the Space it was opened in: the person may be in another by now.
     let Some((space, _)) = s.pills.card.take_if(|_| s.bar.open && s.bar.mode == BarMode::Agent) else { return };
     let draft = s.bar.query.text.clone();
-    if let Some(k) = s.pills.by_space.get_mut(&space) {
-        k.draft = draft;
+    let Some(fid) = s.pills.of(space) else { return };
+    if phase(s, fid).is_some_and(Phase::over)
+        && read(s, space)
+        && let Some(k) = s.pills.of_folder(fid)
+    {
+        k.read = true;
+    }
+    if !draft.trim().is_empty() {
+        s.pills.drafts.insert(fid, draft);
     }
 }
 
@@ -411,6 +426,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.pills.by_space.remove(&sp);
         changed = true;
     }
+    s.pills.drafts.retain(|fid, _| s.b.folder_space(*fid).is_some());
     if card_open(s) && here(s).is_none() {
         s.close_bar(tx);
         changed = true;
@@ -520,7 +536,10 @@ fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
         Some(format!("The page is “{page}”.{said} Nothing is pressed until you say so."))
     };
     Some(match (q.ours, &q.details) {
-        (true, _) => (q.text.clone(), known().unwrap_or_else(|| "Nothing is pressed until you say so.".into())),
+        (true, price) => {
+            let price = price.as_ref().map(|p| format!("The page says {p}. ")).unwrap_or_default();
+            (q.text.clone(), price + &known().unwrap_or_else(|| "Nothing is pressed until you say so.".into()))
+        }
         (false, Some(d)) => (format!("“{}”", q.text), format!("“{d}”")),
         (false, None) => (format!("“{}”", q.text), "Your answer goes to your agent only.".into()),
     })
@@ -547,6 +566,21 @@ fn words(l: &Look, said: impl Into<String>, size: f32, weight: f32) -> El {
 
 fn quiet(l: &Look, said: impl Into<String>, size: f32) -> El {
     words(l, said, size, 440.0).color(palette(l).muted)
+}
+
+/// What waits for this task to be over, and a cross to drop it.
+fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
+    let next = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty())?;
+    let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
+    let line = text(format!("{when}: “{}”{more}", next[0])).key("agent-next").font(l.font(13.0, 440.0)).color(palette(l).muted).truncate().min_w(0.0).shrink_by(1.0);
+    let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(|s: &mut State, tx: &mut Tx| {
+        let space = s.b.active_space;
+        if let Some(q) = s.pills.next.get_mut(&space) {
+            q.pop_front();
+        }
+        tx.animated();
+    }).key("agent-next-drop");
+    Some(row().w_full().gap(4.0).center_y().child(line).child(drop))
 }
 
 /// The mark, what was asked, and how to put it away.
@@ -763,17 +797,8 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
                 let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
                 b = b.child(quiet(l, format!("You added: “{w}”{more}. {}", if agent_task::heard(s, fid) { "It has this" } else { "It hears this at its next step" }), 13.0).key("agent-added").max_lines(2));
             }
-            if let Some(next) = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty()) {
-                let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
-                let line = text(format!("Next: “{}”{more}", next[0])).key("agent-next").font(l.font(13.0, 440.0)).color(pal.muted).truncate().min_w(0.0).shrink_by(1.0);
-                let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(|s: &mut State, tx: &mut Tx| {
-                    let space = s.b.active_space;
-                    if let Some(q) = s.pills.next.get_mut(&space) {
-                        q.pop_front();
-                    }
-                    tx.animated();
-                }).key("agent-next-drop");
-                b = b.child(row().w_full().gap(4.0).center_y().child(line).child(drop));
+            if let Some(line) = next_line(s, l, "Next") {
+                b = b.child(line);
             }
             b
         }
@@ -789,6 +814,9 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
                 let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
                 let rest = rest.lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
                 b = b.child(words(l, rest, 14.0, 430.0).key("agent-answer-rest").selectable(true));
+            }
+            if let Some(line) = next_line(s, l, "Next, once you close this") {
+                b = b.child(line);
             }
             b
         }

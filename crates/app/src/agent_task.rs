@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_NEXT, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
-use lointain_core::agent_risk::Risk;
+use lointain_core::agent_risk::{Risk, Target};
 use lointain_core::agent_row::YOUR_AGENT;
 use lointain_core::claude_code::{self, NAME};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
@@ -56,7 +56,16 @@ struct Live {
     /// How many of the task's added words the agent has been told.
     told: usize,
     /// The step the person last said yes to, on which site, and until when that covers the press.
-    granted: Option<(Risk, String, u64)>,
+    granted: Option<Granted>,
+}
+
+/// A yes to the agent's own question: the press it covers.
+struct Granted {
+    step: Risk,
+    host: String,
+    /// The amounts the question named.
+    told: Vec<u64>,
+    until_ms: u64,
 }
 
 #[derive(Default)]
@@ -77,10 +86,8 @@ pub struct Tasks {
     told_left: Vec<u64>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
-    /// Answers whose notice waits for its row to come into view.
+    /// Endings whose notice waits for the person to read them, or for their pill to come into view.
     unseen: BTreeSet<FolderId>,
-    /// Answers whose notice is on a timer: it stays instead if the row goes out of sight first.
-    fresh: BTreeSet<FolderId>,
     /// The sign-in script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
 }
@@ -184,7 +191,7 @@ pub fn start_next(s: &mut State, clock: f64) -> bool {
             continue;
         };
         // The answer it takes the pill from is said by a notice instead.
-        let before = s.pills.of(sp);
+        let unread = crate::agent_pill::unread(s, sp);
         let started = ask_in(s, sp, &words, clock);
         if started.is_none() {
             // Nothing they said goes without a word.
@@ -192,7 +199,7 @@ pub fn start_next(s: &mut State, clock: f64) -> bool {
         }
         if started.is_some() {
             any = true;
-            if let Some(fid) = before.filter(|_| crate::agent_pill::unread(s, sp, before)) {
+            if let Some(fid) = unread {
                 announce(s, fid);
             }
         }
@@ -235,18 +242,19 @@ pub fn heard(s: &State, fid: FolderId) -> bool {
 }
 
 /// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
-/// the site the agent is on, so they are asked once. Any other answer ends an older yes.
-pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, now_ms: u64) {
+/// the site the agent is on and at the amounts the question named (`told`), so they are asked once.
+/// Any other answer ends an older yes.
+pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, now_ms: u64) {
     let host = s.runs.log(fid).and_then(|l| l.last).and_then(|(_, tab, _)| s.b.tab(tab)).and_then(|t| lointain_core::url::host(&t.url));
     if let Some(l) = s.tasks.live.get_mut(&fid) {
-        l.granted = step.zip(host).map(|(step, host)| (step, host, now_ms + GRANT_MS));
+        l.granted = step.zip(host).map(|(step, host)| Granted { step, host, told, until_ms: now_ms + GRANT_MS });
     }
 }
 
 /// Whether a yes covers a press of `fid`'s agent that does `step` on `host` now. It covers one.
-pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str) -> bool {
+pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str, target: &Target) -> bool {
     let now = s.agent_rows.now_ms;
-    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|(was, on, until)| was == step && on == host && now < until)
+    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|g| g.step == step && g.host == host && now < g.until_ms && target.agreed(&g.told))
 }
 
 pub(crate) fn refuse_long(s: &mut State) {
@@ -391,7 +399,8 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     // The pill says it in the Space it ran in.
     if outcome != Outcome::Stopped && !crate::agent_rows::row_reachable(s, fid) {
         let place = elsewhere(s, fid);
-        s.notify(format!("{} See “{name}”{place} in the sidebar.", outcome.line()));
+        s.tasks.unseen.insert(fid);
+        s.push_toast(Toast::persistent_info(format!("{} See “{name}”{place} in the sidebar.", outcome.line())).with_source(ToastSource::Answer(fid.0)));
     }
 }
 
@@ -448,14 +457,16 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
     let clock = s.agent_rows.now_ms as f64 / 1000.0;
-    if !late.split_first().is_some_and(|(first, rest)| follow_with(s, fid, first, rest, clock)) {
+    let Some((first, rest)) = late.split_first() else { return announce(s, fid) };
+    if !follow_with(s, fid, first, rest, clock) {
         announce(s, fid);
+        s.notify(format!("Your agent was done before it heard “{}”", lointain_core::agent_row::agent_text(first, TOAST_CHARS)));
     }
 }
 
 /// The answer in a notice, when its pill does not say it: in another Space, or once the pill is
 /// about something else. One press reads it whole, or copies it when the notice already shows all
-/// of it. From another Space the notice stays until the person is back in that one.
+/// of it. It stays until the answer is read, or the person is back where the pill has it.
 pub fn announce(s: &mut State, fid: FolderId) {
     let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
     let Some(sentence) = t.sentence.clone() else { return };
@@ -469,25 +480,15 @@ pub fn announce(s: &mut State, fid: FolderId) {
     };
     let verb = if t.outcome.is_some() { " could not finish" } else { "" };
     let note = format!("{}{}", lointain_core::agent_row::quoted(YOUR_AGENT, verb, &shown), elsewhere(s, fid));
-    let toast = match crate::agent_rows::row_reachable(s, fid) {
-        true => {
-            s.tasks.fresh.insert(fid);
-            Toast::success(note).with_action(action)
-        }
-        false => {
-            s.tasks.unseen.insert(fid);
-            let mut toast = Toast::persistent_info(note).with_action(action);
-            toast.remaining_ms = None; // an action would otherwise put it on a timer
-            toast
-        }
-    };
+    s.tasks.unseen.insert(fid);
+    let mut toast = Toast::persistent_info(note).with_action(action);
+    toast.remaining_ms = None; // an action would otherwise put it on a timer
     s.push_toast(toast.with_source(ToastSource::Answer(fid.0)));
 }
 
 /// The person has the answer of `fid` in front of them: its notice has done its work.
 pub fn seen(s: &mut State, fid: FolderId) -> bool {
     s.tasks.unseen.remove(&fid);
-    s.tasks.fresh.remove(&fid);
     s.toast.clear_source(ToastSource::Answer(fid.0))
 }
 
@@ -580,21 +581,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
     sync_tabs(s);
-    if !s.tasks.fresh.is_empty() {
-        let up = match s.visible_toast().map(|t| t.source) {
-            Some(ToastSource::Answer(fid)) => Some(FolderId(fid)),
-            _ => None,
-        };
-        // A notice that has gone by itself was in front of the person long enough.
-        s.tasks.fresh.retain(|&f| up == Some(f));
-        if let Some(fid) = up.filter(|f| s.tasks.fresh.contains(f) && !crate::agent_rows::row_reachable(s, *f)) {
-            s.tasks.fresh.remove(&fid);
-            announce(s, fid);
-            changed = true;
-        }
-    }
     if !s.tasks.unseen.is_empty() {
-        let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| crate::agent_rows::row_reachable(s, f) || folder(s, f).is_none()).collect();
+        let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| folder(s, f).is_none() || s.pills.of(s.b.active_space) == Some(f)).collect();
         for fid in over {
             changed |= seen(s, fid);
         }

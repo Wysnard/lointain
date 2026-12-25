@@ -499,7 +499,8 @@ enum ActiveOp {
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
 }
 
-/// The press the person was asked about: a yes is to this button of this page and to no other.
+/// The press the person was asked about: a yes is to this button of this page, at the amounts the
+/// page showed, and to no other.
 #[derive(Clone, PartialEq)]
 struct Held {
     target: lointain_core::agent_risk::Target,
@@ -849,7 +850,7 @@ fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, sa
     let host = url::host(&url).unwrap_or_default();
     let what = Held { target, url };
     let Some(risk) = agent_risk::risk(&what.target) else { return press_op(s, *req, reply) };
-    if yes.as_ref() == Some(&what) || (yes.is_none() && crate::agent_task::take_grant(s, fid, risk, &host)) {
+    if yes.as_ref() == Some(&what) || (yes.is_none() && crate::agent_task::take_grant(s, fid, risk, &host, &what.target)) {
         return press_op(s, *req, reply);
     }
     let on = if host.is_empty() { "this page".to_string() } else { lointain_core::agent_row::agent_text(&host, 32) };
@@ -868,6 +869,8 @@ fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, sa
     let asked = Asked(Arc::default());
     if !crate::agent_rows::hold(s, fid, &question, clock, tell.clone(), asked.0.clone()) {
         let _ = tell.send(IpcResponse::err("a question of yours is still open: wait for its answer first"));
+    } else if let (Some(price), Some(id)) = (what.target.price(), s.agent_rows.desk.on(fid).map(|q| q.id)) {
+        s.agent_rows.desk.explain(fid, id, &price);
     }
     ActiveOp::Held { answer, fid, what, asked, req, caller, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply }
 }

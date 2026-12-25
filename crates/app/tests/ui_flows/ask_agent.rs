@@ -199,6 +199,8 @@ fn an_answer_makes_way_for_the_next_task_and_is_said_by_a_notice() {
     say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
     assert_eq!(tasks(&rt.state).iter().filter(|t| t.1).count(), 1);
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent: “The last ferry leaves at 17:45.”"));
+    frames(&mut rt, 1200);
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("17:45")), "it stays until it is read");
     // Stop takes what waits with it, and says so.
     rt.state.pills.next.entry(space).or_default().push_back("and the bus".into());
     let now = rt.state.pills.of(space).unwrap();
@@ -206,6 +208,33 @@ fn an_answer_makes_way_for_the_next_task_and_is_said_by_a_notice() {
     frames(&mut rt, 30);
     assert!(tasks(&rt.state).iter().all(|t| !t.1) && rt.state.pills.next.is_empty());
     assert!(!has_key(&rt, "agent-pill"), "they stopped it: nothing to say");
+}
+
+#[test]
+fn an_open_card_never_becomes_another_task_s_under_the_hand() {
+    let (mut rt, fid) = running();
+    let space = rt.state.b.active_space;
+    rt.state.pills.next.entry(space).or_default().push_back("then the trains".into());
+    option_return(&mut rt);
+    type_text(&mut rt, "also check bikes");
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    frames(&mut rt, 120);
+    assert_eq!(texts_in(&rt, "agent-answer"), ["At 17:45."]);
+    assert_eq!(texts_in(&rt, "agent-next"), ["Next, once you close this: “then the trains”"]);
+    assert_eq!(rt.state.bar.query.text, "also check bikes");
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    let next = rt.state.pills.of(space).unwrap();
+    assert!(next != fid && tasks(&rt.state).contains(&(next, true)), "closed, what waited starts");
+    assert!(rt.state.visible_toast().is_none(), "the answer was read: nothing says it again");
+    // The words were for the first task, and are kept for it.
+    option_return(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "");
+    press(&mut rt, Key::Escape);
+    say(&mut rt, next, Msg::Over(Ok("At 18:10.".into())));
+    rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.bar.query.text, "also check bikes");
 }
 
 #[test]
@@ -527,13 +556,22 @@ fn nothing_that_waits_is_lost_when_it_cannot_start() {
     frames(&mut rt, 5);
     assert_eq!(tasks(&rt.state).iter().filter(|t| t.1).count(), 1);
 
+    // Words it never heard that cannot be asked either are said not to have been.
+    let (mut rt, fid) = running();
+    rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, "and on Monday?")));
+    rt.state.config.agents.ask = false;
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent was done before it heard “and on Monday?”"));
+
     // Long additions the agent never heard are the next turn whole, not cut to one request's length.
     let (mut rt, fid) = running();
     let (one, two) = ("a".repeat(1_500), "b".repeat(1_500));
     rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, &one) && lointain::agent_task::add(s, fid, &two)));
     say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
     let prompt = &rt.state.tasks.handed.last().unwrap().1;
-    assert!(prompt.contains(&one) && prompt.contains(&two));
+    // (What was said before is in it too, above the request.)
+    let request = prompt.rsplit("Current request: ").next().unwrap();
+    assert!(request.contains(&one) && request.contains(&two));
 }
 
 // ---- Tabs ---------------------------------------------------------------------------------------
@@ -648,20 +686,35 @@ fn return_on_a_failure_mends_it_and_what_waits_can_be_taken_back() {
 }
 
 #[test]
-fn a_question_from_another_space_is_said_once_and_then_by_its_dot() {
+fn a_question_or_a_failure_in_another_space_is_said_until_it_is_seen() {
     let (mut rt, fid) = running();
+    let home = rt.state.b.active_space;
+    let go = |rt: &mut Runtime<State>, space| {
+        rt.update(|s, tx| {
+            s.switch_space(space);
+            tx.animated();
+        });
+        frames(rt, 5);
+    };
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
-    rt.update(|s, tx| {
-        s.switch_space(work);
-        tx.animated();
-    });
-    let _rx = question(&mut rt, fid, "Book the 17:45?");
-    frames(&mut rt, 40);
-    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("has a question")));
+    go(&mut rt, work);
+    let rx = question(&mut rt, fid, "Book the 17:45?");
+    frames(&mut rt, 1200);
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("has a question")), "it blocks the agent: it does not go by itself");
     assert!(!has_key(&rt, "agent-pill"), "not a card over this Space's page");
-    frames(&mut rt, 900);
-    assert!(rt.state.visible_toast().is_none(), "the dot says it from here");
-    assert!(lointain::agent_rows::space_asks(&rt.state, rt.state.b.spaces[0].id));
+    assert!(lointain::agent_rows::space_asks(&rt.state, home));
+    go(&mut rt, home);
+    frames(&mut rt, 120);
+    assert!(rt.state.visible_toast().is_none(), "seen, its pill says it");
+    click(&mut rt, "agent-yes");
+    assert!(answer_of(&rx).is_some());
+
+    go(&mut rt, work);
+    say(&mut rt, fid, Msg::Over(Err((Outcome::Offline, None))));
+    frames(&mut rt, 1200);
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("(Personal)")));
+    go(&mut rt, home);
+    assert!(rt.state.visible_toast().is_none() && has_key(&rt, "agent-failed"));
 }
 
 #[test]

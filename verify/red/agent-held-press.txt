@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- agent_pages::
+# defect: crates/app/src/ipc.rs:852 edit: a yes presses whatever is there by then
+# exit: 101
+# digest: 0269738339631a9b
+FAIL  agent-held-press. a planted defect made the check fail at crates/app/src/ipc.rs:852: edit: a yes presses whatever is there by then (exit 101)
+running 6 tests
+.... 4/6
+agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it --- FAILED
+.
+failures:
+
+---- agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it stdout ----
+rune: unkeyed sibling shift under "inline-root/agent-layer/#0/agent-pill" (1 -> 3 unkeyed children; reused "inline-root/agent-layer/#0/agent-pill/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+
+thread 'agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it' (15393398) panicked at crates/app/tests/engine_replay/agent_pages.rs:201:59:
+asked again
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

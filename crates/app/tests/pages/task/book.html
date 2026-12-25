@@ -8,17 +8,20 @@
 <button id="basket">Add to basket</button>
 <form id="find" role="search"><input type="search" value="march"><button id="search">Search</button></form>
 <a id="read-more" href="#prices">Book reviews</a>
-<form id="booking"><input id="name" value="Sam"><button id="confirm"><span id="inner">Confirm booking</span></button></form>
+<form id="booking"><input id="name" value="Sam"><p>Total <b id="total">£280</b></p><button id="confirm"><span id="inner">Confirm booking</span></button></form>
 <form id="card"><input autocomplete="cc-number"><button id="next">Continue</button></form>
 <button id="trash" aria-label="Delete my account"><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
 <form action="#"><input value="1"><button id="hash">Pay now</button></form>
-<textarea id="chat"></textarea>
+<form id="chatform"><textarea id="chat"></textarea><button id="plane"><svg width="20" height="20"><rect width="20" height="20"/></svg></button></form>
+<div><button id="monthly">Pay £9.99 monthly</button></div>
 <p id="log">pressed:</p>
 <script>
   for (const b of document.querySelectorAll('button,a')) b.addEventListener('click', (e) => {
     e.preventDefault();
     document.getElementById('log').textContent += ' ' + b.id;
   });
+  // `?dearer`: the price goes up while the question waits.
+  if (location.search === '?dearer') setTimeout(() => { document.getElementById('total').textContent = '£2,800'; }, 5000);
   document.getElementById('chat').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') document.getElementById('log').textContent += ' sent';
   });

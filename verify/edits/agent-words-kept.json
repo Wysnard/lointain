@@ -7,14 +7,14 @@
  },
  {
   "file": "crates/app/src/agent_task.rs",
-  "find": "was == step && on == host && now < until",
-  "replace": "now < until",
+  "find": "g.step == step && g.host == host && now < g.until_ms && target.agreed(&g.told)",
+  "replace": "now < g.until_ms && target.agreed(&g.told)",
   "why": "a yes covers any press"
  },
  {
   "file": "crates/app/src/agent_task.rs",
-  "find": "was == step && on == host && now < until",
-  "replace": "was == step && now < until",
+  "find": "g.step == step && g.host == host &&",
+  "replace": "g.step == step &&",
   "why": "a yes covers another site"
  },
  {
@@ -43,14 +43,26 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": ".filter(|p| p.over() && read(s, space))",
-  "replace": ".filter(|p| p.over())",
+  "find": ".filter(|(_, p, _)| !p.over() || read(s, s.b.active_space))",
+  "replace": "",
   "why": "Escape closes an answer nobody read"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "matches!(list[i], CardRow::Tab(_)).then(||",
-  "replace": "Some(()).map(|_|",
+  "find": "    matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())",
+  "replace": "    (i < list.len()).then_some(i + 1)",
   "why": "⌘1 answers a question"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": " && now < g.until_ms && target.agreed(&g.told)",
+  "replace": " && now < g.until_ms",
+  "why": "a yes covers another price"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    if card_open(s) && s.pills.card.is_some_and(|(sp, _)| sp == space) {\n        return true;\n    }\n",
+  "replace": "",
+  "why": "the open card becomes the next task's"
  }
 ]

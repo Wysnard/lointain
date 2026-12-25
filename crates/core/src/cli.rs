@@ -1634,14 +1634,37 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
   const href = named.tagName === 'A' ? named.getAttribute('href') || '' : '';
   const card = '[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card-number" i],input[name*="card_number" i],input[name*="cvc" i],input[name*="cvv" i]';
   const quest = (n) => !!n && (n.type === 'search' || n.getAttribute('role') === 'searchbox' || !!n.closest('[role=search],search') || /^(q|query|search|s)$/i.test(n.name || ''));
+  const text = 'textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
+  const box = (n) => !!n && (n.matches(text) || n.isContentEditable) && !quest(n);
+  const line = (n) => n.tagName === 'INPUT' && ['text', 'email', 'tel', 'url', 'number'].includes(n.type) && !quest(n);
+  const holds = (n) => !!(n.value ?? n.innerText ?? '').trim();
+  // A button with no words is a chat's paper plane when it is beside a box that is written in.
+  const plane = () => {
+    if (says(named) || !named.matches('button,[role=button],input[type=submit],input[type=image]')) return false;
+    if (sends && [...form.elements].some((n) => box(n) || line(n))) return true;
+    for (let n = form || named.parentElement, up = 0; n && n !== document.body && up < 5; n = n.parentElement, up++) {
+      if ([...n.querySelectorAll(text)].some((b) => box(b) && holds(b))) return true;
+    }
+    return false;
+  };
+  const price = /(?:[£$€¥₹]|CHF|USD|EUR|GBP)\s?\d[\d.,]*|\d[\d.,]*(?:\s\d{3})*\s?(?:[£€¥₹]|CHF|USD|EUR|GBP|kr\b|zł)/g;
+  const few = (list) => [...new Set((list || []).map((p) => p.replace(/\s+/g, ' ').replace(/[.,]$/, '')))].slice(0, 6);
+  // The amounts in the nearest part of the page that has any, and what the page calls a total.
+  let prices = [];
+  for (let n = button || el; n && n !== document.body && !prices.length; n = n.parentElement) prices = few(n.innerText?.match(price));
+  const due = /(?:total|amount|due|to pay|you pay|montant|à payer|summe|gesamt|betrag|importe|a pagar|totale|da pagare)[^\d£$€¥₹]{0,40}?((?:[£$€¥₹]|CHF|USD|EUR|GBP)\s?\d[\d.,]*|\d[\d.,]*(?:\s\d{3})*\s?(?:[£€¥₹]|CHF|USD|EUR|GBP|kr\b|zł))/gi;
+  const totals = few([...(document.body?.innerText || '').matchAll(due)].map((m) => m[1]));
   return {
     ok: true,
     words: says(button),
+    prices,
+    totals,
     link: !SUBMIT && /^(https?:|\/|\.|\?|[\w-]+[\/.])/i.test(href),
     card: (SUBMIT || sends) && !!form && [...form.querySelectorAll(card)].some((n) => n.type !== 'hidden'),
     // Its own button or field, not one that shares a form with a search.
     search: SUBMIT ? quest(el) : !!named.closest('[role=search],search') || (sends && !!form && [...form.elements].filter((n) => n.matches('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).every(quest) && [...form.elements].some(quest)),
-    message: SUBMIT && !button && !quest(el) && (el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('role') === 'textbox' || el.tagName === 'INPUT'),
+    // Whatever button its form has: a script of the page's sends it on Return.
+    message: SUBMIT ? box(el) || (!says(button) && !quest(el) && el.tagName === 'INPUT') : plane(),
   };"#;
 
 const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
