@@ -25,8 +25,6 @@ pub struct Look {
     /// The demo window's page card fill (`t.colors.page`).
     pub page: Color,
     pub scrim: Color,
-    pub bar_edge: Color,
-    pub bar_shadow: Color,
     pub page_shadow: Color,
     pub tab_shadow: Color,
 }
@@ -55,8 +53,6 @@ impl Look {
             accent: color(&t.colors.accent),
             page: bg,
             scrim: color(&t.colors.scrim),
-            bar_edge: if t.borders.bar.color.is_empty() { line } else { color(&t.borders.bar.color) },
-            bar_shadow: color(&t.shadows.bar.color),
             page_shadow: color(&t.shadows.page.color),
             tab_shadow: color(&t.shadows.active_tab.color),
             t,
