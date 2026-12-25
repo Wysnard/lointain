@@ -81,6 +81,8 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       shown.forEach((it, idx) => {
         const row = document.createElement('button');
         row.type = 'button';
+        row.tabIndex = -1;
+        row.id = `finder-opt-${idx}`;
         row.className = 'finder-row' + (idx === sel ? ' on' : '');
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', idx === sel ? 'true' : 'false');
@@ -129,19 +131,31 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       el.setAttribute('aria-selected', idx === sel ? 'true' : 'false');
       if (scroll && idx === sel) el.scrollIntoView({ block: 'nearest' });
     });
+    const active = list.children[sel];
+    if (active && active.id) input.setAttribute('aria-activedescendant', active.id);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  function setBackgroundInert(on) {
+    for (const child of document.body.children) {
+      if (child !== modal) child.inert = on;
+    }
   }
 
   function open() {
     modal.hidden = false;
+    setBackgroundInert(true);
     input.value = '';
     sel = 0;
     render();
+    syncSelection(false);
     input.focus();
   }
 
   function close(restoreFocus = false) {
     if (modal.hidden) return;
     modal.hidden = true;
+    setBackgroundInert(false);
     input.blur();
     btn.blur();
     if (restoreFocus) focusReturn?.();
@@ -156,25 +170,55 @@ export function initBoardFinder({ steps, go, focusReturn }) {
 
   btn.onclick = open;
   modal.addEventListener('click', e => { if (e.target === modal) close(false); });
-  input.addEventListener('input', () => { sel = 0; render(); });
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); if (shown.length) { sel = (sel + 1) % shown.length; syncSelection(true); } }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) { sel = (sel - 1 + shown.length) % shown.length; syncSelection(true); } }
-    else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
-  });
+  input.addEventListener('input', () => { sel = 0; render(); syncSelection(false); });
+
+  function handleModalKey(e) {
+    if (modal.hidden) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === 'Tab') {
+      // Keep focus trapped inside the modal dialog so Tab / Shift+Tab cannot escape to background controls.
+      e.preventDefault();
+      e.stopPropagation();
+      input.focus();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (shown.length) { sel = (sel + 1) % shown.length; syncSelection(true); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (shown.length) { sel = (sel - 1 + shown.length) % shown.length; syncSelection(true); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      pick(sel);
+    }
+  }
 
   addEventListener('keydown', e => {
+    if (!modal.hidden) {
+      handleModalKey(e);
+      return;
+    }
     const tag = document.activeElement?.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      modal.hidden ? open() : close(true);
+      open();
       return;
     }
     if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
       e.preventDefault();
       open();
     }
-  });
+  }, true);
 }

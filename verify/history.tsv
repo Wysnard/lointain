@@ -5698,3 +5698,11 @@ ts	id	event	commit	hash	note	result
 2026-12-25T15:55:08Z	docs-routing-cache	run	1bcb5b60	96496a7388239a2e	exit 0, 2.3 s	holds
 2026-12-25T15:57:12Z	docs-routing-cache	mutate	1bcb5b60	96496a7388239a2e	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/docs-routing-cache.txt	killed 4 of 5
 2026-12-25T15:57:12Z	docs-routing-cache	sync	1bcb5b60	96496a7388239a2e	Added prefix preference test for 'tab' -> tab-row in crates/docs/src/jump.rs; 5/5 mutations killed	holds
+2026-12-25T16:16:31Z	board-camera-lod	mutate	951b9280	f3b25ddac9d222cd	killed 147, survived 124, invalid 0. 271 planted. Report in verify/mutation/board-camera-lod.txt	killed 147 of 271
+2026-12-25T16:16:41Z	board-camera-lod	run	951b9280	f3b25ddac9d222cd	exit 0, 0.2 s	holds
+2026-12-25T16:16:42Z	board-finder-rank	run	951b9280	c6fd96cb07d7c062	exit 0, 0 s	holds
+2026-12-25T16:16:42Z	docs-routing-cache	run	951b9280	4969f0cb6b8bf331	exit 0, 0.2 s	holds
+2026-12-25T16:17:00Z	board-finder-rank	sync	951b9280	c6fd96cb07d7c062	Read design/board-finder.js diff: modal keyboard trap and inert background added in initBoardFinder; pure filterSteps ranking rules unchanged and all 9 checks pass	holds
+2026-12-25T16:17:00Z	docs-routing-cache	sync	951b9280	4969f0cb6b8bf331	Read crates/docs/src/{lib,jump}.rs diff: added Back scroll save/restore calls and Escape-to-clear filter with new sidebar_filter_clears_on_escape unit test; all 12 cargo tests pass	holds
+2026-12-25T16:17:13Z	waived-scripts-bench-docs-board-mjs	waive	951b9280		Test and benchmark harness: it is the check, not what is checked	waived
+2026-12-25T16:17:13Z	waived-scripts-perf-docs-board-mjs	waive	951b9280		Test and performance gate: it is the check, not what is checked	waived

@@ -78,7 +78,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 @keyframes finderIn { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
 .finder-card { width: min(540px, calc(100vw - 24px)); background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--edge), 0 18px 48px #00000038; overflow: hidden; display: flex; flex-direction: column; animation: finderIn .15s cubic-bezier(.2,.8,.2,1); }
 @media (prefers-reduced-motion: reduce) { .finder-card, .shot img { animation: none; transition: none; } }
-#finder-input { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: var(--ink); font: 15px/1.4 inherit; outline: none; }
+#finder-input { width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--edge); background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.4; outline: none; }
 #finder-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 #finder-list { max-height: min(360px, 55vh); overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .finder-row { flex: 0 0 auto; width: 100%; min-height: 44px; height: auto; padding: 9px 10px; display: flex; align-items: flex-start; gap: 10px; text-align: left; border-radius: 8px; white-space: normal; }
@@ -122,6 +122,7 @@ const stepMeta = steps.map((el, index) => ({
   full: el.dataset.full,
   tier: 1,
   inflight: 0,
+  failed: 0,
 }));
 const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
 let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false, minZoom = MIN_ZOOM;
@@ -145,7 +146,7 @@ function measureInsets() {
 
 function upgradeStep(m, targetTier) {
   const next = nextStepTier(m.tier, targetTier);
-  if (next <= m.tier || m.inflight >= next || activeLoads >= MAX_CONCURRENT) return;
+  if (next <= m.tier || next <= m.failed || m.inflight >= next || activeLoads >= MAX_CONCURRENT) return;
   const src = next >= 3 ? m.full : m.mid;
   if (!src) return;
   m.inflight = next;
@@ -153,25 +154,38 @@ function upgradeStep(m, targetTier) {
   const loader = new Image();
   loader.decoding = 'async';
   loader.src = src;
+  let succeeded = false;
   loader.decode().then(() => {
-    if (next > m.tier) {
+    if (loader.naturalWidth > 0 && next > m.tier) {
       m.img.src = src;
       m.img.classList.add('loaded');
       m.tier = next;
+      succeeded = true;
+    } else {
+      m.failed = Math.max(m.failed, next);
     }
   }, () => {
-    // Fallback if decode() rejects on an already-fetched image
+    // Fallback if decode() rejects on an already-fetched valid image; otherwise mark failed so it never retries in a loop.
     if (loader.complete && loader.naturalWidth > 0 && next > m.tier) {
       m.img.src = src;
       m.img.classList.add('loaded');
       m.tier = next;
+      succeeded = true;
+    } else {
+      m.failed = Math.max(m.failed, next);
     }
   }).finally(() => {
     if (m.inflight === next) m.inflight = 0;
     activeLoads = Math.max(0, activeLoads - 1);
-    if (neededTier(cam.k, devicePixelRatio || 1) > 1) flushUpgrades();
+    if (succeeded && neededTier(cam.k, devicePixelRatio || 1) > 1) flushUpgrades();
   });
 }
+
+// Retry previously failed tile upgrades once when the browser regains network connectivity.
+addEventListener('online', () => {
+  for (let i = 0; i < stepMeta.length; i++) stepMeta[i].failed = 0;
+  flushUpgrades();
+});
 
 function flushUpgrades() {
   const tier = neededTier(cam.k, devicePixelRatio || 1);
@@ -343,6 +357,8 @@ for (const a of paths) {
 
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const finder = $('finder');
+  if (finder && !finder.hidden) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const path = paths.find(a => a.hash === '#' + e.key);

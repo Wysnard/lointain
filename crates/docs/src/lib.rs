@@ -120,27 +120,32 @@ impl Docs {
         *self = Docs { page, night: self.night, ..Docs::default() };
     }
 
-    /// Switches to `page` in-app, updating the browser URL, tab title, and scroll position
-    /// without reloading the page or WebGPU runtime.
+    /// Switches to `page` in-app, saving the current scroll position, updating the browser URL and
+    /// tab title, and scrolling to top without reloading the page or WebGPU runtime.
     pub(crate) fn navigate(&mut self, page: usize, tx: &mut Tx) {
         let page = if page < pages::ALL.len() { page } else { 0 };
         let changed = self.page != page;
         if changed {
+            web::save_scroll();
             self.open(page);
-            let _ = tx.push_url(&format!("{}.html", pages::ALL[page].slug));
+            let dest = format!("{}.html", pages::ALL[page].slug);
+            let _ = tx.push_url(&dest);
             web::set_title(&pages::title_for(page));
+            web::scroll_top_for(&dest);
+        } else {
+            web::scroll_top();
         }
-        web::scroll_top();
     }
 
-    /// Synchronizes state when browser Back/Forward (`popstate`) changes the URL.
+    /// Synchronizes state when browser Back/Forward (`popstate`) changes the URL, restoring the
+    /// saved scroll position or hash target rather than snapping to top.
     pub(crate) fn sync_url(&mut self, url: &str) {
         let next = pages::at(url);
         if next != self.page {
             self.open(next);
             web::set_title(&pages::title_for(next));
-            web::scroll_top();
         }
+        web::restore_scroll(url);
     }
 
     /// Turns to the page at this address.
@@ -462,6 +467,18 @@ mod tests {
         rt.pointer_up(5.0, 900.0);
         rt.frame(1.0);
         assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+    }
+
+    #[test]
+    fn sidebar_filter_clears_on_escape() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.frame(1.0);
+        rt.click("nav-filter");
+        rt.frame(1.0);
+        "drop".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.filter.text, "drop");
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.filter.text, "", "Escape must clear the sidebar filter");
     }
 
     #[test]

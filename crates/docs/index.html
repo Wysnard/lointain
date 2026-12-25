@@ -25,18 +25,12 @@
   <body>
     <!-- rune:body -->
     <script type="module">
-      // The page is already here as HTML. Boot the live WebGPU runtime right after first paint so
-      // static content renders immediately; browsers without a real WebGPU adapter download nothing more.
-      const boot = async () => {
-        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
-          import("./app.js").then(rune => rune.default()).catch(console.error);
-        }
-      };
-      if (document.readyState === "complete") {
-        requestAnimationFrame(() => setTimeout(boot, 0));
-      } else {
-        addEventListener("load", () => requestAnimationFrame(() => setTimeout(boot, 0)), { once: true });
+      // The page is already here as HTML. Check for a real hardware WebGPU adapter immediately
+      // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
+      // download nothing more.
+      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
+        import("./app.js").then(rune => rune.default()).catch(console.error);
       }
 
       // Rune's canvas covers the part of the page in view. A jump that leaves it wholly off screen

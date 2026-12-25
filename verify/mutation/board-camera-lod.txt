@@ -1,47 +1,137 @@
 $ node verify/board-math-check.mjs
 mutate board-camera-lod
 files design/board-math.js
-planted 60 of 271 possible edits (sampled, seed 1, at most 60).
-killed    26. The check failed on a planted defect.
-survived  34. The check passed with the defect in place.
+planted 271 edits, every one this command can make here.
+killed    147. The check failed on a planted defect.
+survived  124. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     26 of 60 caught of the defects that ran, 43.3%.
+score     147 of 271 caught of the defects that ran, 54.2%.
 
 survivors. Each is a defect the check did not notice.
+  design/board-math.js:5  number: 3 becomes 4
   design/board-math.js:6  number: 1320 becomes 1321
+  design/board-math.js:7  number: 860 becomes 861
+  design/board-math.js:8  number: 360 becomes 361
+  design/board-math.js:9  number: 1050 becomes 1051
+  design/board-math.js:12  operand: delete typeof v !== 'number' ||
+  design/board-math.js:25  word: 'k' becomes 'number'
+  design/board-math.js:25  word: 'k' becomes 'minZoom'
+  design/board-math.js:25  word: 'k' becomes 'by'
+  design/board-math.js:25  word: 'k' becomes 'fx'
+  design/board-math.js:25  word: 'k' becomes 'fy'
+  design/board-math.js:25  word: 'k' becomes 'dx'
+  design/board-math.js:26  word: 'minZoom' becomes 'number'
+  design/board-math.js:26  word: 'minZoom' becomes 'k'
+  design/board-math.js:26  word: 'minZoom' becomes 'by'
+  design/board-math.js:26  word: 'minZoom' becomes 'fx'
+  design/board-math.js:26  word: 'minZoom' becomes 'fy'
+  design/board-math.js:26  word: 'minZoom' becomes 'dx'
+  design/board-math.js:35  word: 'by' becomes 'number'
+  design/board-math.js:35  word: 'by' becomes 'k'
+  design/board-math.js:35  word: 'by' becomes 'minZoom'
+  design/board-math.js:35  word: 'by' becomes 'fx'
+  design/board-math.js:35  word: 'by' becomes 'fy'
   design/board-math.js:35  word: 'by' becomes 'dx'
+  design/board-math.js:36  word: 'fx' becomes 'number'
+  design/board-math.js:36  word: 'fx' becomes 'k'
+  design/board-math.js:36  word: 'fx' becomes 'minZoom'
+  design/board-math.js:36  word: 'fx' becomes 'by'
+  design/board-math.js:36  word: 'fx' becomes 'fy'
   design/board-math.js:36  word: 'fx' becomes 'dx'
+  design/board-math.js:37  word: 'fy' becomes 'number'
+  design/board-math.js:37  word: 'fy' becomes 'k'
+  design/board-math.js:37  word: 'fy' becomes 'minZoom'
   design/board-math.js:37  word: 'fy' becomes 'by'
+  design/board-math.js:37  word: 'fy' becomes 'fx'
+  design/board-math.js:37  word: 'fy' becomes 'dx'
   design/board-math.js:47  word: 'dx' becomes 'number'
+  design/board-math.js:47  word: 'dx' becomes 'k'
+  design/board-math.js:47  word: 'dx' becomes 'minZoom'
   design/board-math.js:47  word: 'dx' becomes 'by'
+  design/board-math.js:47  word: 'dx' becomes 'fx'
+  design/board-math.js:47  word: 'dx' becomes 'fy'
   design/board-math.js:48  word: 'dy' becomes 'number'
+  design/board-math.js:48  word: 'dy' becomes 'k'
+  design/board-math.js:48  word: 'dy' becomes 'minZoom'
+  design/board-math.js:48  word: 'dy' becomes 'by'
+  design/board-math.js:48  word: 'dy' becomes 'fx'
+  design/board-math.js:48  word: 'dy' becomes 'fy'
+  design/board-math.js:63  number: 0 becomes 1
   design/board-math.js:64  number: 0 becomes 1
+  design/board-math.js:65  number: 0 becomes 1
   design/board-math.js:66  number: 0 becomes 1
   design/board-math.js:67  word: 'most' becomes 'number'
+  design/board-math.js:67  word: 'most' becomes 'k'
+  design/board-math.js:67  word: 'most' becomes 'minZoom'
+  design/board-math.js:67  word: 'most' becomes 'by'
+  design/board-math.js:67  word: 'most' becomes 'fx'
+  design/board-math.js:67  word: 'most' becomes 'fy'
+  design/board-math.js:68  number: 1 becomes 0
   design/board-math.js:69  number: 1 becomes 0
+  design/board-math.js:70  arithmetic: / becomes *
   design/board-math.js:84  word: 'k' becomes 'number'
+  design/board-math.js:84  word: 'k' becomes 'minZoom'
+  design/board-math.js:84  word: 'k' becomes 'by'
+  design/board-math.js:84  word: 'k' becomes 'fx'
   design/board-math.js:84  word: 'k' becomes 'fy'
   design/board-math.js:84  word: 'k' becomes 'dx'
   design/board-math.js:100  word: 'k' becomes 'number'
+  design/board-math.js:100  word: 'k' becomes 'minZoom'
+  design/board-math.js:100  word: 'k' becomes 'by'
+  design/board-math.js:100  word: 'k' becomes 'fx'
+  design/board-math.js:100  word: 'k' becomes 'fy'
+  design/board-math.js:100  word: 'k' becomes 'dx'
+  design/board-math.js:101  word: 'dpr' becomes 'number'
+  design/board-math.js:101  word: 'dpr' becomes 'k'
+  design/board-math.js:101  word: 'dpr' becomes 'minZoom'
+  design/board-math.js:101  word: 'dpr' becomes 'by'
+  design/board-math.js:101  word: 'dpr' becomes 'fx'
+  design/board-math.js:101  word: 'dpr' becomes 'fy'
+  design/board-math.js:102  word: 'tileW' becomes 'number'
   design/board-math.js:102  word: 'tileW' becomes 'k'
+  design/board-math.js:102  word: 'tileW' becomes 'minZoom'
+  design/board-math.js:102  word: 'tileW' becomes 'by'
   design/board-math.js:102  word: 'tileW' becomes 'fx'
+  design/board-math.js:102  word: 'tileW' becomes 'fy'
+  design/board-math.js:103  arithmetic: * becomes /
+  design/board-math.js:111  word: 'currentTier' becomes 'number'
+  design/board-math.js:111  word: 'currentTier' becomes 'k'
+  design/board-math.js:111  word: 'currentTier' becomes 'minZoom'
+  design/board-math.js:111  word: 'currentTier' becomes 'by'
+  design/board-math.js:111  word: 'currentTier' becomes 'fx'
   design/board-math.js:111  word: 'currentTier' becomes 'fy'
   design/board-math.js:112  word: 'requiredTier' becomes 'number'
+  design/board-math.js:112  word: 'requiredTier' becomes 'k'
+  design/board-math.js:112  word: 'requiredTier' becomes 'minZoom'
+  design/board-math.js:112  word: 'requiredTier' becomes 'by'
+  design/board-math.js:112  word: 'requiredTier' becomes 'fx'
+  design/board-math.js:112  word: 'requiredTier' becomes 'fy'
+  design/board-math.js:114  operand: delete !Number.isInteger(requiredTier) ||
   design/board-math.js:123  number: 220 becomes 221
+  design/board-math.js:129  word: 'marginPx' becomes 'number'
+  design/board-math.js:129  word: 'marginPx' becomes 'k'
+  design/board-math.js:129  word: 'marginPx' becomes 'minZoom'
+  design/board-math.js:129  word: 'marginPx' becomes 'by'
   design/board-math.js:129  word: 'marginPx' becomes 'fx'
-  design/board-math.js:132  arithmetic: * becomes /
-  design/board-math.js:133  arithmetic: * becomes /
-  design/board-math.js:133  number: 0.5 becomes 1.5
-  design/board-math.js:134  number: 0.5 becomes 1.5
+  design/board-math.js:129  word: 'marginPx' becomes 'fy'
   design/board-math.js:140  compare: < becomes <=
   design/board-math.js:140  compare: < becomes <=
-  design/board-math.js:140  arithmetic: + becomes -
-  design/board-math.js:143  arithmetic: + becomes -
-  design/board-math.js:145  arithmetic: * becomes /
+  design/board-math.js:140  compare: > becomes >=
+  design/board-math.js:140  compare: > becomes >=
   design/board-math.js:153  word: 'nextK' becomes 'number'
+  design/board-math.js:153  word: 'nextK' becomes 'k'
+  design/board-math.js:153  word: 'nextK' becomes 'minZoom'
   design/board-math.js:153  word: 'nextK' becomes 'by'
+  design/board-math.js:153  word: 'nextK' becomes 'fx'
   design/board-math.js:153  word: 'nextK' becomes 'fy'
+  design/board-math.js:154  operand: delete || lastK === undefined
+  design/board-math.js:155  word: 'lastK' becomes 'number'
+  design/board-math.js:155  word: 'lastK' becomes 'k'
+  design/board-math.js:155  word: 'lastK' becomes 'minZoom'
+  design/board-math.js:155  word: 'lastK' becomes 'by'
+  design/board-math.js:155  word: 'lastK' becomes 'fx'
   design/board-math.js:155  word: 'lastK' becomes 'fy'
+  design/board-math.js:156  compare: > becomes >=
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -51,63 +141,274 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
+  killed    design/board-math.js:4  number: 0.03 becomes 1.03. exit 1
+  survived  design/board-math.js:5  number: 3 becomes 4
   survived  design/board-math.js:6  number: 1320 becomes 1321
+  survived  design/board-math.js:7  number: 860 becomes 861
+  survived  design/board-math.js:8  number: 360 becomes 361
+  survived  design/board-math.js:9  number: 1050 becomes 1051
+  killed    design/board-math.js:12  condition: typeof v !== 'number' || !Number.isFinite(v) becomes true. exit 1
+  killed    design/board-math.js:12  condition: typeof v !== 'number' || !Number.isFinite(v) becomes false. exit 1
+  survived  design/board-math.js:12  operand: delete typeof v !== 'number' ||
+  killed    design/board-math.js:12  operand: delete || !Number.isFinite(v). exit 1
+  killed    design/board-math.js:12  compare: !== becomes ===. exit 1
+  killed    design/board-math.js:12  word: 'number' becomes 'k'. exit 1
+  killed    design/board-math.js:12  word: 'number' becomes 'minZoom'. exit 1
   killed    design/board-math.js:12  word: 'number' becomes 'by'. exit 1
+  killed    design/board-math.js:12  word: 'number' becomes 'fx'. exit 1
   killed    design/board-math.js:12  word: 'number' becomes 'fy'. exit 1
   killed    design/board-math.js:12  word: 'number' becomes 'dx'. exit 1
+  killed    design/board-math.js:12  logic: || becomes &&. exit 1
+  killed    design/board-math.js:13  throw: delete throw new RangeError(`${name} must be a finite number`);. exit 1
+  killed    design/board-math.js:13  throw: throw new RangeError(`${name} must be a finite number`); becomes return name;. exit 1
+  killed    design/board-math.js:20  condition: v <= 0 becomes true. exit 1
+  killed    design/board-math.js:20  condition: v <= 0 becomes false. exit 1
+  killed    design/board-math.js:20  compare: <= becomes <. exit 1
+  killed    design/board-math.js:20  number: 0 becomes 1. exit 1
+  killed    design/board-math.js:20  throw: delete throw new RangeError(`${name} must be positive`);. exit 1
+  killed    design/board-math.js:20  throw: throw new RangeError(`${name} must be positive`); becomes return name;. exit 1
+  survived  design/board-math.js:25  word: 'k' becomes 'number'
+  survived  design/board-math.js:25  word: 'k' becomes 'minZoom'
+  survived  design/board-math.js:25  word: 'k' becomes 'by'
+  survived  design/board-math.js:25  word: 'k' becomes 'fx'
+  survived  design/board-math.js:25  word: 'k' becomes 'fy'
+  survived  design/board-math.js:25  word: 'k' becomes 'dx'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'number'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'k'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'by'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'fx'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'fy'
+  survived  design/board-math.js:26  word: 'minZoom' becomes 'dx'
+  survived  design/board-math.js:35  word: 'by' becomes 'number'
+  survived  design/board-math.js:35  word: 'by' becomes 'k'
+  survived  design/board-math.js:35  word: 'by' becomes 'minZoom'
+  survived  design/board-math.js:35  word: 'by' becomes 'fx'
+  survived  design/board-math.js:35  word: 'by' becomes 'fy'
   survived  design/board-math.js:35  word: 'by' becomes 'dx'
+  survived  design/board-math.js:36  word: 'fx' becomes 'number'
+  survived  design/board-math.js:36  word: 'fx' becomes 'k'
+  survived  design/board-math.js:36  word: 'fx' becomes 'minZoom'
+  survived  design/board-math.js:36  word: 'fx' becomes 'by'
+  survived  design/board-math.js:36  word: 'fx' becomes 'fy'
   survived  design/board-math.js:36  word: 'fx' becomes 'dx'
+  survived  design/board-math.js:37  word: 'fy' becomes 'number'
+  survived  design/board-math.js:37  word: 'fy' becomes 'k'
+  survived  design/board-math.js:37  word: 'fy' becomes 'minZoom'
   survived  design/board-math.js:37  word: 'fy' becomes 'by'
+  survived  design/board-math.js:37  word: 'fy' becomes 'fx'
+  survived  design/board-math.js:37  word: 'fy' becomes 'dx'
+  killed    design/board-math.js:38  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:39  arithmetic: / becomes *. exit 1
   killed    design/board-math.js:40  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:40  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:40  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:40  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:40  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:40  arithmetic: * becomes /. exit 1
   survived  design/board-math.js:47  word: 'dx' becomes 'number'
+  survived  design/board-math.js:47  word: 'dx' becomes 'k'
+  survived  design/board-math.js:47  word: 'dx' becomes 'minZoom'
   survived  design/board-math.js:47  word: 'dx' becomes 'by'
+  survived  design/board-math.js:47  word: 'dx' becomes 'fx'
+  survived  design/board-math.js:47  word: 'dx' becomes 'fy'
   survived  design/board-math.js:48  word: 'dy' becomes 'number'
+  survived  design/board-math.js:48  word: 'dy' becomes 'k'
+  survived  design/board-math.js:48  word: 'dy' becomes 'minZoom'
+  survived  design/board-math.js:48  word: 'dy' becomes 'by'
+  survived  design/board-math.js:48  word: 'dy' becomes 'fx'
+  survived  design/board-math.js:48  word: 'dy' becomes 'fy'
+  killed    design/board-math.js:49  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:49  arithmetic: + becomes -. exit 1
+  survived  design/board-math.js:63  number: 0 becomes 1
   survived  design/board-math.js:64  number: 0 becomes 1
+  survived  design/board-math.js:65  number: 0 becomes 1
   survived  design/board-math.js:66  number: 0 becomes 1
   survived  design/board-math.js:67  word: 'most' becomes 'number'
+  survived  design/board-math.js:67  word: 'most' becomes 'k'
+  survived  design/board-math.js:67  word: 'most' becomes 'minZoom'
+  survived  design/board-math.js:67  word: 'most' becomes 'by'
+  survived  design/board-math.js:67  word: 'most' becomes 'fx'
+  survived  design/board-math.js:67  word: 'most' becomes 'fy'
+  survived  design/board-math.js:68  number: 1 becomes 0
+  killed    design/board-math.js:68  arithmetic: - becomes +. exit 1
   killed    design/board-math.js:68  arithmetic: - becomes +. exit 1
   survived  design/board-math.js:69  number: 1 becomes 0
   killed    design/board-math.js:69  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:69  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:70  arithmetic: / becomes *. exit 1
+  survived  design/board-math.js:70  arithmetic: / becomes *
+  killed    design/board-math.js:73  arithmetic: + becomes -. exit 1
   killed    design/board-math.js:73  arithmetic: - becomes +. exit 1
   killed    design/board-math.js:73  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:73  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:73  number: 2 becomes 3. exit 1
+  killed    design/board-math.js:73  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:73  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:74  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:74  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:74  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:74  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:74  number: 2 becomes 3. exit 1
+  killed    design/board-math.js:74  arithmetic: - becomes +. exit 1
   killed    design/board-math.js:74  arithmetic: * becomes /. exit 1
   survived  design/board-math.js:84  word: 'k' becomes 'number'
+  survived  design/board-math.js:84  word: 'k' becomes 'minZoom'
+  survived  design/board-math.js:84  word: 'k' becomes 'by'
+  survived  design/board-math.js:84  word: 'k' becomes 'fx'
   survived  design/board-math.js:84  word: 'k' becomes 'fy'
   survived  design/board-math.js:84  word: 'k' becomes 'dx'
+  killed    design/board-math.js:85  number: 1 becomes 0. exit 1
+  killed    design/board-math.js:85  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:87  number: 460 becomes 461. exit 1
   killed    design/board-math.js:87  arithmetic: / becomes *. exit 1
   killed    design/board-math.js:87  number: 21 becomes 22. exit 1
+  killed    design/board-math.js:87  number: 20 becomes 21. exit 1
+  killed    design/board-math.js:87  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:87  number: 21 becomes 22. exit 1
+  killed    design/board-math.js:88  number: 120 becomes 121. exit 1
+  killed    design/board-math.js:88  arithmetic: / becomes *. exit 1
   killed    design/board-math.js:88  number: 17 becomes 18. exit 1
+  killed    design/board-math.js:88  number: 16 becomes 17. exit 1
+  killed    design/board-math.js:88  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:88  number: 17 becomes 18. exit 1
+  killed    design/board-math.js:89  number: 82 becomes 83. exit 1
+  killed    design/board-math.js:89  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:89  number: 12.5 becomes 13.5. exit 1
+  killed    design/board-math.js:89  number: 12 becomes 13. exit 1
+  killed    design/board-math.js:89  arithmetic: / becomes *. exit 1
+  killed    design/board-math.js:89  number: 12.5 becomes 13.5. exit 1
   survived  design/board-math.js:100  word: 'k' becomes 'number'
+  survived  design/board-math.js:100  word: 'k' becomes 'minZoom'
+  survived  design/board-math.js:100  word: 'k' becomes 'by'
+  survived  design/board-math.js:100  word: 'k' becomes 'fx'
+  survived  design/board-math.js:100  word: 'k' becomes 'fy'
+  survived  design/board-math.js:100  word: 'k' becomes 'dx'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'number'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'k'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'minZoom'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'by'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'fx'
+  survived  design/board-math.js:101  word: 'dpr' becomes 'fy'
+  survived  design/board-math.js:102  word: 'tileW' becomes 'number'
   survived  design/board-math.js:102  word: 'tileW' becomes 'k'
+  survived  design/board-math.js:102  word: 'tileW' becomes 'minZoom'
+  survived  design/board-math.js:102  word: 'tileW' becomes 'by'
   survived  design/board-math.js:102  word: 'tileW' becomes 'fx'
+  survived  design/board-math.js:102  word: 'tileW' becomes 'fy'
+  killed    design/board-math.js:103  arithmetic: * becomes /. exit 1
+  survived  design/board-math.js:103  arithmetic: * becomes /
   killed    design/board-math.js:104  condition: screenPx >= FULL_PX becomes true. exit 1
+  killed    design/board-math.js:104  condition: screenPx >= FULL_PX becomes false. exit 1
+  killed    design/board-math.js:104  compare: >= becomes >. exit 1
+  killed    design/board-math.js:104  number: 3 becomes 4. exit 1
   killed    design/board-math.js:105  condition: screenPx >= MID_PX becomes true. exit 1
   killed    design/board-math.js:105  condition: screenPx >= MID_PX becomes false. exit 1
+  killed    design/board-math.js:105  compare: >= becomes >. exit 1
+  killed    design/board-math.js:105  number: 2 becomes 3. exit 1
+  killed    design/board-math.js:106  number: 1 becomes 0. exit 1
+  survived  design/board-math.js:111  word: 'currentTier' becomes 'number'
+  survived  design/board-math.js:111  word: 'currentTier' becomes 'k'
+  survived  design/board-math.js:111  word: 'currentTier' becomes 'minZoom'
+  survived  design/board-math.js:111  word: 'currentTier' becomes 'by'
+  survived  design/board-math.js:111  word: 'currentTier' becomes 'fx'
   survived  design/board-math.js:111  word: 'currentTier' becomes 'fy'
   survived  design/board-math.js:112  word: 'requiredTier' becomes 'number'
+  survived  design/board-math.js:112  word: 'requiredTier' becomes 'k'
+  survived  design/board-math.js:112  word: 'requiredTier' becomes 'minZoom'
+  survived  design/board-math.js:112  word: 'requiredTier' becomes 'by'
+  survived  design/board-math.js:112  word: 'requiredTier' becomes 'fx'
+  survived  design/board-math.js:112  word: 'requiredTier' becomes 'fy'
+  killed    design/board-math.js:113  condition: !Number.isInteger(currentTier) || currentTier > 3 becomes true. exit 1
   killed    design/board-math.js:113  condition: !Number.isInteger(currentTier) || currentTier > 3 becomes false. exit 1
+  killed    design/board-math.js:113  operand: delete !Number.isInteger(currentTier) ||. exit 1
+  killed    design/board-math.js:113  operand: delete || currentTier > 3. exit 1
+  killed    design/board-math.js:113  logic: || becomes &&. exit 1
+  killed    design/board-math.js:113  compare: > becomes >=. exit 1
+  killed    design/board-math.js:113  number: 3 becomes 4. exit 1
+  killed    design/board-math.js:113  throw: delete throw new RangeError('currentTier must be 1..3');. exit 1
+  killed    design/board-math.js:113  throw: throw new RangeError('currentTier must be 1..3'); becomes return currentTier;. exit 1
+  killed    design/board-math.js:114  condition: !Number.isInteger(requiredTier) || requiredTier > 3 becomes true. exit 1
+  killed    design/board-math.js:114  condition: !Number.isInteger(requiredTier) || requiredTier > 3 becomes false. exit 1
+  survived  design/board-math.js:114  operand: delete !Number.isInteger(requiredTier) ||
+  killed    design/board-math.js:114  operand: delete || requiredTier > 3. exit 1
+  killed    design/board-math.js:114  logic: || becomes &&. exit 1
+  killed    design/board-math.js:114  compare: > becomes >=. exit 1
+  killed    design/board-math.js:114  number: 3 becomes 4. exit 1
+  killed    design/board-math.js:114  throw: delete throw new RangeError('requiredTier must be 1..3');. exit 1
+  killed    design/board-math.js:114  throw: throw new RangeError('requiredTier must be 1..3'); becomes return currentTier;. exit 1
   survived  design/board-math.js:123  number: 220 becomes 221
+  survived  design/board-math.js:129  word: 'marginPx' becomes 'number'
+  survived  design/board-math.js:129  word: 'marginPx' becomes 'k'
+  survived  design/board-math.js:129  word: 'marginPx' becomes 'minZoom'
+  survived  design/board-math.js:129  word: 'marginPx' becomes 'by'
   survived  design/board-math.js:129  word: 'marginPx' becomes 'fx'
+  survived  design/board-math.js:129  word: 'marginPx' becomes 'fy'
   killed    design/board-math.js:130  condition: marginPx < 0 becomes true. exit 1
   killed    design/board-math.js:130  condition: marginPx < 0 becomes false. exit 1
+  killed    design/board-math.js:130  compare: < becomes <=. exit 1
+  killed    design/board-math.js:130  number: 0 becomes 1. exit 1
+  killed    design/board-math.js:130  throw: delete throw new RangeError('marginPx must be non-negative');. exit 1
+  killed    design/board-math.js:130  throw: throw new RangeError('marginPx must be non-negative'); becomes return steps;. exit 1
   killed    design/board-math.js:131  arithmetic: * becomes /. exit 1
-  survived  design/board-math.js:132  arithmetic: * becomes /
-  survived  design/board-math.js:133  arithmetic: * becomes /
-  survived  design/board-math.js:133  number: 0.5 becomes 1.5
-  survived  design/board-math.js:134  number: 0.5 becomes 1.5
+  killed    design/board-math.js:132  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:133  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:133  number: 0.5 becomes 1.5. exit 1
+  killed    design/board-math.js:134  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:134  number: 0.5 becomes 1.5. exit 1
+  killed    design/board-math.js:136  number: 0 becomes 1. exit 1
   killed    design/board-math.js:136  compare: < becomes <=. exit 1
   killed    design/board-math.js:138  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:138  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:139  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:139  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:140  condition: left + tw < -marginPx || top + th < -marginPx || left > vw + marginPx || top > vh + marginPx becomes true. exit 1
+  killed    design/board-math.js:140  condition: left + tw < -marginPx || top + th < -marginPx || left > vw + marginPx || top > vh + marginPx becomes false. exit 1
   killed    design/board-math.js:140  operand: delete left + tw < -marginPx ||. exit 1
   killed    design/board-math.js:140  operand: delete || top + th < -marginPx. exit 1
+  killed    design/board-math.js:140  operand: delete || left > vw + marginPx. exit 1
+  killed    design/board-math.js:140  operand: delete || top > vh + marginPx. exit 1
   killed    design/board-math.js:140  arithmetic: + becomes -. exit 1
   survived  design/board-math.js:140  compare: < becomes <=
+  killed    design/board-math.js:140  logic: || becomes &&. exit 1
+  killed    design/board-math.js:140  arithmetic: + becomes -. exit 1
   survived  design/board-math.js:140  compare: < becomes <=
-  survived  design/board-math.js:140  arithmetic: + becomes -
-  survived  design/board-math.js:143  arithmetic: + becomes -
+  killed    design/board-math.js:140  logic: || becomes &&. exit 1
+  survived  design/board-math.js:140  compare: > becomes >=
+  killed    design/board-math.js:140  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:140  logic: || becomes &&. exit 1
+  survived  design/board-math.js:140  compare: > becomes >=
+  killed    design/board-math.js:140  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:143  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:143  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:143  number: 0.5 becomes 1.5. exit 1
+  killed    design/board-math.js:143  arithmetic: - becomes +. exit 1
+  killed    design/board-math.js:144  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:144  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:144  number: 0.5 becomes 1.5. exit 1
   killed    design/board-math.js:144  arithmetic: - becomes +. exit 1
-  survived  design/board-math.js:145  arithmetic: * becomes /
+  killed    design/board-math.js:145  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:145  arithmetic: + becomes -. exit 1
+  killed    design/board-math.js:145  arithmetic: * becomes /. exit 1
+  killed    design/board-math.js:147  arithmetic: - becomes +. exit 1
   survived  design/board-math.js:153  word: 'nextK' becomes 'number'
+  survived  design/board-math.js:153  word: 'nextK' becomes 'k'
+  survived  design/board-math.js:153  word: 'nextK' becomes 'minZoom'
   survived  design/board-math.js:153  word: 'nextK' becomes 'by'
+  survived  design/board-math.js:153  word: 'nextK' becomes 'fx'
   survived  design/board-math.js:153  word: 'nextK' becomes 'fy'
   killed    design/board-math.js:154  condition: lastK === null || lastK === undefined becomes true. exit 1
+  killed    design/board-math.js:154  condition: lastK === null || lastK === undefined becomes false. exit 1
+  killed    design/board-math.js:154  operand: delete lastK === null ||. exit 1
+  survived  design/board-math.js:154  operand: delete || lastK === undefined
+  killed    design/board-math.js:154  compare: === becomes !==. exit 1
+  killed    design/board-math.js:154  logic: || becomes &&. exit 1
+  killed    design/board-math.js:154  compare: === becomes !==. exit 1
+  killed    design/board-math.js:154  boolean: true becomes false. exit 1
+  survived  design/board-math.js:155  word: 'lastK' becomes 'number'
+  survived  design/board-math.js:155  word: 'lastK' becomes 'k'
+  survived  design/board-math.js:155  word: 'lastK' becomes 'minZoom'
+  survived  design/board-math.js:155  word: 'lastK' becomes 'by'
+  survived  design/board-math.js:155  word: 'lastK' becomes 'fx'
   survived  design/board-math.js:155  word: 'lastK' becomes 'fy'
+  killed    design/board-math.js:156  arithmetic: - becomes +. exit 1
+  survived  design/board-math.js:156  compare: > becomes >=

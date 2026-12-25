@@ -4,7 +4,7 @@
 
 use lointain_ui::field::Field;
 use lointain_ui::{Look, icons};
-use rune::El;
+use rune::{El, Key, TextEdit};
 
 use crate::Docs;
 use crate::pages::{self, Page};
@@ -41,6 +41,13 @@ pub fn input(s: &Docs, l: &Look) -> El {
         .placeholder("Filter…")
         .small()
         .icon(&icons::SEARCH)
+        .on_key(|s: &mut Docs, ev, _| {
+            if ev.key == Key::Escape && !s.filter.text.is_empty() {
+                s.filter = TextEdit::new("");
+                return true;
+            }
+            false
+        })
         .on_enter(|s: &mut Docs, tx| {
             if let Some(i) = first_match(&s.filter.text) {
                 s.navigate(i, tx);

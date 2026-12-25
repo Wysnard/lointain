@@ -38,6 +38,10 @@ ROW_GAP, JOURNEY_GAP = 150, 700
 TITLE = 760  # above a journey: its name, large enough to read with the whole board in view
 COLUMNS, COLUMN_GAP = 3, 1300  # the journeys, down one column and then the next
 MID_WIDTH = 960  # px wide: crisp detail when viewing a journey
+MID_QUALITY = 82
+FULL_QUALITY = 88
+SPRITE_QUALITY = 78
+CWEBP_METHOD = 2
 SPRITE_COLS = 12
 SPRITE_CELL = (320, 208)  # overview sprite cell (exact 1320:860 ratio rounded to even px)
 AT_ONCE = int(os.environ.get("BOARD_JOBS", min(os.cpu_count() or 4, 10)))
@@ -112,18 +116,25 @@ def find(node, key: str):
 
 
 def encode_image(src_png: pathlib.Path, dst: pathlib.Path, cwebp: str | None, *, width: int | None = None, quality: int = 85):
-    if cwebp:
-        cmd = [cwebp, "-quiet", "-q", str(quality), "-m", "2"]
-        if width:
-            cmd += ["-resize", str(width), "0"]
-        cmd += [str(src_png), "-o", str(dst)]
-        subprocess.run(cmd, check=True, capture_output=True)
-    else:
-        cmd = ["sips", "-s", "format", "jpeg", "-s", "formatOptions", str(quality)]
-        if width:
-            cmd += ["--resampleWidth", str(width)]
-        cmd += [str(src_png), "--out", str(dst)]
-        subprocess.run(cmd, check=True, capture_output=True)
+    tmp = dst.with_name(f".{dst.name}.{os.getpid()}.tmp")
+    try:
+        if cwebp:
+            cmd = [cwebp, "-quiet", "-q", str(quality), "-m", str(CWEBP_METHOD)]
+            if width:
+                cmd += ["-resize", str(width), "0"]
+            cmd += [str(src_png), "-o", str(tmp)]
+            subprocess.run(cmd, check=True, capture_output=True)
+        else:
+            cmd = ["sips", "-s", "format", "jpeg", "-s", "formatOptions", str(quality)]
+            if width:
+                cmd += ["--resampleWidth", str(width)]
+            cmd += [str(src_png), "--out", str(tmp)]
+            subprocess.run(cmd, check=True, capture_output=True)
+        if not tmp.exists() or tmp.stat().st_size == 0:
+            fail(f"encoder produced empty file for {dst.name}")
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def ensure_sprite_tool():
@@ -135,8 +146,13 @@ def ensure_sprite_tool():
 
 def bin_cache_dir(ext: str) -> pathlib.Path:
     st = BIN.stat()
-    key = hashlib.sha256(f"{st.st_size}:{st.st_mtime_ns}:{ext}:{MID_WIDTH}".encode()).hexdigest()[:12]
+    params = f"{st.st_size}:{st.st_mtime_ns}:{ext}:{MID_WIDTH}:{MID_QUALITY}:{FULL_QUALITY}:{SPRITE_QUALITY}:{CWEBP_METHOD}:{SPRITE_COLS}:{SPRITE_CELL}"
+    key = hashlib.sha256(params.encode()).hexdigest()[:12]
     return OUT / "cache" / key
+
+
+def valid_cached_file(path: pathlib.Path, min_bytes: int = 256) -> bool:
+    return path.exists() and path.stat().st_size >= min_bytes
 
 
 def draw(scene: str, cache: pathlib.Path, cwebp: str | None, ext: str, fresh: bool) -> dict:
@@ -145,34 +161,44 @@ def draw(scene: str, cache: pathlib.Path, cwebp: str | None, ext: str, fresh: bo
     tree = cache / f"{scene}.json"
     mid = cache / f"{scene}-mid.{ext}"
     full = cache / f"{scene}.{ext}"
-    if fresh or not (png.exists() and tree.exists()):
-        run = subprocess.run(
-            [BIN, "--scene", scene, "--snap", png, "--tree", tree, "--at", "1.0", "--scale", "2"],
-            capture_output=True, text=True,
-        )
-        if run.returncode or not png.exists():
-            fail(f"scene {scene!r} did not draw:\n{run.stderr[-2000:]}")
+    if fresh or not (valid_cached_file(png) and valid_cached_file(tree, 16)):
+        tmp_png = cache / f".{scene}.{os.getpid()}.png"
+        tmp_tree = cache / f".{scene}.{os.getpid()}.json"
+        try:
+            run = subprocess.run(
+                [BIN, "--scene", scene, "--snap", tmp_png, "--tree", tmp_tree, "--at", "1.0", "--scale", "2"],
+                capture_output=True, text=True,
+            )
+            if run.returncode or not valid_cached_file(tmp_png):
+                fail(f"scene {scene!r} did not draw:\n{run.stderr[-2000:]}")
+            os.replace(tmp_png, png)
+            os.replace(tmp_tree, tree)
+        finally:
+            tmp_png.unlink(missing_ok=True)
+            tmp_tree.unlink(missing_ok=True)
         mid.unlink(missing_ok=True)
         full.unlink(missing_ok=True)
-    if not mid.exists():
-        encode_image(png, mid, cwebp, width=MID_WIDTH, quality=82)
-    if not full.exists():
-        encode_image(png, full, cwebp, width=None, quality=88)
+    if not valid_cached_file(mid):
+        encode_image(png, mid, cwebp, width=MID_WIDTH, quality=MID_QUALITY)
+    if not valid_cached_file(full):
+        encode_image(png, full, cwebp, width=None, quality=FULL_QUALITY)
     return json.loads(tree.read_text())
 
 
 def build_sprite(wanted: list[str], cache: pathlib.Path, cwebp: str | None, ext: str, fresh: bool) -> tuple[pathlib.Path, int]:
     ensure_sprite_tool()
-    sig = hashlib.sha256(("|".join(wanted) + f":{SPRITE_COLS}:{SPRITE_CELL}:{ext}").encode()).hexdigest()[:12]
+    sig = hashlib.sha256(("|".join(wanted) + f":{SPRITE_COLS}:{SPRITE_CELL}:{SPRITE_QUALITY}:{CWEBP_METHOD}:{ext}").encode()).hexdigest()[:12]
     sprite = cache / f"thumbs-{sig}.{ext}"
     rows = math.ceil(len(wanted) / SPRITE_COLS)
-    if not fresh and sprite.exists():
+    if not fresh and valid_cached_file(sprite):
         return sprite, rows
-    raw = cache / f"thumbs-{sig}.png"
-    pngs = [str(cache / f"{scene}.png") for scene in wanted]
-    subprocess.run([str(SPRITE_BIN), str(raw), str(SPRITE_COLS), str(SPRITE_CELL[0]), str(SPRITE_CELL[1]), *pngs], check=True)
-    encode_image(raw, sprite, cwebp, width=None, quality=78)
-    raw.unlink(missing_ok=True)
+    raw = cache / f".thumbs-{sig}.{os.getpid()}.png"
+    try:
+        pngs = [str(cache / f"{scene}.png") for scene in wanted]
+        subprocess.run([str(SPRITE_BIN), str(raw), str(SPRITE_COLS), str(SPRITE_CELL[0]), str(SPRITE_CELL[1]), *pngs], check=True)
+        encode_image(raw, sprite, cwebp, width=None, quality=SPRITE_QUALITY)
+    finally:
+        raw.unlink(missing_ok=True)
     return sprite, rows
 
 
@@ -270,8 +296,18 @@ def main():
 
     sprite, rows = build_sprite(wanted, cache, cwebp, ext, fresh)
 
-    # Content-addressed asset prefix so Cloudflare Pages serves images with immutable caching.
-    digest = hashlib.sha256(sprite.read_bytes()).hexdigest()[:10]
+    # Hash EVERY staged image (overview sprite + all mid/full tiles) so immutable /assets/<digest>/
+    # never reuses a URL when any image's pixels, quality, or resize width changed.
+    hasher = hashlib.sha256()
+    staged_pairs = [(sprite, f"thumbs.{ext}")]
+    for scene in sorted(wanted):
+        staged_pairs.append((cache / f"{scene}-mid.{ext}", f"{scene}-mid.{ext}"))
+        staged_pairs.append((cache / f"{scene}.{ext}", f"{scene}.{ext}"))
+    for src, rel in staged_pairs:
+        hasher.update(rel.encode())
+        hasher.update(b"\0")
+        hasher.update(src.read_bytes())
+    digest = hasher.hexdigest()[:12]
     asset_prefix = f"assets/{digest}"
     asset_dir = SITE / asset_prefix
 
@@ -282,10 +318,8 @@ def main():
             os.link(src, dst)
         except OSError:
             shutil.copyfile(src, dst)
-    stage(sprite, asset_dir / f"thumbs.{ext}")
-    for scene in wanted:
-        stage(cache / f"{scene}-mid.{ext}", asset_dir / f"{scene}-mid.{ext}")
-        stage(cache / f"{scene}.{ext}", asset_dir / f"{scene}.{ext}")
+    for src, rel in staged_pairs:
+        stage(src, asset_dir / rel)
 
     rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     (SITE / "index.html").write_text(page(board, trees, wanted, rows, asset_prefix, ext, rev))

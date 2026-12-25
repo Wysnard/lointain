@@ -64,17 +64,24 @@ const MAX_DEPTH = num(process.env.MAX_DEPTH, Infinity);
   assert.ok(Math.abs(sNear.h2 - 16 / 17) < 1e-9);
   assert.ok(Math.abs(sNear.step - 12 / 12.5) < 1e-9);
 
-  // 6. visibleSteps returns on-screen steps closest-to-center first and culls all 4 offscreen edges
+  // 6. visibleSteps returns on-screen steps closest-to-center first and culls all 4 edges tightly
+  // Viewport 1440x900 at k=0.5 => world width=2880, height=1800; tile is 1320x860 (660x430 screen px).
   const steps = [
-    { id: 'off-right', x: 10000, y: 200 },
-    { id: 'off-bottom', x: 200, y: 10000 },
-    { id: 'off-left', x: -5000, y: 200 },
-    { id: 'off-top', x: 200, y: -5000 },
-    { id: 'edge', x: 0, y: 0 },
-    { id: 'center', x: 500, y: 200 },
+    { id: 'just-above', x: 500, y: -TILE_H - 10 },        // bottom = -5px (offscreen top)
+    { id: 'barely-top', x: 500, y: -TILE_H + 10 },        // bottom = +5px (visible top edge)
+    { id: 'just-below', x: 500, y: 1800 + 10 },           // top = 905px (offscreen bottom)
+    { id: 'barely-bottom', x: 500, y: 1800 - 10 },        // top = 895px (visible bottom edge)
+    { id: 'just-left', x: -TILE_W - 10, y: 400 },         // right = -5px (offscreen left)
+    { id: 'just-right', x: 2880 + 10, y: 400 },           // left = 1445px (offscreen right)
+    { id: 'corner', x: 0, y: 0 },                         // center (330, 215), dist2 from (720,450) = 207325
+    { id: 'mid-right', x: 1400, y: 400 },                 // center (1030, 415), dist2 = 97325
+    { id: 'dead-center', x: 780, y: 470 },                // center (720, 450), dist2 = 0
   ];
   const vis = visibleSteps(steps, { x: 0, y: 0, k: 0.5 }, { w: 1440, h: 900 }, 0);
-  assert.deepEqual(vis.map(s => s.id), ['center', 'edge']);
+  assert.deepEqual(vis.map(s => s.id), ['dead-center', 'mid-right', 'corner', 'barely-top', 'barely-bottom']);
+  // Default margin (220px) pulls in tiles within 220 screen px of the viewport edge
+  const visMargin = visibleSteps(steps, { x: 0, y: 0, k: 0.5 }, { w: 1440, h: 900 });
+  assert.equal(visMargin.length, steps.length);
   assert.throws(() => visibleSteps(steps, { x: 0, y: 0, k: 0.5 }, { w: 1440, h: 900 }, -1), RangeError);
 
   // 7. neededTier thresholds and monotonicity
