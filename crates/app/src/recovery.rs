@@ -12,7 +12,8 @@
 
 use lointain_core::TabId;
 use lointain_core::url;
-use rune::{Color, Cursor, El, Family, LiveRegion, Pixels, SurfaceFit, TextStyle, col, el, icon, row, text};
+use lointain_ui::button::Button;
+use rune::{El, Family, LiveRegion, Pixels, SurfaceFit, TextStyle, col, el, icon, row, text};
 
 use crate::icons;
 use crate::look::Look;
@@ -296,11 +297,6 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     } else {
         crate::look::mix_oklab(l.ink, l.page, 0.28)
     };
-    let primary_fill = if l.dark { l.ink } else { l.ink };
-    let primary_hover = if l.dark { l.ink.alpha(0.88) } else { l.ink.alpha(0.86) };
-    let primary_fg = if l.dark { l.page } else { Color::WHITE };
-    let secondary_fill = if l.dark { l.wash(0.10) } else { l.ink.alpha(0.055) };
-    let secondary_hover = if l.dark { l.wash(0.16) } else { l.ink.alpha(0.10) };
 
     let pad_x = if compact_w { 16.0 } else { 24.0 };
     let avail_w = (w - pad_x * 2.0).max(160.0);
@@ -329,58 +325,24 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
 
     let retrying = rec.retrying;
     let primary_label = rec.primary_label();
-    let mut retry_btn = row()
+    let mut retry = Button::new(l, primary_label).primary().disabled(retrying);
+    if !retrying {
+        retry = retry.icon(&icons::ROTATE_CCW);
+    }
+    let retry_btn = retry
+        .press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.retry_recovery(id);
+            tx.animated();
+        })
         .key(format!("recovery-retry-{}", id.0))
-        .role("button")
-        .label(primary_label)
-        .disabled(retrying)
-        .focusable(!retrying)
-        .press_on_return()
-        .h(33.0)
-        .min_w(104.0)
-        .px(15.0)
-        .gap(6.0)
-        .center()
-        .radius(9.0)
-        .fill(primary_fill)
-        .opacity(if retrying { 0.65 } else { 1.0 });
-    if !retrying {
-        retry_btn = retry_btn
-            .hover_fill(primary_hover)
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                s.retry_recovery(id);
-                tx.animated();
-            });
-    }
-    if !retrying {
-        retry_btn = retry_btn.child(icon(&icons::ROTATE_CCW, 14.0).color(primary_fg));
-    }
-    retry_btn = retry_btn.child(text(primary_label).font(l.font(13.0, 500.0)).color(primary_fg));
+        .min_w(104.0);
 
     let details_key = format!("recovery-details-{}", id.0);
     let details_btn_label = if rec.details_open { "Hide details" } else { "Details" };
-    let details_btn = row()
-        .key(format!("recovery-details-toggle-{}", id.0))
-        .role("button")
-        .label(details_btn_label)
-        .expanded(rec.details_open)
-        .controls(details_key.clone())
-        .focusable(true)
-        .press_on_return()
-        .h(33.0)
-        .min_w(108.0)
-        .px(15.0)
-        .center()
-        .radius(9.0)
-        .fill(secondary_fill)
-        .hover_fill(secondary_hover)
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            s.toggle_recovery_details(id);
-            tx.animated();
-        })
-        .child(text(details_btn_label).font(l.font(13.0, 500.0)).color(l.ink));
+    let details_btn = Button::new(l, details_btn_label).press(move |s: &mut State, tx: &mut rune::Tx| {
+        s.toggle_recovery_details(id);
+        tx.animated();
+    }).key(format!("recovery-details-toggle-{}", id.0)).expanded(rec.details_open).controls(details_key.clone()).min_w(108.0);
 
     let buttons = row()
         .key(format!("recovery-actions-{}", id.0))

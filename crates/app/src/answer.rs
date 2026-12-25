@@ -5,7 +5,8 @@
 
 use lointain_core::claude_code::NAME;
 use lointain_core::FolderId;
-use rune::{Color, Cursor, Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
+use lointain_ui::button::Button;
+use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::confirm::palette;
 use crate::icons;
@@ -62,27 +63,10 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 .border_sides([0.0, 0.0, 0.0, 2.0], l.accent.alpha(0.5))
                 .child(text(answer).key("answer-text").font(l.font(13.5, 440.0).lh(20.0)).color(pal.ink).wrap().wrap_anywhere().w_full().selectable(true)),
         );
-    let button = |key: &'static str, label: &'static str, fill: Color, hover: Color, ink: Color| {
-        row()
-            .key(key)
-            .role("button")
-            .label(label)
-            .h(32.0)
-            .px(15.0)
-            .center()
-            .radius(8.0)
-            .fill(fill)
-            .hover_fill(hover)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .press_on_return()
-            .tab_always(true)
-            .child(text(label).font(l.font(12.5, 560.0)).color(ink))
-    };
-    let close = button("confirm-cancel", "Close", pal.cancel_fill, pal.cancel_hover, pal.ink).on_press(|s: &mut State, tx: &mut Tx| {
+    let close = Button::new(&l, "Close").press(|s: &mut State, tx: &mut Tx| {
         s.cancel_confirm(tx);
-    });
-    let copy = button("answer-copy", "Copy answer", pal.accent_bg, pal.accent_hover, pal.accent_fg).on_press(move |s: &mut State, tx: &mut Tx| s.copy_answer(fid, tx));
+    }).key("confirm-cancel").tab_always(true);
+    let copy = Button::new(&l, "Copy answer").primary().press(move |s: &mut State, tx: &mut Tx| s.copy_answer(fid, tx)).key("answer-copy").tab_always(true);
 
     let dialog = col()
         .key("confirm-dialog")

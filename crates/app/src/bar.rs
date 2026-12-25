@@ -31,6 +31,7 @@ const SECTION: f32 = 24.0;
 const FOOTER_H: f32 = 36.0;
 
 // The bar's tokens, key caps and result row are shared with the site (`lointain_ui::bar`).
+use lointain_ui::button::Button;
 use lointain_ui::bar::{self as ui_bar, RESULT_ROW, icon_ink as bar_icon_color, line as bar_line, marker, meta as bar_meta_color, selected_wash};
 pub use lointain_ui::bar::{hint, key_cap, return_cap};
 
@@ -1183,7 +1184,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
         let keys = s.item_keys(item);
         line = line.child(memo(result_key(i).as_ref(), (look_key, i, i == sel, a, item.title.as_str(), keys.as_str()), || {
             let it = item.clone();
-            let mut p = ui_bar::here_pill(l, icons::for_action(a), &item.title, &keys, i == sel)
+            let mut p = Button::new(l, item.title.clone()).icon(icons::for_action(a)).keys(keys.clone()).selected(i == sel).face()
                 .role("option")
                 .label(item.title.clone())
                 .checked(i == sel)

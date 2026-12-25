@@ -58,6 +58,8 @@ pub mod spaces_footer;
 pub mod split;
 pub mod start;
 pub mod state;
+#[cfg(feature = "tooling")]
+pub mod stories;
 pub mod suggest;
 pub mod switcher;
 pub mod tab_menu;

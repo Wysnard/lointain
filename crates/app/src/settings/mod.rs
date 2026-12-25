@@ -3,7 +3,7 @@
 //! side-by-side or stacked split view) without creating a Chromium process.
 
 mod extensions;
-mod view;
+pub(crate) mod view;
 pub use extensions::add_typed_site;
 pub use view::view;
 

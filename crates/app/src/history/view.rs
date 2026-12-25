@@ -2,6 +2,7 @@ use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
 };
+use lointain_ui::button::{Button, Size};
 use rune::{
     Color, Cursor, El, GrowthSpec, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Transition, Tx, col, el,
     icon, row, spacer, text, text_input,
@@ -39,10 +40,6 @@ fn row_selected_bg(l: &Look) -> Color {
 
 fn rail_color(l: &Look) -> Color {
     if l.dark { l.line } else { color("#E5E5E6") }
-}
-
-fn danger_solid_bg(l: &Look) -> Color {
-    if l.dark { color("#C94A5A") } else { color("#A53527") }
 }
 
 fn danger_hover_bg(l: &Look) -> Color {
@@ -711,23 +708,10 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
     let count_text = if count == 1 { "1 page".to_string() } else { format!("{count} pages") };
 
     let make_select_group = || {
-        row()
-            .key(format!("history-select-group-{}", sec.key))
-            .role("button")
-            .label(format!("Select group {}", sec.label))
-            .focusable(true)
-            .press_on_return()
-            .px(7.0)
-            .py(if stacked { 3.0 } else { 4.0 })
-            .radius(6.0)
-            .hover_fill(l.wash(0.07))
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                s.pick_history(Some(group));
-                tx.animated();
-            })
-            .child(text("Select group").font(l.font(11.5, 500.0)).color(l.ink))
+        Button::new(l, "Select group").small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.pick_history(Some(group));
+            tx.animated();
+        }).key(format!("history-select-group-{}", sec.key)).label(format!("Select group {}", sec.label))
     };
 
     if s.history_ui.multi && stacked {
@@ -1063,40 +1047,20 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
     let all_selected = s.history_ui.all_picked();
     let act_h = if short { 28.0 } else { 32.0 };
 
-    let select_all_btn = row()
-        .key("history-select-all")
-        .role("button")
-        .label(if all_selected { "Deselect all" } else { "Select all" })
-        .focusable(true)
-        .press_on_return()
-        .px(8.0)
-        .py(if short { 4.0 } else { 6.0 })
-        .radius(7.0)
-        .hover_fill(l.wash(0.07))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            if all_selected {
-                s.history_ui.selected.clear();
-            } else {
-                s.pick_history(None);
-            }
-            tx.animated();
-        })
-        .child(
-            text(if all_selected { "Deselect all" } else { "Select all" })
-                .font(l.font(12.0, 500.0))
-                .color(l.ink),
-        );
+    let select_all_btn = Button::new(l, if all_selected { "Deselect all" } else { "Select all" }).size(if short { Size::Small } else { Size::Medium }).quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
+        if all_selected {
+            s.history_ui.selected.clear();
+        } else {
+            s.pick_history(None);
+        }
+        tx.animated();
+    }).key("history-select-all");
     let count_lbl = text(format!("{sel_count} selected"))
         .font(l.font(12.0, 450.0))
         .color(muted_ink(l))
         .shrink_by(0.0);
 
     let make_actions = || {
-        let solid_bg = if l.dark { l.accent } else { color("#222222") };
-        let solid_hover = if l.dark { l.accent.alpha(0.88) } else { color("#444444") };
-        let solid_fg = if l.dark { color("#12101A") } else { Color::WHITE };
         let remove_btn = row()
             .key("history-bulk-remove")
             .role("button")
@@ -1118,28 +1082,14 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
                 }
             })
             .child(icon(&icons::TRASH, 15.0).color(muted_ink(l)).group_color(danger_hover_ink(l)));
-        let mut keep_btn = row()
-            .key("history-bulk-keep")
-            .role("button")
-            .label("Keep in Space")
-            .focusable(true)
-            .press_on_return()
-            .h(act_h)
-            .px(12.0)
-            .center()
-            .radius(7.0)
-            .fill(solid_bg)
-            .hover_fill(solid_hover)
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                // The oldest first: each is kept after the one before it.
-                let entries: Vec<(String, String)> = s.history_ui.picked().into_iter().rev().collect();
-                if !entries.is_empty() {
-                    s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries });
-                    tx.animated();
-                }
-            })
-            .child(text("Keep in Space").font(l.font(12.0, 550.0)).color(solid_fg));
+        let mut keep_btn = Button::new(l, "Keep in Space").size(if short { Size::Small } else { Size::Medium }).primary().press(|s: &mut State, tx: &mut rune::Tx| {
+            // The oldest first: each is kept after the one before it.
+            let entries: Vec<(String, String)> = s.history_ui.picked().into_iter().rev().collect();
+            if !entries.is_empty() {
+                s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries });
+                tx.animated();
+            }
+        }).key("history-bulk-keep");
         if stacked {
             keep_btn = keep_btn.grow(1.0).min_w(0.0);
         } else {
@@ -1230,36 +1180,19 @@ fn empty_state(s: &State, l: &Look) -> El {
                 .color(muted_ink(l).alpha(0.85)),
         );
     } else {
-        let action_btn = |key: &'static str, label: &'static str, on_press: fn(&mut State, &mut Tx)| {
-            row()
-                .key(key)
-                .role("button")
-                .label(label)
-                .focusable(true)
-                .press_on_return()
-                .h(30.0)
-                .px(12.0)
-                .center()
-                .radius(7.0)
-                .fill(if l.dark { l.wash(0.10) } else { color("#EEEEEE") })
-                .hover_fill(if l.dark { l.wash(0.16) } else { color("#E4E4E6") })
-                .cursor(Cursor::Pointer)
-                .on_press(on_press)
-                .child(text(label).font(l.font(12.0, 500.0)).color(l.ink))
-        };
         let mut actions = row().gap(8.0).pt(4.0).flex_wrap().justify_center().center_y();
         if has_search {
-            actions = actions.child(action_btn("history-clear-search", "Clear search", |s, tx| {
+            actions = actions.child(Button::new(l, "Clear search").press(|s: &mut State, tx| {
                 s.history_ui.search = TextEdit::new("");
                 s.history_ui.on_filter_changed();
                 tx.animated();
-            }));
+            }).key("history-clear-search"));
         }
         if has_date_filter || !has_search {
-            actions = actions.child(action_btn("history-reset-filters", "Reset filters", |s, tx| {
+            actions = actions.child(Button::new(l, "Reset filters").press(|s: &mut State, tx| {
                 s.history_ui.reset_filters();
                 tx.animated();
-            }));
+            }).key("history-reset-filters"));
         }
         box_el = box_el.child(actions);
     }
@@ -1608,6 +1541,8 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
     let dialog_w = 330.0f32.min((card_w - 16.0).max(180.0));
     let short_modal = card_h < 320.0;
     let max_dialog_h = (card_h - 12.0).max(120.0);
+    // Two buttons side by side fit a narrow pane only when small.
+    let btn = if short_modal || card_w < 300.0 { Size::Small } else { Size::Medium };
     let dialog_pad = if short_modal { 10.0 } else if card_w < 300.0 { 14.0 } else { 18.0 };
     let sh = if l.dark {
         (14.0, 44.0, Color::BLACK.alpha(0.60))
@@ -1616,10 +1551,10 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
     };
 
     let content = match modal {
-        HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries, short_modal, max_dialog_h),
-        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), short_modal),
-        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, short_modal),
-        HistoryModal::ClearHistory { range, range_open } => clear_history_dialog(s, l, *range, *range_open, short_modal, dialog_w),
+        HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries, short_modal, max_dialog_h, btn),
+        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), short_modal, btn),
+        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, short_modal, btn),
+        HistoryModal::ClearHistory { range, range_open } => clear_history_dialog(s, l, *range, *range_open, short_modal, dialog_w, btn),
     };
 
     let card = col()
@@ -1652,7 +1587,7 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
         .child(card)
 }
 
-fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32) -> El {
+fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32, btn: Size) -> El {
     let title = if entries.len() == 1 {
         "Keep page in Space".to_string()
     } else {
@@ -1750,17 +1685,13 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                 .pt(if short_modal { 2.0 } else { 4.0 })
                 .shrink_by(0.0)
                 .child(spacer())
-                .child(modal_cancel_btn(l, short_modal)),
+                .child(modal_cancel_btn(l, btn)),
         )
 }
 
-fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>, short_modal: bool) -> El {
+fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>, short_modal: bool, btn: Size) -> El {
     let batch_submit = entries.to_vec();
     let batch_btn = entries.to_vec();
-    let solid_bg = if l.dark { l.accent } else { color("#222222") };
-    let solid_hover = if l.dark { l.accent.alpha(0.88) } else { color("#444444") };
-    let solid_fg = if l.dark { color("#12101A") } else { Color::WHITE };
-    let btn_h = if short_modal { 28.0 } else { 32.0 };
 
     let input_box = row()
         .w_full()
@@ -1833,39 +1764,24 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
             .pt(if short_modal { 2.0 } else { 4.0 })
             .gap(6.0)
             .child(spacer())
-            .child(modal_cancel_btn(l, short_modal))
+            .child(modal_cancel_btn(l, btn))
             .child(
-                row()
-                    .key("history-new-space-submit")
-                    .role("button")
-                    .label("Create and keep")
-                    .focusable(true)
-                    .press_on_return()
-                    .h(btn_h)
-                    .px(12.0)
-                    .center()
-                    .radius(7.0)
-                    .fill(solid_bg)
-                    .hover_fill(solid_hover)
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        let typed = match &s.history_ui.modal {
-                            Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
-                            _ => String::new(),
-                        };
-                        s.create_space_and_keep_history(&typed, &batch_btn);
-                        tx.animated();
-                    })
-                    .child(text("Create and keep").font(l.font(12.0, 550.0)).color(solid_fg)),
+                Button::new(l, "Create and keep").size(btn).primary().press(move |s: &mut State, tx: &mut rune::Tx| {
+                    let typed = match &s.history_ui.modal {
+                        Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
+                        _ => String::new(),
+                    };
+                    s.create_space_and_keep_history(&typed, &batch_btn);
+                    tx.animated();
+                }).key("history-new-space-submit"),
             ),
     )
 }
 
-fn confirm_remove_dialog(l: &Look, urls: &[String], short_modal: bool) -> El {
+fn confirm_remove_dialog(l: &Look, urls: &[String], short_modal: bool, btn: Size) -> El {
     let n = urls.len();
     let heading = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
     let to_remove = urls.to_vec();
-    let btn_h = if short_modal { 28.0 } else { 32.0 };
     col()
         .w_full()
         .gap(if short_modal { 8.0 } else { 12.0 })
@@ -1882,26 +1798,12 @@ fn confirm_remove_dialog(l: &Look, urls: &[String], short_modal: bool) -> El {
                 .pt(if short_modal { 2.0 } else { 4.0 })
                 .gap(6.0)
                 .child(spacer())
-                .child(modal_cancel_btn(l, short_modal))
+                .child(modal_cancel_btn(l, btn))
                 .child(
-                    row()
-                        .key("history-confirm-remove")
-                        .role("button")
-                        .label("Remove")
-                        .focusable(true)
-                        .press_on_return()
-                        .h(btn_h)
-                        .px(12.0)
-                        .center()
-                        .radius(7.0)
-                        .fill(danger_solid_bg(l))
-                        .hover_fill(danger_solid_bg(l).alpha(0.88))
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                            s.remove_history_urls(to_remove.clone());
-                            tx.animated();
-                        })
-                        .child(text("Remove").font(l.font(12.0, 550.0)).color(Color::WHITE)),
+                    Button::new(l, "Remove").size(btn).primary().danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+                        s.remove_history_urls(to_remove.clone());
+                        tx.animated();
+                    }).key("history-confirm-remove"),
                 ),
         )
 }
@@ -1914,6 +1816,7 @@ fn clear_history_dialog(
     range_open: bool,
     short_modal: bool,
     dialog_w: f32,
+    btn: Size,
 ) -> El {
     let reach = s.history_ui.clear_count.as_ref().filter(|c| c.range == range).and_then(|c| c.reach);
     let count = reach.map_or(0, |r| r.pages);
@@ -1938,7 +1841,6 @@ fn clear_history_dialog(
         n => format!(" Older visits to {n} of them stay."),
     };
     let summary = format!("Remove {noun}{what}{when}, across all websites, regardless of filters?{stay}{private} Kept links stay in their Spaces.");
-    let btn_h = if short_modal { 28.0 } else { 32.0 };
 
     let trigger = row()
         .key("history-clear-range-btn")
@@ -2031,34 +1933,16 @@ fn clear_history_dialog(
     }
 
     let enabled = count > 0;
-    let confirm_btn = {
-        let b = row()
-            .key("history-clear-confirm")
-            .role("button")
-            .label("Clear history")
-            .focusable(enabled)
-            .press_on_return()
-            .h(btn_h)
-            .px(12.0)
-            .center()
-            .radius(7.0)
-            .fill(if enabled { danger_solid_bg(l) } else { danger_solid_bg(l).alpha(0.35) })
-            .child(
-                text("Clear history")
-                    .font(l.font(12.0, 550.0))
-                    .color(if enabled { Color::WHITE } else { Color::WHITE.alpha(0.7) }),
-            );
-        if enabled {
-            b.hover_fill(danger_solid_bg(l).alpha(0.88))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.clear_history(range);
-                    tx.animated();
-                })
-        } else {
-            b
-        }
-    };
+    let confirm_btn = Button::new(l, "Clear history")
+        .size(btn)
+        .primary()
+        .danger()
+        .disabled(!enabled)
+        .press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.clear_history(range);
+            tx.animated();
+        })
+        .key("history-clear-confirm");
 
     col()
         .w_full()
@@ -2079,29 +1963,16 @@ fn clear_history_dialog(
                 .gap(6.0)
                 .shrink_by(0.0)
                 .child(spacer())
-                .child(modal_cancel_btn(l, short_modal))
+                .child(modal_cancel_btn(l, btn))
                 .child(confirm_btn),
         )
 }
 
-fn modal_cancel_btn(l: &Look, short_modal: bool) -> El {
-    row()
-        .key("history-modal-cancel")
-        .role("button")
-        .label("Cancel")
-        .focusable(true)
-        .press_on_return()
-        .h(if short_modal { 28.0 } else { 32.0 })
-        .px(11.0)
-        .center()
-        .radius(7.0)
-        .hover_fill(l.wash(0.07))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.history_ui.modal = None;
-            tx.animated();
-        })
-        .child(text("Cancel").font(l.font(12.0, 500.0)).color(l.ink))
+fn modal_cancel_btn(l: &Look, btn: Size) -> El {
+    Button::new(l, "Cancel").size(btn).quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+        s.history_ui.modal = None;
+        tx.animated();
+    }).key("history-modal-cancel")
 }
 
 // ---- Demo data for scenes -----------------------------------------------------------------------

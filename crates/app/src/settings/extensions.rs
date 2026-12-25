@@ -10,7 +10,8 @@
 
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
-use super::view::{action_button, active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, toggle_switch};
+use lointain_ui::button::Button;
+use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, toggle_switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -44,7 +45,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     let dev = snap.is_some_and(|x| x.developer_mode);
     let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
 
-    let store_btn = chip(l, "settings-ext-store", "Get extensions", &icons::ARROW_UP_RIGHT, |s, tx| {
+    let store_btn = Button::new(l, "Get extensions").small().icon(&icons::ARROW_UP_RIGHT).press(|s: &mut State, tx| {
         // An extension installs into the profile of the page it is added from: open the store
         // in the Space this list manages, so what you add shows up here.
         let home = s.b.spaces.iter().find(|sp| !sp.private && sp.jar == lointain_core::JarId::ORIGINAL).map(|sp| (sp.id, sp.name.clone()));
@@ -54,14 +55,14 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         }
         s.open_tab(CHROME_WEB_STORE);
         tx.animated();
-    });
+    }).key("settings-ext-store");
     let dev_switch = row()
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
         .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.ink } else { muted_fg(l) }))
         .child(
-            toggle_switch(l, "settings-ext-devmode", "Developer mode", dev, move |s, tx| {
+            toggle_switch(l, "settings-ext-devmode", "Developer mode", dev, move |s: &mut State, tx| {
                 if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
                     s.notify("Developer mode is set by your organization");
                 } else {
@@ -72,11 +73,11 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             })
             .opacity(if snap.is_none() || dev_locked { 0.5 } else { 1.0 }),
         );
-    let keys_btn = chip(l, "settings-ext-shortcuts", "Keyboard shortcuts", &icons::KEYBOARD, |s, tx| {
+    let keys_btn = Button::new(l, "Keyboard shortcuts").small().icon(&icons::KEYBOARD).press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = true;
         s.ext_manager.recording_shortcut = None;
         tx.animated();
-    });
+    }).key("settings-ext-shortcuts");
     let controls = row().gap(10.0).center_y().flex_wrap().child(dev_switch).child(keys_btn).child(store_btn);
     let head = if stack {
         col()
@@ -169,27 +170,6 @@ pub fn spaces_lines(s: &State) -> Vec<String> {
 /// Where "Get extensions" goes: installing happens on the store's page, with Chromium's consent.
 pub const CHROME_WEB_STORE: &str = "https://chromewebstore.google.com/category/extensions";
 
-fn chip(l: &Look, key: &str, label: &str, glyph: &'static rune::Icon, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    row()
-        .key(key.to_string())
-        .role("button")
-        .focusable(true)
-        .label(label.to_string())
-        .h(28.0)
-        .px(10.0)
-        .gap(6.0)
-        .center_y()
-        .radius(7.0)
-        .fill(if l.dark { l.wash(0.06) } else { l.page })
-        .hover_fill(l.wash(0.09))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(f)
-        .child(icon(glyph, 13.0).color(muted_fg(l)))
-        .child(text(label.to_string()).font(l.font(12.0, 550.0)).color(l.ink))
-}
-
 /// Developer mode's tools: load an unpacked folder, update now, and the folders that load at
 /// the next launch.
 fn developer_tools(s: &State, l: &Look) -> El {
@@ -200,20 +180,14 @@ fn developer_tools(s: &State, l: &Look) -> El {
         .gap(6.0)
         .flex_wrap()
         .center_y()
-        .child(chip(
-            l,
-            "settings-ext-load-unpacked",
-            if s.ext_bridge.picking() || s.ext_bridge.busy().is_some_and(|op| matches!(op, ExtOp::LoadUnpacked { .. })) { "Loading…" } else { "Load unpacked" },
-            &icons::FOLDER_PLUS,
-            |s, tx| {
-                crate::ext_manager::load_unpacked(s);
-                tx.animated();
-            },
-        ))
-        .child(chip(l, "settings-ext-update", "Update now", &icons::RELOAD, |s, tx| {
+        .child(Button::new(l, if s.ext_bridge.picking() || s.ext_bridge.busy().is_some_and(|op| matches!(op, ExtOp::LoadUnpacked { .. })) { "Loading…" } else { "Load unpacked" }).small().icon(&icons::FOLDER_PLUS).press(|s: &mut State, tx| {
+            crate::ext_manager::load_unpacked(s);
+            tx.animated();
+        }).key("settings-ext-load-unpacked"))
+        .child(Button::new(l, "Update now").small().icon(&icons::RELOAD).press(|s: &mut State, tx| {
             s.ext_request(ExtOp::UpdateAll, None);
             tx.animated();
-        }));
+        }).key("settings-ext-update"));
     let pending = crate::ext_manager::pending_unpacked(s);
     let mut out = col().w_full().min_w(0.0).gap(8.0);
     if !pending.is_empty() {
@@ -324,25 +298,10 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         ctrls.push(crate::ext_manager::pin_button(e, l, pinned, format!("settings-ext-pin-{}", e.id)));
         let ext_id = e.id.clone();
         ctrls.push(
-            row()
-                .key(format!("settings-ext-{}", e.id))
-                .role("button")
-                .focusable(true)
-                .label(format!("Open {}", e.name))
-                .h(28.0)
-                .px(12.0)
-                .center()
-                .radius(7.0)
-                .fill(l.wash(0.04))
-                .hover_fill(l.wash(0.09))
-                .border(1.0, card_border(l))
-                .cursor(Cursor::Pointer)
-                .shrink_by(0.0)
-                .on_press(move |s: &mut State, tx: &mut Tx| {
-                    crate::ext_manager::open_extension(s, &ext_id);
-                    tx.animated();
-                })
-                .child(text("Open").font(l.font(12.0, 500.0)).color(l.ink)),
+            Button::new(l, "Open").small().press(move |s: &mut State, tx: &mut Tx| {
+                crate::ext_manager::open_extension(s, &ext_id);
+                tx.animated();
+            }).key(format!("settings-ext-{}", e.id)).label(format!("Open {}", e.name)),
         );
     }
     if let Some(i) = m.info {
@@ -350,7 +309,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         let tid = id.clone();
         let label = if enabled { format!("Turn off {}", i.name) } else { format!("Turn on {}", i.name) };
         ctrls.push(
-            toggle_switch(l, format!("settings-ext-toggle-{}", i.id), label, enabled, move |s, tx| {
+            toggle_switch(l, format!("settings-ext-toggle-{}", i.id), label, enabled, move |s: &mut State, tx| {
                 let Some(it) = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&tid)) else { return };
                 if !it.can_toggle() {
                     s.notify(if it.blocklisted() { "Chromium keeps this extension off" } else { "Your organization manages this extension" });
@@ -545,7 +504,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                     .center_y()
                     .child(icon(&icons::GLOBE, 13.0).color(muted_fg(l)))
                     .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
-                    .child(toggle_switch(l, format!("settings-ext-site-{}-{n}", i.id), format!("Allow on {}", site_label(&site)), granted, move |s, tx| {
+                    .child(toggle_switch(l, format!("settings-ext-site-{}-{n}", i.id), format!("Allow on {}", site_label(&site)), granted, move |s: &mut State, tx| {
                         let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&id)).is_some_and(|i| i.hosts.iter().any(|h| h.site == pattern && h.granted));
                         let op = if now { ExtOp::RevokeSite { id: id.clone(), site: pattern.clone() } } else { ExtOp::AllowSite { id: id.clone(), site: pattern.clone() } };
                         s.ext_request(op, None);
@@ -569,10 +528,10 @@ fn add_site(s: &State, l: &Look, i: &ExtInfo) -> El {
         && !i.hosts.iter().any(|h| h.granted && h.site == site)
     {
         let id = i.id.clone();
-        line = line.child(chip(l, "settings-ext-site-current", &format!("Allow on {host}"), &icons::PLUS, move |s, tx| {
+        line = line.child(Button::new(l, format!("Allow on {host}")).small().icon(&icons::PLUS).press(move |s: &mut State, tx| {
             s.ext_request(ExtOp::AllowSite { id: id.clone(), site: site.clone() }, None);
             tx.animated();
-        }));
+        }).key("settings-ext-site-current"));
     }
     let id = i.id.clone();
     let field = row()
@@ -607,7 +566,7 @@ fn add_site(s: &State, l: &Look, i: &ExtInfo) -> El {
                 }),
         );
     let id = i.id.clone();
-    line.child(field).child(action_button(l, r, "Add", false, move |s, tx| {
+    line.child(field).child(Button::new(l, "Add").press(move |s: &mut State, tx| {
         add_typed_site(s, &id);
         tx.animated();
     }))
@@ -636,25 +595,25 @@ fn developer_details(l: &Look, i: &ExtInfo) -> El {
     let mut tools = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
     if i.unpacked() {
         let rid = id.clone();
-        tools = tools.child(chip(l, &format!("settings-ext-reload-{id}"), "Reload", &icons::RELOAD, move |s, tx| {
+        tools = tools.child(Button::new(l, "Reload").small().icon(&icons::RELOAD).press(move |s: &mut State, tx| {
             s.ext_request(ExtOp::Reload { id: rid.clone() }, None);
             tx.animated();
-        }));
+        }).key(format!("settings-ext-reload-{id}")));
     }
     if i.views > 0 && i.enabled() {
         let iid = id.clone();
-        tools = tools.child(chip(l, &format!("settings-ext-inspect-{id}"), "Inspect", &icons::TERMINAL, move |s, tx| {
+        tools = tools.child(Button::new(l, "Inspect").small().icon(&icons::TERMINAL).press(move |s: &mut State, tx| {
             s.ext_request(ExtOp::Inspect { id: iid.clone() }, None);
             tx.animated();
-        }));
+        }).key(format!("settings-ext-inspect-{id}")));
     }
     if i.errors > 0 {
         let cid = id.clone();
         let n = i.errors;
-        tools = tools.child(chip(l, &format!("settings-ext-clear-errors-{id}"), &format!("Clear {n} error{}", if n == 1 { "" } else { "s" }), &icons::ALERT, move |s, tx| {
+        tools = tools.child(Button::new(l, format!("Clear {n} error{}", if n == 1 { "" } else { "s" })).small().icon(&icons::ALERT).press(move |s: &mut State, tx| {
             s.ext_request(ExtOp::ClearErrors { id: cid.clone() }, None);
             tx.animated();
-        }));
+        }).key(format!("settings-ext-clear-errors-{id}")));
     }
     c = c.child(tools);
     if i.error_collection.available {
@@ -671,13 +630,12 @@ fn developer_details(l: &Look, i: &ExtInfo) -> El {
 /// and removes it only on their yes (see `ext_manager::remove`). While it asks, the footer says
 /// so and offers to keep the extension, which closes Chromium's question.
 fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
-    let r = s.theme.radius.control;
     let mut f = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
     if let Some(opts) = i.options_page.clone().filter(|_| i.enabled()) {
-        f = f.child(chip(l, &format!("settings-ext-options-{}", i.id), "Options", &icons::SETTINGS, move |s, tx| {
+        f = f.child(Button::new(l, "Options").small().icon(&icons::SETTINGS).press(move |s: &mut State, tx| {
             s.open_tab(&opts);
             tx.animated();
-        }));
+        }).key(format!("settings-ext-options-{}", i.id)));
     }
     f = f.child(spacer());
     let id = i.id.clone();
@@ -698,7 +656,7 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
                     .child(text(ask).font(l.font(12.0, 550.0)).color(l.ink).wrap()),
             )
             .child(
-                action_button(l, r, "Keep it", false, |s, tx| {
+                Button::new(l, "Keep it").press(|s: &mut State, tx| {
                     crate::ext_manager::stop_removal(s);
                     tx.animated();
                 })
@@ -708,24 +666,13 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
     let folder = !crate::ext_manager::startup_folders_of(s, &id).is_empty();
     let name = i.name.clone();
     f.child(
-        row()
-            .key(format!("settings-ext-remove-{id}"))
-            .role("button")
-            .focusable(true)
-            .label(if folder { format!("Remove {name} and stop loading its folder") } else { format!("Remove {name}") })
-            .h(28.0)
-            .px(10.0)
-            .gap(6.0)
-            .center_y()
-            .radius(7.0)
-            .hover_fill(err_fg(l).alpha(0.10))
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut Tx| {
+        Button::new(l, "Remove").small().quiet().danger().icon(&icons::TRASH).press({
+            let id = id.clone();
+            move |s: &mut State, tx: &mut Tx| {
                 crate::ext_manager::remove(s, &id, None);
                 tx.animated();
-            })
-            .child(icon(&icons::TRASH, 13.0).color(err_fg(l)))
-            .child(text("Remove").font(l.font(12.0, 550.0)).color(err_fg(l))),
+            }
+        }).key(format!("settings-ext-remove-{id}")).label(if folder { format!("Remove {name} and stop loading its folder") } else { format!("Remove {name}") }),
     )
 }
 
@@ -738,11 +685,11 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     let r = s.theme.radius.control;
     let pad = if compact { 12.0 } else { 16.0 };
     let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
-    let back = chip(l, "settings-ext-shortcuts-back", "All extensions", &icons::PUZZLE, |s, tx| {
+    let back = Button::new(l, "All extensions").small().icon(&icons::PUZZLE).press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = false;
         s.ext_manager.recording_shortcut = None;
         tx.animated();
-    });
+    }).key("settings-ext-shortcuts-back");
     let head = if stack {
         col().key("settings-ext-shortcuts-head").w_full().min_w(0.0).gap(8.0).child(text("KEYBOARD SHORTCUTS").font(l.label()).color(muted_fg(l))).child(back)
     } else {
@@ -846,22 +793,22 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
     if recording {
         if !c.keybinding.is_empty() {
             let (e, n) = (ext.clone(), cmd.clone());
-            actions = actions.child(small_btn(l, format!("settings-ext-key-clear-{key}"), "Clear", true, move |s, tx| {
+            actions = actions.child(Button::new(l, "Clear").small().press(move |s: &mut State, tx| {
                 s.ext_manager.recording_shortcut = None;
                 s.ext_request(ExtOp::SetShortcut { id: e.clone(), command: n.clone(), keybinding: String::new() }, None);
                 tx.animated();
-            }));
+            }).key(format!("settings-ext-key-clear-{key}")));
         }
-        actions = actions.child(small_btn(l, format!("settings-ext-key-edit-{key}"), "Cancel", true, |s, tx| {
+        actions = actions.child(Button::new(l, "Cancel").small().press(|s: &mut State, tx| {
             s.ext_manager.recording_shortcut = None;
             tx.animated();
-        }));
+        }).key(format!("settings-ext-key-edit-{key}")));
     } else {
         let (e, n) = (ext.clone(), cmd.clone());
-        actions = actions.child(small_btn(l, format!("settings-ext-key-edit-{key}"), "Edit", false, move |s, tx| {
+        actions = actions.child(Button::new(l, "Edit").small().press(move |s: &mut State, tx| {
             s.ext_manager.recording_shortcut = Some((e.clone(), n.clone()));
             tx.animated();
-        }));
+        }).key(format!("settings-ext-key-edit-{key}")));
     }
     let title = col()
         .grow(1.0)
@@ -918,25 +865,6 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
         out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(seg));
     }
     out
-}
-
-fn small_btn(l: &Look, key: String, label: &str, elevated: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(label.to_string())
-        .h(26.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .fill(if elevated { if l.dark { l.surface } else { l.page } } else { l.wash(0.04) })
-        .hover_fill(l.wash(0.09))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(11.5, 500.0)).color(if elevated { l.ink } else { muted_fg(l) }))
 }
 
 /// Settings' keys while a shortcut is being recorded: Escape cancels, Delete clears, a chord

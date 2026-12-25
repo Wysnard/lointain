@@ -18,6 +18,7 @@ use lointain_core::bookmark_import::{
 use lointain_core::import::{
     BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_tsv_bookmarks,
 };
+use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -682,55 +683,6 @@ fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
         .child(icon(ic, 17.0).color(l.ink.alpha(0.78)))
 }
 
-fn quiet_btn(l: &Look, r: f32, key: impl Into<String>, label: &str, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    row()
-        .key(key.into())
-        .role("button")
-        .focusable(true)
-        .label(label.to_string())
-        .h(32.0)
-        .px(13.0)
-        .center()
-        .radius(r)
-        .fill(l.wash(0.06))
-        .hover_fill(l.wash(0.11))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(12.5, 550.0)).color(l.ink))
-}
-
-fn solid_btn(
-    l: &Look,
-    r: f32,
-    key: impl Into<String>,
-    label: &str,
-    disabled: bool,
-    f: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    let fg = if l.dark { color("#121016") } else { Color::WHITE };
-    let mut btn = row()
-        .key(key.into())
-        .role("button")
-        .focusable(!disabled)
-        .label(label.to_string())
-        .h(34.0)
-        .px(15.0)
-        .center()
-        .radius(r)
-        .fill(l.ink)
-        .child(text(label.to_string()).font(l.font(12.5, 550.0)).color(fg));
-    if disabled {
-        btn = btn.opacity(0.42);
-    } else {
-        btn = btn
-            .hover_fill(l.ink.alpha(0.88))
-            .cursor(Cursor::Pointer)
-            .on_press(f);
-    }
-    btn
-}
-
 fn links_label(n: usize) -> String {
     if n == 1 {
         "1 link".to_string()
@@ -780,10 +732,10 @@ pub fn general_entry_card(s: &State, l: &Look, query: Option<&str>, compact: boo
                 ),
         );
 
-    let import_btn = quiet_btn(l, r, "settings-open-import", "Import…", |s, tx| {
+    let import_btn = Button::new(l, "Import…").press(|s: &mut State, tx| {
         open(s);
         tx.animated();
-    });
+    }).key("settings-open-import");
 
     let body = if narrow {
         col().w_full().min_w(0.0).gap(12.0).child(info).child(import_btn)
@@ -811,25 +763,10 @@ pub fn general_entry_card(s: &State, l: &Look, query: Option<&str>, compact: boo
 /// Renders the inline Import bookmarks flow (picker/preview or post-import confirmation) inside
 /// Settings → General.
 pub fn view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
-    let r = s.theme.radius.control;
-    let back_btn = row()
-        .key("settings-import-back")
-        .role("button")
-        .focusable(true)
-        .label("Back to General")
-        .h(30.0)
-        .px(8.0)
-        .gap(5.0)
-        .center_y()
-        .radius(r)
-        .hover_fill(l.wash(0.08))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            close(s);
-            tx.animated();
-        })
-        .child(icon(&icons::BACK, 14.0).color(muted_fg(l)))
-        .child(text("General").font(l.font(12.5, 550.0)).color(l.ink));
+    let back_btn = Button::new(l, "General").quiet().icon(&icons::BACK).press(|s: &mut State, tx: &mut rune::Tx| {
+        close(s);
+        tx.animated();
+    }).key("settings-import-back").label("Back to General");
 
     let mut root = col()
         .key("settings-general-import")
@@ -926,10 +863,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .child(text(source_label).font(l.font(12.5, 550.0)).color(l.ink).truncate())
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_fg(l)));
 
-    let file_btn = quiet_btn(l, r, "settings-import-file-btn", "Choose file…", |s, tx| {
+    let file_btn = Button::new(l, "Choose file…").press(|s: &mut State, tx| {
         pick_file(s);
         tx.animated();
-    });
+    }).key("settings-import-file-btn");
 
     let source_controls = row().gap(8.0).center_y().child(source_btn).child(file_btn);
     let source_left = row()
@@ -1101,10 +1038,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                         .child(icon(&icons::ALERT, 15.0).color(err_fg(l)))
                         .child(text(err.clone()).font(l.small()).color(err_fg(l)).wrap().grow(1.0).min_w(0.0)),
                 )
-                .child(row().child(quiet_btn(l, r, "settings-import-error-file", "Choose bookmarks file…", |s, tx| {
+                .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
                     tx.animated();
-                }))),
+                }).key("settings-import-error-file"))),
         );
     } else if st.preview.is_empty() {
         out = out.child(
@@ -1118,10 +1055,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .fill(card_fill(l))
                 .border(1.0, card_border(l))
                 .child(text("No bookmark folders found.").font(l.body()).color(muted_fg(l)))
-                .child(row().child(quiet_btn(l, r, "settings-import-empty-file", "Choose bookmarks file…", |s, tx| {
+                .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
                     tx.animated();
-                }))),
+                }).key("settings-import-empty-file"))),
         );
     } else {
         let mut folders_col = col().key("settings-import-folders").w_full().min_w(0.0).gap(8.0);
@@ -1147,14 +1084,14 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .justify_end()
         .gap(8.0)
         .pt(4.0)
-        .child(quiet_btn(l, r, "settings-import-cancel", "Cancel", |s, tx| {
+        .child(Button::new(l, "Cancel").press(|s: &mut State, tx| {
             close(s);
             tx.animated();
-        }))
-        .child(solid_btn(l, r, "settings-import-confirm", &import_label, disabled, |s, tx| {
+        }).key("settings-import-cancel"))
+        .child(Button::new(l, import_label).primary().disabled(disabled).press(|s: &mut State, tx| {
             run_import(s);
             tx.animated();
-        }));
+        }).key("settings-import-confirm"));
 
     out.child(actions)
 }
@@ -1398,13 +1335,13 @@ fn done_view(s: &State, l: &Look, outcome: &BookmarkImportOutcome, compact: bool
                 .justify_end()
                 .gap(8.0)
                 .pt(4.0)
-                .child(quiet_btn(l, r, "settings-import-more", "Import more", |s, tx| {
+                .child(Button::new(l, "Import more").press(|s: &mut State, tx| {
                     s.bookmark_import.outcome = None;
                     tx.animated();
-                }))
-                .child(solid_btn(l, r, "settings-import-done-btn", "Done", false, |s, tx| {
+                }).key("settings-import-more"))
+                .child(Button::new(l, "Done").primary().press(|s: &mut State, tx| {
                     close(s);
                     tx.animated();
-                })),
+                }).key("settings-import-done-btn")),
         )
 }

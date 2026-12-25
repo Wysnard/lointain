@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
+use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, TextEdit, col, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
@@ -1030,7 +1031,6 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
     let manageable = can_manage_site_access(&ext_access);
 
     let left_corner = s.config.sidebar.popup.eq_ignore_ascii_case("left");
-    let done_fg = if l.dark { color("#14111E") } else { Color::WHITE };
     let pop_w = 316.0_f32.min((card_w - 24.0).max(220.0));
     let pop_x = if left_corner { 12.0 } else { (card_w - pop_w - 12.0).max(12.0) };
 
@@ -1063,46 +1063,18 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
     if manageable {
         let ext_id = ext.id.clone();
         footer = footer.child(
-            row()
-                .key("ext-popup-access")
-                .role("button")
-                .focusable(true)
-                .label(format!("Site access for {} in Settings", ext.name))
-                .h(30.0)
-                .px(10.0)
-                .gap(4.0)
-                .center_y()
-                .radius(7.0)
-                .fill(l.wash(0.06))
-                .hover_fill(l.wash(0.11))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.popover = None;
-                    s.open_extensions_settings(Some(&ext_id));
-                    tx.animated();
-                })
-                .child(text("Site access").font(l.font(12.0, 520.0)).color(l.ink))
-                .child(icon(&icons::CHEVRON_RIGHT, 11.0).color(muted_fg(l))),
+            Button::new(l, "Site access").trailing_icon(&icons::CHEVRON_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
+                s.popover = None;
+                s.open_extensions_settings(Some(&ext_id));
+                tx.animated();
+            }).key("ext-popup-access").label(format!("Site access for {} in Settings", ext.name)),
         );
     }
     footer = footer.child(spacer()).child(
-        row()
-            .key("ext-popup-done")
-            .role("button")
-            .focusable(true)
-            .label("Done")
-            .h(30.0)
-            .px(14.0)
-            .center()
-            .radius(7.0)
-            .fill(l.accent)
-            .hover_fill(l.accent.alpha(0.86))
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                s.popover = None;
-                tx.animated();
-            })
-            .child(text("Done").font(l.font(12.0, 580.0)).color(done_fg)),
+        Button::new(l, "Done").primary().press(|s: &mut State, tx: &mut rune::Tx| {
+            s.popover = None;
+            tx.animated();
+        }).key("ext-popup-done"),
     );
 
     let shadow_color = if l.dark {

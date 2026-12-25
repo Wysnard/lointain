@@ -965,6 +965,7 @@ dependencies = [
  "mlua",
  "png",
  "rune",
+ "rune-knobs",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1845,6 +1846,14 @@ source = "git+https://github.com/anomalyco/rune?rev=0b316f3336fa9739366af44634b2
 name = "rune-justify"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=0b316f3336fa9739366af44634b232ccf73a6a75#0b316f3336fa9739366af44634b232ccf73a6a75"
+
+[[package]]
+name = "rune-knobs"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=0b316f3336fa9739366af44634b232ccf73a6a75#0b316f3336fa9739366af44634b232ccf73a6a75"
+dependencies = [
+ "rune",
+]
 
 [[package]]
 name = "rune-layout"

@@ -1,0 +1,267 @@
+//! The button: every text button in Lointain, in three sizes and three strengths, each also in the
+//! destructive tone. A caller says what the button means and what it does; its size, corners,
+//! colours and type are decided here and nowhere else.
+//!
+//! ```ignore
+//! Button::new(l, "Cancel").press(|s: &mut State, tx| s.cancel(tx)).key("cancel")
+//! Button::new(l, "Remove").primary().danger().press(remove)
+//! ```
+
+use rune::{Color, Cursor, El, Icon, Tx, icon, row, text};
+
+use crate::wcag::wcag_contrast;
+use crate::{Look, color, mix_oklab};
+
+/// How big a button is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Size {
+    /// In a row of a list, a toolbar or a small popover.
+    Small,
+    /// In dialogs, cards and pages: the usual one.
+    #[default]
+    Medium,
+    /// The one step forward or back on a page of its own (the welcome).
+    Large,
+}
+
+impl Size {
+    pub const fn height(self) -> f32 {
+        match self {
+            Size::Small => 28.0,
+            Size::Medium => 32.0,
+            Size::Large => 42.0,
+        }
+    }
+
+    fn pad(self) -> f32 {
+        match self {
+            Size::Small => 10.0,
+            Size::Medium => 14.0,
+            Size::Large => 18.0,
+        }
+    }
+
+    fn text(self) -> f32 {
+        match self {
+            Size::Small => 12.0,
+            Size::Medium => 12.5,
+            Size::Large => 14.0,
+        }
+    }
+
+    fn icon(self) -> f32 {
+        match self {
+            Size::Small => 13.0,
+            Size::Medium => 14.0,
+            Size::Large => 15.0,
+        }
+    }
+
+    /// The theme's `[radius] control`, a point tighter or looser with the size.
+    fn radius(self, control: f32) -> f32 {
+        match self {
+            Size::Small => (control - 1.0).max(0.0),
+            Size::Medium => control,
+            Size::Large => control + 1.0,
+        }
+    }
+}
+
+/// How much a button asks to be pressed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Strength {
+    /// What the person most likely came to do: solid. One to a dialog or card.
+    Primary,
+    /// Any other action: a soft fill.
+    #[default]
+    Secondary,
+    /// An action that should stay out of the way: no fill until pointed at.
+    Quiet,
+}
+
+/// What a button is drawn with.
+#[derive(Clone, Copy, Debug)]
+pub struct Colors {
+    pub fill: Color,
+    pub hover: Color,
+    pub ink: Color,
+}
+
+/// The colours of a button of this strength, `danger` for one that destroys something.
+pub fn colors(l: &Look, strength: Strength, danger: bool) -> Colors {
+    let red = if danger { danger_ink(l) } else { l.ink };
+    match strength {
+        Strength::Primary if danger => {
+            let (fill, hover) = if l.dark { ("#C5342B", "#B02B23") } else { ("#A6372A", "#8F2E22") };
+            Colors { fill: color(fill), hover: color(hover), ink: Color::WHITE }
+        }
+        Strength::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: on_fill(l.accent) },
+        Strength::Secondary => {
+            // Red words need a fainter wash behind them on dark.
+            let (rest, hover) = if !l.dark { (0.06, 0.11) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
+            Colors { fill: red.alpha(rest), hover: red.alpha(hover), ink: red }
+        }
+        Strength::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },
+    }
+}
+
+/// Red words on a page, card or dialog.
+pub fn danger_ink(l: &Look) -> Color {
+    color(if l.dark { "#FFAFA4" } else { "#A6372A" })
+}
+
+/// Near-black or white, whichever reads better on `fill` (a theme may pick any accent), and pure
+/// black on the few mid greys where neither does.
+fn on_fill(fill: Color) -> Color {
+    let dark = color("#121016");
+    let (on_dark, on_white) = (wcag_contrast(dark, fill), wcag_contrast(Color::WHITE, fill));
+    if on_dark.max(on_white) < 4.5 {
+        Color::BLACK
+    } else if on_dark > on_white {
+        dark
+    } else {
+        Color::WHITE
+    }
+}
+
+/// A button being described: finish it with [`Button::press`], or [`Button::face`] when it is an
+/// option of a list that has the keys itself.
+pub struct Button<'a> {
+    l: &'a Look,
+    words: String,
+    size: Size,
+    strength: Strength,
+    danger: bool,
+    disabled: bool,
+    selected: bool,
+    lead: Option<&'static Icon>,
+    trail: Option<&'static Icon>,
+    keys: String,
+}
+
+impl<'a> Button<'a> {
+    /// A medium, secondary button that says `words`.
+    pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
+        Button { l, words: words.into(), size: Size::Medium, strength: Strength::Secondary, danger: false, disabled: false, selected: false, lead: None, trail: None, keys: String::new() }
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn small(self) -> Self {
+        self.size(Size::Small)
+    }
+
+    pub fn large(self) -> Self {
+        self.size(Size::Large)
+    }
+
+    pub fn strength(mut self, strength: Strength) -> Self {
+        self.strength = strength;
+        self
+    }
+
+    pub fn primary(self) -> Self {
+        self.strength(Strength::Primary)
+    }
+
+    /// Primary while `on` (a Save with something to save), secondary otherwise.
+    pub fn primary_if(self, on: bool) -> Self {
+        if on { self.primary() } else { self }
+    }
+
+    pub fn quiet(self) -> Self {
+        self.strength(Strength::Quiet)
+    }
+
+    /// It destroys something, or leads to what does.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Faded, and deaf to the pointer and the keys.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The keys of the list around it are on it.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// An icon before the words.
+    pub fn icon(mut self, glyph: &'static Icon) -> Self {
+        self.lead = Some(glyph);
+        self
+    }
+
+    /// An icon after the words: where the button leads.
+    pub fn trailing_icon(mut self, glyph: &'static Icon) -> Self {
+        self.trail = Some(glyph);
+        self
+    }
+
+    /// The shortcut that does the same, after the words (none when empty).
+    pub fn keys(mut self, keys: impl Into<String>) -> Self {
+        self.keys = keys.into();
+        self
+    }
+
+    /// Only what is seen: no role, no focus, no press.
+    pub fn face(self) -> El {
+        let Button { l, size, .. } = self;
+        let c = colors(l, self.strength, self.danger);
+        let glyph = |g: &'static Icon| icon(g, size.icon()).color(c.ink).shrink_by(0.0);
+        let mut b = row()
+            .h(size.height())
+            .px(size.pad())
+            .gap(6.0)
+            .center()
+            .shrink_by(0.0)
+            .radius(size.radius(l.t.radius.control))
+            .fill(if self.selected { c.hover } else { c.fill });
+        if self.selected {
+            b = b.border(1.5, l.accent);
+        }
+        if let Some(g) = self.lead {
+            b = b.child(glyph(g));
+        }
+        b = b.child(text(self.words).font(l.font(size.text(), if self.selected { 600.0 } else { 550.0 })).color(c.ink).truncate().min_w(0.0));
+        if !self.keys.is_empty() {
+            b = b.child(text(self.keys).font(l.font(size.text() - 1.0, 450.0)).color(crate::bar::meta(l, false)).shrink_by(0.0));
+        }
+        if let Some(g) = self.trail {
+            b = b.child(glyph(g));
+        }
+        if self.disabled { b.opacity(0.45) } else { b }
+    }
+
+    /// The button, which runs `f`: a click, Return or Space. Its words are its label; a caller
+    /// with more to say to a screen reader sets `.label` after.
+    pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let (hover, disabled, words) = (colors(self.l, self.strength, self.danger).hover, self.disabled, self.words.clone());
+        let b = self.face().role("button").label(words).focusable(!disabled).aria_disabled(disabled);
+        if disabled { b } else { b.press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lointain_core::theme::Theme;
+
+    #[test]
+    fn a_primary_button_reads_on_any_accent() {
+        for accent in ["#171717", "#B8A6FF", "#FF5500", "#FFFF00", "#0000FF", "#777777"] {
+            let mut t = Theme::default_theme();
+            t.colors.accent = accent.into();
+            let c = colors(&Look::new(&t, "#C8C8C8"), Strength::Primary, false);
+            assert!(wcag_contrast(c.ink, c.fill) >= 4.5, "{accent}: {:.2}", wcag_contrast(c.ink, c.fill));
+        }
+    }
+}

@@ -15,7 +15,8 @@
 
 use lointain_core::shelf::ShelfId;
 use lointain_core::{ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
+use lointain_ui::button::Button;
+use rune::{Color, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, Undo, UndoKind};
 use crate::icons;
@@ -552,14 +553,6 @@ pub struct ConfirmPalette {
     pub tile_danger_bg: Color,
     pub ink: Color,
     pub muted: Color,
-    pub cancel_fill: Color,
-    pub cancel_hover: Color,
-    pub accent_bg: Color,
-    pub accent_hover: Color,
-    pub accent_fg: Color,
-    pub danger_bg: Color,
-    pub danger_hover: Color,
-    pub danger_fg: Color,
     pub danger_ink: Color,
     pub shadow: (f32, f32, Color),
 }
@@ -574,15 +567,6 @@ pub fn palette(dark: bool) -> ConfirmPalette {
             tile_danger_bg: color("#D93829").alpha(0.22),
             ink: color("#F4F0FD"),
             muted: color("#C2BBD0"),
-            cancel_fill: color("#FFFFFF").alpha(0.08),
-            cancel_hover: color("#FFFFFF").alpha(0.14),
-            accent_bg: color("#C6B7FF"),
-            accent_hover: color("#D5C9FF"),
-            accent_fg: color("#171223"),
-            // WCAG AA >= 4.5:1 with pure white text.
-            danger_bg: color("#C5342B"),
-            danger_hover: color("#B02B23"),
-            danger_fg: Color::WHITE,
             danger_ink: color("#FFAFA4"),
             shadow: (20.0, 56.0, color("#000000").alpha(0.62)),
         }
@@ -595,15 +579,6 @@ pub fn palette(dark: bool) -> ConfirmPalette {
             tile_danger_bg: color("#B42318").alpha(0.10),
             ink: color("#191A1D"),
             muted: color("#5A5D64"),
-            cancel_fill: color("#171717").alpha(0.055),
-            cancel_hover: color("#171717").alpha(0.10),
-            accent_bg: color("#191A1D"),
-            accent_hover: color("#2E3036"),
-            accent_fg: Color::WHITE,
-            // WCAG AA >= 5.5:1 with pure white text.
-            danger_bg: color("#A6372A"),
-            danger_hover: color("#8F2E22"),
-            danger_fg: Color::WHITE,
             danger_ink: color("#A6372A"),
             shadow: (18.0, 52.0, color("#142135").alpha(0.18)),
         }
@@ -720,43 +695,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .child(text(space_name).font(l.font(11.5, 540.0)).color(pal.muted).truncate().max_w(card_w - 110.0)),
         );
 
-    let cancel_btn = row()
-        .key("confirm-cancel")
-        .role("button")
-        .label("Cancel")
-        .h(32.0)
-        .px(14.0)
-        .center()
-        .radius(8.0)
-        .fill(pal.cancel_fill)
-        .hover_fill(pal.cancel_hover)
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .press_on_return()
-        .tab_always(true)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.cancel_confirm(tx);
-        })
-        .child(text("Cancel").font(l.font(12.5, 520.0)).color(pal.ink));
+    let cancel_btn = Button::new(&l, "Cancel").press(|s: &mut State, tx: &mut rune::Tx| {
+        s.cancel_confirm(tx);
+    }).key("confirm-cancel").tab_always(true);
 
-    let primary_btn = row()
-        .key("confirm-primary")
-        .role("button")
-        .label(primary_label.clone())
-        .h(32.0)
-        .px(15.0)
-        .center()
-        .radius(8.0)
-        .fill(if danger { pal.danger_bg } else { pal.accent_bg })
-        .hover_fill(if danger { pal.danger_hover } else { pal.accent_hover })
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .press_on_return()
-        .tab_always(true)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+    let primary = Button::new(&l, primary_label).primary();
+    let primary_btn = if danger { primary.danger() } else { primary }.press(|s: &mut State, tx: &mut rune::Tx| {
             s.accept_confirm(tx);
-        })
-        .child(text(primary_label).truncate().max_w(card_w - 160.0).font(l.font(12.5, 580.0)).color(if danger { pal.danger_fg } else { pal.accent_fg }));
+        }).key("confirm-primary").tab_always(true).max_w(card_w - 130.0);
 
     let dialog = col()
         .key("confirm-dialog")
@@ -822,9 +768,25 @@ mod tests {
             let surf = blend(p.bg, page_bg);
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: heading ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: body muted contrast < 4.5");
-            assert!(wcag_contrast(p.accent_fg, p.accent_bg) >= 7.0, "{label}: let go button contrast < 7.0");
-            assert!(wcag_contrast(p.danger_fg, p.danger_bg) >= 4.5, "{label}: danger button contrast < 4.5");
-            assert!(wcag_contrast(p.danger_fg, p.danger_hover) >= 4.5, "{label}: danger hover contrast < 4.5");
+        }
+    }
+
+    #[test]
+    fn every_button_reads_on_a_dialog_in_air_and_private_night() {
+        use lointain_ui::button::{Strength, colors};
+        let air = lointain_core::theme::Theme::default_theme();
+        for (label, theme) in [("air", &air), ("private night", &crate::private::night(&air))] {
+            let l = Look::new(theme, theme.space_color(0));
+            let card = blend(palette(l.dark).bg, l.page);
+            for strength in [Strength::Primary, Strength::Secondary, Strength::Quiet] {
+                for danger in [false, true] {
+                    let c = colors(&l, strength, danger);
+                    for (state, fill) in [("at rest", c.fill), ("pointed at", c.hover)] {
+                        let ratio = wcag_contrast(c.ink, blend(fill, card));
+                        assert!(ratio >= 4.5, "{label}, {strength:?}, danger {danger}, {state}: {ratio:.2}");
+                    }
+                }
+            }
         }
     }
 

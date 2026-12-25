@@ -8,6 +8,12 @@ use lointain_engine as engine;
 use rune::{App, Chrome};
 
 fn main() {
+    // The components on their own (`scripts/components.sh`): no browser state, no Chromium.
+    #[cfg(feature = "tooling")]
+    if std::env::args().any(|a| matches!(a.as_str(), "--playground" | "--list-stories")) {
+        lointain::stories::app().run();
+        return;
+    }
     // A headless run (`--snap`, `--tree`, `--scene`) draws the UI from demo data: no Chromium.
     let tooling = std::env::args().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--list-scenes" | "--scene" | "--script" | "--video"));
     if tooling || rune::tooling::headless_run().is_some() {
