@@ -56,6 +56,7 @@ fn current_uid() -> u32 {
 }
 
 /// The user id on the other end of a Unix-socket connection, from the kernel.
+#[cfg(target_os = "macos")]
 fn peer_uid(stream: &UnixStream) -> Option<u32> {
     use std::os::fd::AsRawFd;
     #[allow(unsafe_code)]
@@ -67,6 +68,18 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
         let rc = unsafe { getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
         (rc == 0).then_some(uid)
     }
+}
+
+/// The same on Linux, where the headless tests run in CI and `getpeereid` does not exist.
+#[cfg(target_os = "linux")]
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: u32::MAX };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `cred` and `len` live through the call, and `len` is the size of `cred`.
+    #[allow(unsafe_code)]
+    let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
+    (rc == 0).then_some(cred.uid)
 }
 
 /// 32 bytes from the OS's random source, for an agent run's token.

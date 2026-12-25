@@ -960,7 +960,9 @@ fn the_page_first_keys_are_left_to_lointains_own_text_fields() {
     press(&mut rt, Key::Left, false);
     three(&mut rt);
     assert!(rt.state.bar.open);
-    assert_eq!(rt.state.bar.query.text, "oe", "⌃D deleted the next letter, the others nothing");
+    // ⌃D is macOS's own editing key: Rune leaves it alone elsewhere.
+    let left = if cfg!(target_os = "macos") { "oe" } else { "one" };
+    assert_eq!(rt.state.bar.query.text, left, "⌃D deleted the next letter, the others nothing");
     press(&mut rt, Key::Escape, false);
     // Find in page.
     press(&mut rt, Key::Command('f'), true);

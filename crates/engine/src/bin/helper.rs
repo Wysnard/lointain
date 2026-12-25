@@ -5,6 +5,8 @@
 //! page of its own, so its "current window" is itself. Before the popup's scripts run, its
 //! `chrome.tabs.query({active, currentWindow})` and `chrome.windows.getCurrent()` are pointed at
 //! the page's window, as they are in Chrome's own popup.
+#![cfg_attr(not(target_os = "macos"), allow(unused, dead_code))]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -132,6 +134,10 @@ fn debug() -> bool {
     std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty())
 }
 
+#[cfg(not(target_os = "macos"))]
+fn main() {}
+
+#[cfg(target_os = "macos")]
 fn main() {
     let args = Args::new();
     // Renderers run sandboxed, as in Chrome: the helper enters the sandbox before anything else.

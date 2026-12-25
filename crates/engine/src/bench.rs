@@ -273,8 +273,8 @@ extern "C" fn send_pending_key(_: *mut c_void) {
             h.close_browser(1);
         }
     });
-    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
-    if let Some(ns) = ns {
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
         ns.makeKeyWindow();
         mac::post_key(&ns, code, ch, mods, repeats);
     }
@@ -472,8 +472,8 @@ pub fn click_page(key: TabKey) {
             h.close_browser(1);
         }
     });
-    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
-    if let Some(ns) = ns {
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
         let f = ns.frame();
         mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
     }

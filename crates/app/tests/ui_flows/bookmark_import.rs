@@ -139,10 +139,12 @@ fn netscape_html_and_safari_plist_and_firefox_sqlite_fixtures_import_folders() {
     assert!(bookmark_import::run_import(&mut s));
     assert_eq!(s.b.space(dest).unwrap().folders_in(TabSection::Kept).count(), 1);
 
-    // 2. Safari Bookmarks.plist fixture (valid XML plist converted by plutil on macOS)
-    let safari_dir = dir.join("safari");
-    std::fs::create_dir_all(&safari_dir).unwrap();
-    let plist = r#"<?xml version="1.0" encoding="UTF-8"?>
+    // 2. Safari Bookmarks.plist fixture (valid XML plist converted by macOS's plutil)
+    #[cfg(target_os = "macos")]
+    {
+        let safari_dir = dir.join("safari");
+        std::fs::create_dir_all(&safari_dir).unwrap();
+        let plist = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -164,11 +166,12 @@ fn netscape_html_and_safari_plist_and_firefox_sqlite_fixtures_import_folders() {
   </array>
 </dict>
 </plist>"#;
-    std::fs::write(safari_dir.join("Bookmarks.plist"), plist).unwrap();
-    bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Safari, &safari_dir).unwrap();
-    assert_eq!(s.bookmark_import.preview.folders.len(), 1);
-    assert_eq!(s.bookmark_import.preview.folders[0].name, "Maps");
-    assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
+        std::fs::write(safari_dir.join("Bookmarks.plist"), plist).unwrap();
+        bookmark_import::load_browser_profile_sync(&mut s, BrowserKind::Safari, &safari_dir).unwrap();
+        assert_eq!(s.bookmark_import.preview.folders.len(), 1);
+        assert_eq!(s.bookmark_import.preview.folders[0].name, "Maps");
+        assert_eq!(s.bookmark_import.preview.folders[0].len(), 1);
+    }
 
     // 3. Firefox places.sqlite fixture (built via sqlite3)
     let ff_dir = dir.join("firefox");

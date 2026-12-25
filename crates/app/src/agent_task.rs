@@ -549,6 +549,7 @@ pub fn sign_in(s: &mut State) {
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
         std::io::Write::write_all(&mut file, script.as_bytes())?;
         drop(file);
+        #[cfg(target_os = "macos")]
         unquarantine(&path);
         Ok(path)
     };
@@ -573,6 +574,7 @@ pub fn sign_in(s: &mut State) {
 
 /// The bundle marks every file Lointain writes as downloaded (`LSFileQuarantineEnabled`), and
 /// macOS would then refuse to run this one in Terminal. We wrote it: the mark is taken off.
+#[cfg(target_os = "macos")]
 fn unquarantine(path: &std::path::Path) {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };

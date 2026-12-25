@@ -574,7 +574,7 @@ wrap_display_handler! {
                 }
             }
         }
-        fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: *mut u8, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+        fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: OsCursor, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
             let key = key_of(&self.key);
             #[cfg(target_os = "macos")]
             if key != POPOVER && key != POPUP && key != STRAY && key != ANCHOR {
@@ -868,6 +868,8 @@ wrap_life_span_handler! {
                     if is_initial {
                         #[cfg(target_os = "macos")]
                         let ns = b.host().and_then(|h| mac::window_of_view(h.window_handle()));
+                        #[cfg(not(target_os = "macos"))]
+                        let ns = None;
                         #[cfg(target_os = "macos")]
                         {
                             if let Some(n) = ns.as_ref() {
@@ -1245,7 +1247,7 @@ wrap_keyboard_handler! {
         key: SharedKey,
     }
     impl KeyboardHandler {
-        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: *mut u8, is_shortcut: Option<&mut i32>) -> i32 {
+        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: OsKeyEvent<'_>, is_shortcut: Option<&mut i32>) -> i32 {
             let key = key_of(&self.key);
             let Some(e) = event else { return 0 };
             if debug() {
@@ -1371,7 +1373,7 @@ wrap_keyboard_handler! {
         /// A key the page and its text field left unused. The page-first commands
         /// (`lointain_core::keys::PAGE_FIRST`) run here, never before the page. Chromium does not
         /// call this for a key the page used, a page no longer shown, or an input method's key.
-        fn on_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, os_event: *mut u8) -> i32 {
+        fn on_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, os_event: OsKeyEvent<'_>) -> i32 {
             let key = key_of(&self.key);
             let Some(e) = event.filter(|e| e.type_ == KeyEventType::RAWKEYDOWN) else { return 0 };
             if key == POPUP || is_preview_key(key) {
@@ -1483,9 +1485,14 @@ wrap_window_delegate! {
                 let (w, h) = NEXT_POPUP_SIZE.with(|s| s.replace((0, 0)));
                 let (w, h) = if w > 0 && h > 0 { (w.clamp(320, 1400), h.clamp(240, 1000)) } else { (900, 700) };
                 // Centred over the browser window, as Chrome places a sign-in popup.
-                let (cx, cy) = parent().map(|p| { let f = p.frame(); ((f.origin.x + f.size.width / 2.0) as i32, (f.origin.y + f.size.height / 2.0) as i32) }).unwrap_or((w / 2 + 200, h / 2 + 200));
-                let screen_h = parent().and_then(|p| p.screen()).map(|s| s.frame().size.height as i32).unwrap_or(1000);
-                Rect { x: cx - w / 2, y: screen_h - cy - h / 2, width: w, height: h }
+                #[cfg(target_os = "macos")]
+                {
+                    let (cx, cy) = parent().map(|p| { let f = p.frame(); ((f.origin.x + f.size.width / 2.0) as i32, (f.origin.y + f.size.height / 2.0) as i32) }).unwrap_or((w / 2 + 200, h / 2 + 200));
+                    let screen_h = parent().and_then(|p| p.screen()).map(|s| s.frame().size.height as i32).unwrap_or(1000);
+                    Rect { x: cx - w / 2, y: screen_h - cy - h / 2, width: w, height: h }
+                }
+                #[cfg(not(target_os = "macos"))]
+                Rect { x: 0, y: 0, width: w, height: h }
             } else {
                 Rect { x: -30000, y: 0, width: 800, height: 600 }
             }
