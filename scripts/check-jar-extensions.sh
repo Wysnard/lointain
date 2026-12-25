@@ -5,7 +5,7 @@
 # both pages carry the extension's mark ("ext cookie: none"). Hidden Chromium in a process that
 # cannot become the active app: agents may run it (no focus, about 10 s, no network).
 # What it does not show: extension storage, settings and Web Store installs are per profile
-# (see jars.rs in AGENTS.md's code map).
+# (see jars.rs in docs/agents/code-map.md).
 # Usage: scripts/bundle.sh && scripts/check-jar-extensions.sh
 set -uo pipefail
 cd "$(dirname "$0")/.."

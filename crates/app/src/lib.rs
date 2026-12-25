@@ -1955,15 +1955,15 @@ mod section_banner_tests {
         })
     }
 
-    /// AGENTS.md's code map names every source file under `crates/*/src`, by the same rule as
+    /// The code map (`docs/agents/code-map.md`) names every source file under `crates/*/src`, by the same rule as
     /// `scripts/code-map-gaps.sh`: its path inside src (`state/bar.rs`), its file name (`bar.rs`)
     /// or, for a mod.rs, its folder (`state/`) in its own crate's part of the map, or its path from
     /// the crate (`app/src/cli.rs`) anywhere in the map.
     #[test]
     fn every_source_file_is_named_in_the_code_map() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let doc = std::fs::read_to_string(crates.join("../AGENTS.md")).unwrap();
-        let start = doc.find("**Code map**").expect("AGENTS.md has a **Code map**");
+        let doc = std::fs::read_to_string(crates.join("../docs/agents/code-map.md")).unwrap();
+        let start = doc.find("**Code map**").expect("docs/agents/code-map.md has a **Code map**");
         let end = doc[start + 1..].find("\n**").map_or(doc.len(), |i| start + 1 + i);
         let code_map = &doc[start..end];
 
@@ -2016,6 +2016,6 @@ mod section_banner_tests {
                 missing.push(format!("crates/{name}/src/{rel}"));
             }
         }
-        assert!(missing.is_empty(), "source files not named in AGENTS.md's code map (add a clause for each):\n{}", missing.join("\n"));
+        assert!(missing.is_empty(), "source files not named in docs/agents/code-map.md (add a clause for each):\n{}", missing.join("\n"));
     }
 }
