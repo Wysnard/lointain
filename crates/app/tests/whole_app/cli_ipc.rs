@@ -867,6 +867,8 @@ fn cli_binary_transcript_matches_golden() {
                 .replace(exe.to_str().unwrap(), "<EXE>")
                 .replace(canon.to_str().unwrap(), "<HOME>")
                 .replace(home.to_str().unwrap(), "<HOME>")
+                // Each release changes it, and a release runs no test before it is made.
+                .replace(env!("CARGO_PKG_VERSION"), "<VERSION>")
         };
         transcript.push_str(&format!("$ lointain {}\nexit: {:?}\n", norm(args.join(" ").as_bytes()), out.status.code()));
         if let Some(seen) = seen {

@@ -232,7 +232,7 @@ stderr:
 $ lointain version
 exit: Some(0)
 stdout:
-lointain 0.2.2
+lointain <VERSION>
 stderr:
 
 $ lointain --json version
@@ -240,7 +240,7 @@ exit: Some(0)
 stdout:
 {
   "name": "lointain",
-  "version": "0.2.2"
+  "version": "<VERSION>"
 }
 stderr:
 
