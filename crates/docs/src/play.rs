@@ -575,7 +575,7 @@ pub fn sidebar(s: &Docs, l: &Look, w: Width) -> El {
     });
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_side::view(v, l, w), 0.0), shows]).role("group").label("A sidebar to use");
-    let limits = "Press a tab, keep it with the bookmark, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows and Escape leaves them; a long list is walked that way too, since the wheel moves this page. The pages are made up. Dragging, menus and split tabs are only in the browser.";
+    let limits = "Press a tab, keep it with the bookmark, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows and Escape leaves them. The wheel or a finger moves this page and not the list, so the end of a long list needs the arrows. The pages are made up. Dragging, menus and split tabs are only in the browser.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

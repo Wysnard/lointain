@@ -494,7 +494,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     let resting = |tid: TabId| sp.active != Some(tid) && (s.b.tab(tid).is_some_and(|t| !t.open) || s.is_asleep(tid));
 
     let title = ui::space_title(l, colour).child(ui::space_name(l, &sp.name));
-    let mut c = col().key("space-swipe-ghost").w(w).gap(ui::GAP).role("none").child(title);
+    let mut c = col().key("space-swipe-ghost").w(w).gap(ui::GAP).role("none").inert().child(title);
 
     // Pins, as `view::pins` lays its grid out.
     if sp.pinned.is_empty() {

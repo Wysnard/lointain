@@ -1,0 +1,25 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-docs live_side
+# defect: crates/docs/src/live_side.rs:282 edit: the tab on screen can be asleep
+# exit: 101
+# digest: 28adea0d649f3da7
+FAIL  live-side. a planted defect made the check fail at crates/docs/src/live_side.rs:282: edit: the tab on screen can be asleep (exit 101)
+running 4 tests
+. 1/4
+live_side::tests::closing_a_tab_wakes_the_one_that_takes_its_place --- FAILED
+..
+failures:
+
+---- live_side::tests::closing_a_tab_wakes_the_one_that_takes_its_place stdout ----
+
+thread 'live_side::tests::closing_a_tab_wakes_the_one_that_takes_its_place' (17335401) panicked at crates/docs/src/live_side.rs:599:9:
+it was asleep, and is drawn awake
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    live_side::tests::closing_a_tab_wakes_the_one_that_takes_its_place
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.28s
+
+error: test failed, to rerun pass `-p lointain-docs --lib`

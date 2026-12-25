@@ -3,7 +3,7 @@
 //! kept tab, keeping one or changing Space ends as it does in the browser. The page beside it only
 //! says which tab is on screen. With the keys in it, its rows are walked as in the browser
 //! (`crates/app/src/sidebar_keys.rs`); Tab goes on to the page, so nobody is held here.
-//! Not here: dragging, the menus, splits, and what needs the real browser (downloads, extensions).
+//! Not here: dragging, the menus, splits, ⌘ itself (a page is not told of it, so a button stands in), and what needs the real browser (downloads, extensions).
 
 use lointain_core::model::SpaceColor;
 use lointain_core::{Browser, Folder, FolderId, Section, Space, TabId, TabKind, url};
@@ -40,8 +40,6 @@ pub struct LiveSide {
     asleep: Vec<TabId>,
     tab: Option<TabId>,
     folder: Option<FolderId>,
-    /// ⌘ is held: each tab shows the key that goes to it.
-    numbers: bool,
     /// The row the keys are on, while the sidebar has them.
     keys: Option<Row>,
     /// Which of the page's buttons it came from, until something else is done.
@@ -99,13 +97,13 @@ impl Default for LiveSide {
         let _ = b.select_tab(huts);
         b.select_tab(rust).expect("it is there");
         debug_assert!(b.check().is_empty());
-        LiveSide { b, asleep: vec![tide, book], tab: None, folder: None, numbers: false, keys: None, shown: Some(Show::Everyday), opened: 0 }
+        LiveSide { b, asleep: vec![tide, book], tab: None, folder: None, keys: None, shown: Some(Show::Everyday), opened: 0 }
     }
 }
 
 impl LiveSide {
     pub fn show(&mut self, what: Show) {
-        *self = LiveSide { shown: Some(what), numbers: what == Show::Numbers, ..LiveSide::default() };
+        *self = LiveSide { shown: Some(what), ..LiveSide::default() };
         match what {
             Show::Everyday | Show::Numbers => {}
             Show::Keys => self.keys = self.b.current().active.map(Row::Tab),
@@ -266,7 +264,7 @@ impl LiveSide {
     /// The key that goes to `id`: the browser counts the rows in view from the top, and ⌘9 is the
     /// last.
     fn number(&self, id: TabId) -> Option<String> {
-        if !self.numbers {
+        if self.shown != Some(Show::Numbers) {
             return None;
         }
         let sp = self.b.current();
@@ -279,9 +277,14 @@ impl LiveSide {
         }
     }
 
+    /// Asleep, which the tab on screen never is.
+    fn asleep(&self, id: TabId) -> bool {
+        self.asleep.contains(&id) && self.b.current().active != Some(id)
+    }
+
     /// No page is running behind it.
     fn resting(&self, id: TabId) -> bool {
-        self.asleep.contains(&id) || self.b.tab(id).is_some_and(|t| !t.open)
+        self.asleep(id) || self.b.tab(id).is_some_and(|t| !t.open)
     }
 }
 
@@ -366,7 +369,7 @@ fn opens(e: El, v: &LiveSide, l: &Look, id: TabId, said: String) -> El {
     let on = v.b.current().active == Some(id);
     let e = if v.keys == Some(Row::Tab(id)) { sidebar::keys_on(e, l, on) } else { e };
     let e = does(e, Row::Tab(id).key(), &said, move |v| v.select(id)).role("tab").focus_ring(0.0, 0.0, l.accent.alpha(0.0));
-    e.a11y_selected(on).on_hover_change(on_tab(id))
+    e.checked(on).on_hover_change(on_tab(id))
 }
 
 fn page_icon(l: &Look, colour: rune::Color, size: f32, resting: bool) -> El {
@@ -424,7 +427,7 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
             let _ = v.b.close_page(id);
         }));
     }
-    let said = if v.asleep.contains(&id) { format!("{name}, asleep") } else { name };
+    let said = if v.asleep(id) { format!("{name}, asleep") } else { name };
     Some(sidebar::tab_cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
 }
 
@@ -551,7 +554,7 @@ pub fn view(v: &LiveSide, l: &Look, w: Width) -> El {
 mod tests {
     use super::*;
 
-    /// Everything the page lets a person do, in every order, five deep: the model stays whole, and
+    /// 400 presses at random, of everything the page lets a person do: the model stays whole, and
     /// a tab is on screen whenever one is open.
     #[test]
     fn whatever_is_pressed_the_sidebar_stays_whole() {
@@ -583,11 +586,20 @@ mod tests {
                 assert_eq!(v.b.check(), Vec::<String>::new(), "{show:?}, step {step}");
                 let on = v.b.current().active;
                 assert!(on.is_none_or(|t| v.b.tab(t).is_some_and(|t| t.open)), "{show:?}, step {step}: the page on screen is open");
+                assert!(on.is_none_or(|t| !v.resting(t)), "{show:?}, step {step}: the page on screen is never asleep");
             }
         }
     }
 
-    /// Every state the keys can reach from each of the page's five, six keys deep.
+    #[test]
+    fn closing_a_tab_wakes_the_one_that_takes_its_place() {
+        let mut v = LiveSide::default();
+        let _ = v.b.close_page(v.b.current().active.expect("a tab is on screen"));
+        let on = v.b.current().active.expect("the next one is");
+        assert!(v.asleep.contains(&on) && !v.resting(on), "it was asleep, and is drawn awake");
+    }
+
+    /// Every state the keys can reach from each of the page's five, four keys deep.
     #[test]
     fn the_keys_always_have_a_row_and_lead_out() {
         let keys = [Key::Down, Key::Up, Key::Left, Key::Right, Key::Enter, Key::Text("k".into()), Key::Text("l".into()), Key::Home, Key::End];
@@ -617,7 +629,7 @@ mod tests {
         let keys: Vec<String> = v.b.current().ordered().filter_map(|t| v.number(t)).collect();
         assert_eq!(keys, (1..=9).map(|n| format!("⌘{n}")).collect::<Vec<_>>());
         v.show(Show::Many);
-        v.numbers = true;
+        v.shown = Some(Show::Numbers);
         let last = v.b.current().ordered().last().unwrap();
         assert_eq!((v.number(last).as_deref(), v.b.current().ordered().filter(|t| v.number(*t).is_some()).count()), (Some("⌘9"), 9));
     }

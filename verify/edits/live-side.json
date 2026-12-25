@@ -1,0 +1,8 @@
+[
+  {"file": "crates/docs/src/live_side.rs", "find": "self.asleep.contains(&id) && self.b.current().active != Some(id)", "replace": "self.asleep.contains(&id)", "why": "the tab on screen can be asleep"},
+  {"file": "crates/docs/src/live_side.rs", "find": "self.keys = left.get(at.min(left.len().saturating_sub(1))).copied();", "replace": "", "why": "the keys stay on the row that was let go"},
+  {"file": "crates/docs/src/live_side.rs", "find": "Key::Escape => self.keys = None,", "replace": "Key::Escape => return true,", "why": "Escape keeps the keys"},
+  {"file": "crates/docs/src/live_side.rs", "find": "0..8 => Some", "replace": "0..7 => Some", "why": "the eighth tab has no key"},
+  {"file": "crates/docs/src/live_side.rs", "find": "_ if at + 1 == rows.len() => Some(\"⌘9\".into()),", "replace": "_ => Some(\"⌘9\".into()),", "why": "every tab after the eighth says ⌘9"},
+  {"file": "crates/docs/src/live_side.rs", "find": "if self.shown != Some(Show::Numbers) {", "replace": "if false {", "why": "numbers with no key held"}
+]
