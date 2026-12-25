@@ -20,7 +20,8 @@ test = false
 helper_name = "lointain_helper"
 
 [features]
-tooling = ["rune/tooling"]
+# Headless drawing and the component stories (`stories.rs`). Never in a release.
+tooling = ["rune/tooling", "dep:rune-knobs"]
 
 [dependencies]
 lointain-core = { workspace = true }
@@ -29,6 +30,8 @@ lointain-ui = { workspace = true }
 # Rune's private AppKit calls (resize cursors, keys such as Ctrl+Tab, word breaks) are opt-in since
 # they bar an App Store build; Lointain ships outside it and keeps them.
 rune = { workspace = true, features = ["apple-private-apis"] }
+# The stories' controls, in `tooling` builds only.
+rune-knobs = { workspace = true, optional = true }
 mlua = { version = "0.12", features = ["luau", "vendored"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

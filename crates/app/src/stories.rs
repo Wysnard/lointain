@@ -1,0 +1,360 @@
+//! The component stories (`scripts/components.sh`, `lointain --playground`): one component at a
+//! time on a plain stage, its variants beside it, and controls that change it live. Components
+//! only, never a whole screen: the paths through the screens are the board's
+//! (`design/journeys.toml`). A story calls the function the browser itself draws with, so it
+//! cannot drift from it. Stories are grouped by what a component is, never by where it shows:
+//! the same button is in a dialog, in Settings and in the bar. A development tool: only in `tooling` builds.
+
+use lointain_core::theme::{self, Theme};
+use lointain_ui::button::{Button, Size, Strength};
+use lointain_ui::sidebar::{RowFill, TitleInk};
+use lointain_ui::{Look, bar, icons, sidebar};
+use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, Tx, col, el, icon, row, text};
+use rune_knobs::{Group, Knob, Knobs, Style};
+
+use crate::settings::view as settings;
+
+// ---- The playground -----------------------------------------------------------------------------
+
+/// An app of nothing but the stories: no browser state behind them, so no scenes in the list.
+pub fn app() -> App<()> {
+    App::new(AppSpec::new("Lointain components", (1180.0, 760.0), || (), |_, _| el())).playground(playground())
+}
+
+fn playground() -> Playground<()> {
+    Playground::<()>::new()
+        .story(glyphs())
+        .story(button())
+        .story(switch())
+        .story(segmented())
+        .story(tab_row())
+        .story(result_row())
+        .story(tile())
+        .story(key_caps())
+}
+
+// ---- What every story shares --------------------------------------------------------------------
+
+const LOOK: Knob = Knob::choice("Look", &["Air", "Private Night"], 0).about("The browser's look, or private browsing's.");
+const SPACE: Knob = Knob::choice("Space", &theme::SPACE_NAMES, theme::DEFAULT_SPACE_HUE).about("The Space's colour, which tints the frame on Air.");
+const AROUND: Group = Group::new("Around it", "around", &[LOOK, SPACE]);
+
+/// A story's state: its controls, and what pressing the component changed.
+#[derive(Default)]
+struct Shown {
+    knobs: Knobs,
+    title: &'static str,
+    picked: &'static str,
+}
+
+impl Shown {
+    fn new(title: &'static str) -> Shown {
+        Shown { title, ..Shown::default() }
+    }
+
+    fn pick(&self, k: &Knob) -> usize {
+        self.knobs.get(k).round() as usize
+    }
+
+    fn on(&self, k: &Knob) -> bool {
+        self.knobs.get(k) > 0.5
+    }
+
+    fn theme(&self) -> Theme {
+        let air = Theme::default_theme();
+        if self.pick(&LOOK) == 1 { crate::private::night(&air) } else { air }
+    }
+
+    fn look(&self) -> Look {
+        let t = self.theme();
+        let hue = if t.dark() { 0 } else { self.pick(&SPACE) };
+        let space = t.space_color(hue).to_string();
+        Look::new(&t, &space)
+    }
+}
+
+fn story(name: &'static str, title: &'static str, groups: &'static [Group], view: fn(&Shown, &Look) -> El) -> Story<Shown> {
+    Story::new(name, move || Shown::new(title), move |s: &Shown, _: &mut Cx<Shown>| view(s, &s.look()))
+        .side_keys(move |s, active, _| rune_knobs::inline(&s.knobs, groups, Style::dark(), |s: &mut Shown| &mut s.knobs, active), rune_knobs::side_key(groups, |s: &mut Shown| &mut s.knobs))
+}
+
+/// A variant that sets one control.
+fn set(k: &'static Knob, v: usize) -> impl Fn(&mut Shown) + 'static {
+    move |s| s.knobs.set(k, v as f32)
+}
+
+/// The component in the middle of the stage, `w` wide, straight on the surface it has in the
+/// browser: the whole stage takes that colour, so nothing else is seen behind it.
+fn on(surface: rune::Color, w: f32, child: El) -> El {
+    row().key("stage").w_full().h_full().center().fill(surface).child(col().key("component").w(w).shrink_by(0.0).child(child))
+}
+
+// ---- Lists ------------------------------------------------------------------------------------
+
+const YES_NO: &[&str] = &["No", "Yes"];
+const WIDTH: Knob = Knob::new("Width", 120.0, 360.0, 232.0).step(4.0);
+const FILL: Knob = Knob::choice("State", &["At rest", "Active", "Menu open", "Previewed"], 0);
+const KEYS_ON: Knob = Knob::choice("Has the keys", YES_NO, 0);
+const NO_PAGE: Knob = Knob::choice("Asleep", YES_NO, 0);
+
+fn tab_row() -> Story<Shown> {
+    const GROUPS: &[Group] = &[Group::new("Tab row", "tab-row", &[FILL, KEYS_ON, NO_PAGE, WIDTH]), AROUND];
+    story("Lists/Tab row", "Rust async book", GROUPS, |s, l| {
+        let fill = [RowFill::Rest, RowFill::Active, RowFill::Chosen, RowFill::Highlighted][s.pick(&FILL)];
+        let active = fill == RowFill::Active;
+        let asleep = s.on(&NO_PAGE) && !active;
+        let ink = if asleep {
+            TitleInk::Dim
+        } else if active {
+            TitleInk::Strong
+        } else {
+            TitleInk::Rest
+        };
+        let mut lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        if asleep {
+            lead = lead.opacity(0.48);
+        }
+        let t = s.theme();
+        let mut r = sidebar::tab_row_fill(sidebar::tab_row(t.layout.row_height, t.radius.control), l, fill)
+            .child(sidebar::mark_spacer())
+            .child(sidebar::tab_body(lead, s.title, sidebar::title_font(l, active), sidebar::title_ink(l, ink)));
+        if active {
+            r = r.child(sidebar::close_button(l, &icons::CLOSE, true));
+        }
+        if s.on(&KEYS_ON) {
+            r = sidebar::keys_on(r, l, active);
+        }
+        on(l.frame, s.knobs.get(&WIDTH), r)
+    })
+    .variant("At rest", |_| {})
+    .variant("Active", set(&FILL, 1))
+    .variant("Has the keys", set(&KEYS_ON, 1))
+    .variant("Asleep", set(&NO_PAGE, 1))
+    .variant("Long title", |s| s.title = "Asynchronous Programming in Rust, the whole book on one page")
+    .variant("Private", |s| {
+        s.knobs.set(&LOOK, 1.0);
+        s.knobs.set(&KEYS_ON, 1.0);
+    })
+}
+
+fn tile() -> Story<Shown> {
+    const TILE: Knob = Knob::choice("State", &["At rest", "Active", "Menu open", "No page"], 0);
+    const GROUPS: &[Group] = &[Group::new("Tile", "pinned-tile", &[TILE, KEYS_ON]), AROUND];
+    story("Lists/Tile", "", GROUPS, |s, l| {
+        let state = s.pick(&TILE);
+        let mut glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        if state == 3 {
+            glyph = glyph.opacity(0.45);
+        }
+        let mut tile = sidebar::pin_tile(row().center().child(glyph), l, s.theme().radius.control, state == 3);
+        tile = match state {
+            1 => sidebar::pin_active(tile, l, l.dark.then(|| crate::private::mark(l))),
+            2 => sidebar::pin_chosen(tile, l),
+            _ => tile.hover_fill(sidebar::pin_hover(l)),
+        };
+        if s.on(&KEYS_ON) {
+            tile = sidebar::keys_on(tile, l, state == 1);
+        }
+        on(l.frame, 72.0, tile)
+    })
+    .variant("At rest", |_| {})
+    .variant("Active", set(&TILE, 1))
+    .variant("Menu open", set(&TILE, 2))
+    .variant("No page", set(&TILE, 3))
+}
+
+// ---- Rows of results and key caps --------------------------------------------------------------------------------
+
+const SELECTED: Knob = Knob::choice("Selected", YES_NO, 0);
+
+fn result_row() -> Story<Shown> {
+    const DANGER: Knob = Knob::choice("Destructive", YES_NO, 0);
+    const BAR_W: Knob = Knob::new("Width", 320.0, 720.0, 560.0).step(10.0);
+    const GROUPS: &[Group] = &[Group::new("Result row", "result-row", &[SELECTED, DANGER, BAR_W]), AROUND];
+    story("Lists/Result row", "Rust async book", GROUPS, |s, l| {
+        let (selected, danger) = (s.on(&SELECTED), s.on(&DANGER));
+        let tone = danger.then(|| l.danger_tone());
+        let tint = tone.map_or(bar::icon_ink(l), |t| t.ink);
+        let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
+        let title = bar::result_title(l, title, selected, if danger && selected { tint } else { l.ink });
+        let mut r = bar::result_row(s.theme().radius.bar)
+            .child(bar::result_lead(icon(glyph, 16.0).color(tint)))
+            .child(bar::result_words(l, title, detail, selected));
+        r = if selected { bar::select_row(r, l, tone).child(bar::action_cue(l, verb, tone, true)) } else { r.child(bar::row_number(l, 3)) };
+        on(l.surface, s.knobs.get(&BAR_W), r)
+    })
+    .variant("Unselected", |_| {})
+    .variant("Selected", set(&SELECTED, 1))
+    .variant("Destructive", |s| {
+        s.knobs.set(&SELECTED, 1.0);
+        s.knobs.set(&DANGER, 1.0);
+    })
+    .variant("Long title", |s| s.title = "Asynchronous Programming in Rust, the whole book on one page, with every chapter")
+}
+
+fn key_caps() -> Story<Shown> {
+    const GROUPS: &[Group] = &[AROUND];
+    story("Labels/Key cap", "", GROUPS, |_, l| {
+        let caps = row().gap(8.0).center_y().child(bar::key_cap(l, "esc")).child(bar::key_cap(l, "⌘T")).child(bar::return_cap(l, false)).child(bar::return_cap(l, true));
+        on(l.surface, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
+    })
+}
+
+// ---- Actions and inputs -----------------------------------------------------------------------------------
+
+fn switch() -> Story<Shown> {
+    const ON: Knob = Knob::choice("On", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Switch", "switch", &[ON]), AROUND];
+    story("Inputs/Switch", "", GROUPS, |s, l| {
+        let is_on = s.on(&ON);
+        let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&ON, if is_on { 0.0 } else { 1.0 });
+        on(l.page, 80.0, row().center().child(settings::toggle_switch(l, "switch", "A setting", is_on, flip)))
+    })
+    .variant("Off", |_| {})
+    .variant("On", set(&ON, 1))
+}
+
+fn button() -> Story<Shown> {
+    const SIZE: Knob = Knob::choice("Size", &["Small", "Medium", "Large"], 1);
+    const STRENGTH: Knob = Knob::choice("Strength", &["Primary", "Secondary", "Quiet"], 1);
+    const DANGER: Knob = Knob::choice("Destructive", YES_NO, 0);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const ICON: Knob = Knob::choice("Icon", YES_NO, 0);
+    const KEYS: Knob = Knob::choice("Shortcut", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Button", "button", &[SIZE, STRENGTH, DANGER, ICON, KEYS, SELECTED, OFF]), AROUND];
+    story("Actions/Button", "Save", GROUPS, |s, l| {
+        let mut b = Button::new(l, s.title)
+            .size([Size::Small, Size::Medium, Size::Large][s.pick(&SIZE)])
+            .strength([Strength::Primary, Strength::Secondary, Strength::Quiet][s.pick(&STRENGTH)])
+            .selected(s.on(&SELECTED))
+            .disabled(s.on(&OFF));
+        if s.on(&DANGER) {
+            b = b.danger();
+        }
+        if s.on(&ICON) {
+            b = b.icon(if s.on(&DANGER) { &icons::TRASH } else { &icons::COPY });
+        }
+        if s.on(&KEYS) {
+            b = b.keys("⇧⌘C");
+        }
+        on(l.surface, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
+    })
+    .variant("Primary", set(&STRENGTH, 0))
+    .variant("Secondary", |_| {})
+    .variant("Quiet", set(&STRENGTH, 2))
+    .variant("Destructive", |s| {
+        s.title = "Delete";
+        s.knobs.set(&STRENGTH, 0.0);
+        s.knobs.set(&DANGER, 1.0);
+    })
+    .variant("Leads to destructive", |s| {
+        s.title = "Reset…";
+        s.knobs.set(&DANGER, 1.0);
+    })
+    .variant("With a shortcut", |s| {
+        s.title = "Copy link";
+        s.knobs.set(&ICON, 1.0);
+        s.knobs.set(&KEYS, 1.0);
+        s.knobs.set(&SELECTED, 1.0);
+    })
+    .variant("Disabled", |s| {
+        s.knobs.set(&STRENGTH, 0.0);
+        s.knobs.set(&OFF, 1.0);
+    })
+    .variant("Private", |s| {
+        s.knobs.set(&LOOK, 1.0);
+        s.knobs.set(&STRENGTH, 0.0);
+    })
+}
+
+fn segmented() -> Story<Shown> {
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Segmented control", "segmented", &[OFF]), AROUND];
+    story("Inputs/Segmented control", "", GROUPS, |s, l| {
+        let options = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")].map(|(v, n)| (v, n.to_string()));
+        let current = if s.picked.is_empty() { "medium" } else { s.picked };
+        let pick = |s: &mut Shown, v: &'static str, _: &mut Tx| s.picked = v;
+        on(l.page, 300.0, row().center().child(settings::segmented(l, s.theme().radius.control, "level", &options, current, s.on(&OFF), false, pick)))
+    })
+    .variant("In use", |_| {})
+    .variant("Disabled", set(&OFF, 1))
+}
+
+// ---- Foundations --------------------------------------------------------------------------------
+
+fn glyphs() -> Story<Shown> {
+    const SIZE: Knob = Knob::new("Size", 12.0, 32.0, 20.0).step(1.0);
+    const GROUPS: &[Group] = &[Group::new("Icons", "icons", &[SIZE]), AROUND];
+    static SHOWN: &[(&str, &Icon)] = &[
+        ("Back", &icons::BACK),
+        ("Forward", &icons::FORWARD),
+        ("Reload", &icons::RELOAD),
+        ("Close", &icons::CLOSE),
+        ("Plus", &icons::PLUS),
+        ("Search", &icons::SEARCH),
+        ("Lock", &icons::LOCK),
+        ("Globe", &icons::GLOBE),
+        ("Keep", &icons::BOOKMARK),
+        ("Kept", &icons::BOOKMARK_FILLED),
+        ("Folder", &icons::FOLDER),
+        ("Space", &icons::SPACE),
+        ("Sidebar", &icons::SIDEBAR),
+        ("Split", &icons::SPLIT),
+        ("Spark", &icons::SPARK),
+        ("Private", &icons::MASK),
+        ("Let go", &icons::ARCHIVE),
+        ("Delete", &icons::TRASH),
+        ("Download", &icons::DOWNLOAD),
+        ("Settings", &icons::SETTINGS),
+    ];
+    story("Foundations/Icons", "", GROUPS, |s, l| {
+        let size = s.knobs.get(&SIZE);
+        let cell = |&(name, glyph): &(&str, &'static Icon)| {
+            col().w(72.0).gap(8.0).center().child(icon(glyph, size).color(l.ink)).child(text(name.to_string()).font(l.font(11.0, 450.0)).color(l.muted))
+        };
+        on(l.frame, 360.0, SHOWN.chunks(5).fold(col().gap(20.0), |c, five| c.child(five.iter().fold(row(), |r, g| r.child(cell(g))))))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::Env;
+
+    const STORIES: &[&str] = &[
+        "Lists/Tab row",
+        "Lists/Tile",
+        "Lists/Result row",
+        "Labels/Key cap",
+        "Inputs/Switch",
+        "Actions/Button",
+        "Inputs/Segmented control",
+        "Foundations/Icons",
+    ];
+
+    #[test]
+    fn every_story_draws_its_component() {
+        let mut rt = app().headless_runtime((1180.0, 760.0), Env::new(true, 1.0));
+        for name in STORIES {
+            rt.open_playground(name, None);
+            rt.frame(1.0 / 60.0);
+            let drawn = rt.playground_element("component").unwrap_or_else(|| panic!("{name} draws nothing"));
+            let [_, _, w, h] = drawn.rect;
+            assert!(w > 0.0 && h > 0.0, "{name} draws its component: {w}×{h}");
+            assert!(w < 640.0 && h < 400.0, "{name} keeps its own size instead of filling the stage: {w}×{h}");
+        }
+    }
+
+    #[test]
+    fn a_control_changes_the_component() {
+        let mut rt = app().headless_runtime((1180.0, 760.0), Env::new(true, 1.0));
+        rt.open_playground("Lists/Tab row", None);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.playground_element("component").unwrap().rect[2], 232.0, "the Width control's own value");
+        rt.open_playground("Inputs/Switch", None);
+        rt.frame(1.0 / 60.0);
+        rt.click("switch");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.playground_state::<Shown>().unwrap().knobs.values.get("On"), Some(&1.0), "pressing the switch moves its control");
+    }
+}

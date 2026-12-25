@@ -1,3 +1,5 @@
+use lointain_ui::button::Button;
+
 use super::*;
 
 // Local onboarding UI stroke glyphs matching the approved prototype.
@@ -163,7 +165,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         None => article.grow(1.0).min_h(0.0),
     };
 
-    let footer = step_footer(s, l, lay);
+    let footer = step_footer(s, lay);
 
     let mut left_col = col()
         .key("welcome-left")
@@ -210,6 +212,17 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
 // ---- Top bar (42px) -----------------------------------------------------------------------------
 
+/// "Skip setup", and the empty room across from it that keeps the steps in the middle.
+const SKIP_W: f32 = 92.0;
+/// "Back", and its room on the first step, where there is no back.
+const BACK_W: f32 = 100.0;
+
+/// The welcome is a white page whatever the theme, so its buttons take Air's colours.
+fn air() -> Look {
+    thread_local!(static AIR: Look = Look::new(&lointain_core::theme::Theme::default_theme(), "#C8C8C8"));
+    AIR.with(Look::clone)
+}
+
 fn top_header(s: &State, l: &Look, lay: Layout) -> El {
     let cur = s.welcome.step.index();
     let show_lines = lay.win_w > 550.0;
@@ -241,25 +254,13 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
         stepper = stepper.child(item);
     }
 
-    let skip_btn = row()
-        .key("welcome-skip")
-        .w(80.0)
-        .h(30.0)
-        .center()
-        .radius(9.0)
-        .hover_fill(color("#00000009"))
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .focusable(true)
-        .label("Skip setup")
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.finish_welcome();
-            tx.animated();
-        })
-        .child(text("Skip setup").font(l.font(13.0, 520.0)).color(color("#555555")));
+    let skip_btn = Button::new(&air(), "Skip setup").small().quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+        s.finish_welcome();
+        tx.animated();
+    }).key("welcome-skip").w(SKIP_W);
 
-    // 80px left balance slot clears macOS traffic lights and keeps the 3-step stepper dead center.
-    let left_slot = if lay.win_w > 550.0 { el().w(80.0) } else { el().w(8.0) };
+    // The left balance slot clears macOS traffic lights and keeps the 3-step stepper dead center.
+    let left_slot = if lay.win_w > 550.0 { el().w(SKIP_W) } else { el().w(8.0) };
 
     row()
         .key("welcome-header")
@@ -277,53 +278,23 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
 
 // ---- Fixed footer (zero button movement across steps 1..3) --------------------------------------
 
-fn step_footer(s: &State, l: &Look, lay: Layout) -> El {
+fn step_footer(s: &State, lay: Layout) -> El {
     let step = s.welcome.step;
     let back_slot = match step.prev() {
-        Some(prev) => row()
-            .key("welcome-back")
-            .w(90.0)
-            .h(42.0)
-            .gap(7.0)
-            .center()
-            .radius(9.0)
-            .border(1.0, color("#DEDEDE"))
-            .hover_fill(color("#00000009"))
-            .cursor(Cursor::Pointer)
-            .role("button")
-            .focusable(true)
-            .label("Back")
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx))
-            .child(icon(&ARROW_LEFT, 14.0).color(color("#171717")))
-            .child(text("Back").font(l.font(14.0, 520.0)).color(color("#171717"))),
-        None => el().key("welcome-back-placeholder").w(90.0).h(42.0),
+        Some(prev) => Button::new(&air(), "Back").large().icon(&ARROW_LEFT).press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx)).key("welcome-back").w(BACK_W),
+        None => el().key("welcome-back-placeholder").w(BACK_W).h(42.0),
     };
 
     let is_finish = step == Step::Ready;
     let next_label = if is_finish { "Start browsing" } else { "Continue" };
-    let next_btn = row()
-        .key("welcome-next")
-        .w(166.0)
-        .h(42.0)
-        .gap(8.0)
-        .center()
-        .radius(9.0)
-        .fill(color("#191919"))
-        .hover_fill(color("#333333"))
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .focusable(true)
-        .label(next_label)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            if is_finish {
-                s.finish_welcome();
-                tx.animated();
-            } else if let Some(next) = s.welcome.step.next() {
-                go_step(s, next, tx);
-            }
-        })
-        .child(text(next_label).font(l.font(14.0, 550.0)).color(Color::WHITE))
-        .child(icon(&ARROW_RIGHT, 15.0).color(Color::WHITE));
+    let next_btn = Button::new(&air(), next_label).large().primary().trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
+        if is_finish {
+            s.finish_welcome();
+            tx.animated();
+        } else if let Some(next) = s.welcome.step.next() {
+            go_step(s, next, tx);
+        }
+    }).key("welcome-next").w(166.0);
 
     col()
         .key("welcome-footer")
@@ -1056,28 +1027,14 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
     if !is_default {
         let busy = s.welcome.default_busy;
         let btn_label = if busy { "Asking macOS…" } else { "Make Lointain default…" };
-        let mut make_btn = row()
+        let make_btn = Button::new(&air(), btn_label)
+            .disabled(busy)
+            .press(|s: &mut State, tx: &mut rune::Tx| {
+                request_default_browser(s);
+                tx.animated();
+            })
             .key("welcome-set-default")
-            .h(40.0)
-            .px(14.0)
-            .center_y()
-            .radius(8.0)
-            .border(1.0, color("#DEDEDE"))
-            .fill(Color::WHITE)
-            .role("button")
-            .focusable(!busy)
-            .aria_disabled(busy)
-            .label("Make Lointain default")
-            .child(text(btn_label).font(l.font(13.5, 520.0)).color(if busy { color("#68686C") } else { color("#171717") }));
-        if !busy {
-            make_btn = make_btn
-                .hover_fill(color("#00000009"))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    request_default_browser(s);
-                    tx.animated();
-                });
-        }
+            .label("Make Lointain default");
 
         let mut action_row = row()
             .w_full()
@@ -1088,29 +1045,17 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
         if s.welcome.default_browser == DefaultBrowserStatus::NotBundled {
             action_row = action_row.child(
-                row()
-                    .key("welcome-open-sys-settings")
-                    .h(40.0)
-                    .px(12.0)
-                    .center_y()
-                    .radius(8.0)
-                    .hover_fill(color("#00000009"))
-                    .cursor(Cursor::Pointer)
-                    .role("button")
-                    .focusable(true)
-                    .label("Open System Settings")
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        if s.dir.as_os_str() == "/nonexistent" {
-                            s.welcome.default_feedback = Some((
-                                "Preview only — System Settings is not opened in preview mode.".into(),
-                                false,
-                            ));
-                        } else if let Err(e) = default_browser::open_system_settings() {
-                            s.welcome.default_feedback = Some((e, true));
-                        }
-                        tx.animated();
-                    })
-                    .child(text("System Settings…").font(l.font(13.0, 500.0)).color(color("#555555"))),
+                Button::new(&air(), "System Settings…").quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+                    if s.dir.as_os_str() == "/nonexistent" {
+                        s.welcome.default_feedback = Some((
+                            "Preview only — System Settings is not opened in preview mode.".into(),
+                            false,
+                        ));
+                    } else if let Err(e) = default_browser::open_system_settings() {
+                        s.welcome.default_feedback = Some((e, true));
+                    }
+                    tx.animated();
+                }).key("welcome-open-sys-settings").label("Open System Settings"),
             );
         }
 

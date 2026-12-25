@@ -63,3 +63,7 @@ jobs:
           echo "cargo test --workspace --locked --no-fail-fast $targets"
           # shellcheck disable=SC2086 # one word per flag
           cargo test --workspace --locked --no-fail-fast $targets
+
+      # The component stories are only in `tooling` builds, which nothing above compiles.
+      - name: Component stories
+        run: cargo test -p lointain --locked --features tooling --lib stories

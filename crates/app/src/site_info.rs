@@ -12,6 +12,7 @@
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
+use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -629,8 +630,6 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
         (color("#FFF1E9"), color("#AA492F"))
     };
     let danger_fg = if l.dark { color("#F28BA8") } else { color("#B43826") };
-    let danger_bg = if l.dark { color("#F28BA8").alpha(0.12) } else { color("#F6F6F6") };
-    let danger_hover = if l.dark { color("#F28BA8").alpha(0.20) } else { color("#FFF1EE") };
     let subtle_bg = if l.dark { l.wash(0.08) } else { color("#F5F5F4") };
     let hover_bg = if l.dark { l.wash(0.09) } else { l.ink.alpha(0.06) };
     let icon_muted = if l.dark { l.muted } else { color("#616267") };
@@ -717,26 +716,13 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
             inner = inner.child(el().w_full().h(1.0).fill(l.line));
 
             let can_reset = info.secure && info.permissions.is_some_and(|p| !p.all_ask());
-            let mut reset_btn = row()
+            let reset_btn = Button::new(l, "Reset")
+                .small()
+                .quiet()
+                .disabled(!can_reset)
+                .press(|s: &mut State, tx: &mut rune::Tx| s.reset_site_permissions(tx))
                 .key("site-perm-reset")
-                .role("button")
-                .label("Reset permissions")
-                .aria_disabled(!can_reset)
-                .focusable(can_reset)
-                .press_on_return()
-                .h(22.0)
-                .px(6.0)
-                .center()
-                .radius(6.0)
-                .child(text("Reset").font(l.font(11.5, 500.0)).color(if can_reset { l.ink.alpha(0.78) } else { l.muted }));
-            if can_reset {
-                reset_btn = reset_btn
-                    .hover_fill(hover_bg)
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| s.reset_site_permissions(tx));
-            } else {
-                reset_btn = reset_btn.opacity(0.45);
-            }
+                .label("Reset permissions");
 
             let perm_head = row()
                 .key("site-perm-head")
@@ -951,32 +937,14 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
         Step::SiteData => {
             inner = inner.child(el().w_full().h(1.0).fill(l.line));
 
-            let back_btn = row()
-                .key("site-data-back")
-                .role("button")
-                .label("Back")
-                .focusable(true)
-                .press_on_return()
-                .h(28.0)
-                .px(8.0)
-                .mt(8.0)
-                .mb(10.0)
-                .gap(4.0)
-                .center_y()
-                .radius(7.0)
-                .fill(subtle_bg)
-                .hover_fill(hover_bg)
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    if let Some(st) = &mut s.site_info {
-                        st.step = Step::Overview;
-                        st.error = None;
-                    }
-                    tx.focus_when_shown("site-data-row", tx.focus_visible());
-                    tx.animated();
-                })
-                .child(icon(&icons::CHEVRON_LEFT, 12.0).color(l.ink))
-                .child(text("Back").font(l.font(12.0, 500.0)).color(l.ink));
+            let back_btn = Button::new(l, "Back").small().icon(&icons::CHEVRON_LEFT).press(|s: &mut State, tx: &mut rune::Tx| {
+                if let Some(st) = &mut s.site_info {
+                    st.step = Step::Overview;
+                    st.error = None;
+                }
+                tx.focus_when_shown("site-data-row", tx.focus_visible());
+                tx.animated();
+            }).key("site-data-back").mt(8.0).mb(10.0);
 
             inner = inner
                 .child(row().w_full().px(3.0).child(back_btn))
@@ -1016,28 +984,13 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
             if !info.cleared {
                 let enabled = can_clear_data(info);
                 let label = if info.clearing { "Clearing…" } else { "Clear site data" };
-                let mut clear_btn = row()
+                let clear_btn = Button::new(l, label)
+                    .danger()
+                    .disabled(!enabled)
+                    .press(|s: &mut State, tx: &mut rune::Tx| s.clear_site_data(tx))
                     .key("site-data-clear")
-                    .role("button")
                     .label("Clear site data")
-                    .aria_disabled(!enabled)
-                    .focusable(enabled)
-                    .press_on_return()
-                    .h(32.0)
-                    .px(10.0)
-                    .mb(6.0)
-                    .center_y()
-                    .radius(7.0)
-                    .fill(danger_bg)
-                    .child(text(label).font(l.font(12.0, 520.0)).color(danger_fg));
-                if enabled {
-                    clear_btn = clear_btn
-                        .hover_fill(danger_hover)
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut State, tx: &mut rune::Tx| s.clear_site_data(tx));
-                } else {
-                    clear_btn = clear_btn.opacity(0.45);
-                }
+                    .mb(6.0);
                 inner = inner.child(row().w_full().px(3.0).child(clear_btn));
             }
         }

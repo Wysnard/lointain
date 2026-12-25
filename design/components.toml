@@ -265,7 +265,7 @@ group = "Command bar"
 name = "This tab button"
 scene = "bar-empty"
 key = "result-0"
-source = "crates/ui/src/bar.rs"
+source = "crates/ui/src/button.rs"
 about = "One thing to do to the tab on screen, on an empty bar: glyph, a word or two, its key."
 
 [[component]]
@@ -274,7 +274,7 @@ name = "This tab button"
 variant = "Selected"
 scene = "bar-empty-action"
 key = "result-1"
-source = "crates/ui/src/bar.rs"
+source = "crates/ui/src/button.rs"
 about = "The keys are on it: a 1.5pt accent frame and a semibold word."
 
 [[component]]

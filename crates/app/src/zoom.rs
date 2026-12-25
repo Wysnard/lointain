@@ -15,6 +15,7 @@ use std::time::Duration;
 use lointain_core::TabId;
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
+use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, icon, row, spacer, text};
 
 use crate::icons;
@@ -408,7 +409,6 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
     let at_default = z.percent == 100;
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
     let hover_bg = if l.dark { l.wash(0.10) } else { color("#171717").alpha(0.055) };
-    let reset_bg = if l.dark { l.wash(0.08) } else { Color::BLACK.alpha(0.036) };
     let pct_text = format!("{}%", z.percent);
 
     let mut less_btn = row()
@@ -468,28 +468,7 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
         more_btn = more_btn.opacity(0.35);
     }
 
-    let mut reset_btn = row()
-        .key("zoom-reset")
-        .role("button")
-        .label("Reset")
-        .aria_disabled(at_default)
-        .focusable(!at_default)
-        .press_on_return()
-        .h(28.0)
-        .px(8.0)
-        .radius(6.0)
-        .center()
-        .shrink_by(0.0)
-        .fill(reset_bg)
-        .child(text("Reset").font(l.font(12.0, 500.0)).color(l.ink));
-    if !at_default {
-        reset_btn = reset_btn
-            .hover_fill(hover_bg)
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(0, false, tx));
-    } else {
-        reset_btn = reset_btn.opacity(0.35);
-    }
+    let reset_btn = Button::new(l, "Reset").small().disabled(at_default).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(0, false, tx)).key("zoom-reset");
 
     let close_btn = row()
         .key("zoom-close")

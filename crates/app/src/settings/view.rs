@@ -1,3 +1,5 @@
+use lointain_ui::button::Button;
+
 use super::*;
 
 // ---- colour helpers -----------------------------------------------------------------------------
@@ -525,11 +527,11 @@ fn content_pane(
                             .gap(8.0)
                             .flex_wrap()
                             .center()
-                            .child(action_button(l, s.theme.radius.control, "Clear search", false, |s, tx| {
+                            .child(Button::new(l, "Clear search").press(|s: &mut State, tx| {
                                 s.settings.search = TextEdit::new("");
                                 tx.animated();
                             }))
-                            .child(action_button(l, s.theme.radius.control, "Open Chromium settings", false, |s, tx| {
+                            .child(Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
                                 s.run(Action::ChromiumSettings, tx);
                             })),
                     ),
@@ -801,7 +803,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                                 }),
                         ),
                 )
-                .child(action_button(l, r, "Apply", hex_dirty, |s, tx| {
+                .child(Button::new(l, "Apply").primary_if(hex_dirty).press(|s: &mut State, tx| {
                     apply_custom_hex(s);
                     tx.animated();
                 }));
@@ -1430,7 +1432,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         false
                     }),
             );
-        let save_btn = solid_button(l, r, "Save", |s, tx| {
+        let save_btn = Button::new(l, "Save").primary().press(|s: &mut State, tx| {
             apply_custom_search(s);
             tx.animated();
         });
@@ -1538,7 +1540,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         false
                     }),
             );
-        let sug_save = action_button(l, r, "Save", sug_dirty, |s, tx| {
+        let sug_save = Button::new(l, "Save").primary_if(sug_dirty).press(|s: &mut State, tx| {
             apply_custom_search_suggest(s);
             tx.animated();
         });
@@ -1685,7 +1687,7 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                             }),
                     ),
             )
-            .child(action_button(l, r, "Add", false, |s, tx| {
+            .child(Button::new(l, "Add").press(|s: &mut State, tx| {
                 add_default_space(s);
                 tx.animated();
             }));
@@ -1773,7 +1775,7 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                         false
                     }),
             );
-        let home_save = action_button(l, r, "Save", home_dirty, |s, tx| {
+        let home_save = Button::new(l, "Save").primary_if(home_dirty).press(|s: &mut State, tx| {
             apply_home_url(s);
             tx.animated();
         });
@@ -2011,11 +2013,11 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
         let mut btns = row()
             .gap(8.0)
             .center_y()
-            .child(solid_button(l, r, "Save", |s, tx| {
+            .child(Button::new(l, "Save").primary().press(|s: &mut State, tx| {
                 apply_downloads_folder(s);
                 tx.animated();
             }))
-            .child(action_button(l, r, "Reveal", false, |s, _tx| {
+            .child(Button::new(l, "Reveal").press(|s: &mut State, _tx| {
                 let raw = s.settings.downloads_folder.text.trim();
                 let path_str = if raw.is_empty() { s.config.downloads.folder.as_str() } else { raw };
                 let dir = files::resolve(&s.dir, path_str);
@@ -2079,11 +2081,11 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             .gap(8.0)
             .flex_wrap()
             .center_y()
-            .child(action_button(l, r, "Open Chromium settings", false, |s, tx| {
+            .child(Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
                 s.run(Action::ChromiumSettings, tx);
             }));
         if compact {
-            actions = actions.child(action_button(l, r, "Config folder", false, |s, tx| {
+            actions = actions.child(Button::new(l, "Config folder").press(|s: &mut State, tx| {
                 s.run(Action::OpenConfig, tx);
             }));
         }
@@ -2135,7 +2137,6 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
     if !matches_query(query, "logins per space cookies cookie jar site data reset sign out log out accounts privacy spaces forget unused general") {
         return;
     }
-    let r = s.theme.radius.control;
     let rows: Vec<El> = s
         .b
         .spaces
@@ -2145,7 +2146,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
             let space = sp.id;
             let key = format!("settings-sign-out-{}", sp.id.0);
             let back = key.clone();
-            let button = action_button(l, r, "Reset\u{2026}", false, move |s, tx| {
+            let button = Button::new(l, "Reset\u{2026}").press(move |s: &mut State, tx| {
                 // Cancel gives the keys back to this row's own button, never another Space's.
                 s.open_sign_out_space_popup(space, Some(back.clone()), tx);
             })
@@ -2175,7 +2176,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
             let key = format!("settings-forget-jar-{jar}");
             let back = key.clone();
             let entry = (name.clone(), *jar);
-            let button = action_button(l, r, "Forget\u{2026}", false, move |s, tx| {
+            let button = Button::new(l, "Forget\u{2026}").press(move |s: &mut State, tx| {
                 s.open_forget_jars_popup(vec![entry.clone()], Some(back.clone()), tx);
             })
             .key(key)
@@ -2291,7 +2292,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
                         false
                     }),
             );
-        let ai_save = action_button(l, r, "Save", ai_dirty, |s, tx| {
+        let ai_save = Button::new(l, "Save").primary_if(ai_dirty).press(|s: &mut State, tx| {
             apply_ai_details(s);
             tx.animated();
         });
@@ -2375,46 +2376,21 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                         .flex_wrap()
                         .center_y()
                         .child(
-                            row()
-                                .key("settings-reset-confirm")
-                                .role("button")
-                                .focusable(true)
-                                .label("Confirm reset defaults")
-                                .h(34.0)
-                                .px(14.0)
-                                .center_y()
-                                .radius(r)
-                                .fill(err_fg(l))
-                                .cursor(Cursor::Pointer)
-                                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                                    reset_all_defaults(s);
-                                    tx.animated();
-                                })
-                                .child(text("Confirm reset").font(l.font(12.5, 650.0)).color(if l.dark { color("#121016") } else { Color::WHITE })),
+                            Button::new(l, "Confirm reset").primary().danger().press(|s: &mut State, tx: &mut rune::Tx| {
+                                reset_all_defaults(s);
+                                tx.animated();
+                            }).key("settings-reset-confirm").label("Confirm reset defaults"),
                         )
-                        .child(action_button(l, r, "Cancel", false, |s, tx| {
+                        .child(Button::new(l, "Cancel").press(|s: &mut State, tx| {
                             s.settings.reset_armed = false;
                             tx.animated();
                         })),
                 )
         } else {
-            let reset_btn = row()
-                .key("settings-reset-btn")
-                .role("button")
-                .focusable(true)
-                .label("Reset settings to defaults")
-                .h(34.0)
-                .px(14.0)
-                .center_y()
-                .radius(r)
-                .fill(err_bg(l))
-                .hover_fill(err_fg(l).alpha(if l.dark { 0.24 } else { 0.16 }))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.settings.reset_armed = true;
-                    tx.animated();
-                })
-                .child(text("Reset defaults").font(l.font(12.5, 550.0)).color(err_fg(l)));
+            let reset_btn = Button::new(l, "Reset defaults").danger().press(|s: &mut State, tx: &mut rune::Tx| {
+                s.settings.reset_armed = true;
+                tx.animated();
+            }).key("settings-reset-btn").label("Reset settings to defaults");
             if compact || narrow {
                 col()
                     .w_full()
@@ -2451,7 +2427,7 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
 fn updates_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     let r = s.theme.radius.control;
     if matches_query(query, "updates update upgrade release version sparkle check general") {
-        let check_btn = action_button(l, r, "Check for updates", false, |s, tx| {
+        let check_btn = Button::new(l, "Check for updates").press(|s: &mut State, tx| {
             s.run(Action::CheckForUpdates, tx);
         });
         let subtitle = format!("Lointain {} · Checks automatically for new releases.", env!("CARGO_PKG_VERSION"));
@@ -2634,64 +2610,36 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
             } else if recording && !has_conflict {
                 if !current.is_empty() {
                     let unb_id = id_owned.clone();
-                    actions_row = actions_row.child(shortcut_btn(
-                        l,
-                        format!("settings-key-unbind-{id}"),
-                        "Clear",
-                        format!("Clear shortcut for {title}"),
-                        true,
-                        move |s, tx| {
-                            ensure_settings_active(s);
-                            unbind_key(s, &unb_id);
-                            tx.animated();
-                        },
-                    ));
+                    actions_row = actions_row.child(Button::new(l, "Clear").small().press(move |s: &mut State, tx| {
+                        ensure_settings_active(s);
+                        unbind_key(s, &unb_id);
+                        tx.animated();
+                    }).key(format!("settings-key-unbind-{id}")).label(format!("Clear shortcut for {title}")));
                 }
                 let rec_id = id_owned.clone();
-                actions_row = actions_row.child(shortcut_btn(
-                    l,
-                    format!("settings-key-record-{id}"),
-                    "Cancel",
-                    format!("Cancel editing {title}"),
-                    true,
-                    move |s, tx| {
-                        ensure_settings_active(s);
-                        if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
-                            s.settings.recording_key = None;
-                            s.settings.pending_conflict = None;
-                        }
-                        tx.animated();
-                    },
-                ));
+                actions_row = actions_row.child(Button::new(l, "Cancel").small().press(move |s: &mut State, tx| {
+                    ensure_settings_active(s);
+                    if s.settings.recording_key.as_deref() == Some(rec_id.as_str()) {
+                        s.settings.recording_key = None;
+                        s.settings.pending_conflict = None;
+                    }
+                    tx.animated();
+                }).key(format!("settings-key-record-{id}")).label(format!("Cancel editing {title}")));
             } else {
                 let rec_id = id_owned.clone();
-                actions_row = actions_row.child(shortcut_btn(
-                    l,
-                    format!("settings-key-record-{id}"),
-                    "Edit",
-                    format!("Edit {title}"),
-                    false,
-                    move |s, tx| {
-                        ensure_settings_active(s);
-                        s.settings.recording_key = Some(rec_id.clone());
-                        s.settings.pending_conflict = None;
-                        s.settings.feedback = None;
-                        tx.animated();
-                    },
-                ));
+                actions_row = actions_row.child(Button::new(l, "Edit").small().press(move |s: &mut State, tx| {
+                    ensure_settings_active(s);
+                    s.settings.recording_key = Some(rec_id.clone());
+                    s.settings.pending_conflict = None;
+                    s.settings.feedback = None;
+                    tx.animated();
+                }).key(format!("settings-key-record-{id}")).label(format!("Edit {title}")));
                 if modified {
                     let rst_id = id_owned.clone();
-                    actions_row = actions_row.child(shortcut_btn(
-                        l,
-                        format!("settings-key-reset-{id}"),
-                        "Reset",
-                        format!("Reset {title} to default"),
-                        false,
-                        move |s, tx| {
-                            reset_key(s, &rst_id);
-                            tx.animated();
-                        },
-                    ));
+                    actions_row = actions_row.child(Button::new(l, "Reset").small().press(move |s: &mut State, tx| {
+                        reset_key(s, &rst_id);
+                        tx.animated();
+                    }).key(format!("settings-key-reset-{id}")).label(format!("Reset {title} to default")));
                 }
             }
 
@@ -2740,34 +2688,15 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
             // Inline conflict prompt (with one-click Replace) or inline shortcut validation error.
             if let Some(conflict) = pending {
-                let replace_btn = row()
-                    .key(format!("settings-key-replace-{id}"))
-                    .role("button")
-                    .focusable(true)
-                    .label(format!("Replace shortcut for {}", conflict.other_title))
-                    .h(26.0)
-                    .px(10.0)
-                    .center()
-                    .radius(7.0)
-                    .fill(err_fg(l))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        replace_conflict_chord(s);
-                        tx.animated();
-                    })
-                    .child(text("Replace").font(l.font(11.5, 650.0)).color(if l.dark { color("#121016") } else { Color::WHITE }));
-                let cancel_btn = shortcut_btn(
-                    l,
-                    format!("settings-key-conflict-cancel-{id}"),
-                    "Cancel",
-                    "Cancel shortcut replacement".into(),
-                    true,
-                    |s, tx| {
-                        s.settings.pending_conflict = None;
-                        s.settings.feedback = None;
-                        tx.animated();
-                    },
-                );
+                let replace_btn = Button::new(l, "Replace").small().primary().danger().press(|s: &mut State, tx: &mut rune::Tx| {
+                    replace_conflict_chord(s);
+                    tx.animated();
+                }).key(format!("settings-key-replace-{id}")).label(format!("Replace shortcut for {}", conflict.other_title));
+                let cancel_btn = Button::new(l, "Cancel").small().press(|s: &mut State, tx| {
+                    s.settings.pending_conflict = None;
+                    s.settings.feedback = None;
+                    tx.animated();
+                }).key(format!("settings-key-conflict-cancel-{id}")).label("Cancel shortcut replacement");
                 item_col = item_col.child(
                     row()
                         .key(format!("settings-key-conflict-{id}"))
@@ -2829,25 +2758,10 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         return vec![];
     }
 
-    let open_keys_btn = row()
-        .role("button")
-        .focusable(true)
-        .label("Open keys.toml")
-        .h(30.0)
-        .px(12.0)
-        .gap(6.0)
-        .center_y()
-        .radius(r)
-        .fill(l.wash(0.04))
-        .hover_fill(l.wash(0.09))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.open_keys();
-            tx.animated();
-        })
-        .child(icon(&icons::ARROW_UP_RIGHT, 13.5).color(muted_fg(l)))
-        .child(text("Open keys.toml").font(l.font(12.0, 550.0)).color(l.ink));
+    let open_keys_btn = Button::new(l, "Open keys.toml").small().icon(&icons::ARROW_UP_RIGHT).press(|s: &mut State, tx: &mut rune::Tx| {
+        s.open_keys();
+        tx.animated();
+    });
 
     let footer = row()
         .w_full()
@@ -2860,29 +2774,6 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         .child(open_keys_btn);
     cards.push(footer);
     cards
-}
-
-fn shortcut_btn(l: &Look, key: String, label: &str, aria_label: String, elevated: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let fill = if elevated {
-        if l.dark { l.surface } else { l.page }
-    } else {
-        l.wash(0.04)
-    };
-    row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .label(aria_label)
-        .h(26.0)
-        .px(10.0)
-        .center()
-        .radius(7.0)
-        .fill(fill)
-        .hover_fill(l.wash(0.09))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(11.5, 500.0)).color(if elevated { l.ink } else { muted_fg(l) }))
 }
 
 // ---- Extensions & Mods section ------------------------------------------------------------------
@@ -3070,57 +2961,25 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             .flex_wrap()
             .center_y()
             .child(
-                row()
-                    .key("settings-reload-mods")
-                    .role("button")
-                    .focusable(true)
-                    .label("Reload mods")
-                    .h(28.0)
-                    .px(11.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(7.0)
-                    .fill(if l.dark { l.wash(0.06) } else { l.page })
-                    .hover_fill(l.wash(0.09))
-                    .border(1.0, card_border(l))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        if s.config.mods.enabled {
-                            s.mods = Mods::load(&s.dir.join("mods"));
-                        } else {
-                            s.mods = Mods::default();
-                        }
-                        s.mod_commands = s.mods.commands();
-                        set_feedback(s, FeedbackField::Global, "Reloaded Luau mods", false);
-                        tx.animated();
-                    })
-                    .child(icon(&icons::RELOAD, 13.5).color(muted_fg(l)))
-                    .child(text("Reload mods").font(l.font(12.0, 550.0)).color(l.ink)),
+                Button::new(l, "Reload mods").small().icon(&icons::RELOAD).press(|s: &mut State, tx: &mut rune::Tx| {
+                    if s.config.mods.enabled {
+                        s.mods = Mods::load(&s.dir.join("mods"));
+                    } else {
+                        s.mods = Mods::default();
+                    }
+                    s.mod_commands = s.mods.commands();
+                    set_feedback(s, FeedbackField::Global, "Reloaded Luau mods", false);
+                    tx.animated();
+                }).key("settings-reload-mods"),
             )
             .child(
-                row()
-                    .key("settings-open-mods-folder")
-                    .role("button")
-                    .focusable(true)
-                    .label("Open mods folder")
-                    .h(28.0)
-                    .px(11.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(7.0)
-                    .fill(if l.dark { l.wash(0.06) } else { l.page })
-                    .hover_fill(l.wash(0.09))
-                    .border(1.0, card_border(l))
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut State, _tx: &mut rune::Tx| {
-                        if s.dir.as_os_str() != "/nonexistent" {
-                            let dir = s.dir.join("mods");
-                            let _ = std::fs::create_dir_all(&dir);
-                            let _ = std::process::Command::new("open").arg(dir).spawn();
-                        }
-                    })
-                    .child(icon(&icons::FOLDER, 13.5).color(muted_fg(l)))
-                    .child(text("Open mods folder").font(l.font(12.0, 550.0)).color(l.ink)),
+                Button::new(l, "Open mods folder").small().icon(&icons::FOLDER).press(|s: &mut State, _tx: &mut rune::Tx| {
+                    if s.dir.as_os_str() != "/nonexistent" {
+                        let dir = s.dir.join("mods");
+                        let _ = std::fs::create_dir_all(&dir);
+                        let _ = std::process::Command::new("open").arg(dir).spawn();
+                    }
+                }).key("settings-open-mods-folder"),
             );
         card = card.child(mod_actions);
         out.push(card);
@@ -3149,7 +3008,7 @@ fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack:
     }
 }
 
-pub(super) fn toggle_switch(l: &Look, key: impl Into<String>, label: impl Into<String>, on: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+pub(crate) fn toggle_switch<S: 'static>(l: &Look, key: impl Into<String>, label: impl Into<String>, on: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
     let track = if on { active_accent(l) } else { l.wash(0.18) };
     let thumb_x = if on { 18.0 } else { 2.0 };
     el()
@@ -3181,7 +3040,7 @@ fn segment_weight(label: &str) -> f32 {
     (label.chars().count() as f32 / 4.0).clamp(1.0, 1.5)
 }
 
-fn segmented(
+pub(crate) fn segmented<S: 'static>(
     l: &Look,
     r: f32,
     key_prefix: &'static str,
@@ -3189,7 +3048,7 @@ fn segmented(
     current: &str,
     disabled: bool,
     stretch: bool,
-    on_pick: fn(&mut State, &'static str, &mut Tx),
+    on_pick: fn(&mut S, &'static str, &mut Tx),
 ) -> El {
     let mut bar = row()
         .role("radiogroup")
@@ -3233,8 +3092,8 @@ fn segmented(
             let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
             b = b
                 .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| on_pick(s, val, tx))
-                .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+                .on_press(move |s: &mut S, tx: &mut rune::Tx| on_pick(s, val, tx))
+                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match ev.key {
                     Key::Right => {
                         on_pick(s, next_val, tx);
                         tx.focus(format!("{key_prefix}-{next_val}"), true);
@@ -3258,49 +3117,4 @@ fn segmented(
         bar = bar.child(b);
     }
     if disabled { bar.opacity(0.55) } else { bar }
-}
-
-fn solid_button(l: &Look, r: f32, label: &str, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let fg = if l.dark { color("#121016") } else { Color::WHITE };
-    row()
-        .role("button")
-        .focusable(true)
-        .label(label.to_string())
-        .h(34.0)
-        .px(15.0)
-        .center()
-        .radius(r)
-        .fill(l.ink)
-        .hover_fill(l.ink.alpha(0.88))
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(12.5, 550.0)).color(fg))
-}
-
-pub(super) fn action_button(l: &Look, r: f32, label: &str, primary: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let bg = if primary {
-        if l.dark { l.space.alpha(0.30) } else { active_tint_bg(l) }
-    } else {
-        l.wash(0.06)
-    };
-    let hover = if primary {
-        if l.dark { l.space.alpha(0.42) } else { active_accent(l).alpha(0.20) }
-    } else {
-        l.wash(0.11)
-    };
-    let fg = if primary && !l.dark { active_accent(l) } else { l.ink };
-    row()
-        .role("button")
-        .focusable(true)
-        .label(label.to_string())
-        .h(32.0)
-        .px(13.0)
-        .center()
-        .radius(r)
-        .fill(bg)
-        .hover_fill(hover)
-        .border(1.0, if primary { active_accent(l).alpha(0.45) } else { card_border(l) })
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(text(label.to_string()).font(l.font(12.5, if primary { 600.0 } else { 550.0 })).color(fg))
 }

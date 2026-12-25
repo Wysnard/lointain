@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bar;
+pub mod button;
 pub mod icons;
 mod look;
 pub mod sidebar;
