@@ -83,11 +83,10 @@ fn set(k: &'static Knob, v: usize) -> impl Fn(&mut Shown) + 'static {
     move |s| s.knobs.set(k, v as f32)
 }
 
-/// The surface a component sits on in the browser, with `w` of room for it, in the middle of the
-/// stage (which stretches a story's root to its own size).
-fn on(fill: rune::Color, w: f32, child: El) -> El {
-    let surface = col().key("component").w(w + 48.0).padding(24.0).radius(14.0).fill(fill).shrink_by(0.0).child(child);
-    row().w_full().h_full().center().child(surface)
+/// The component in the middle of the stage, `w` wide, straight on the surface it has in the
+/// browser: the whole stage takes that colour, so nothing else is seen behind it.
+fn on(surface: rune::Color, w: f32, child: El) -> El {
+    row().key("stage").w_full().h_full().center().fill(surface).child(col().key("component").w(w).shrink_by(0.0).child(child))
 }
 
 // ---- Lists ------------------------------------------------------------------------------------
@@ -341,7 +340,7 @@ mod tests {
             rt.frame(1.0 / 60.0);
             let drawn = rt.playground_element("component").unwrap_or_else(|| panic!("{name} draws nothing"));
             let [_, _, w, h] = drawn.rect;
-            assert!(w > 48.0 && h > 48.0, "{name} has room for its component: {w}×{h}");
+            assert!(w > 0.0 && h > 0.0, "{name} draws its component: {w}×{h}");
             assert!(w < 640.0 && h < 400.0, "{name} keeps its own size instead of filling the stage: {w}×{h}");
         }
     }
@@ -351,7 +350,7 @@ mod tests {
         let mut rt = app().headless_runtime((1180.0, 760.0), Env::new(true, 1.0));
         rt.open_playground("Lists/Tab row", None);
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.playground_element("component").unwrap().rect[2], 232.0 + 48.0, "the Width control's own value");
+        assert_eq!(rt.playground_element("component").unwrap().rect[2], 232.0, "the Width control's own value");
         rt.open_playground("Inputs/Switch", None);
         rt.frame(1.0 / 60.0);
         rt.click("switch");
