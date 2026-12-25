@@ -4,7 +4,7 @@
 
 use lointain::state::{BarMode, State};
 use lointain::tab_numbers::HOLD_SECS;
-use lointain_core::TabId;
+use lointain_core::{Section, TabId};
 use lointain_core::keys::Keymap;
 use lointain_engine::Event;
 use rune::Runtime;
@@ -111,4 +111,30 @@ fn the_open_bar_and_a_moved_shortcut_have_no_number() {
     hold(&mut rt);
     let worn = numbers(&rt);
     assert!(!worn.is_empty() && !worn.iter().any(|(_, n)| *n == 2), "{worn:?}");
+}
+
+#[test]
+fn a_closed_folder_has_no_numbers_but_next_tab_still_goes_in() {
+    let mut rt = run_scene("demo", STANDARD, |s| {
+        let sp = s.b.active_space;
+        let first = s.b.current().tabs[0];
+        s.b.create_folder(sp, "Trip", Section::Regular, &[first]).unwrap();
+    });
+    let folder = rt.state.b.current().folders.last().unwrap().clone();
+    let inside = folder.tabs[0];
+    assert!(folder.open);
+    hold(&mut rt);
+    let open = numbers(&rt);
+    let n = open.iter().find(|(id, _)| *id == inside).expect("numbered while open").1;
+    let after = open.iter().find(|(_, m)| *m == n + 1).expect("a tab after it").0;
+
+    rt.update(|s, _| s.toggle_folder(folder.id));
+    wait(&mut rt, 1.0);
+    let closed = numbers(&rt);
+    assert!(!closed.iter().any(|(id, _)| *id == inside));
+    assert_eq!(closed.iter().map(|(_, m)| *m).collect::<Vec<_>>(), (1..open.len() as u8).collect::<Vec<_>>(), "no gap");
+    rt.update(|s, tx| s.shortcut(&format!("tab.{n}"), tx));
+    assert_eq!(rt.state.b.current().active, Some(after), "the next tab in sight took its number");
+    rt.update(|s, tx| s.shortcut("tab.prev", tx));
+    assert_eq!(rt.state.b.current().active, Some(inside));
 }
