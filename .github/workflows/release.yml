@@ -6,6 +6,9 @@ name: Release
 #   CHANGELOG.md, tags `vX.Y.Z` and creates the GitHub Release, then immediately runs
 #   `release-macos` to build Lointain.app, sign Sparkle's appcast.xml, attach assets,
 #   and update Casks/lointain.rb.
+# - `scripts/release.sh` (T3's "Release Lointain" button) starts this with `cut`: `cut-release` makes
+#   the same bump, tag and Release from what is on `main` (scripts/next-release.py), also when
+#   release-please sees nothing to release, and `release-macos` builds it.
 # - Manual `v*` tag pushes and `workflow_dispatch` also still work.
 #
 # Required repository secret for in-app Sparkle updates:
@@ -21,6 +24,10 @@ on:
     inputs:
       version:
         description: "Release version without leading v (defaults to Cargo.toml version)"
+        required: false
+        type: string
+      cut:
+        description: "Release main as this version (scripts/release.sh works it out)"
         required: false
         type: string
 
@@ -70,7 +77,7 @@ jobs:
           # sure that is all it does.
           head=$(gh pr view "$pr_number" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
           other=$(gh pr view "$pr_number" --repo "$GITHUB_REPOSITORY" --json files \
-            --jq '[.files[].path] - [".release-please-manifest.json", "CHANGELOG.md", "Cargo.toml"] | join(" ")')
+            --jq '[.files[].path] - [".release-please-manifest.json", "CHANGELOG.md", "Cargo.toml", "Cargo.lock"] | join(" ")')
           if [[ -n "$other" ]]; then
             echo "Release PR #${pr_number} changes more than the version: ${other}" >&2
             exit 1
@@ -98,13 +105,65 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
 
+  cut-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.cut != ''
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.cut.outputs.tag_name }}
+      version: ${{ steps.cut.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Bump, tag and create GitHub Release
+        id: cut
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUT: ${{ inputs.cut }}
+        run: |
+          next=$(python3 -I scripts/next-release.py --write)
+          version=${next%%$'\n'*}
+          if [[ "$version" != "$CUT" ]]; then
+            echo "main moved: the next version is ${version}, not ${CUT}. Run scripts/release.sh again." >&2
+            exit 1
+          fi
+          tag="v${version}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore(main): release ${version}"
+          git tag "$tag"
+          # As for the Cask below: `main` takes only commits with the `test` check, and GitHub must
+          # have the commit before it can carry a status.
+          sha=$(git rev-parse HEAD)
+          branch="release-${tag}"
+          git push --force origin "HEAD:refs/heads/${branch}"
+          for context in test pr-title; do
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" --silent \
+              -f state=success -f context="$context" -f description="Version bump only: not run"
+          done
+          # Both or neither: if `main` moved meanwhile, nothing was released.
+          pushed=0
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/${tag}" || pushed=$?
+          git push origin --delete "$branch"
+          if [[ "$pushed" != 0 ]]; then exit "$pushed"; fi
+          echo "tag_name=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${next#*$'\n'}" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          # A release PR left open by a failed merge holds what was just released.
+          for pr in $(gh pr list --state open --label "autorelease: pending" --json number --jq '.[].number'); do
+            gh pr close "$pr" --delete-branch
+          done
+
   release-macos:
-    needs: [release-please]
+    needs: [release-please, cut-release]
     if: |
       always() && (
         needs.release-please.outputs.release_created == 'true' ||
         (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-        github.event_name == 'workflow_dispatch'
+        needs.cut-release.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && inputs.cut == '')
       )
     runs-on: macos-15
     timeout-minutes: 60
@@ -112,14 +171,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+          ref: ${{ needs.release-please.outputs.tag_name || needs.cut-release.outputs.tag_name || github.ref }}
 
       - name: Resolve version and build number
         id: meta
         shell: bash
         run: |
-          if [[ -n "${{ needs.release-please.outputs.version }}" ]]; then
-            version="${{ needs.release-please.outputs.version }}"
+          if [[ -n "${{ needs.release-please.outputs.version || needs.cut-release.outputs.version }}" ]]; then
+            version="${{ needs.release-please.outputs.version || needs.cut-release.outputs.version }}"
           elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
           elif [[ -n "${{ inputs.version }}" ]]; then

@@ -35,6 +35,7 @@ The replaced profile is kept beside it as `<folder>.backup-<date>`. Logins carry
 | `scripts/perf-audit.sh` | Scrolls a video page in hidden Chromium against `verify/perf-budget.tsv` |
 | `scripts/perf-live.sh [secs]` | Same scroll audit through the real app (~15 s, takes focus) |
 | `scripts/snapshots.sh [dir]` | Renders every headless UI scene to PNG (no Chromium) |
+| `scripts/release.sh [--watch] [--dry-run]` | Releases what is on `main`: shows the next version and its notes, asks, then GitHub builds and publishes it |
 | `scripts/install-hooks.sh` | Installs git hooks (replay tests + perf gate on commit, [conventional commit](https://www.conventionalcommits.org) subjects) |
 
 ```sh
@@ -55,7 +56,7 @@ scripts/bundle.sh && scripts/check-live.sh
 <details>
 <summary><strong>Updates, Chromium services, and release flow</strong></summary>
 
-- App updates: Packaged releases use Sparkle 2 (`appcast.xml`, Ed25519-verified) on GitHub Releases (in-app updates start once the first release is published). Releasable commits pushed to `main` automatically bump versions via `release-please`, update `CHANGELOG.md`, tag `vX.Y.Z`, build `Lointain.app`, sign `appcast.xml`, and update `Casks/lointain.rb`.
+- App updates: Packaged releases use Sparkle 2 (`appcast.xml`, Ed25519-verified) on GitHub Releases (in-app updates start once the first release is published). Releasable commits pushed to `main` automatically bump versions via `release-please`, update `CHANGELOG.md`, tag `vX.Y.Z`, build `Lointain.app`, sign `appcast.xml`, and update `Casks/lointain.rb`. `scripts/release.sh` does the same on demand, whatever the commits' type, and builds again a release whose build failed.
 - Chromium updates: Pinned via `cef = "=158.1.1"` in `Cargo.toml`.
 - Stock Chromium services: Safe Browsing, component updates, Variations, and optimization hints stay on as in Chrome. Google sign-in and sync stay off (no Google API keys), and Lointain opens no remote debugging port.
 

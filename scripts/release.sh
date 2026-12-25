@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Releases Lointain by merging the open release-please PR on GitHub.
-# Merging that PR bumps Cargo.toml + CHANGELOG.md, tags vX.Y.Z, builds Lointain.app
-# on GitHub Actions, signs Sparkle's appcast.xml, publishes the GitHub Release,
-# and updates Casks/lointain.rb.
+# Releases what is on `main` now: shows the next version and its notes, asks, then has GitHub
+# (release.yml) bump the version, tag it, build and sign Lointain.app, publish the GitHub Release
+# and update the Homebrew Cask. It reads and changes nothing in this checkout.
+# After a release whose build failed, it builds that version again instead.
 #
-# Usage: scripts/release.sh [--yes] [--watch]
+# Usage: scripts/release.sh [--yes] [--watch] [--dry-run]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 auto_yes=0
 watch_run=0
+dry_run=0
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) auto_yes=1 ;;
     -w|--watch) watch_run=1 ;;
+    -n|--dry-run) dry_run=1 ;;
     -h|--help)
       sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -28,51 +30,62 @@ done
 command -v gh >/dev/null 2>&1 || { echo "error: GitHub CLI (gh) is required." >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "error: gh is not authenticated (run 'gh auth login')." >&2; exit 1; }
 
-pr_json=$(gh pr list \
-  --state open \
-  --label "autorelease:pending" \
-  --limit 1 \
-  --json number,title,url,body)
-
-pr_count=$(python3 -c 'import json,sys; print(len(json.loads(sys.stdin.read())))' <<< "$pr_json")
-if [[ "$pr_count" == "0" ]]; then
-  echo "No open release-please PR found."
-  echo "Merge at least one conventional commit (e.g. 'feat: ...' or 'fix: ...') to main first,"
-  echo "or trigger a manual build with: gh workflow run release.yml"
-  exit 0
-fi
-
-pr_number=$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())[0]["number"])' <<< "$pr_json")
-pr_title=$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())[0]["title"])' <<< "$pr_json")
-pr_url=$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())[0]["url"])' <<< "$pr_json")
-pr_body=$(python3 -c 'import json,sys; print(json.loads(sys.stdin.read())[0]["body"])' <<< "$pr_json")
-
-echo "Ready to ship:"
-echo "  PR #${pr_number}: ${pr_title}"
-echo "  ${pr_url}"
-echo ""
-echo "$pr_body"
-echo ""
-
-if [[ "$auto_yes" != "1" ]]; then
-  read -r -p "Merge this Release PR and publish? [y/N] " reply
+last_run() { # [gh run list flags]: "id status url" of the newest run of release.yml
+  gh run list --workflow release.yml --limit 1 --json databaseId,status,url \
+    --jq '.[] | "\(.databaseId) \(.status) \(.url)"' "$@"
+}
+follow() { # id url
+  echo "Workflow run: $2"
+  if [[ "$watch_run" == 1 ]]; then gh run watch "$1" --exit-status --interval 15; fi
+}
+confirm() {
+  if [[ "$dry_run" == 1 ]]; then echo "Dry run: nothing released."; exit 0; fi
+  if [[ "$auto_yes" == 1 ]]; then return; fi
+  read -r -p "$1 [y/N] " reply
   case "$reply" in
     [yY]|[yY][eE][sS]) ;;
     *) echo "Cancelled."; exit 0 ;;
   esac
+}
+start() { # gh workflow run flags
+  local before id status url
+  before=$(last_run --event workflow_dispatch)
+  gh workflow run release.yml "$@"
+  for _ in {1..30}; do
+    sleep 2
+    read -r id status url <<< "$(last_run --event workflow_dispatch)"
+    if [[ -n "$id" && "$id" != "${before%% *}" ]]; then follow "$id" "$url"; return; fi
+  done
+  echo "Started, but GitHub does not list the run yet: gh run list --workflow release.yml" >&2
+  exit 1
+}
+
+read -r id status url <<< "$(last_run)"
+if [[ -n "$id" && "$status" != completed ]]; then
+  echo "A release run is already going. Run this again when it is done if it was not yours."
+  follow "$id" "$url"
+  exit
 fi
 
-gh pr merge "$pr_number" --squash --delete-branch
+git fetch --quiet --tags origin main
+last=$(git show origin/main:.release-please-manifest.json | sed -n 's/.*"\.": "\(.*\)".*/\1/p')
+assets=$(gh release view "v$last" --json assets --jq '.assets[].name' 2>/dev/null || true)
+if ! grep -qx "Lointain-$last-arm64.zip" <<< "$assets"; then
+  echo "v$last was tagged, but its app was never published."
+  confirm "Build and publish v$last again?"
+  start --ref "v$last"
+  exit
+fi
+
+code=0
+next=$(python3 -I scripts/next-release.py --rev origin/main) || code=$?
+if [[ "$code" == 3 ]]; then echo "Nothing to release."; exit 0; fi
+if [[ "$code" != 0 ]]; then exit "$code"; fi
+version=${next%%$'\n'*}
+echo "Ready to ship $version (after $last):"
 echo ""
-echo "Merged PR #${pr_number}. GitHub Actions is now building and publishing the release."
-
-# Give GitHub a moment to queue the workflow run, then print (or watch) it.
-sleep 3
-run_id=$(gh run list --workflow release.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
-run_url=$(gh run list --workflow release.yml --branch main --limit 1 --json url --jq '.[0].url' 2>/dev/null || true)
-if [[ -n "$run_url" ]]; then
-  echo "Workflow run: ${run_url}"
-fi
-if [[ "$watch_run" == "1" && -n "$run_id" ]]; then
-  gh run watch "$run_id"
-fi
+echo "${next#*$'\n'}"
+echo ""
+confirm "Release $version?"
+# The version goes along so that GitHub refuses if `main` moved to another one since.
+start --ref main -f "cut=$version"
