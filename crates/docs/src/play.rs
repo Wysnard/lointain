@@ -3,13 +3,15 @@
 
 use lointain_ui::bar::{self, ResultRow};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
+use lointain_ui::card::{Card, ControlRow, EmptyState};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
-use lointain_ui::labels::{Badge, Message};
+use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
+use lointain_ui::popover::Popover;
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, icon, row, text};
 
@@ -316,6 +318,127 @@ pub fn menu(s: &Docs, l: &Look) -> Shown {
     }
 }
 
+/// Two rows for a card to hold.
+fn two_rows(s: &Docs, l: &Look) -> [El; 2] {
+    [
+        ControlRow::new(l, "Show the sidebar").control(Switch::new(l, "Show the sidebar").on(!s.play.on).press(|s: &mut Docs, _| s.play.on = !s.play.on).key("play-live")),
+        ControlRow::new(l, "Setup").control(Button::new(l, "Run again").small().press(press)),
+    ]
+}
+
+pub fn card(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut c = Card::new(l).soft(p.many).inset(p.small).error(p.error);
+    if !p.icon {
+        c = c.title("Startup");
+    }
+    let c = if p.open { c.rows(two_rows(s, l).map(|r| r.px(14.0).py(10.0))) } else { c.children(two_rows(s, l)) };
+    Shown {
+        live: row().w_full().max_w(380.0).child(c.view()),
+        code: chain("Card::new(l)".into(), &[
+            (!p.icon, ".title(\"Startup\")"),
+            (p.many, ".soft(true)"),
+            (p.small, ".inset(true)"),
+            (p.error, ".error(true)"),
+            (p.open, ".rows([sidebar, setup])"),
+            (!p.open, ".children([sidebar, setup])"),
+            (true, ".view()"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            // A list has its title above the card, not in it.
+            flip(l, "Title", !p.icon, |p| {
+                p.icon = !p.icon;
+                p.open = false;
+            }),
+            flip(l, "List", p.open, |p| {
+                p.open = !p.open;
+                p.icon = p.open;
+            }),
+            flip(l, "Soft", p.many, |p| p.many = !p.many),
+            flip(l, "Inset", p.small, |p| p.small = !p.small),
+            flip(l, "Error", p.error, |p| p.error = !p.error),
+        ],
+    }
+}
+
+pub fn control_row(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut r = ControlRow::new(l, "Swipe between Spaces").stacked(p.stretch);
+    if !p.icon {
+        r = r.note("Two fingers sideways on the sidebar.");
+    }
+    let switch = Switch::new(l, "Swipe between Spaces").on(p.on).press(|s: &mut Docs, _| s.play.on = !s.play.on).key("play-live");
+    Shown {
+        live: row().w_full().max_w(400.0).child(r.control(switch)),
+        code: chain("ControlRow::new(l, \"Swipe between Spaces\")".into(), &[
+            (!p.icon, ".note(\"Two fingers sideways on the sidebar.\")"),
+            (p.stretch, ".stacked(true)"),
+            (true, ".control(switch)"),
+        ]),
+        choices: vec![],
+        switches: vec![flip(l, "Note", !p.icon, |p| p.icon = !p.icon), flip(l, "Stacked", p.stretch, |p| p.stretch = !p.stretch)],
+    }
+}
+
+pub fn empty_state(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut e = EmptyState::new(l, "No pages found").compact(p.small);
+    if !p.icon {
+        e = e.icon(&icons::SEARCH);
+    }
+    if p.many {
+        e = e.words("Try another word, or look at every day.");
+    }
+    if !p.keys {
+        e = e.actions([Button::new(l, "Clear search").press(press).key("play-live")]);
+    }
+    Shown {
+        live: e.view(),
+        code: chain("EmptyState::new(l, \"No pages found\")".into(), &[
+            (!p.icon, ".icon(&icons::SEARCH)"),
+            (p.many, ".words(\"Try another word, or look at every day.\")"),
+            (p.small, ".compact(true)"),
+            (!p.keys, ".actions([clear])"),
+            (true, ".view()"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Icon", !p.icon, |p| p.icon = !p.icon),
+            flip(l, "Words", p.many, |p| p.many = !p.many),
+            flip(l, "Button", !p.keys, |p| p.keys = !p.keys),
+            flip(l, "Compact", p.small, |p| p.small = !p.small),
+        ],
+    }
+}
+
+pub fn popover(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let percent = 100 + p.presses.min(20) * 10;
+    let body = row().padding(8.0).gap(2.0).center_y()
+        .child(IconButton::new(l, &icons::MINUS, "Zoom out").disabled(percent == 100).press(|s: &mut Docs, _| s.play.presses = s.play.presses.min(20).saturating_sub(1)).key("play-less"))
+        .child(row().w(52.0).center().child(text(format!("{percent}%")).key("play-said").role("status").font(l.font(13.0, 550.0)).color(l.ink)))
+        .child(IconButton::new(l, &icons::PLUS, "Zoom in").disabled(percent == 300).press(press).key("play-live"));
+    Shown {
+        live: Popover::new(l, "Page zoom").body(body).view(),
+        code: chain("Popover::new(l, \"Page zoom\")".into(), &[(true, ".body(zoom_buttons)"), (true, ".view()")]),
+        choices: vec![],
+        switches: vec![],
+    }
+}
+
+pub fn dot(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let size = if p.many { 12.0 } else { 8.0 };
+    let name = text("Italy trip").font(l.font(13.0, 500.0)).color(l.ink);
+    Shown {
+        live: row().gap(8.0).center_y().child(Dot::new(l, color("#8CCB9B")).size(size).view().key("play-live")).child(name),
+        code: chain("Dot::new(l, green)".into(), &[(p.many, ".size(12.0)"), (true, ".view()")]),
+        choices: vec![],
+        switches: vec![flip(l, "Large", p.many, |p| p.many = !p.many)],
+    }
+}
+
 pub fn dialog(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (title, words, answer, glyph, code) = if p.danger {
@@ -483,6 +606,7 @@ pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
 /// The component, its controls and its code, in one frame.
 pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
     let Shown { live, code, choices, switches } = shown(s, l);
+    let still = choices.is_empty() && switches.is_empty();
     let mut controls = if w == Width::Phone { col().gap(4.0) } else { row().gap(40.0).items_start() };
     if !choices.is_empty() {
         controls = controls.child(choices.into_iter().fold(col().gap(4.0), |c, e| c.child(e)));
@@ -497,5 +621,10 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
         pairs = pairs.child(both);
     }
     let controls = controls.child(pairs).key("play-controls").role("group").label("Change it").w_full().px(18.0).py(14.0);
-    parts::frame(l, NAME, vec![parts::stage(w, live, 150.0), controls, parts::code(s, l, NAME, code)]).role("group").label("Try it")
+    let mut inside = vec![parts::stage(w, live, 150.0)];
+    if !still {
+        inside.push(controls);
+    }
+    inside.push(parts::code(s, l, NAME, code));
+    parts::frame(l, NAME, inside).role("group").label("Try it")
 }

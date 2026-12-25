@@ -1,10 +1,10 @@
-//! Small words that say something about what is beside them: the badge and the message.
+//! Small marks that say something about what is beside them: the badge, the message and the dot.
 
 use rune::{Color, El, Icon, el, icon, row, text};
 
 use crate::button::danger_ink;
 use crate::inputs::{active_accent, muted_fg};
-use crate::{Look, icons};
+use crate::{Look, icons, mix_oklab};
 
 /// A word or a number beside a name: how many, which Space, or what state it is in.
 pub struct Badge<'a> {
@@ -112,5 +112,31 @@ impl<'a> Message<'a> {
         }
         m = m.child(text(self.words).font(l.font(12.5, 480.0)).color(ink).wrap().grow(1.0).w(0.0).min_w(120.0));
         if let Some(a) = self.action { m.child(a) } else { m }
+    }
+}
+
+/// A dot in a Space's colour, beside its name or in its place.
+pub struct Dot<'a> {
+    l: &'a Look,
+    colour: Color,
+    size: f32,
+}
+
+impl<'a> Dot<'a> {
+    /// A dot of `colour`.
+    pub fn new(l: &'a Look, colour: Color) -> Self {
+        Dot { l, colour, size: 8.0 }
+    }
+
+    /// How wide it is.
+    pub fn size(mut self, points: f32) -> Self {
+        self.size = points;
+        self
+    }
+
+    /// The dot. On a light look a darker ring keeps a pale colour in sight.
+    pub fn view(self) -> El {
+        let ring = if self.l.dark { self.colour.alpha(0.0) } else { mix_oklab(self.colour, self.l.ink, 0.34) };
+        el().size(self.size, self.size).radius(self.size * 0.5).fill(self.colour).border(1.0, ring).shrink_by(0.0)
     }
 }

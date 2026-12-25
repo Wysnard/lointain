@@ -190,11 +190,17 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("segmented-control", |s| s.turn_to("segmented-control")),
     ("dropdown", |s| s.turn_to("dropdown")),
     ("text-field", |s| s.turn_to("text-field")),
+    ("card", |s| s.turn_to("card")),
+    ("control-row", |s| s.turn_to("control-row")),
+    ("divider", |s| s.turn_to("divider")),
+    ("empty-state", |s| s.turn_to("empty-state")),
+    ("popover", |s| s.turn_to("popover")),
     ("menu", |s| s.turn_to("menu")),
     ("dialog", |s| s.turn_to("dialog")),
     ("notice", |s| s.turn_to("notice")),
     ("message", |s| s.turn_to("message")),
     ("badge", |s| s.turn_to("badge")),
+    ("dot", |s| s.turn_to("dot")),
     ("key-cap", |s| s.turn_to("key-cap")),
     ("tab-row", |s| s.turn_to("tab-row")),
     ("tile", |s| s.turn_to("tile")),
@@ -664,7 +670,7 @@ mod tests {
     #[test]
     fn every_example_has_its_words_code_and_page() {
         for e in examples::ALL {
-            assert!(source::code(e.name).contains("l, "), "{}: its code is found", e.name);
+            assert!(source::code(e.name).contains("(l"), "{}: its code is found", e.name);
             let paired = pages::ALL.iter().any(|p| p.pairs.iter().flatten().any(|x| x.0 == e.name));
             let own = pages::ALL.iter().any(|p| e.name.starts_with(p.prefix));
             let plain = pages::ALL.iter().any(|p| p.plain == e.name);

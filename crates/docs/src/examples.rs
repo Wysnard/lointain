@@ -5,13 +5,15 @@
 
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
-use lointain_ui::labels::{Badge, Message};
+use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
+use lointain_ui::popover::Popover;
 use lointain_ui::sidebar::{self, RowFill, TitleInk};
 use lointain_ui::{Look, bar, color, icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
@@ -633,6 +635,182 @@ examples! {
         row().gap(8.0).center_y()
             .child(Badge::new(l, "Work").dot(color("#E7A3B1")).view())
             .child(Badge::new(l, "Italy trip").dot(color("#8CCB9B")).large(true).view())
+    }
+
+    /// Card
+    fn plain_card(l, s) {
+        Card::new(l)
+            .title("Startup")
+            .child(ControlRow::new(l, "Swipe between Spaces")
+                .control(Switch::new(l, "Swipe between Spaces").on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe)))
+            .view()
+            .max_w(420.0)
+    }
+
+    /// A list
+    /// `rows` go from edge to edge, with a line between each two. They bring their own padding.
+    fn card_rows(l, _) {
+        let line = |(name, hue): (&str, &str)| {
+            row().w_full().px(14.0).py(11.0).gap(10.0).center_y()
+                .child(Dot::new(l, color(hue)).view())
+                .child(text(name.to_string()).font(l.body()).color(l.ink))
+        };
+        Card::new(l).rows([("Personal", "#8FB3E6"), ("Work", "#E7A3B1"), ("Italy trip", "#8CCB9B")].map(line)).view().max_w(420.0)
+    }
+
+    /// Title beside a button
+    /// For a card that is one action: `heading` is the title on its own.
+    fn card_heading(l, _) {
+        Card::new(l)
+            .child(row().w_full().gap(16.0).center_y()
+                .child(card::heading(l, "Updates").grow(1.0))
+                .child(Button::new(l, "Check for updates").press(open)))
+            .view()
+            .max_w(420.0)
+    }
+
+    /// A card in a card
+    /// The outer one is soft, the inner one inset.
+    fn card_soft(l, _) {
+        let line = |name: &str| row().w_full().px(14.0).py(10.0).child(text(name.to_string()).font(l.body()).color(l.ink));
+        Card::new(l)
+            .soft(true)
+            .padding(16.0)
+            .gap(12.0)
+            .title("Mods")
+            .child(Card::new(l).inset(true).rows(["Tidy tabs", "Word count"].map(line)).view())
+            .view()
+            .max_w(420.0)
+    }
+
+    /// Something is wrong
+    /// Red, when what it should hold could not be had. Say why, and offer another way.
+    fn card_error(l, _) {
+        Card::new(l)
+            .error(true)
+            .gap(10.0)
+            .child(text("This file holds no bookmarks.").font(l.body()).color(l.ink).wrap())
+            .child(row().child(Button::new(l, "Choose another file…").press(open)))
+            .view()
+            .max_w(420.0)
+    }
+
+    /// One card, one subject
+    fn do_one_card_one_subject(l, _) {
+        let line = |name: &str| ControlRow::new(l, name).control(Button::new(l, "Change").small().press(open));
+        Card::new(l).title("Downloads").padding(14.0).gap(10.0).children(card::divided(l, ["Folder", "Ask each time"].map(line))).view()
+    }
+
+    /// A card for each row
+    fn dont_card_each_row(l, _) {
+        let line = |name: &str| ControlRow::new(l, name).control(Button::new(l, "Change").small().press(open));
+        col().w_full().gap(8.0).children(["Folder", "Ask each time"].map(|name| Card::new(l).padding(14.0).child(line(name)).view()))
+    }
+
+    /// Control row
+    fn plain_control_row(l, s) {
+        ControlRow::new(l, "Swipe between Spaces")
+            .note("Two fingers sideways on the sidebar.")
+            .control(Switch::new(l, "Swipe between Spaces").on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe))
+            .max_w(420.0)
+    }
+
+    /// Only a name
+    /// Most rows need no more. The name is lighter, with no note to stand out from.
+    fn control_row_name(l, s) {
+        ControlRow::new(l, "Sidebar side")
+            .control(Segmented::new(l, "row-side").options([("left", "Left"), ("right", "Right")]).current(s.side).pick(|s: &mut State, side, _| s.side = side))
+            .max_w(420.0)
+    }
+
+    /// Stacked
+    /// In a narrow window the control goes under the words. Stretch it to the full width.
+    fn control_row_stacked(l, s) {
+        ControlRow::new(l, "Transparency")
+            .note("How much of the desktop shows through.")
+            .stacked(true)
+            .control(Segmented::new(l, "row-glass")
+                .options([("none", "None"), ("medium", "Medium"), ("high", "High")])
+                .current(s.glass)
+                .stretch(true)
+                .pick(|s: &mut State, glass, _| s.glass = glass))
+            .max_w(280.0)
+    }
+
+    /// Divider
+    fn plain_divider(l, _) {
+        card::hairline(l).max_w(420.0)
+    }
+
+    /// Between rows
+    /// `divided` puts one between each two, and none at the ends.
+    fn divider_rows(l, _) {
+        let line = |name: &str| text(name.to_string()).font(l.body()).color(l.ink);
+        col().w_full().max_w(420.0).gap(12.0).children(card::divided(l, ["Personal", "Work", "Italy trip"].map(line)))
+    }
+
+    /// Empty state
+    fn plain_empty_state(l, _) {
+        EmptyState::new(l, "No browsing history yet.")
+            .icon(&icons::HISTORY)
+            .words("Pages you visit outside private browsing appear here.")
+            .view()
+    }
+
+    /// A search found nothing
+    /// With the ways out: clearing the search, or looking somewhere else.
+    fn empty_state_search(l, _) {
+        EmptyState::new(l, "No settings match “cookies”")
+            .icon(&icons::SEARCH)
+            .words("Passwords, cookies and site permissions live in Chromium settings.")
+            .actions([Button::new(l, "Clear search").press(open), Button::new(l, "Open Chromium settings").press(open)])
+            .view()
+    }
+
+    /// Compact
+    /// Smaller, for a sidebar.
+    fn empty_state_compact(l, _) {
+        EmptyState::new(l, "No downloads yet")
+            .icon(&icons::DOWNLOAD)
+            .words("Files you download appear here.")
+            .compact(true)
+            .view()
+            .w(232.0)
+    }
+
+    /// Popover
+    fn plain_popover(l, _) {
+        let zoom = row().padding(8.0).gap(2.0).center_y()
+            .child(IconButton::new(l, &icons::MINUS, "Zoom out").press(open))
+            .child(row().w(52.0).center().child(text("125%").font(l.font(13.0, 550.0)).color(l.ink)))
+            .child(IconButton::new(l, &icons::PLUS, "Zoom in").press(open))
+            .child(Button::new(l, "Reset").small().press(open));
+        Popover::new(l, "Page zoom").body(zoom).view()
+    }
+
+    /// With facts and controls
+    /// Its body is any layout. A line sets its parts apart.
+    fn popover_parts(l, s) {
+        let site = text("example.com").font(l.strong()).color(l.ink);
+        let sound = ControlRow::new(l, "Sound").control(Switch::new(l, "Sound").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs));
+        Popover::new(l, "Site information")
+            .body(col().w_full().padding(14.0).gap(12.0).children(card::divided(l, [site, sound])))
+            .view()
+            .w(232.0)
+    }
+
+    /// Dot
+    fn plain_dot(l, _) {
+        Dot::new(l, color("#8CCB9B")).view()
+    }
+
+    /// Size
+    /// 8 points beside a name. Larger where it stands alone, as in the sidebar’s foot.
+    fn dot_size(l, _) {
+        row().gap(14.0).center_y()
+            .child(Dot::new(l, color("#8FB3E6")).view())
+            .child(Dot::new(l, color("#E7A3B1")).size(10.0).view())
+            .child(Dot::new(l, color("#E2C27F")).size(12.0).view())
     }
 
     /// Key cap

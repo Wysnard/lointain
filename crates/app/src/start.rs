@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
 use lointain_core::url;
+use lointain_ui::labels::Dot;
 use rune::{Cursor, El, ImageCache, Pixels, SurfaceFit, col, el, icon, row, text};
 
 use crate::icons;
@@ -260,7 +261,6 @@ fn view_with_horizon<'a>(
     // Gentle upward optical lift (up to 48pt padding-bottom -> 24pt center shift, matching the
     // approved reference's `-mt-12`) so the controls rest calmly above the lower mist.
     let lift = if card_h.is_finite() && card_h > 0.0 { (card_h * 0.06).min(48.0) } else { 0.0 };
-    let dot_border = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
     card.child(
         col()
             .key("start-content")
@@ -271,7 +271,7 @@ fn view_with_horizon<'a>(
             .items_center()
             .justify_center()
             .gap(22.0)
-            .child(el().size(10.0, 10.0).radius(5.0).fill(l.space).border(1.0, dot_border))
+            .child(Dot::new(l, l.space).size(10.0).view())
             .child({
                 let name = text(s.b.current().name.clone()).font(l.font(34.0, 300.0).tracking(-0.6)).color(l.ink).max_w(480.0).truncate();
                 // Each Space is its own cookie jar: say so where a Space is met, quietly.

@@ -225,6 +225,96 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "card",
+        title: "Card",
+        group: "In the page",
+        lead: "A sheet that holds what belongs together.",
+        plain: "plain_card",
+        import: "use lointain_ui::card::{self, Card};",
+        item: "Card",
+        prefix: "card_",
+        when: &[
+            "Use a card for a few settings or facts about one thing, with that thing as its title.",
+            "Leave out the card when the page is about one thing only: a heading and lines between the rows are enough.",
+            "One card inside another is the most: make the outer one `soft` and the inner one `inset`.",
+            "A card lies in the page. What floats over it is a popover, a menu or a dialog.",
+        ],
+        pairs: &[[
+            ("do_one_card_one_subject", "One card for the subject, with a line between its rows."),
+            ("dont_card_each_row", "A card around every row: nothing says that they belong together."),
+        ]],
+        play: Some(play::card),
+        ..NONE
+    },
+    Page {
+        slug: "control-row",
+        title: "Control row",
+        group: "In the page",
+        lead: "What a control is for, with the control at the end of the line.",
+        plain: "plain_control_row",
+        import: "use lointain_ui::card::ControlRow;",
+        item: "ControlRow",
+        prefix: "control_row_",
+        when: &[
+            "Use it for each thing a person can set: a switch, a segmented control, a dropdown or a button at its end.",
+            "Add a note only when the name leaves a question open.",
+            "Put rows about one subject in a card, with a divider between them.",
+        ],
+        play: Some(play::control_row),
+        ..NONE
+    },
+    Page {
+        slug: "divider",
+        title: "Divider",
+        group: "In the page",
+        lead: "A quiet line between two things.",
+        plain: "plain_divider",
+        import: "use lointain_ui::card;",
+        prefix: "divider_",
+        when: &[
+            "Use it between rows of one card, or two parts of one page. Room alone is often enough.",
+            "Never put one before the first thing or after the last: `divided` sees to that.",
+            "A menu and the command bar have lines of their own, `menu::line` and `bar::divider`.",
+        ],
+        pieces: &["hairline", "divided"],
+        ..NONE
+    },
+    Page {
+        slug: "empty-state",
+        title: "Empty state",
+        group: "In the page",
+        lead: "What stands where a list would be, when there is nothing to list.",
+        plain: "plain_empty_state",
+        import: "use lointain_ui::card::EmptyState;",
+        item: "EmptyState",
+        prefix: "empty_state_",
+        when: &[
+            "Use it when a whole list or page is empty. Inside a card, a quiet sentence is enough.",
+            "Before there is anything, say what will show here. When a search found nothing, offer to clear it.",
+            "When the list could not be read, that is an error: use a message.",
+        ],
+        play: Some(play::empty_state),
+        ..NONE
+    },
+    Page {
+        slug: "popover",
+        title: "Popover",
+        group: "Over the page",
+        lead: "A small panel beside what opened it, to look at or change a few things.",
+        plain: "plain_popover",
+        import: "use lointain_ui::popover::{self, Popover};",
+        item: "Popover",
+        prefix: "popover_",
+        when: &[
+            "Use a popover for a few controls or facts about one thing in view, such as the page’s zoom.",
+            "It asks nothing: a press elsewhere or Escape closes it. A question that has to be answered is a dialog.",
+            "For a list of things to do, use a menu.",
+            "A list inside that scrolls needs the same corners: `.clip_rounded(popover::RADIUS)`.",
+        ],
+        play: Some(play::popover),
+        ..NONE
+    },
+    Page {
         slug: "menu",
         title: "Menu",
         group: "Over the page",
@@ -315,6 +405,23 @@ pub const ALL: &[Page] = &[
             "Leave most of them quiet: a strong one only stands out when it is alone.",
         ],
         play: Some(play::badge),
+        ..NONE
+    },
+    Page {
+        slug: "dot",
+        title: "Dot",
+        group: "Labels",
+        lead: "A Space’s colour, beside its name or in its place.",
+        plain: "plain_dot",
+        import: "use lointain_ui::labels::Dot;",
+        item: "Dot",
+        prefix: "dot_",
+        when: &[
+            "Use a dot to say which Space something belongs to. It has no other meaning.",
+            "Where there is room, put the name beside it: not everyone tells two colours apart.",
+            "In a badge or a dropdown, use its own `dot` option.",
+        ],
+        play: Some(play::dot),
         ..NONE
     },
     Page {

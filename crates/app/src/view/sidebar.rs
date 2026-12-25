@@ -1,6 +1,7 @@
 use lointain_core::url;
 use lointain_core::{FolderId, Section, TabId};
 use lointain_ui::button::IconButton;
+use lointain_ui::labels::Dot;
 use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text, text_input};
 
 use crate::drag::{self, DragItem, Spot};
@@ -774,8 +775,7 @@ fn space_title(s: &State, l: &Look) -> El {
     if let Some(edit) = &s.creating_space {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
         let next_color = crate::look::color(s.theme.space_color(next_hue));
-        let dot_ring = if l.dark { next_color.alpha(0.0) } else { crate::look::mix_oklab(next_color, l.ink, 0.34) };
-        let dot = el().size(8.0, 8.0).radius(4.0).fill(next_color).border(1.0, dot_ring).shrink_by(0.0);
+        let dot = Dot::new(l, next_color).view();
         let empty = edit.text.trim().is_empty();
         let border = if empty && s.creating_space_empty_tried {
             l.danger_tone().ink
@@ -847,8 +847,7 @@ fn space_title(s: &State, l: &Look) -> El {
         return crate::private::title(s, l);
     }
     let sp = s.b.current();
-    let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
-    let dot = el().size(8.0, 8.0).radius(4.0).fill(l.space).border(1.0, dot_ring).shrink_by(0.0);
+    let dot = Dot::new(l, l.space).view();
     if let Some((ren_id, edit)) = &s.renaming
         && *ren_id == sp.id
     {
