@@ -359,38 +359,32 @@ from = "Hand it a task"
 [[journey.row.step]]
 name = "Not installed"
 scene = "ask-not-installed"
-mark = "folder-block-11"
-note = "Without an agent on this Mac, it says so and offers how to install one."
-
-[[journey.row.step]]
-name = "Not signed in"
-scene = "ask-signed-out"
-mark = "folder-block-11"
-note = "Sign in opens the agent's own sign-in in Terminal. Run again then starts the same task."
+mark = "agent-pill"
+note = "Without an agent on this Mac, the pill says so and offers how to install one."
 
 [[journey.row.step]]
 name = "Plan's limit"
 scene = "ask-limit"
-mark = "folder-block-11"
+mark = "agent-pill"
 note = "It says the limit was reached and quotes when it resets."
 
 [[journey.row.step]]
 name = "Offline"
 scene = "ask-offline"
-mark = "folder-block-11"
+mark = "agent-pill"
 note = "It could not reach its server. Check the connection, then run it again."
 
 [[journey.row.step]]
 name = "Could not finish"
 scene = "ask-failed"
-mark = "folder-block-11"
+mark = "agent-pill"
 note = "For anything else, the agent's own error is quoted and Run again is one click away."
 
 [[journey.row.step]]
 name = "Stopped"
 scene = "ask-stopped"
 mark = "folder-block-11"
-note = "Stopping keeps the pages it had opened, to keep or let go."
+note = "The pill leaves. The pages it had opened stay in its folder, to keep or let go."
 
 [[journey]]
 number = 3
@@ -1134,9 +1128,6 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "site-info-data" = ["site-info-data-cleared", "site-info-private-data"]
 "recovery-unavailable" = ["recovery-split", "recovery-focused", "recovery-private"]
 "ask-bar" = ["ask-bar-private"]
-"agent-chat-working" = ["ask-starting", "ask-running", "ask-keys"]
-"agent-chat-question" = ["ask-asking"]
-"agent-chat" = ["ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
 "bar-tab-search" = ["bar-tab-search-private"]
 "bar-duplicate" = ["bar-duplicate-switch", "bar-duplicate-private"]
 "switcher" = ["switcher-private", "switcher-sleeping"]
@@ -1195,3 +1186,10 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "selection-drag-space" = ["selection-drag-right"]
 "sidebar-command-held" = ["sidebar-command-held-split"]
 "copy-hint" = ["copy-hint-long", "copy-hint-private", "copy-hint-private-short", "copy-hint-custom", "copy-hint-right", "copy-hint-peek"]
+"agent-pill" = ["agent-pill-notice", "agent-pill-split", "ask-starting", "ask-running"]
+"agent-pill-minimized" = ["agent-pill-strip", "agent-pill-put-off"]
+"agent-pill-asks" = ["agent-pill-held", "agent-card-asks", "ask-asking"]
+"agent-pill-answered" = ["agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
+"agent-card-answered" = ["agent-card-long", "ask-answer"]
+"agent-pill-signed-out" = ["ask-signed-out"]
+"ask-offline" = ["agent-card-failed", "ask-keys"]
