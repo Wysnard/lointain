@@ -71,7 +71,7 @@ T3 runs `scripts/worktree-setup.sh` in each new worktree (safe to run again, and
 ## Design source of truth: the code, its docs and the board
 
 - **Components: `crates/ui`, documented in `crates/docs`** (https://lointain-components.pages.dev, published from `main`; `scripts/docs.sh --web` builds it here with no focus taken). Before building any UI, look for the component there and use it. A view never draws its own button, field, menu, dialog, notice or badge; when a component lacks something, add an option to it.
-- **A new shared component** needs a page in `crates/docs/src/pages.rs` with its examples, in the same change. A changed option needs nothing: its page reads the code. Components are named for what they are, never for where they show.
+- **A new shared component** needs a page in `crates/docs/src/pages.rs` with its examples, in the same change; a new public function that draws a piece of one goes in a page's `pieces` or in an example. `every_component_in_the_code_has_its_docs` (`crates/docs/src/lib.rs`, in the `test` check a pull request needs) reads `crates/ui` and fails on one without: `cargo test -p lointain-docs`. A changed option needs nothing: its page reads the code. Components are named for what they are, never for where they show.
 - **Colour, type, shape and icons** are the docs' Foundations pages, read from `defaults/themes/air.toml` and `crates/ui/src/look.rs`. Take a colour or a font from `Look` by its role, never as a hex value.
 - **The paths a person takes: the board** (`design/journeys.toml`, https://lointain-board.pages.dev, published from `main`). A new, renamed or removed step in a path is an edit there, in the same change.
 - Stitch is retired: its project is an old archive, not to be read or updated.
