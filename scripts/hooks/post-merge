@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# After a pull or merge into main, in the background (never blocks):
-# - mirrors the component design system into Stitch when the UI changed (scripts/design-sync.sh,
-#   log: target/design-sync.log);
-# - rebuilds the target seed new worktrees clone when the dependencies changed
-#   (scripts/target-seed.sh, log: ~/Library/Caches/lointain/target-seed/seed.log; returns at
-#   once otherwise; off with LOINTAIN_TARGET_SEED=0).
+# After a pull or merge into main, in the background (never blocks): rebuilds the target seed new
+# worktrees clone when the dependencies changed (scripts/target-seed.sh, log:
+# ~/Library/Caches/lointain/target-seed/seed.log; returns at once otherwise; off with
+# LOINTAIN_TARGET_SEED=0).
 # Installed by scripts/install-hooks.sh.
 cd "$(git rev-parse --show-toplevel)" || exit 0
-nohup scripts/design-sync.sh ORIG_HEAD..HEAD >/dev/null 2>&1 &
 if [ "$(git symbolic-ref --short -q HEAD)" = main ]; then
   nohup scripts/target-seed.sh HEAD >/dev/null 2>&1 &
 fi

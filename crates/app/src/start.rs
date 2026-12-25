@@ -13,7 +13,7 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::{BarMode, State};
 
-/// Original alpine horizon JPEG bundled verbatim from `target/air-refined/.stitch/designs/alps.png`.
+/// The alpine horizon behind the start screen.
 pub(crate) const ALPS_JPG: &[u8] = include_bytes!("../assets/start/alps.jpg");
 
 /// Height of the bottom-anchored horizon as a fraction of window width (`height: 29vw`).
