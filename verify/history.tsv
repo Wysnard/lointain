@@ -6324,3 +6324,29 @@ ts	id	event	commit	hash	note	result
 2026-12-25T22:34:51Z	live-side	mutate	d775fea3	3911f2d1beccece2	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/live-side.txt	killed 6 of 6
 2026-12-25T22:34:51Z	live-side	run	d775fea3	3911f2d1beccece2	exit 0, 6.2 s	holds
 2026-12-25T22:34:57Z	live-side	sync	d775fea3	3911f2d1beccece2	A direct test for the tab that takes a closed one's place	holds
+2026-12-25T22:50:31Z	seam-flows	run	3fef1f66	f8adf8f47dad8f56	exit 0, 24.9 s	holds
+2026-12-25T22:50:56Z	seam-flows	sync	3fef1f66	f8adf8f47dad8f56	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:50:56Z	seam-app-side	run	3fef1f66	660b958e19fc3bbc	exit 0, 0.3 s	holds
+2026-12-25T22:50:56Z	seam-app-side	sync	3fef1f66	660b958e19fc3bbc	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:50:56Z	seam-sweep	run	3fef1f66	095e3e9dad994e01	exit 0, 12.6 s	holds
+2026-12-25T22:51:09Z	seam-sweep	sync	3fef1f66	095e3e9dad994e01	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:51:09Z	drag-flows	run	3fef1f66	487ff0f946585558	exit 0, 25.3 s	holds
+2026-12-25T22:51:34Z	drag-flows	sync	3fef1f66	487ff0f946585558	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:51:35Z	appearance-controls	run	3fef1f66	9fe2866152b9bc59	exit 0, 38.1 s	holds
+2026-12-25T22:52:13Z	appearance-controls	sync	3fef1f66	9fe2866152b9bc59	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:13Z	settings-config-edit	run	3fef1f66	9c95cbfb5319eff4	exit 0, 2.5 s	holds
+2026-12-25T22:52:16Z	settings-config-edit	sync	3fef1f66	9c95cbfb5319eff4	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:16Z	settings-parity	run	3fef1f66	4de2dba00023eb3b	exit 0, 1.6 s	holds
+2026-12-25T22:52:17Z	settings-parity	sync	3fef1f66	4de2dba00023eb3b	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:18Z	tab-row-memo	run	3fef1f66	1819785efab0b965	exit 0, 0.5 s	holds
+2026-12-25T22:52:18Z	tab-row-memo	sync	3fef1f66	1819785efab0b965	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:18Z	extensions-dock	run	3fef1f66	040374b3f4677af2	exit 0, 2.5 s	holds
+2026-12-25T22:52:21Z	extensions-dock	sync	3fef1f66	040374b3f4677af2	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:21Z	ext-settings-sole-manager	run	3fef1f66	3449b21a667ad14a	exit 0, 1 s	holds
+2026-12-25T22:52:22Z	ext-settings-sole-manager	sync	3fef1f66	3449b21a667ad14a	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:23Z	folder-app-flows	run	3fef1f66	7dddf41b81b3cfbc	exit 0, 11.5 s	holds
+2026-12-25T22:52:34Z	folder-app-flows	sync	3fef1f66	7dddf41b81b3cfbc	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:34Z	cmd-t-bar-overlay-and-battle-invariants	run	3fef1f66	f4f1dcdf03541eb0	exit 0, 4.3 s	holds
+2026-12-25T22:52:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	3fef1f66	f4f1dcdf03541eb0	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T22:52:39Z	docs-routing-cache	run	3fef1f66	dac359020f1a76cf	exit 0, 19.7 s	holds
+2026-12-25T22:52:59Z	docs-routing-cache	sync	3fef1f66	dac359020f1a76cf	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
