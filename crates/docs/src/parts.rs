@@ -1,6 +1,9 @@
 //! What the page is built from besides the shared components: headings, words with code in them, a
 //! block of code, and a table.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 use lointain_ui::button::Button;
 use lointain_ui::{Look, mix_oklab};
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
@@ -89,6 +92,17 @@ fn painted(l: &Look, code: &str) -> Vec<Span> {
     spans
 }
 
+fn painted_cached(l: &Look, code: &str) -> Vec<Span> {
+    static CACHE: OnceLock<Mutex<HashMap<(bool, String), Vec<Span>>>> = OnceLock::new();
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    let key = (l.dark, code.to_string());
+    if let Some(spans) = map.get(&key) {
+        return spans.clone();
+    }
+    let spans = painted(l, code);
+    map.insert(key, spans.clone());
+    spans
+}
 /// How much of a long example shows before "Show all".
 const SHORT: usize = 5;
 
@@ -120,7 +134,7 @@ pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
     let (long, all) = (lines > SHORT + 1, s.code.contains(name));
     let shown = if long && !all { code.lines().take(SHORT).collect::<Vec<_>>().join("\n") } else { code.clone() };
     let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
-    let words = rich(shown.clone(), painted(l, &shown)).font(font).color(l.ink).selectable(true);
+    let words = rich(shown.clone(), painted_cached(l, &shown)).font(font).color(l.ink).selectable(true);
     let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
         tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
     });

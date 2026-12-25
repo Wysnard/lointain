@@ -1,4 +1,4 @@
-// Pure camera, viewport culling, and image-tier logic for Lointain's user paths board.
+// Pure camera, viewport culling, label scaling, and image-tier logic for Lointain's user paths board.
 // Inlined into design/board.html by scripts/board.py and imported directly by unit/property tests.
 
 export const MIN_ZOOM = 0.03;
@@ -21,19 +21,21 @@ function requirePositive(name, v) {
   return v;
 }
 
-export function clampZoom(k) {
+export function clampZoom(k, minZoom = MIN_ZOOM) {
   requirePositive('k', k);
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
+  requirePositive('minZoom', minZoom);
+  const lo = Math.min(minZoom, MAX_ZOOM);
+  return Math.min(MAX_ZOOM, Math.max(lo, k));
 }
 
-export function zoomAround(cam, by, fx, fy) {
+export function zoomAround(cam, by, fx, fy, minZoom = MIN_ZOOM) {
   const k0 = requirePositive('cam.k', cam?.k);
   const x0 = requireFinite('cam.x', cam?.x);
   const y0 = requireFinite('cam.y', cam?.y);
   requirePositive('by', by);
   requireFinite('fx', fx);
   requireFinite('fy', fy);
-  const k = clampZoom(k0 * by);
+  const k = clampZoom(k0 * by, minZoom);
   const f = k / k0;
   return { k, x: fx - (fx - x0) * f, y: fy - (fy - y0) * f };
 }
@@ -47,6 +49,10 @@ export function panBy(cam, dx, dy) {
   return { k, x: x + dx, y: y + dy };
 }
 
+/**
+ * Fits `rect` inside `viewport` minus `insets`, never zooming past `most` or `MAX_ZOOM`.
+ * Allows zoom below `MIN_ZOOM` on narrow phones so the entire multi-column board stays visible.
+ */
 export function fitRect(rect, viewport, insets, most) {
   const rx = requireFinite('rect.x', rect?.x);
   const ry = requireFinite('rect.y', rect?.y);
@@ -61,11 +67,26 @@ export function fitRect(rect, viewport, insets, most) {
   requirePositive('most', most);
   const roomW = Math.max(1, vw - left - right);
   const roomH = Math.max(1, vh - top - bottom);
-  const k = clampZoom(Math.min(roomW / rw, roomH / rh, most));
+  const k = Math.min(roomW / rw, roomH / rh, most, MAX_ZOOM);
   return {
     k,
     x: left + (roomW - rw * k) / 2 - rx * k,
     y: top + (roomH - rh * k) / 2 - ry * k,
+  };
+}
+
+/**
+ * Pure scale multipliers for journey/row/step headings so labels stay legible across zooms
+ * via GPU `transform: scale(...)` instead of layout-thrashing `font-size` recalculation.
+ * Base CSS sizes are h1=21px (cap 460px), h2=17px (cap 120px), step=12.5px (cap 82px).
+ */
+export function labelScales(k) {
+  requirePositive('k', k);
+  const inv = 1 / k;
+  return {
+    h1: Math.min(460 / 21, Math.max(20 / 21, inv)),
+    h2: Math.min(120 / 17, Math.max(16 / 17, inv)),
+    step: Math.min(82 / 12.5, Math.max(12 / 12.5, inv)),
   };
 }
 
@@ -127,7 +148,7 @@ export function visibleSteps(steps, cam, viewport, marginPx = 220) {
   return hits.map(h => h.step);
 }
 
-/** Only mutate the CSS `--k` custom property when zoom actually changed (never while panning). */
+/** Only mutate zoom CSS variables when zoom actually changed (never while panning). */
 export function shouldUpdateScaleVar(lastK, nextK) {
   requirePositive('nextK', nextK);
   if (lastK === null || lastK === undefined) return true;

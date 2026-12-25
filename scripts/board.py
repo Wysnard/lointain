@@ -113,7 +113,7 @@ def find(node, key: str):
 
 def encode_image(src_png: pathlib.Path, dst: pathlib.Path, cwebp: str | None, *, width: int | None = None, quality: int = 85):
     if cwebp:
-        cmd = [cwebp, "-quiet", "-q", str(quality), "-m", "4"]
+        cmd = [cwebp, "-quiet", "-q", str(quality), "-m", "2"]
         if width:
             cmd += ["-resize", str(width), "0"]
         cmd += [str(src_png), "-o", str(dst)]
@@ -262,10 +262,15 @@ def main():
 
     shutil.rmtree(SITE, ignore_errors=True)
     asset_dir.mkdir(parents=True)
-    shutil.copyfile(sprite, asset_dir / f"thumbs.{ext}")
+    def stage(src: pathlib.Path, dst: pathlib.Path):
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copyfile(src, dst)
+    stage(sprite, asset_dir / f"thumbs.{ext}")
     for scene in wanted:
-        shutil.copyfile(cache / f"{scene}-mid.{ext}", asset_dir / f"{scene}-mid.{ext}")
-        shutil.copyfile(cache / f"{scene}.{ext}", asset_dir / f"{scene}.{ext}")
+        stage(cache / f"{scene}-mid.{ext}", asset_dir / f"{scene}-mid.{ext}")
+        stage(cache / f"{scene}.{ext}", asset_dir / f"{scene}.{ext}")
 
     rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     (SITE / "index.html").write_text(page(board, trees, wanted, rows, asset_prefix, ext, rev))

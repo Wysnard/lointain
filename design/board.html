@@ -8,21 +8,21 @@
 <link rel="preload" href="{{THUMBS}}" as="image" fetchpriority="high">
 <!-- The board's page. scripts/board.py fills in the {{…}} and writes target/board/site. -->
 <style>
-:root { --bg: #ecebe7; --panel: #fff; --ink: #171717; --muted: #66645f; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; color-scheme: light dark; }
+:root { --bg: #ecebe7; --panel: #fff; --ink: #171717; --muted: #66645f; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; --s-h1: 6.67; --s-h2: 6.67; --s-step: 6.56; color-scheme: light dark; }
 @media (prefers-color-scheme: dark) { :root { --bg: #161618; --panel: #232326; --ink: #f2f2f0; --muted: #a5a4a0; --line: #6a6a6e; --edge: #ffffff26; --ring: #7d5ff0; } }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
 #view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
 #view.held { cursor: grabbing; }
 #world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; }
-/* Names keep their size on screen, up to the room the canvas has for them. */
-h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; }
-h1 { font-size: clamp(20px, calc(21px / var(--k)), 460px); font-weight: 680; letter-spacing: -.02em; }
-h2 { font-size: clamp(16px, calc(17px / var(--k)), 120px); font-weight: 650; letter-spacing: -.01em; }
+/* Names keep their size on screen via GPU transform scaling (zero text layout reflow while zooming). */
+h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; transform-origin: 0 0; }
+h1 { font-size: 21px; font-weight: 680; letter-spacing: -.02em; transform: scale(var(--s-h1)); }
+h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; transform: scale(var(--s-h2)); }
 svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 path { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; contain: layout style; }
-.step span { left: 0; bottom: calc(100% + 24px); font-size: clamp(12px, calc(12.5px / var(--k)), 82px); font-weight: 500; }
+.step span { left: 0; bottom: calc(100% + 24px); font-size: 12.5px; font-weight: 500; transform-origin: 0 100%; transform: scale(var(--s-step)); }
 .shot { position: relative; width: 1320px; height: 860px; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background-color: var(--panel); background-image: url("{{THUMBS}}"); background-size: {{SPRITE_W}}% {{SPRITE_H}}%; background-repeat: no-repeat; }
 .step:hover .shot { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
 .shot img { display: block; width: 1320px; height: 860px; opacity: 0; pointer-events: none; }
@@ -81,7 +81,7 @@ const stepMeta = steps.map((el, index) => ({
   inflight: 0,
 }));
 const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
-let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false;
+let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false, minZoom = MIN_ZOOM;
 let lastK = null, lastNear = null, drawRaf = 0, upgradeTimer = 0, activeLoads = 0;
 let cachedInsets = null;
 const MAX_CONCURRENT = 6;
@@ -95,6 +95,8 @@ function measureInsets() {
     top: beside ? 72 : list.bottom + 16,
     bottom: foot.hidden ? pad : foot.offsetHeight + 28,
   };
+  const overview = fitRect({ x: 0, y: 0, w: SIZE[0], h: SIZE[1] }, { w: innerWidth, h: innerHeight }, cachedInsets, .6);
+  minZoom = Math.min(MIN_ZOOM, overview.k);
   return cachedInsets;
 }
 
@@ -147,11 +149,15 @@ function scheduleUpgrades(immediate = false) {
   upgradeTimer = setTimeout(() => { upgradeTimer = 0; flushUpgrades(); }, 40);
 }
 
-/** Paints the current camera state with zero DOM layout reads. */
+/** Paints the current camera state with zero DOM layout reads or text reflow. */
 function draw(immediateUpgrade = false) {
   world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.k})`;
   if (shouldUpdateScaleVar(lastK, cam.k)) {
+    const s = labelScales(cam.k);
     root.style.setProperty('--k', cam.k);
+    root.style.setProperty('--s-h1', s.h1);
+    root.style.setProperty('--s-h2', s.h2);
+    root.style.setProperty('--s-step', s.step);
     lastK = cam.k;
     const near = cam.k > .45;
     if (near !== lastNear) {
@@ -208,17 +214,20 @@ function follow(glide = true) {
     if (on && a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 40;
   });
   steps.forEach(s => s.classList.toggle('on', s === now));
-  const wasHidden = foot.hidden;
   foot.hidden = !now;
-  if (wasHidden !== foot.hidden || !cachedInsets) measureInsets();
-  if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
-  if (!meta) return show([0, 0, ...SIZE], .6, glide);
+  if (!meta) {
+    measureInsets();
+    if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
+    return show([0, 0, ...SIZE], .6, glide);
+  }
   const i = meta.index;
   $('name').textContent = meta.el.querySelector('span').textContent;
   $('note').textContent = meta.el.dataset.note;
   $('copy').textContent = 'Copy link';
   $('prev').disabled = i === 0;
   $('next').disabled = i === steps.length - 1;
+  // Measure footer AFTER updating its title/note so bottom inset matches its real height.
+  measureInsets();
   // Upgrade this step immediately and prefetch the next step for instant ArrowRight stepping.
   upgradeStep(meta, 3);
   if (i + 1 < stepMeta.length) upgradeStep(stepMeta[i + 1], 3);
@@ -233,7 +242,7 @@ const beside = d => { const s = steps[steps.indexOf(now) + d]; if (s) go(s); };
 
 function zoom(by, x = innerWidth / 2, y = innerHeight / 2) {
   run++; free = true;
-  cam = zoomAround(cam, by, x, y);
+  cam = zoomAround(cam, by, x, y, minZoom);
   scheduleDraw();
 }
 function pan(dx, dy) { run++; free = true; cam = panBy(cam, dx, dy); scheduleDraw(); }
@@ -263,7 +272,7 @@ addEventListener('pointermove', e => {
   const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
     const gap = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
-    cam = zoomAround(cam, gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2);
+    cam = zoomAround(cam, gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2, minZoom);
     cam = panBy(cam, (at[0] - was[0]) / 2, (at[1] - was[1]) / 2);
     run++; free = true;
     scheduleDraw();

@@ -189,6 +189,53 @@ pub fn app() -> App<Docs> {
         .on_url_change(|s, url, _| s.sync_url(url))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn export_all_html(out_dir: &str, template_path: &str) {
+    let out = std::path::Path::new(out_dir);
+    std::fs::create_dir_all(out).expect("create docs output dir");
+    let template_src = std::fs::read_to_string(template_path).expect("read docs html template");
+    let tmp_dir = std::env::temp_dir().join(format!("lointain-docs-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+
+    // Pre-warm shared source & theme caches once before parallel threads start.
+    let _ = theme_for(false);
+    let _ = theme_for(true);
+
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pages::ALL.len()).min(8);
+    let chunk = pages::ALL.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        for slice in pages::ALL.chunks(chunk) {
+            let template_src = &template_src;
+            let tmp_dir = &tmp_dir;
+            scope.spawn(move || {
+                for p in slice {
+                    let tpl = tmp_dir.join(format!("{}.html", p.slug));
+                    std::fs::write(&tpl, template_src.replace("__TITLE__", p.title)).expect("write temp template");
+                    let dest = out.join(format!("{}.html", p.slug));
+                    app()
+                        .args([
+                            "lointain-docs".into(),
+                            "--scene".into(),
+                            p.slug.into(),
+                            "--html".into(),
+                            dest.to_string_lossy().into_owned(),
+                            "--html-widths".into(),
+                            "320,390,640,900,1180,1280".into(),
+                            "--html-template".into(),
+                            tpl.to_string_lossy().into_owned(),
+                        ])
+                        .run();
+                }
+            });
+        }
+    });
+
+    if let Some(first) = pages::ALL.first() {
+        std::fs::copy(out.join(format!("{}.html", first.slug)), out.join("index.html")).expect("copy index.html");
+    }
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
     #[cfg(target_arch = "wasm32")]
@@ -196,7 +243,16 @@ pub fn start() {
         log_error(&error.to_string());
     }
     #[cfg(not(target_arch = "wasm32"))]
-    app().run();
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(i) = args.iter().position(|a| a == "--html-all")
+            && let (Some(out_dir), Some(template_path)) = (args.get(i + 1), args.get(i + 2))
+        {
+            export_all_html(out_dir, template_path);
+            return;
+        }
+        app().run();
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

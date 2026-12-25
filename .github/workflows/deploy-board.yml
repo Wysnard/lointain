@@ -14,8 +14,10 @@ on:
       - "crates/app/src/**"
       - "defaults/**"
       - "design/board.html"
+      - "design/board-math.js"
       - "design/journeys.toml"
       - "scripts/board.py"
+      - "scripts/board-sprite.swift"
       - "Cargo.lock"
       - ".github/workflows/deploy-board.yml"
   workflow_dispatch:
@@ -51,8 +53,11 @@ jobs:
           path: /Users/Shared/lointain/cef-cache
           key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
 
+      - name: Ensure cwebp is installed
+        run: command -v cwebp >/dev/null 2>&1 || brew install webp
+
       - name: Draw the board
-        run: python3 -I scripts/board.py
+        run: python3 -I scripts/board.py --fresh
 
       # The first run makes the project; later ones are told it exists, which is fine. A real
       # problem (a bad token) fails the deploy below.
