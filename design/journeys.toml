@@ -331,7 +331,7 @@ note = "The pill grows with the answer, and its folder closes. The keys stay in 
 name = "The whole answer"
 scene = "agent-card-answered"
 mark = "agent-card"
-note = "The rest of the answer, its tabs and a follow-up. Closing it leaves its folder in the sidebar."
+note = "The rest of the answer, its tabs and a follow-up. Closing it sends its folder to the shelf, with Undo."
 
 [[journey.row.step]]
 name = "It could not run"

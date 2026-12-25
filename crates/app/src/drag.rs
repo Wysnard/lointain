@@ -678,6 +678,10 @@ impl State {
         match at {
             Spot::FolderOrder { section, gap } => {
                 let ids: Vec<FolderId> = self.b.current().folders_in(section).map(|f| f.id).collect();
+                // An agent's folder stays under the person's tabs until they keep it.
+                if section == old_section && section == Section::Regular && self.b.current().folder(fid).is_some_and(|f| f.owner.is_some()) {
+                    return;
+                }
                 let idx = match ids.iter().position(|&id| id == fid) {
                     Some(j) if gap == j || gap == j + 1 => return,
                     Some(j) if j < gap => gap - 1,

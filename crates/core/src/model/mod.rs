@@ -309,9 +309,19 @@ impl Space {
     pub fn folder_of(&self, id: TabId) -> Option<&Folder> {
         self.folders.iter().find(|f| f.tabs.contains(&id))
     }
-    /// All folders in `section`, in sidebar order.
+    /// All folders in `section`, in sidebar order: an agent's come after the person's own.
     pub fn folders_in(&self, section: Section) -> impl Iterator<Item = &Folder> + '_ {
-        self.folders.iter().filter(move |f| f.section == section)
+        let of = move |agents: bool| self.folders.iter().filter(move |f| f.section == section && f.owner.is_some() == agents);
+        of(false).chain(of(true))
+    }
+    /// The regular folders an agent works in, or has handed back: under the loose tabs, so its
+    /// tabs never push the person's own down.
+    pub fn agent_folders(&self) -> impl Iterator<Item = &Folder> + '_ {
+        self.folders.iter().filter(|f| f.section == Section::Regular && f.owner.is_some())
+    }
+    /// The person's own regular folders, over the loose tabs.
+    pub fn own_folders(&self) -> impl Iterator<Item = &Folder> + '_ {
+        self.folders.iter().filter(|f| f.section == Section::Regular && f.owner.is_none())
     }
     /// Which tier `id` belongs to in this space.
     pub fn tab_kind(&self, id: TabId) -> Option<TabKind> {
@@ -367,14 +377,15 @@ impl Space {
         !self.kept.is_empty() || self.folders.iter().any(|f| f.section == Section::Kept)
     }
     /// All tabs in exact sidebar visual order: pinned, loose kept, kept folders, regular folders,
-    /// loose regular.
+    /// loose regular, agents' folders.
     pub fn ordered(&self) -> impl Iterator<Item = TabId> + '_ {
         self.pinned
             .iter()
             .chain(self.kept.iter())
-            .chain(self.folders.iter().filter(|f| f.section == Section::Kept).flat_map(|f| f.tabs.iter()))
-            .chain(self.folders.iter().filter(|f| f.section == Section::Regular).flat_map(|f| f.tabs.iter()))
+            .chain(self.folders_in(Section::Kept).flat_map(|f| f.tabs.iter()))
+            .chain(self.own_folders().flat_map(|f| f.tabs.iter()))
             .chain(self.tabs.iter())
+            .chain(self.agent_folders().flat_map(|f| f.tabs.iter()))
             .copied()
     }
     fn list_of(&mut self, id: TabId) -> Option<&mut Vec<TabId>> {

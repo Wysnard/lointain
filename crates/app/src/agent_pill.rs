@@ -246,8 +246,9 @@ pub fn closing(s: &mut State) {
 
 /// Escape on the card: back to the page from a task that goes on, and done with one that is over,
 /// once it could be read.
+/// Words still on the field are not thrown away with it: it goes back to its pill.
 fn dismiss(s: &mut State, tx: &mut Tx) {
-    if here(s).is_some_and(|(_, p, _)| p.over()) {
+    if s.bar.query.text.trim().is_empty() && here(s).is_some_and(|(_, p, _)| p.over()) {
         put_away_now(s);
     }
     s.close_bar(tx);
@@ -273,7 +274,24 @@ pub(crate) fn put_away_now(s: &mut State) {
         && let Some(k) = s.pills.by_space.get_mut(&s.b.active_space)
     {
         k.pill.put_away(phase);
+        if phase.over() {
+            let fid = k.fid;
+            clear_away(s, fid);
+        }
     }
+}
+
+/// The person is done with the task over `fid`: its folder goes to the shelf, with Undo. The tab
+/// they are looking at stays, as one of theirs, and so does a folder they have kept.
+fn clear_away(s: &mut State, fid: FolderId) {
+    let Some(f) = folder(s, fid).filter(|f| f.owner.is_some()) else { return };
+    let sp = s.b.current();
+    let on_screen: Vec<TabId> = sp.active.into_iter().flat_map(|a| [Some(a), sp.split_of(a).and_then(|x| x.partner(a))]).flatten().filter(|t| f.tabs.contains(t)).collect();
+    let (space, end) = (sp.id, sp.tabs.len());
+    for t in on_screen.into_iter().rev() {
+        let _ = s.b.place_tab(t, space, false, end);
+    }
+    s.let_go_folder(fid);
 }
 
 /// Shows the finished task over `fid` on the card, wherever it is. False where its Space's agent

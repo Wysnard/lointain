@@ -741,13 +741,14 @@ impl State {
         self.select(next);
     }
 
-    /// What ⌘1–9 count: the tabs the sidebar shows a row for, so none in a closed folder.
+    /// What ⌘1–9 count: the person's tabs the sidebar shows a row for, so none in a closed folder,
+    /// and none of an agent's: their numbers do not move while it works.
     pub fn numbered_slots(&self) -> Vec<TabId> {
         self.slots_of(self.visible_ordered().into_iter().filter(|id| self.has_row(*id)).collect())
     }
 
     fn has_row(&self, id: TabId) -> bool {
-        self.b.current().folder_of(id).is_none_or(|f| f.open)
+        self.b.current().folder_of(id).is_none_or(|f| f.open && !(f.owner.is_some() && f.section == lointain_core::Section::Regular))
     }
 
     /// `order` with a split pair (one row, or one pin tile) as one stop: the side of the pair used

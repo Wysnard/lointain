@@ -127,6 +127,8 @@ fn the_sidebar_keys_reach_the_answers() {
     lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "a waiting question comes first, its folder");
+    // At the list's foot, it comes into view with both its answers, which then have their moment.
+    frames(&mut rt, 120, 1.0 / 60.0);
     press(&mut rt, Key::Down);
     frames(&mut rt, 4, 1.0 / 60.0);
     press(&mut rt, Key::Right);

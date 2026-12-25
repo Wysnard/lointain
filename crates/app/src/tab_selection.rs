@@ -76,6 +76,7 @@ pub enum FolderGuard {
 /// 2. Tabs inside expanded kept folders (`Section::Kept`)
 /// 3. Tabs inside expanded regular folders (`Section::Regular`)
 /// 4. Loose regular tabs (`sp.tabs`, with split pairs ordered left-to-right)
+/// 5. Tabs inside expanded agents' folders
 ///
 /// Pinned tiles live in the icon grid above the sidebar rows and are excluded.
 pub fn visible_sidebar_tabs(sp: &Space) -> Vec<TabId> {
@@ -86,10 +87,8 @@ pub fn visible_sidebar_tabs(sp: &Space) -> Vec<TabId> {
             out.extend(f.tabs.iter().copied());
         }
     }
-    for f in sp.folders_in(Section::Regular) {
-        if f.open {
-            out.extend(f.tabs.iter().copied());
-        }
+    for f in sp.own_folders().filter(|f| f.open) {
+        out.extend(f.tabs.iter().copied());
     }
     for &(_, id) in &crate::drag::rendered_tab_rows(sp) {
         match sp.split_of(id) {
@@ -99,6 +98,9 @@ pub fn visible_sidebar_tabs(sp: &Space) -> Vec<TabId> {
             }
             None => out.push(id),
         }
+    }
+    for f in sp.agent_folders().filter(|f| f.open) {
+        out.extend(f.tabs.iter().copied());
     }
     out
 }

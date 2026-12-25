@@ -176,7 +176,7 @@ fn asking_again_adds_to_the_task_or_comes_next_and_another_space_has_its_own() {
     say(&mut rt, fid, Msg::Over(Err((Outcome::Offline, None))));
     assert_eq!(tasks(&rt.state), [(fid, false)], "what failed is seen first");
     click(&mut rt, "agent-put-away");
-    let [(_, false), (next, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
+    let [(next, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
     assert_eq!(rt.state.b.task_mut(next).unwrap().words, "then the trains");
 
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
@@ -640,20 +640,60 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     let prompt = &rt.state.tasks.handed.last().unwrap().1;
     assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
 
-    // Read and closed, it is gone from the page; its folder still has it, and brings it back.
+    // Its folder brings it back to the card. Closed, both are gone: the folder is on the shelf.
     say(&mut rt, fid, Msg::Over(Ok("At 18:10.".into())));
-    option_return(&mut rt);
-    press(&mut rt, Key::Escape);
-    frames(&mut rt, 5);
-    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
     rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
     frames(&mut rt, 5);
     assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
-    // One way out of it: its folder stays, to keep or let go from its own menu like any other.
     assert!(!has_key(&rt, "agent-keep") && !has_key(&rt, &format!("folder-keep-{}", fid.0)));
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
+    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
+    assert!(rt.state.b.current().folder(fid).is_none() && rt.state.b.archived_folders.last().is_some_and(|a| a.folder.task.is_some()));
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.starts_with("Let go of")), "with an Undo");
+}
+
+#[test]
+fn closing_an_answer_takes_its_folder_and_leaves_what_the_person_is_looking_at() {
+    let mut rt = run_scene("agent-pill-answered", STANDARD, |_| {});
+    frames(&mut rt, 120);
+    let fid = tasks(&rt.state)[0].0;
+    let theirs = rt.state.b.current().tabs.clone();
+    let seen = rt.state.b.current().folder(fid).unwrap().tabs[1];
+    rt.update(|s, tx| {
+        s.select(seen);
+        tx.animated();
+    });
+    frames(&mut rt, 5);
+    click(&mut rt, "agent-put-away");
+    let sp = rt.state.b.current();
+    assert_eq!((sp.active, sp.folder(fid).is_none()), (Some(seen), true));
+    assert_eq!(sp.tabs, [theirs, vec![seen]].concat(), "under their own, as one of them");
+    assert_eq!(rt.state.b.archived_folders.last().unwrap().folder.tabs.len(), 3);
+    // One they kept is theirs.
+    let mut rt = run_scene("agent-pill-answered", STANDARD, |_| {});
+    frames(&mut rt, 120);
+    rt.update(|s, _| s.convert_folder(fid, Section::Kept));
+    frames(&mut rt, 5);
+    click(&mut rt, "agent-put-away");
     assert!(rt.state.b.current().folder(fid).is_some());
+}
+
+#[test]
+fn an_agent_s_tabs_never_take_the_person_s_numbers() {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    let sp = rt.state.b.current();
+    let f = sp.agent_folders().next().unwrap();
+    assert!(f.open && f.tabs.len() == 4);
+    let mine: Vec<TabId> = sp.pinned.iter().chain(&sp.tabs).copied().collect();
+    assert_eq!(rt.state.numbered_slots(), mine);
+    // Under their tabs, and still a stop for next and previous tab.
+    assert_eq!(rt.state.visible_ordered(), [mine.clone(), f.tabs.clone()].concat());
+    let (last, folder) = (rect_of(&rt, &format!("tab-{}", mine.last().unwrap().0)).unwrap(), rect_of(&rt, &format!("folder-{}", f.id.0)).unwrap());
+    assert!(folder[1] >= last[1] + last[3]);
+    send_key(&mut rt, cmd('9').key.clone(), cmd('9').mods);
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.b.current().active, mine.last().copied());
 }
 
 #[test]

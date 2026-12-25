@@ -200,7 +200,11 @@ fn a_drag_held_near_an_edge_scrolls_to_every_section() {
     settle(&mut rt);
     let max = rt.scroll_max_f64("sidebar-scroll").unwrap().1;
     assert!(offset(&rt) >= max - 1.0, "the list scrolled down: {} of {max}", offset(&rt));
-    let end = (v[0] + 100.0, v[1] + v[3] - 6.0);
+    // (The agent's folder is under them, at the list's foot.)
+    let list = rect(&rt, "tab-list");
+    let end = (v[0] + 100.0, list[1] + list[3] - 3.0);
+    rt.pointer_move(end.0, end.1);
+    rt.frame(1.0 / 60.0);
     assert!(matches!(over(&rt), Some(Spot::Gap { pinned: false, .. })), "{:?}", over(&rt));
     rt.pointer_up(end.0, end.1);
     settle(&mut rt);
@@ -241,7 +245,8 @@ fn the_wheel_moves_the_drop_mark_across_sections() {
 fn empty_space_and_each_section_keep_their_drop_and_menu() {
     let mut rt = scene("folders-agent", (1000.0, 1100.0), |_| {});
     let v = rect(&rt, "sidebar-scroll");
-    let low = (v[0] + 100.0, v[1] + v[3] - 4.0);
+    let list = rect(&rt, "tab-list");
+    let low = (v[0] + 100.0, list[1] + list[3] - 4.0);
     let id = title(&rt.state, "Averau · full");
     lift(&mut rt, &format!("tab-{}", id.0));
     rt.pointer_move(low.0, low.1);

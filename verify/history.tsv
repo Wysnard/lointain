@@ -6186,3 +6186,4 @@ ts	id	event	commit	hash	note	result
 2026-12-25T18:29:03Z	extensions-dock	sync	5819233f	3359996e49cafdbe	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
 2026-12-25T18:29:03Z	agent-words-kept	run	5819233f	96aac798583f8d04	exit 0, 5.8 s	holds
 2026-12-25T18:29:09Z	agent-words-kept	sync	5819233f	96aac798583f8d04	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:38:34Z	agent-words-kept	mutate	98c6a591	21559ddd2278315e	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11

@@ -176,18 +176,13 @@ impl Browser {
         let s = self.space_mut(space).expect("checked");
         let pos = s.folders.iter().position(|f| f.id == fid).expect("checked");
         let folder = s.folders.remove(pos);
-        // Find insertion index in `s.folders` corresponding to `section_index` within `target_section`.
-        let mut seen = 0usize;
-        let mut insert_at = s.folders.len();
-        for (i, f) in s.folders.iter().enumerate() {
-            if f.section == target_section {
-                if seen == section_index {
-                    insert_at = i;
-                    break;
-                }
-                seen += 1;
-            }
-        }
+        // Right after the one it follows in the sidebar, or before the first.
+        let order: Vec<FolderId> = s.folders_in(target_section).map(|f| f.id).collect();
+        let at = |fid: FolderId| s.folders.iter().position(|f| f.id == fid).expect("in this Space");
+        let insert_at = match section_index.checked_sub(1) {
+            Some(before) => at(order[before]) + 1,
+            None => order.first().map_or(s.folders.len(), |&first| at(first)),
+        };
         s.folders.insert(insert_at, folder);
         Ok(())
     }

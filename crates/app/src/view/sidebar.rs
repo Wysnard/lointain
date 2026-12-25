@@ -257,7 +257,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let has_kept = sp.has_kept_content()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
         || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
-    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some()
+    let has_reg_folders = sp.own_folders().next().is_some()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
     let in_private = s.b.in_private();
     let has_visible_downloads = s.config.downloads.sidebar
@@ -436,7 +436,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                     .map(|gap| Spot::Gap { pinned: false, gap })
             }
             DragItem::Folder(_) => {
-                let count = s.b.current().folders_in(Section::Regular).count();
+                let count = s.b.current().own_folders().count();
                 Some(Spot::FolderOrder { section: Section::Regular, gap: count })
             }
             DragItem::History(_) => None,
@@ -566,7 +566,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     if let Some(rf) = reg_folders_el {
         list = list.child(rf);
     }
-    pane = pane.child(list.child(rest));
+    list = list.child(rest);
+    if let Some(agents) = agent_folders_section(s, l, active, reduced_motion) {
+        list = list.child(agents);
+    }
+    pane = pane.child(list);
     c = c.child(crate::space_swipe::pane(s, l, pane));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
@@ -1236,11 +1240,19 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
     ))
 }
 
+/// The folders agents work in, at the foot of the list: they push none of the person's tabs down.
+fn agent_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
+    let sp = s.b.current();
+    let own = sp.own_folders().count();
+    let blocks: Vec<El> = sp.agent_folders().enumerate().map(|(i, f)| folder_block(s, l, f.id, own + i, active, reduced_motion)).collect();
+    (!blocks.is_empty()).then(|| col().key("agent-folders").multiselectable(true).w_full().shrink_by(0.0).children(blocks))
+}
+
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
 fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
+    let reg_folders: Vec<FolderId> = sp.own_folders().map(|f| f.id).collect();
     if reg_folders.is_empty() && !creating_reg {
         return None;
     }
