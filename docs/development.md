@@ -63,18 +63,7 @@ scripts/bundle.sh && scripts/check-live.sh
 
 ## README pictures
 
-They are drawn headlessly from the demo scenes. After a visible change, draw them again:
-
-```sh
-cargo build -p lointain --features tooling
-L=target/debug/lointain
-$L --scene start --script crates/app/tests/steps/readme-bar.json --video target/bar.mp4 --fps 20 --frames 250 --size 1100x700 --scale 2
-ffmpeg -y -i target/bar.mp4 -vf scale=1540:-1:flags=lanczos -c:v libwebp_anim -loop 0 -quality 80 docs/images/command-bar.webp
-swift scripts/icon.swift target/Lointain.iconset && cp target/Lointain.iconset/icon_256x256.png docs/images/icon.png
-$L --scene settings-logins --snap docs/images/space-logins.png --settle --size 1100x640 --scale 2
-$L --scene agent-chat --snap docs/images/ask-your-agent.png --settle --size 1100x560 --scale 2
-$L --scene folders-bar-scope --snap docs/images/folders.png --settle --size 1100x716 --scale 2
-```
+`scripts/readme-media.sh` draws the clip, the pictures and the icon again from the demo scenes, with no focus taken. Run it after a change they show.
 
 ## Workspace layout
 
