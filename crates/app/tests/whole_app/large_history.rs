@@ -123,9 +123,11 @@ fn a_large_history_never_holds_up_the_browser_ui() {
     let mut slowest: f64 = 0.0;
     let mut opened = false;
     let mut took = None;
-    // The database first, then a few frames for the answers.
-    while took.is_none_or(|t: std::time::Duration| at.elapsed() < t + std::time::Duration::from_millis(200)) {
-        assert!(at.elapsed().as_secs() < 30, "the expiry never ended");
+    // The visits go first. The database then empties its log, however long the disk takes, and only
+    // then tells the browser, which reads its list again: pages keep one of their five visits.
+    let told = |rt: &Runtime<State>| rt.state.history.iter().all(|h| h.visits < 5);
+    while took.is_none() || !told(&rt) {
+        assert!(at.elapsed().as_secs() < 30, "the expiry never ended, or the browser never heard of it");
         let frame = std::time::Instant::now();
         if !std::mem::replace(&mut opened, true) {
             rt.frame(1.0 / 60.0);
