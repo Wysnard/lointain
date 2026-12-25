@@ -317,7 +317,7 @@ pub const ALL: &[Page] = &[
             "Use it for anything that sits in the sidebar’s list: a tab, a kept link, a finished download.",
             "The row on screen is lifted. Only one is.",
         ],
-        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "close_button", "keys_on"],
+        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "close_button", "tab_number", "keys_on"],
         ..NONE
     },
     Page {
@@ -329,7 +329,7 @@ pub const ALL: &[Page] = &[
         import: "use lointain_ui::sidebar;",
         prefix: "tile_",
         when: &["Use tiles for a handful of pages people know by their icon. With more than eight, a list is quicker to read."],
-        pieces: &["pin_tile", "pin_active", "pin_chosen", "pin_hover"],
+        pieces: &["pin_tile", "pin_active", "pin_chosen", "pin_number", "pin_hover"],
         ..NONE
     },
     Page {

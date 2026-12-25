@@ -984,6 +984,7 @@ impl State {
             sent_card_rect: self.bar.sent_card_rect,
             scrolled: 0.0,
             drawn: Default::default(),
+            held: Default::default(),
         };
         self.bar.sel = self.first_sel();
         crate::sync_bar_overlay(self, None, false, tx);

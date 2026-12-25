@@ -172,6 +172,16 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let mods = lointain_core::keys::Chord::parse(arg).map_or(0, |c| c.flags());
             engine::press_in_key_window(mac, ch, mods, if name == "hold-window" { 5 } else { 0 });
         }
+        // ⌘ held over the page: "modifiers=cmd", with a letter "modifiers=cmd+j", let go "modifiers=".
+        "modifiers" => {
+            const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
+            let letter = arg.strip_prefix("cmd+").and_then(|l| l.chars().next()).and_then(|c| Some((MAC.find(c)? as u16, c)));
+            if let Some(t) = s.b.current().active {
+                engine::hold_modifiers(t.0, if arg.starts_with("cmd") { 128 } else { 0 }, letter);
+            }
+        }
+        // "numbers?=WHEN" names the moment in the line it prints.
+        "numbers?" => eprintln!("[poke] numbers {arg} shown={}", s.tab_numbers.shown()),
         // The row the keys are on in the sidebar, whether the page has them instead, and how many
         // tabs and shelved folders there are.
         "sidebar-keys?" => eprintln!(

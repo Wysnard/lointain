@@ -722,16 +722,18 @@ impl State {
         }
     }
 
-    /// Tabs in the current space in the sidebar's order: what ⌘1–9 and ⌃Tab walk. An open
+    /// Tabs in the current space in the sidebar's order, a closed folder's too: what next and
+    /// previous tab walk. An open
     /// extension page is a row like any other tab (its dock button shows it too), so the numbers
     /// never shift when the dock scrolls.
     pub fn visible_ordered(&self) -> Vec<TabId> {
         self.b.current().ordered().collect()
     }
 
-    /// Next and previous tab walk the same slots as ⌘1–9: a split pair is one stop.
+    /// Next and previous tab: a split pair is one stop, as for ⌘1–9, and a closed folder's tabs
+    /// are stops too, so the keys can reach them.
     pub fn cycle_tab(&mut self, dir: isize) {
-        let order = self.numbered_slots();
+        let order = self.slots_of(self.visible_ordered());
         if order.is_empty() {
             return;
         }
@@ -742,11 +744,20 @@ impl State {
         self.select(next);
     }
 
-    /// What ⌘1–9 count: the sidebar's rows, so a split pair (one row, or one pin tile) is one
-    /// number. It goes to the side of the pair used last, the one it would show focused.
+    /// What ⌘1–9 count: the tabs the sidebar shows a row for, so none in a closed folder, nor in
+    /// one an agent's own tab stands for.
     pub fn numbered_slots(&self) -> Vec<TabId> {
+        self.slots_of(self.visible_ordered().into_iter().filter(|id| self.has_row(*id)).collect())
+    }
+
+    fn has_row(&self, id: TabId) -> bool {
+        self.b.current().folder_of(id).is_none_or(|f| f.open && !self.tasks.chats.contains_key(&f.id))
+    }
+
+    /// `order` with a split pair (one row, or one pin tile) as one stop: the side of the pair used
+    /// last, the one it would show focused.
+    fn slots_of(&self, order: Vec<TabId>) -> Vec<TabId> {
         let sp = self.b.current();
-        let order = self.visible_ordered();
         let used = |id: TabId| self.b.tab(id).map_or(0, |t| t.last_active);
         let mut slots = Vec::with_capacity(order.len());
         for (i, &id) in order.iter().enumerate() {
@@ -759,15 +770,19 @@ impl State {
         slots
     }
 
-    /// ⌘1–9. The number of the split pair you are already in goes to its other side, so the
-    /// same key walks between the two pages.
+    /// Where ⌘`n` goes, of `slots` ([`Self::numbered_slots`]). The number of the split pair you
+    /// are already in goes to its other side, so the same key walks between the two pages.
+    pub fn numbered_tab(&self, slots: &[TabId], n: u8) -> Option<TabId> {
+        let id = *if n == 9 { slots.last() } else { slots.get(n as usize - 1) }?;
+        let sp = self.b.current();
+        let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a))).filter(|o| self.has_row(*o));
+        Some(other.unwrap_or(id))
+    }
+
+    /// ⌘1–9.
     pub fn nth_tab(&mut self, n: u8) {
-        let order = self.numbered_slots();
-        let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
-        if let Some(&id) = pick {
-            let sp = self.b.current();
-            let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a)));
-            self.select(other.unwrap_or(id));
+        if let Some(id) = self.numbered_tab(&self.numbered_slots(), n) {
+            self.select(id);
         }
     }
 

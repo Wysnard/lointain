@@ -65,20 +65,30 @@ pub fn key_cap(l: &Look, keys: &str) -> El {
 }
 
 /// The Return cap at the end of the selected row, in the danger tone when Enter destroys something.
-pub fn return_cap(l: &Look, danger: bool) -> El {
+/// `chord` writes the keys held with it ("⌘↵") in place of the glyph.
+pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
     let (bg, border, ink) = if danger {
         let dt = l.danger_tone();
         (if l.dark { dt.fill } else { Color::WHITE.alpha(0.80) }, dt.border, dt.ink)
     } else {
         cap_colors(l)
     };
-    cap(bg, border, icon(&icons::RETURN, 12.0).color(ink))
+    cap(
+        bg,
+        border,
+        match chord {
+            Some(keys) => text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink),
+            None => icon(&icons::RETURN, 12.0).color(ink),
+        },
+    )
 }
 
 /// The digit that runs a row ("⌘3"), at its trailing edge: plain and in one column, so it never
-/// reads as the command's own shortcut, which is a key cap.
-pub fn row_number(l: &Look, n: usize) -> El {
-    row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, 450.0).features("'tnum' 1")).color(meta(l, false)))
+/// reads as the command's own shortcut, which is a key cap. `lit` while ⌘ is held: the digit is
+/// all that is left to press.
+pub fn row_number(l: &Look, n: usize, lit: bool) -> El {
+    let (weight, ink) = if lit { (650.0, l.ink) } else { (450.0, meta(l, false)) };
+    row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, weight).features("'tnum' 1")).color(ink))
 }
 
 /// A footer hint: a key cap and what it does.
@@ -138,12 +148,13 @@ pub fn select_row(r: El, l: &Look, danger: Option<ModeTone>) -> El {
     r.fill(danger.map_or_else(|| selected_wash(l), |dt| dt.row_fill)).child(marker(l, danger.map_or(l.accent, |dt| dt.ink), RESULT_ROW))
 }
 
-/// What Enter does on the selected row: the verb (when there is room) and the Return cap.
-pub fn action_cue(l: &Look, verb: &str, danger: Option<ModeTone>, show_verb: bool) -> El {
+/// What Enter does on the selected row: the verb (when there is room) and the Return cap, with the
+/// keys held with it when there are any (`chord`, "⌘↵").
+pub fn action_cue(l: &Look, verb: &str, danger: Option<ModeTone>, show_verb: bool, chord: Option<&str>) -> El {
     let mut cue = row().shrink_by(0.0).gap(8.0).center_y();
     if show_verb {
         let ink = danger.map_or(l.muted, |dt| dt.ink);
         cue = cue.child(text(verb.to_string()).font(l.font(12.0, if danger.is_some() { 600.0 } else { 450.0 })).color(ink));
     }
-    cue.child(return_cap(l, danger.is_some()))
+    cue.child(return_cap(l, danger.is_some(), chord))
 }

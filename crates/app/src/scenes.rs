@@ -8,6 +8,13 @@ use super::*;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Demo & command bar ---------------------------------------------------------------------
     ("demo", |_| {}),
+    // ⌘ held over the page: the tabs' numbers.
+    ("sidebar-command-held", |s| s.tab_numbers.show_now()),
+    ("sidebar-command-held-split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.tab_numbers.show_now();
+    }),
     ("bar", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -1365,6 +1372,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // the run as it goes and asks, its answer short and in full, and each way it can fail.
     ("ask-bar", |s| {
         demo_ask_bar(s);
+    }),
+    // The same with ⌥ held: the agent's line has the selection. And ⌘ held over a search.
+    ("ask-bar-option", |s| {
+        demo_ask_bar(s);
+        s.bar.held = crate::bar_modifiers::Held::Option;
+    }),
+    ("bar-command-held", |s| {
+        demo_ask_bar(s);
+        s.bar.query = rune::TextEdit::new("rune");
+        s.bar.last_len = 4;
+        s.bar.held = crate::bar_modifiers::Held::Command;
     }),
     ("ask-bar-private", |s| {
         demo_private(s);

@@ -306,6 +306,9 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
         .on_press(move |s: &mut State| s.select(id))
         .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("pin-{}", id.0), tx))
         .child(center_el);
+    if let Some(keys) = crate::tab_numbers::of(s, id) {
+        tile = tile.child(ui_sidebar::pin_number(l, &keys));
+    }
     if !half && t.open && (hovered || focused || chosen) && s.drag.is_none() {
         tile = tile.child(
             row()

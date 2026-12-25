@@ -286,6 +286,12 @@ mark = "bar"
 note = "⌥↵ gives what was typed to the person's own agent instead of the search engine."
 
 [[journey.row.step]]
+name = "Hold ⌥"
+scene = "ask-bar-option"
+mark = "bar"
+note = "The selection leaves the list for the agent's line, so it is clear where Return will send the words."
+
+[[journey.row.step]]
 name = "Follow the Agent tab"
 scene = "agent-chat-working"
 mark = "page"

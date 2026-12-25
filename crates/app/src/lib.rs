@@ -11,6 +11,7 @@ pub mod answer;
 pub mod appearance;
 pub mod audio;
 pub mod bar;
+pub mod bar_modifiers;
 pub mod bar_numbers;
 pub mod bookmark_import;
 pub mod cli;
@@ -66,6 +67,7 @@ pub mod stories;
 pub mod suggest;
 pub mod switcher;
 pub mod tab_menu;
+pub mod tab_numbers;
 pub mod tab_selection;
 pub mod toast;
 pub mod view;
@@ -275,6 +277,8 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
         E::SwitcherStep { .. } => "SwitcherStep",
         E::SwitcherCommit => "SwitcherCommit",
         E::SwitcherCancel => "SwitcherCancel",
+        E::CommandHeld { .. } => "CommandHeld",
+        E::CommandUsed => "CommandUsed",
         E::PageContextMenu(..) => "PageContextMenu",
         E::PageContextMenuDismiss { .. } => "PageContextMenuDismiss",
         E::Ready => "Ready",
@@ -564,6 +568,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= page_menu::settle_focus(s, clock, tx);
     changed |= sidebar_peek::poll(s, clock, tx);
     changed |= sidebar_keys::poll(s, tx);
+    changed |= tab_numbers::poll(s, clock, tx);
     changed |= s.poll_pending_move(clock, tx);
     changed |= hover_preview::poll(s, clock, tx);
     changed |= copy_hint::poll(s, clock, tx);
