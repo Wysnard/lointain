@@ -1,5 +1,5 @@
 -- Example mods. Every command registered here shows up in the command bar (Cmd+T).
--- Save this file and the commands update at once. The API is in the README.
+-- Save this file and the commands update at once. The API is in docs/configuration.md.
 
 lointain.command({ id = "random-article", title = "Random Wikipedia article", keywords = "wiki read surprise" }, function()
   lointain.open("https://en.wikipedia.org/wiki/Special:Random")

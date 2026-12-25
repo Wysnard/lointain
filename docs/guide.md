@@ -1,0 +1,104 @@
+# What Lointain does
+
+[← Lointain](../README.md)
+
+![Lointain Air start screen in a green Space showing its own logins and the Go anywhere command bar](images/air-start.jpg)
+
+[Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar for tabs and commands, and per-commit frame budgets so scrolling stays smooth.
+
+## One command bar for everything
+
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **62 built-in commands** as you type.
+
+- **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
+- **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
+- **Starts where you are.** Before you type, the bar offers what fits this tab (keep, pin, split, copy its link), then your recent tabs. Press **⌘1**…**⌘9** to run a numbered row.
+- **Quiet by default.** The bar keeps a calm ink wash for ordinary results and reserves rose for destructive confirmations (*Delete space*, *End private*). **⌘K** stays free for web apps.
+
+## Spaces with their own logins
+
+Every Space is its own Chromium profile with separate cookies, logins, site storage, saved passwords, autofill, and permissions. Stay signed into Work and Personal GitHub side by side.
+
+- **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom.
+- **Reloads on move, asks if busy.** Moving a tab reloads it under the destination Space's logins, asking first if the page is in a call, playing media, downloading, or holding typed text. On a sign-in page, a quiet note offers **Open there** if another open Space holds cookies for that site.
+- **Tint, rename, let go, or reset.** Give each Space a pastel wash or any `#hex`, rename it inline, let go of finished projects, or reset a Space to sign out of every site in one step.
+
+![Lointain tinted with a custom peach Space colour and the command bar offering Options and Apply](images/space-colour.png)
+
+## Folders for your tasks, and for agents
+
+A Space is a context. Inside it, folders are the single way to group tabs.
+
+- **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
+- **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
+- **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and opens an Agent tab for the conversation. See [Ask your agent](#ask-your-agent).
+- **Agent folders.** Agents can also open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
+- **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
+
+![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](images/folders.png)
+
+## Ask your agent
+
+Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The Agent tab opens in your current Space. It is a tab like any other: split it with a page to follow the work while you browse.
+
+- **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, a key helper, a gateway or a cloud provider; an API key set in a shell reaches it only when Lointain was started from that shell, not from Finder or the Dock). Lointain offers no login and never reads a credential.
+- **What it can do.** It works in the current Space, with the accounts you are signed in to there: it can read and act on those pages, and send what it reads to any web address. It gets Lointain's ten browser tools and nothing else: no shell, no files, none of your Claude Code settings, hooks or MCP servers. It is told to ask before it buys, sends, posts or deletes anything; that is an instruction, not a guarantee.
+- **What you see.** Follow recent actions, answer questions, or press **Stop**. The agent’s icon marks the web tab the agent last used. Read the full answer, copy it or ask a follow-up in the same conversation. Each request can contain up to 2,000 characters. Closing the Agent tab stops its run.
+- **Downloads.** Pages the run works in save nothing. A page it left behind saves again once you click or type in it, or send it somewhere yourself.
+- **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
+
+Lointain is not made or endorsed by Anthropic.
+
+## Split view, Link Preview, and sleeping tabs
+
+- **Split view.** Press **⌥⌘T** for a split tab, pair two tabs with **Split with…**, or drag a tab onto any page edge. Flip layouts with **⌥⌘\\**, adjust from the hover divider, and press the pair's **⌘1–8** number again to jump between sides.
+- **Link Preview.** **Shift-click** any link or click an outbound link from a pinned tab to read in a floating card without adding sidebar clutter. Links opened from other macOS apps land in a standalone lightweight window.
+- **Sleeping tabs.** Inactive tabs sleep after two hours (configurable), freeing Chromium memory while keeping their row and last snapshot. An optional `[tabs] max_awake` limit (off by default) can also sleep the oldest idle background tabs beyond a chosen count after 30 s. Active tabs, splits, kept/pinned tabs (for `max_awake`), unread background links, tabs marked **Keep awake**, media, calls, downloads, private tabs, running agent folders, and typed forms never sleep.
+
+![Lointain floating Link Preview card over the browser window](images/link-preview.png)
+
+## Private browsing
+
+Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to open Private browsing. By default it uses the dark Night look (`#0B0A10`) with a lavender badge so you always know where you are.
+
+- **Isolated in-memory session.** Private tabs share one throwaway cookie jar and never write to History, suggestions, or your saved session.
+- **Quick to clear.** Close the last private tab, click **End** (with several tabs, click once more to confirm), or quit Lointain to discard every private cookie and tab.
+
+![Lointain Private browsing start screen in the dark Night look](images/private-browsing.jpg)
+
+## Native settings, history, and extensions
+
+Lointain draws its own chrome pages in Rune instead of burying you in Chromium's menus.
+
+- **Native Settings (`⌘,`).** Opens as a regular tab without spawning a Chromium page. Edits `config.toml` and `keys.toml` in place while keeping your comments and dotfiles symlinks intact.
+- **Native History (`⌘Y`).** Every visit, searchable, grouped by date or site: a page shows on each day you visited it. Filter by range, click to open, drag onto a Space dot or kept folder, or clear the last hour, day or week and keep older visits. Visits stay a year, or as long as you choose in Settings → General.
+- **One extension manager.** **Settings → Extensions** manages your extensions (`chrome://extensions` and `chrome://extensions/shortcuts` route directly there). Toggle site access, load unpacked folders with no restart, install from the Chrome Web Store ("Add to Lointain"), and pin extensions to the sidebar dock.
+
+![Lointain Settings showing the Extensions manager, dock pinning, and sidebar extension dock](images/settings-extensions.png)
+
+## Daily browsing tools
+
+- **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
+- **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
+- **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, and Firefox** in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
+
+## Install
+
+Requires **macOS on Apple Silicon**. Frame translucency uses macOS 26 Liquid Glass and falls back on earlier macOS versions.
+
+[Download the latest release](https://github.com/Wysnard/lointain/releases/latest) or build from source. Building requires Rust via `rustup` (uses `rust-toolchain.toml`), **CMake**, and **Ninja** (`brew install cmake ninja`), and takes a few minutes on the first build:
+
+```sh
+git clone https://github.com/Wysnard/lointain.git
+cd lointain
+scripts/install.sh
+```
+
+`scripts/install.sh` builds a release copy into `/Applications/Lointain.app` (matching every CLI and config path in these docs). Update later with `git pull && scripts/install.sh`. Add the CLI to your `PATH` with `/Applications/Lointain.app/Contents/MacOS/lointain install-cli`. Pick Lointain in **System Settings → Desktop & Dock → Default web browser** to open links from other apps in Lointain. To try an isolated dev build without touching `/Applications`, run `scripts/run.sh` instead (see [Development](development.md)).
+
+Homebrew (requires **macOS Sonoma 14+**) installs the app, strips quarantine, and links the `lointain` CLI:
+
+```sh
+brew tap Wysnard/lointain https://github.com/Wysnard/lointain
+brew install --cask lointain
+```

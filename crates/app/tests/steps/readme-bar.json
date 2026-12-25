@@ -1,0 +1,14 @@
+[
+  {"t": 0.8, "type": "key", "name": "t", "cmd": true},
+  {"t": 1.4, "type": "type", "text": "wiki", "every": 0.11},
+  {"t": 3.2, "type": "key", "name": "Escape"},
+  {"t": 3.6, "type": "key", "name": "t", "cmd": true},
+  {"t": 4.0, "type": "type", "text": "colour", "every": 0.09},
+  {"t": 5.3, "type": "key", "name": "ArrowRight"},
+  {"t": 6.0, "type": "key", "name": "ArrowDown"},
+  {"t": 6.7, "type": "key", "name": "ArrowDown"},
+  {"t": 7.6, "type": "key", "name": "Enter"},
+  {"t": 8.6, "type": "key", "name": "t", "cmd": true},
+  {"t": 9.0, "type": "type", "text": "settings", "every": 0.08},
+  {"t": 10.5, "type": "key", "name": "Enter"}
+]

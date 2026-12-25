@@ -1,0 +1,23 @@
+# Honest limits
+
+[← Lointain](../README.md)
+
+Lointain is early software with deliberate trade-offs. Here is what does not work today:
+
+- **macOS on Apple Silicon only.** Windows and Linux would need native window glue in `crates/engine`. The Homebrew cask targets macOS Sonoma (14) or later.
+- **Liquid Glass needs macOS 26.** Frame translucency uses `NSGlassEffectView` on macOS 26 and falls back to popover material on earlier macOS versions (unverified live there).
+- **No DRM or proprietary codecs.** Stock CEF builds omit Widevine DRM (Netflix, Disney+) and H.264/AAC (VP9 and AV1 play fine).
+- **Chrome Web Store extensions live in the first Space.** Unpacked extensions in `config.toml` run in every Space. Web Store extensions install into the first Space and appear in **Settings → Extensions**. Installing from the store while in another Space is not yet listed or docked there.
+- **Extension popups use Lointain's panel.** Lointain loads popups in its own floating window anchored to the page and routes `chrome.tabs.query` to the page underneath. Extensions relying strictly on Chrome's `activeTab` grant (without host permissions), `chrome.action.openPopup()`, badge text, or background-only click handlers (with no popup/side panel/options page) have limited support. uBlock Origin Lite and password managers have not been tried in the popup panel yet, and extensions in Private browsing are untested and may not run there.
+- **Ad-hoc signing and Keychain.** Release and ad-hoc builds use Chromium's mock keychain (a fixed key, so data at rest is not protected by your login Keychain) so macOS does not prompt on every rebuild. Signing with your own Apple Development certificate (`scripts/bundle.sh`) uses your login Keychain instead. Touch ID passkeys stored on this Mac do not work yet because Chromium requires a signed keychain access group. Passwords and hardware security keys work normally.
+- **Favicons** come from `/favicon.ico` because Chrome-style CEF does not expose page `<link rel="icon">` tags. Sites without one show a clean letter mark.
+- **Downloads** save straight to your configured folder with no save dialog (`name (1).ext` on collision). Lointain closes Chromium's own download bubble by its English title, so it may still show on non-English macOS.
+- **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields (inputs, textareas, checkboxes, radios, selects, and `contenteditable` composers, including open shadow roots). They cannot see cross-origin iframe players, Web Audio, closed shadow roots, or in-flight background requests. Right-click a tab and choose **Keep awake** to exempt it for the session, or set `[tabs] sleep_after = 0` and `[tabs] max_awake = 0` (the default) to turn automatic sleeping off.
+- **Sign-in popups** open in their own small window when a page calls `window.open` with a size. Real Google or GitHub sign-in flows remain untried.
+- **Tab dragging and Spaces.** You cannot tear a tab out into a new window, drag tabs while the sidebar is hidden, or drag Spaces yet. Custom engines for the bar's search picker are not configurable in `config.toml` yet.
+- **Ask your agent runs Claude Code only**, one request at a time in each Agent tab. It cannot use a drop-down, a file picker or a date field, or read inside frames. An API key kept in Claude Code's `settings.json` `env` block is not carried into a run.
+- **No sync and no mod store yet.**
+
+## Roadmap (not built yet)
+
+- **Other agents from the bar.** Codex and OpenCode, as Claude Code works today.
