@@ -1,11 +1,11 @@
 //! The docs of Lointain's components, drawn by Rune with those same components: every preview is
 //! the component itself, to point at, focus and press. One page in web document mode, as the site
 //! is: the browser scrolls real headings, words and links, and `--html` writes the same page out
-//! for a browser without WebGPU. A prototype: Button and Icon button only.
+//! for a browser without WebGPU.
 //!
-//! What it says comes from the code: the options from the doc comments in `crates/ui/src/button.rs`
-//! and the examples' words and code from `examples.rs` (`source.rs` reads both). Only when to use a
-//! button is written here (`page.rs`).
+//! What a page says comes from the code: the options from the doc comments in `crates/ui` and the
+//! examples' words and code from `examples.rs` (`source.rs` reads both). Only when to use a
+//! component is written by hand (`pages.rs`).
 
 #![forbid(unsafe_code)]
 
@@ -17,13 +17,16 @@ use rune::{App, AppSpec};
 
 mod examples;
 mod page;
+pub mod pages;
 mod parts;
 mod play;
 pub mod source;
+mod web;
 
-/// What a visitor changed.
-#[derive(Default)]
+/// The page that is open, and what a visitor changed on it.
 pub struct Docs {
+    /// Its place in `pages::ALL`.
+    pub page: usize,
     /// Private Night instead of Air.
     pub night: bool,
     /// The examples showing their code.
@@ -31,9 +34,37 @@ pub struct Docs {
     /// The example whose code was copied last.
     pub copied: Option<&'static str>,
     pub play: play::Play,
+    // What the examples set.
+    swipe: bool,
+    pdfs: bool,
+    side: &'static str,
+    glass: &'static str,
+    keep: &'static str,
+}
+
+impl Default for Docs {
+    fn default() -> Docs {
+        Docs {
+            page: pages::at(&web::path()),
+            night: web::read_night(),
+            code: BTreeSet::new(),
+            copied: None,
+            play: play::Play::default(),
+            swipe: true,
+            pdfs: false,
+            side: "left",
+            glass: "medium",
+            keep: "30",
+        }
+    }
 }
 
 impl Docs {
+    /// Turns to another page, as it opens.
+    fn open(&mut self, page: usize) {
+        *self = Docs { page, night: self.night, ..Docs::default() };
+    }
+
     fn look(&self) -> Look {
         let air = Theme::default_theme();
         if self.night {
@@ -45,16 +76,21 @@ impl Docs {
     }
 }
 
+/// A scene for each page, by its slug: `--html` writes each one out.
 const SCENES: &[(&str, fn(&mut Docs))] = &[
-    ("air", |_| {}),
+    ("button", |s| s.open(0)),
+    ("icon-button", |s| s.open(1)),
+    ("switch", |s| s.open(2)),
+    ("segmented-control", |s| s.open(3)),
     ("night", |s| s.night = true),
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
 
 pub fn app() -> App<Docs> {
+    let title = format!("{} · Lointain components", pages::ALL[pages::at(&web::path())].title);
     // The fixed-width face Rune brings along, by name: a browser has no other for code.
     let families = ("Inter", if cfg!(target_arch = "wasm32") { "IBM Plex Mono" } else { "ui-monospace" });
-    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new("Button · Lointain components", (1200.0, 900.0), Docs::default, page::view) }).web_document()
+    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) }).web_document()
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
@@ -80,35 +116,75 @@ mod tests {
     use rune::Env;
 
     #[test]
-    fn every_option_and_example_says_what_it_is() {
-        for item in ["Button", "IconButton"] {
-            let all = source::options(item);
-            assert!(all.len() > 5, "{item}: {} options", all.len());
-            for o in all {
-                assert!(!o.about.is_empty(), "{item}::{} has no doc comment", o.name);
+    fn every_page_has_its_scene_options_and_examples() {
+        for (i, p) in pages::ALL.iter().enumerate() {
+            let mut s = Docs::default();
+            SCENES.iter().find(|c| c.0 == p.slug).unwrap_or_else(|| panic!("no scene for {}", p.slug)).1(&mut s);
+            assert_eq!(s.page, i, "{}", p.slug);
+            assert_eq!(pages::at(&format!("/docs/{}.html", p.slug)), i);
+            assert_eq!(pages::at(&format!("/{}", p.slug)), i);
+            assert!(examples::ALL.iter().any(|e| e.name.starts_with(p.prefix)), "{} has examples", p.slug);
+            for o in source::options(p.item) {
+                assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
+            }
+            for (item, _) in p.choices {
+                assert!(source::choices(item).iter().all(|c| !c.1.is_empty()), "{item}");
             }
         }
+    }
+
+    #[test]
+    fn every_example_has_its_words_code_and_page() {
         for e in examples::ALL {
-            assert!(source::code(e.name).contains("utton::new("), "{}: its code is found", e.name);
-            assert!(e.title().len() > 2, "{} has a title", e.name);
+            assert!(source::code(e.name).contains("::new(l, "), "{}: its code is found", e.name);
+            let paired = pages::ALL.iter().any(|p| p.pairs.iter().flatten().any(|x| x.0 == e.name));
+            let own = pages::ALL.iter().any(|p| e.name.starts_with(p.prefix));
+            assert!(paired || own, "{} is on no page", e.name);
+            assert!(paired || !e.about().is_empty(), "{} says nothing under its title", e.name);
         }
-        assert_eq!(source::choices("Size").len(), 3);
     }
 
     #[test]
     fn a_preview_is_pressed_and_a_control_changes_it() {
         let mut rt = app().headless_runtime((1200.0, 900.0), Env::new(false, 1.0));
         rt.frame(1.0);
-        rt.click("play-button");
+        rt.click("play-live");
         assert_eq!(rt.state.play.presses, 1);
         rt.click("play-size-large");
         rt.frame(1.0);
-        assert_eq!(rt.presented("play-button").unwrap().0[3], 42.0, "the large size's height");
+        assert_eq!(rt.presented("play-live").unwrap().0[3], 42.0, "the large size's height");
         rt.click("play-disabled");
         rt.frame(1.0);
-        rt.click("play-button");
+        rt.click("play-live");
         assert_eq!(rt.state.play.presses, 1, "a disabled button does nothing");
         rt.click("look-night");
         assert!(rt.state.night);
+    }
+
+    #[test]
+    fn the_words_have_their_column_at_every_width() {
+        for (w, at_least) in [(390.0, 350.0), (760.0, 700.0), (1000.0, 700.0), (1200.0, 700.0), (1600.0, 720.0)] {
+            let mut rt = app().headless_runtime((w, 3000.0), Env::new(false, 1.0));
+            rt.frame(1.0);
+            rt.frame(1.0);
+            let [x, _, width, _] = rt.presented("button-page").unwrap().0;
+            assert!(width >= at_least && x + width <= w, "{w}: {width} wide at {x}");
+        }
+    }
+
+    #[test]
+    fn the_inputs_work_on_their_own_pages() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.frame(1.0);
+        rt.click("nav-segmented-control");
+        rt.frame(1.0);
+        assert_eq!(pages::ALL[rt.state.page].slug, "segmented-control");
+        rt.click("side-right");
+        assert_eq!(rt.state.side, "right");
+        rt.click("side-off-left");
+        assert_eq!(rt.state.side, "right", "a disabled control does nothing");
+        rt.click("nav-switch");
+        rt.frame(1.0);
+        assert_eq!(rt.state.side, "left", "a page opens as it was");
     }
 }

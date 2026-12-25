@@ -33,30 +33,50 @@ pub fn muted_fg(l: &Look) -> Color {
 
 // ---- Switch -------------------------------------------------------------------------------------
 
-/// An on/off switch: for a setting that takes effect at once.
-pub fn toggle_switch<S: 'static>(l: &Look, key: impl Into<String>, label: impl Into<String>, on: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-    let track = if on { active_accent(l) } else { l.wash(0.18) };
-    let thumb_x = if on { 18.0 } else { 2.0 };
-    el()
-        .key(key.into())
-        .role("switch")
-        .checked(on)
-        .focusable(true)
-        .label(label.into())
-        .size(38.0, 22.0)
-        .radius(11.0)
-        .fill(track)
-        .cursor(Cursor::Pointer)
-        .on_press(f)
-        .child(
-            el()
-                .size(18.0, 18.0)
-                .radius(9.0)
-                .fill(Color::WHITE)
-                .shadow(0.0, 2.0, Color::BLACK.alpha(0.20))
-                .pin(Some(thumb_x), Some(2.0), None, None)
-                .transition(Transition::none()),
-        )
+/// An on/off switch, for a setting that takes effect at once.
+pub struct Switch<'a> {
+    l: &'a Look,
+    label: String,
+    on: bool,
+    disabled: bool,
+}
+
+impl<'a> Switch<'a> {
+    /// A switch that is off. `label` is its name for a screen reader: the words beside it are the
+    /// caller's.
+    pub fn new(l: &'a Look, label: impl Into<String>) -> Self {
+        Switch { l, label: label.into(), on: false, disabled: false }
+    }
+
+    /// Whether it is on.
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+
+    /// Faded, and deaf to the pointer and the keys.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The switch, which runs `f` when it is flipped: a click, Return or Space.
+    pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let track = if self.on { active_accent(self.l) } else { self.l.wash(0.18) };
+        let thumb = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(0.0, 2.0, Color::BLACK.alpha(0.20));
+        let b = el()
+            .role("switch")
+            .checked(self.on)
+            .label(self.label)
+            .focusable(!self.disabled)
+            .aria_disabled(self.disabled)
+            .size(38.0, 22.0)
+            .shrink_by(0.0)
+            .radius(11.0)
+            .fill(track)
+            .child(thumb.pin(Some(if self.on { 18.0 } else { 2.0 }), Some(2.0), None, None).transition(Transition::none()));
+        if self.disabled { b.opacity(0.45) } else { b.press_on_return().cursor(Cursor::Pointer).on_press(f) }
+    }
 }
 
 // ---- Segmented control --------------------------------------------------------------------------
@@ -67,85 +87,105 @@ fn segment_weight(label: &str) -> f32 {
     (label.chars().count() as f32 / 4.0).clamp(1.0, 1.5)
 }
 
-/// One of a few options, all of them in view: `current` is the picked one's value. `stretch` shares
-/// the width out between them. The arrow keys move the choice.
-#[allow(clippy::too_many_arguments)]
-pub fn segmented<S: 'static>(
-    l: &Look,
-    r: f32,
-    key_prefix: &str,
-    options: &[(&'static str, String)],
-    current: &str,
-    disabled: bool,
+/// One of a few options, all of them in view. The left and right arrow keys move the choice.
+pub struct Segmented<'a> {
+    l: &'a Look,
+    key: String,
+    options: Vec<(&'static str, String)>,
+    current: String,
     stretch: bool,
-    on_pick: impl Fn(&mut S, &'static str, &mut Tx) + Copy + 'static,
-) -> El {
-    let mut bar = row()
-        .role("radiogroup")
-        .focus_group()
-        .padding(2.0)
-        .gap(2.0)
-        .radius(r)
-        .fill(l.wash(0.055))
-        .border(1.0, quiet_line(l));
-    if stretch {
-        bar = bar.w_full().min_w(0.0);
+    disabled: bool,
+}
+
+impl<'a> Segmented<'a> {
+    /// A segmented control with no options yet. `key` names it on the page: its segments are
+    /// keyed `key-value`.
+    pub fn new(l: &'a Look, key: impl Into<String>) -> Self {
+        Segmented { l, key: key.into(), options: Vec::new(), current: String::new(), stretch: false, disabled: false }
     }
-    let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
-    for (idx, &(val, ref label)) in options.iter().enumerate() {
-        let on = current.eq_ignore_ascii_case(val) && !disabled;
-        let mut b = row()
-            .key(format!("{key_prefix}-{val}"))
-            .role("radio")
-            .checked(on)
-            .aria_disabled(disabled)
-            .focusable(!disabled)
-            .focus_selected(on)
-            .label(label.clone())
-            .h(26.0)
-            .px(if stretch { 5.0 } else { 11.0 })
-            .center()
-            .radius((r - 2.0).max(4.0))
-            .child(
-                text(label.clone())
-                    .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
-                    .color(if on { l.ink } else { muted_fg(l) })
-                    .truncate(),
-            );
+
+    /// Each option: the value it stands for, then the word shown.
+    pub fn options<T: Into<String>>(mut self, options: impl IntoIterator<Item = (&'static str, T)>) -> Self {
+        self.options = options.into_iter().map(|(v, w)| (v, w.into())).collect();
+        self
+    }
+
+    /// The value of the option that is picked.
+    pub fn current(mut self, value: impl AsRef<str>) -> Self {
+        self.current = value.as_ref().to_string();
+        self
+    }
+
+    /// As wide as the room it is given, shared out between the options.
+    pub fn stretch(mut self, stretch: bool) -> Self {
+        self.stretch = stretch;
+        self
+    }
+
+    /// Faded, and deaf to the pointer and the keys.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The control, which runs `f` with the value of the option chosen.
+    pub fn pick<S: 'static>(self, f: impl Fn(&mut S, &'static str, &mut Tx) + Copy + 'static) -> El {
+        let Segmented { l, key, options, current, stretch, disabled } = self;
+        let r = l.t.radius.control;
+        let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
         if stretch {
-            // Like the Appearance popover's transparency levels: a longer label ("Medium") takes
-            // width from its shorter neighbours ("Low", "High") so it never truncates.
-            b = b.grow(segment_weight(label)).w(0.0).min_w(0.0);
+            bar = bar.w_full().min_w(0.0);
         }
-        if !disabled {
-            let next_val = vals[(idx + 1) % vals.len()];
-            let prev_val = vals[(idx + vals.len() - 1) % vals.len()];
-            let (next_key, prev_key) = (format!("{key_prefix}-{next_val}"), format!("{key_prefix}-{prev_val}"));
-            b = b
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut S, tx: &mut Tx| on_pick(s, val, tx))
-                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Right => {
-                        on_pick(s, next_val, tx);
-                        tx.focus(next_key.clone(), true);
-                        true
-                    }
-                    Key::Left => {
-                        on_pick(s, prev_val, tx);
-                        tx.focus(prev_key.clone(), true);
-                        true
-                    }
-                    _ => false,
+        let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
+        for (idx, (val, label)) in options.into_iter().enumerate() {
+            let on = current.eq_ignore_ascii_case(val) && !disabled;
+            let weight = segment_weight(&label);
+            let words = text(label.clone())
+                .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
+                .color(if on { l.ink } else { muted_fg(l) })
+                .truncate();
+            let mut b = row()
+                .key(format!("{key}-{val}"))
+                .role("radio")
+                .checked(on)
+                .aria_disabled(disabled)
+                .focusable(!disabled)
+                .focus_selected(on)
+                .label(label)
+                .h(26.0)
+                .px(if stretch { 5.0 } else { 11.0 })
+                .center()
+                .radius((r - 2.0).max(4.0))
+                .child(words);
+            if stretch {
+                // A longer word ("Medium") takes width from its shorter neighbours ("Low", "High")
+                // so it never truncates.
+                b = b.grow(weight).w(0.0).min_w(0.0);
+            }
+            if !disabled {
+                let next = vals[(idx + 1) % vals.len()];
+                let prev = vals[(idx + vals.len() - 1) % vals.len()];
+                let (next_key, prev_key) = (format!("{key}-{next}"), format!("{key}-{prev}"));
+                b = b.cursor(Cursor::Pointer).on_press(move |s: &mut S, tx: &mut Tx| f(s, val, tx)).on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    let (to, at) = match ev.key {
+                        Key::Right => (next, &next_key),
+                        Key::Left => (prev, &prev_key),
+                        _ => return false,
+                    };
+                    f(s, to, tx);
+                    tx.focus(at.clone(), true);
+                    true
                 });
+            }
+            if on {
+                b = b
+                    .fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
+                    .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
+            } else if !disabled {
+                b = b.hover_fill(l.wash(0.05));
+            }
+            bar = bar.child(b);
         }
-        if on {
-            b = b
-                .fill(if l.dark { l.ink.alpha(0.16) } else { l.page })
-                .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.35) } else { Color::BLACK.alpha(0.08) });
-        } else if !disabled {
-            b = b.hover_fill(l.wash(0.05));
-        }
-        bar = bar.child(b);
+        if disabled { bar.opacity(0.55) } else { bar }
     }
-    if disabled { bar.opacity(0.55) } else { bar }
 }

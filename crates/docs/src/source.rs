@@ -1,6 +1,7 @@
 //! What the page reads from the code it documents.
 
 const BUTTON: &str = include_str!("../../ui/src/button.rs");
+const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One public method of a component.
@@ -33,10 +34,15 @@ fn plain(doc: &str) -> String {
     doc.replace("[`Button::", "`").replace("[`", "`").replace("`]", "`")
 }
 
+/// The file a component is in.
+fn file(item: &str) -> &'static str {
+    if INPUTS.contains(&format!("pub struct {item}<")) { INPUTS } else { BUTTON }
+}
+
 /// Every public method of `item`, in order, with its doc comment.
 pub fn options(item: &str) -> Vec<Opt> {
     let (mut all, mut doc) = (Vec::new(), String::new());
-    for line in block(BUTTON, &format!("impl<'a> {item}<'a> {{")).lines() {
+    for line in block(file(item), &format!("impl<'a> {item}<'a> {{")).lines() {
         if let Some(d) = line.strip_prefix("    /// ") {
             if !doc.is_empty() {
                 doc.push(' ');
@@ -55,7 +61,7 @@ pub fn options(item: &str) -> Vec<Opt> {
 /// A method's arguments after `self`, said plainly.
 fn takes(sig: &str) -> String {
     let mut words = Vec::new();
-    for (ty, said) in [("&'a Look", "the look"), ("&'static Icon", "an icon"), ("Into<String>", "text"), (": bool", "true or false"), (": Size", "Size"), (": Strength", "Strength"), ("Fn(", "what to run")] {
+    for (ty, said) in [("&'a Look", "the look"), ("&'static Icon", "an icon"), ("IntoIterator<", "the options"), ("label: impl Into<String>", "text"), ("words: impl Into<String>", "text"), ("keys: impl Into<String>", "text"), ("key: impl Into<String>", "a key"), ("AsRef<str>", "a value"), (": bool", "true or false"), (": Size", "Size"), (": Strength", "Strength"), ("Fn(", "what to run")] {
         if sig.contains(ty) {
             words.push(said);
         }
@@ -78,6 +84,7 @@ pub fn choices(item: &str) -> Vec<(&'static str, String)> {
 
 /// The code of an example: the body of its function.
 pub fn code(name: &str) -> String {
-    let body = block(EXAMPLES, &format!("fn {name}(l) {{"));
+    let start = EXAMPLES.find(&format!("fn {name}(l, ")).unwrap_or_else(|| panic!("no example {name}"));
+    let body = block(&EXAMPLES[start..], " {");
     body.lines().map(|l| l.strip_prefix("        ").unwrap_or(l)).collect::<Vec<_>>().join("\n").trim().to_string()
 }

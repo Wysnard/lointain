@@ -1,0 +1,66 @@
+name: Deploy component docs
+
+# Builds the component docs (crates/docs, scripts/docs.sh --web) and publishes them to the
+# Cloudflare Pages project `lointain-components`: https://lointain-components.pages.dev, open to
+# anyone with the link and kept out of search engines. Uses the same two secrets as deploy-site.yml.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/docs/**"
+      - "crates/ui/**"
+      - "crates/core/src/theme.rs"
+      - "defaults/themes/**"
+      - "scripts/docs.sh"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/deploy-docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml pins the toolchain and the wasm target; rustup reads it.
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Must match the wasm-bindgen version in Cargo.lock (0.2.130), or web-build.sh refuses.
+      - name: Install wasm-bindgen CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+
+      - name: Build the docs
+        run: scripts/docs.sh --web
+
+      # The first run makes the project; later ones are told it exists, which is fine. A real
+      # problem (a bad token) fails the deploy below.
+      - name: Make the Pages project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages project create lointain-components --production-branch=main || true
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy target/docs-web/site --project-name=lointain-components --branch=main

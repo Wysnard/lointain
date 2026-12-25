@@ -2,7 +2,8 @@
 //! block of code, and a table.
 
 use lointain_ui::button::Button;
-use lointain_ui::{Look, inputs, mix_oklab};
+use lointain_ui::inputs::Segmented;
+use lointain_ui::{Look, mix_oklab};
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
 
 use crate::Docs;
@@ -11,19 +12,24 @@ use crate::Docs;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Width {
     Phone,
-    /// No room for the list of sections.
+    /// The list of components goes above the page.
     Narrow,
+    /// It has a column of its own.
     Wide,
+    /// So do the page's sections.
+    Full,
 }
 
 impl Width {
     pub fn of(w: f32) -> Width {
         if w < 640.0 {
             Width::Phone
-        } else if w < 1000.0 {
+        } else if w < 900.0 {
             Width::Narrow
-        } else {
+        } else if w < 1180.0 {
             Width::Wide
+        } else {
+            Width::Full
         }
     }
 }
@@ -98,7 +104,6 @@ pub fn code_block(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
 /// A preview straight on the page, or its code.
 pub fn example(s: &Docs, l: &Look, name: &'static str, label: &str, live: El, code: String) -> El {
     let showing = s.code.contains(name);
-    let options = [("preview", "Preview".to_string()), ("code", "Code".to_string())];
     let pick = move |s: &mut Docs, which: &'static str, _: &mut Tx| {
         if which == "code" {
             s.code.insert(name);
@@ -106,8 +111,8 @@ pub fn example(s: &Docs, l: &Look, name: &'static str, label: &str, live: El, co
             s.code.remove(name);
         }
     };
-    let tabs = inputs::segmented(l, l.t.radius.control, name, &options, if showing { "code" } else { "preview" }, false, false, pick);
-    let shown = if showing { code_block(s, l, name, code) } else { row().w_full().flex_wrap().child(live) };
+    let tabs = Segmented::new(l, name).options([("preview", "Preview"), ("code", "Code")]).current(if showing { "code" } else { "preview" }).pick(pick);
+    let shown = if showing { code_block(s, l, name, code) } else { row().w_full().child(live) };
     col().key(format!("{name}-example")).role("group").label(label.to_string()).w_full().gap(20.0).pt(16.0).pb(8.0).items_start().child(tabs).child(shown)
 }
 

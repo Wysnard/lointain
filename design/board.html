@@ -31,6 +31,7 @@ header, footer { position: fixed; display: flex; align-items: center; gap: 12px;
 header { top: max(12px, env(safe-area-inset-top)); left: 12px; padding: 8px 14px; }
 header b { font-weight: 650; }
 header small { color: var(--muted); font-size: 12px; }
+header a { color: inherit; font-size: 12px; text-underline-offset: 3px; }
 footer { bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(680px, calc(100vw - 24px)); padding: 10px 10px 10px 16px; }
 footer[hidden] { display: none; }
 footer div { flex: 1; min-width: 0; }
@@ -47,7 +48,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 <main id="view"><div id="world">
 {{WORLD}}
 </div></main>
-<header><b>Lointain user paths</b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small></header>
+<header><b>Lointain user paths</b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small><a href="https://lointain-components.pages.dev/">Components</a></header>
 <nav aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
 <footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
 <script>
