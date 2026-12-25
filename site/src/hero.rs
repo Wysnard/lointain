@@ -800,21 +800,18 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.25)));
 
     // Clickable address pill: reopens and focuses the command bar anytime (like ⌘L in Lointain).
-    let addr = row().key("address").role("button").label("Open command bar")
-        .w_full().h(if bp.phone() { 26.0 } else { 28.0 }).px(10.0).gap(6.0).center_y()
-        .radius(look.t.radius.control).fill(look.wash(0.06))
-        .cursor(Cursor::Pointer).hover(look.wash(0.09))
+    let addr = ui_sidebar::address(&ul, look.t.radius.control, false, false).key("address").role("button").label("Open command bar")
+        .h(if bp.phone() { 26.0 } else { 30.0 })
+        .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.bar.enter_interactive();
             tx.focus(BAR_INPUT, false);
             tx.instant();
         })
-        .child(text(s.bar.host.clone()).font(TextStyle::new(12.0, 400.0)).color(look.ink.alpha(0.78)).truncate().grow(1.0).min_w(0.0));
+        .child(ui_sidebar::address_words(&ul, &s.bar.host, true));
 
     // Space title row backed by the demo browser's real spaces ("Personal" / "Work").
-    let space_head = row().key("space-name").w_full().h(18.0).px(6.0).gap(6.0).center_y()
-        .child(el().size(7.0, 7.0).radius(3.5).fill(space_tint))
-        .child(text(active_space.name.to_uppercase()).font(TextStyle::new(12.0, 500.0).tracking(0.4)).color(look.ink.alpha(0.68)).truncate().grow(1.0).min_w(0.0));
+    let space_head = ui_sidebar::space_title(&ul, space_tint).key("space-name").child(ui_sidebar::space_name(&ul, &active_space.name));
 
     // Arc-style pinned tiles from the active space's real pinned tabs.
     let mut pins = row().key("pins").w_full().gap(5.0);
@@ -847,11 +844,10 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     for (i, sp) in b.spaces.iter().enumerate() {
         let active = i == s.active_space;
         let c = if active { space_tint } else { look.space(i) };
-        let dot = if active {
-            el().size(10.0, 10.0).radius(5.0).fill(c).border(1.0, look.ink.alpha(0.32))
-        } else {
-            el().size(8.5, 8.5).radius(4.25).border(1.5, c.alpha(0.85))
-        };
+        let dot = ui_sidebar::space_dot(&ul, c, active, false);
+        // Every dot is in a ring, so changing Space changes no element.
+        let ring = if active { ui_sidebar::ring_ink(&ul, c) } else { rune::Color::TRANSPARENT };
+        let dot = ui_sidebar::space_ring(ring, 20.0).child(dot);
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).role("button").label(format!("Space {}", sp.name))
                 .size(44.0, 44.0).radius(22.0).center()
@@ -868,7 +864,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(addr)
         .child(space_head.a11y_hidden())
         .child(pins.a11y_hidden())
-        .child(el().key("side-line").w_full().h(1.0).fill(look.wash(0.08)).a11y_hidden())
+        .child(ui_sidebar::rule(&ul).key("side-line").a11y_hidden())
         .child(tabs.a11y_hidden())
         .child(spacer())
         .child(spaces);

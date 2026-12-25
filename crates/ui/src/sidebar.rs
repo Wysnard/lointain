@@ -1,10 +1,12 @@
-//! The sidebar's look: its tokens, the tab row and the pinned tile. Each piece is the shell and
-//! styling only; the caller adds the key, the label and what pressing, hovering or dragging does
-//! (the browser's `view/rows.rs` and `view/pins.rs`, the site's hero).
+//! The sidebar whole: `Sidebar`, the column, and the pieces that go in it from the top down (the
+//! toolbar, the address, the Space's name, the pinned tiles, the tab rows, the folders, the Spaces
+//! at the foot). Each piece is the shell and styling only; the caller adds the key, the label and
+//! what pressing, hovering or dragging does (the browser's `view/sidebar.rs`, `view/rows.rs`,
+//! `view/pins.rs` and `spaces_footer.rs`, the site's hero, the docs).
 
-use rune::{Color, Cursor, El, Icon, TextStyle, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
-use crate::{Edges, Look, mix_oklab};
+use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Tokens -------------------------------------------------------------------------------------
 
@@ -39,12 +41,242 @@ pub fn active_fill() -> Color {
     Color::WHITE.alpha(0.94)
 }
 
+/// A quiet icon in the sidebar, dark themes included.
+pub fn glyph_ink(l: &Look) -> Color {
+    if l.dark { l.muted } else { icon_ink(l) }
+}
+
+/// `glyph` in the quiet ink, darker on Air while the pointer is on the control it is in.
+fn quiet_glyph(l: &Look, glyph: &'static Icon, size: f32, ink: Color) -> El {
+    let g = icon(glyph, size).color(ink);
+    if l.dark { g } else { g.group_color(l.ink) }
+}
+
 /// The hover wash of a small button in a row (mark, close): lighter in dark themes.
 fn button_hover(l: &Look) -> Color {
     if l.dark { l.wash(0.10) } else { hover(l) }
 }
 
+// ---- The column ---------------------------------------------------------------------------------
+
+/// The room left and right of everything in the sidebar.
+pub const PAD: f32 = 10.0;
+/// The room between its parts.
+pub const GAP: f32 = 10.0;
+
+/// The sidebar: a column with the toolbar and the address on top, the Space's own part in the
+/// middle, which takes the room left over, and the Spaces at the foot. Nothing in it has a fill:
+/// it is drawn on the window's own colour.
+pub struct Sidebar<'a> {
+    l: &'a Look,
+    floating: bool,
+    toolbar: Option<El>,
+    address: Option<El>,
+    space: Option<El>,
+    under: Vec<El>,
+    foot: Option<El>,
+    over: Vec<El>,
+}
+
+impl<'a> Sidebar<'a> {
+    /// As wide as the theme's `sidebar_width`, its padding counted.
+    pub fn new(l: &'a Look) -> Self {
+        Sidebar { l, floating: false, toolbar: None, address: None, space: None, under: Vec::new(), foot: None, over: Vec::new() }
+    }
+
+    /// In a card that slides over the page: its own padding, and no toolbar.
+    pub fn floating(mut self, floating: bool) -> Self {
+        self.floating = floating;
+        self
+    }
+
+    /// The line at the top, a `toolbar`.
+    pub fn toolbar(mut self, toolbar: El) -> Self {
+        self.toolbar = Some(toolbar);
+        self
+    }
+
+    /// The address of the page on screen, an `address`.
+    pub fn address(mut self, address: El) -> Self {
+        self.address = Some(address);
+        self
+    }
+
+    /// The Space's own part, a `space_pane`: its name, its pinned tiles and its `list`.
+    pub fn space(mut self, space: El) -> Self {
+        self.space = Some(space);
+        self
+    }
+
+    /// A panel between the list and the foot, such as downloads. They stack in the order given.
+    pub fn under(mut self, panel: Option<El>) -> Self {
+        self.under.extend(panel);
+        self
+    }
+
+    /// The Spaces, a `foot`.
+    pub fn foot(mut self, foot: El) -> Self {
+        self.foot = Some(foot);
+        self
+    }
+
+    /// What floats over the column, such as a menu. It places itself.
+    pub fn over(mut self, panel: Option<El>) -> Self {
+        self.over.extend(panel);
+        self
+    }
+
+    /// The sidebar.
+    pub fn view(self) -> El {
+        let c = col().w(self.l.t.layout.sidebar_width).h_full().px(PAD).pb(if self.floating { 6.0 } else { PAD }).gap(GAP);
+        let c = if self.floating { c.pt(8.0) } else { c };
+        let top = self.toolbar.filter(|_| !self.floating).into_iter().chain(self.address).chain(self.space);
+        c.children(top.chain(self.under).chain(self.foot).chain(self.over).collect::<Vec<_>>())
+    }
+}
+
+/// The line at the very top; its buttons go in as children and end at the right. `lights` leaves
+/// room for the window's own buttons.
+pub fn toolbar(lights: bool) -> El {
+    let r = row().w_full().h(38.0).center_y().gap(2.0);
+    if lights { r.child(el().w(74.0)).child(spacer()) } else { r.child(spacer()) }
+}
+
+/// The Space's own part, between the address and the foot: its name, its pinned tiles and its
+/// list. It takes the room left over.
+pub fn space_pane() -> El {
+    col().w_full().min_h(0.0).grow(1.0).gap(GAP)
+}
+
+/// How far the list fades at an edge that hides rows; a tab brought into view stops clear of it.
+pub const SCROLL_FADE: f32 = 16.0;
+
+/// Everything under the pinned tiles, in one list with one scroll. Its edges fade while rows hide
+/// under them.
+pub fn list() -> El {
+    col().w_full().min_h(0.0).grow(1.0).gap(GAP).scroll(rune::ScrollSpec::default()).scroll_edge_fade(SCROLL_FADE).scroll_margin(SCROLL_FADE)
+}
+
+/// A hairline between two parts of the list.
+pub fn rule(l: &Look) -> El {
+    el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line))
+}
+
+// ---- Address ------------------------------------------------------------------------------------
+
+/// The page's address: `site_button` or `address_icon`, then `address_words`, then any badge.
+/// `site` is for the first of the two, which brings room of its own.
+pub fn address(l: &Look, radius: f32, site: bool, badge: bool) -> El {
+    row()
+        .w_full()
+        .h(36.0)
+        .pl(if site { 4.0 } else { 10.0 })
+        .pr(if badge { 5.0 } else { 10.0 })
+        .gap(if site { 3.0 } else { 8.0 })
+        .center_y()
+        .radius(radius)
+        .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
+        .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
+        .hover_group()
+}
+
+/// The icon at the start of an address with nothing to say about its site.
+pub fn address_icon(l: &Look, glyph: &'static Icon) -> El {
+    quiet_glyph(l, glyph, 14.0, glyph_ink(l))
+}
+
+/// The lock at the start of an address, a button to what the site may do.
+pub fn site_button(l: &Look, radius: f32, glyph: El, open: bool) -> El {
+    let b = row()
+        .size(26.0, 26.0)
+        .center()
+        .radius((radius - 3.0).max(4.0))
+        .hover_group()
+        .hover_fill(if l.dark { l.wash(0.12) } else { hover(l) })
+        .shrink_by(0.0)
+        .child(glyph);
+    if open { b.fill(if l.dark { l.wash(0.14) } else { l.ink.alpha(0.09) }) } else { b }
+}
+
+/// The address itself, or, with no `page`, what to do here.
+pub fn address_words(l: &Look, words: &str, page: bool) -> El {
+    let t = text(words)
+        .font(if l.dark { l.body() } else { regular(l) })
+        .color(match page {
+            false => l.muted,
+            true if l.dark => l.ink,
+            true => ink(l),
+        })
+        .truncate()
+        .min_w(0.0)
+        .shrink();
+    if !l.dark && page { t.group_color(l.ink) } else { t }
+}
+
+// ---- The Space's name ---------------------------------------------------------------------------
+
+/// The line with the Space's name: its colour, then `space_name`.
+pub fn space_title(l: &Look, colour: Color) -> El {
+    row().w_full().h(22.0).pl(6.0).pr(3.0).gap(5.0).center_y().child(title_dot(l, colour))
+}
+
+/// The small dot of the Space's colour before its name.
+pub fn title_dot(l: &Look, colour: Color) -> El {
+    el().size(8.0, 8.0).radius(4.0).fill(colour).border(1.0, dot_edge(l, colour)).shrink_by(0.0)
+}
+
+/// A dot's edge on Air: a shade deeper than its colour, so a pastel one still shows.
+fn dot_edge(l: &Look, colour: Color) -> Color {
+    if l.dark { colour.alpha(0.0) } else { mix_oklab(colour, l.ink, 0.34) }
+}
+
+/// The Space's name, in capitals.
+pub fn space_name(l: &Look, name: &str) -> El {
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .h(22.0)
+        .px(3.0)
+        .center_y()
+        .radius(5.0)
+        .hover_fill(if l.dark { l.wash(0.06) } else { l.ink.alpha(0.045) })
+        .child(text(name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)).truncate().shrink())
+}
+
+/// How many Spaces there are, after the name, when their dots do not all fit at the foot.
+pub fn spaces_count(l: &Look, n: usize) -> El {
+    row()
+        .h(22.0)
+        .px(6.0)
+        .gap(3.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(6.0)
+        .fill(l.wash(0.045))
+        .hover_fill(l.wash(0.09))
+        .child(text(n.to_string()).font(l.font(11.5, 550.0)).color(l.ink))
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.ink))
+}
+
+/// The box a Space's name is typed in, in the title's place: `title_dot`, a text input and a
+/// button to save it.
+pub fn name_box(l: &Look, radius: f32, border: Color) -> El {
+    let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(radius).fill(l.surface).border(1.0, border);
+    if l.dark { b } else { b.shadow(1.0, 4.0, Color::BLACK.alpha(0.06)) }
+}
+
 // ---- Tab row ------------------------------------------------------------------------------------
+
+/// The room over the first row of a list.
+pub const ROW_TOP_FIRST: f32 = 6.0;
+/// The room over and under every other row.
+pub const ROW_PAD_Y: f32 = 1.0;
+
+/// A row in its place in the list. `first` is the list's first; `nested` is in a folder.
+pub fn tab_cell(r: El, first: bool, nested: bool) -> El {
+    let c = el().w_full().pt(if first { ROW_TOP_FIRST } else { ROW_PAD_Y }).pb(ROW_PAD_Y).child(r);
+    if nested { c.pl(16.0) } else { c }
+}
 
 /// The tab row's shell at `height` with corner `radius`: the leading mark slot, the body and any
 /// trailing buttons go in as children, in that order.
@@ -88,6 +320,21 @@ pub fn key_hint(l: &Look, keys: &str, word: &str) -> El {
     row().gap(5.0).center_y().shrink_by(0.0).child(crate::bar::key_cap(l, keys)).child(text(word.to_string()).font(l.font(11.5, 450.0)).color(l.muted))
 }
 
+/// The key list, a `key_hint` for each, at the sidebar's foot while it has the keys.
+pub fn keys_foot(l: &Look, lines: Vec<Vec<El>>) -> El {
+    let line = |hints: Vec<El>| row().w_full().gap(10.0).center_y().children(hints);
+    col().w_full().h(KEYS_FOOT_H).pt(7.0).gap(6.0).border_sides([1.0, 0.0, 0.0, 0.0], l.line).children(lines.into_iter().map(line).collect::<Vec<_>>())
+}
+
+/// How tall the key list is.
+pub const KEYS_FOOT_H: f32 = 58.0;
+
+/// The icon of a page that has none of its own: `glyph` on the Space's colour.
+pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El {
+    let (fill, ink) = if l.dark { (colour.alpha(0.24), colour) } else { (mix_oklab(l.surface, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) };
+    row().size(size, size).center().radius(size * 0.28).fill(fill).child(icon(glyph, (size * 0.72).max(11.0)).color(ink))
+}
+
 /// The leading 21×23 mark button (keep, release, return to the original address) around `glyph`.
 pub fn mark_button(l: &Look, glyph: El) -> El {
     row()
@@ -101,6 +348,22 @@ pub fn mark_button(l: &Look, glyph: El) -> El {
         .cursor(Cursor::Pointer)
         .shrink_by(0.0)
         .child(glyph)
+}
+
+/// The mark of a kept tab, for `mark_button`: full when its row is `lit`, faint when no page is
+/// running behind it (`dim`). `ink` is `glyph_ink`, or the private Space's own.
+pub fn kept_glyph(l: &Look, ink: Color, lit: bool, dim: bool) -> El {
+    let alpha = match (lit, dim) {
+        (true, _) => 1.0,
+        (false, true) => 0.55,
+        (false, false) => 0.72,
+    };
+    quiet_glyph(l, &icons::BOOKMARK_FILLED, 13.0, ink.alpha(alpha))
+}
+
+/// The offer to keep a tab, for `mark_button`, while its row is lit.
+pub fn keep_glyph(l: &Look) -> El {
+    quiet_glyph(l, &icons::BOOKMARK, 13.0, glyph_ink(l))
 }
 
 /// The mark slot's room when no mark shows, so titles line up.
@@ -187,7 +450,139 @@ fn number_text(l: &Look, keys: &str) -> El {
     text(keys.to_string()).font(l.font(11.0, 650.0).features("'tnum' 1")).color(l.ink)
 }
 
+/// The line that opens a new tab, with the key that does it.
+pub fn new_tab(l: &Look, height: f32, radius: f32, keys: &str) -> El {
+    let quiet = if l.dark { l.muted } else { ink(l) };
+    let words = text("New tab").font(if l.dark { l.body() } else { regular(l) }).color(quiet).grow(1.0);
+    let r = row()
+        .w_full()
+        .h(height)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(radius)
+        .hover_group()
+        .hover_fill(if l.dark { l.wash(0.07) } else { hover(l) })
+        .child(quiet_glyph(l, &icons::PLUS, 16.0, glyph_ink(l)))
+        .child(if l.dark { words } else { words.group_color(l.ink) });
+    match keys {
+        "" => r,
+        _ if l.dark => r.child(chord(l, keys)),
+        _ => r.child(text(keys).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85))),
+    }
+}
+
+/// Keys at the end of a line, in a thin outline.
+pub fn chord(l: &Look, keys: &str) -> El {
+    if keys.is_empty() {
+        return el();
+    }
+    row().h(20.0).px(6.0).center_y().radius(5.0).border(1.0, l.line).child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
+}
+
+// ---- Folder -------------------------------------------------------------------------------------
+//
+// A folder's row is a `tab_row` with `folder_chevron`, `folder_body` and, when it is closed,
+// `folder_count`. Under an open one are its tabs, each a `tab_cell` that is nested, and
+// `folder_guide`.
+
+/// Folds and unfolds.
+pub fn folder_chevron(l: &Look, open: bool) -> El {
+    row()
+        .size(21.0, 23.0)
+        .center()
+        .radius(6.0)
+        .hover_fill(button_hover(l))
+        .shrink_by(0.0)
+        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 13.0).color(glyph_ink(l)))
+}
+
+/// The folder's icon and its name. `colour` is its own, pulled toward the ink so a pastel still
+/// reads; `lit` while it is pointed at or its menu is open.
+pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, lit: bool) -> El {
+    let rest = if l.dark { l.ink } else { ink(l) };
+    let tint = colour.map_or(glyph_ink(l), |c| mix_oklab(c, rest, if l.dark { 0.10 } else { 0.22 }));
+    let ink = match lit {
+        true => l.ink,
+        false if l.dark => l.ink.alpha(0.86),
+        false => rest,
+    };
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(8.0)
+        .center_y()
+        .child(icon(&icons::FOLDER, 15.0).color(tint).shrink_by(0.0))
+        .child(text(name.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0))
+}
+
+/// How many tabs a closed folder holds.
+pub fn folder_count(l: &Look, n: usize) -> El {
+    text(n.to_string()).font(l.font(11.5, 400.0).features("'tnum' 1")).color(l.muted).mr(6.0).shrink_by(0.0)
+}
+
+/// The button at a folder's end that opens its menu, while the row is lit.
+pub fn folder_more(l: &Look) -> El {
+    row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted))
+}
+
+/// The line down the left of an open folder's tabs, in its own colour when it has one. A child of
+/// the column that holds them.
+pub fn folder_guide(l: &Look, colour: Option<Color>) -> El {
+    let c = match colour {
+        Some(c) => c.alpha(if l.dark { 0.55 } else { 0.85 }),
+        None if l.dark => Color::WHITE.alpha(0.12),
+        None => l.line,
+    };
+    el().inert().pin(Some(13.0), Some(3.0), None, Some(3.0)).w(1.0).fill(c)
+}
+
+/// What an open folder with no tabs says. `over`: a tab is held over it.
+pub fn folder_empty(l: &Look, over: bool) -> El {
+    let ink = match (over, l.dark) {
+        (true, true) => l.ink.alpha(0.86),
+        (true, false) => ink(l),
+        (false, true) => l.muted.alpha(0.75),
+        (false, false) => icon_ink(l).alpha(0.78),
+    };
+    row().w_full().h(28.0).pl(32.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
+}
+
+/// The box a folder's name is typed in, in its row's place: a text input and a button to save it.
+pub fn folder_box(l: &Look, height: f32, radius: f32, border: Color) -> El {
+    row()
+        .w_full()
+        .h(height)
+        .pl(10.0)
+        .pr(5.0)
+        .gap(8.0)
+        .center_y()
+        .radius(radius)
+        .fill(l.surface)
+        .border(1.0, border)
+        .child(icon(&icons::FOLDER, 15.0).color(glyph_ink(l)).shrink_by(0.0))
+}
+
 // ---- Pinned tile --------------------------------------------------------------------------------
+
+/// The least a tile's cell is wide, its room included: how many fit in a row follows from it.
+pub const PIN_CELL: f32 = 54.0;
+
+/// The grid of pinned tiles in a sidebar `width` wide; each goes in as a `pin_cell`.
+pub fn pins(width: f32) -> El {
+    row().w(width - 2.0 * PAD + 6.0).flex_wrap().mx(-3.0).my(-3.0)
+}
+
+/// A tile in its place in the grid.
+pub fn pin_cell(tile: El) -> El {
+    el().grow(1.0).min_w(PIN_CELL).padding(3.0).child(tile)
+}
+
+/// The button in a tile's corner that closes its page, while the tile is pointed at. The tile stays.
+pub fn pin_close(l: &Look) -> El {
+    let on = if l.dark { l.surface } else { Color::WHITE };
+    row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted))
+}
 
 /// A pinned tile's height.
 pub const PIN_H: f32 = 42.0;
@@ -229,4 +624,63 @@ pub fn pin_chosen(tile: El, l: &Look) -> El {
 /// A whole tile's hover wash.
 pub fn pin_hover(l: &Look) -> Color {
     if l.dark { l.wash(0.10) } else { hover(l) }
+}
+
+// ---- The foot: Spaces ---------------------------------------------------------------------------
+
+/// The foot's height.
+pub const FOOT_H: f32 = 32.0;
+/// A Space's button, across.
+pub const SPACE_SIDE: f32 = 28.0;
+
+/// The line at the foot: a `space_button` for each Space, a spacer, and a few icon buttons.
+pub fn foot() -> El {
+    row().w_full().h(FOOT_H).center_y()
+}
+
+/// A Space's button around its `space_dot`.
+pub fn space_button(dot: El) -> El {
+    row().size(SPACE_SIDE, SPACE_SIDE).center().radius(SPACE_SIDE * 0.5).shrink_by(0.0).child(dot)
+}
+
+/// A Space's dot: full for the one on screen, which goes in a `space_ring`; faint for the others.
+/// `over`: a tab is held over it.
+pub fn space_dot(l: &Look, colour: Color, current: bool, over: bool) -> El {
+    if current {
+        return el().size(12.0, 12.0).radius(6.0).fill(colour).border(1.0, dot_edge(l, colour));
+    }
+    let edge = if l.dark { colour.alpha(0.8) } else { dot_edge(l, colour) };
+    el()
+        .size(10.0, 10.0)
+        .radius(5.0)
+        .fill(if over { colour } else { colour.alpha(if l.dark { 0.0 } else { 0.45 }) })
+        .edge(if over { (1.0, edge) } else { (1.5, edge) })
+}
+
+/// The ring around the dot of the Space on screen, `size` across, held off it by a gap.
+pub fn space_ring(ink: Color, size: f32) -> El {
+    row().size(size, size).radius(size * 0.5).center().shrink_by(0.0).edge((1.5, ink))
+}
+
+/// The ring's colour: a shade deeper than the Space's.
+pub fn ring_ink(l: &Look, colour: Color) -> Color {
+    mix_oklab(colour, l.ink, 0.48)
+}
+
+/// The dot of a Space where something waits for an answer.
+pub fn space_asks(l: &Look, dot: El) -> El {
+    el()
+        .size(16.0, 16.0)
+        .child(row().size(16.0, 16.0).center().child(dot).absolute(0.0, 0.0))
+        .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.page).absolute(10.0, 0.0))
+}
+
+/// The hover wash of a Space's button.
+pub fn space_hover(l: &Look) -> Color {
+    if l.dark { l.wash(0.08) } else { hover(l) }
+}
+
+/// Lights an icon button of the foot whose panel or page is open.
+pub fn foot_open(b: El, l: &Look) -> El {
+    b.fill(if l.dark { l.ink.alpha(0.14) } else { active_fill() }).shade(l.shadow_tab)
 }

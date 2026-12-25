@@ -21,7 +21,7 @@
 //! Idle cost: `step` and `blend` are one `Option` check each; nothing is built while no swipe runs.
 
 use lointain_core::SpaceId;
-use rune::{El, GesturePhase, Tx, WheelEvent, col, el, row, text};
+use rune::{El, GesturePhase, Tx, WheelEvent, col, el, row};
 
 use crate::look::Look;
 use crate::state::State;
@@ -488,31 +488,13 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
     let colour = crate::look::color(sp.color(&s.theme));
-    let dot_ring = if l.dark { colour.alpha(0.0) } else { crate::look::mix_oklab(colour, l.ink, 0.34) };
     let row_h = s.theme.layout.row_height;
     let radius = s.theme.radius.control;
-    let icon_c = if l.dark { l.muted } else { ui::icon_ink(l) };
     // No page running behind it: a resting kept link, or a tab gone to sleep.
     let resting = |tid: TabId| sp.active != Some(tid) && (s.b.tab(tid).is_some_and(|t| !t.open) || s.is_asleep(tid));
 
-    // As `space_title` draws it.
-    let name = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(22.0)
-        .px(3.0)
-        .center_y()
-        .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)).truncate().shrink());
-    let title = row()
-        .w_full()
-        .h(22.0)
-        .pl(6.0)
-        .pr(3.0)
-        .gap(5.0)
-        .center_y()
-        .child(el().size(8.0, 8.0).radius(4.0).fill(colour).border(1.0, dot_ring).shrink_by(0.0))
-        .child(name);
-    let mut c = col().key("space-swipe-ghost").w(w).gap(10.0).role("none").child(title);
+    let title = ui::space_title(l, colour).child(ui::space_name(l, &sp.name));
+    let mut c = col().key("space-swipe-ghost").w(w).gap(ui::GAP).role("none").child(title);
 
     // Pins, as `view::pins` lays its grid out.
     if sp.pinned.is_empty() {
@@ -527,9 +509,9 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
             if sp.active == Some(tid) {
                 tile = ui::pin_active(tile, l, None);
             }
-            el().grow(1.0).min_w(crate::drag::PIN_CELL).padding(3.0).child(tile)
+            ui::pin_cell(tile)
         });
-        c = c.child(row().w(w + 6.0).flex_wrap().mx(-3.0).my(-3.0).children(cells));
+        c = c.child(ui::pins(w + 2.0 * ui::PAD).children(cells));
     }
 
     // A tab row as `view::rows` draws it at rest, with the kept link's mark.
@@ -541,8 +523,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         let mark = if sp.is_preserved(tid) && t.is_away() {
             ui::mark_button(l, rune::icon(&crate::icons::RETURN_ORIGIN, 13.5).color(if l.dark { l.ink } else { l.ink.alpha(0.85) }))
         } else if sp.is_preserved(tid) {
-            let alpha = if dim { 0.55 } else { 0.72 };
-            ui::mark_button(l, rune::icon(&crate::icons::BOOKMARK_FILLED, 13.0).color(icon_c.alpha(alpha)))
+            ui::mark_button(l, ui::kept_glyph(l, ui::glyph_ink(l), false, dim))
         } else {
             ui::mark_spacer()
         };
@@ -555,57 +536,26 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         if active {
             r = r.child(ui::close_button(l, &crate::icons::CLOSE, true));
         }
-        let mut cell = el()
-            .w_full()
-            .pt(if first { crate::drag::ROW_TOP_FIRST } else { crate::drag::ROW_PAD_Y })
-            .pb(crate::drag::ROW_PAD_Y)
-            .child(r);
-        if nested {
-            cell = cell.pl(16.0);
-        }
-        Some(cell)
+        Some(ui::tab_cell(r, first, nested))
     };
 
     // A folder as `folder_block` draws it at rest: its header (a count when closed), and its
     // tabs under it along the guide line when open.
     let folder = |f: &Folder| -> El {
         let own = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
-        let folder_c = own.map_or(icon_c, |c| crate::look::mix_oklab(c, if l.dark { l.ink } else { ui::ink(l) }, if l.dark { 0.10 } else { 0.22 }));
-        let chev = if f.open { &crate::icons::CHEVRON_DOWN } else { &crate::icons::CHEVRON_RIGHT };
-        let mut header = row()
-            .w_full()
-            .h(row_h)
-            .pl(4.0)
-            .pr(5.0)
-            .gap(3.0)
-            .center_y()
-            .child(row().size(21.0, 23.0).center().shrink_by(0.0).child(rune::icon(chev, 13.0).color(icon_c)))
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(8.0)
-                    .center_y()
-                    .child(rune::icon(&crate::icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
-                    .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(if l.dark { l.ink.alpha(0.86) } else { ui::ink(l) }).truncate().grow(1.0)),
-            );
+        let mut header = ui::tab_row(row_h, radius).child(ui::folder_chevron(l, f.open)).child(ui::folder_body(l, f.name.clone(), own, false));
         if let Some(o) = &f.owner {
             header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
         } else if !f.open {
-            header = header.child(text(f.tabs.len().to_string()).font(l.font(11.5, 400.0).features("'tnum' 1")).color(l.muted).mr(6.0).shrink_by(0.0));
+            header = header.child(ui::folder_count(l, f.tabs.len()));
         }
-        let mut block = col().w_full().child(el().w_full().py(crate::drag::ROW_PAD_Y).child(header));
+        let mut block = col().w_full().child(ui::tab_cell(header, false, false));
         if f.open {
             if f.tabs.is_empty() {
-                block = block.child(row().w_full().h(28.0).pl(32.0).center_y().child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(l.muted.alpha(0.75))));
+                block = block.child(ui::folder_empty(l, false));
             } else {
-                let guide = match own {
-                    Some(c) => c.alpha(if l.dark { 0.55 } else { 0.85 }),
-                    None if l.dark => rune::Color::WHITE.alpha(0.12),
-                    None => l.line,
-                };
                 let rows = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true));
-                block = block.child(col().w_full().children(rows).child(el().pin(Some(13.0), Some(3.0), None, Some(3.0)).w(1.0).fill(guide)));
+                block = block.child(col().w_full().children(rows).child(ui::folder_guide(l, own)));
             }
         }
         block
@@ -617,27 +567,14 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     kept.extend(sp.folders_in(Section::Kept).map(folder));
     if !kept.is_empty() {
         if !sp.pinned.is_empty() {
-            c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
+            c = c.child(ui::rule(l));
         }
         c = c.child(zone(kept));
     }
-    c = c.child(el().w_full().px(4.0).child(el().w_full().h(1.0).fill(l.line)));
+    c = c.child(ui::rule(l));
 
     // New tab, as the sidebar draws it at rest.
-    let hint = s.keymap.hint("bar.open");
-    let mut new_tab = row()
-        .w_full()
-        .h(row_h)
-        .px(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius(radius)
-        .child(rune::icon(&crate::icons::PLUS, 16.0).color(icon_c))
-        .child(text("New tab").font(if l.dark { l.body() } else { ui::regular(l) }).color(if l.dark { l.muted } else { ui::ink(l) }).grow(1.0));
-    if !hint.is_empty() {
-        new_tab = new_tab.child(text(hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
-    }
-    c = c.child(new_tab);
+    c = c.child(ui::new_tab(l, row_h, radius, &s.keymap.hint("bar.open")));
     let regular: Vec<El> = sp.own_folders().map(folder).collect();
     if !regular.is_empty() {
         c = c.child(zone(regular));

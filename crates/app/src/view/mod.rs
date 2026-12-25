@@ -436,24 +436,9 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
     crate::start::view(s, l, card(), window_w, card_h)
 }
 
-/// A key cap ("⌘T"); nothing when the command has no key (keys.toml unbound it).
-pub fn chord(l: &Look, keys: &str) -> El {
-    if keys.is_empty() {
-        return el();
-    }
-    row()
-        .h(20.0)
-        .px(6.0)
-        .center_y()
-        .radius(5.0)
-        .border(1.0, l.line)
-        .child(text(keys.to_string()).font(l.font(11.0, 600.0)).color(l.muted))
-}
-
 // Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
 // with the site (`lointain_ui::sidebar`).
 pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover as sidebar_hover, icon_ink as sidebar_icon};
-use lointain_ui::sidebar::{ink as sidebar_ink, regular as sidebar_regular};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     // A click must not take the keys from the page.
@@ -589,12 +574,7 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
     if let Some(px) = host.as_deref().and_then(icons::host_pixels) {
         return icons::brand_el(px, size, (size * 0.22).max(3.0));
     }
-    row()
-        .size(size, size)
-        .center()
-        .radius(size * 0.28)
-        .fill(bg)
-        .child(icon(&icons::GLOBE, (size * 0.72).max(11.0)).color(glyph))
+    lointain_ui::sidebar::page_icon(l, &icons::GLOBE, c, size)
 }
 
 /// What the address pill says: the site's host, Chromium's own pages in full
@@ -781,10 +761,10 @@ mod tests {
         let theme = lointain_core::theme::Theme::default_theme();
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
             let l = Look::new(&theme, hex);
-            let row_fg = blend(sidebar_ink(&l), l.frame);
+            let row_fg = blend(lointain_ui::sidebar::ink(&l), l.frame);
             assert!(contrast(row_fg, l.frame) >= 4.5, "{hex}: inactive tab label contrast < 4.5");
             let addr_bg = blend(Color::WHITE.alpha(0.68), l.frame);
-            let addr_fg = blend(sidebar_ink(&l), addr_bg);
+            let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
             let active_bg = blend(sidebar_active_fill(), l.frame);
             assert!(contrast(l.ink, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");

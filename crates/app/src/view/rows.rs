@@ -8,7 +8,7 @@ use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
 use crate::state::State;
 
 use super::pins::insert_line_color;
-use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover, sidebar_icon};
+use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover};
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
@@ -45,13 +45,7 @@ pub(super) fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: O
         });
     }
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
-    el().key(format!("tab-cell-{}", sp.a.0))
-        .transition(Transition::none())
-        .instant_changes()
-        .w_full()
-        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
-        .pb(drag::ROW_PAD_Y)
-        .child(group)
+    ui_sidebar::tab_cell(group, is_first, false).key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes()
 }
 
 /// One tab's half of a split row.
@@ -384,35 +378,14 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
             .label("Return to original URL")
             .on_press(move |s: &mut State| s.return_to_original(id))
     } else if preserved {
-        let base_c = if s.b.in_private() {
-            crate::private::mark_ink(l)
-        } else if l.dark {
-            l.muted
-        } else {
-            sidebar_icon(l)
-        };
-        let alpha = if hovered || focused || chosen {
-            1.0
-        } else if dim {
-            0.55
-        } else {
-            0.72
-        };
-        let mut g = icon(&icons::BOOKMARK_FILLED, 13.0).color(base_c.alpha(alpha));
-        if !l.dark {
-            g = g.group_color(l.ink);
-        }
-        ui_sidebar::mark_button(l, g)
+        let ink = if s.b.in_private() { crate::private::mark_ink(l) } else { ui_sidebar::glyph_ink(l) };
+        ui_sidebar::mark_button(l, ui_sidebar::kept_glyph(l, ink, hovered || focused || chosen, dim))
             .key(format!("tab-mark-{}", id.0))
             .label("Stop keeping")
             .hover_group()
             .on_press(move |s: &mut State| s.release_tab(id))
     } else if (hovered || focused || chosen) && s.drag.is_none() {
-        let mut g = icon(&icons::BOOKMARK, 13.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
-        if !l.dark {
-            g = g.group_color(l.ink);
-        }
-        ui_sidebar::mark_button(l, g)
+        ui_sidebar::mark_button(l, ui_sidebar::keep_glyph(l))
             .key(format!("tab-mark-{}", id.0))
             .label("Keep")
             .hover_group()
@@ -480,14 +453,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         r = r.opacity(0.53);
     }
     let r = drag::source(r, id);
-    let mut cell = el()
-        .w_full()
-        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
-        .pb(drag::ROW_PAD_Y)
-        .child(r);
-    if nested {
-        cell = cell.pl(16.0);
-    }
+    let cell = ui_sidebar::tab_cell(r, is_first, nested);
     let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
     // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
     // without cross-fading overlapping labels.
@@ -522,10 +488,5 @@ pub(super) fn row_slot(s: &State, l: &Look, is_first: bool) -> El {
         .transition(Transition::none())
         .child(line)
         .child(dot);
-    el().key("row-slot")
-        .w_full()
-        .pt(if is_first { drag::ROW_TOP_FIRST } else { drag::ROW_PAD_Y })
-        .pb(drag::ROW_PAD_Y)
-        .transition(Transition::none())
-        .child(box_el)
+    ui_sidebar::tab_cell(box_el, is_first, false).key("row-slot").transition(Transition::none())
 }

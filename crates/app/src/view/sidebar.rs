@@ -1,7 +1,8 @@
 use lointain_core::url;
 use lointain_core::{FolderId, Section, TabId};
 use lointain_ui::button::IconButton;
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+use lointain_ui::sidebar::{self as ui_sidebar, RowFill, Sidebar};
+use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::drag::{self, DragItem, Spot};
 use crate::icons;
@@ -11,7 +12,7 @@ use crate::state::{BarMode, State};
 use super::agent_row;
 use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, space_dot_near_item};
 use super::rows::{kept_tab_row, row_slot, split_row};
-use super::{address_cow, chord, hand, icon_button, nav_sidebar_button, sidebar_hover, sidebar_icon, sidebar_ink, sidebar_on_right, sidebar_regular};
+use super::{address_cow, hand, icon_button, nav_sidebar_button, sidebar_on_right};
 
 // ---- Sidebar column -----------------------------------------------------------------------------
 
@@ -20,7 +21,6 @@ pub(super) fn sidebar(s: &State, l: &Look, reduced_transparency: bool, win_h: f3
 }
 
 pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool, peeking: bool) -> El {
-    let w = s.theme.layout.sidebar_width;
     let active = s.b.current().active;
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
@@ -37,18 +37,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         "sidebar-top",
         (look_key, on_right, active.is_some(), nav.back, nav.forward, loading, back_exp, fwd_exp, peeking),
         || {
-            let mut top = row()
-                .w_full()
-                .h(38.0)
-                .center_y()
-                .gap(2.0)
+            ui_sidebar::toolbar(!on_right)
                 .window_drag()
-                .role("none");
-            if !on_right {
-                top = top.child(el().w(74.0));
-            }
-            top
-                .child(spacer())
+                .role("none")
                 .child(icon_button(l, &icons::DOWNLOAD, "Downloads", true, |s, tx| {
                     if s.downloads_drawer.open {
                         s.close_downloads_drawer(tx);
@@ -102,20 +93,15 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // The zoom badge shows exactly when the zoom is not 100%.
     let has_trailing = zoom_key.is_some();
     let build_address = || {
-        let addr_icon_color = if l.dark { l.muted } else { sidebar_icon(l) };
         let warn_icon_color = if l.dark { crate::look::color("#F28BA8") } else { crate::look::color("#AA492F") };
         let leading = if has_site_trigger {
             let btn_label = if secure { "Site information" } else { "Site information — Not secure" };
             let glyph = if secure {
-                let mut g = icon(&icons::LOCK, 14.0).color(addr_icon_color).label("Secure connection");
-                if !l.dark {
-                    g = g.group_color(l.ink);
-                }
-                g
+                ui_sidebar::address_icon(l, &icons::LOCK).label("Secure connection")
             } else {
                 icon(&icons::ALERT_TRIANGLE, 14.0).color(warn_icon_color).label("Connection is not secure")
             };
-            let mut btn = row()
+            ui_sidebar::site_button(l, s.theme.radius.control, glyph, site_open)
                 .key("site-info-button")
                 .role("button")
                 .label(btn_label)
@@ -123,48 +109,16 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                 .controls("site-info")
                 .focusable(true)
                 .press_on_return()
-                .size(26.0, 26.0)
-                .center()
-                .radius((s.theme.radius.control - 3.0).max(4.0))
-                .hover_group()
-                .hover_fill(if l.dark { l.wash(0.12) } else { sidebar_hover(l) })
                 .cursor(hand(s, Cursor::Pointer))
-                .shrink_by(0.0)
                 .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
-                .child(glyph);
-            if site_open {
-                btn = btn.fill(if l.dark { l.wash(0.14) } else { l.ink.alpha(0.09) });
-            }
-            btn
         } else if let Some((ext_id, ext_name)) = active_ext {
             crate::extensions::glyph(s, l, ext_id, ext_name, 16.0)
         } else {
-            let mut addr_icon = if is_doc {
-                icon(&icons::DOCUMENT, 14.0).color(addr_icon_color).label("Document")
-            } else {
-                icon(&icons::SEARCH, 14.0).color(addr_icon_color)
-            };
-            if !l.dark {
-                addr_icon = addr_icon.group_color(l.ink);
-            }
-            addr_icon
+            if is_doc { ui_sidebar::address_icon(l, &icons::DOCUMENT).label("Document") } else { ui_sidebar::address_icon(l, &icons::SEARCH) }
         };
         let zoom_badge = crate::zoom::badge(s, l);
         let has_trailing = zoom_badge.is_some();
-        let mut addr_text = text(addr.as_ref())
-            .key(crate::copy_hint::DOMAIN_TEXT_KEY)
-            .font(if l.dark { l.body() } else { sidebar_regular(l) })
-            .color(if active.is_some() {
-                if l.dark { l.ink } else { sidebar_ink(l) }
-            } else {
-                l.muted
-            })
-            .truncate()
-            .min_w(0.0)
-            .shrink();
-        if !l.dark && active.is_some() {
-            addr_text = addr_text.group_color(l.ink);
-        }
+        let mut addr_text = ui_sidebar::address_words(l, addr.as_ref(), active.is_some()).key(crate::copy_hint::DOMAIN_TEXT_KEY);
         if copy_hint_active {
             addr_text = addr_text.on_layout(move |s: &mut State, r: [f32; 4]| {
                 s.copy_hint.record_text_width(active, r[2]);
@@ -196,20 +150,10 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         if s.copy_hint.is_visible() {
             domain_hit = domain_hit.described_by(crate::copy_hint::TOOLTIP_KEY);
         }
-        let mut address = row()
+        let mut address = ui_sidebar::address(l, s.theme.radius.control, has_site_trigger, has_trailing)
             .key("address")
             .role("group")
             .label("Address")
-            .w_full()
-            .h(36.0)
-            .pl(if has_site_trigger { 4.0 } else { 10.0 })
-            .pr(if has_trailing { 5.0 } else { 10.0 })
-            .gap(if has_site_trigger { 3.0 } else { 8.0 })
-            .center_y()
-            .radius(s.theme.radius.control)
-            .fill(if l.dark { l.wash(0.065) } else { Color::WHITE.alpha(0.68) })
-            .hover_fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.86) })
-            .hover_group()
             .cursor(hand(s, Cursor::Text))
             .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::Edit, tx))
             .child(leading)
@@ -275,37 +219,13 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     let new_tab_hint = s.keymap.hint("bar.open");
     let build_new_tab = || {
-        let mut plus_icon = icon(&icons::PLUS, 16.0).color(if l.dark { l.muted } else { sidebar_icon(l) });
-        let mut new_tab_label = text("New tab")
-            .font(if l.dark { l.body() } else { sidebar_regular(l) })
-            .color(if l.dark { l.muted } else { sidebar_ink(l) })
-            .grow(1.0);
-        if !l.dark {
-            plus_icon = plus_icon.group_color(l.ink);
-            new_tab_label = new_tab_label.group_color(l.ink);
-        }
-        let mut new_tab = row()
+        let new_tab = ui_sidebar::new_tab(l, s.theme.layout.row_height, s.theme.radius.control, &new_tab_hint)
             .key("new-tab")
             .role("button")
             .label("New tab")
-            .w_full()
-            .h(s.theme.layout.row_height)
-            .px(10.0)
-            .gap(10.0)
-            .center_y()
-            .radius(s.theme.radius.control)
-            .hover_group()
-            .hover_fill(if l.dark { l.wash(0.07) } else { sidebar_hover(l) })
             .cursor(hand(s, Cursor::Pointer))
             .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
-            .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
-            .child(plus_icon)
-            .child(new_tab_label);
-        if l.dark {
-            new_tab = new_tab.child(chord(l, &new_tab_hint));
-        } else if !new_tab_hint.is_empty() {
-            new_tab = new_tab.child(text(new_tab_hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
-        }
+            .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx));
         el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab)
     };
     // Dropped on the New tab row, a tab goes to the top of today's list; a dragged folder
@@ -452,24 +372,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     } else {
         space_title(s, l).key("space-title")
     };
-    let mut c = col()
-        .key("sidebar")
-        .w(w)
-        .h_full()
-        .px(10.0)
-        .pb(if peeking { 6.0 } else { 10.0 })
-        .gap(10.0)
-        .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| crate::space_swipe::on_wheel(s, ev, reduced_motion, tx));
-    if s.sidebar_keys.is_on() {
-        c = c.on_key(crate::sidebar_keys::on_key);
-    }
-    if peeking {
-        c = c.pt(8.0);
-    } else {
-        // The toolbar and the address take no drop: letting go there puts the item back.
-        c = c.child(drag::nowhere(s, top));
-    }
-    c = c.child(drag::nowhere(s, address));
+    // The toolbar and the address take no drop: letting go there puts the item back.
+    let mut c = Sidebar::new(l).floating(peeking).toolbar(drag::nowhere(s, top)).address(drag::nowhere(s, address));
 
     // The divider hides under the pin zone while it shows (it would draw over it).
     // When the kept section is empty and a folder is dragged over the divider, it offers to convert
@@ -517,21 +421,14 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     // The Space's own part (title to tab list) in one pane, which a sideways swipe slides
     // aside to bring in the next Space (`space_swipe.rs`); what is profile-wide stays put.
-    let mut pane = col().key("space-pane").w_full().min_h(0.0).grow(1.0).gap(10.0);
+    let mut pane = ui_sidebar::space_pane().key("space-pane");
     pane = pane.child(header);
     // Everything under the Space's name and pins is one list with one scroll: kept rows, New tab,
     // the folders and the loose tabs. No part has a height or a scroll of its own, so a short
     // window shows less of the list, never a folder cut down to a sliver. Its edges fade while
     // rows hide under them.
-    let mut list = col()
+    let mut list = ui_sidebar::list()
         .key("sidebar-scroll")
-        .w_full()
-        .min_h(0.0)
-        .grow(1.0)
-        .gap(10.0)
-        .scroll(rune::ScrollSpec::default())
-        .scroll_edge_fade(SCROLL_FADE)
-        .scroll_margin(SCROLL_FADE)
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
             // Less room (Downloads opened, a shorter window) may hide the tab you are on: the
             // next poll reveals it again. The view itself reads none of this.
@@ -558,7 +455,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     }
     if let Some(kept) = kept_el {
         if !sp.pinned.is_empty() {
-            list = list.child(el().key("pins-divider").w_full().px(4.0).shrink_by(0.0).child(el().w_full().h(1.0).fill(l.line)));
+            list = list.child(ui_sidebar::rule(l).key("pins-divider").shrink_by(0.0));
         }
         list = list.child(kept);
     }
@@ -571,17 +468,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         list = list.child(agents);
     }
     pane = pane.child(list);
-    c = c.child(crate::space_swipe::pane(s, l, pane));
-    if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
-        c = c.child(drag::nowhere(s, d));
-    }
-    if let Some(tray) = tray_el {
-        c = c.child(drag::nowhere(s, tray));
-    }
+    c = c.space(crate::space_swipe::pane(s, l, pane));
+    c = c.under(crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion).map(|d| drag::nowhere(s, d)));
+    c = c.under(tray_el.map(|tray| drag::nowhere(s, tray)));
     // The extension dock sits directly above the Spaces footer (profile-wide across spaces).
-    if let Some(dock) = ext_dock {
-        c = c.child(drag::nowhere(s, dock));
-    }
+    c = c.under(ext_dock.map(|dock| drag::nowhere(s, dock)));
     // The row of horizontal space dots keeps its exact resting geometry during drag; a generous
     // wrapper resolves the small gaps and vertical margins around eligible target dots without
     // shifting layout, while non-eligible areas return None so drops there go nowhere.
@@ -598,24 +489,19 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         spaces_el
     };
     // The agent of this Space, out of the way.
-    if let Some(line) = crate::agent_pill::line(s, l) {
-        c = c.child(drag::nowhere(s, line));
-    }
-    let mut c = c.child(dots);
-    if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion) {
-        c = c.child(drag::nowhere(s, panel));
-    }
-    if let Some(panel) = crate::site_info::panel(s, l, win_h, reduced_motion, peeking) {
-        c = c.child(drag::nowhere(s, panel));
-    }
-    if let Some(panel) = crate::zoom::panel(s, l, reduced_motion, peeking) {
-        c = c.child(drag::nowhere(s, panel));
-    }
-    if let Some(panel) = crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking) {
-        c = c.child(panel);
-    }
-    if let Some(tip) = crate::spaces_footer::reorder_tooltip(s, l, reduced_motion) {
-        c = c.child(tip);
+    c = c.under(crate::agent_pill::line(s, l).map(|line| drag::nowhere(s, line)));
+    let mut c = c
+        .foot(dots)
+        .over(crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion).map(|p| drag::nowhere(s, p)))
+        .over(crate::site_info::panel(s, l, win_h, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::zoom::panel(s, l, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
+        .over(crate::spaces_footer::reorder_tooltip(s, l, reduced_motion))
+        .view()
+        .key("sidebar")
+        .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| crate::space_swipe::on_wheel(s, ev, reduced_motion, tx));
+    if s.sidebar_keys.is_on() {
+        c = c.on_key(crate::sidebar_keys::on_key);
     }
     let c = if s.drag.is_some() || s.spaces_footer.is_reordering() {
         c.cursor(Cursor::Grabbing)
@@ -626,10 +512,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 }
 
 // ---- Height planning: rows, chrome & dock fit ---------------------------------------------------
-
-/// How far the sidebar's list fades at an edge that hides rows; a tab brought into view stops
-/// clear of it.
-const SCROLL_FADE: f32 = 16.0;
 
 /// The height the sidebar plans for: the window's, else the page slot's bottom, else the default
 /// window's.
@@ -774,8 +656,6 @@ fn space_title(s: &State, l: &Look) -> El {
     if let Some(edit) = &s.creating_space {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
         let next_color = crate::look::color(s.theme.space_color(next_hue));
-        let dot_ring = if l.dark { next_color.alpha(0.0) } else { crate::look::mix_oklab(next_color, l.ink, 0.34) };
-        let dot = el().size(8.0, 8.0).radius(4.0).fill(next_color).border(1.0, dot_ring).shrink_by(0.0);
         let empty = edit.text.trim().is_empty();
         let border = if empty && s.creating_space_empty_tried {
             l.danger_tone().ink
@@ -824,31 +704,16 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Create space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_new_space(tx);
         }).key("space-create-save");
-        let mut bar = row()
-            .w_full()
-            .h(28.0)
-            .pl(6.0)
-            .pr(3.0)
-            .gap(6.0)
-            .center_y()
-            .radius(s.theme.radius.control)
-            .fill(l.surface)
-            .border(1.0, border)
+        return ui_sidebar::name_box(l, s.theme.radius.control, border)
             .on_background_press(|_: &mut State| {})
-            .child(dot)
+            .child(ui_sidebar::title_dot(l, next_color))
             .child(field)
             .child(save);
-        if !l.dark {
-            bar = bar.shadow(1.0, 4.0, Color::BLACK.alpha(0.06));
-        }
-        return bar;
     }
     if s.b.in_private() {
         return crate::private::title(s, l);
     }
     let sp = s.b.current();
-    let dot_ring = if l.dark { l.space.alpha(0.0) } else { crate::look::mix_oklab(l.space, l.ink, 0.34) };
-    let dot = el().size(8.0, 8.0).radius(4.0).fill(l.space).border(1.0, dot_ring).shrink_by(0.0);
     if let Some((ren_id, edit)) = &s.renaming
         && *ren_id == sp.id
     {
@@ -897,16 +762,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Save Space name").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_space_rename(tx);
         }).key("space-rename-save");
-        let mut bar = row()
-            .w_full()
-            .h(28.0)
-            .pl(6.0)
-            .pr(3.0)
-            .gap(6.0)
-            .center_y()
-            .radius(s.theme.radius.control)
-            .fill(l.surface)
-            .border(1.0, border)
+        return ui_sidebar::name_box(l, s.theme.radius.control, border)
             .on_background_press(|_: &mut State| {})
             .on_focus_within_change(|s: &mut State, inside: bool, tx: &mut Tx| {
                 if inside {
@@ -916,26 +772,15 @@ fn space_title(s: &State, l: &Look) -> El {
                     s.commit_space_rename_from_blur(tx);
                 }
             })
-            .child(dot)
+            .child(ui_sidebar::title_dot(l, l.space))
             .child(field)
             .child(save);
-        if !l.dark {
-            bar = bar.shadow(1.0, 4.0, Color::BLACK.alpha(0.06));
-        }
-        return bar;
     }
-    let name_btn = row()
+    let name_btn = ui_sidebar::space_name(l, &sp.name)
         .key("space-name")
         .role("button")
         .label(format!("Space {}", sp.name))
         .focusable(true)
-        .grow(1.0)
-        .min_w(0.0)
-        .h(22.0)
-        .px(3.0)
-        .center_y()
-        .radius(5.0)
-        .hover_fill(if l.dark { l.wash(0.06) } else { l.ink.alpha(0.045) })
         .cursor(hand(s, Cursor::Text))
         .help(format!("{} · Double-click to rename", sp.name))
         .on_double_press(|s: &mut State, tx: &mut Tx| s.start_space_rename(s.b.active_space, tx))
@@ -950,24 +795,16 @@ fn space_title(s: &State, l: &Look) -> El {
                 return true;
             }
             false
-        })
-        .child(text(sp.name.to_uppercase()).font(l.label()).color(l.ink.alpha(0.78)).truncate().shrink());
-    let header = row()
-        .w_full()
-        .h(22.0)
-        .pl(6.0)
-        .pr(3.0)
-        .gap(5.0)
-        .center_y()
+        });
+    let header = ui_sidebar::space_title(l, l.space)
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_header_menu(p, "space-name".into(), tx))
-        .child(dot)
         .child(name_btn);
     let window = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     if !window.overflowing || s.b.in_private() {
         return header;
     }
     header.child(
-        row()
+        ui_sidebar::spaces_count(l, s.b.normal_space_count())
             .key("show-all-spaces")
             .role("button")
             .label("Show all Spaces")
@@ -975,22 +812,12 @@ fn space_title(s: &State, l: &Look) -> El {
             .focusable(true)
             .press_on_return()
             .cursor(Cursor::Pointer)
-            .h(22.0)
-            .px(6.0)
-            .gap(3.0)
-            .center_y()
-            .shrink_by(0.0)
-            .radius(6.0)
-            .fill(l.wash(0.045))
-            .hover_fill(l.wash(0.09))
             .on_press(|s: &mut State, tx: &mut Tx| {
                 s.open_bar(BarMode::NewTab, tx);
                 s.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
                 s.bar.from_space_header = true;
                 tx.instant();
-            })
-            .child(text(s.b.normal_space_count().to_string()).font(l.font(11.5, 550.0)).color(l.ink))
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.ink)),
+            }),
     )
 }
 
@@ -1062,18 +889,8 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     let confirm = IconButton::new(l, &icons::CHECK, "Save folder").small().secondary().press(|s: &mut State, tx: &mut rune::Tx| {
         s.commit_folder_editor(tx);
     }).key("folder-editor-save");
-    let bar = row()
+    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border)
         .key("folder-editor")
-        .w_full()
-        .h(s.theme.layout.row_height)
-        .pl(10.0)
-        .pr(5.0)
-        .gap(8.0)
-        .center_y()
-        .radius(s.theme.radius.control)
-        .fill(l.surface)
-        .border(1.0, border)
-        .child(icon(&icons::FOLDER, 15.0).color(if l.dark { l.muted } else { sidebar_icon(l) }).shrink_by(0.0))
         .child(field)
         .child(confirm);
     let mut wrap = col().w_full().py(drag::ROW_PAD_Y).child(bar);
@@ -1298,19 +1115,10 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         Some(Spot::FolderTab { folder, on_header: true, .. }) if folder == fid
     );
 
+    let own_color = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
     let header = if renaming_this {
         folder_editor_row(s, l)
     } else {
-        let chev_ic = if is_open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
-        let icon_c = if l.dark { l.muted } else { sidebar_icon(l) };
-        // A colour of its own tints the folder glyph, pulled toward the ink so pastels still read.
-        let folder_c = match &f.color {
-            Some(_) => {
-                let c = crate::look::color(f.color(sp, &s.theme));
-                crate::look::mix_oklab(c, if l.dark { l.ink } else { sidebar_ink(l) }, if l.dark { 0.10 } else { 0.22 })
-            }
-            None => icon_c,
-        };
         use lointain_core::agent_row::called_within;
         let label = match &f.owner {
             // A finished task asks nothing of its folder.
@@ -1327,43 +1135,23 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             Some(o) => format!("{}, {} is working in it", f.name, called_within(&o.agent)),
             None => f.name.clone(),
         };
-        let ink = if l.dark {
-            if hovered || chosen { l.ink } else { l.ink.alpha(0.86) }
-        } else if hovered || chosen {
-            l.ink
-        } else {
-            sidebar_ink(l)
-        };
-        let chev_btn = row()
+        let chev_btn = ui_sidebar::folder_chevron(l, is_open)
             .key(format!("folder-chev-{}", fid.0))
             .role("button")
             .label(if is_open { "Collapse folder" } else { "Expand folder" })
-            .size(21.0, 23.0)
-            .center()
-            .radius(6.0)
-            .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
             .cursor(hand(s, Cursor::Pointer))
-            .shrink_by(0.0)
             .on_press(move |s: &mut State, tx: &mut Tx| {
                 s.toggle_folder(fid);
                 if reduced_motion { tx.instant(); } else { tx.animated(); }
-            })
-            .child(icon(chev_ic, 13.0).color(icon_c));
+            });
 
-        let mut row_el = row()
+        let mut row_el = ui_sidebar::tab_row(s.theme.layout.row_height, s.theme.radius.control)
             .key(format!("folder-{}", fid.0))
             .role("button")
             .label(label)
             .expanded(is_open)
             .focusable(true)
             .press_on_return()
-            .w_full()
-            .h(s.theme.layout.row_height)
-            .pl(4.0)
-            .pr(5.0)
-            .gap(3.0)
-            .center_y()
-            .radius(s.theme.radius.control)
             .cursor(hand(s, Cursor::Pointer))
             .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
                 if inside {
@@ -1409,25 +1197,17 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 row_el = row_el.border_dash(4.0, 3.0);
             }
         } else if chosen {
-            row_el = row_el.fill(if l.dark { l.wash(0.08) } else { l.ink.alpha(0.055) });
+            row_el = ui_sidebar::tab_row_fill(row_el, l, RowFill::Highlighted);
         } else {
-            row_el = row_el.hover_fill(if l.dark { l.wash(0.06) } else { sidebar_hover(l) });
+            row_el = ui_sidebar::tab_row_fill(row_el, l, RowFill::Rest);
         }
         if s.sidebar_keys.on_folder(fid) {
-            row_el = lointain_ui::sidebar::keys_on(row_el, l, false);
+            row_el = ui_sidebar::keys_on(row_el, l, false);
         }
 
         row_el = row_el
             .child(chev_btn)
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(8.0)
-                    .center_y()
-                    .child(icon(&icons::FOLDER, 15.0).color(folder_c).shrink_by(0.0))
-                    .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)),
-            );
+            .child(ui_sidebar::folder_body(l, f.name.clone(), own_color, hovered || chosen));
         // An agent's folder: the time and a spark while its run is on, a check once handed back.
         // What it is doing, asking or found is under the header (`agent_row.rs`).
         let run = crate::agent_rows::running(s, f);
@@ -1438,29 +1218,18 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         }
 
         if (hovered || chosen || (focused && is_open)) && !dragging {
-            let more = row()
+            let more = ui_sidebar::folder_more(l)
                 .key(format!("folder-more-{}", fid.0))
                 .role("button")
                 .label("Folder options")
-                .size(22.0, 23.0)
-                .center()
-                .radius(6.0)
                 .focusable(true)
                 .press_on_return()
-                .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-                .cursor(Cursor::Pointer)
-                .shrink_by(0.0)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx))
-                .child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted));
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx));
             row_el = row_el.child(more);
         } else if !is_open && !going {
             row_el = row_el.child(
-                text(member_count.to_string())
+                ui_sidebar::folder_count(l, member_count)
                     .key(format!("folder-count-{}", fid.0))
-                    .font(l.font(11.5, 400.0).features("'tnum' 1"))
-                    .color(l.muted)
-                    .mr(6.0)
-                    .shrink_by(0.0)
                     .transition(if reduced_motion { Transition::none() } else { Transition::opacity() }),
             );
         }
@@ -1520,21 +1289,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         if f.tabs.is_empty() {
             let empty_over = matches!(drag_over, Some(Spot::FolderTab { folder, .. }) if folder == fid);
             let empty_body_over = matches!(drag_over, Some(Spot::FolderTab { folder, on_header: false, .. }) if folder == fid);
-            let hint_color = if empty_over {
-                if l.dark { l.ink.alpha(0.86) } else { sidebar_ink(l) }
-            } else if l.dark {
-                l.muted.alpha(0.75)
-            } else {
-                sidebar_icon(l).alpha(0.78)
-            };
-            let mut empty = row()
-                .key(format!("folder-empty-{}", fid.0))
-                .w_full()
-                .h(28.0)
-                .pl(32.0)
-                .center_y()
-                .radius(6.0)
-                .child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(hint_color));
+            let mut empty = ui_sidebar::folder_empty(l, empty_over).key(format!("folder-empty-{}", fid.0));
             if empty_body_over {
                 empty = empty
                     .fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) })
@@ -1638,19 +1393,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             })
             .children(child_els);
         if !f.tabs.is_empty() {
-            // A folder with a colour of its own carries it down its guide line too.
-            let guide_color = match &f.color {
-                Some(_) => crate::look::color(f.color(sp, &s.theme)).alpha(if l.dark { 0.55 } else { 0.85 }),
-                None if l.dark => Color::WHITE.alpha(0.12),
-                None => l.line,
-            };
-            children_box = children_box.child(
-                el().key(format!("folder-guide-{}", fid.0))
-                    .inert()
-                    .pin(Some(13.0), Some(3.0), None, Some(3.0))
-                    .w(1.0)
-                    .fill(guide_color),
-            );
+            children_box = children_box.child(ui_sidebar::folder_guide(l, own_color).key(format!("folder-guide-{}", fid.0)));
         }
         let children_box = drag::list_target(
             s,

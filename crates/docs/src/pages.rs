@@ -26,7 +26,7 @@ pub struct Page {
     pub pairs: &'static [[(&'static str, &'static str); 2]],
     pub play: Option<play::View>,
     /// The component to use, at the top of the page in place of `plain`: one with a life of its
-    /// own, which a picture and a few switches would not show.
+    /// own, which a picture and a few switches would not show. Every page of "Put together" has one.
     pub live: Option<play::Live>,
     /// The functions it is put together from: all there is when `item` is empty.
     pub pieces: &'static [&'static str],
@@ -75,6 +75,30 @@ pub const ALL: &[Page] = &[
         pieces: &[
             "head", "lead", "scope_chip", "field", "completion", "field_slot", "count", "place_badge", "list", "scroller", "heading", "divider", "here", "empty",
             "marker", "options_cue", "agent_strip", "agent_line", "foot", "hint",
+        ],
+        ..NONE
+    },
+    Page {
+        slug: "sidebar",
+        title: "Sidebar",
+        group: "Put together",
+        lead: "Every open page of a Space, and the way to the other Spaces.",
+        plain: "plain_sidebar",
+        import: "use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};",
+        item: "Sidebar",
+        prefix: "sidebar_",
+        when: &[
+            "Use it for what stays open for hours and is gone back to by name. To find something once, the command bar is quicker.",
+            "From the top: what is always there, then what is kept, then what is only open now. New tab stands between the last two.",
+            "One list, one scroll. A part with a scroll of its own hides rows nobody knows are there.",
+            "Light one row only: the page on screen. While the sidebar has the keys, the row they are on gets a frame, which nothing else wears.",
+            "Show a row’s buttons when it is pointed at, in room that is always there, so the titles never move.",
+        ],
+        live: Some(play::sidebar),
+        pieces: &[
+            "toolbar", "address", "address_icon", "address_words", "site_button", "space_pane", "space_title", "title_dot", "space_name", "spaces_count", "name_box", "pins", "pin_cell",
+            "pin_close", "sidebar::list", "rule", "new_tab", "chord", "tab_cell", "page_icon", "kept_glyph", "keep_glyph", "folder_chevron", "folder_body", "folder_count", "folder_more", "folder_guide",
+            "folder_empty", "folder_box", "foot", "space_button", "space_dot", "space_ring", "space_asks", "foot_open", "keys_foot", "key_hint",
         ],
         ..NONE
     },
@@ -329,6 +353,7 @@ pub const ALL: &[Page] = &[
             "Use a key cap where the keys are the point: the command bar’s foot, a list of shortcuts.",
             "Inside a button or a menu row, use its own `keys` option instead: plain text, so it does not compete with the words.",
         ],
+        play: Some(play::key_cap),
         pieces: &["key_cap", "return_cap", "hint", "key_hint", "row_number"],
         ..NONE
     },
@@ -344,6 +369,7 @@ pub const ALL: &[Page] = &[
             "Use it for anything that sits in the sidebar’s list: a tab, a kept link, a finished download.",
             "The row on screen is lifted. Only one is.",
         ],
+        play: Some(play::tab_row),
         pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "mark_button", "mark_spacer", "close_button", "tab_number", "keys_on"],
         ..NONE
     },
@@ -356,6 +382,7 @@ pub const ALL: &[Page] = &[
         import: "use lointain_ui::sidebar;",
         prefix: "tile_",
         when: &["Use tiles for a handful of pages people know by their icon. With more than eight, a list is quicker to read."],
+        play: Some(play::tile),
         pieces: &["pin_tile", "pin_active", "pin_chosen", "pin_number", "pin_hover"],
         ..NONE
     },
