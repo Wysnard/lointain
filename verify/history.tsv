@@ -5706,3 +5706,9 @@ ts	id	event	commit	hash	note	result
 2026-12-25T16:17:00Z	docs-routing-cache	sync	951b9280	4969f0cb6b8bf331	Read crates/docs/src/{lib,jump}.rs diff: added Back scroll save/restore calls and Escape-to-clear filter with new sidebar_filter_clears_on_escape unit test; all 12 cargo tests pass	holds
 2026-12-25T16:17:13Z	waived-scripts-bench-docs-board-mjs	waive	951b9280		Test and benchmark harness: it is the check, not what is checked	waived
 2026-12-25T16:17:13Z	waived-scripts-perf-docs-board-mjs	waive	951b9280		Test and performance gate: it is the check, not what is checked	waived
+2026-12-25T16:29:19Z	board-camera-lod	run	1b0b7a9f	e4acb06349e500ba	exit 0, 0.2 s	holds
+2026-12-25T16:29:19Z	board-camera-lod	sync	1b0b7a9f	e4acb06349e500ba	Added clampCamera in design/board-math.js with left/right/top/bottom edge tests in verify/board-math-check.mjs; exhaustive 601-state / 2528-transition check passes	holds
+2026-12-25T16:29:19Z	board-finder-rank	run	1b0b7a9f	69cb9c238b59a2ff	exit 0, 0 s	holds
+2026-12-25T16:29:20Z	board-finder-rank	sync	1b0b7a9f	69cb9c238b59a2ff	Updated initBoardFinder in design/board-finder.js to restore focus to opener on Escape/close and focus picked step; pure filterSteps unchanged and all 9 checks pass	holds
+2026-12-25T16:29:20Z	docs-routing-cache	run	1b0b7a9f	c3f1a5e1fe4eeda9	exit 0, 0.2 s	holds
+2026-12-25T16:29:20Z	docs-routing-cache	sync	1b0b7a9f	c3f1a5e1fe4eeda9	Updated crates/docs/src/jump.rs (title/group priority, Escape keeps focus) and crates/docs/src/lib.rs (inline SVG icon export, Escape-keeps-focus unit test); all 12 cargo tests pass	holds

@@ -9,15 +9,36 @@ use rune::{El, Key, TextEdit};
 use crate::Docs;
 use crate::pages::{self, Page};
 
-/// True when `page` matches every whitespace-separated term in `query` (case-insensitive)
-/// across its title, group, slug, or lead description.
-pub fn matches(page: &Page, query: &str) -> bool {
+fn matches_primary(page: &Page, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return true;
+    }
+    let hay = format!("{} {} {}", page.title, page.group, page.slug).to_lowercase();
+    q.split_whitespace().all(|term| hay.contains(&term.to_lowercase()))
+}
+
+fn matches_lead(page: &Page, query: &str) -> bool {
     let q = query.trim();
     if q.is_empty() {
         return true;
     }
     let hay = format!("{} {} {} {}", page.title, page.group, page.slug, page.lead).to_lowercase();
     q.split_whitespace().all(|term| hay.contains(&term.to_lowercase()))
+}
+
+/// True when `page` belongs in the filtered sidebar list for `query`: matches title, group, or
+/// slug first, and falls back to the lead description only when none match directly.
+pub fn matches(page: &Page, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return true;
+    }
+    if pages::ALL.iter().any(|p| matches_primary(p, q)) {
+        matches_primary(page, q)
+    } else {
+        matches_lead(page, q)
+    }
 }
 
 /// The first matching page index for `query`, preferring exact title/slug prefix matches.
@@ -35,15 +56,16 @@ pub fn first_match(query: &str) -> Option<usize> {
 }
 
 /// Compact search field placed at the top of the component sidebar. Pressing Return jumps straight
-/// to the top match via client-side navigation and clears the filter.
+/// to the top match via client-side navigation and clears the filter; Escape clears and keeps focus.
 pub fn input(s: &Docs, l: &Look) -> El {
     Field::new(l, "nav-filter", "Filter components", &s.filter)
         .placeholder("Filter…")
         .small()
         .icon(&icons::SEARCH)
-        .on_key(|s: &mut Docs, ev, _| {
+        .on_key(|s: &mut Docs, ev, tx| {
             if ev.key == Key::Escape && !s.filter.text.is_empty() {
                 s.filter = TextEdit::new("");
+                tx.focus("nav-filter", true);
                 return true;
             }
             false
@@ -68,6 +90,9 @@ mod tests {
         assert_eq!(pages::ALL[drop].slug, "dropdown");
         let btn = first_match("button").expect("button matches");
         assert_eq!(pages::ALL[btn].slug, "button");
+        // "sw" matches Switch in title/slug directly, so Dialog's hidden lead is not mixed in.
+        let sw_hits: Vec<&str> = pages::ALL.iter().filter(|p| matches(p, "sw")).map(|p| p.slug).collect();
+        assert_eq!(sw_hits, vec!["switch"]);
         // "tab" appears in earlier pages' leads (e.g. Menu), so prefix preference must pick Tab row.
         let tab = first_match("tab").expect("tab row matches");
         assert_eq!(pages::ALL[tab].slug, "tab-row");

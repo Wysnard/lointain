@@ -50,6 +50,31 @@ export function panBy(cam, dx, dy) {
 }
 
 /**
+ * Clamps camera translation so at least one step's width (or 25% of the viewport) of the board
+ * always remains visible on screen during free panning.
+ */
+export function clampCamera(cam, worldSize, viewport) {
+  const k = requirePositive('cam.k', cam?.k);
+  const x = requireFinite('cam.x', cam?.x);
+  const y = requireFinite('cam.y', cam?.y);
+  const ww = requirePositive('worldSize.w', worldSize?.w);
+  const wh = requirePositive('worldSize.h', worldSize?.h);
+  const vw = requirePositive('viewport.w', viewport?.w);
+  const vh = requirePositive('viewport.h', viewport?.h);
+  const keepX = Math.min(TILE_W * k, vw * 0.3, ww * k);
+  const keepY = Math.min(TILE_H * k, vh * 0.3, wh * k);
+  const minX = keepX - ww * k;
+  const maxX = vw - keepX;
+  const minY = keepY - wh * k;
+  const maxY = vh - keepY;
+  return {
+    k,
+    x: minX <= maxX ? Math.min(maxX, Math.max(minX, x)) : (minX + maxX) * 0.5,
+    y: minY <= maxY ? Math.min(maxY, Math.max(minY, y)) : (minY + maxY) * 0.5,
+  };
+}
+
+/**
  * Fits `rect` inside `viewport` minus `insets`, never zooming past `most` or `MAX_ZOOM`.
  * Allows zoom below `MIN_ZOOM` on narrow phones so the entire multi-column board stays visible.
  */

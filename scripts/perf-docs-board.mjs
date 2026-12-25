@@ -39,11 +39,15 @@ if (b) {
     b.finder_trap.hash_unchanged_after_arrow &&
     b.finder_trap.focus_in_input &&
     b.finder_trap.input_font_px >= 16 &&
+    b.finder_trap.has_combobox &&
+    b.finder_trap.has_close_btn &&
     b.finder_trap.closed_on_esc &&
-    b.finder_trap.hash_unchanged_after_esc,
-    `board finder modal trap failed: ${JSON.stringify(b.finder_trap)}`
+    b.finder_trap.hash_unchanged_after_esc &&
+    b.finder_trap.focus_returned_to_opener,
+    `board finder modal trap/focus return failed: ${JSON.stringify(b.finder_trap)}`
   );
   check(b.failed_tile_requests <= 10, `board failed tile requests=${b.failed_tile_requests} (budget <= 10; unbounded retry regression)`);
+  check(b.recovered_natural_w === 2640, `board failed tile did not recover on revisit (got ${b.recovered_natural_w})`);
   check(b.after_escape_hash === '', 'board Escape did not return to overview');
   check(b.pan.p95_ms <= 25, `board pan p95_ms=${b.pan.p95_ms} (budget <= 25ms)`);
   check(b.zoom.p95_ms <= 25, `board zoom p95_ms=${b.zoom.p95_ms} (budget <= 25ms)`);
@@ -56,9 +60,12 @@ const d = data.docs;
 check(d != null, 'docs benchmark missing');
 if (d) {
   check(d.static_fallback.links === 20, `docs static links=${d.static_fallback.links} (expected 20; baseline 0)`);
+  check(d.static_fallback.icons_svg_count >= 40, `docs static icons_svg_count=${d.static_fallback.icons_svg_count} (expected >= 40 inline SVGs)`);
   check(d.static_fallback.bytes <= 500_000, `docs static bytes=${d.static_fallback.bytes} (budget <= 500,000; baseline 896,684)`);
   check(d.static_fallback.errors.length === 0, `docs static errors: ${JSON.stringify(d.static_fallback.errors)}`);
   check(d.live.has_canvas === true, 'docs live WebGPU canvas did not mount');
+  check(d.live.sidebar_shift_px <= 1, `docs sidebar shifted ${d.live.sidebar_shift_px}px on live hydration (budget <= 1px)`);
+  check(d.live.jump_shortcut.path === '/dropdown.html' && d.live.jump_shortcut.reloaded === false, `docs / quick-jump failed: ${JSON.stringify(d.live.jump_shortcut)}`);
   check(d.live.nav_full_reloads === 0, `docs live nav_full_reloads=${d.live.nav_full_reloads} (budget 0; baseline 5)`);
   check(d.live.nav_extra_bytes === 0, `docs live nav_extra_bytes=${d.live.nav_extra_bytes} (budget 0; baseline 31,909,020)`);
   check(d.live.nav_avg_ms <= 250, `docs live nav_avg_ms=${d.live.nav_avg_ms} (budget <= 250ms; baseline 917.9ms)`);

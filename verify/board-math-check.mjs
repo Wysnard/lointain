@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   MIN_ZOOM, MAX_ZOOM, TILE_W, TILE_H, MID_PX, FULL_PX,
-  clampZoom, zoomAround, panBy, fitRect, labelScales,
+  clampZoom, zoomAround, panBy, clampCamera, fitRect, labelScales,
   neededTier, nextStepTier, visibleSteps, shouldUpdateScaleVar,
 } from '../design/board-math.js';
 
@@ -36,12 +36,16 @@ const MAX_DEPTH = num(process.env.MAX_DEPTH, Infinity);
   assert.throws(() => zoomAround(cam0, 0, fx, fy), RangeError);
   assert.throws(() => zoomAround(cam0, -2, fx, fy), RangeError);
 
-  // 3. panBy preserves zoom and adds exact deltas
+  // 3. panBy preserves zoom and adds exact deltas; clampCamera keeps the board on screen
   const panned = panBy(cam0, -45, 30);
   assert.deepEqual(panned, { k: 0.5, x: 75, y: -50 });
   assert.equal(shouldUpdateScaleVar(cam0.k, panned.k), false, 'pan must not dirty --k');
   assert.equal(shouldUpdateScaleVar(cam0.k, cam1.k), true, 'zoom must update --k');
   assert.equal(shouldUpdateScaleVar(null, cam0.k), true, 'first draw must set --k');
+  const clampedRight = clampCamera({ x: 99999, y: 99999, k: 0.5 }, { w: 20000, h: 10000 }, { w: 1440, h: 900 });
+  assert.ok(clampedRight.x <= 1440 - 432 + 1e-6 && clampedRight.y <= 900 - 270 + 1e-6, 'cannot pan past right/bottom');
+  const clampedLeft = clampCamera({ x: -99999, y: -99999, k: 0.5 }, { w: 20000, h: 10000 }, { w: 1440, h: 900 });
+  assert.ok(clampedLeft.x + 20000 * 0.5 >= 432 - 1e-6 && clampedLeft.y + 10000 * 0.5 >= 270 - 1e-6, 'cannot pan past left/top');
 
   // 4. fitRect fits wide board on a 360px phone without clamping up to MIN_ZOOM, and centers exact offset rects
   const phoneFit = fitRect({ x: 0, y: 0, w: 24000, h: 12000 }, { w: 360, h: 640 }, { left: 16, right: 16, top: 100, bottom: 16 }, 0.6);

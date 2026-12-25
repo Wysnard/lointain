@@ -243,7 +243,10 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
     finder_html = (
         '<div id="finder" hidden role="dialog" aria-modal="true" aria-label="Jump to step">'
         '<div class="finder-card">'
-        '<input id="finder-input" type="text" placeholder="Jump to step, path or topic…" autocomplete="off" spellcheck="false">'
+        '<div class="finder-bar">'
+        '<input id="finder-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="finder-list" aria-label="Jump to step" placeholder="Jump to step, path or topic…" autocomplete="off" spellcheck="false">'
+        '<button id="finder-close" type="button" tabindex="-1" aria-label="Close jump finder">Close</button>'
+        '</div>'
         '<div id="finder-list" role="listbox"></div>'
         '<div id="finder-foot" aria-live="polite"></div></div></div>'
     ) if has_finder else ""

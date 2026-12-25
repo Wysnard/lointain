@@ -39,6 +39,7 @@ export function initBoardFinder({ steps, go, focusReturn }) {
   const btn = document.getElementById('find-btn');
   const modal = document.getElementById('finder');
   const input = document.getElementById('finder-input');
+  const closeBtn = document.getElementById('finder-close');
   const list = document.getElementById('finder-list');
   const foot = document.getElementById('finder-foot');
   if (!btn || !modal || !input || !list) return;
@@ -136,6 +137,8 @@ export function initBoardFinder({ steps, go, focusReturn }) {
     else input.removeAttribute('aria-activedescendant');
   }
 
+  let opener = null;
+
   function setBackgroundInert(on) {
     for (const child of document.body.children) {
       if (child !== modal) child.inert = on;
@@ -143,22 +146,30 @@ export function initBoardFinder({ steps, go, focusReturn }) {
   }
 
   function open() {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     modal.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
     setBackgroundInert(true);
     input.value = '';
     sel = 0;
     render();
     syncSelection(false);
-    input.focus();
+    input.focus({ preventScroll: true });
   }
 
   function close(restoreFocus = false) {
     if (modal.hidden) return;
     modal.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
     setBackgroundInert(false);
-    input.blur();
-    btn.blur();
-    if (restoreFocus) focusReturn?.();
+    if (restoreFocus) {
+      const target = (opener && opener.isConnected && opener !== document.body) ? opener : btn;
+      if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+      else focusReturn?.();
+    } else {
+      input.blur();
+    }
+    opener = null;
   }
 
   function pick(idx) {
@@ -166,10 +177,12 @@ export function initBoardFinder({ steps, go, focusReturn }) {
     if (!hit) return;
     close(false);
     go(hit.el);
+    if (typeof hit.el.focus === 'function') hit.el.focus({ preventScroll: true });
   }
 
   btn.onclick = open;
-  modal.addEventListener('click', e => { if (e.target === modal) close(false); });
+  if (closeBtn) closeBtn.onclick = () => close(true);
+  modal.addEventListener('click', e => { if (e.target === modal) close(true); });
   input.addEventListener('input', () => { sel = 0; render(); syncSelection(false); });
 
   function handleModalKey(e) {

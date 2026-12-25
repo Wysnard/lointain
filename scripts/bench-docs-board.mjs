@@ -172,8 +172,9 @@ async function benchBoard(browser, boardDir) {
       };
     });
 
-    // Finder modal keyboard trap check (Tab/Shift+Tab/ArrowRight/Escape cannot leak to board)
-    await page.keyboard.press('/');
+    // Finder modal keyboard trap + focus return check (open from #find-btn, Tab/ArrowRight/Escape).
+    await page.focus('#find-btn');
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     await page.keyboard.press('Tab');
     await page.keyboard.press('ArrowRight');
@@ -182,12 +183,15 @@ async function benchBoard(browser, boardDir) {
       hash: location.hash,
       activeId: document.activeElement?.id || '',
       inputFontPx: parseFloat(getComputedStyle(document.getElementById('finder-input')).fontSize) || 0,
+      hasCombobox: document.getElementById('finder-input')?.getAttribute('role') === 'combobox',
+      hasCloseBtn: Boolean(document.getElementById('finder-close')),
     }));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(100);
     const finderAfterEsc = await page.evaluate(() => ({
       open: !document.getElementById('finder')?.hidden,
       hash: location.hash,
+      activeId: document.activeElement?.id || '',
     }));
 
     // Stress test 1: continuous panning (30 wheel pan ticks while zoomed in)
@@ -246,18 +250,26 @@ async function benchBoard(browser, boardDir) {
     const totalReqs = [...reqs.values()];
     await context.close();
 
-    // Failed-image retry cap check: both 404 and SPA-fallback 200 HTML for tile upgrades must not spin endlessly.
+    // Failed-image retry cap + recovery check: 404 and SPA-fallback 200 HTML must stay bounded,
+    // and revisiting the step once the network recovers must load the crisp 2640w picture.
     const faultCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
     const faultPage = await faultCtx.newPage();
     let failedTile404Reqs = 0;
+    let failTiles = true;
     await faultPage.route('**/assets/**', route => {
       const reqUrl = route.request().url();
-      if (reqUrl.includes('thumbs.')) return route.continue();
+      if (reqUrl.includes('thumbs.') || !failTiles) return route.continue();
       failedTile404Reqs++;
       return route.fulfill({ status: 404, contentType: 'text/plain', body: 'missing' });
     });
     await faultPage.goto(url + '/#5.1', { waitUntil: 'load' });
     await faultPage.waitForTimeout(1200);
+    failTiles = false;
+    await faultPage.keyboard.press('0');
+    await faultPage.waitForTimeout(250);
+    await faultPage.click('#s5\\.1');
+    await faultPage.waitForTimeout(800);
+    const recoveredNaturalW = await faultPage.evaluate(() => document.querySelector('#s5\\.1 img')?.naturalWidth || 0);
     await faultCtx.close();
 
     const htmlFaultCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
@@ -290,10 +302,14 @@ async function benchBoard(browser, boardDir) {
         hash_unchanged_after_arrow: finderMid.hash === '#5.1',
         focus_in_input: finderMid.activeId === 'finder-input',
         input_font_px: finderMid.inputFontPx,
+        has_combobox: finderMid.hasCombobox,
+        has_close_btn: finderMid.hasCloseBtn,
         closed_on_esc: !finderAfterEsc.open,
         hash_unchanged_after_esc: finderAfterEsc.hash === '#5.1',
+        focus_returned_to_opener: finderAfterEsc.activeId === 'find-btn',
       },
       failed_tile_requests: failedTileReqs,
+      recovered_natural_w: recoveredNaturalW,
       after_escape_hash: afterEscHash,
       pan: {
         ...panFrames,
@@ -352,10 +368,13 @@ async function benchDocs(browser, docsDir) {
         has_canvas: Boolean(document.querySelector('canvas')),
         h1: document.querySelector('h1')?.textContent?.trim() || '',
         links: document.querySelectorAll('a[href$=".html"]').length,
+        dropdown_y: Math.round(document.querySelector('a[href="dropdown.html"]')?.getBoundingClientRect().top || 0),
       };
     });
     const staticBytes = [...staticReqs.values()].reduce((a, r) => a + r.encoded, 0);
     const staticCount = staticReqs.size;
+    await staticPage.goto(url + '/icons.html', { waitUntil: 'load' });
+    const staticIconsSvgCount = await staticPage.evaluate(() => document.querySelectorAll('svg').length);
     await staticCtx.close();
 
     // 2) Live WebGPU/WASM mode (with GPU if available in headless Chromium)
@@ -383,6 +402,7 @@ async function benchDocs(browser, docsDir) {
     const hasCanvas = await livePage.waitForSelector('canvas', { timeout: 4000 }).then(() => true).catch(() => false);
     if (hasCanvas) await livePage.waitForTimeout(500);
     const liveBootMs = Math.round(performance.now() - t0);
+    const liveDropdownY = await livePage.evaluate(() => Math.round(document.querySelector('[data-rune-a11y] a[href="dropdown.html"]')?.getBoundingClientRect().top || 0));
     const liveColdReqs = [...liveReqs.values()];
     const liveColdBytes = liveColdReqs.reduce((a, r) => a + r.encoded, 0);
 
@@ -456,10 +476,23 @@ async function benchDocs(browser, docsDir) {
       scrollY: Math.round(window.scrollY),
     }));
 
+    // Quick-jump shortcut check from deep down a scrolled page (`/` -> type "drop" -> Enter -> dropdown.html without reload)
+    const bootBeforeJump = await livePage.evaluate(() => window.__bootId);
+    await livePage.keyboard.press('/');
+    await livePage.waitForTimeout(80);
+    await livePage.keyboard.type('drop');
+    await livePage.keyboard.press('Enter');
+    await livePage.waitForFunction(() => location.pathname.endsWith('/dropdown.html'), null, { timeout: 5000 });
+    const jumpCheck = await livePage.evaluate(prevBoot => ({
+      path: location.pathname,
+      reloaded: window.__bootId !== prevBoot,
+    }), bootBeforeJump);
+
     await liveCtx.close();
     return {
       static_fallback: {
         ...staticMetrics,
+        icons_svg_count: staticIconsSvgCount,
         requests: staticCount,
         bytes: staticBytes,
         errors: staticErrors,
@@ -467,6 +500,8 @@ async function benchDocs(browser, docsDir) {
       live: {
         has_canvas: hasCanvas,
         boot_ms: liveBootMs,
+        dropdown_y: liveDropdownY,
+        sidebar_shift_px: Math.abs(liveDropdownY - staticMetrics.dropdown_y),
         cold_requests: liveColdReqs.length,
         cold_bytes: liveColdBytes,
         wasm_bytes: liveColdReqs.filter(r => r.url.endsWith('.wasm')).reduce((a, r) => a + r.encoded, 0),
@@ -486,6 +521,7 @@ async function benchDocs(browser, docsDir) {
           scroll_before: hashScrollBefore,
           ...hashBack,
         },
+        jump_shortcut: jumpCheck,
         errors: liveErrors,
       },
     };

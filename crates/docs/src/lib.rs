@@ -197,6 +197,64 @@ pub fn app() -> App<Docs> {
         .on_url_change(|s, url, _| s.sync_url(url))
 }
 
+/// Extracts inline SVG strings for every `stroke!` / `stroke_thin!` icon in `crates/ui/src/icons.rs`
+/// so static HTML exports of `icons.html` render crisp stroke glyphs even without WebGPU.
+#[cfg(not(target_arch = "wasm32"))]
+fn icon_svgs() -> std::collections::HashMap<String, String> {
+    let src = include_str!("../../ui/src/icons.rs");
+    let mut map = std::collections::HashMap::new();
+    for line in src.lines() {
+        let trimmed = line.trim();
+        let (thin, rest) = if let Some(r) = trimmed.strip_prefix("stroke_thin!(") {
+            (true, r)
+        } else if let Some(r) = trimmed.strip_prefix("stroke!(") {
+            (false, r)
+        } else {
+            continue;
+        };
+        let Some((name, after_name)) = rest.split_once(',') else { continue };
+        let Some((_, after_raw)) = after_name.split_once("r#\"") else { continue };
+        let Some((paths, _)) = after_raw.rsplit_once("\"#)") else { continue };
+        let sw = if thin { "1.45" } else { "1.7" };
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{paths}</svg>"#
+        );
+        map.insert(name.trim().to_string(), svg);
+    }
+    map
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn inject_static_icons(html: &str) -> String {
+    let svgs = icon_svgs();
+    let mut out = String::with_capacity(html.len() + 8192);
+    let mut rest = html;
+    let needle = "aria-label=\"Copy icons::";
+    while let Some(pos) = rest.find(needle) {
+        let after_needle = pos + needle.len();
+        let Some(end_name) = rest[after_needle..].find('"') else {
+            out.push_str(rest);
+            return out;
+        };
+        let name = &rest[after_needle..after_needle + end_name];
+        let after_attr = after_needle + end_name + 1;
+        if let Some(svg) = svgs.get(name)
+            && let Some(empty_div) = rest[after_attr..].find("></div>")
+            && empty_div < 80
+        {
+            let insert_at = after_attr + empty_div + 1;
+            out.push_str(&rest[..insert_at]);
+            out.push_str(svg);
+            rest = &rest[insert_at..];
+            continue;
+        }
+        out.push_str(&rest[..after_attr]);
+        rest = &rest[after_attr..];
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn export_all_html(out_dir: &str, template_path: &str) {
     let out = std::path::Path::new(out_dir);
@@ -234,6 +292,11 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                             tpl.to_string_lossy().into_owned(),
                         ])
                         .run();
+                    if p.slug == "icons"
+                        && let Ok(raw) = std::fs::read_to_string(&dest)
+                    {
+                        let _ = std::fs::write(&dest, inject_static_icons(&raw));
+                    }
                 }
             });
         }
@@ -479,6 +542,9 @@ mod tests {
         assert_eq!(rt.state.filter.text, "drop");
         press(&mut rt, Key::Escape);
         assert_eq!(rt.state.filter.text, "", "Escape must clear the sidebar filter");
+        // Focus stays in the filter after the first Escape so the visitor can type again right away.
+        "sw".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.filter.text, "sw");
     }
 
     #[test]

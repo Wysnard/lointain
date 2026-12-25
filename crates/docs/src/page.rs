@@ -39,10 +39,14 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
-    let look = Segmented::new(l, "look").options([("air", "Air"), ("night", "Private Night")]).current(if s.night { "night" } else { "air" }).pick(|s: &mut Docs, v, _| {
-        s.night = v == "night";
-        web::write_night(s.night);
-    });
+    let look = if web::is_static_export() {
+        el().h(28.0).w(120.0).a11y_hidden()
+    } else {
+        Segmented::new(l, "look").options([("air", "Air"), ("night", "Private Night")]).current(if s.night { "night" } else { "air" }).pick(|s: &mut Docs, v, _| {
+            s.night = v == "night";
+            web::write_night(s.night);
+        })
+    };
     let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
@@ -53,11 +57,19 @@ fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
 
 /// Every component, under what it is. In a line of links where there is no room for a column.
 fn components(s: &Docs, l: &Look, inline: bool) -> El {
+    let enter_target = if s.filter.text.trim().is_empty() { None } else { jump::first_match(&s.filter.text) };
     let link = |i: usize, p: &Page| {
         let here = i == s.page;
-        let words = text(p.title).font(l.font(13.5, if here { 600.0 } else { 400.0 })).color(if here { l.ink } else { l.muted }).group_color(l.ink);
-        let e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
-        let e = if here { e.fill(l.wash(0.07)).current(Current::Page) } else { e };
+        let will_open = enter_target == Some(i);
+        let words = text(p.title).font(l.font(13.5, if here || will_open { 600.0 } else { 400.0 })).color(if here || will_open { l.ink } else { l.muted }).group_color(l.ink);
+        let mut e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
+        if will_open {
+            e = e.child(spacer()).child(text("↵").font(l.font(11.5, 500.0)).color(l.muted));
+            e = e.fill(l.wash(0.08)).border(1.0, l.wash(0.18));
+        } else if here {
+            e = e.fill(l.wash(0.07));
+        }
+        let e = if here { e.current(Current::Page) } else { e };
         // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while
         // `on_press` switches pages client-side in-app with zero reload in live WebGPU and native modes.
         e.href(format!("{}.html", p.slug)).label(p.title).focusable(true).press_on_return().on_press(move |s: &mut Docs, tx: &mut Tx| s.navigate(i, tx))
@@ -67,8 +79,11 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         return nav(pages::ALL.iter().enumerate().fold(row().w_full().flex_wrap().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
-    // In static non-WebGPU HTML fallback, omit the live Rune textbox so visitors never see an inert grey box.
-    if !web::is_static_export() {
+    // Reserve the exact 38px height (28px small Field + 10px pb) in static HTML so links do not
+    // jump 40px downward when the live WebGPU runtime mounts over the static export.
+    if web::is_static_export() {
+        list = list.child(el().key("nav-filter-slot").h(38.0).w_full().a11y_hidden());
+    } else {
         list = list.child(row().px(10.0).pb(10.0).w_full().child(jump::input(s, l)));
     }
     let mut group = "";
@@ -128,9 +143,14 @@ fn pair(s: &Docs, l: &Look, w: Width, pair: &[(&str, &str); 2]) -> El {
 }
 
 fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
+    let lead = if web::is_static_export() && page.slug == "icons" {
+        "One set, drawn with one line."
+    } else {
+        page.lead
+    };
     let mut a = col().key(format!("{}-page", page.slug)).role("main")
         .child(heading(l, page.slug, page.title, 1))
-        .child(prose(l, page.lead, 18.0, l.muted).mt(6.0).mb(24.0));
+        .child(prose(l, lead, 18.0, l.muted).mt(6.0).mb(24.0));
     if let Some(sections) = page.sections {
         for (id, title, body) in sections(s, l, w) {
             a = a.child(heading(l, id, title, 2)).child(body);

@@ -24,7 +24,12 @@ addEventListener('hashchange', () => {
 });
 export function path() { return location.pathname; }
 export function read_night() { try { return localStorage.getItem('look') === 'night'; } catch { return false; } }
-export function write_night(on) { try { localStorage.setItem('look', on ? 'night' : 'air'); } catch {} }
+export function write_night(on) {
+  try {
+    localStorage.setItem('look', on ? 'night' : 'air');
+    document.documentElement.classList.toggle('night', Boolean(on));
+  } catch {}
+}
 export function set_title(title) { document.title = title; }
 export function save_scroll() {
   activeKey = urlKey(location.href);
