@@ -14,7 +14,8 @@ use lointain_core::commands::ModCommand;
 use lointain_core::config::TRANSPARENCY;
 use lointain_core::theme::Theme;
 use lointain_core::{SpaceColor, SpaceId};
-use rune::{Color, Cursor, El, Family, Key, KeyEvent, Phase, Pixels, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text, text_input};
+use lointain_ui::field::Field;
+use rune::{Color, Cursor, El, Key, KeyEvent, Phase, Pixels, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 
 use crate::look::{Edges, Look, color};
 use crate::state::State;
@@ -1113,14 +1114,6 @@ fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_mot
         .child(hue_thumb);
 
     let err_color = if l.dark { l.danger_tone().ink } else { color("#9B342C") };
-    let input_bg = if l.dark { l.wash(0.08) } else { color("#FAFAFA") };
-    let input_border = if p.error {
-        err_color
-    } else if l.dark {
-        l.line
-    } else {
-        color("#DDDDDD")
-    };
     let apply_bg = if l.dark { l.ink } else { color("#222222") };
     let apply_hover = if l.dark { l.ink.alpha(0.86) } else { color("#444444") };
     let apply_fg = if l.dark { l.surface } else { Color::WHITE };
@@ -1133,43 +1126,24 @@ fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_mot
         .border(1.0, field_border)
         .shrink_by(0.0);
 
-    let hex_field = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(28.0)
-        .px(7.0)
-        .center_y()
-        .radius(7.0)
-        .fill(input_bg)
-        .border(1.0, input_border)
-        .child(
-            text_input(&p.hex_input, l.font(12.0, 450.0).family(Family::SystemMono))
-                .key("appearance-hex-input")
-                .single_line()
-                .label("Custom hex colour")
-                .placeholder("#A1B2C3", l.muted.alpha(0.65))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.30))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(24.0)
-                .align_y(rune::Align::Center)
-                .on_edit(|s: &mut State| &mut s.appearance.hex_input)
-                .on_input_change(|s: &mut State, _tx| s.appearance.on_hex_edited())
-                .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Enter => {
-                        apply_custom_picker(s, tx);
-                        true
-                    }
-                    Key::Escape => {
-                        s.close_appearance_picker();
-                        tx.focus("swatch-own", true);
-                        tx.animated();
-                        true
-                    }
-                    _ => false,
-                }),
-        );
+    let hex_field = Field::new(l, "appearance-hex-input", "Custom hex colour", &p.hex_input)
+        .placeholder("#A1B2C3")
+        .small()
+        .mono(true)
+        .error(p.error)
+        .on_change(|s: &mut State, _| s.appearance.on_hex_edited())
+        .on_enter(apply_custom_picker)
+        .on_key(|s: &mut State, ev, tx| {
+            let leaves = ev.key == Key::Escape;
+            if leaves {
+                s.close_appearance_picker();
+                tx.focus("swatch-own", true);
+                tx.animated();
+            }
+            leaves
+        })
+        .edit(|s: &mut State| &mut s.appearance.hex_input)
+        .grow(1.0);
 
     let apply_btn = row()
         .key("appearance-apply")

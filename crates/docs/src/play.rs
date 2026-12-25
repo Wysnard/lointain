@@ -2,9 +2,11 @@
 //! is now.
 
 use lointain_ui::button::{Button, IconButton, Size, Variant};
+use lointain_ui::dropdown::{Choice, Dropdown};
+use lointain_ui::field::Field;
 use lointain_ui::inputs::{Segmented, Switch};
-use lointain_ui::{Look, icons};
-use rune::{El, Tx, col, row, text};
+use lointain_ui::{Look, color, icons};
+use rune::{El, TextEdit, Tx, col, row, text};
 
 use crate::Docs;
 use crate::parts::{self, Width};
@@ -36,6 +38,9 @@ pub struct Play {
     stretch: bool,
     many: bool,
     side: &'static str,
+    browser: String,
+    typed: TextEdit,
+    error: bool,
     pub presses: u32,
 }
 
@@ -102,18 +107,6 @@ pub fn button(s: &Docs, l: &Look) -> Shown {
     if p.keys {
         b = b.keys("⇧⌘C");
     }
-    let size = match p.size {
-        Size::Small => "small",
-        Size::Medium => "medium",
-        Size::Large => "large",
-    };
-    let sizes = Segmented::new(l, "play-size").options([("small", "Small"), ("medium", "Medium"), ("large", "Large")]).current(size).pick(|s: &mut Docs, v, _| {
-        s.play.size = match v {
-            "small" => Size::Small,
-            "large" => Size::Large,
-            _ => Size::Medium,
-        }
-    });
     Shown {
         live: counted(l, b.press(press).key("play-live"), p.presses),
         code: chain(format!("Button::new(l, {words:?})"), &[
@@ -127,7 +120,7 @@ pub fn button(s: &Docs, l: &Look) -> Shown {
             (p.disabled, ".disabled(true)"),
             (true, ".press(run)"),
         ]),
-        choices: vec![named(l, "Size", sizes), variant(l, now)],
+        choices: vec![sizes(l, p.size), variant(l, now)],
         switches: vec![
             flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
             flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
@@ -197,6 +190,79 @@ pub fn segmented(s: &Docs, l: &Look) -> Shown {
         switches: vec![
             flip(l, "4 options", p.many, |p| p.many = !p.many),
             flip(l, "Stretched", p.stretch, |p| p.stretch = !p.stretch),
+            flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
+        ],
+    }
+}
+
+/// Small, Medium or Large.
+fn sizes(l: &Look, now: Size) -> El {
+    let word = match now {
+        Size::Small => "small",
+        Size::Medium => "medium",
+        Size::Large => "large",
+    };
+    named(l, "Size", Segmented::new(l, "play-size").options([("small", "Small"), ("medium", "Medium"), ("large", "Large")]).current(word).pick(|s: &mut Docs, v, _| {
+        s.play.size = match v {
+            "small" => Size::Small,
+            "large" => Size::Large,
+            _ => Size::Medium,
+        }
+    }))
+}
+
+/// The call that sets a size other than the usual one.
+fn size_call(size: Size) -> (bool, &'static str) {
+    (size != Size::Medium, if size == Size::Small { ".small()" } else { ".size(Size::Large)" })
+}
+
+pub fn dropdown(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let all = [("safari", "Safari", "#0A84FF"), ("chrome", "Chrome", "#34A853"), ("firefox", "Firefox", "#FF7139"), ("arc", "Arc", "#FF536A"), ("brave", "Brave", "#FB542B"), ("edge", "Edge", "#0C8CE9")];
+    let options = all.map(|(v, w, c)| if p.icon { Choice::new(v, w).dot(color(c)) } else { Choice::new(v, w) });
+    let live = Dropdown::new(l, "play-live", "Browser")
+        .options(options)
+        .current(&p.browser)
+        .size(p.size)
+        .disabled(p.disabled)
+        .open(&s.menu)
+        .pick(|s: &mut Docs| &mut s.menu, |s: &mut Docs, v, _| s.play.browser = v.into());
+    let current = format!(".current({:?})", p.browser);
+    Shown {
+        live,
+        code: chain("Dropdown::new(l, \"browser\", \"Browser\")".into(), &[
+            (true, ".options(browsers)"),
+            (!p.browser.is_empty(), &current),
+            size_call(p.size),
+            (p.disabled, ".disabled(true)"),
+            (true, ".open(&s.menu)"),
+            (true, ".pick(|s| &mut s.menu, set)"),
+        ]),
+        choices: vec![sizes(l, p.size)],
+        switches: vec![flip(l, "Dots", p.icon, |p| p.icon = !p.icon), flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled)],
+    }
+}
+
+pub fn field(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut f = Field::new(l, "play-live", "Search", &p.typed).placeholder("Type here").size(p.size).error(p.error).disabled(p.disabled);
+    if p.icon {
+        f = f.icon(&icons::SEARCH);
+    }
+    Shown {
+        live: f.edit(|s: &mut Docs| &mut s.play.typed).w(240.0),
+        code: chain("Field::new(l, \"search\", \"Search\", &s.search)".into(), &[
+            (true, ".placeholder(\"Type here\")"),
+            size_call(p.size),
+            (p.icon, ".icon(&icons::SEARCH)"),
+            (p.error, ".error(true)"),
+            (p.disabled, ".disabled(true)"),
+            (true, ".edit(|s| &mut s.search)"),
+        ]),
+        choices: vec![sizes(l, p.size)],
+        switches: vec![
+            flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Error", p.error, |p| p.error = !p.error),
             flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
         ],
     }

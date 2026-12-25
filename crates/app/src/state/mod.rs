@@ -395,6 +395,8 @@ pub struct State {
     pub settings: crate::settings::SettingsState,
     /// Inline bookmark-folder importer inside Settings → General (`bookmark_import.rs`).
     pub bookmark_import: crate::bookmark_import::BookmarkImportState,
+    /// The one open dropdown of the window, by its key.
+    pub open_menu: lointain_ui::dropdown::OpenMenu,
     /// Native History Timeline tab UI state (`lointain://history`). Retained across tab switches.
     pub history_ui: crate::history::HistoryUi,
     /// Active history drag batch `(url, title)` while dragging entries from History to sidebar.
@@ -674,6 +676,7 @@ impl State {
             site_info_req: 0,
             welcome: Default::default(),
             bookmark_import: Default::default(),
+            open_menu: Default::default(),
             spaces_footer: Default::default(),
             space_swipe: Default::default(),
             tab_selection: Default::default(),

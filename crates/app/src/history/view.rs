@@ -2,10 +2,11 @@ use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
 };
+use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton, Size};
 use rune::{
-    Color, Cursor, El, GrowthSpec, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Transition, Tx, col, el,
-    icon, row, spacer, text, text_input,
+    Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, TextEdit, Transition, Tx, col, el,
+    icon, row, spacer, text,
 };
 
 use super::{
@@ -214,46 +215,26 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         .shrink_by(0.0)
         .child(icon(&icons::HISTORY, if short { 14.0 } else { 15.0 }).color(badge_fg));
 
-    let search_bg = if l.dark { l.wash(0.07) } else { color("#F5F5F5") };
-    let search_border = if l.dark { l.line } else { l.ink.alpha(0.06) };
-    let mut search_box = row()
-        .key("history-search-box")
-        .h(if short { 28.0 } else { 31.0 })
-        .px(10.0)
-        .gap(7.0)
-        .center_y()
-        .radius(8.0)
-        .fill(search_bg)
-        .border(1.0, search_border)
-        .child(icon(&icons::SEARCH, 14.0).color(muted_ink(l)).shrink_by(0.0))
-        .child(
-            text_input(&s.history_ui.search, l.font(12.0, 400.0))
-                .key(SEARCH_KEY)
-                .single_line()
-                .label("Search history")
-                .placeholder("Search history", muted_ink(l))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.3))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(if short { 24.0 } else { 27.0 })
-                .align_y(rune::Align::Center)
-                .on_edit(|s: &mut State| &mut s.history_ui.search)
-                .on_input_change(|s: &mut State, tx| {
-                    ensure_history_active(s);
-                    s.history_ui.on_filter_changed();
-                    tx.instant();
-                })
-                .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.key == Key::Escape && !s.history_ui.search.text.is_empty() {
-                        s.history_ui.search = TextEdit::new("");
-                        s.history_ui.on_filter_changed();
-                        tx.animated();
-                        return true;
-                    }
-                    false
-                }),
-        );
+    let mut search_box = Field::new(l, SEARCH_KEY, "Search history", &s.history_ui.search)
+        .placeholder("Search history")
+        .small()
+        .icon(&icons::SEARCH)
+        .on_change(|s: &mut State, tx| {
+            ensure_history_active(s);
+            s.history_ui.on_filter_changed();
+            tx.instant();
+        })
+        .on_key(|s: &mut State, ev, tx| {
+            let clears = ev.key == Key::Escape && !s.history_ui.search.text.is_empty();
+            if clears {
+                s.history_ui.search = TextEdit::new("");
+                s.history_ui.on_filter_changed();
+                tx.animated();
+            }
+            clears
+        })
+        .edit(|s: &mut State| &mut s.history_ui.search)
+        .key("history-search-box");
     search_box = if stacked {
         search_box.w_full().min_w(0.0)
     } else if narrow {
@@ -577,35 +558,17 @@ fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bo
     let input_w = if compact { 102.0 } else { 116.0 };
 
     let make_field = |key: &'static str, label: &'static str, edit: &TextEdit, bad: bool, is_from: bool| {
-        let mut r = row()
-            .h(if short { 26.0 } else { 29.0 })
-            .px(if stacked { 6.0 } else { 8.0 })
-            .center_y()
-            .radius(7.0)
-            .fill(l.surface)
-            .border(1.0, if bad { danger_hover_ink(l) } else { control_border(l) });
-        r = if stacked { r.grow(1.0).min_w(0.0) } else { r.w(input_w) };
-        r.child(
-            text_input(edit, l.font(if compact { 11.0 } else { 12.0 }, 450.0))
-                .key(key)
-                .single_line()
-                .label(label)
-                .placeholder("YYYY-MM-DD", muted_ink(l))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.3))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(if short { 22.0 } else { 25.0 })
-                .align_y(rune::Align::Center)
-                .on_edit(move |s: &mut State| {
-                    if is_from { &mut s.history_ui.from } else { &mut s.history_ui.to }
-                })
-                .on_input_change(|s: &mut State, tx| {
-                    ensure_history_active(s);
-                    s.history_ui.on_filter_changed();
-                    tx.instant();
-                }),
-        )
+        let f = Field::new(l, key, label, edit)
+            .placeholder("YYYY-MM-DD")
+            .small()
+            .error(bad)
+            .on_change(|s: &mut State, tx| {
+                ensure_history_active(s);
+                s.history_ui.on_filter_changed();
+                tx.instant();
+            })
+            .edit(move |s: &mut State| if is_from { &mut s.history_ui.from } else { &mut s.history_ui.to });
+        if stacked { f.grow(1.0) } else { f.w(input_w) }
     };
 
     if stacked {
@@ -1647,62 +1610,45 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
     let batch_submit = entries.to_vec();
     let batch_btn = entries.to_vec();
 
-    let input_box = row()
-        .w_full()
-        .h(if short_modal { 30.0 } else { 34.0 })
-        .px(10.0)
-        .center_y()
-        .radius(7.0)
-        .fill(l.surface)
-        .border(1.0, if error.is_some() { danger_hover_ink(l) } else { control_border(l) })
-        .child(
-            text_input(name, l.font(13.0, 450.0))
-                .key("history-new-space-input")
-                .autofocus()
-                .single_line()
-                .label("Space name")
-                .placeholder("Space name", muted_ink(l))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.3))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(if short_modal { 24.0 } else { 28.0 })
-                .align_y(rune::Align::Center)
-                .on_edit(|s: &mut State| match &mut s.history_ui.modal {
-                    Some(HistoryModal::NewSpace { name, .. }) => name,
-                    _ => &mut s.history_ui.search,
-                })
-                .on_input_change(|s: &mut State, tx| {
-                    if let Some(HistoryModal::NewSpace { name, error, .. }) = &mut s.history_ui.modal {
-                        if name.text.chars().count() > 24 {
-                            let clipped: String = name.text.chars().take(24).collect();
-                            let len = clipped.len();
-                            *name = TextEdit::new(&clipped);
-                            name.set_selection(len, len);
-                            name.focused = true;
-                        }
-                        *error = None;
-                    }
-                    tx.instant();
-                })
-                .on_input_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-                    Key::Enter => {
-                        let typed = match &s.history_ui.modal {
-                            Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
-                            _ => String::new(),
-                        };
-                        s.create_space_and_keep_history(&typed, &batch_submit);
-                        tx.animated();
-                        true
-                    }
-                    Key::Escape => {
-                        s.history_ui.modal = None;
-                        tx.animated();
-                        true
-                    }
-                    _ => false,
-                }),
-        );
+    let input_box = Field::new(l, "history-new-space-input", "Space name", name)
+        .placeholder("Space name")
+        .size(btn)
+        .error(error.is_some())
+        .autofocus(true)
+        .on_change(|s: &mut State, tx| {
+            if let Some(HistoryModal::NewSpace { name, error, .. }) = &mut s.history_ui.modal {
+                if name.text.chars().count() > 24 {
+                    let clipped: String = name.text.chars().take(24).collect();
+                    let len = clipped.len();
+                    *name = TextEdit::new(&clipped);
+                    name.set_selection(len, len);
+                    name.focused = true;
+                }
+                *error = None;
+            }
+            tx.instant();
+        })
+        .on_enter(move |s: &mut State, tx| {
+            let typed = match &s.history_ui.modal {
+                Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
+                _ => String::new(),
+            };
+            s.create_space_and_keep_history(&typed, &batch_submit);
+            tx.animated();
+        })
+        .on_key(|s: &mut State, ev, tx| {
+            let leaves = ev.key == Key::Escape;
+            if leaves {
+                s.history_ui.modal = None;
+                tx.animated();
+            }
+            leaves
+        })
+        .edit(|s: &mut State| match &mut s.history_ui.modal {
+            Some(HistoryModal::NewSpace { name, .. }) => name,
+            _ => &mut s.history_ui.search,
+        })
+        .w_full();
 
     let mut c = col()
         .w_full()

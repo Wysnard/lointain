@@ -10,8 +10,9 @@
 //!   Finder/external apps), while preserving website input and strict private isolation.
 
 use lointain_engine::DownloadState;
+use lointain_ui::field::Field;
 use lointain_ui::button::IconButton;
-use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::downloads::{self, Item};
 use crate::file_drag;
@@ -231,42 +232,20 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         ));
 
     // Search input box.
-    let field = text_input(&s.downloads_drawer.query, l.font(12.5, 450.0))
-        .key(SEARCH_KEY)
-        .single_line()
-        .label("Search downloads")
-        .placeholder("Search downloads", pal.soft)
-        .color(l.ink)
-        .caret(l.accent, l.accent.alpha(0.28))
-        .grow(1.0)
-        .min_w(0.0)
-        .h(28.0)
-        .align_y(rune::Align::Center)
-        .on_edit(|s: &mut State| &mut s.downloads_drawer.query)
-        .on_input_change(|_s: &mut State, tx| tx.instant())
-        .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if s.downloads_drawer.query.preedit().is_some() {
-                return false;
-            }
-            if ev.key == Key::Escape {
+    let mut search_box = Field::new(l, SEARCH_KEY, "Search downloads", &s.downloads_drawer.query)
+        .placeholder("Search downloads")
+        .icon(&icons::SEARCH)
+        .on_change(|_: &mut State, tx| tx.instant())
+        .on_key(|s: &mut State, ev, tx| {
+            let leaves = ev.key == Key::Escape && s.downloads_drawer.query.preedit().is_none();
+            if leaves {
                 s.close_downloads_drawer(tx);
-                return true;
             }
-            false
-        });
-
-    let mut search_box = row()
+            leaves
+        })
+        .edit(|s: &mut State| &mut s.downloads_drawer.query)
         .key("downloads-search-box")
-        .w_full()
-        .h(32.0)
-        .px(8.0)
-        .gap(6.0)
-        .center_y()
-        .radius(8.0)
-        .fill(pal.paper)
-        .border(1.0, pal.line)
-        .child(icon(&icons::SEARCH, 14.0).color(pal.soft).shrink_by(0.0))
-        .child(field);
+        .w_full();
 
     if !query.is_empty() {
         search_box = search_box.child(

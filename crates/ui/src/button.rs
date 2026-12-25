@@ -34,7 +34,7 @@ impl Size {
         }
     }
 
-    fn pad(self) -> f32 {
+    pub(crate) fn pad(self) -> f32 {
         match self {
             Size::Small => 10.0,
             Size::Medium => 14.0,
@@ -42,7 +42,7 @@ impl Size {
         }
     }
 
-    fn text(self) -> f32 {
+    pub(crate) fn text(self) -> f32 {
         match self {
             Size::Small => 12.0,
             Size::Medium => 12.5,
@@ -50,7 +50,7 @@ impl Size {
         }
     }
 
-    fn icon(self) -> f32 {
+    pub(crate) fn icon(self) -> f32 {
         match self {
             Size::Small => 13.0,
             Size::Medium => 14.0,
@@ -59,7 +59,7 @@ impl Size {
     }
 
     /// The theme's `[radius] control`, a point tighter or looser with the size.
-    fn radius(self, control: f32) -> f32 {
+    pub(crate) fn radius(self, control: f32) -> f32 {
         match self {
             Size::Small => (control - 1.0).max(0.0),
             Size::Medium => control,

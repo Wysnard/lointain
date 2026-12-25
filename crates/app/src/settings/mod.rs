@@ -17,7 +17,7 @@ use lointain_core::config_edit::{
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text};
 
 use crate::appearance::{SWATCH_ORDER, SWATCHES, title as cap_title};
 use crate::files;
@@ -1743,7 +1743,7 @@ mod tests {
             let nav = rect_of(&rt, "settings-nav").expect("settings-nav");
             assert!((hdr[3] - 50.0).abs() < 0.5, "{sec:?}: header height {} != 50", hdr[3]);
             assert!((badge[2] - 24.0).abs() < 0.5 && (badge[3] - 24.0).abs() < 0.5, "{sec:?}: badge {badge:?} != 24x24");
-            assert!((search[2] - 240.0).abs() < 0.5 && (search[3] - 30.0).abs() < 0.5, "{sec:?}: search {search:?} != 240x30");
+            assert!((search[2] - 240.0).abs() < 0.5 && (search[3] - 28.0).abs() < 0.5, "{sec:?}: search {search:?} != 240x28");
             assert!((nav[2] - 204.0).abs() < 0.5, "{sec:?}: nav rail width {} != 204", nav[2]);
         }
 

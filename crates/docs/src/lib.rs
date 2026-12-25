@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
-use rune::{App, AppSpec};
+use lointain_ui::dropdown::OpenMenu;
+use rune::{App, AppSpec, TextEdit};
 
 mod examples;
 mod page;
@@ -40,6 +41,19 @@ pub struct Docs {
     side: &'static str,
     glass: &'static str,
     keep: &'static str,
+    menu: OpenMenu,
+    space: String,
+    browser: String,
+    // Each field its own text: two that share one take the keys from each other.
+    name: TextEdit,
+    first: TextEdit,
+    city: TextEdit,
+    street: TextEdit,
+    fixed: TextEdit,
+    home: TextEdit,
+    bare: TextEdit,
+    find: TextEdit,
+    hex: TextEdit,
 }
 
 impl Default for Docs {
@@ -55,6 +69,18 @@ impl Default for Docs {
             side: "left",
             glass: "medium",
             keep: "30",
+            menu: OpenMenu::default(),
+            space: "personal".into(),
+            browser: "safari".into(),
+            name: TextEdit::new(""),
+            first: TextEdit::new(""),
+            city: TextEdit::new(""),
+            street: TextEdit::new(""),
+            fixed: TextEdit::new(""),
+            home: TextEdit::new(""),
+            bare: TextEdit::new(""),
+            find: TextEdit::new("dolomites"),
+            hex: TextEdit::new("#12"),
         }
     }
 }
@@ -82,6 +108,12 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("icon-button", |s| s.open(1)),
     ("switch", |s| s.open(2)),
     ("segmented-control", |s| s.open(3)),
+    ("dropdown", |s| s.open(4)),
+    ("text-field", |s| s.open(5)),
+    ("dropdown-open", |s| {
+        s.open(4);
+        s.menu.open("space");
+    }),
     ("night", |s| s.night = true),
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
@@ -113,7 +145,13 @@ extern "C" {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::Env;
+    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+
+    fn press(rt: &mut Runtime<Docs>, key: Key) {
+        rt.key(KeyEvent { key, mods: Mods::default() });
+        rt.frame(1.0);
+        rt.frame(1.0);
+    }
 
     #[test]
     fn every_page_has_its_scene_options_and_examples() {
@@ -139,7 +177,9 @@ mod tests {
         assert_eq!(find("IconButton", "variant").default, "Quiet", "each component has its own default");
         assert_eq!(find("Button", "size").default, "Medium");
         assert_eq!(find("Button", "danger").choices, "on, off");
-        assert_eq!((source::last("Button"), source::last("Segmented")), ("press", "pick"));
+        assert_eq!((source::last("Button"), source::last("Segmented"), source::last("Field")), ("press", "pick", "edit"));
+        assert_eq!(find("Dropdown", "placeholder").default, "“Choose…”");
+        assert_eq!(find("Field", "on_enter").choices, "what to run");
     }
 
     #[test]
@@ -198,5 +238,69 @@ mod tests {
         rt.click("nav-switch");
         rt.frame(1.0);
         assert_eq!(rt.state.side, "left", "a page opens as it was");
+    }
+
+    #[test]
+    fn a_dropdown_opens_moves_picks_and_closes() {
+        let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+        rt.state.open(4);
+        rt.frame(1.0);
+        rt.click("space");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        let ([_, y, _, h], [_, menu, ..]) = (rt.presented("space").unwrap().0, rt.presented("space-menu").expect("the menu shows").0);
+        assert!(menu >= y + h && menu < y + h + 12.0, "the menu is right under the dropdown: {menu}, {}", y + h);
+        // The mouse moving, over the menu or away from it, takes no keys.
+        for y in [menu + 20.0, menu + 400.0] {
+            rt.pointer_move(rt.presented("space").unwrap().0[0] + 160.0, y);
+            rt.frame(1.0);
+        }
+        // Down one and up two from the first: it stops at the first.
+        for key in [Key::Down, Key::Up, Key::Up] {
+            press(&mut rt, key);
+        }
+        press(&mut rt, Key::Enter);
+        assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("personal", false));
+        press(&mut rt, Key::Down);
+        assert!(rt.state.menu.is("space"), "the keys went back to the dropdown, and down opens it");
+        press(&mut rt, Key::End);
+        press(&mut rt, Key::Enter);
+        rt.frame(1.0);
+        assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+
+        // Tab, Escape, and a press elsewhere, close it and pick nothing.
+        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Tab);
+        assert!(!rt.state.menu.is("space"));
+        press(&mut rt, Key::Down);
+        rt.frame(1.0);
+        rt.frame(1.0);
+        assert!(rt.state.menu.is("space"), "the down arrow opens it");
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.menu.is("space"));
+        rt.frame(1.0);
+        rt.click("space");
+        rt.frame(1.0);
+        assert!(rt.state.menu.is("space"), "a click opens it again after Escape");
+        rt.pointer_move(5.0, 900.0);
+        rt.pointer_down(5.0, 900.0);
+        rt.pointer_up(5.0, 900.0);
+        rt.frame(1.0);
+        assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+    }
+
+    #[test]
+    fn a_field_takes_text_and_a_disabled_one_does_not() {
+        let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+        rt.state.open(5);
+        rt.frame(1.0);
+        rt.click("name");
+        rt.frame(1.0);
+        "Travel".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.name.text, "Travel");
+        rt.click("name-off");
+        rt.frame(1.0);
+        "!".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!((rt.state.name.text.as_str(), rt.state.fixed.text.as_str()), ("Travel", ""));
     }
 }

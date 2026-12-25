@@ -148,6 +148,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::General);
         bookmark_import::seed_demo_preview(s);
     }),
+    // The same page with its dropdown of browsers open.
+    ("settings-general-import-menu", |s| {
+        s.open_settings_section(settings::Section::General);
+        bookmark_import::seed_demo_preview(s);
+        s.open_menu.open("settings-import-source");
+    }),
     // Native 12: Settings → General → Import post-import confirmation ("Kept in …").
     ("settings-general-import-done", |s| {
         s.open_settings_section(settings::Section::General);

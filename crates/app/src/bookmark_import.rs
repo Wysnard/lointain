@@ -19,6 +19,7 @@ use lointain_core::import::{
     BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_tsv_bookmarks,
 };
 use lointain_ui::button::Button;
+use lointain_ui::dropdown::{Choice, Dropdown};
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -55,12 +56,6 @@ impl ImportSource {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dropdown {
-    Source,
-    Destination,
-}
-
 enum WorkerMsg {
     Detected {
         generation: u64,
@@ -90,7 +85,6 @@ pub struct BookmarkImportState {
     pub preview: BookmarkPreview,
     pub error: Option<String>,
     pub outcome: Option<BookmarkImportOutcome>,
-    pub open_dropdown: Option<Dropdown>,
     generation: u64,
     rx: Option<mpsc::Receiver<WorkerMsg>>,
 }
@@ -107,7 +101,6 @@ impl Default for BookmarkImportState {
             preview: BookmarkPreview::default(),
             error: None,
             outcome: None,
-            open_dropdown: None,
             generation: 0,
             rx: None,
         }
@@ -256,7 +249,7 @@ pub fn resolved_dest_space(s: &State) -> Option<SpaceId> {
 pub fn open(s: &mut State) {
     s.bookmark_import.active = true;
     s.bookmark_import.outcome = None;
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.dest_space = resolved_dest_space(s);
     if !s.bookmark_import.scanned && s.bookmark_import.preview.is_empty() && !s.bookmark_import.loading {
         start_initial_scan(s);
@@ -266,7 +259,7 @@ pub fn open(s: &mut State) {
 /// Closes the inline Import subview back to Settings → General.
 pub fn close(s: &mut State) {
     s.bookmark_import.active = false;
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.outcome = None;
 }
 
@@ -311,7 +304,7 @@ fn start_initial_scan(s: &mut State) {
 
 /// Switches the active browser source and loads its bookmark folders off-thread.
 pub fn select_browser(s: &mut State, kind: BrowserKind) {
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.outcome = None;
     s.bookmark_import.source = ImportSource::Browser(kind);
     s.bookmark_import.error = None;
@@ -361,7 +354,7 @@ pub fn select_browser(s: &mut State, kind: BrowserKind) {
 
 /// Launches the native macOS file picker off-thread to choose an HTML/JSON/plist bookmarks file.
 pub fn pick_file(s: &mut State) {
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.outcome = None;
     s.bookmark_import.generation = s.bookmark_import.generation.wrapping_add(1);
     let generation = s.bookmark_import.generation;
@@ -377,7 +370,7 @@ pub fn pick_file(s: &mut State) {
 
 /// Selects a normal destination Space (refuses private spaces).
 pub fn select_dest_space(s: &mut State, space: SpaceId) {
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     if s.b.space(space).is_some_and(|sp| !sp.private) {
         s.bookmark_import.dest_space = Some(space);
     }
@@ -385,7 +378,7 @@ pub fn select_dest_space(s: &mut State, space: SpaceId) {
 
 /// Executes the bookmark import into the chosen normal Space without opening any pages.
 pub fn run_import(s: &mut State) -> bool {
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     let Some(space) = resolved_dest_space(s) else {
         s.bookmark_import.error = Some("Choose a destination Space before importing.".into());
         return false;
@@ -503,8 +496,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if ev.key == Key::Escape {
-        if s.bookmark_import.open_dropdown.is_some() {
-            s.bookmark_import.open_dropdown = None;
+        if s.open_menu.close() {
             tx.animated();
             return true;
         }
@@ -523,7 +515,7 @@ pub fn load_file_sync(s: &mut State, path: &Path) -> Result<(), String> {
     s.bookmark_import.scanned = true;
     s.bookmark_import.loading = false;
     s.bookmark_import.outcome = None;
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.dest_space = resolved_dest_space(s);
     let name = path
         .file_name()
@@ -554,7 +546,7 @@ pub fn load_browser_profile_sync(s: &mut State, kind: BrowserKind, profile: &Pat
     s.bookmark_import.scanned = true;
     s.bookmark_import.loading = false;
     s.bookmark_import.outcome = None;
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.dest_space = resolved_dest_space(s);
     s.bookmark_import.source = ImportSource::Browser(kind);
     match read_browser_bookmarks(kind, profile) {
@@ -577,7 +569,7 @@ pub fn seed_demo_preview(s: &mut State) {
     s.bookmark_import.scanned = true;
     s.bookmark_import.loading = false;
     s.bookmark_import.outcome = None;
-    s.bookmark_import.open_dropdown = None;
+    s.open_menu.close();
     s.bookmark_import.error = None;
     s.bookmark_import.source = ImportSource::Browser(BrowserKind::Safari);
     s.bookmark_import.dest_space = resolved_dest_space(s);
@@ -833,35 +825,35 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     }
 
     // Source & Destination card
-    let source_label = st.source.label().to_string();
     let source_sub = match &st.source {
         ImportSource::Browser(_) => "Bookmarks only".to_string(),
         ImportSource::File { .. } => "Exported bookmarks file".to_string(),
     };
 
-    let source_btn = row()
-        .key("settings-import-source-btn")
-        .role("button")
-        .focusable(true)
-        .label(format!("Import from {source_label}"))
-        .h(32.0)
-        .px(11.0)
-        .gap(7.0)
-        .center_y()
-        .radius(r)
-        .fill(l.wash(0.06))
-        .hover_fill(l.wash(0.11))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.bookmark_import.open_dropdown = match s.bookmark_import.open_dropdown {
-                Some(Dropdown::Source) => None,
-                _ => Some(Dropdown::Source),
-            };
-            tx.animated();
-        })
-        .child(text(source_label).font(l.font(12.5, 550.0)).color(l.ink).truncate())
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_fg(l)));
+    let browsers = BrowserKind::ALL.into_iter().map(|kind| {
+        let note = match st.browsers.iter().find(|b| b.kind == kind) {
+            Some(b) if b.installed && !b.needs_permission => "Ready",
+            Some(b) if b.needs_permission => "Needs access",
+            Some(_) => "Not found",
+            None => "",
+        };
+        Choice::new(kind.id(), kind.short()).dot(color(kind.swatch())).note(note)
+    });
+    let picked = match &st.source {
+        ImportSource::Browser(kind) => kind.id(),
+        ImportSource::File { .. } => "",
+    };
+    // A file is no choice of the list: its name stands where a browser's would.
+    let source_btn = Dropdown::new(l, "settings-import-source", "Import from")
+        .options(browsers)
+        .current(picked)
+        .placeholder(st.source.label())
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
+            if let Some(kind) = BrowserKind::ALL.into_iter().find(|k| k.id() == id) {
+                select_browser(s, kind);
+            }
+        });
 
     let file_btn = Button::new(l, "Choose file…").press(|s: &mut State, tx| {
         pick_file(s);
@@ -890,35 +882,17 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     };
 
     let dest_id = resolved_dest_space(s);
-    let (dest_name, dest_hex) = dest_id
-        .and_then(|id| s.b.space(id))
-        .map(|sp| (sp.name.clone(), sp.color.as_deref().unwrap_or("#C8C8C8")))
-        .unwrap_or_else(|| ("Personal".to_string(), "#C8C8C8"));
-
-    let dest_btn = row()
-        .key("settings-import-dest-btn")
-        .role("button")
-        .focusable(true)
-        .label(format!("Destination Space {dest_name}"))
-        .h(32.0)
-        .px(11.0)
-        .gap(7.0)
-        .center_y()
-        .radius(r)
-        .fill(l.wash(0.06))
-        .hover_fill(l.wash(0.11))
-        .border(1.0, card_border(l))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.bookmark_import.open_dropdown = match s.bookmark_import.open_dropdown {
-                Some(Dropdown::Destination) => None,
-                _ => Some(Dropdown::Destination),
-            };
-            tx.animated();
-        })
-        .child(el().size(9.0, 9.0).radius(99.0).fill(color(dest_hex)))
-        .child(text(dest_name).font(l.font(12.5, 550.0)).color(l.ink).truncate())
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_fg(l)));
+    // Private Spaces take no kept folders.
+    let spaces = s.b.spaces.iter().filter(|sp| !sp.private);
+    let dest_btn = Dropdown::new(l, "settings-import-dest", "Destination Space")
+        .options(spaces.map(|sp| Choice::new(sp.id.0.to_string(), sp.name.clone()).dot(color(sp.color.as_deref().unwrap_or("#C8C8C8")))))
+        .current(dest_id.map(|id| id.0.to_string()).unwrap_or_default())
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
+            if let Some(id) = s.b.spaces.iter().map(|sp| sp.id).find(|sp| sp.0.to_string() == id) {
+                select_dest_space(s, id);
+            }
+        });
 
     let dest_left = row()
         .grow(1.0)
@@ -940,7 +914,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         row().w_full().min_w(0.0).gap(12.0).center_y().child(dest_left).child(dest_btn)
     };
 
-    let mut config_card = col()
+    let config_card = col()
         .key("settings-import-config-card")
         .w_full()
         .min_w(0.0)
@@ -949,19 +923,9 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .radius(r + 4.0)
         .fill(card_fill(l))
         .border(1.0, card_border(l))
-        .child(source_row);
-
-    if st.open_dropdown == Some(Dropdown::Source) {
-        config_card = config_card.child(source_dropdown_list(s, l, r));
-    }
-
-    config_card = config_card
+        .child(source_row)
         .child(el().w_full().h(1.0).fill(quiet_line(l)))
         .child(dest_row);
-
-    if st.open_dropdown == Some(Dropdown::Destination) {
-        config_card = config_card.child(dest_dropdown_list(s, l, r, dest_id));
-    }
 
     out = out.child(config_card);
 
@@ -1094,115 +1058,6 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         }).key("settings-import-confirm"));
 
     out.child(actions)
-}
-
-fn source_dropdown_list(s: &State, l: &Look, r: f32) -> El {
-    let mut list = col()
-        .key("settings-import-source-menu")
-        .w_full()
-        .min_w(0.0)
-        .padding(6.0)
-        .gap(2.0)
-        .radius(r + 2.0)
-        .fill(l.wash(0.035))
-        .border(1.0, card_border(l));
-
-    for kind in BrowserKind::ALL {
-        let selected = s.bookmark_import.source == ImportSource::Browser(kind);
-        let det = s.bookmark_import.browsers.iter().find(|b| b.kind == kind);
-        let note = match det {
-            Some(b) if b.installed && !b.needs_permission => "Ready",
-            Some(b) if b.needs_permission => "Needs access",
-            Some(_) => "Not found",
-            None => "",
-        };
-        let mut item = row()
-            .key(format!("settings-import-source-{}", kind.id()))
-            .role("option")
-            .focusable(true)
-            .label(kind.name())
-            .w_full()
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .gap(10.0)
-            .center_y()
-            .radius(r)
-            .hover_fill(l.wash(0.08))
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                select_browser(s, kind);
-                tx.animated();
-            })
-            .child(el().size(8.0, 8.0).radius(99.0).fill(color(kind.swatch())))
-            .child(
-                text(kind.short())
-                    .font(l.font(12.5, if selected { 650.0 } else { 500.0 }))
-                    .color(l.ink)
-                    .grow(1.0)
-                    .min_w(0.0),
-            );
-        if !note.is_empty() {
-            item = item.child(text(note).font(l.font(11.0, 450.0)).color(muted_fg(l)));
-        }
-        if selected {
-            item = item.fill(l.wash(0.07)).child(icon(&icons::CHECK, 13.0).color(active_accent(l)));
-        }
-        list = list.child(item);
-    }
-
-    list
-}
-
-fn dest_dropdown_list(s: &State, l: &Look, r: f32, current: Option<SpaceId>) -> El {
-    let mut list = col()
-        .key("settings-import-dest-menu")
-        .w_full()
-        .min_w(0.0)
-        .padding(6.0)
-        .gap(2.0)
-        .radius(r + 2.0)
-        .fill(l.wash(0.035))
-        .border(1.0, card_border(l));
-
-    // Only list normal (non-private) Spaces.
-    for sp in s.b.spaces.iter().filter(|sp| !sp.private) {
-        let id = sp.id;
-        let selected = current == Some(id);
-        let mut item = row()
-            .key(format!("settings-import-dest-{}", id.0))
-            .role("option")
-            .focusable(true)
-            .label(sp.name.clone())
-            .w_full()
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .gap(10.0)
-            .center_y()
-            .radius(r)
-            .hover_fill(l.wash(0.08))
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                select_dest_space(s, id);
-                tx.animated();
-            })
-            .child(el().size(9.0, 9.0).radius(99.0).fill(color(sp.color.as_deref().unwrap_or("#C8C8C8"))))
-            .child(
-                text(sp.name.clone())
-                    .font(l.font(12.5, if selected { 650.0 } else { 500.0 }))
-                    .color(l.ink)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate(),
-            );
-        if selected {
-            item = item.fill(l.wash(0.07)).child(icon(&icons::CHECK, 13.0).color(active_accent(l)));
-        }
-        list = list.child(item);
-    }
-
-    list
 }
 
 fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El {

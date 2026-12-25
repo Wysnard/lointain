@@ -98,7 +98,7 @@ pub const ALL: &[Page] = &[
         prefix: "segmented_",
         when: &[
             "Use a segmented control for two to five options with short names, when seeing them all helps to choose.",
-            "For more options, or long names, use a menu.",
+            "For more options, or long names, use a dropdown.",
             "To turn something on or off, use a switch.",
         ],
         pairs: &[[
@@ -106,6 +106,46 @@ pub const ALL: &[Page] = &[
             ("dont_say_on_and_off", "On and Off as options: that is a switch."),
         ]],
         play: play::segmented,
+    },
+    Page {
+        slug: "dropdown",
+        title: "Dropdown",
+        group: "Inputs",
+        lead: "Picks one option from a list that opens when it is pressed.",
+        plain: "plain_dropdown",
+        import: "use lointain_ui::dropdown::{Dropdown, OpenMenu, MENUS};",
+        item: "Dropdown",
+        prefix: "dropdown_",
+        when: &[
+            "Use a dropdown for more than five options, for long names, or for a list that can grow, such as Spaces.",
+            "For two to five short options, use a segmented control: nothing is hidden.",
+            "Keep one `OpenMenu` for the whole window, so opening one dropdown closes the other. Give the window's root `.overlay_target(MENUS)`, where the menu floats.",
+        ],
+        pairs: &[[
+            ("do_a_list_that_grows", "A list that can grow, with the picked option in view."),
+            ("dont_hide_two_options", "Two short options: the other one is hidden for no reason."),
+        ]],
+        play: play::dropdown,
+    },
+    Page {
+        slug: "text-field",
+        title: "Text field",
+        group: "Inputs",
+        lead: "One line of text to type into.",
+        plain: "plain_field",
+        import: "use lointain_ui::field::Field;",
+        item: "Field",
+        prefix: "field_",
+        when: &[
+            "Use a text field for something only the person knows: a name, an address, words to search for.",
+            "When the answer is one of a known list, use a dropdown or a segmented control.",
+            "Put a label above or before the field. The placeholder goes away as soon as someone types.",
+        ],
+        pairs: &[[
+            ("do_label_the_field", "A label that stays, and an example of what to type."),
+            ("dont_only_a_placeholder", "Only a placeholder: once something is typed, nothing says what the field is for."),
+        ]],
+        play: play::field,
     },
 ];
 
