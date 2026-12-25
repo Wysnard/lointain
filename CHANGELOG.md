@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.3.0](https://github.com/Wysnard/lointain/compare/v0.2.2...v0.3.0) (2026-12-25)
+
+
+### Changes
+
+* The agent's pill replaces the Agent tab ([#149](https://github.com/Wysnard/lointain/issues/149)) ([3cdaa6e](https://github.com/Wysnard/lointain/commit/3cdaa6e181b7e5ba5ed6d28ee55c9345f0715004))
+* README: a short page for someone deciding to try Lointain ([#148](https://github.com/Wysnard/lointain/issues/148)) ([0e4bab1](https://github.com/Wysnard/lointain/commit/0e4bab1abbdc4b2c75167c815c5ee04447ae6fb7))
+* Let the private Space go like any other: ⇧⌘W and right-click menus ([#145](https://github.com/Wysnard/lointain/issues/145)) ([06f7e71](https://github.com/Wysnard/lointain/commit/06f7e710b80e20934db23775924197ee081085af))
+* Show what Return and ⌘1–9 do while ⌘ or ⌥ is held ([#144](https://github.com/Wysnard/lointain/issues/144)) ([4a9b9e0](https://github.com/Wysnard/lointain/commit/4a9b9e0a1b83737ecb3b1c90678fc511b00e4c22))
+* Show search engine icons in Settings and the command bar ([#143](https://github.com/Wysnard/lointain/issues/143)) ([a0b7dd6](https://github.com/Wysnard/lointain/commit/a0b7dd6ebf1a8003d361965d083751a887d4e082))
+* Agent tab for Ask your agent, with provider icons instead of names ([#142](https://github.com/Wysnard/lointain/issues/142)) ([b88b8a7](https://github.com/Wysnard/lointain/commit/b88b8a739cb1866424cfc2d68470fdd9b56a4657))
+* Run the pull request tests on Linux, not on GitHub's Macs ([#141](https://github.com/Wysnard/lointain/issues/141)) ([5334926](https://github.com/Wysnard/lointain/commit/53349264c8e93ceab1f7cf4da2a50d9d1dcbad16))
+* Retire Stitch: the code, its docs and the board are the design's source ([#138](https://github.com/Wysnard/lointain/issues/138)) ([f0dce4e](https://github.com/Wysnard/lointain/commit/f0dce4e03c58d0296074bcdf2ed0189f65b75e87))
+* The welcome, site permissions and the last text buttons use the library ([#139](https://github.com/Wysnard/lointain/issues/139)) ([934f672](https://github.com/Wysnard/lointain/commit/934f672dadfac8efd55743cf41bf9df696f36b86))
+* The rest of the component library, and docs for all of it ([#137](https://github.com/Wysnard/lointain/issues/137)) ([27196cd](https://github.com/Wysnard/lointain/commit/27196cd28ba7ab697f83ab0a8eb78eb36854e4f0))
+* One shared text field and one dropdown, with their docs ([#136](https://github.com/Wysnard/lointain/issues/136)) ([67ea3db](https://github.com/Wysnard/lointain/commit/67ea3db7760c026aee9b2078332c0f538ecdb6da))
+* Component docs: clearer pages, and Strength becomes Variant ([#135](https://github.com/Wysnard/lointain/issues/135)) ([a6393d7](https://github.com/Wysnard/lointain/commit/a6393d783d987520a0ffaebeb23abc74d2e5e802))
+* Component docs: pages for Switch and Segmented control, published on merge ([#134](https://github.com/Wysnard/lointain/issues/134)) ([b62a5a9](https://github.com/Wysnard/lointain/commit/b62a5a92492c7595aadbe844f683a32d54e504d9))
+* Component docs in Rune: a live page for Button and Icon button ([#132](https://github.com/Wysnard/lointain/issues/132)) ([f87c6c0](https://github.com/Wysnard/lointain/commit/f87c6c0c2763803fc7e685040c585a6ceffa0bfa))
+* One shared icon button, in two sizes ([#131](https://github.com/Wysnard/lointain/issues/131)) ([76386a1](https://github.com/Wysnard/lointain/commit/76386a14b830190e2ee4e2483b3fb316f0ca8246))
+* One shared Button, and a playground of components grouped by what they are ([#130](https://github.com/Wysnard/lointain/issues/130)) ([9200cec](https://github.com/Wysnard/lointain/commit/9200cec79f663339ca0a4479132b1b7212d7e7a0))
+* Say in the welcome and on the site that the agent can send what it reads to other sites ([#128](https://github.com/Wysnard/lointain/issues/128)) ([65b3692](https://github.com/Wysnard/lointain/commit/65b3692737fa9c20b1a26f80ec6b89aff33887ba))
+* Ask your agent: ⌥↵ hands a task to your Claude Code ([#127](https://github.com/Wysnard/lointain/issues/127)) ([d655a38](https://github.com/Wysnard/lointain/commit/d655a38a63480d1ee2aa37eb28e827d6d68678fc))
+* Trial: lointain mcp and an agent trial with the person's own agent ([#126](https://github.com/Wysnard/lointain/issues/126)) ([99b4e68](https://github.com/Wysnard/lointain/commit/99b4e6882de0bc18a957a61743bd1bdbe74a69f5))
+* Refresh the property ledger and fix the awake-tab limit's unanswered question ([#124](https://github.com/Wysnard/lointain/issues/124)) ([6bec37b](https://github.com/Wysnard/lointain/commit/6bec37b1a2644f9c9f2171db6094b4b2a225a95a))
+* Keep agent answers apart from Keep and Let go in the sidebar keys ([#123](https://github.com/Wysnard/lointain/issues/123)) ([8503d44](https://github.com/Wysnard/lointain/commit/8503d44e63444ee2ab993dbe799abe6ea0f5c36c))
+* Rank the command bar by recency, any-order words and learned picks ([#121](https://github.com/Wysnard/lointain/issues/121)) ([d12a8e9](https://github.com/Wysnard/lointain/commit/d12a8e9bbcc3e8b57b71ea77477f17bab5f96df0))
+* Agent rows: runs show their step, ask one question, and hand back a result ([#122](https://github.com/Wysnard/lointain/issues/122)) ([45a5fad](https://github.com/Wysnard/lointain/commit/45a5fade27eba6c3f79ba0f46d0e22c23020c1e2))
+* Add sidebar keys (⌥⌘S), numbered bar rows (⌘1–⌘9), and a contextual empty bar ([#120](https://github.com/Wysnard/lointain/issues/120)) ([7229f63](https://github.com/Wysnard/lointain/commit/7229f633575ef37a3e4a1728d21271712d74830d))
+* Keep history for a chosen time, and expire old visits (step 3 of SQLite history) ([#119](https://github.com/Wysnard/lointain/issues/119)) ([f349acd](https://github.com/Wysnard/lointain/commit/f349acd10e711f1ad8161d5da653fb389f23a18b))
+* Show history by visit, and clear it by visit (step 2 of SQLite history) ([#118](https://github.com/Wysnard/lointain/issues/118)) ([aa14833](https://github.com/Wysnard/lointain/commit/aa14833a811769e2bc3cdee7bfce498fa41d9f81))
+* Add ⌘D, ⌃D and ⌃W for keeping and letting go, page first ([#117](https://github.com/Wysnard/lointain/issues/117)) ([dad10ee](https://github.com/Wysnard/lointain/commit/dad10ee24c80a7150decc477866f24a332d58977))
+* Keep the crash screen until another page replaces the dead one ([#116](https://github.com/Wysnard/lointain/issues/116)) ([1e68554](https://github.com/Wysnard/lointain/commit/1e68554b9130d8be92d82ad1e31f63d88da4b03f))
+* Merge Archive into Let go, add one shelf, keep typed text past Undo ([#113](https://github.com/Wysnard/lointain/issues/113)) ([963af9c](https://github.com/Wysnard/lointain/commit/963af9c0b4921e0f6ba1b1a5433465e46115f0d7))
+* Store browsing visits in history.db (SQLite) ([#115](https://github.com/Wysnard/lointain/issues/115)) ([044082f](https://github.com/Wysnard/lointain/commit/044082f6494ebdec09ad9017d613dd62f7efb9a1))
+* Keep background live checks' windows under the desktop picture ([#114](https://github.com/Wysnard/lointain/issues/114)) ([c2b5f83](https://github.com/Wysnard/lointain/commit/c2b5f83129274901775069a8c9ec5c6e660428e5))
+* Move audit-named UI flow tests into feature modules and remove the overlaps ([#110](https://github.com/Wysnard/lointain/issues/110)) ([71fcf3b](https://github.com/Wysnard/lointain/commit/71fcf3b98b27c2ef813c737203af60b8d5ad59f7))
+* Upgrade Rune to 0b316f3, CEF to 158.1.1 and CI actions ([#107](https://github.com/Wysnard/lointain/issues/107)) ([e9ab29f](https://github.com/Wysnard/lointain/commit/e9ab29fa1853db44a6e30bc6248e46a514035288))
+* Keep live extension icons in the dock when disk prefs reset ([#105](https://github.com/Wysnard/lointain/issues/105)) ([e754771](https://github.com/Wysnard/lointain/commit/e754771fb2238138ea57b633865722a8a9256ef8))
+* Move Space archive and delete into confirmation dialogs ([#104](https://github.com/Wysnard/lointain/issues/104)) ([29cb5f6](https://github.com/Wysnard/lointain/commit/29cb5f6b4a1562fc94bf156c3789a9eca4ba3e01))
+* Add Show all Spaces picker when the Spaces footer overflows ([a3da97b](https://github.com/Wysnard/lointain/commit/a3da97bb5ae153927cfb03dd3c6d5c64761a1f4c))
+* Stop hover cursor flicker over page links ([#98](https://github.com/Wysnard/lointain/issues/98)) ([91ff84b](https://github.com/Wysnard/lointain/commit/91ff84bf701208471a6bddb064213f3327fa6872))
+* Add 23 adversarial UI break scenarios and fix queued-move, mod, and site_scripts bugs ([#96](https://github.com/Wysnard/lointain/issues/96)) ([2cbcc4b](https://github.com/Wysnard/lointain/commit/2cbcc4b166ae417ed94e671d34c3c4552dc4c6f0))
+
+
+### Bug Fixes
+
+* Fix imports deleting history, and clear Chromium's own copy too ([#112](https://github.com/Wysnard/lointain/issues/112)) ([da26cd9](https://github.com/Wysnard/lointain/commit/da26cd9e41101ae765aa3caccdb4b1fdbb48e7d3))
+* Fix three UX losses: closed-tab text, sidebar scroll, dead AI settings ([#108](https://github.com/Wysnard/lointain/issues/108)) ([5d70a80](https://github.com/Wysnard/lointain/commit/5d70a801b24e9b955d272c08ead1ca5f2d60dbab))
+* Fix instant page redraw when moving fullscreen Lointain between monitors ([#103](https://github.com/Wysnard/lointain/issues/103)) ([0b10188](https://github.com/Wysnard/lointain/commit/0b101880564fb8708e7185f2f113cb98853cd04f))
+* Fix Mac hook panics by containing them and using typed objc2 calls ([#101](https://github.com/Wysnard/lointain/issues/101)) ([11a868d](https://github.com/Wysnard/lointain/commit/11a868df8279611d537b2fa823c5994438826ff5))
+* Fix fullscreen notes sent to a freed window delegate ([#102](https://github.com/Wysnard/lointain/issues/102)) ([cb85049](https://github.com/Wysnard/lointain/commit/cb85049aa924cb1ec5ed8bcb17cac84fa58db6f8))
+* Fix RefCell re-entrancy panics in macOS parent and page cursor state ([#100](https://github.com/Wysnard/lointain/issues/100)) ([8469b80](https://github.com/Wysnard/lointain/commit/8469b80b0fd4a2817c41690c139282aa0dbea588))
+* Fix shader layer hooks panic by prewarming affine effects ([#99](https://github.com/Wysnard/lointain/issues/99)) ([addafda](https://github.com/Wysnard/lointain/commit/addafda0b13110ff1f02f4cce77e93642cce3211))
+* Fix Leave-site crash and closed-tab leaks found by live break hunt ([#97](https://github.com/Wysnard/lointain/issues/97)) ([9e0448c](https://github.com/Wysnard/lointain/commit/9e0448cab6eb1389de88077f8b4507cc8178a64b))
+
 ## [0.2.2](https://github.com/Wysnard/lointain/compare/v0.2.1...v0.2.2) (2026-12-19)
 
 
