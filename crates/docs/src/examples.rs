@@ -47,18 +47,50 @@ macro_rules! examples {
 // ---- Button -------------------------------------------------------------------------------------
 
 examples! {
-    /// Strength
-    /// How much the button asks to be pressed. Secondary is the default.
-    fn button_strength(l, _) {
-        row().gap(8.0)
-            .child(Button::new(l, "Primary").primary().press(save))
-            .child(Button::new(l, "Secondary").press(save))
-            .child(Button::new(l, "Quiet").quiet().press(save))
+    /// Button
+    fn plain_button(l, _) {
+        Button::new(l, "Save").primary().press(save)
+    }
+
+    /// Icon button
+    fn plain_icon_button(l, _) {
+        IconButton::new(l, &icons::RELOAD, "Reload").press(open)
+    }
+
+    /// Switch
+    fn plain_switch(l, s) {
+        Switch::new(l, "Swipe between Spaces").on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe)
+    }
+
+    /// Segmented control
+    fn plain_segmented(l, s) {
+        Segmented::new(l, "sides")
+            .options([("left", "Left"), ("right", "Right")])
+            .current(s.side)
+            .pick(|s: &mut State, side, _| s.side = side)
+    }
+
+    /// Primary
+    /// What the person most likely came to do. Use one in a dialog or card.
+    fn button_primary(l, _) {
+        Button::new(l, "Save").primary().press(save)
+    }
+
+    /// Secondary
+    /// Any other action. This is the default.
+    fn button_secondary(l, _) {
+        Button::new(l, "Cancel").press(cancel)
+    }
+
+    /// Quiet
+    /// An action that should stay out of the way. It has no fill until you point at it.
+    fn button_quiet(l, _) {
+        Button::new(l, "Skip setup").quiet().press(open)
     }
 
     /// Size
-    /// Medium is the default, for dialogs, cards and pages. Small goes in rows, toolbars and small
-    /// popovers. Large is for the welcome's one step forward or back.
+    /// Medium is the default. Use small in rows and toolbars, and large for the main step of a
+    /// page of its own, such as the welcome.
     fn button_size(l, _) {
         row().gap(8.0).center_y()
             .child(Button::new(l, "Small").small().press(save))
@@ -67,7 +99,8 @@ examples! {
     }
 
     /// Destructive
-    /// Solid red is the last step, where pressing it destroys something. The softer reds lead there.
+    /// Red is for actions that destroy something. Use solid red for the last step, and the softer
+    /// ones for what leads there.
     fn button_destructive(l, _) {
         row().gap(8.0)
             .child(Button::new(l, "Delete permanently").primary().danger().press(delete))
@@ -76,7 +109,7 @@ examples! {
     }
 
     /// With an icon
-    /// Before the words for what it does, after them for where it leads.
+    /// Put it before the words to show what the button does, or after them to show where it leads.
     fn button_icon(l, _) {
         row().gap(8.0)
             .child(Button::new(l, "Reload").icon(&icons::RELOAD).press(open))
@@ -84,7 +117,7 @@ examples! {
     }
 
     /// With a shortcut
-    /// The keys that do the same. Selected is for a button in a list that the arrow keys move along.
+    /// Shows the keys that do the same thing. The second one is selected with the arrow keys.
     fn button_shortcut(l, _) {
         row().gap(8.0)
             .child(Button::new(l, "Copy link").icon(&icons::COPY).keys("⇧⌘C").press(open))
@@ -92,7 +125,7 @@ examples! {
     }
 
     /// Disabled
-    /// Faded, and out of reach of the pointer and the keyboard.
+    /// It can't be pressed or focused.
     fn button_disabled(l, _) {
         row().gap(8.0)
             .child(Button::new(l, "Save").primary().disabled(true).press(save))
@@ -128,7 +161,7 @@ examples! {
     }
 
     /// Quiet
-    /// The default: nothing behind the icon until it is pointed at.
+    /// The default. It has no fill until you point at it.
     fn icon_button_quiet(l, _) {
         row().gap(4.0)
             .child(IconButton::new(l, &icons::BACK, "Back").press(open))
@@ -145,7 +178,7 @@ examples! {
     }
 
     /// State
-    /// At rest, with what it opens open, and disabled.
+    /// At rest, open and disabled. Open is for a button whose panel is showing.
     fn icon_button_state(l, _) {
         row().gap(8.0)
             .child(IconButton::new(l, &icons::SEARCH, "Find in page").press(open))
@@ -170,7 +203,7 @@ examples! {
     }
 
     /// Disabled
-    /// When something else decides it. Say what, beside it.
+    /// Use it when something else decides the setting, and say what beside it.
     fn switch_disabled(l, _) {
         row().gap(16.0)
             .child(Switch::new(l, "Off").disabled(true).press(save))
@@ -192,7 +225,7 @@ examples! {
     }
 
     /// Picking one
-    /// Each option has a value, which is what it hands back, and a word, which is what is shown.
+    /// Give each option a value for the code and a word to show.
     fn segmented_pick(l, s) {
         Segmented::new(l, "side")
             .options([("left", "Left"), ("right", "Right")])
@@ -201,7 +234,7 @@ examples! {
     }
 
     /// Stretched
-    /// For a narrow column, where it takes the whole width.
+    /// Fills the width of a narrow column.
     fn segmented_stretch(l, s) {
         col().w_full().max_w(260.0).child(
             Segmented::new(l, "glass")
@@ -213,7 +246,7 @@ examples! {
     }
 
     /// Disabled
-    /// No option is shown as picked, because none of them applies.
+    /// No option looks picked while it is disabled.
     fn segmented_disabled(l, s) {
         Segmented::new(l, "side-off")
             .options([("left", "Left"), ("right", "Right")])

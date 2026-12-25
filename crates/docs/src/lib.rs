@@ -29,7 +29,7 @@ pub struct Docs {
     pub page: usize,
     /// Private Night instead of Air.
     pub night: bool,
-    /// The examples showing their code.
+    /// The long examples showing all their code.
     pub code: BTreeSet<&'static str>,
     /// The example whose code was copied last.
     pub copied: Option<&'static str>,
@@ -127,10 +127,19 @@ mod tests {
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
-            for (item, _) in p.choices {
-                assert!(source::choices(item).iter().all(|c| !c.1.is_empty()), "{item}");
-            }
         }
+    }
+
+    #[test]
+    fn the_options_are_what_the_code_says() {
+        let find = |item: &str, name: &str| source::options(item).into_iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}"));
+        let v = find("Button", "variant");
+        assert_eq!((v.choices.as_str(), v.default.as_str()), ("Primary, Secondary, Quiet", "Secondary"));
+        assert!(v.about.ends_with("Shorter: `primary`, `primary_if`, `quiet`."), "{}", v.about);
+        assert_eq!(find("IconButton", "variant").default, "Quiet", "each component has its own default");
+        assert_eq!(find("Button", "size").default, "Medium");
+        assert_eq!(find("Button", "danger").choices, "on, off");
+        assert_eq!((source::last("Button"), source::last("Segmented")), ("press", "pick"));
     }
 
     #[test]
@@ -139,14 +148,15 @@ mod tests {
             assert!(source::code(e.name).contains("::new(l, "), "{}: its code is found", e.name);
             let paired = pages::ALL.iter().any(|p| p.pairs.iter().flatten().any(|x| x.0 == e.name));
             let own = pages::ALL.iter().any(|p| e.name.starts_with(p.prefix));
-            assert!(paired || own, "{} is on no page", e.name);
-            assert!(paired || !e.about().is_empty(), "{} says nothing under its title", e.name);
+            let plain = pages::ALL.iter().any(|p| p.plain == e.name);
+            assert!(paired || own || plain, "{} is on no page", e.name);
+            assert!(paired || plain || !e.about().is_empty(), "{} says nothing under its title", e.name);
         }
     }
 
     #[test]
     fn a_preview_is_pressed_and_a_control_changes_it() {
-        let mut rt = app().headless_runtime((1200.0, 900.0), Env::new(false, 1.0));
+        let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
         rt.frame(1.0);
         rt.click("play-live");
         assert_eq!(rt.state.play.presses, 1);
@@ -169,6 +179,8 @@ mod tests {
             rt.frame(1.0);
             let [x, _, width, _] = rt.presented("button-page").unwrap().0;
             assert!(width >= at_least && x + width <= w, "{w}: {width} wide at {x}");
+            let [x, _, width, _] = rt.presented("look-night").unwrap().0;
+            assert!(x + width <= w - 16.0, "{w}: the look switch ends at {}", x + width);
         }
     }
 

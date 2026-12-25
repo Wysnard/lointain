@@ -34,15 +34,17 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
         }
         b
     };
-    col().key("page").w_full().fill(l.surface).items_center().child(top(s, l, framed)).child(framed(body.pb(96.0)))
+    col().key("page").w_full().fill(l.surface).items_center().child(top(s, l, w, framed)).child(framed(body.pb(96.0)))
 }
 
-fn top(s: &Docs, l: &Look, framed: impl Fn(El) -> El) -> El {
+fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
     let look = Segmented::new(l, "look").options([("air", "Air"), ("night", "Private Night")]).current(if s.night { "night" } else { "air" }).pick(|s: &mut Docs, v, _| {
         s.night = v == "night";
         web::write_night(s.night);
     });
-    let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink)).child(text("components").font(l.font(14.0, 400.0)).color(l.muted));
+    let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
+    // A phone has room for one word less.
+    let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
     let paths = row().href(BOARD).h(30.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(look));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
@@ -80,9 +82,9 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
 
 /// The sections of this page.
 fn contents(l: &Look, page: &Page) -> El {
-    let mut all = vec![("when", "When to use it", false), ("examples", "Examples", false)];
+    let mut all = vec![("usage", "Usage", false), ("examples", "Examples", false)];
     all.extend(own(page).map(|e| (e.name, e.title(), true)));
-    all.push(("options", "Options", false));
+    all.extend([("try", "Try it", false), ("when", "When to use it", false), ("options", "Options", false)]);
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
     for (id, words, inside) in all {
         let link = row().href(format!("#{id}")).h(28.0).pl(if inside { 14.0 } else { 0.0 }).center_y().hover_group();
@@ -96,8 +98,8 @@ fn pair(s: &Docs, l: &Look, w: Width, pair: &[(&str, &str); 2]) -> El {
     for (name, why) in pair {
         let good = name.starts_with("do_");
         let (word, tone) = if good { ("Do", l.query_tone().ink) } else { ("Don’t", l.danger_tone().ink) };
-        let side = col().key(format!("{name}-pair")).role("figure").label(word).gap(18.0)
-            .child(row().w_full().min_h(32.0).center_y().child((examples::named(name).draw)(l, s)))
+        let side = col().key(format!("{name}-pair")).role("figure").label(word).gap(14.0)
+            .child(parts::frame(l, name, vec![parts::stage(Width::Phone, (examples::named(name).draw)(l, s), 104.0)]))
             .child(col().w_full().gap(8.0).child(el().w_full().h(2.0).fill(tone).a11y_hidden())
                 .child(text(word).font(l.font(14.0, 600.0)).color(tone))
                 .child(prose(l, why, 14.5, l.ink).w_full()));
@@ -107,9 +109,23 @@ fn pair(s: &Docs, l: &Look, w: Width, pair: &[(&str, &str); 2]) -> El {
 }
 
 fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
+    let plain = examples::named(page.plain);
+    let usage = format!("{}\n\n{}", page.import, source::code(page.plain));
     let mut a = col().key(format!("{}-page", page.slug)).role("main")
         .child(heading(l, page.slug, page.title, 1))
-        .child(prose(l, page.lead, 18.0, l.muted).mt(6.0).mb(12.0))
+        .child(prose(l, page.lead, 18.0, l.muted).mt(6.0).mb(24.0))
+        .child(parts::frame(l, page.plain, vec![parts::stage(w, (plain.draw)(l, s), 200.0)]))
+        .child(heading(l, "usage", "Usage", 2))
+        .child(parts::frame(l, "usage-code", vec![parts::code(s, l, "usage", usage)]).mt(16.0))
+        .child(heading(l, "examples", "Examples", 2));
+    for (i, e) in own(page).enumerate() {
+        a = a.child(col().key(format!("{}-section", e.name)).w_full()
+            .child(heading(l, e.name, e.title(), 3).mt(if i == 0 { 20.0 } else { 44.0 }))
+            .child(prose(l, &e.about(), 15.0, l.muted).mt(4.0).mb(16.0))
+            .child(parts::example(s, l, w, e.name, e.title(), (e.draw)(l, s), source::code(e.name))));
+    }
+    a = a.child(heading(l, "try", "Try it", 2))
+        .child(prose(l, "Change it, and the code follows.", 15.5, l.muted).mt(6.0).mb(16.0))
         .child(play::view(s, l, w, page))
         .child(heading(l, "when", "When to use it", 2));
     let mut list = col().key("when-list").role("list").w_full().gap(8.0).mt(12.0);
@@ -119,21 +135,7 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
             .child(prose(l, words, 15.5, l.ink).w(0.0).grow(1.0).min_w(0.0)));
     }
     a = page.pairs.iter().fold(a.child(list), |a, p| a.child(pair(s, l, w, p)));
-    a = a.child(heading(l, "examples", "Examples", 2));
-    for e in own(page) {
-        a = a.child(col().w_full()
-            .child(heading(l, e.name, e.title(), 3))
-            .child(prose(l, &e.about(), 15.0, l.muted).mt(4.0))
-            .child(parts::example(s, l, e.name, e.title(), (e.draw)(l, s), source::code(e.name))));
-    }
-    let options = source::options(page.item);
-    let last = options.last().map_or("press", |o| o.name);
-    a = a.child(heading(l, "options", "Options", 2))
-        .child(prose(l, &format!("Start with `new`, add what you need, and finish with `{last}`."), 15.5, l.ink).mt(8.0))
-        .child(parts::table(l, "options-table", w, ["Option", "Takes", "What it does"], options.into_iter().map(|o| [o.name.to_string(), o.takes, o.about]).collect()));
-    for (item, title) in page.choices {
-        let rows = source::choices(item).into_iter().map(|(name, about)| [name.to_string(), String::new(), about]).collect();
-        a = a.child(heading(l, &item.to_lowercase(), title, 3)).child(parts::table(l, &format!("{}-table", item.to_lowercase()), w, [*item, "", "For"], rows));
-    }
-    a
+    a.child(heading(l, "options", "Options", 2))
+        .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
+        .child(parts::options(l, w, source::options(page.item)))
 }
