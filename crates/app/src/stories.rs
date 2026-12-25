@@ -462,32 +462,30 @@ fn glyphs() -> Story<Shown> {
 mod tests {
     use super::*;
     use rune::Env;
+    use rune::playground::Kind;
 
-    const STORIES: &[&str] = &[
-        "Lists/Tab row",
-        "Lists/Folder",
-        "Lists/Tile",
-        "Lists/Result row",
-        "Labels/Key cap",
-        "Inputs/Switch",
-        "Actions/Button",
-        "Actions/Icon button",
-        "Inputs/Segmented control",
-        "Inputs/Dropdown",
-        "Inputs/Text field",
-        "Foundations/Icons",
-    ];
+    /// Every story and its variants, read from the playground, so a new one joins by itself.
+    fn stories() -> Vec<(&'static str, Vec<&'static str>)> {
+        playground().inner_mut().pages.iter().map(|p| (p.name, match &p.kind {
+            Kind::Own(story) => story.variants(),
+            Kind::Live(_) => Vec::new(),
+        })).collect()
+    }
 
     #[test]
-    fn every_story_draws_its_component() {
+    fn every_variant_of_every_story_draws_its_component() {
         let mut rt = app().headless_runtime((1180.0, 760.0), Env::new(true, 1.0));
-        for name in STORIES {
-            rt.open_playground(name, None);
-            rt.frame(1.0 / 60.0);
-            let drawn = rt.playground_element("component").unwrap_or_else(|| panic!("{name} draws nothing"));
-            let [_, _, w, h] = drawn.rect;
-            assert!(w > 0.0 && h > 0.0, "{name} draws its component: {w}×{h}");
-            assert!(w < 640.0 && h < 400.0, "{name} keeps its own size instead of filling the stage: {w}×{h}");
+        for (name, variants) in stories() {
+            let looks = if variants.is_empty() { vec![None] } else { variants.into_iter().map(Some).collect() };
+            for variant in looks {
+                rt.open_playground(name, variant);
+                rt.frame(1.0 / 60.0);
+                let name = format!("{name}, {}", variant.unwrap_or("its only look"));
+                let drawn = rt.playground_element("component").unwrap_or_else(|| panic!("{name}: draws nothing"));
+                let [_, _, w, h] = drawn.rect;
+                assert!(w > 0.0 && h > 0.0, "{name}: draws its component: {w}×{h}");
+                assert!(w < 640.0 && h < 400.0, "{name}: keeps its own size instead of filling the stage: {w}×{h}");
+            }
         }
     }
 

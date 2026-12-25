@@ -1,0 +1,453 @@
+//! What each component does when it is used, one test for each, named for its page: `text-field` is
+//! `text_field`. They press and type in the page's own preview, so they need no app of their own.
+//! `every_component_has_its_behaviour_test` fails on a page without one. What a component does in
+//! the browser (which tab opens, what is saved) is `ui_flows`' to test, not this file's.
+
+use lointain_core::theme::{self, Theme};
+use lointain_ui::Look;
+use lointain_ui::button::Button;
+use lointain_ui::dialog::Dialog;
+use rune::{App, AppSpec, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+
+use crate::{Docs, app, live_bar, pages};
+
+/// Only drawn: nothing in them answers a press or a key by itself. A tab row's and a tile's presses
+/// are tested where they work, in `sidebar`.
+const STILL: &[&str] = &["badge", "divider", "dot", "key-cap", "tab-row", "tile"];
+
+#[test]
+fn every_component_has_its_behaviour_test() {
+    let src = include_str!("behaviour.rs");
+    for p in pages::ALL.iter().filter(|p| p.sections.is_none()) {
+        let name = p.slug.replace('-', "_");
+        let tested = src.contains(&format!("#[test]\nfn {name}() {{"));
+        let still = STILL.contains(&p.slug);
+        assert!(tested || still, "{} has no behaviour test: add `fn {name}()` to crates/docs/src/behaviour.rs, which presses it and types in it (or list it in STILL, if it is only drawn)", p.slug);
+        assert!(!(tested && still), "{} has a behaviour test: take it out of STILL", p.slug);
+    }
+    for slug in STILL {
+        assert!(pages::ALL.iter().any(|p| p.slug == *slug), "STILL names {slug}, which has no page");
+    }
+}
+
+// ---- Helpers ------------------------------------------------------------------------------------
+
+/// The page of `slug`, drawn.
+fn open(slug: &str) -> Runtime<Docs> {
+    let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+    rt.state.turn_to(slug);
+    rt.frame(1.0);
+    rt.frame(1.0);
+    rt
+}
+
+fn press(rt: &mut Runtime<Docs>, key: Key) {
+    rt.key(KeyEvent { key, mods: Mods::default() });
+    rt.frame(1.0);
+    rt.frame(1.0);
+}
+
+fn click(rt: &mut Runtime<Docs>, key: &str) {
+    rt.click(key);
+    rt.frame(1.0);
+}
+
+/// A click in the preview on what a screen reader calls `name`, for what has no key of its own.
+fn click_named(rt: &mut Runtime<Docs>, name: &str) {
+    let all = rt.elements();
+    let found = all.iter().find(|e| !e.exiting && e.focusable && e.path.contains("play-frame") && e.label.as_deref() == Some(name)).unwrap_or_else(|| panic!("nothing to press is called {name}"));
+    let [x, y, w, h] = found.rect;
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0);
+}
+
+/// What shows under `key` now.
+fn at(rt: &Runtime<Docs>, key: &str) -> ElementInfo {
+    rt.elements().into_iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key} does not show"))
+}
+
+fn space() -> Key {
+    Key::Text(" ".into())
+}
+
+/// `play-live` counts a click, Return and Space, and nothing at all once it is disabled.
+fn pressed_every_way(rt: &mut Runtime<Docs>) {
+    click(rt, "play-live");
+    assert_eq!(rt.state.play.presses, 1, "a click");
+    press(rt, Key::Enter);
+    assert_eq!(rt.state.play.presses, 2, "Return, after the click gave it the keys");
+    press(rt, space());
+    assert_eq!(rt.state.play.presses, 3, "Space");
+    click(rt, "play-disabled");
+    click(rt, "play-live");
+    assert_eq!(rt.state.play.presses, 3, "disabled, a click does nothing");
+    assert!(!at(rt, "play-live").focusable, "disabled, the keys can't reach it");
+}
+
+/// `play-live` goes on and off by a click, Return and Space, is drawn so, and stays as it is
+/// once it is disabled.
+fn flips_every_way(rt: &mut Runtime<Docs>) {
+    let look = |rt: &Runtime<Docs>| at(rt, "play-live").fill;
+    let off = look(rt);
+    click(rt, "play-live");
+    assert!(rt.state.play.on, "a click");
+    assert_ne!(look(rt), off, "it is drawn as on");
+    press(rt, Key::Enter);
+    assert!(!rt.state.play.on, "Return");
+    assert_eq!(look(rt), off, "and as off again");
+    press(rt, space());
+    assert!(rt.state.play.on, "Space");
+    click(rt, "play-disabled");
+    click(rt, "play-live");
+    assert!(rt.state.play.on, "disabled, a click does nothing");
+}
+
+// ---- Actions ------------------------------------------------------------------------------------
+
+#[test]
+fn button() {
+    let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+    rt.state.turn_to("button");
+    rt.frame(1.0);
+    rt.click("play-live");
+    assert_eq!(rt.state.play.presses, 1);
+    rt.click("play-size-large");
+    rt.frame(1.0);
+    assert_eq!(rt.presented("play-live").unwrap().0[3], 42.0, "the large size's height");
+    rt.click("play-disabled");
+    rt.frame(1.0);
+    rt.click("play-live");
+    assert_eq!(rt.state.play.presses, 1, "a disabled button does nothing");
+    rt.click("look-night");
+    assert!(rt.state.night);
+}
+
+#[test]
+fn icon_button() {
+    let mut rt = open("icon-button");
+    assert_eq!(at(&rt, "play-live").label.as_deref(), Some("Reload"), "an icon alone has a name");
+    pressed_every_way(&mut rt);
+}
+
+// ---- Inputs -------------------------------------------------------------------------------------
+
+#[test]
+fn switch() {
+    flips_every_way(&mut open("switch"));
+}
+
+#[test]
+fn checkbox() {
+    flips_every_way(&mut open("checkbox"));
+}
+
+#[test]
+fn segmented_control() {
+    let mut rt = open("segmented-control");
+    click(&mut rt, "play-4 options");
+    click(&mut rt, "play-live-medium");
+    assert_eq!(rt.state.play.side, "medium");
+    press(&mut rt, Key::Right);
+    assert_eq!(rt.state.play.side, "high");
+    press(&mut rt, Key::Right);
+    assert_eq!(rt.state.play.side, "none", "past the last is the first");
+    press(&mut rt, Key::Left);
+    assert_eq!(rt.state.play.side, "high", "and back: the keys follow the choice");
+    click(&mut rt, "play-disabled");
+    click(&mut rt, "play-live-low");
+    assert_eq!(rt.state.play.side, "high", "disabled, a click does nothing");
+}
+
+#[test]
+fn dropdown() {
+    let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+    rt.state.turn_to("dropdown");
+    rt.frame(1.0);
+    rt.click("space");
+    rt.frame(1.0);
+    rt.frame(1.0);
+    let ([_, y, _, h], [_, menu, ..]) = (rt.presented("space").unwrap().0, rt.presented("space-menu").expect("the menu shows").0);
+    assert!(menu >= y + h && menu < y + h + 12.0, "the menu is right under the dropdown: {menu}, {}", y + h);
+    // The mouse moving, over the menu or away from it, takes no keys.
+    for y in [menu + 20.0, menu + 400.0] {
+        rt.pointer_move(rt.presented("space").unwrap().0[0] + 160.0, y);
+        rt.frame(1.0);
+    }
+    // Down one and up two from the first: it stops at the first.
+    for key in [Key::Down, Key::Up, Key::Up] {
+        press(&mut rt, key);
+    }
+    press(&mut rt, Key::Enter);
+    assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("personal", false));
+    press(&mut rt, Key::Down);
+    assert!(rt.state.menu.is("space"), "the keys went back to the dropdown, and down opens it");
+    press(&mut rt, Key::End);
+    press(&mut rt, Key::Enter);
+    rt.frame(1.0);
+    assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+
+    // Tab, Escape, and a press elsewhere, close it and pick nothing.
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Tab);
+    assert!(!rt.state.menu.is("space"));
+    press(&mut rt, Key::Down);
+    rt.frame(1.0);
+    rt.frame(1.0);
+    assert!(rt.state.menu.is("space"), "the down arrow opens it");
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.menu.is("space"));
+    rt.frame(1.0);
+    rt.click("space");
+    rt.frame(1.0);
+    assert!(rt.state.menu.is("space"), "a click opens it again after Escape");
+    rt.pointer_move(5.0, 900.0);
+    rt.pointer_down(5.0, 900.0);
+    rt.pointer_up(5.0, 900.0);
+    rt.frame(1.0);
+    assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+}
+
+#[test]
+fn text_field() {
+    let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+    rt.state.turn_to("text-field");
+    rt.frame(1.0);
+    rt.click("name");
+    rt.frame(1.0);
+    "Travel".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert_eq!(rt.state.name.text, "Travel");
+    rt.click("name-off");
+    rt.frame(1.0);
+    "!".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert_eq!((rt.state.name.text.as_str(), rt.state.fixed.text.as_str()), ("Travel", ""));
+}
+
+// ---- Holding other components -------------------------------------------------------------------
+
+#[test]
+fn card() {
+    let mut rt = open("card");
+    click(&mut rt, "play-live");
+    assert!(rt.state.play.on, "a control in it works");
+    click_named(&mut rt, "Run again");
+    assert_eq!(rt.state.play.presses, 1);
+    click(&mut rt, "play-list");
+    click(&mut rt, "play-live");
+    assert!(!rt.state.play.on, "and as a list");
+}
+
+#[test]
+fn control_row() {
+    let mut rt = open("control-row");
+    click(&mut rt, "play-live");
+    assert!(rt.state.play.on);
+    click(&mut rt, "play-stacked");
+    click(&mut rt, "play-live");
+    assert!(!rt.state.play.on, "with the control under the words");
+}
+
+#[test]
+fn empty_state() {
+    let mut rt = open("empty-state");
+    click(&mut rt, "play-live");
+    assert_eq!(rt.state.play.presses, 1);
+}
+
+// ---- Over the page ------------------------------------------------------------------------------
+
+#[test]
+fn popover() {
+    let mut rt = open("popover");
+    click(&mut rt, "play-less");
+    assert_eq!(rt.state.play.presses, 0, "nothing under 100%");
+    click(&mut rt, "play-live");
+    click(&mut rt, "play-live");
+    click(&mut rt, "play-less");
+    assert_eq!(at(&rt, "play-said").text.as_deref(), Some("110%"), "its buttons work");
+}
+
+#[test]
+fn menu() {
+    let mut rt = open("menu");
+    pressed_every_way(&mut rt);
+    click_named(&mut rt, "Copy link");
+    assert_eq!(rt.state.play.presses, 4, "the other row still works");
+}
+
+#[test]
+fn dialog() {
+    let mut rt = open("dialog");
+    click_named(&mut rt, "Cancel");
+    click_named(&mut rt, "Let go");
+    assert_eq!(rt.state.play.presses, 2, "both answers");
+
+    // Over a page: a press outside the card closes it, and one on the card does not.
+    #[derive(Default)]
+    struct Asked {
+        closed: u32,
+        answered: u32,
+    }
+    let spec = AppSpec::new("dialog", (600.0, 400.0), Asked::default, |_: &Asked, _| {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
+        Dialog::new(&l, "ask", "Let go of Italy trip?")
+            .actions([Button::new(&l, "Let go").primary().press(|s: &mut Asked, _| s.answered += 1).key("answer")])
+            .over(|s: &mut Asked, _| s.closed += 1)
+    });
+    let mut rt = App::new(spec).headless_runtime((600.0, 400.0), Env::new(false, 1.0));
+    rt.frame(1.0);
+    rt.click("ask-title");
+    assert_eq!((rt.state.closed, rt.state.answered), (0, 0), "a press on the card is not one on the page");
+    rt.click("answer");
+    assert_eq!((rt.state.closed, rt.state.answered), (0, 1), "an answer does not also close it as the page does");
+    rt.pointer_move(5.0, 5.0);
+    rt.pointer_down(5.0, 5.0);
+    rt.pointer_up(5.0, 5.0);
+    rt.frame(1.0);
+    assert_eq!((rt.state.closed, rt.state.answered), (1, 1), "a press on the page closes it");
+}
+
+// ---- Messages -----------------------------------------------------------------------------------
+
+#[test]
+fn notice() {
+    let mut rt = open("notice");
+    click(&mut rt, "play-action");
+    click_named(&mut rt, "Undo");
+    assert_eq!(rt.state.play.presses, 1, "its action");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.play.presses, 2, "Return on its action");
+    click_named(&mut rt, "Dismiss");
+    assert_eq!(rt.state.play.presses, 3, "its cross");
+}
+
+#[test]
+fn message() {
+    let mut rt = open("message");
+    click(&mut rt, "play-button");
+    click_named(&mut rt, "Replace");
+    assert_eq!(rt.state.play.presses, 1);
+}
+
+// ---- Lists --------------------------------------------------------------------------------------
+
+#[test]
+fn result_row() {
+    let mut rt = open("result-row");
+    click(&mut rt, "play-live");
+    assert_eq!(rt.state.play.presses, 1);
+}
+
+// ---- Put together -------------------------------------------------------------------------------
+
+/// The rules are checked in `live_bar.rs`; here, that the keys and the pointer reach them.
+#[test]
+fn command_bar() {
+    let mut rt = app().headless_runtime((1200.0, 6000.0), Env::new(false, 1.0));
+    rt.state.turn_to("command-bar");
+    rt.frame(1.0);
+    let has = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().any(|e| !e.exiting && e.path.contains("live-frame") && (e.text.as_deref() == Some(words) || e.label.as_deref() == Some(words)));
+    rt.click("live-bar");
+    "rust".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert!(has(&rt, "Rust async book") && has(&rt, "4 results"), "the browser's ranking");
+    press(&mut rt, Key::Enter);
+    assert!(has(&rt, "Would search for “rust”"));
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert!(has(&rt, "Would switch to “Rust async book”"), "the next row");
+    "git".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert_eq!(rt.state.play.bar.words(), "git", "after Return the next word starts afresh");
+    rt.click("live-agent");
+    rt.frame(1.0);
+    press(&mut rt, Key::Text("s".into()));
+    assert_eq!(rt.state.play.bar.words(), "gits", "a press on the agent's line leaves the keys in the field");
+    press(&mut rt, Key::Escape);
+    assert!(has(&rt, "RECENT"), "empty again");
+    rt.click("live-agent");
+    rt.frame(1.0);
+    "hut".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    press(&mut rt, Key::Enter);
+    assert!(has(&rt, "Would ask your agent: “hut”"), "the task it asked for goes to the agent");
+    press(&mut rt, Key::Escape);
+    // The page's own buttons put it in the middle of things, and give it the keys.
+    rt.click("show-scope");
+    rt.frame(1.0);
+    assert!(rt.presented("live-scope").is_some());
+    press(&mut rt, Key::Escape);
+    assert!(rt.presented("live-scope").is_none_or(|_| !has(&rt, "Scope: Italy trip")));
+    rt.click("show-destructive");
+    rt.frame(1.0);
+    rt.frame(1.0);
+    rt.click("live-row-1");
+    rt.frame(1.0);
+    assert!(has(&rt, "Settings") && has(&rt, "APPEARANCE"), "Cancel goes back to the settings, as in the browser");
+    // No row is cut where the list ends, whatever it lists.
+    for (show, words) in live_bar::SHOWS {
+        for w in [390.0, 1200.0] {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.live_bar(show);
+            rt.frame(1.0);
+            rt.frame(1.0);
+            let [_, y, _, h] = rt.elements().iter().find(|e| e.path.contains("live-frame") && e.key.as_deref() == Some("bar-list")).expect("the list").rect;
+            let cut = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("live-row-")) && e.rect[1] < y + h - 1.0 && e.rect[1] + e.rect[3] > y + h + 1.0).count();
+            assert_eq!(cut, 0, "{words} at {w}");
+        }
+    }
+    for w in [390.0, 700.0, 1000.0, 1600.0] {
+        let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+        rt.state.live_bar(live_bar::Show::Results);
+        rt.frame(1.0);
+        rt.frame(1.0);
+        let ([fx, _, fw, _], [x, _, bw, _]) = (rt.presented("live-frame").unwrap().0, rt.presented("live-foot").unwrap().0);
+        assert!(x >= fx && x + bw <= fx + fw, "{w}: the bar stays in its frame");
+    }
+}
+
+/// The rules are checked in `live_side.rs`; here, that the pointer and the keys reach them.
+#[test]
+fn sidebar() {
+    let mut rt = app().headless_runtime((1200.0, 6000.0), Env::new(false, 1.0));
+    rt.state.turn_to("sidebar");
+    rt.frame(1.0);
+    let named = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().find(|e| !e.exiting && e.path.contains("side-window") && e.label.as_deref() == Some(words)).and_then(|e| e.key.clone());
+    let page = |rt: &Runtime<Docs>| rt.elements().iter().find(|e| !e.exiting && e.path.contains("side-page")).and_then(|e| e.text.clone()).unwrap_or_default();
+    let click = |rt: &mut Runtime<Docs>, words: &str| {
+        let key = named(rt, words).unwrap_or_else(|| panic!("nothing says {words}"));
+        rt.click(&key);
+        rt.frame(1.0);
+        rt.frame(1.0);
+    };
+    assert_eq!(page(&rt), "Rust async book");
+    click(&mut rt, "Tide, asleep");
+    assert_eq!(page(&rt), "Tide", "a press wakes it");
+    click(&mut rt, "Close Tide");
+    assert!(named(&rt, "Tide").is_none() && page(&rt) != "Tide");
+    click(&mut rt, "Recipes");
+    assert!(named(&rt, "Mushroom risotto").is_none(), "folded");
+    click(&mut rt, "Stop keeping Hacker News");
+    assert!(named(&rt, "Stop keeping Hacker News").is_none());
+    click(&mut rt, "New tab");
+    assert_eq!(page(&rt), "Zoom Earth");
+    click(&mut rt, "Space Italy trip");
+    assert!(named(&rt, "Trenitalia").is_some());
+    // The keys, from the page's own button.
+    rt.click("show-keys");
+    rt.frame(1.0);
+    rt.frame(1.0);
+    assert!(named(&rt, "Sidebar keys").is_some());
+    press(&mut rt, Key::Up);
+    press(&mut rt, Key::Enter);
+    assert_eq!(page(&rt), "The Rust Programming Language");
+    assert!(named(&rt, "Sidebar keys").is_none(), "Return gives the keys to the page");
+    for w in [390.0, 700.0, 1000.0, 1600.0] {
+        let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+        rt.state.turn_to("sidebar");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        let ([fx, _, fw, _], [x, _, bw, _]) = (rt.presented("live-frame").unwrap().0, rt.presented("side-window").unwrap().0);
+        assert!(x >= fx && x + bw <= fx + fw, "{w}: the window stays in its frame");
+    }
+}
