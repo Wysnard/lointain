@@ -6246,3 +6246,7 @@ ts	id	event	commit	hash	note	result
 2026-12-25T19:27:49Z	cmd-t-bar-overlay-and-battle-invariants	run	c09c8f8d	4facfd4a0cd0899d	exit 0, 1.7 s	holds
 2026-12-25T19:27:51Z	docs-routing-cache	run	c09c8f8d	c889bbad2ef2c1e6	exit 0, 0.3 s	holds
 2026-12-25T19:27:52Z	agent-words-kept	run	c09c8f8d	5506027b855acf60	exit 0, 5.4 s	holds
+2026-12-25T20:03:22Z	live-bar	amend	08899e33	42865980f1d84671	was {"property":"In the component docs' command bar, after any 4 keys or words from each of its five states: a row has the selection whenever there are rows and Return is not the agent's, Down and Up undo each other and wrap, and repeated Escape ends at an empty bar with no scope","covers":"crates/docs/src/live_bar.rs","command":"cargo test -q -p lointain-docs live_bar","level":"bounded"} evidence: command now runs through verify/cargo-test.sh, the promise is the same	unchecked
+2026-12-25T20:03:23Z	live-bar	run	08899e33	42865980f1d84671	exit 0, 0.2 s	holds
+2026-12-25T20:04:06Z	live-bar	mutate	08899e33	42865980f1d84671	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/live-bar.txt	killed 7 of 8
+2026-12-25T20:04:06Z	live-bar	sync	08899e33	42865980f1d84671	The bar gained ⌘ keys, a list that ends at a whole row and focus kept on a press; the check now also holds where the selection starts	holds

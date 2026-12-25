@@ -1,15 +1,14 @@
-$ cargo test -q -p lointain-docs live_bar
+$ sh verify/cargo-test.sh -q -p lointain-docs live_bar
 mutate live-bar
 files crates/docs/src/live_bar.rs
 planted 8 edits from the list you wrote.
-killed    6. The check failed on a planted defect.
-survived  2. The check passed with the defect in place.
+killed    7. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     6 of 8 caught of the defects that ran, 75%.
+score     7 of 8 caught of the defects that ran, 87.5%.
 
 survivors. Each is a defect the check did not notice.
-  crates/docs/src/live_bar.rs:187  edit: a selection past the end is not brought back
-  crates/docs/src/live_bar.rs:186  edit: the second row starts selected
+  crates/docs/src/live_bar.rs:219  edit: a selection past the end is not brought back
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -19,11 +18,11 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  survived  crates/docs/src/live_bar.rs:187  edit: a selection past the end is not brought back
-  killed    crates/docs/src/live_bar.rs:245  edit: down does not wrap. exit 101
-  killed    crates/docs/src/live_bar.rs:247  edit: up stops at the top. exit 101
-  killed    crates/docs/src/live_bar.rs:243  edit: down walks the line of buttons. exit 101
-  killed    crates/docs/src/live_bar.rs:187  edit: a row keeps the selection while Return is the agent's. exit 101
-  killed    crates/docs/src/live_bar.rs:317  edit: Escape does not leave a scope. exit 101
-  killed    crates/docs/src/live_bar.rs:323  edit: Escape leaves the words. exit 101
-  survived  crates/docs/src/live_bar.rs:186  edit: the second row starts selected
+  survived  crates/docs/src/live_bar.rs:219  edit: a selection past the end is not brought back
+  killed    crates/docs/src/live_bar.rs:277  edit: down does not wrap. exit 101
+  killed    crates/docs/src/live_bar.rs:279  edit: up stops at the top. exit 101
+  killed    crates/docs/src/live_bar.rs:275  edit: down walks the line of buttons. exit 101
+  killed    crates/docs/src/live_bar.rs:219  edit: a row keeps the selection while Return is the agent's. exit 101
+  killed    crates/docs/src/live_bar.rs:355  edit: Escape does not leave a scope. exit 101
+  killed    crates/docs/src/live_bar.rs:358  edit: Escape leaves the words. exit 101
+  killed    crates/docs/src/live_bar.rs:218  edit: the second row starts selected. exit 101
