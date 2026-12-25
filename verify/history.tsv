@@ -6227,3 +6227,7 @@ ts	id	event	commit	hash	note	result
 2026-12-25T18:39:04Z	folder-whole-steps	sync	ba30cf98	c56350507571eff4	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
 2026-12-25T18:39:04Z	agent-words-kept	run	ba30cf98	21559ddd2278315e	exit 0, 5.5 s	holds
 2026-12-25T18:39:10Z	agent-words-kept	sync	ba30cf98	21559ddd2278315e	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:42:19Z	seam-sweep	run	a8aa556c	231814e54a11ab6f	exit 0, 15.6 s	holds
+2026-12-25T18:42:35Z	seam-sweep	sync	a8aa556c	231814e54a11ab6f	Read this change: a scene helper and a scene only; the check passes	holds
+2026-12-25T18:42:35Z	agent-words-kept	run	a8aa556c	5fb254014f113a13	exit 0, 5.5 s	holds
+2026-12-25T18:42:40Z	agent-words-kept	sync	a8aa556c	5fb254014f113a13	Read this change: a scene helper and a scene only; the check passes	holds
