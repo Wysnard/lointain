@@ -5975,3 +5975,72 @@ ts	id	event	commit	hash	note	result
 2026-12-25T17:44:29Z	agent-words-kept	mutate	58f66fd6	a5d8b0582b34fe8e	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
 2026-12-25T17:45:54Z	agent-risk-words	mutate	58f66fd6	6e9e5bdbaea08814	killed 18, survived 1, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 18 of 19
 2026-12-25T17:47:27Z	agent-risk-words	mutate	58f66fd6	3df8983fd6f16ded	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 19 of 19
+2026-12-25T17:47:47Z	model-invariants	run	6620ff22	8c9112b849dbdeb3	exit 0, 3.2 s	holds
+2026-12-25T17:47:50Z	keys-defaults	run	6620ff22	63f5370f37b28d64	exit 0, 0.2 s	holds
+2026-12-25T17:47:51Z	seam-replay	run	6620ff22	507626c76e9d2f89	exit 0, 23.6 s	holds
+2026-12-25T17:48:14Z	seam-open-page	run	6620ff22	a1c8cb532ff8e3e1	exit 0, 4.5 s	holds
+2026-12-25T17:48:19Z	seam-check	run	6620ff22	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:48:19Z	seam-flows	run	6620ff22	fe9e0a5d4b012eaf	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-app-side	run	6620ff22	fad45b7d48e51c63	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-host	run	6620ff22	1c414cbaa4e75543	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-events	run	6620ff22	c232aec74ac86b6f	exit 0, 0.3 s	holds
+2026-12-25T17:48:21Z	seam-sweep	run	6620ff22	dfc13c32b70a8af4	exit 0, 9.2 s	holds
+2026-12-25T17:48:30Z	seam-events-sweep	run	6620ff22	55b944255ae93d1f	exit 0, 6.8 s	holds
+2026-12-25T17:48:37Z	ui-idle-no-work	run	6620ff22	276bd7ed02637962	exit 0, 2.4 s	holds
+2026-12-25T17:48:39Z	session-titled	run	6620ff22	f92ff418b103c703	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-invariants	run	6620ff22	8c9112b849dbdeb3	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-session	run	6620ff22	f92ff418b103c703	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-layout	run	6620ff22	fc710c17c6dd4f60	exit 0, 4.2 s	holds
+2026-12-25T17:48:44Z	split-flows	run	6620ff22	b8957403ef22967c	exit 0, 0.3 s	holds
+2026-12-25T17:48:45Z	drag-flows	run	6620ff22	e638afdd0ac99ef1	exit 0, 0.7 s	holds
+2026-12-25T17:48:46Z	private-model	run	6620ff22	c6bbd13f72c20315	exit 0, 0.2 s	holds
+2026-12-25T17:48:46Z	private-no-leak	run	6620ff22	18bd6ca11818adcc	exit 0, 7.4 s	holds
+2026-12-25T17:48:53Z	private-flow	run	6620ff22	9a5caed44b8434a4	exit 0, 0.3 s	holds
+2026-12-25T17:48:54Z	private-jars	run	6620ff22	e9de1c1dabb1d42c	exit 0, 10.2 s	holds
+2026-12-25T17:49:04Z	bar-scope	run	6620ff22	ee723e3ce7cee5ea	exit 0, 0.8 s	holds
+2026-12-25T17:49:05Z	settings-config-edit	run	6620ff22	d3fe64db812eae0e	exit 0, 0.9 s	holds
+2026-12-25T17:49:06Z	pdf-preview	run	6620ff22	cad26b60348578f1	exit 0, 0.7 s	holds
+2026-12-25T17:49:06Z	minimal-icons	run	6620ff22	a615d0d1d6d304f4	exit 0, 0.3 s	holds
+2026-12-25T17:49:07Z	toast-notifications	run	6620ff22	e462c727b6609c14	exit 0, 1.2 s	holds
+2026-12-25T17:49:08Z	settings-parity	run	6620ff22	d188bf5d6219d32e	exit 0, 0.8 s	holds
+2026-12-25T17:49:09Z	tab-row-memo	run	6620ff22	8b567d5b0819fd58	exit 0, 0.3 s	holds
+2026-12-25T17:49:09Z	extensions-dock	run	6620ff22	85efc0403baf364f	exit 0, 1 s	holds
+2026-12-25T17:49:10Z	jar-move-hint	run	6620ff22	c48ad539ce01cc8c	exit 0, 3.8 s	holds
+2026-12-25T17:49:14Z	folder-whole-steps	run	6620ff22	94295fa4ac9ed6e0	exit 0, 0.2 s	holds
+2026-12-25T17:49:15Z	folder-app-flows	run	6620ff22	05e8855390ccab30	exit 0, 0.9 s	holds
+2026-12-25T17:49:16Z	agent-run-tokens	run	6620ff22	3b29ec8783d8cc0f	exit 0, 6.3 s	holds
+2026-12-25T17:49:22Z	cmd-t-bar-overlay-and-battle-invariants	run	6620ff22	556980d988143764	exit 0, 1.9 s	holds
+2026-12-25T17:49:24Z	browser-break-scenarios	run	6620ff22	9706c89441411642	exit 0, 0.9 s	holds
+2026-12-25T17:49:25Z	leave-site-dialogs	run	6620ff22	cb4341464dec6b1c	exit 0, 0.3 s	holds
+2026-12-25T17:49:25Z	cli-space-name-cap	run	6620ff22	bf08c47966202d57	exit 0, 0.2 s	holds
+2026-12-25T17:49:26Z	agent-question-ends	run	6620ff22	a973053fbff4c7b2	exit 0, 0.6 s	holds
+2026-12-25T17:49:26Z	agent-ask-never-hangs	run	6620ff22	d4a72cdd092dd27c	exit 0, 6.1 s	holds
+2026-12-25T17:49:32Z	mcp-run-token	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	mcp-no-token-out	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	mcp-bounded	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	claude-lock	run	6620ff22	518eef6358049064	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	task-words	run	6620ff22	dbb2fe15974035da	exit 0, 0.2 s	holds
+2026-12-25T17:49:34Z	task-run-tabs	run	6620ff22	74f87975e98e2835	exit 0, 0.3 s	holds
+2026-12-25T17:49:34Z	agent-risk-words	run	6620ff22	3df8983fd6f16ded	exit 0, 0.2 s	holds
+2026-12-25T17:49:34Z	agent-held-press	run	6620ff22	bf08c47966202d57	exit 0, 0.3 s	holds
+2026-12-25T17:49:35Z	agent-words-kept	run	6620ff22	a5d8b0582b34fe8e	exit 0, 5.6 s	holds
+2026-12-25T17:49:48Z	agent-held-press	sync	6620ff22	bf08c47966202d57	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:48Z	agent-question-ends	sync	6620ff22	a973053fbff4c7b2	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:48Z	agent-risk-words	sync	6620ff22	3df8983fd6f16ded	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	agent-words-kept	sync	6620ff22	a5d8b0582b34fe8e	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	claude-lock	sync	6620ff22	518eef6358049064	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	folder-whole-steps	sync	6620ff22	94295fa4ac9ed6e0	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	keys-defaults	sync	6620ff22	63f5370f37b28d64	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-bounded	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-no-token-out	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-run-token	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	minimal-icons	sync	6620ff22	a615d0d1d6d304f4	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	model-invariants	sync	6620ff22	8c9112b849dbdeb3	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	pdf-preview	sync	6620ff22	cad26b60348578f1	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	private-model	sync	6620ff22	c6bbd13f72c20315	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	session-titled	sync	6620ff22	f92ff418b103c703	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-invariants	sync	6620ff22	8c9112b849dbdeb3	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-layout	sync	6620ff22	fc710c17c6dd4f60	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-session	sync	6620ff22	f92ff418b103c703	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	task-words	sync	6620ff22	dbb2fe15974035da	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	toast-notifications	sync	6620ff22	e462c727b6609c14	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
