@@ -1204,7 +1204,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .min_w(0.0)
                 .h(46.0)
                 .px(12.0)
-                .gap(8.0)
+                .gap(10.0)
                 .center_y()
                 .radius(r)
                 .cursor(Cursor::Pointer)
@@ -1219,6 +1219,10 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     select_search_preset(s, name, url);
                     tx.animated();
+                })
+                .child(match icons::site_pixels(name) {
+                    Some(px) => icons::brand_el(px, 20.0, 5.0).shrink_by(0.0),
+                    None => icon(&icons::SEARCH, 18.0).color(muted_fg(l)).shrink_by(0.0),
                 })
                 .child(
                     col()
