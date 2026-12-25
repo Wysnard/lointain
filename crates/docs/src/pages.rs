@@ -25,7 +25,10 @@ pub struct Page {
     /// An example to follow and one to avoid, and why.
     pub pairs: &'static [[(&'static str, &'static str); 2]],
     pub play: Option<play::View>,
-    /// The functions it is put together from, when it is not one builder: `item` is empty then.
+    /// The component to use, at the top of the page in place of `plain`: one with a life of its
+    /// own, which a picture and a few switches would not show.
+    pub live: Option<play::Live>,
+    /// The functions it is put together from: all there is when `item` is empty.
     pub pieces: &'static [&'static str],
     /// What a page about no component shows in place of examples and options.
     pub sections: Option<fn(&Docs, &Look, Width) -> Vec<Section>>,
@@ -46,11 +49,34 @@ const NONE: Page = Page {
     when: &[],
     pairs: &[],
     play: None,
+    live: None,
     pieces: &[],
     sections: None,
 };
 
 pub const ALL: &[Page] = &[
+    Page {
+        slug: "command-bar",
+        title: "Command bar",
+        group: "Put together",
+        lead: "One line to type in, for pages, tabs, searches and commands.",
+        plain: "plain_command_bar",
+        import: "use lointain_ui::bar::{self, CommandBar, ResultRow};",
+        item: "CommandBar",
+        prefix: "command_bar_",
+        when: &[
+            "Use it where a person knows what they want and can type a few letters of it. To look around, a list or a menu is better.",
+            "Select the first row as soon as there is one, so typing and Return is all it takes.",
+            "Say what the keys do in the foot, for the row that is selected, and nothing else.",
+            "Escape always leads out: one scope back, then closed.",
+        ],
+        live: Some(play::command_bar),
+        pieces: &[
+            "head", "lead", "scope_chip", "field", "completion", "field_slot", "count", "place_badge", "list", "scroller", "heading", "divider", "here", "empty",
+            "marker", "options_cue", "agent_strip", "agent_line", "foot", "hint",
+        ],
+        ..NONE
+    },
     Page {
         slug: "button",
         title: "Button",
@@ -338,13 +364,14 @@ pub const ALL: &[Page] = &[
         group: "Lists",
         lead: "One thing the command bar found, and what Return does with it.",
         plain: "plain_result_row",
-        import: "use lointain_ui::bar;",
+        import: "use lointain_ui::bar::{self, ResultRow};",
+        item: "ResultRow",
         prefix: "result_row_",
         when: &[
             "Use it for a list that is moved through with the arrow keys and answered with Return.",
             "Only the selected row says what Return does.",
         ],
-        pieces: &["result_row", "result_lead", "result_title", "result_words", "select_row", "marker", "action_cue"],
+        play: Some(play::result_row),
         ..NONE
     },
     Page {

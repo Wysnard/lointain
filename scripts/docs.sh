@@ -36,7 +36,7 @@ case "${1:-}" in
   *) sed -n 's/^# //p' "$0" | head -6 >&2; exit 2 ;;
 esac
 cargo build -q -p lointain-docs
-# Export all 20 component HTML pages in parallel inside a single process (the first is also index.html).
+# Export every component HTML page in parallel inside a single process (the first is also index.html).
 target/debug/lointain-docs --html-all "$out" crates/docs/index.html
 # Cloudflare Pages cache headers: long immutable cache ONLY for static font files and
 # content-hashed spell dictionaries. Unhashed app.js, app_bg.wasm, snippets/*, and *.html use

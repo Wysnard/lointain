@@ -70,6 +70,10 @@
         import("./app.js").then(rune => rune.default()).catch(err => { clearNightBoot(true); console.error(err); });
       } else {
         clearNightBoot(true);
+        // The bar to type in is a picture here: say so, where it would say what Return did.
+        for (const e of document.querySelectorAll("[role=status]")) {
+          if (e.textContent.startsWith("The pages are made up")) e.textContent = "This is a still picture. To type in it, open the page in a browser with WebGPU.";
+        }
       }
 
       // Keep html.night synced whenever Private Night is toggled in live mode.
@@ -242,10 +246,12 @@
       // In a page Rune forgets which option of a menu has the focus as soon as the mouse moves. The
       // options are real buttons laid over the drawing, so the browser's own focus moves on those.
       const all = role => [...document.querySelectorAll(`[data-rune-a11y] [role=${role}]`)];
+      // Only an open dropdown's: the command bar's rows are options too, and its field keeps the keys.
+      const menuOptions = () => all("combobox").some(e => e.getAttribute("aria-expanded") === "true") ? all("option") : [];
       let from = null;
       let a11yObserved = null;
       const optionObserver = new MutationObserver(() => {
-        const options = all("option");
+        const options = menuOptions();
         if (options.length && from === null) {
           from = all("combobox").findIndex(e => e.getAttribute("aria-expanded") === "true");
           (options.find(e => e.getAttribute("aria-selected") === "true" || e.getAttribute("aria-checked") === "true") ?? options[0]).focus({ preventScroll: true });
@@ -262,7 +268,7 @@
         optionObserver.observe(root, { childList: true, subtree: true });
       }
       addEventListener("keydown", event => {
-        const at = document.activeElement, options = all("option"), i = options.indexOf(at);
+        const at = document.activeElement, options = menuOptions(), i = options.indexOf(at);
         if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
         const to = { ArrowDown: i + 1, ArrowUp: Math.max(i - 1, 0), Home: 0, End: options.length - 1 }[event.key];
         if (options.length && to !== undefined) options[Math.min(to, options.length - 1)].focus({ preventScroll: true });
