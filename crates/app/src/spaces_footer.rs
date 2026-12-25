@@ -1029,7 +1029,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for sp in &s.b.spaces {
         // The colour as drawn, so a palette change in the theme counts too.
-        (sp.id.0, &sp.name, sp.private, sp.color(&s.theme), sp.color(&l.t)).hash(&mut h);
+        (sp.id.0, &sp.name, sp.private, sp.color(&s.theme), sp.color(&l.t), crate::agent_rows::space_asks(s, sp.id)).hash(&mut h);
     }
     let flags: u16 = u16::from(s.b.in_private())
         | (u16::from(night) << 1)

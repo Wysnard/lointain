@@ -5968,3 +5968,10 @@ ts	id	event	commit	hash	note	result
 2026-12-25T17:23:28Z	agent-held-press	mutate	83cfffc7	929f977c4f9d51a4	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/agent-held-press.txt	killed 5 of 5
 2026-12-25T17:23:28Z	agent-words-kept	run	83cfffc7	7e99aa818d329d8a	exit 0, 25.4 s	holds
 2026-12-25T17:26:34Z	agent-words-kept	mutate	83cfffc7	7e99aa818d329d8a	killed 7, survived 2, invalid 0. 9 planted. Report in verify/mutation/agent-words-kept.txt	killed 7 of 9
+2026-12-25T17:40:18Z	agent-risk-words	run	58f66fd6	6e9e5bdbaea08814	exit 0, 0.2 s	holds
+2026-12-25T17:40:18Z	agent-held-press	run	58f66fd6	bf08c47966202d57	exit 0, 0.4 s	holds
+2026-12-25T17:41:51Z	agent-held-press	mutate	58f66fd6	bf08c47966202d57	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/agent-held-press.txt	killed 5 of 5
+2026-12-25T17:41:51Z	agent-words-kept	run	58f66fd6	a5d8b0582b34fe8e	exit 0, 8 s	holds
+2026-12-25T17:44:29Z	agent-words-kept	mutate	58f66fd6	a5d8b0582b34fe8e	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
+2026-12-25T17:45:54Z	agent-risk-words	mutate	58f66fd6	6e9e5bdbaea08814	killed 18, survived 1, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 18 of 19
+2026-12-25T17:47:27Z	agent-risk-words	mutate	58f66fd6	3df8983fd6f16ded	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 19 of 19

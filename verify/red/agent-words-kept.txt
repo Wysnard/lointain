@@ -1,23 +1,23 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay -- ask_agent:: agent_pages::
-# defect: crates/app/src/agent_task.rs:226 edit: what was added is told again and again
+# defect: crates/app/src/agent_task.rs:233 edit: what was added is told again and again
 # exit: 101
-# digest: 0c89dc0109333171
-FAIL  agent-words-kept. a planted defect made the check fail at crates/app/src/agent_task.rs:226: edit: what was added is told again and again (exit 101)
-running 6 tests
-......
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.31s
+# digest: 004c1f834543de30
+FAIL  agent-words-kept. a planted defect made the check fail at crates/app/src/agent_task.rs:233: edit: what was added is told again and again (exit 101)
+running 7 tests
+.......
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.31s
 
 
-running 33 tests
-........................... 27/33
+running 34 tests
+............................ 28/34
 ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish --- FAILED
 .....
 failures:
 
 ---- ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish stdout ----
 
-thread 'ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish' (15419546) panicked at crates/app/tests/ui_flows/ask_agent.rs:392:5:
+thread 'ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish' (15625866) panicked at crates/app/tests/ui_flows/ask_agent.rs:421:5:
 assertion `left == right` failed
   left: ["You added: “only before noon”. It hears this at its next step"]
  right: ["You added: “only before noon”. It has this"]
@@ -27,6 +27,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish
 
-test result: FAILED. 32 passed; 1 failed; 0 ignored; 0 measured; 400 filtered out; finished in 12.10s
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 400 filtered out; finished in 10.86s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

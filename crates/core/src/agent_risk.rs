@@ -352,6 +352,7 @@ mod tests {
             ("Pay the deposit or the full price?", "Yes", None),
             ("Book the hall?", "Yes, but not today", None),
             ("Book the hall?", "Yes, keep looking", None),
+            ("Book the hall?", "Book it, but later", None),
             ("Book the hall?", "Yes, go ahead", Some(Pays)),
             ("Pay £280 only if parking is free?", "Yes", None),
         ] {
