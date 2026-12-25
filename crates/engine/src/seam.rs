@@ -889,6 +889,8 @@ pub fn window_only(e: &Event) -> bool {
             | Event::Peek(_)
             | Event::ZoomDismiss
             | Event::NavHistoryDismiss
+            | Event::CommandHeld { .. }
+            | Event::CommandUsed
             | Event::ZoomMenu { .. }
             | Event::LinkPreviewEscape { .. }
             | Event::LinkStatus { .. }

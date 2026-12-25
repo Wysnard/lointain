@@ -360,3 +360,46 @@ pub(crate) fn classify_switcher_key_down(
     }
     SwitcherKeyAction::Pass
 }
+
+/// Whether ⌘ alone is down, told once per change: the app numbers its tabs while it is.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CommandHold(bool);
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CommandNews {
+    Held(bool),
+    Used,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl CommandHold {
+    pub(crate) const NONE: CommandHold = CommandHold(false);
+
+    /// The modifiers down now. Leaving the app counts as none: it hears of no release after that.
+    pub(crate) fn flags(&mut self, cmd: bool, others: bool) -> Option<CommandNews> {
+        let now = cmd && !others;
+        (std::mem::replace(&mut self.0, now) != now).then_some(CommandNews::Held(now))
+    }
+
+    pub(crate) fn key_down(self) -> Option<CommandNews> {
+        self.0.then_some(CommandNews::Used)
+    }
+}
+
+#[cfg(test)]
+mod command_hold_tests {
+    use super::*;
+
+    #[test]
+    fn command_alone_is_told_once_and_its_shortcuts_too() {
+        let mut h = CommandHold::default();
+        assert_eq!((h.key_down(), h.flags(false, true)), (None, None), "typing says nothing");
+        assert_eq!(h.flags(true, false), Some(CommandNews::Held(true)));
+        assert_eq!(h.flags(true, false), None, "the other ⌘ key");
+        assert_eq!(h.key_down(), Some(CommandNews::Used));
+        assert_eq!(h.flags(true, true), Some(CommandNews::Held(false)), "⇧ joins it");
+        assert_eq!((h.key_down(), h.flags(false, false)), (None, None));
+    }
+}

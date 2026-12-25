@@ -187,6 +187,12 @@ define_class!(
                 }
                 if event.r#type() == T::KeyDown {
                     crate::person_acted_in(event.windowNumber());
+                    tell_command(|h| h.key_down());
+                }
+                if event.r#type() == T::FlagsChanged {
+                    use objc2_app_kit::NSEventModifierFlags as M;
+                    let f = event.modifierFlags();
+                    tell_command(|h| h.flags(f.contains(M::Command), f.intersects(M::Shift | M::Option | M::Control)));
                 }
                 if event.r#type() == T::ScrollWheel {
                     note_scroll(event);
@@ -312,9 +318,23 @@ thread_local! {
     /// macOS app deactivation. Stored in a `Cell` (Copy) so reentrant AppKit dispatch can never
     /// trigger a `RefCell` borrow panic.
     static MODIFIER_LEDGER: Cell<crate::ModifierLedger> = const { Cell::new(crate::ModifierLedger::new()) };
+    static COMMAND_HOLD: Cell<crate::CommandHold> = const { Cell::new(crate::CommandHold::NONE) };
     /// Bitset of macOS keyCodes consumed on `KeyDown` by the switcher so their matching `KeyUp`
     /// never leaks an orphaned `keyup` (e.g. `Tab`, `Return`, `Escape`) into any Chromium page.
     static SWITCHER_KEYUP_GUARD: Cell<crate::SwitcherKeyupGuard> = const { Cell::new(crate::SwitcherKeyupGuard::new()) };
+}
+
+/// Tells the app when ⌘ alone goes down or up, or is used in a shortcut.
+fn tell_command(f: impl FnOnce(&mut crate::CommandHold) -> Option<crate::CommandNews>) {
+    let news = COMMAND_HOLD.with(|c| {
+        let mut h = c.get();
+        let news = f(&mut h);
+        c.set(h);
+        news
+    });
+    if let Some(n) = news {
+        crate::emit_command(n);
+    }
 }
 
 fn with_modifier_ledger<R>(f: impl FnOnce(&mut crate::ModifierLedger) -> R) -> R {
@@ -1104,6 +1124,7 @@ pub(crate) fn flush_other_page_modifiers(keep_window: Option<isize>) {
 /// macOS application resigns active (e.g. user switches to Finder while holding Control/Shift).
 fn on_app_resign_active() {
     file_drag_guard::disarm_file_drag();
+    tell_command(|h| h.flags(false, false));
     SWITCHER_KEYUP_GUARD.with(|g| g.set(crate::SwitcherKeyupGuard::new()));
     let items = with_modifier_ledger(|m| m.flush_all());
     if items.is_empty() {

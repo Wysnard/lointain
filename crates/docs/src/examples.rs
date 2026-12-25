@@ -678,6 +678,16 @@ examples! {
             .child(line("Menu open", RowFill::Chosen))
     }
 
+    /// While ⌘ is held
+    /// The key that goes to the tab, where the close button was.
+    fn tab_row_number(l, _) {
+        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Active)
+            .child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, true), sidebar::title_ink(l, TitleInk::Strong)))
+            .child(sidebar::tab_number(l, "⌘3"))
+            .w(232.0)
+    }
+
     /// Asleep
     /// Its page let go of its memory. The title and the icon fade; it wakes when it is pressed.
     fn tab_row_asleep(l, _) {
@@ -705,6 +715,13 @@ examples! {
             .child(sidebar::pin_active(tile(false), l, None))
             .child(sidebar::pin_chosen(tile(false), l))
             .child(tile(true))
+    }
+
+    /// While ⌘ is held
+    /// The key that goes to the tab, in the corner.
+    fn tile_number(l, _) {
+        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        sidebar::pin_tile(row().center().child(glyph).child(sidebar::pin_number(l, "⌘1")), l, 8.0, false).w(72.0)
     }
 
     /// Result row

@@ -1003,6 +1003,29 @@ pub fn post_key(w: &NSWindow, code: u16, ch: char, flags: u32, repeats: u32) {
     }
 }
 
+/// Sends a change of modifiers to the app class for `w`, then a key press with them. Test runs only.
+pub fn post_modifiers(w: &NSWindow, flags: u32, letter: Option<(u16, char)>) {
+    use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let mut m = M::empty();
+    for (bit, flag) in [(2, M::Shift), (4, M::Control), (8, M::Option), (128, M::Command)] {
+        if flags & bit != 0 {
+            m |= flag;
+        }
+    }
+    let now = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+    // 55 is the left ⌘ key.
+    for (ty, code, ch) in [(T::FlagsChanged, 55, None)].into_iter().chain(letter.map(|(code, ch)| (T::KeyDown, code, Some(ch)))) {
+        let s = objc2_foundation::NSString::from_str(&ch.map(String::from).unwrap_or_default());
+        let e = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            ty, NSPoint::new(0.0, 0.0), m, now, w.windowNumber(), None, &s, &s, false, code,
+        );
+        if let Some(e) = e {
+            NSApp(mtm).sendEvent(&e);
+        }
+    }
+}
+
 /// Sends mouse input to the browser window `w` at `from` and, for a drag, on to `to` (window
 /// points from the top-left), queued as a real hand's input arrives (live break checks only).
 /// `button` 0 is a left click, 1 a right click, 2 a left press dragged to `to`; `cmd`/`shift`

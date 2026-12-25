@@ -759,15 +759,19 @@ impl State {
         slots
     }
 
-    /// ⌘1–9. The number of the split pair you are already in goes to its other side, so the
-    /// same key walks between the two pages.
+    /// Where ⌘`n` goes, of `slots` ([`Self::numbered_slots`]). The number of the split pair you
+    /// are already in goes to its other side, so the same key walks between the two pages.
+    pub fn numbered_tab(&self, slots: &[TabId], n: u8) -> Option<TabId> {
+        let id = *if n == 9 { slots.last() } else { slots.get(n as usize - 1) }?;
+        let sp = self.b.current();
+        let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a)));
+        Some(other.unwrap_or(id))
+    }
+
+    /// ⌘1–9.
     pub fn nth_tab(&mut self, n: u8) {
-        let order = self.numbered_slots();
-        let pick = if n == 9 { order.last() } else { order.get(n as usize - 1) };
-        if let Some(&id) = pick {
-            let sp = self.b.current();
-            let other = sp.active.filter(|a| *a == id).and_then(|a| sp.split_of(a).and_then(|x| x.partner(a)));
-            self.select(other.unwrap_or(id));
+        if let Some(id) = self.numbered_tab(&self.numbered_slots(), n) {
+            self.select(id);
         }
     }
 

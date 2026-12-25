@@ -105,6 +105,8 @@ mod switcher;
 mod tab_events;
 #[path = "ui_flows/tab_search.rs"]
 mod tab_search;
+#[path = "ui_flows/tab_numbers.rs"]
+mod tab_numbers;
 #[path = "ui_flows/tab_selection.rs"]
 mod tab_selection;
 #[path = "ui_flows/zoom.rs"]

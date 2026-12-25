@@ -417,6 +417,8 @@ pub struct State {
     pub space_swipe: crate::space_swipe::SpaceSwipe,
     /// The keys in the sidebar: the selected row, and where they go back to (`sidebar_keys.rs`).
     pub sidebar_keys: crate::sidebar_keys::SidebarKeys,
+    /// The tabs' numbers while ⌘ is held (`tab_numbers.rs`).
+    pub tab_numbers: crate::tab_numbers::TabNumbers,
     /// Hidden-sidebar auto-reveal ("peek") floating overlay state.
     pub peek: crate::sidebar_peek::SidebarPeek,
     /// Sleeping tabs: when each tab left view, and what the sleep rules wait for (`sleep.rs`).
@@ -685,6 +687,7 @@ impl State {
             space_swipe: Default::default(),
             tab_selection: Default::default(),
             sidebar_keys: Default::default(),
+            tab_numbers: Default::default(),
             peek: Default::default(),
             sleep: Default::default(),
             audio: Default::default(),

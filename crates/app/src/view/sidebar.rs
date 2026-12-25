@@ -29,6 +29,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // it, and a keyed box is an accessibility group: `role("none")` keeps it out of the tree, so
     // its buttons stay the sidebar's own, as before the memo.
     let look_key = l.fingerprint();
+    crate::tab_numbers::draw(s);
     let on_right = sidebar_on_right(s);
     let back_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Back);
     let fwd_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Forward);

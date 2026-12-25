@@ -178,6 +178,15 @@ pub fn close_button(l: &Look, glyph: &'static Icon, quiet: bool) -> El {
         .child(g)
 }
 
+/// The key that goes to a tab (`⌘3`), while ⌘ is held: in the close button's place, so nothing moves.
+pub fn tab_number(l: &Look, keys: &str) -> El {
+    row().h(23.0).min_w(22.0).shrink_by(0.0).center().child(number_text(l, keys))
+}
+
+fn number_text(l: &Look, keys: &str) -> El {
+    text(keys.to_string()).font(l.font(11.0, 650.0).features("'tnum' 1")).color(l.ink)
+}
+
 // ---- Pinned tile --------------------------------------------------------------------------------
 
 /// A pinned tile's height.
@@ -204,6 +213,11 @@ pub fn pin_active(tile: El, l: &Look, mark: Option<Color>) -> El {
     } else {
         tile.fill(active_fill()).shade(l.shadow_tab).edge(l.border_tab)
     }
+}
+
+/// The same key in a tile's bottom corner, on a chip: a narrow tile's icon reaches under it.
+pub fn pin_number(l: &Look, keys: &str) -> El {
+    row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(if l.dark { l.surface } else { Color::WHITE }).child(number_text(l, keys))
 }
 
 /// The tile whose context menu is open.
