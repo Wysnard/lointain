@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::agent_row::YOUR_AGENT;
 use lointain_core::claude_code::{self, NAME};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_core::{Folder, FolderId, TabId};
@@ -53,7 +54,6 @@ struct Live {
 
 pub struct Conversation {
     pub tab: TabId,
-    pub previous: Option<TabId>,
     pub space: lointain_core::SpaceId,
     pub draft: rune::TextEdit,
     pub turns: Vec<(String, String)>,
@@ -92,7 +92,7 @@ pub fn restored(b: &lointain_core::Browser) -> Tasks {
     for sp in b.spaces.iter().filter(|sp| !sp.private) {
         for f in &sp.folders {
             if let Some(task) = f.task.as_ref() && let Some(tab) = task.conversation {
-                tasks.chats.insert(f.id, Conversation { tab, previous: None, space: sp.id, draft: Default::default(), turns: task.turns.clone(), steps: vec![] });
+                tasks.chats.insert(f.id, Conversation { tab, space: sp.id, draft: Default::default(), turns: task.turns.clone(), steps: vec![] });
             }
         }
     }
@@ -162,12 +162,11 @@ pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
 
 pub(crate) fn attach(s: &mut State, fid: FolderId, words: &str) -> Option<TabId> {
     let space = s.b.active_space;
-    let previous = s.b.current().active;
     let tab = s.b.new_tab(space, "lointain://agent").ok()?;
     let t = s.b.tab_mut(tab)?;
     t.title = format!("Agent · {}", task::folder_name(words));
     t.loading = false;
-    s.tasks.chats.insert(fid, Conversation { tab, previous, space, draft: Default::default(), turns: vec![], steps: vec![] });
+    s.tasks.chats.insert(fid, Conversation { tab, space, draft: Default::default(), turns: vec![], steps: vec![] });
     s.b.task_mut(fid)?.conversation = Some(tab);
     s.runs.bind_conversation(fid, space, tab);
     s.engine.send(lointain_engine::seam::Command::FocusUi);
@@ -175,11 +174,11 @@ pub(crate) fn attach(s: &mut State, fid: FolderId, words: &str) -> Option<TabId>
 }
 
 fn refuse_long(s: &mut State) {
-    s.notify(format!("That is too long for {NAME}: keep a task under {MAX_TASK} characters."));
+    s.notify(format!("That is too long for your agent: keep a task under {MAX_TASK} characters."));
 }
 
 fn busy(s: &mut State) {
-    s.notify(format!("{NAME} is already busy with {MAX_RUNNING} tasks. Stop one, or wait for one to finish."));
+    s.notify(format!("{YOUR_AGENT} is already busy with {MAX_RUNNING} tasks. Stop one, or wait for one to finish."));
 }
 
 /// Hands `words` to the person's agent as a new run in the Space on screen. The tab on screen,
@@ -299,7 +298,7 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     s.dirty = true;
     if outcome != Outcome::Stopped {
         let place = elsewhere(s, fid);
-        s.notify(format!("{} See “{name}”{place} in the sidebar.", outcome.line(NAME)));
+        s.notify(format!("{} See “{name}”{place} in the sidebar.", outcome.line()));
     }
 }
 
@@ -361,7 +360,7 @@ pub fn announce(s: &mut State, fid: FolderId) {
         false => ToastAction::CopyAnswer(fid.0),
     };
     let verb = if t.outcome.is_some() { " could not finish" } else { "" };
-    let note = format!("{}{}", lointain_core::agent_row::quoted(NAME, verb, &shown), elsewhere(s, fid));
+    let note = format!("{}{}", lointain_core::agent_row::quoted(YOUR_AGENT, verb, &shown), elsewhere(s, fid));
     let toast = match crate::agent_rows::row_reachable(s, fid) {
         true => {
             s.tasks.fresh.insert(fid);
@@ -484,7 +483,6 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             if dst != space && s.b.move_folder_to_space(fid, dst).is_ok() {
                 let c = s.tasks.chats.get_mut(&fid).unwrap();
                 c.space = dst;
-                c.previous = None;
                 changed = true;
             }
             continue;
@@ -617,7 +615,7 @@ pub fn get_claude(s: &mut State) {
 pub fn sign_in(s: &mut State) {
     let program = agent_proc::find(s.tasks.starter.as_ref().and_then(|x| x.program.as_deref()));
     let Some(program) = program.filter(|_| s.tasks.starter.is_some()).or_else(|| s.tasks.starter.is_none().then(|| PathBuf::from("claude"))) else {
-        s.notify(Outcome::NotInstalled.line(NAME));
+        s.notify(Outcome::NotInstalled.line());
         return;
     };
     let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
@@ -626,7 +624,7 @@ pub fn sign_in(s: &mut State) {
         let name = crate::ipc::run_secret().map(|b| b[..6].iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
         let dir = std::env::temp_dir().join(format!("lointain-sign-in-{name}"));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        let path = dir.join("Claude Code sign-in.command");
+        let path = dir.join("Agent sign-in.command");
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
         std::io::Write::write_all(&mut file, script.as_bytes())?;
         drop(file);

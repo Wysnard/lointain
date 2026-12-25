@@ -148,7 +148,7 @@ impl DemoView {
             }
             DemoView::Sidebar => "Pin a tab to keep it at the top of your sidebar.".into(),
             DemoView::Split => "Drag a tab to the edge of a page to split the view.".into(),
-            DemoView::Agent => "It needs Claude Code installed and signed in.".into(),
+            DemoView::Agent => "It needs this agent installed and signed in on your Mac.".into(),
         }
     }
 
@@ -160,7 +160,7 @@ impl DemoView {
 }
 
 /// What statement the welcome makes about the person's own agent, wherever it offers it.
-pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to the Claude Code you already have. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. Follow its Agent tab and stop it any time.";
+pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to the agent you already have. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. Follow its Agent tab and stop it any time.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealKind {

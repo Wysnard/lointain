@@ -50,11 +50,11 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 ### Ask your agent
 
-Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The Agent tab opens in your current Space. Choose **Split view** to browse beside it. If the agent switches pages, **Show tab** brings its latest page alongside the conversation.
+Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The Agent tab opens in your current Space. It is a tab like any other: split it with a page to follow the work while you browse.
 
 - **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, a key helper, a gateway or a cloud provider; an API key set in a shell reaches it only when Lointain was started from that shell, not from Finder or the Dock). Lointain offers no login and never reads a credential.
 - **What it can do.** It works in the current Space, with the accounts you are signed in to there: it can read and act on those pages, and send what it reads to any web address. It gets Lointain's ten browser tools and nothing else: no shell, no files, none of your Claude Code settings, hooks or MCP servers. It is told to ask before it buys, sends, posts or deletes anything; that is an instruction, not a guarantee.
-- **What you see.** Follow recent actions, answer questions, or press **Stop**. A spark marks the web tab the agent last used. Read the full answer, copy it or ask a follow-up in the same conversation. Each request can contain up to 2,000 characters. Closing the Agent tab stops its run.
+- **What you see.** Follow recent actions, answer questions, or press **Stop**. The agent’s icon marks the web tab the agent last used. Read the full answer, copy it or ask a follow-up in the same conversation. Each request can contain up to 2,000 characters. Closing the Agent tab stops its run.
 - **Downloads.** Pages the run works in save nothing. A page it left behind saves again once you click or type in it, or send it somewhere yourself.
 - **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
 

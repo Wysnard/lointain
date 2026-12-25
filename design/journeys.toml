@@ -283,13 +283,13 @@ from = "An empty tab"
 name = "Hand it a task"
 scene = "ask-bar"
 mark = "bar"
-note = "⌥↵ gives what was typed to the person's own Claude Code instead of the search engine."
+note = "⌥↵ gives what was typed to the person's own agent instead of the search engine."
 
 [[journey.row.step]]
 name = "Follow the Agent tab"
 scene = "agent-chat-working"
 mark = "page"
-note = "Watch recent steps and stop the run here. Split view puts the page beside the conversation."
+note = "Watch recent steps and stop the run here."
 
 [[journey.row.step]]
 name = "It asks first"

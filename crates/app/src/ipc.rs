@@ -1437,7 +1437,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             if s.b.task_mut(fid).is_some_and(|t| t.sentence.is_some()) {
                 crate::agent_task::announce(s, fid);
             } else if let Some(f) = &info {
-                let agent = f.agent.clone().unwrap_or_else(|| "The agent".into());
+                let agent = f.agent.as_deref().map_or("The agent", lointain_core::agent_row::called);
                 let verb = if stopped { "stopped" } else { "handed back" };
                 s.notify(format!("{agent} {verb} “{}”: Keep or Let go on its row, or in ⌘T", f.name));
             }

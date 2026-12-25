@@ -5810,3 +5810,47 @@ ts	id	event	commit	hash	note	result
 2026-12-25T14:43:43Z	task-run-tabs	sync	8580b730	fd51ebef6dcf87ef	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
 2026-12-25T14:43:50Z	seam-sweep	run	8580b730	4c7c4f9fe4ac8495	exit 0, 7.8 s	holds
 2026-12-25T14:43:58Z	seam-sweep	sync	8580b730	4c7c4f9fe4ac8495	Reviewed pinned running status, the native Stop control and the updated board scenes. Rechecked the entire UI and replay suites.	holds
+2026-12-25T14:58:41Z	seam-flows	run	10fa0805	a2c11c3a3f54cb74	exit 0, 0.3 s	holds
+2026-12-25T14:58:42Z	seam-flows	sync	10fa0805	a2c11c3a3f54cb74	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:42Z	seam-app-side	run	10fa0805	d0799304d98a3747	exit 0, 0.3 s	holds
+2026-12-25T14:58:42Z	seam-app-side	sync	10fa0805	d0799304d98a3747	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:42Z	seam-sweep	run	10fa0805	7136d5c1703e4c47	exit 0, 4.9 s	holds
+2026-12-25T14:58:47Z	seam-sweep	sync	10fa0805	7136d5c1703e4c47	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:48Z	drag-flows	run	10fa0805	f76db7d86a0a5ad2	exit 0, 0.8 s	holds
+2026-12-25T14:58:48Z	drag-flows	sync	10fa0805	f76db7d86a0a5ad2	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:48Z	private-no-leak	run	10fa0805	5bf53174c21195b1	exit 0, 7.9 s	holds
+2026-12-25T14:58:56Z	private-no-leak	sync	10fa0805	5bf53174c21195b1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:57Z	bar-scope	run	10fa0805	b1b98ddcbb11f1e7	exit 0, 0.8 s	holds
+2026-12-25T14:58:57Z	bar-scope	sync	10fa0805	b1b98ddcbb11f1e7	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:58Z	settings-config-edit	run	10fa0805	2ac872c993ced3f9	exit 0, 0.9 s	holds
+2026-12-25T14:58:59Z	settings-config-edit	sync	10fa0805	2ac872c993ced3f9	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:59Z	minimal-icons	run	10fa0805	978b1a562ddea354	exit 0, 0.3 s	holds
+2026-12-25T14:58:59Z	minimal-icons	sync	10fa0805	978b1a562ddea354	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:59Z	toast-notifications	run	10fa0805	5bfc8faf6f830412	exit 0, 2.5 s	holds
+2026-12-25T14:59:02Z	toast-notifications	sync	10fa0805	5bfc8faf6f830412	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:02Z	settings-parity	run	10fa0805	e31a03fe5fb9d27a	exit 0, 0.9 s	holds
+2026-12-25T14:59:03Z	settings-parity	sync	10fa0805	e31a03fe5fb9d27a	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:03Z	tab-row-memo	run	10fa0805	6728cc7b5e14b824	exit 0, 0.3 s	holds
+2026-12-25T14:59:03Z	tab-row-memo	sync	10fa0805	6728cc7b5e14b824	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:03Z	extensions-dock	run	10fa0805	b29fba73224d8564	exit 0, 1.1 s	holds
+2026-12-25T14:59:04Z	extensions-dock	sync	10fa0805	b29fba73224d8564	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:04Z	folder-app-flows	run	10fa0805	99ed4852f603e4cd	exit 0, 0.9 s	holds
+2026-12-25T14:59:05Z	folder-app-flows	sync	10fa0805	99ed4852f603e4cd	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:06Z	agent-run-tokens	run	10fa0805	f252fd2c1d9841f1	exit 0, 6.2 s	holds
+2026-12-25T14:59:12Z	agent-run-tokens	sync	10fa0805	f252fd2c1d9841f1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:12Z	cmd-t-bar-overlay-and-battle-invariants	run	10fa0805	61728eebafe3864b	exit 0, 2.1 s	holds
+2026-12-25T14:59:14Z	cmd-t-bar-overlay-and-battle-invariants	sync	10fa0805	61728eebafe3864b	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:14Z	cli-space-name-cap	run	10fa0805	f47584da62e242d8	exit 0, 0.3 s	holds
+2026-12-25T14:59:15Z	cli-space-name-cap	sync	10fa0805	f47584da62e242d8	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:15Z	agent-question-ends	run	10fa0805	b8ef7db48bccaaec	exit 0, 0.6 s	holds
+2026-12-25T14:59:15Z	agent-question-ends	sync	10fa0805	b8ef7db48bccaaec	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:15Z	agent-ask-never-hangs	run	10fa0805	0fd5243c299fb1e1	exit 0, 6.8 s	holds
+2026-12-25T14:59:22Z	agent-ask-never-hangs	sync	10fa0805	0fd5243c299fb1e1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:22Z	claude-lock	run	10fa0805	04d4d0373bd22a66	exit 0, 0.2 s	holds
+2026-12-25T14:59:23Z	claude-lock	sync	10fa0805	04d4d0373bd22a66	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:23Z	task-words	run	10fa0805	81879f74bffde6fa	exit 0, 0.2 s	holds
+2026-12-25T14:59:23Z	task-words	sync	10fa0805	81879f74bffde6fa	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:23Z	task-process	run	10fa0805	01543b980a057f5f	exit 0, 4.7 s	holds
+2026-12-25T14:59:28Z	task-process	sync	10fa0805	01543b980a057f5f	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:28Z	task-run-tabs	run	10fa0805	8473bec8bf59334c	exit 0, 0.3 s	holds
+2026-12-25T14:59:28Z	task-run-tabs	sync	10fa0805	8473bec8bf59334c	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds

@@ -1392,14 +1392,14 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 
     if matches_query(query, "ask your agent claude code command bar option return task general") {
-        startup_rows.push(compact_toggle_row(
+        startup_rows.push(row().w_full().min_w(0.0).gap(8.0).center_y().child(crate::icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)).child(compact_toggle_row(
             l,
-            "Ask your agent (⌥↵, runs Claude Code)",
+            "Ask your agent (⌥↵)",
             Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
                 toggle_ask_agent(s);
                 tx.animated();
             }).key("settings-toggle-ask-agent"),
-        ));
+        ).grow(1.0)));
     }
 
     if matches_query(query, "sidebar visible show hide launch default general") {

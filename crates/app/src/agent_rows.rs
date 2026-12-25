@@ -89,9 +89,9 @@ pub struct Ask {
     pub armed: bool,
 }
 
-/// The agent's name as the rows write it.
-fn name(f: &Folder) -> String {
-    f.owner.as_ref().map(|o| agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).unwrap_or_default()
+/// What the rows call the agent: never by its name when its mark is drawn.
+pub fn name(f: &Folder) -> String {
+    f.owner.as_ref().map(|o| agent_row::called(&agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).to_string()).unwrap_or_default()
 }
 
 /// A tab's host, `""` for a page with none.
@@ -119,7 +119,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             let newest = own.last().and_then(|&t| host(s, t));
             // A task from the bar that has opened nothing yet is not idle: say what it is at.
             match f.task.is_some() && own.is_empty() && loading.is_none() {
-                true if !crate::agent_task::started(s, f.id) => (format!("Starting {agent}…"), false),
+                true if !crate::agent_task::started(s, f.id) => ("Starting…".into(), false),
                 true => (format!("{agent} is thinking"), false),
                 false => (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false),
             }
@@ -193,7 +193,7 @@ impl Act {
             Act::Stop => "Stop",
             Act::Read => "Read answer",
             Act::Copy => "Copy answer",
-            Act::SignIn => "Sign in with Claude Code",
+            Act::SignIn => "Sign in",
             Act::Install => "How to install it",
             Act::Again => "Run again",
         }
@@ -267,7 +267,6 @@ pub(crate) fn settle_buttons(s: &mut State) {
 pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
     if let Some(log) = s.runs.log_mut(fid) {
         log.last = Some((verb, tab, ms(clock)));
-        if let Some(chat) = s.tasks.chats.get_mut(&fid) { chat.previous = Some(tab); }
         if let Some(t) = s.b.tab(tab) {
             let action = match verb {
                 Verb::Open => "Opening", Verb::Read => "Reading", Verb::Click => "Clicking",
@@ -292,7 +291,7 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
         log.said = said.clone();
-        if let Some(line) = &said { record(s, fid, format!("Claude Code · {line}")); }
+        if let Some(line) = &said { record(s, fid, format!("“{line}”")); }
     }
     said
 }

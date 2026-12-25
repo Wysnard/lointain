@@ -60,7 +60,7 @@ fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
     let (tab, tabs) = (rt.state.b.current().active, rt.state.b.tabs.len());
     assert!(has_key(&rt, "bar-ask"), "the offer is on screen");
-    assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", "runs Claude Code", "⌥↵"]);
+    assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", "⌥↵"]);
     send_key(&mut rt, Key::Enter, option());
     frames(&mut rt, 5);
     assert!(!rt.state.bar.open);
@@ -69,7 +69,7 @@ fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
     assert_eq!(rt.state.b.tabs.len(), tabs + 1);
     let [(fid, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
     assert_eq!(rt.state.tasks.handed, [(fid, TASK.to_string())]);
-    assert_eq!(texts_in(&rt, &format!("folder-say-{}", fid.0)), ["Starting Claude Code…"]);
+    assert_eq!(texts_in(&rt, &format!("folder-say-{}", fid.0)), ["Starting…"]);
     assert!(rt.state.runs.owns(fid), "the run has its token");
     assert!(!has_key(&rt, &format!("folder-{}", fid.0)));
     rt.update(|s,tx| {
@@ -82,7 +82,13 @@ fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
     click(&mut rt, &format!("folder-yes-{}",fid.0));
     assert!(rx.try_recv().is_ok());
     let page = tab.unwrap();
-    click(&mut rt, &format!("chat-split-{}", fid.0));
+    // The conversation is a tab like any other: the person splits it, no button of its own does.
+    assert!(!texts_in(&rt, &format!("conversation-{}", chat.0)).iter().any(|t| t.contains("Claude") || t == "Split view" || t == "Show tab"));
+    rt.update(|s,tx| {
+        s.split_with(page, lointain_core::Side::Right);
+        tx.animated();
+    });
+    frames(&mut rt, 5);
     assert!(rt.state.b.current().split_of(chat).is_some());
     lointain::agent_rows::note(&mut rt.state, fid, page, lointain_core::agent_row::Verb::Read, 1.0);
     assert!(lointain::agent_task::working(&rt.state, page));
@@ -92,8 +98,7 @@ fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
         tx.animated();
     });
     frames(&mut rt,5);
-    click(&mut rt,&format!("chat-split-{}",fid.0));
-    assert_eq!(rt.state.b.current().split_of(chat).unwrap().partner(chat),Some(next));
+    assert_eq!(rt.state.b.current().split_of(chat).unwrap().partner(chat),Some(page), "an agent changing pages leaves the split alone");
     assert!(rt.state.b.tab(page).is_some());
     frames(&mut rt, 5);
     say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
@@ -268,7 +273,7 @@ fn each_ending_says_what_happened_and_the_one_thing_to_do() {
         say(&mut rt, fid, Msg::Over(Err((outcome, None))));
         assert_eq!(tasks(&rt.state), [(fid, false)], "{outcome:?}");
         assert!(!rt.state.runs.owns(fid), "{outcome:?}");
-        assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [outcome.line("Claude Code")], "{outcome:?}");
+        assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [outcome.line()], "{outcome:?}");
         // Where the one thing to do is just the button, no line says it again.
         let next: Vec<&str> = (outcome.next() != "Run this again.").then_some(outcome.next()).into_iter().collect();
         assert_eq!(texts_in(&rt, &format!("folder-next-{}", fid.0)), next, "{outcome:?}");
@@ -299,13 +304,13 @@ fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
     say(&mut rt, fid, Msg::Over(Ok(answer.into())));
     // The notice says the answer and reads it whole from anywhere.
     let toast = rt.state.visible_toast().cloned().unwrap();
-    assert_eq!(toast.message, "Claude Code: “The last ferry leaves at 17:45.”");
+    assert_eq!(toast.message, "Your agent: “The last ferry leaves at 17:45.”");
     rt.update(|s, tx| s.run_toast_action(&toast.action.unwrap(), tx));
     frames(&mut rt, 5);
     assert!(rt.state.confirm.is_some(), "Read opens it");
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Claude Code: “The last ferry leaves at 17:45.”"]);
+    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Your agent: “The last ferry leaves at 17:45.”"]);
     click(&mut rt, &format!("folder-act-read-{}", fid.0));
     assert_eq!(texts_in(&rt, "answer-task"), [TASK]);
     assert_eq!(texts_in(&rt, "answer-text"), ["The last ferry leaves at 17:45. Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
@@ -332,7 +337,7 @@ fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
 fn a_notice_whose_row_goes_out_of_sight_stays_until_the_row_is_back() {
     let (mut rt, fid) = running();
     say(&mut rt, fid, Msg::Over(Ok("It leaves at 17:45.".into())));
-    let said = "Claude Code: “It leaves at 17:45.”";
+    let said = "Your agent: “It leaves at 17:45.”";
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
     // The sidebar goes away while the notice is up: ten seconds on it is still there.
     rt.state.sidebar = false;
@@ -357,11 +362,11 @@ fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
         lointain::agent_task::announce(s, fid);
     });
     frames(&mut rt, 120);
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [Outcome::Failed.line("Claude Code")]);
-    assert_eq!(texts_in(&rt, &format!("folder-detail-{}", fid.0)), ["Claude Code: “I could not do it: the site needs a login.”"]);
+    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [Outcome::Failed.line()]);
+    assert_eq!(texts_in(&rt, &format!("folder-detail-{}", fid.0)), ["Your agent: “I could not do it: the site needs a login.”"]);
     let f = rt.state.b.current().folder(fid).unwrap().clone();
     assert_eq!(lointain::agent_rows::actions(&rt.state, &f), [Act::Again, Act::Copy]);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Claude Code could not finish: “I could not do it: the site needs a login.”"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent could not finish: “I could not do it: the site needs a login.”"));
 }
 
 #[test]
@@ -374,7 +379,7 @@ fn a_task_too_long_is_not_sent_cut_and_the_bar_keeps_it() {
     frames(&mut rt, 20);
     assert!(tasks(&rt.state).is_empty());
     assert!(rt.state.bar.open, "the words are still there to shorten");
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("That is too long for Claude Code: keep a task under 2000 characters."));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("That is too long for your agent: keep a task under 2000 characters."));
 }
 
 #[test]

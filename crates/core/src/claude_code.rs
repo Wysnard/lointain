@@ -284,7 +284,7 @@ impl Stream {
                     return Event::Unlocked(other["name"].as_str().unwrap_or("?").to_string());
                 }
                 if tools.is_empty() {
-                    return Event::Over(Err((Outcome::Failed, Some("Claude Code could not start Lointain’s tools.".into()))));
+                    return Event::Over(Err((Outcome::Failed, Some("Your agent could not start Lointain’s tools.".into()))));
                 }
                 self.locked = true;
                 Event::Locked

@@ -7,15 +7,10 @@ use lointain_core::agent_task::Outcome;
 use lointain_core::{Folder, FolderId, Section};
 use rune::{Cursor, El, Tx, col, icon, row, text};
 
-use crate::agent_rows::{self, Act, Running};
+use crate::agent_rows::{self, Act, Running, name};
 use crate::icons;
 use crate::look::Look;
 use crate::state::State;
-
-/// The agent's name, cleaned as its other words are.
-fn name(f: &Folder) -> String {
-    f.owner.as_ref().map(|o| lointain_core::agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).unwrap_or_default()
-}
 
 /// The column the lines start on: under the folder's name, where its tabs' icons are too.
 const INDENT: f32 = 52.0;
@@ -31,7 +26,7 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
             Some(Outcome::Stopped) => (&icons::MINUS, l.muted, "Stopped"),
             Some(_) => (&icons::ALERT, l.ink.alpha(0.72), "Did not finish"),
         };
-        return Some(base.label(format!("{said}: {}", o.agent)).child(icon(glyph, 11.0).color(ink).shrink_by(0.0)));
+        return Some(base.label(format!("{said}: {}", o.agent)).child(icons::agent_el(l, &o.agent, 12.0)).child(icon(glyph, 11.0).color(ink).shrink_by(0.0)));
     }
     let time = run.map(|r| r.time.clone());
     let label = match &time {
@@ -54,7 +49,7 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
                 }),
         );
     }
-    Some(base.child(icon(&icons::SPARK, 11.0).color(l.command_tone().ink).shrink_by(0.0)))
+    Some(base.child(icons::agent_el(l, &o.agent, 12.0)))
 }
 
 /// What a button looks like. Lointain's own two (Keep, Let go) have its accent on the careful
@@ -184,7 +179,7 @@ fn ended(s: &State, l: &Look, f: &Folder) -> Option<El> {
     let mut out = col()
         .w_full()
         .gap(3.0)
-        .child(words(l, format!("folder-result-{fid}"), outcome.line(&name), true).font(l.font(12.0, 620.0)));
+        .child(words(l, format!("folder-result-{fid}"), outcome.line().into(), true).font(l.font(12.0, 620.0)));
     // Where the one thing to do is only the button under it, the button says it.
     if !(outcome.next() == "Run this again." && s.config.agents.ask) {
         out = out.child(words(l, format!("folder-next-{fid}"), outcome.next().into(), false));
@@ -238,7 +233,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     if f.owner.is_none() {
         let steps = steps(s, l, f)?;
         let block = match f.task.as_deref().and_then(|t| t.sentence.as_deref()) {
-            Some(sentence) => block.child(answer_line(l, format!("folder-result-{}", fid.0), lointain_core::agent_row::quoted(lointain_core::claude_code::NAME, "", sentence))),
+            Some(sentence) => block.child(answer_line(l, format!("folder-result-{}", fid.0), lointain_core::agent_row::quoted(lointain_core::agent_row::YOUR_AGENT, "", sentence))),
             None => block,
         };
         return Some(block.child(steps));
@@ -275,7 +270,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     };
     // Not yet: a press now does nothing, and they look it.
     let ready = |b: El| if q.armed { b } else { b.opacity(0.45) };
-    let note = text(format!("Your answer goes to {} only.", name(f)))
+    let note = text(format!("Your answer goes to {} only.", f.owner.as_ref().map_or("your agent", |o| lointain_core::agent_row::called_within(&o.agent))))
         .key(format!("folder-note-{}", fid.0))
         .font(l.font(10.5, 440.0))
         .color(l.muted)
