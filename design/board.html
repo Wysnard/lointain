@@ -15,7 +15,8 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
 #view.held { cursor: grabbing; }
 #world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; }
 /* Names keep their size on screen, up to the room the canvas has for them. */
-h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; }
+h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; }
+h1 { font-size: clamp(20px, calc(21px / var(--k)), 460px); font-weight: 680; letter-spacing: -.02em; }
 h2 { font-size: clamp(16px, calc(17px / var(--k)), 120px); font-weight: 650; letter-spacing: -.01em; }
 svg { position: absolute; left: 0; top: 0; overflow: visible; }
 path { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
@@ -41,7 +42,13 @@ button { font: inherit; color: inherit; background: none; border: 0; border-radi
 button:hover { background: var(--edge); }
 button:focus-visible { outline: 2px solid var(--ring); }
 button:disabled { opacity: .3; cursor: default; background: none; }
-@media (max-width: 560px) { header small { display: none; } footer { flex-wrap: wrap; } footer div { flex-basis: 100%; } }
+#paths { left: 12px; right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); flex-direction: column; padding: 6px; }
+#paths a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
+#paths a:hover { background: var(--edge); }
+#paths a.on { color: var(--ink); font-weight: 600; }
+#paths a:focus-visible { outline: 2px solid var(--ring); }
+@media (max-width: 900px) { #paths { right: 12px; flex-direction: row; overflow-x: auto; scrollbar-width: none; } }
+@media (max-width: 560px) { header small, #in, #out { display: none; } footer { flex-wrap: wrap; } footer div { flex-basis: 100%; } }
 </style>
 </head>
 <body>
@@ -49,12 +56,13 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 {{WORLD}}
 </div></main>
 <header><b>Lointain user paths</b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small><a href="https://lointain-components.pages.dev/">Components</a></header>
+<nav id="paths" aria-label="Paths">{{PATHS}}</nav>
 <nav aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
 <footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
 <script>
 const $ = id => document.getElementById(id);
 const view = $('view'), world = $('world'), foot = document.querySelector('footer');
-const steps = [...document.querySelectorAll('.step')];
+const steps = [...document.querySelectorAll('.step')], paths = [...document.querySelectorAll('#paths a')];
 const SIZE = [{{W}}, {{H}}], TILE = [1320, 860], MIN = .03, MAX = 3;
 let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false;
 
@@ -77,10 +85,12 @@ function draw() {
 
 /** Shows the canvas rectangle [x, y, w, h] between the bars, no larger than `most`. */
 function show([x, y, w, h], most, glide = true) {
-  const pad = Math.min(32, innerWidth * .04), top = 72, bottom = foot.hidden ? pad : foot.offsetHeight + 28;
-  const room = [innerWidth - 2 * pad, innerHeight - top - bottom];
+  // The list of paths is a column on the left, or a line under the title where there is no room.
+  const list = $('paths').getBoundingClientRect(), beside = list.height > list.width;
+  const pad = Math.min(32, innerWidth * .04), left = beside ? list.right + 20 : pad, top = beside ? 72 : list.bottom + 16, bottom = foot.hidden ? pad : foot.offsetHeight + 28;
+  const room = [innerWidth - left - pad, innerHeight - top - bottom];
   const k = Math.min(room[0] / w, room[1] / h, most);
-  const to = { k, x: pad + (room[0] - w * k) / 2 - x * k, y: top + (room[1] - h * k) / 2 - y * k };
+  const to = { k, x: left + (room[0] - w * k) / 2 - x * k, y: top + (room[1] - h * k) / 2 - y * k };
   free = false;
   const from = { ...cam }, start = performance.now(), me = ++run;
   if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; return draw(); }
@@ -96,11 +106,18 @@ function show([x, y, w, h], most, glide = true) {
   });
 }
 
-/** Follows the address: `#5A.2` is that step, anything else the whole board. */
+/** Follows the address: `#5A.2` is that step, `#5` that path, anything else the whole board. */
 function follow(glide = true) {
-  now = document.getElementById('s' + decodeURIComponent(location.hash.slice(1)));
+  const id = decodeURIComponent(location.hash.slice(1)), path = document.getElementById('j' + id);
+  now = document.getElementById('s' + id);
+  paths.forEach(a => {
+    const on = a.hash.slice(1) === String(parseInt(id));
+    a.classList.toggle('on', on);
+    if (on && a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 40;
+  });
   steps.forEach(s => s.classList.toggle('on', s === now));
   foot.hidden = !now;
+  if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
   if (!now) return show([0, 0, ...SIZE], .6, glide);
   const i = steps.indexOf(now);
   $('name').textContent = now.querySelector('span').textContent;
@@ -110,8 +127,8 @@ function follow(glide = true) {
   $('next').disabled = i === steps.length - 1;
   show([now.offsetLeft, now.offsetTop - 60, TILE[0], TILE[1] + 60], 1.25, glide);
 }
-function go(step) {
-  const hash = step ? step.hash : '';
+function go(to) {
+  const hash = to ? to.hash : '';
   if (hash !== location.hash) history.pushState(null, '', hash || location.pathname + location.search);
   follow();
 }
@@ -163,8 +180,12 @@ view.addEventListener('click', e => {
   if (step && !moved) go(step === now && cam.k > .45 ? null : step);
 });
 
+for (const a of paths) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a); };
+
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const path = paths.find(a => a.hash === '#' + e.key);
+  if (path) return go(path);
   if (e.key === 'Escape' || e.key === '0') go(null);
   else if (e.key === 'ArrowRight') now ? beside(1) : go(steps[0]);
   else if (e.key === 'ArrowLeft') { if (now) beside(-1); }
