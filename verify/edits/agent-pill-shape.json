@@ -1,0 +1,50 @@
+[
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Works if self.minimized => Shape::Line,",
+  "replace": "Phase::Works if self.minimized => Shape::Hidden,",
+  "why": "a minimized run is nowhere"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,",
+  "replace": "Phase::Asks(_) if self.minimized => Shape::Line,",
+  "why": "a minimized run does not grow for a new question"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,",
+  "replace": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Hidden,",
+  "why": "a question put off is nowhere"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Asks(_) => Shape::Grown,",
+  "replace": "Phase::Asks(_) => Shape::Pill,",
+  "why": "a question comes up as a line of words"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Answered | Phase::Failed => Shape::Grown,",
+  "replace": "Phase::Answered | Phase::Failed => Shape::Pill,",
+  "why": "an ending comes back as one line"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Answered | Phase::Failed if self.closed => Shape::Hidden,",
+  "replace": "",
+  "why": "a closed ending stays"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Works => self.minimized = true,",
+  "replace": "Phase::Works => {}",
+  "why": "Minimize does nothing"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Answered | Phase::Failed => self.closed = true,",
+  "replace": "Phase::Answered | Phase::Failed => self.minimized = true,",
+  "why": "Close does nothing to an ending"
+ }
+]

@@ -192,18 +192,30 @@ fn ended(s: &State, l: &Look, f: &Folder) -> Option<El> {
 
 /// Everything under an agent folder's header; `None` for a folder with no run to speak of.
 pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El> {
+    if !agent_rows::told_under(f) {
+        return None;
+    }
     let fid = f.id;
     let block = col().key(format!("folder-run-{}", fid.0)).w_full().pl(INDENT).pr(6.0).pt(1.0).pb(6.0).gap(6.0);
     let buttons = |first: El, second: El| row().w_full().gap(6.0).center_y().child(first).child(second);
     if let Some((line, said)) = agent_rows::handed_back(f) {
+        // A task's folder is one like any other once it is over: its menu keeps it or lets it go.
+        if f.task.is_some() {
+            let block = match ended(s, l, f) {
+                Some(why) => block.child(why),
+                None => block,
+            };
+            return Some(match steps(s, l, f) {
+                Some(steps) => block.child(steps),
+                None => block,
+            });
+        }
         let name = &f.name;
         let caps = agent_rows::folder_keys(s, fid);
         let keys = |first: bool| s.sidebar_keys.on_button(fid, first);
         // They may have come up under a press meant for an answer: until they count, they look it.
         let ready = |b: El| if agent_rows::buttons_look_ready(s, fid) { b } else { b.opacity(0.45) };
-        // On a task the answer, or what to do without one, leads: filing it away can wait.
-        let filing = if f.task.is_some() { Pill::Quiet } else { Pill::Main };
-        let keep = pill(s, l, format!("folder-keep-{}", fid.0), format!("Keep “{name}”"), "Keep".into(), caps.as_ref().map(|c| c.0.clone()), filing, keys(true), move |s, tx| {
+        let keep = pill(s, l, format!("folder-keep-{}", fid.0), format!("Keep “{name}”"), "Keep".into(), caps.as_ref().map(|c| c.0.clone()), Pill::Main, keys(true), move |s, tx| {
             if !agent_rows::buttons_ready(s, fid, tx.clock()) {
                 return;
             }
@@ -217,25 +229,12 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             s.let_go_folder(fid);
             tx.animated();
         });
-        let block = match f.task.is_some().then(|| ended(s, l, f)).flatten() {
-            Some(why) => block.child(why),
-            // Folded, the folder shows two lines of its answer: enough to know it by.
-            None if f.task.is_some() => block.child(answer_line(l, format!("folder-result-{}", fid.0), line).max_lines(if f.open { usize::MAX } else { 2 })),
-            None => block.child(words(l, format!("folder-result-{}", fid.0), line, said)),
-        };
-        let block = match steps(s, l, f) {
-            Some(steps) => block.child(steps),
-            None => block,
-        };
+        let block = block.child(words(l, format!("folder-result-{}", fid.0), line, said));
         return Some(block.child(buttons(ready(keep), ready(let_go))));
     }
     // A kept folder keeps its task's answer, while it is open.
     if f.owner.is_none() {
         let steps = steps(s, l, f)?;
-        let block = match f.task.as_deref().and_then(|t| t.sentence.as_deref()) {
-            Some(sentence) => block.child(answer_line(l, format!("folder-result-{}", fid.0), lointain_core::agent_row::quoted(lointain_core::agent_row::YOUR_AGENT, "", sentence))),
-            None => block,
-        };
         return Some(block.child(steps));
     }
     let run = run?;

@@ -109,28 +109,14 @@ impl SidebarKeys {
 // ---- The rows -----------------------------------------------------------------------------------
 
 /// Every row the keys stop on, top to bottom as drawn: pinned tiles, kept links, kept folders and
-/// what is open in them, regular folders, loose tabs. Each half of a split is a stop, and so is
+/// what is open in them, regular folders, loose tabs, agents' folders. Each half of a split is a stop, and so is
 /// each button under an agent's folder.
 pub fn rows(s: &State) -> Vec<Row> {
     let sp = s.b.current();
     let mut out: Vec<Row> = pin_stops(sp).into_iter().map(Row::Tab).collect();
     out.extend(sp.kept.iter().copied().map(Row::Tab));
-    for section in [Section::Kept, Section::Regular] {
-        for f in sp.folders_in(section).filter(|f| !s.tasks.chats.contains_key(&f.id)) {
-            out.push(Row::Folder(f.id));
-            if !handed_back(f)
-                && let Some(q) = s.agent_rows.desk.on(f.id)
-            {
-                out.extend([Row::Answer(f.id, q.id, true), Row::Answer(f.id, q.id, false)]);
-            }
-            out.extend(crate::agent_rows::actions(s, f).into_iter().map(|a| Row::Act(f.id, a)));
-            if handed_back(f) {
-                out.extend([Row::Button(f.id, true), Row::Button(f.id, false)]);
-            }
-            if f.open {
-                out.extend(f.tabs.iter().copied().map(Row::Tab));
-            }
-        }
+    for f in sp.folders_in(Section::Kept).chain(sp.own_folders()) {
+        folder_stops(s, f, &mut out);
     }
     for (_, id) in crate::drag::rendered_tab_rows(sp) {
         match sp.split_of(id) {
@@ -138,12 +124,33 @@ pub fn rows(s: &State) -> Vec<Row> {
             None => out.push(Row::Tab(id)),
         }
     }
+    for f in sp.agent_folders() {
+        folder_stops(s, f, &mut out);
+    }
     out
 }
 
-/// An agent's run over `f` is done, and its row has Keep and Let go.
+fn folder_stops(s: &State, f: &Folder, out: &mut Vec<Row>) {
+    out.push(Row::Folder(f.id));
+    let told = crate::agent_rows::told_under(f);
+    if told
+        && !handed_back(f)
+        && let Some(q) = s.agent_rows.desk.on(f.id)
+    {
+        out.extend([Row::Answer(f.id, q.id, true), Row::Answer(f.id, q.id, false)]);
+    }
+    out.extend(crate::agent_rows::actions(s, f).into_iter().map(|a| Row::Act(f.id, a)));
+    if told && handed_back(f) {
+        out.extend([Row::Button(f.id, true), Row::Button(f.id, false)]);
+    }
+    if f.open {
+        out.extend(f.tabs.iter().copied().map(Row::Tab));
+    }
+}
+
+/// An agent's run over `f` is done, and its row has Keep and Let go: not a task from the bar.
 fn handed_back(f: &Folder) -> bool {
-    f.owner.as_ref().is_some_and(|o| o.done)
+    f.task.is_none() && f.owner.as_ref().is_some_and(|o| o.done)
 }
 
 /// The tabs drawn in the pins' grid: a pinned tab's split partner shares its tile.
@@ -199,8 +206,7 @@ fn start_row(s: &State) -> Option<Row> {
     // An agent waiting for an answer comes before the tab on screen. The keys land on its
     // folder, just above the answers: never on one, so no press meant for something else sends it.
     let asking = all.iter().find(|r| match r {
-        Row::Folder(f) => s.agent_rows.desk.on(*f).is_some(),
-        Row::Tab(tab) => s.tasks.chats.iter().any(|(fid,c)| c.tab == *tab && s.agent_rows.desk.on(*fid).is_some()),
+        Row::Folder(f) => !crate::agent_rows::is_task(s, *f) && s.agent_rows.desk.on(*f).is_some(),
         _ => false,
     });
     if let Some(r) = asking {
@@ -324,7 +330,13 @@ fn focus_row(s: &mut State, tx: &mut Tx) {
     on.asked_again = false;
     let row = on.row;
     let key = element_key(s, row);
-    tx.scroll_into_view(key.clone());
+    // An answer counts once both can be seen: the whole question comes into view with either.
+    let whole = match row {
+        Row::Answer(f, ..) => Some(f),
+        Row::Folder(f) if s.agent_rows.desk.on(f).is_some() && !crate::agent_rows::is_task(s, f) => Some(f),
+        _ => None,
+    };
+    tx.scroll_into_view(whole.map_or_else(|| key.clone(), |f| format!("folder-run-{}", f.0)));
     // No ring of Rune's: the row draws its own from the state (`lointain_ui::sidebar::keys_on`).
     tx.focus_when_shown(key, false);
 }

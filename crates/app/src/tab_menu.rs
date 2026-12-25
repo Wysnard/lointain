@@ -695,7 +695,7 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
             let cur_folder = sp.folder_of(tab_id).map(|f| f.id);
             let default_sec = if sp.is_preserved(tab_id) { FolderSection::Kept } else { FolderSection::Regular };
             let mut first = true;
-            for f in sp.folders_in(FolderSection::Kept).chain(sp.folders_in(FolderSection::Regular)).filter(|f| !s.tasks.chats.contains_key(&f.id)) {
+            for f in sp.folders_in(FolderSection::Kept).chain(sp.folders_in(FolderSection::Regular)) {
                 let suffix = if f.section == FolderSection::Regular { "Tabs" } else { "Kept" };
                 let mut e = entry(format!("{} · {suffix}", f.name), Lead::Icon(&icons::FOLDER), Action::MoveToFolder(f.id));
                 let here = cur_folder == Some(f.id);

@@ -26,7 +26,7 @@ still() {
 }
 
 still settings-logins 1100x640 space-logins.png
-still agent-chat 1100x560 ask-your-agent.png
+still agent-card-answered 1100x640 ask-your-agent.png
 still folders-bar-scope 1100x716 folders.png
 
 "$bin" --scene start --script crates/app/tests/steps/readme-bar.json --video "$tmp/bar.mp4" \

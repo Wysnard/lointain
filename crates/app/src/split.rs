@@ -567,9 +567,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     }
     if let Some(id) = tab {
         if s.is_native_tab(id) {
-            let native = if s.b.tab(id).is_some_and(|t| t.url == "lointain://agent") {
-                crate::answer::conversation(s, l, id)
-            } else if s.is_settings_tab(id) {
+            let native = if s.is_settings_tab(id) {
                 crate::settings::view(s, l, reduced_transparency, width_hint)
             } else {
                 crate::history::view(s, l, width_hint, height_hint)

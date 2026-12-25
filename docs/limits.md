@@ -15,7 +15,7 @@ Lointain is early software with deliberate trade-offs. Here is what does not wor
 - **Sleeping tabs** detect playing `<video>`/`<audio>` elements and modified form fields (inputs, textareas, checkboxes, radios, selects, and `contenteditable` composers, including open shadow roots). They cannot see cross-origin iframe players, Web Audio, closed shadow roots, or in-flight background requests. Right-click a tab and choose **Keep awake** to exempt it for the session, or set `[tabs] sleep_after = 0` and `[tabs] max_awake = 0` (the default) to turn automatic sleeping off.
 - **Sign-in popups** open in their own small window when a page calls `window.open` with a size. Real Google or GitHub sign-in flows remain untried.
 - **Tab dragging and Spaces.** You cannot tear a tab out into a new window, drag tabs while the sidebar is hidden, or drag Spaces yet. Custom engines for the bar's search picker are not configurable in `config.toml` yet.
-- **Ask your agent runs Claude Code only**, one request at a time in each Agent tab. It cannot use a drop-down, a file picker or a date field, or read inside frames. An API key kept in Claude Code's `settings.json` `env` block is not carried into a run.
+- **Ask your agent runs Claude Code only**, one task at a time in a Space, for at most 15 minutes of work. It cannot use a drop-down, a file picker or a date field, or read inside frames. An API key kept in Claude Code's `settings.json` `env` block is not carried into a run.
 - **No sync and no mod store yet.**
 
 ## Roadmap (not built yet)

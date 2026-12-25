@@ -176,18 +176,13 @@ impl Browser {
         let s = self.space_mut(space).expect("checked");
         let pos = s.folders.iter().position(|f| f.id == fid).expect("checked");
         let folder = s.folders.remove(pos);
-        // Find insertion index in `s.folders` corresponding to `section_index` within `target_section`.
-        let mut seen = 0usize;
-        let mut insert_at = s.folders.len();
-        for (i, f) in s.folders.iter().enumerate() {
-            if f.section == target_section {
-                if seen == section_index {
-                    insert_at = i;
-                    break;
-                }
-                seen += 1;
-            }
-        }
+        // Right after the one it follows in the sidebar, or before the first.
+        let order: Vec<FolderId> = s.folders_in(target_section).map(|f| f.id).collect();
+        let at = |fid: FolderId| s.folders.iter().position(|f| f.id == fid).expect("in this Space");
+        let insert_at = match section_index.checked_sub(1) {
+            Some(before) => at(order[before]) + 1,
+            None => order.first().map_or(s.folders.len(), |&first| at(first)),
+        };
         s.folders.insert(insert_at, folder);
         Ok(())
     }
@@ -440,11 +435,52 @@ impl Browser {
         let f = self.space_mut(space)?.folder_mut(fid)?;
         let owner = f.owner.as_mut().filter(|o| o.done)?;
         let task = f.task.as_mut()?;
-        let words = task.words.clone();
-        **task = crate::agent_task::Task::new(&words);
+        let was = std::mem::take(&mut **task);
+        **task = crate::agent_task::Task { turns: was.turns, added: was.added, ..crate::agent_task::Task::new(&was.words) };
         owner.done = false;
         owner.result = None;
-        Some(words)
+        Some(task.request())
+    }
+
+    /// Earlier builds kept a task's conversation in a tab of its own. Its folder has the answer
+    /// now, so such a tab in a save goes, wherever it was moved to.
+    pub fn drop_agent_tabs(&mut self) {
+        let old: Vec<TabId> = self.tabs.values().filter(|t| t.url == "lointain://agent").map(|t| t.id).collect();
+        for id in old {
+            let _ = self.close_tab(id);
+            // A kept or pinned one is still a row.
+            if self.tabs.remove(&id).is_some() {
+                for s in &mut self.spaces {
+                    s.pinned.retain(|t| *t != id);
+                    s.kept.retain(|t| *t != id);
+                    s.tabs.retain(|t| *t != id);
+                    for f in &mut s.folders {
+                        f.tabs.retain(|t| *t != id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Asks the finished task of folder `fid` something more: what was asked and answered becomes a
+    /// turn, and `words` the request. `None` for a folder whose run is still going.
+    pub fn follow_task(&mut self, fid: FolderId, words: &str) -> Option<()> {
+        let space = self.folder_space(fid)?;
+        let f = self.space_mut(space)?.folder_mut(fid)?;
+        let owner = f.owner.get_or_insert_with(|| FolderOwner { agent: crate::claude_code::NAME.into(), done: true, result: None });
+        if !owner.done {
+            return None;
+        }
+        let task = f.task.as_mut()?;
+        let was = std::mem::take(&mut **task);
+        let mut turns = was.turns.clone();
+        if let Some(answer) = was.answer.clone().or(was.sentence.clone()) {
+            turns.push((was.request(), answer));
+        }
+        **task = crate::agent_task::Task { turns, ..crate::agent_task::Task::new(words) };
+        owner.done = false;
+        owner.result = None;
+        Some(())
     }
 
     /// The task of a folder whose run is about to be taken away was stopped by that.
@@ -570,7 +606,7 @@ impl Browser {
     /// The first folder an agent handed back that still waits for an answer: in the current
     /// space first, then in the other normal spaces (none from inside private browsing).
     pub fn waiting_folder(&self) -> Option<(SpaceId, FolderId)> {
-        let waits = |s: &Space| s.folders.iter().find(|f| f.task.as_ref().is_none_or(|t| t.conversation.is_none()) && f.owner.as_ref().is_some_and(|o| o.done)).map(|f| (s.id, f.id));
+        let waits = |s: &Space| s.folders.iter().find(|f| f.owner.as_ref().is_some_and(|o| o.done)).map(|f| (s.id, f.id));
         waits(self.current()).or_else(|| if self.in_private() { None } else { self.spaces.iter().filter(|s| !s.private).find_map(waits) })
     }
 

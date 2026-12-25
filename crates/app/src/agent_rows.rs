@@ -207,23 +207,33 @@ pub fn unanswered(f: &Folder) -> Option<Outcome> {
     t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped))
 }
 
+/// Whether `f` says under its name how its run is going. A task from the bar is said by its pill
+/// while it runs; once over, its folder says it while open.
+pub fn told_under(f: &Folder) -> bool {
+    f.task.is_none() || (!f.agent_running() && f.open)
+}
+
+/// What mends a task that could not run, first the one that does.
+pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
+    let outcome = unanswered(f);
+    let fix = outcome.and_then(Outcome::fix).map(|fix| match fix {
+        Fix::SignIn => Act::SignIn,
+        Fix::Install => Act::Install,
+    });
+    fix.into_iter().chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+}
+
 /// The buttons `f` shows now, top to bottom.
 pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
+    if !told_under(f) {
+        return vec![];
+    }
     let Some(t) = f.task.as_deref() else { return vec![] };
-    let read = t.sentence.as_ref().map(|_| if t.has_more() { Act::Read } else { Act::Copy });
+    let read = t.sentence.as_ref().map(|_| Act::Read);
     match &f.owner {
-        Some(o) if !o.done => crate::agent_task::stoppable(s, f.id).then_some(Act::Stop).into_iter().collect(),
-        Some(_) => {
-            let outcome = unanswered(f);
-            let fix = outcome.and_then(Outcome::fix).map(|fix| match fix {
-                Fix::SignIn => Act::SignIn,
-                Fix::Install => Act::Install,
-            });
-            let again = (s.config.agents.ask).then_some(Act::Again).filter(|_| outcome.is_some());
-            fix.into_iter().chain(again).chain(read.filter(|_| f.open)).collect()
-        }
+        Some(_) => fixes(s, f).into_iter().chain(read).collect(),
         // Kept: the answer stays to read while the folder is open.
-        None => read.filter(|_| f.open).into_iter().collect(),
+        None => read.into_iter().collect(),
     }
 }
 
@@ -266,21 +276,8 @@ pub(crate) fn settle_buttons(s: &mut State) {
 /// A run's page command on `tab`: what its row says it is doing while it has said nothing.
 pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
     if let Some(log) = s.runs.log_mut(fid) {
-        log.last = Some((verb, tab, ms(clock)));
-        if let Some(t) = s.b.tab(tab) {
-            let action = match verb {
-                Verb::Open => "Opening", Verb::Read => "Reading", Verb::Click => "Clicking",
-                Verb::Type => "Typing", Verb::Scroll => "Scrolling", Verb::Wait => "Waiting",
-            };
-            record(s, fid, format!("{action}  ·  {}", t.label()));
-        }
-    }
-}
-
-fn record(s: &mut State, fid: FolderId, line: String) {
-    if let Some(c) = s.tasks.chats.get_mut(&fid) && c.steps.last() != Some(&line) {
-        if c.steps.len() >= 40 { c.steps.remove(0); }
-        c.steps.push(line.chars().take(180).collect());
+        log.did(verb, tab, ms(clock));
+        s.pills.learn(fid, &log.pages);
     }
 }
 
@@ -290,8 +287,8 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     let said = (!words.is_empty()).then_some(words);
     s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
-        log.said = said.clone();
-        if let Some(line) = &said { record(s, fid, format!("“{line}”")); }
+        log.say(said.clone());
+        s.pills.learn(fid, &log.pages);
     }
     said
 }
@@ -301,6 +298,8 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
 pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: Option<&str>, wait_secs: u64, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) {
     // A caller that just went must not stand in the way of the next one.
     settle(s);
+    // A task from the bar waits for as long as the person needs: they may be away.
+    let wait_secs = if is_task(s, fid) { agent_row::MAX_WAIT_SECS } else { wait_secs };
     let question = s.runs.scrub(question);
     let (yes, no) = (yes.map(|w| s.runs.scrub(w)), no.map(|w| s.runs.scrub(w)));
     match s.agent_rows.desk.ask(fid, &question, yes.as_deref(), no.as_deref(), ms(clock), wait_secs.saturating_mul(1000)) {
@@ -325,18 +324,65 @@ pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: 
     }
 }
 
+/// What the agent says there is to decide on, under the question it has just asked.
+pub fn explain(s: &mut State, fid: FolderId, details: &str) {
+    let details = s.runs.scrub(details);
+    if let Some(id) = s.agent_rows.desk.on(fid).filter(|q| !q.ours && q.details.is_none()).map(|q| q.id) {
+        s.agent_rows.desk.explain(fid, id, &details);
+    }
+}
+
+/// Whether the run over `fid` is a task from the bar, which its pill speaks for.
+pub fn is_task(s: &State, fid: FolderId) -> bool {
+    s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).and_then(|sp| sp.folder(fid)).is_some_and(|f| f.task.is_some())
+}
+
+/// Lointain's own question on the run over `fid`, about a press it holds; its answer goes to
+/// `reply`. False while the agent has a question of its own open.
+pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
+    settle(s);
+    let Some(id) = s.agent_rows.desk.hold(fid, question, "Yes, press it", "Not now", ms(clock)) else { return false };
+    s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
+    s.agent_rows.waiting.insert(id, Waiting { reply, gone });
+    s.agent_rows.asked_in.insert(id, fid);
+    true
+}
+
 // ---- Endings ------------------------------------------------------------------------------------
 
 /// The person pressed an answer of question `id` on folder `fid`.
 pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> bool {
     settle(s);
     let label = s.agent_rows.desk.on(fid).map(|q| if yes { q.yes.clone() } else { q.no.clone() });
+    // A yes to a question that asks to pay, send or delete covers the press it is about.
+    let covers = s.agent_rows.desk.on(fid).filter(|q| yes && !q.ours).and_then(|q| lointain_core::agent_risk::asked_for(&q.text, &q.yes));
+    let told = s.agent_rows.desk.on(fid).map(|q| lointain_core::agent_risk::amounts(&format!("{} {}", q.text, q.details.as_deref().unwrap_or_default()))).unwrap_or_default();
     let Some(ending) = s.agent_rows.desk.answer(fid, id, yes, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
+    crate::agent_task::grant(s, fid, covers, told, ms(clock));
     if let Some(label) = &label {
         s.agent_rows.answered.insert(fid, (label.clone(), ms(clock)));
     }
     tell(s, id, ending, label);
+    true
+}
+
+/// The person typed an answer to question `id` of their own. A press Lointain holds is not made:
+/// only its yes makes it, and what they typed is told to the agent.
+pub fn answer_words(s: &mut State, fid: FolderId, id: u64, words: &str, clock: f64) -> bool {
+    settle(s);
+    if lointain_core::agent_task::too_long(words) {
+        crate::agent_task::refuse_long(s);
+        return false;
+    }
+    let words = lointain_core::agent_task::clean_task(words);
+    if words.is_empty() {
+        return false;
+    }
+    let Some(ending) = s.agent_rows.desk.say(fid, id, ms(clock)) else { return false };
+    s.agent_rows.now_ms = ms(clock);
+    s.agent_rows.answered.insert(fid, (agent_row::agent_text(&words, agent_row::MAX_STEP), ms(clock)));
+    tell(s, id, ending, Some(words));
     true
 }
 
@@ -353,6 +399,7 @@ fn tell(s: &mut State, id: u64, ending: Ending, label: Option<String>) {
     let Some(w) = s.agent_rows.waiting.remove(&id) else { return };
     let resp = match ending {
         Ending::Answered(yes) => IpcResponse::ok(serde_json::json!({ "answer": if yes { "yes" } else { "no" }, "label": label })),
+        Ending::Said => IpcResponse::ok(serde_json::json!({ "answer": "words", "label": label })),
         Ending::RunOver => IpcResponse::err("the run ended before anyone answered"),
         Ending::TimedOut => IpcResponse::err("nobody answered in time"),
         Ending::Quit => IpcResponse::err("Lointain quit before anyone answered"),
@@ -414,7 +461,8 @@ pub fn buttons_in_view(s: &mut State, fid: FolderId, on: bool) {
 
 /// The person can see the answers to the question on `fid`.
 fn can_answer_see(s: &State, fid: FolderId) -> bool {
-    row_reachable(s, fid) && s.agent_rows.buttons.contains(&fid)
+    let shown = if is_task(s, fid) { crate::agent_pill::question_in_sight(s, fid) } else { row_reachable(s, fid) };
+    shown && s.agent_rows.buttons.contains(&fid)
 }
 
 /// Starts each question's wait when its buttons are on screen, and says whether any came to life.
@@ -455,15 +503,19 @@ fn sidebar_showing(s: &State) -> bool {
     (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
 }
 
-/// The sidebar shows the Space folder `fid` is in: its row is at most a scroll away.
+/// The person is where folder `fid`'s run is said: the sidebar shows its Space, so its row is at
+/// most a scroll away, or, for a task from the bar, they are in its Space.
 pub fn row_reachable(s: &State, fid: FolderId) -> bool {
-    if let Some(c) = s.tasks.chats.get(&fid) { return crate::sleep::in_view(s).contains(&Some(c.tab)); }
+    if is_task(s, fid) {
+        // Its pill is there, whether the sidebar is or not.
+        return s.b.current().folder(fid).is_some();
+    }
     sidebar_showing(s) && s.b.current().folder(fid).is_some()
 }
 
 /// The person can see folder `fid`'s row now.
 fn in_view(s: &State, fid: FolderId) -> bool {
-    if s.tasks.chats.contains_key(&fid) { return row_reachable(s, fid); }
+    if is_task(s, fid) { return row_reachable(s, fid); }
     sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.seen.contains(&fid)
 }
 
@@ -539,6 +591,10 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         if s.agent_rows.told.contains(&id) {
             continue;
         }
+        // A task's question is its pill's in its Space.
+        if is_task(s, fid) && row_reachable(s, fid) {
+            continue;
+        }
         // One notice at a time: the next question has its turn when this one's is gone.
         if s.visible_toast().is_some_and(|t| matches!(t.source, ToastSource::Question(_))) {
             continue;
@@ -572,8 +628,8 @@ pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) {
     if space != s.b.active_space {
         s.switch_space(space);
     }
-    if let Some(c) = s.tasks.chats.get(&fid) {
-        s.select(c.tab);
+    if is_task(s, fid) {
+        crate::agent_pill::open(s, tx);
         return;
     }
     if s.sidebar_keys.is_on() {

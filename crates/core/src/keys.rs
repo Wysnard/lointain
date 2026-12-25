@@ -424,6 +424,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("page.zoom_in", "Zoom in", &["cmd+=", "cmd++"]),
     ("page.zoom_out", "Zoom out", &["cmd+-"]),
     ("page.zoom_reset", "Actual size", &["cmd+0"]),
+    ("agent.open", "Open or minimize your agent", &["alt+enter"]),
     ("sidebar.toggle", "Show or hide the sidebar", &["cmd+s"]),
     ("sidebar.focus", "Move the keys to the sidebar", &["cmd+alt+s"]),
     ("tab.next", "Next tab", &["cmd+alt+down", "ctrl+tab"]),
@@ -456,7 +457,25 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
 /// when the page or its text field left the key unused. Their default chords already mean something
 /// inside pages (⌃D deletes forward and ends a shell, ⌃W deletes a word there, ⌘D is some web
 /// apps' own), and a folder must never go because someone was typing.
-pub const PAGE_FIRST: [&str; 3] = ["tab.keep", "folder.keep", "folder.let_go"];
+///
+/// `agent.look` is `agent.open` while the agent only works: the page keeps ⌥↵, a new line in many
+/// of them, until a question or an answer waits ([`Keymap::page_table_for`]).
+pub const PAGE_FIRST: [&str; 4] = ["tab.keep", "folder.keep", "folder.let_go", AGENT_LOOK];
+
+const AGENT_OPEN: &str = "agent.open";
+const AGENT_LOOK: &str = "agent.look";
+
+/// Who a page's key for the agent belongs to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AgentKey {
+    /// No agent in this Space: the page's alone.
+    #[default]
+    Page,
+    /// It works: the page's first.
+    PageFirst,
+    /// It waits for the person: Lointain's.
+    Ours,
+}
 
 /// Whether the page gets this command's key first ([`PAGE_FIRST`]).
 pub fn page_first(id: &str) -> bool {
@@ -466,7 +485,7 @@ pub fn page_first(id: &str) -> bool {
 /// Commands that run once for a press, however long the key is held: toggles, which a repeat would
 /// undo, and what lets go of a folder or a Space, which a repeat would do to the next one.
 pub fn once_per_press(id: &str) -> bool {
-    page_first(id) || matches!(current_id(id), "bar.open" | "space.let_go" | "sidebar.focus")
+    page_first(id) || matches!(current_id(id), AGENT_OPEN | "bar.open" | "space.let_go" | "sidebar.focus")
 }
 
 /// Ids keys.toml accepts beyond [`BINDINGS`]: every command bar action (`page.zoom_in`).
@@ -571,7 +590,17 @@ impl Keymap {
 
     /// The page side's table: (Windows key code, Chromium modifier bits, id).
     pub fn page_table(&self) -> Vec<(i32, u32, String)> {
-        self.binds.iter().map(|(c, id)| (c.key.vk(), c.flags(), id.clone())).collect()
+        self.page_table_for(AgentKey::Ours)
+    }
+
+    /// The same with the agent's key as `agent` says: left out, or run only when the page left it.
+    pub fn page_table_for(&self, agent: AgentKey) -> Vec<(i32, u32, String)> {
+        let id = |id: &str| match (id, agent) {
+            (AGENT_OPEN, AgentKey::Page) => None,
+            (AGENT_OPEN, AgentKey::PageFirst) => Some(AGENT_LOOK.to_string()),
+            (id, _) => Some(id.to_string()),
+        };
+        self.binds.iter().filter_map(|(c, bound)| Some((c.key.vk(), c.flags(), id(bound)?))).collect()
     }
 }
 

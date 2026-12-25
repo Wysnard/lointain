@@ -10,6 +10,7 @@ pub const PEEK_KEY: &str = "sidebar-peek";
 pub const PREVIEW_KEY: &str = "link-preview";
 pub const QUICK_WINDOW_KEY: &str = "quick-preview";
 pub const NAV_HISTORY_KEY: &str = "nav-history";
+pub const AGENT_KEY: &str = "agent-pill";
 
 /// How long after hiding the command bar overlay natively (`Host::Overlay(n, false)`) we wait
 /// before sending Rune's asynchronous `WindowHandle::hide()`. Deferring `w.hide()` prevents

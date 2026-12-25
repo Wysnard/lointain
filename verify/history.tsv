@@ -5954,3 +5954,280 @@ ts	id	event	commit	hash	note	result
 2026-12-25T17:08:26Z	browser-break-scenarios	sync	2176bc20	62ef7ece7bd9bc07	Pre-existing main property untouched by docs/faster-docs-user-paths; verified passing on HEAD	holds
 2026-12-25T17:14:02Z	docs-routing-cache	run	a32318ed	c3d8bd0065d6f3f0	exit 0, 0.6 s	holds
 2026-12-25T17:14:19Z	docs-routing-cache	sync	a32318ed	c3d8bd0065d6f3f0	Merged origin/main update to crates/docs/src/pages.rs; all 12 cargo test -p lointain-docs tests pass	holds
+2026-12-25T17:13:18Z	agent-pill-shape	add	0e54f974	402474a835f1bb86	Whatever a task does and the person did with its pill, a run is always in sight, an open question is over the page until it is put off and then a line, an ending is over the page until it is closed, putting a thing away leaves nothing over the page and hides nothing else that waits, and progress never changes the shape	unchecked
+2026-12-25T17:13:18Z	agent-risk-words	add	0e54f974	3ccf2ca964f556fc	A press whose words pay, book, send, publish, delete or cancel, any form with a card and Return in a message box wait for a yes; words that only look do not; a yes to the agent's own question covers only the kind of step it asks to make	unchecked
+2026-12-25T17:13:18Z	agent-pill-shape	run	0e54f974	402474a835f1bb86	exit 0, 0.2 s	holds
+2026-12-25T17:13:18Z	agent-risk-words	run	0e54f974	3ccf2ca964f556fc	exit 0, 0.2 s	holds
+2026-12-25T17:14:09Z	agent-pill-shape	mutate	0e54f974	402474a835f1bb86	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-pill-shape.txt	killed 8 of 8
+2026-12-25T17:14:56Z	agent-risk-words	mutate	0e54f974	3ccf2ca964f556fc	killed 13, survived 2, invalid 0. 15 planted. Report in verify/mutation/agent-risk-words.txt	killed 13 of 15
+2026-12-25T17:20:23Z	agent-held-press	add	83cfffc7	929f977c4f9d51a4	A press that pays, books, sends, publishes or deletes reaches the page only after a yes to that very press on that very page; a no, a changed page, an agent that left or a closed tab presses nothing and leaves no question behind; a yes the agent just asked for covers one press on that site	unchecked
+2026-12-25T17:20:23Z	agent-words-kept	add	83cfffc7	7e99aa818d329d8a	What the person types to a task is never lost and never means something else: added words reach the agent once, words typed before a question do not answer it, a chosen tab never becomes a yes, a yes covers only its own step and site, and an answer nobody could read yet is not closed	unchecked
+2026-12-25T17:20:23Z	agent-risk-words	run	83cfffc7	ca3af455e9ff8641	exit 0, 0.2 s	holds
+2026-12-25T17:21:20Z	agent-risk-words	mutate	83cfffc7	ca3af455e9ff8641	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/agent-risk-words.txt	killed 15 of 15
+2026-12-25T17:21:20Z	agent-held-press	run	83cfffc7	929f977c4f9d51a4	exit 0, 13.6 s	holds
+2026-12-25T17:23:28Z	agent-held-press	mutate	83cfffc7	929f977c4f9d51a4	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/agent-held-press.txt	killed 5 of 5
+2026-12-25T17:23:28Z	agent-words-kept	run	83cfffc7	7e99aa818d329d8a	exit 0, 25.4 s	holds
+2026-12-25T17:26:34Z	agent-words-kept	mutate	83cfffc7	7e99aa818d329d8a	killed 7, survived 2, invalid 0. 9 planted. Report in verify/mutation/agent-words-kept.txt	killed 7 of 9
+2026-12-25T17:40:18Z	agent-risk-words	run	58f66fd6	6e9e5bdbaea08814	exit 0, 0.2 s	holds
+2026-12-25T17:40:18Z	agent-held-press	run	58f66fd6	bf08c47966202d57	exit 0, 0.4 s	holds
+2026-12-25T17:41:51Z	agent-held-press	mutate	58f66fd6	bf08c47966202d57	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/agent-held-press.txt	killed 5 of 5
+2026-12-25T17:41:51Z	agent-words-kept	run	58f66fd6	a5d8b0582b34fe8e	exit 0, 8 s	holds
+2026-12-25T17:44:29Z	agent-words-kept	mutate	58f66fd6	a5d8b0582b34fe8e	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
+2026-12-25T17:45:54Z	agent-risk-words	mutate	58f66fd6	6e9e5bdbaea08814	killed 18, survived 1, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 18 of 19
+2026-12-25T17:47:27Z	agent-risk-words	mutate	58f66fd6	3df8983fd6f16ded	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/agent-risk-words.txt	killed 19 of 19
+2026-12-25T17:47:47Z	model-invariants	run	6620ff22	8c9112b849dbdeb3	exit 0, 3.2 s	holds
+2026-12-25T17:47:50Z	keys-defaults	run	6620ff22	63f5370f37b28d64	exit 0, 0.2 s	holds
+2026-12-25T17:47:51Z	seam-replay	run	6620ff22	507626c76e9d2f89	exit 0, 23.6 s	holds
+2026-12-25T17:48:14Z	seam-open-page	run	6620ff22	a1c8cb532ff8e3e1	exit 0, 4.5 s	holds
+2026-12-25T17:48:19Z	seam-check	run	6620ff22	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:48:19Z	seam-flows	run	6620ff22	fe9e0a5d4b012eaf	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-app-side	run	6620ff22	fad45b7d48e51c63	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-host	run	6620ff22	1c414cbaa4e75543	exit 0, 0.3 s	holds
+2026-12-25T17:48:20Z	seam-events	run	6620ff22	c232aec74ac86b6f	exit 0, 0.3 s	holds
+2026-12-25T17:48:21Z	seam-sweep	run	6620ff22	dfc13c32b70a8af4	exit 0, 9.2 s	holds
+2026-12-25T17:48:30Z	seam-events-sweep	run	6620ff22	55b944255ae93d1f	exit 0, 6.8 s	holds
+2026-12-25T17:48:37Z	ui-idle-no-work	run	6620ff22	276bd7ed02637962	exit 0, 2.4 s	holds
+2026-12-25T17:48:39Z	session-titled	run	6620ff22	f92ff418b103c703	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-invariants	run	6620ff22	8c9112b849dbdeb3	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-session	run	6620ff22	f92ff418b103c703	exit 0, 0.2 s	holds
+2026-12-25T17:48:40Z	split-layout	run	6620ff22	fc710c17c6dd4f60	exit 0, 4.2 s	holds
+2026-12-25T17:48:44Z	split-flows	run	6620ff22	b8957403ef22967c	exit 0, 0.3 s	holds
+2026-12-25T17:48:45Z	drag-flows	run	6620ff22	e638afdd0ac99ef1	exit 0, 0.7 s	holds
+2026-12-25T17:48:46Z	private-model	run	6620ff22	c6bbd13f72c20315	exit 0, 0.2 s	holds
+2026-12-25T17:48:46Z	private-no-leak	run	6620ff22	18bd6ca11818adcc	exit 0, 7.4 s	holds
+2026-12-25T17:48:53Z	private-flow	run	6620ff22	9a5caed44b8434a4	exit 0, 0.3 s	holds
+2026-12-25T17:48:54Z	private-jars	run	6620ff22	e9de1c1dabb1d42c	exit 0, 10.2 s	holds
+2026-12-25T17:49:04Z	bar-scope	run	6620ff22	ee723e3ce7cee5ea	exit 0, 0.8 s	holds
+2026-12-25T17:49:05Z	settings-config-edit	run	6620ff22	d3fe64db812eae0e	exit 0, 0.9 s	holds
+2026-12-25T17:49:06Z	pdf-preview	run	6620ff22	cad26b60348578f1	exit 0, 0.7 s	holds
+2026-12-25T17:49:06Z	minimal-icons	run	6620ff22	a615d0d1d6d304f4	exit 0, 0.3 s	holds
+2026-12-25T17:49:07Z	toast-notifications	run	6620ff22	e462c727b6609c14	exit 0, 1.2 s	holds
+2026-12-25T17:49:08Z	settings-parity	run	6620ff22	d188bf5d6219d32e	exit 0, 0.8 s	holds
+2026-12-25T17:49:09Z	tab-row-memo	run	6620ff22	8b567d5b0819fd58	exit 0, 0.3 s	holds
+2026-12-25T17:49:09Z	extensions-dock	run	6620ff22	85efc0403baf364f	exit 0, 1 s	holds
+2026-12-25T17:49:10Z	jar-move-hint	run	6620ff22	c48ad539ce01cc8c	exit 0, 3.8 s	holds
+2026-12-25T17:49:14Z	folder-whole-steps	run	6620ff22	94295fa4ac9ed6e0	exit 0, 0.2 s	holds
+2026-12-25T17:49:15Z	folder-app-flows	run	6620ff22	05e8855390ccab30	exit 0, 0.9 s	holds
+2026-12-25T17:49:16Z	agent-run-tokens	run	6620ff22	3b29ec8783d8cc0f	exit 0, 6.3 s	holds
+2026-12-25T17:49:22Z	cmd-t-bar-overlay-and-battle-invariants	run	6620ff22	556980d988143764	exit 0, 1.9 s	holds
+2026-12-25T17:49:24Z	browser-break-scenarios	run	6620ff22	9706c89441411642	exit 0, 0.9 s	holds
+2026-12-25T17:49:25Z	leave-site-dialogs	run	6620ff22	cb4341464dec6b1c	exit 0, 0.3 s	holds
+2026-12-25T17:49:25Z	cli-space-name-cap	run	6620ff22	bf08c47966202d57	exit 0, 0.2 s	holds
+2026-12-25T17:49:26Z	agent-question-ends	run	6620ff22	a973053fbff4c7b2	exit 0, 0.6 s	holds
+2026-12-25T17:49:26Z	agent-ask-never-hangs	run	6620ff22	d4a72cdd092dd27c	exit 0, 6.1 s	holds
+2026-12-25T17:49:32Z	mcp-run-token	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	mcp-no-token-out	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	mcp-bounded	run	6620ff22	449fc6a473d3150a	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	claude-lock	run	6620ff22	518eef6358049064	exit 0, 0.2 s	holds
+2026-12-25T17:49:33Z	task-words	run	6620ff22	dbb2fe15974035da	exit 0, 0.2 s	holds
+2026-12-25T17:49:34Z	task-run-tabs	run	6620ff22	74f87975e98e2835	exit 0, 0.3 s	holds
+2026-12-25T17:49:34Z	agent-risk-words	run	6620ff22	3df8983fd6f16ded	exit 0, 0.2 s	holds
+2026-12-25T17:49:34Z	agent-held-press	run	6620ff22	bf08c47966202d57	exit 0, 0.3 s	holds
+2026-12-25T17:49:35Z	agent-words-kept	run	6620ff22	a5d8b0582b34fe8e	exit 0, 5.6 s	holds
+2026-12-25T17:49:48Z	agent-held-press	sync	6620ff22	bf08c47966202d57	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:48Z	agent-question-ends	sync	6620ff22	a973053fbff4c7b2	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:48Z	agent-risk-words	sync	6620ff22	3df8983fd6f16ded	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	agent-words-kept	sync	6620ff22	a5d8b0582b34fe8e	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	claude-lock	sync	6620ff22	518eef6358049064	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	folder-whole-steps	sync	6620ff22	94295fa4ac9ed6e0	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	keys-defaults	sync	6620ff22	63f5370f37b28d64	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-bounded	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-no-token-out	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	mcp-run-token	sync	6620ff22	449fc6a473d3150a	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	minimal-icons	sync	6620ff22	a615d0d1d6d304f4	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	model-invariants	sync	6620ff22	8c9112b849dbdeb3	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	pdf-preview	sync	6620ff22	cad26b60348578f1	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	private-model	sync	6620ff22	c6bbd13f72c20315	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:49Z	session-titled	sync	6620ff22	f92ff418b103c703	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-invariants	sync	6620ff22	8c9112b849dbdeb3	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-layout	sync	6620ff22	fc710c17c6dd4f60	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	split-session	sync	6620ff22	f92ff418b103c703	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	task-words	sync	6620ff22	dbb2fe15974035da	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:49:50Z	toast-notifications	sync	6620ff22	e462c727b6609c14	Read this branch's change to the covered files (the agent pill replaces the Agent tab); the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:00Z	agent-ask-never-hangs	run	ced83e70	d4a72cdd092dd27c	exit 0, 12.3 s	holds
+2026-12-25T17:58:12Z	agent-ask-never-hangs	sync	ced83e70	d4a72cdd092dd27c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:13Z	agent-run-tokens	run	ced83e70	3b29ec8783d8cc0f	exit 0, 6.5 s	holds
+2026-12-25T17:58:19Z	agent-run-tokens	sync	ced83e70	3b29ec8783d8cc0f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:19Z	bar-scope	run	ced83e70	ee723e3ce7cee5ea	exit 0, 7.6 s	holds
+2026-12-25T17:58:27Z	bar-scope	sync	ced83e70	ee723e3ce7cee5ea	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:27Z	browser-break-scenarios	run	ced83e70	9706c89441411642	exit 0, 0.9 s	holds
+2026-12-25T17:58:28Z	browser-break-scenarios	sync	ced83e70	9706c89441411642	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:28Z	cli-space-name-cap	run	ced83e70	bf08c47966202d57	exit 0, 0.2 s	holds
+2026-12-25T17:58:28Z	cli-space-name-cap	sync	ced83e70	bf08c47966202d57	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:28Z	cmd-t-bar-overlay-and-battle-invariants	run	ced83e70	556980d988143764	exit 0, 1.7 s	holds
+2026-12-25T17:58:30Z	cmd-t-bar-overlay-and-battle-invariants	sync	ced83e70	556980d988143764	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:30Z	drag-flows	run	ced83e70	e638afdd0ac99ef1	exit 0, 0.6 s	holds
+2026-12-25T17:58:31Z	drag-flows	sync	ced83e70	e638afdd0ac99ef1	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:31Z	extensions-dock	run	ced83e70	85efc0403baf364f	exit 0, 1 s	holds
+2026-12-25T17:58:32Z	extensions-dock	sync	ced83e70	85efc0403baf364f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:32Z	folder-app-flows	run	ced83e70	05e8855390ccab30	exit 0, 0.9 s	holds
+2026-12-25T17:58:33Z	folder-app-flows	sync	ced83e70	05e8855390ccab30	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:33Z	jar-move-hint	run	ced83e70	c48ad539ce01cc8c	exit 0, 3.7 s	holds
+2026-12-25T17:58:37Z	jar-move-hint	sync	ced83e70	c48ad539ce01cc8c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:37Z	leave-site-dialogs	run	ced83e70	cb4341464dec6b1c	exit 0, 0.3 s	holds
+2026-12-25T17:58:38Z	leave-site-dialogs	sync	ced83e70	cb4341464dec6b1c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:38Z	private-flow	run	ced83e70	9a5caed44b8434a4	exit 0, 0.3 s	holds
+2026-12-25T17:58:38Z	private-flow	sync	ced83e70	9a5caed44b8434a4	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:38Z	private-jars	run	ced83e70	e9de1c1dabb1d42c	exit 0, 11.2 s	holds
+2026-12-25T17:58:49Z	private-jars	sync	ced83e70	e9de1c1dabb1d42c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:50Z	private-no-leak	run	ced83e70	18bd6ca11818adcc	exit 0, 3.7 s	holds
+2026-12-25T17:58:53Z	private-no-leak	sync	ced83e70	18bd6ca11818adcc	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:53Z	seam-app-side	run	ced83e70	fad45b7d48e51c63	exit 0, 0.3 s	holds
+2026-12-25T17:58:54Z	seam-app-side	sync	ced83e70	fad45b7d48e51c63	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:54Z	seam-check	run	ced83e70	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:58:54Z	seam-check	sync	ced83e70	507626c76e9d2f89	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:54Z	seam-events	run	ced83e70	c232aec74ac86b6f	exit 0, 0.3 s	holds
+2026-12-25T17:58:55Z	seam-events	sync	ced83e70	c232aec74ac86b6f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:58:55Z	seam-events-sweep	run	ced83e70	55b944255ae93d1f	exit 0, 6.3 s	holds
+2026-12-25T17:59:01Z	seam-events-sweep	sync	ced83e70	55b944255ae93d1f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:01Z	seam-flows	run	ced83e70	fe9e0a5d4b012eaf	exit 0, 0.3 s	holds
+2026-12-25T17:59:02Z	seam-flows	sync	ced83e70	fe9e0a5d4b012eaf	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:02Z	seam-host	run	ced83e70	1c414cbaa4e75543	exit 0, 0.3 s	holds
+2026-12-25T17:59:02Z	seam-host	sync	ced83e70	1c414cbaa4e75543	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:02Z	seam-open-page	run	ced83e70	a1c8cb532ff8e3e1	exit 0, 0.3 s	holds
+2026-12-25T17:59:02Z	seam-open-page	sync	ced83e70	a1c8cb532ff8e3e1	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:03Z	seam-replay	run	ced83e70	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:59:03Z	seam-replay	sync	ced83e70	507626c76e9d2f89	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:03Z	seam-sweep	run	ced83e70	94211e1eff3bf03e	exit 0, 6.3 s	holds
+2026-12-25T17:59:09Z	seam-sweep	sync	ced83e70	94211e1eff3bf03e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:09Z	settings-config-edit	run	ced83e70	d3fe64db812eae0e	exit 0, 0.9 s	holds
+2026-12-25T17:59:10Z	settings-config-edit	sync	ced83e70	d3fe64db812eae0e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:10Z	settings-parity	run	ced83e70	d188bf5d6219d32e	exit 0, 0.8 s	holds
+2026-12-25T17:59:11Z	settings-parity	sync	ced83e70	d188bf5d6219d32e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:11Z	split-flows	run	ced83e70	b8957403ef22967c	exit 0, 0.3 s	holds
+2026-12-25T17:59:12Z	split-flows	sync	ced83e70	b8957403ef22967c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:12Z	tab-row-memo	run	ced83e70	8b567d5b0819fd58	exit 0, 0.3 s	holds
+2026-12-25T17:59:12Z	tab-row-memo	sync	ced83e70	8b567d5b0819fd58	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:12Z	task-run-tabs	run	ced83e70	74f87975e98e2835	exit 0, 0.3 s	holds
+2026-12-25T17:59:13Z	task-run-tabs	sync	ced83e70	74f87975e98e2835	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:13Z	ui-idle-no-work	run	ced83e70	276bd7ed02637962	exit 0, 0.5 s	holds
+2026-12-25T17:59:13Z	ui-idle-no-work	sync	ced83e70	276bd7ed02637962	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:13Z	seam-replay	run	ced83e70	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:59:14Z	seam-replay	sync	ced83e70	507626c76e9d2f89	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:14Z	seam-open-page	run	ced83e70	a1c8cb532ff8e3e1	exit 0, 0.2 s	holds
+2026-12-25T17:59:14Z	seam-open-page	sync	ced83e70	a1c8cb532ff8e3e1	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:14Z	seam-check	run	ced83e70	507626c76e9d2f89	exit 0, 0.3 s	holds
+2026-12-25T17:59:15Z	seam-check	sync	ced83e70	507626c76e9d2f89	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:15Z	seam-flows	run	ced83e70	fe9e0a5d4b012eaf	exit 0, 0.3 s	holds
+2026-12-25T17:59:15Z	seam-flows	sync	ced83e70	fe9e0a5d4b012eaf	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:15Z	seam-app-side	run	ced83e70	fad45b7d48e51c63	exit 0, 0.3 s	holds
+2026-12-25T17:59:16Z	seam-app-side	sync	ced83e70	fad45b7d48e51c63	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:16Z	seam-host	run	ced83e70	1c414cbaa4e75543	exit 0, 0.3 s	holds
+2026-12-25T17:59:16Z	seam-host	sync	ced83e70	1c414cbaa4e75543	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:16Z	seam-events	run	ced83e70	c232aec74ac86b6f	exit 0, 0.3 s	holds
+2026-12-25T17:59:16Z	seam-events	sync	ced83e70	c232aec74ac86b6f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:17Z	seam-sweep	run	ced83e70	94211e1eff3bf03e	exit 0, 6.3 s	holds
+2026-12-25T17:59:23Z	seam-sweep	sync	ced83e70	94211e1eff3bf03e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:23Z	seam-events-sweep	run	ced83e70	55b944255ae93d1f	exit 0, 6.6 s	holds
+2026-12-25T17:59:30Z	seam-events-sweep	sync	ced83e70	55b944255ae93d1f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:30Z	ui-idle-no-work	run	ced83e70	276bd7ed02637962	exit 0, 0.6 s	holds
+2026-12-25T17:59:30Z	ui-idle-no-work	sync	ced83e70	276bd7ed02637962	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:30Z	split-flows	run	ced83e70	b8957403ef22967c	exit 0, 0.3 s	holds
+2026-12-25T17:59:31Z	split-flows	sync	ced83e70	b8957403ef22967c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:31Z	drag-flows	run	ced83e70	e638afdd0ac99ef1	exit 0, 0.6 s	holds
+2026-12-25T17:59:32Z	drag-flows	sync	ced83e70	e638afdd0ac99ef1	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:32Z	private-no-leak	run	ced83e70	18bd6ca11818adcc	exit 0, 3.6 s	holds
+2026-12-25T17:59:35Z	private-no-leak	sync	ced83e70	18bd6ca11818adcc	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:35Z	private-flow	run	ced83e70	9a5caed44b8434a4	exit 0, 0.3 s	holds
+2026-12-25T17:59:36Z	private-flow	sync	ced83e70	9a5caed44b8434a4	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:36Z	private-jars	run	ced83e70	e9de1c1dabb1d42c	exit 0, 3.9 s	holds
+2026-12-25T17:59:40Z	private-jars	sync	ced83e70	e9de1c1dabb1d42c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:40Z	bar-scope	run	ced83e70	ee723e3ce7cee5ea	exit 0, 0.8 s	holds
+2026-12-25T17:59:41Z	bar-scope	sync	ced83e70	ee723e3ce7cee5ea	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:41Z	settings-config-edit	run	ced83e70	d3fe64db812eae0e	exit 0, 1 s	holds
+2026-12-25T17:59:42Z	settings-config-edit	sync	ced83e70	d3fe64db812eae0e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:42Z	settings-parity	run	ced83e70	d188bf5d6219d32e	exit 0, 0.9 s	holds
+2026-12-25T17:59:43Z	settings-parity	sync	ced83e70	d188bf5d6219d32e	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:43Z	tab-row-memo	run	ced83e70	8b567d5b0819fd58	exit 0, 0.3 s	holds
+2026-12-25T17:59:44Z	tab-row-memo	sync	ced83e70	8b567d5b0819fd58	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:44Z	extensions-dock	run	ced83e70	85efc0403baf364f	exit 0, 1.1 s	holds
+2026-12-25T17:59:45Z	extensions-dock	sync	ced83e70	85efc0403baf364f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:45Z	jar-move-hint	run	ced83e70	c48ad539ce01cc8c	exit 0, 3.8 s	holds
+2026-12-25T17:59:49Z	jar-move-hint	sync	ced83e70	c48ad539ce01cc8c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:49Z	folder-app-flows	run	ced83e70	05e8855390ccab30	exit 0, 0.9 s	holds
+2026-12-25T17:59:50Z	folder-app-flows	sync	ced83e70	05e8855390ccab30	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:50Z	agent-run-tokens	run	ced83e70	3b29ec8783d8cc0f	exit 0, 6.3 s	holds
+2026-12-25T17:59:56Z	agent-run-tokens	sync	ced83e70	3b29ec8783d8cc0f	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:56Z	cmd-t-bar-overlay-and-battle-invariants	run	ced83e70	556980d988143764	exit 0, 1.7 s	holds
+2026-12-25T17:59:58Z	cmd-t-bar-overlay-and-battle-invariants	sync	ced83e70	556980d988143764	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:58Z	browser-break-scenarios	run	ced83e70	9706c89441411642	exit 0, 1 s	holds
+2026-12-25T17:59:59Z	browser-break-scenarios	sync	ced83e70	9706c89441411642	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T17:59:59Z	leave-site-dialogs	run	ced83e70	cb4341464dec6b1c	exit 0, 0.3 s	holds
+2026-12-25T18:00:00Z	leave-site-dialogs	sync	ced83e70	cb4341464dec6b1c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T18:00:00Z	cli-space-name-cap	run	ced83e70	bf08c47966202d57	exit 0, 0.2 s	holds
+2026-12-25T18:00:00Z	cli-space-name-cap	sync	ced83e70	bf08c47966202d57	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T18:00:00Z	agent-ask-never-hangs	run	ced83e70	d4a72cdd092dd27c	exit 0, 6.3 s	holds
+2026-12-25T18:00:07Z	agent-ask-never-hangs	sync	ced83e70	d4a72cdd092dd27c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T18:00:07Z	task-run-tabs	run	ced83e70	74f87975e98e2835	exit 0, 0.3 s	holds
+2026-12-25T18:00:07Z	task-run-tabs	sync	ced83e70	74f87975e98e2835	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T18:07:18Z	agent-pill-shape	mutate	8d653a74	71833be025a890ca	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-pill-shape.txt	killed 8 of 8
+2026-12-25T18:09:33Z	agent-words-kept	mutate	8d653a74	3d55ead2216a01cd	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
+2026-12-25T18:09:34Z	seam-sweep	run	8d653a74	5c79808f7de83db8	exit 0, 12.1 s	holds
+2026-12-25T18:09:46Z	seam-sweep	sync	8d653a74	5c79808f7de83db8	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:09:46Z	agent-run-tokens	run	8d653a74	46e74ac91f85d07f	exit 0, 9 s	holds
+2026-12-25T18:09:55Z	agent-run-tokens	sync	8d653a74	46e74ac91f85d07f	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:09:55Z	agent-ask-never-hangs	run	8d653a74	3090332e1e5b9167	exit 0, 6.4 s	holds
+2026-12-25T18:10:01Z	agent-ask-never-hangs	sync	8d653a74	3090332e1e5b9167	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:10:01Z	agent-pill-shape	run	8d653a74	71833be025a890ca	exit 0, 0.1 s	holds
+2026-12-25T18:10:02Z	agent-pill-shape	sync	8d653a74	71833be025a890ca	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:10:02Z	agent-words-kept	run	8d653a74	3d55ead2216a01cd	exit 0, 5.4 s	holds
+2026-12-25T18:10:07Z	agent-words-kept	sync	8d653a74	3d55ead2216a01cd	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:28:43Z	seam-flows	run	5819233f	37ee3f024d83035b	exit 0, 3.3 s	holds
+2026-12-25T18:28:46Z	seam-flows	sync	5819233f	37ee3f024d83035b	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:46Z	seam-app-side	run	5819233f	1dd338ba110dc9e8	exit 0, 0.3 s	holds
+2026-12-25T18:28:47Z	seam-app-side	sync	5819233f	1dd338ba110dc9e8	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:47Z	seam-sweep	run	5819233f	76b00d16d09cff29	exit 0, 6.5 s	holds
+2026-12-25T18:28:53Z	seam-sweep	sync	5819233f	76b00d16d09cff29	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:53Z	drag-flows	run	5819233f	9c5a905b0739755d	exit 0, 7.8 s	holds
+2026-12-25T18:29:01Z	drag-flows	sync	5819233f	9c5a905b0739755d	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:01Z	tab-row-memo	run	5819233f	14e45f8dda631e3c	exit 0, 0.3 s	holds
+2026-12-25T18:29:02Z	tab-row-memo	sync	5819233f	14e45f8dda631e3c	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:02Z	extensions-dock	run	5819233f	3359996e49cafdbe	exit 0, 1.1 s	holds
+2026-12-25T18:29:03Z	extensions-dock	sync	5819233f	3359996e49cafdbe	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:03Z	agent-words-kept	run	5819233f	96aac798583f8d04	exit 0, 5.8 s	holds
+2026-12-25T18:29:09Z	agent-words-kept	sync	5819233f	96aac798583f8d04	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:38:34Z	agent-words-kept	mutate	98c6a591	21559ddd2278315e	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
+2026-12-25T18:38:34Z	model-invariants	run	ba30cf98	657a6d1f7e884c50	exit 0, 0.3 s	holds
+2026-12-25T18:38:35Z	model-invariants	sync	ba30cf98	657a6d1f7e884c50	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:35Z	model-close-neighbour	run	ba30cf98	97747ef4318b3815	exit 0, 0.2 s	holds
+2026-12-25T18:38:35Z	model-close-neighbour	sync	ba30cf98	97747ef4318b3815	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:35Z	model-liveness	run	ba30cf98	97747ef4318b3815	exit 0, 0.2 s	holds
+2026-12-25T18:38:35Z	model-liveness	sync	ba30cf98	97747ef4318b3815	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:35Z	seam-open-page	run	ba30cf98	fe0e7f75e36521a9	exit 0, 0.3 s	holds
+2026-12-25T18:38:36Z	seam-open-page	sync	ba30cf98	fe0e7f75e36521a9	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:36Z	seam-flows	run	ba30cf98	41cfe89767aa4d40	exit 0, 0.3 s	holds
+2026-12-25T18:38:36Z	seam-flows	sync	ba30cf98	41cfe89767aa4d40	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:36Z	seam-app-side	run	ba30cf98	eb4cdb46309e42b7	exit 0, 0.3 s	holds
+2026-12-25T18:38:37Z	seam-app-side	sync	ba30cf98	eb4cdb46309e42b7	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:37Z	seam-events	run	ba30cf98	df093936f15b06fb	exit 0, 0.3 s	holds
+2026-12-25T18:38:37Z	seam-events	sync	ba30cf98	df093936f15b06fb	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:37Z	seam-sweep	run	ba30cf98	8b110110fa2295ba	exit 0, 6.5 s	holds
+2026-12-25T18:38:44Z	seam-sweep	sync	ba30cf98	8b110110fa2295ba	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:44Z	split-invariants	run	ba30cf98	657a6d1f7e884c50	exit 0, 0.2 s	holds
+2026-12-25T18:38:44Z	split-invariants	sync	ba30cf98	657a6d1f7e884c50	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:44Z	model-place-tab	run	ba30cf98	97747ef4318b3815	exit 0, 0.2 s	holds
+2026-12-25T18:38:44Z	model-place-tab	sync	ba30cf98	97747ef4318b3815	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:45Z	model-drop-undo	run	ba30cf98	97747ef4318b3815	exit 0, 0.2 s	holds
+2026-12-25T18:38:45Z	model-drop-undo	sync	ba30cf98	97747ef4318b3815	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:45Z	drag-flows	run	ba30cf98	4b4598ae8b18dd01	exit 0, 7.6 s	holds
+2026-12-25T18:38:53Z	drag-flows	sync	ba30cf98	4b4598ae8b18dd01	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:53Z	private-model	run	ba30cf98	e7ead4936531ddb6	exit 0, 0.2 s	holds
+2026-12-25T18:38:53Z	private-model	sync	ba30cf98	e7ead4936531ddb6	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:38:53Z	private-no-leak	run	ba30cf98	5fa185507112ca5e	exit 0, 7 s	holds
+2026-12-25T18:39:00Z	private-no-leak	sync	ba30cf98	5fa185507112ca5e	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:00Z	private-flow	run	ba30cf98	a522babaa18ce008	exit 0, 0.3 s	holds
+2026-12-25T18:39:01Z	private-flow	sync	ba30cf98	a522babaa18ce008	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:01Z	appearance-controls	run	ba30cf98	f321fb4d6590ec70	exit 0, 1.4 s	holds
+2026-12-25T18:39:02Z	appearance-controls	sync	ba30cf98	f321fb4d6590ec70	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:02Z	tab-row-memo	run	ba30cf98	31ef01fd942e4ea2	exit 0, 0.3 s	holds
+2026-12-25T18:39:02Z	tab-row-memo	sync	ba30cf98	31ef01fd942e4ea2	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:03Z	extensions-dock	run	ba30cf98	5ebeadb7689215c8	exit 0, 1.1 s	holds
+2026-12-25T18:39:04Z	extensions-dock	sync	ba30cf98	5ebeadb7689215c8	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:04Z	folder-whole-steps	run	ba30cf98	c56350507571eff4	exit 0, 0.2 s	holds
+2026-12-25T18:39:04Z	folder-whole-steps	sync	ba30cf98	c56350507571eff4	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:39:04Z	agent-words-kept	run	ba30cf98	21559ddd2278315e	exit 0, 5.5 s	holds
+2026-12-25T18:39:10Z	agent-words-kept	sync	ba30cf98	21559ddd2278315e	Read this change: closing an ending shelves its folder, agents' folders come last in the sidebar and take no numbers; the property still holds and its check passes	holds
+2026-12-25T18:42:19Z	seam-sweep	run	a8aa556c	231814e54a11ab6f	exit 0, 15.6 s	holds
+2026-12-25T18:42:35Z	seam-sweep	sync	a8aa556c	231814e54a11ab6f	Read this change: a scene helper and a scene only; the check passes	holds
+2026-12-25T18:42:35Z	agent-words-kept	run	a8aa556c	5fb254014f113a13	exit 0, 5.5 s	holds
+2026-12-25T18:42:40Z	agent-words-kept	sync	a8aa556c	5fb254014f113a13	Read this change: a scene helper and a scene only; the check passes	holds

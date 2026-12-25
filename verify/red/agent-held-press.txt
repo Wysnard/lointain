@@ -1,0 +1,33 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- agent_pages::
+# defect: crates/app/src/ipc.rs:853 edit: a yes presses whatever is there by then
+# exit: 101
+# digest: 6daa66e6e23a54ef
+FAIL  agent-held-press. a planted defect made the check fail at crates/app/src/ipc.rs:853: edit: a yes presses whatever is there by then (exit 101)
+running 7 tests
+.. 2/7
+agent_pages::a_yes_is_to_the_amount_the_person_was_shown --- FAILED
+.. 5/7
+agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it --- FAILED
+.
+failures:
+
+---- agent_pages::a_yes_is_to_the_amount_the_person_was_shown stdout ----
+
+thread 'agent_pages::a_yes_is_to_the_amount_the_person_was_shown' (15600635) panicked at crates/app/tests/engine_replay/agent_pages.rs:277:5:
+the page changed its price while the question waited
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it stdout ----
+
+thread 'agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it' (15600632) panicked at crates/app/tests/engine_replay/agent_pages.rs:210:59:
+asked again
+
+
+failures:
+    agent_pages::a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it
+    agent_pages::a_yes_is_to_the_amount_the_person_was_shown
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p lointain --test engine_replay`

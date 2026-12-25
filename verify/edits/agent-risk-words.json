@@ -1,0 +1,116 @@
+[
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "    if t.message {\n        return Some(Risk::Sends);\n    }\n",
+  "replace": "",
+  "why": "Return in a message box sends it"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if t.card && !t.link {",
+  "replace": "if false {",
+  "why": "a card form with a plain button is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if any(said, PAYS) &&",
+  "replace": "if starts(said, PAYS) &&",
+  "why": "\"Confirm and pay\" is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(any(said, UNDOES) && !of_the_page)",
+  "replace": "false",
+  "why": "Delete is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "|| ((any(said, CANCELS) || starts(said, ENDS)) && any(said, THINGS))",
+  "replace": "|| any(said, CANCELS)",
+  "why": "a dialog's Cancel is held"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "|| ((any(said, CANCELS) || starts(said, ENDS)) && any(said, THINGS))",
+  "replace": "",
+  "why": "\"Cancel booking\" is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if starts(said, SENDS) &&",
+  "replace": "if false &&",
+  "why": "Send is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if starts(said, SENDS) &&",
+  "replace": "if any(said, SENDS) &&",
+  "why": "\"Read post\" is held"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(acts_on || alone || books || orders)",
+  "replace": "(alone || books || orders)",
+  "why": "\"Complete booking\" is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(acts_on || alone || books || orders)",
+  "replace": "(acts_on || books || orders)",
+  "why": "\"Confirm\" alone is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if (t.link || t.search) && !certain { None } else { Some(found) }",
+  "replace": "Some(found)",
+  "why": "every link that says Book is held"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if (t.link || t.search) && !certain { None } else { Some(found) }",
+  "replace": "if t.link || t.search { None } else { Some(found) }",
+  "why": "a link that pays is followed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(verb && means_yes && !either)",
+  "replace": "(verb && means_yes)",
+  "why": "\"Keep or cancel?\" covers the cancelling"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(verb && means_yes && !either)",
+  "replace": "(verb && !either)",
+  "why": "\"Keep it\" covers the cancelling"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "(verb && means_yes && !either)",
+  "replace": "(means_yes && !either)",
+  "why": "\"Check the book price?\" covers paying"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "if any(said, PAYS) && !a_plan {",
+  "replace": "if any(said, PAYS) && !said.iter().any(|w| w == \"monthly\") {",
+  "why": "\"Pay £9.99 monthly\" is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "named(&said).or_else(priced)?",
+  "replace": "named(&said)?",
+  "why": "\"Continue for £280\" is pressed"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": "costs.iter().any(|c| told.contains(c))",
+  "replace": "true",
+  "why": "a yes covers any price"
+ },
+ {
+  "file": "crates/core/src/agent_risk.rs",
+  "find": " && !label.iter().any(turns)",
+  "replace": "",
+  "why": "\"Yes, but not today\" is a yes"
+ }
+]

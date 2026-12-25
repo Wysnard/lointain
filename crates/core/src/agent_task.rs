@@ -15,21 +15,20 @@ pub const MAX_FULL_ANSWER: usize = 4_000;
 pub const MAX_DETAIL: usize = 200;
 /// The longest folder name made from a task.
 pub const MAX_NAME: usize = 32;
-/// The most tasks at once.
-pub const MAX_RUNNING: usize = 3;
+/// The most requests that wait in a Space for its agent to be free.
+pub const MAX_NEXT: usize = 5;
 /// The longest a task works, not counting the time a question of its waits for the person.
 pub const WORK_LIMIT_MS: u64 = 15 * 60 * 1000;
 
 /// What a folder keeps of a task, beside the run's sentence.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Task {
-    /// Native conversation tab, remapped through the Space's saved tab order.
-    pub conversation: Option<crate::TabId>,
-    /// Archived Spaces have positions instead of live tab ids.
-    pub archived_position: Option<usize>,
+    /// What was asked and answered before, oldest first.
     pub turns: Vec<(String, String)>,
     /// The person's words.
     pub words: String,
+    /// What the person added while it worked.
+    pub added: Vec<String>,
     /// The one sentence it answered with, kept when the person keeps the folder.
     pub sentence: Option<String>,
     /// The agent's whole answer, when it says more than its one sentence.
@@ -43,6 +42,11 @@ pub struct Task {
 impl Task {
     pub fn new(words: &str) -> Task {
         Task { words: clean_task(words), ..Task::default() }
+    }
+
+    /// The request as the agent is given it: the words, and what was added to them since.
+    pub fn request(&self) -> String {
+        self.added.iter().fold(self.words.clone(), |out, w| format!("{out}\nAdded later: {w}"))
     }
 
     /// Whether the answer says more than the one sentence a row shows, line breaks aside.

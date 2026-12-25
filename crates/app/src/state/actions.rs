@@ -879,7 +879,7 @@ impl State {
     /// Runs a key's command by its keys.toml id (`bar.open`, `tab.3`, or any bar action id).
     pub fn shortcut(&mut self, id: &str, tx: &mut Tx) {
         // A question on screen is answered first: nothing is kept or let go under it.
-        if self.confirm.is_some() && (lointain_core::keys::page_first(id) || id == "space.let_go") {
+        if self.confirm.is_some() && (lointain_core::keys::page_first(id) || matches!(id, "space.let_go" | "agent.open")) {
             return;
         }
         // The open bar's digits run its rows (`bar_numbers.rs`). One that reaches here was pressed
@@ -893,6 +893,7 @@ impl State {
                     self.notify("This tab is not in a folder");
                 }
             }
+            "agent.open" | "agent.look" => crate::agent_pill::toggle(self, tx),
             "page.copy_url" => self.copy_active_url(true, tx),
             "bar.open" => {
                 if self.bar.open && self.bar.mode == BarMode::Find {
@@ -994,7 +995,7 @@ impl State {
 
     /// Takes a new keymap: the window side reads it from `self`, the page side gets its table.
     pub fn set_keymap(&mut self, k: lointain_core::keys::Keymap) {
-        self.engine.host(Host::PageKeys(k.page_table()));
+        self.engine.host(Host::PageKeys(k.page_table_for(self.pills.key)));
         if k.chords("bar.open").is_empty() && !self.keymap.chords("bar.open").is_empty() {
             self.notify("keys.toml leaves the command bar with no key. The New tab row still opens it.");
         }

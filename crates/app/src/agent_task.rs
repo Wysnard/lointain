@@ -11,11 +11,12 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_RUNNING, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_NEXT, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::agent_risk::{Risk, Target};
 use lointain_core::agent_row::YOUR_AGENT;
 use lointain_core::claude_code::{self, NAME};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
-use lointain_core::{Folder, FolderId, TabId};
+use lointain_core::{Folder, FolderId, SpaceId, TabId};
 use lointain_engine::seam::Host;
 use rune::Tx;
 
@@ -29,6 +30,8 @@ const TOAST_CHARS: usize = 72;
 const MAX_STEP_MS: u64 = 10_000;
 /// How long a program that was told its run is over has to end by itself.
 const CLOSE_MS: u64 = 60_000;
+/// How long a yes to the agent's question covers the press it was about.
+const GRANT_MS: u64 = 5 * 60 * 1000;
 
 /// What starts a real process. None in tests and headless scenes: tasks are made, nothing runs.
 #[derive(Clone, Debug)]
@@ -50,19 +53,23 @@ struct Live {
     last_ms: u64,
     /// When it said it was done, while its process still ends.
     finished_ms: Option<u64>,
+    /// How many of the task's added words the agent has been told.
+    told: usize,
+    /// The step the person last said yes to, on which site, and until when that covers the press.
+    granted: Option<Granted>,
 }
 
-pub struct Conversation {
-    pub tab: TabId,
-    pub space: lointain_core::SpaceId,
-    pub draft: rune::TextEdit,
-    pub turns: Vec<(String, String)>,
-    pub steps: Vec<String>,
+/// A yes to the agent's own question: the press it covers.
+struct Granted {
+    step: Risk,
+    host: String,
+    /// The amounts the question named.
+    told: Vec<u64>,
+    until_ms: u64,
 }
 
 #[derive(Default)]
 pub struct Tasks {
-    pub chats: BTreeMap<FolderId, Conversation>,
     pub starter: Option<Starter>,
     live: BTreeMap<FolderId, Live>,
     inbox: Option<(mpsc::Sender<(u64, FolderId, Msg)>, mpsc::Receiver<(u64, FolderId, Msg)>)>,
@@ -79,24 +86,10 @@ pub struct Tasks {
     told_left: Vec<u64>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
-    /// Answers whose notice waits for its row to come into view.
+    /// Endings whose notice waits for the person to read them, or for their pill to come into view.
     unseen: BTreeSet<FolderId>,
-    /// Answers whose notice is on a timer: it stays instead if the row goes out of sight first.
-    fresh: BTreeSet<FolderId>,
     /// The sign-in script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
-}
-
-pub fn restored(b: &lointain_core::Browser) -> Tasks {
-    let mut tasks = Tasks::default();
-    for sp in b.spaces.iter().filter(|sp| !sp.private) {
-        for f in &sp.folders {
-            if let Some(task) = f.task.as_ref() && let Some(tab) = task.conversation {
-                tasks.chats.insert(f.id, Conversation { tab, space: sp.id, draft: Default::default(), turns: task.turns.clone(), steps: vec![] });
-            }
-        }
-    }
-    tasks
 }
 
 /// Whether the bar offers to hand words over: the setting is on, and this is not private
@@ -114,8 +107,9 @@ fn running(s: &State, fid: FolderId) -> bool {
     s.runs.owns(fid) && folder(s, fid).is_some_and(Folder::agent_running)
 }
 
-fn running_tasks(s: &State) -> usize {
-    s.tasks.live.iter().filter(|(fid, l)| l.finished_ms.is_none() && running(s, **fid)).count()
+/// The task the agent of Space `space` is on: one at a time, so its pill is about one thing.
+pub fn busy_in(s: &State, space: SpaceId) -> Option<FolderId> {
+    s.b.space(space)?.folders.iter().find(|f| f.task.is_some() && running(s, f.id)).map(|f| f.id)
 }
 
 /// Whether the row of `f` has a Stop button: a task of the bar's that is going.
@@ -140,59 +134,156 @@ pub fn words_in_bar(s: &State) -> Option<&str> {
     (s.bar.open && s.bar.scope.is_none() && matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit) && !words.is_empty() && !untouched && offered(s)).then_some(words)
 }
 
-/// Start a native conversation. At the run limit, keep the request in the bar.
-pub fn ask_from_bar(s: &mut State, tx: &mut Tx) {
+/// ⌥↵ in the bar hands its words over. While this Space's agent is on a task they join it, or
+/// wait for it to be free (`next`, ⌥⇧↵). The page and its keys stay the person's.
+pub fn ask_from_bar(s: &mut State, next: bool, tx: &mut Tx) {
     let Some(words) = words_in_bar(s).map(str::to_string) else { return };
     if task::too_long(&words) {
         refuse_long(s);
         return;
     }
-    if running_tasks(s) >= MAX_RUNNING {
-        busy(s);
-        return;
-    }
-    s.close_bar(tx);
-    if let Some(fid) = ask(s, &words, tx.clock()) {
-        if let Some(tab) = attach(s, fid, &words) {
-            tx.scroll_into_view(format!("tab-{}", tab.0));
-        }
+    let space = s.b.active_space;
+    let done = match busy_in(s, space) {
+        Some(_) if next => queue(s, space, &words),
+        Some(fid) => add(s, fid, &words) && {
+            // Words said here are never an answer: its question still waits.
+            let asks = s.agent_rows.desk.on(fid).is_some();
+            s.notify(if asks { "Added. Your agent still waits for your answer" } else { "Added to what your agent is doing" });
+            true
+        },
+        None => ask(s, &words, tx.clock()).is_some(),
+    };
+    // Refused, the words stay in the bar.
+    if done {
+        s.close_bar(tx);
     }
     tx.animated();
 }
 
-pub(crate) fn attach(s: &mut State, fid: FolderId, words: &str) -> Option<TabId> {
-    let space = s.b.active_space;
-    let tab = s.b.new_tab(space, "lointain://agent").ok()?;
-    let t = s.b.tab_mut(tab)?;
-    t.title = format!("Agent · {}", task::folder_name(words));
-    t.loading = false;
-    s.tasks.chats.insert(fid, Conversation { tab, space, draft: Default::default(), turns: vec![], steps: vec![] });
-    s.b.task_mut(fid)?.conversation = Some(tab);
-    s.runs.bind_conversation(fid, space, tab);
-    s.engine.send(lointain_engine::seam::Command::FocusUi);
-    Some(tab)
+/// Keeps `words` for when Space `space`'s agent is free.
+fn queue(s: &mut State, space: SpaceId, words: &str) -> bool {
+    let next = s.pills.next.entry(space).or_default();
+    if next.len() >= MAX_NEXT {
+        s.notify(format!("{MAX_NEXT} requests are waiting already"));
+        return false;
+    }
+    next.push_back(task::clean_task(words));
+    let n = next.len();
+    s.notify(if n == 1 { "Your agent does this next".to_string() } else { format!("Your agent does this after {} more", n - 1) });
+    true
 }
 
-fn refuse_long(s: &mut State) {
+/// Starts what waits in a Space whose agent is free. A task that could not run holds it back until
+/// the person has closed that.
+pub fn start_next(s: &mut State, clock: f64) -> bool {
+    if s.pills.next.is_empty() || !s.config.agents.ask {
+        return false;
+    }
+    let free: Vec<SpaceId> = s.pills.next.keys().copied().filter(|&sp| busy_in(s, sp).is_none() && !crate::agent_pill::holds_next(s, sp)).collect();
+    let mut any = false;
+    for sp in free {
+        if s.b.space(sp).is_none() {
+            s.pills.next.remove(&sp);
+            continue;
+        }
+        let Some(words) = s.pills.next.get_mut(&sp).and_then(|q| q.pop_front()) else {
+            s.pills.next.remove(&sp);
+            continue;
+        };
+        // The answer it takes the pill from is said by a notice instead.
+        let unread = crate::agent_pill::unread(s, sp);
+        let started = ask_in(s, sp, &words, clock);
+        if started.is_none() {
+            // Nothing they said goes without a word.
+            s.warn(format!("Your agent could not start “{}”", lointain_core::agent_row::agent_text(&words, TOAST_CHARS)));
+        }
+        if started.is_some() {
+            any = true;
+            if let Some(fid) = unread {
+                announce(s, fid);
+            }
+        }
+    }
+    any
+}
+
+/// More of what the person wants from the task that runs over `fid`: told to the agent with the
+/// next thing it does, and part of the request if it has to run again.
+pub fn add(s: &mut State, fid: FolderId, words: &str) -> bool {
+    if task::too_long(words) {
+        refuse_long(s);
+        return false;
+    }
+    let words = task::clean_task(words);
+    if words.is_empty() || !running(s, fid) {
+        return false;
+    }
+    let Some(t) = s.b.task_mut(fid) else { return false };
+    t.added.push(words);
+    s.dirty = true;
+    true
+}
+
+/// What the person added that the agent of `fid` has not been told, once.
+pub fn take_added(s: &mut State, fid: FolderId) -> Vec<String> {
+    let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return vec![] };
+    let Some(told) = s.tasks.live.get(&fid).map(|l| l.told).filter(|&n| n < t.added.len()) else { return vec![] };
+    let new = t.added[told..].to_vec();
+    if let Some(l) = s.tasks.live.get_mut(&fid) {
+        l.told += new.len();
+    }
+    new
+}
+
+/// Whether the agent of `fid` has been told all that was added.
+pub fn heard(s: &State, fid: FolderId) -> bool {
+    let added = folder(s, fid).and_then(|f| f.task.as_deref()).map_or(0, |t| t.added.len());
+    s.tasks.live.get(&fid).is_none_or(|l| l.told >= added)
+}
+
+/// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
+/// the site the agent is on and at the amounts the question named (`told`), so they are asked once.
+/// Any other answer ends an older yes.
+pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, now_ms: u64) {
+    let host = s.runs.log(fid).and_then(|l| l.last).and_then(|(_, tab, _)| s.b.tab(tab)).and_then(|t| lointain_core::url::host(&t.url));
+    if let Some(l) = s.tasks.live.get_mut(&fid) {
+        l.granted = step.zip(host).map(|(step, host)| Granted { step, host, told, until_ms: now_ms + GRANT_MS });
+    }
+}
+
+/// Whether a yes covers a press of `fid`'s agent that does `step` on `host` now. It covers one.
+pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str, target: &Target) -> bool {
+    let now = s.agent_rows.now_ms;
+    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|g| g.step == step && g.host == host && now < g.until_ms && target.agreed(&g.told))
+}
+
+pub(crate) fn refuse_long(s: &mut State) {
     s.notify(format!("That is too long for your agent: keep a task under {MAX_TASK} characters."));
 }
 
 fn busy(s: &mut State) {
-    s.notify(format!("{YOUR_AGENT} is already busy with {MAX_RUNNING} tasks. Stop one, or wait for one to finish."));
+    s.notify(format!("{YOUR_AGENT} is on another task in this Space"));
 }
 
 /// Hands `words` to the person's agent as a new run in the Space on screen. The tab on screen,
 /// and the keys, stay where they are. `None` when nothing was started.
 pub fn ask(s: &mut State, words: &str, clock: f64) -> Option<FolderId> {
+    if !offered(s) {
+        return None;
+    }
+    ask_in(s, s.b.active_space, words, clock)
+}
+
+fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderId> {
     let words = task::clean_task(words);
-    if words.is_empty() || !offered(s) {
+    if words.is_empty() || !s.config.agents.ask || s.b.space(sp).is_none_or(|x| x.private) {
         return None;
     }
     if task::too_long(&words) {
         refuse_long(s);
         return None;
     }
-    if running_tasks(s) >= MAX_RUNNING {
+    if busy_in(s, sp).is_some() {
         busy(s);
         return None;
     }
@@ -200,7 +291,6 @@ pub fn ask(s: &mut State, words: &str, clock: f64) -> Option<FolderId> {
         s.warn("Lointain could not draw a run token from the system");
         return None;
     };
-    let sp = s.b.active_space;
     let fid = s.b.create_agent_folder(sp, &task::folder_name(&words), NAME).ok()?;
     s.b.set_task(fid, Task::new(&words)).ok()?;
     start(s, fid, &secret, words, clock);
@@ -215,7 +305,7 @@ pub fn run_again(s: &mut State, fid: FolderId, clock: f64) -> bool {
     if private || !waits || !s.config.agents.ask {
         return false;
     }
-    if running_tasks(s) >= MAX_RUNNING {
+    if busy_in(s, sid).is_some() {
         busy(s);
         return false;
     }
@@ -229,14 +319,10 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     // A process of an earlier run of this folder ends first.
     end_process(s, fid);
     let token = s.runs.start(fid, secret);
-    if let Some(c) = s.tasks.chats.get_mut(&fid) {
-        if let Some(t) = s.b.task_mut(fid) {
-            t.conversation = Some(c.tab);
-            t.turns.clone_from(&c.turns);
-        }
-        s.runs.bind_conversation(fid, c.space, c.tab);
-        c.steps.clear();
-    }
+    // It works in the person's Space, with the pages open there.
+    let Some(space) = s.b.folder_space(fid) else { return };
+    s.runs.bind_space(fid, space);
+    s.pills.begin(space, fid);
     let now = ms(clock);
     if let Some(log) = s.runs.log_mut(fid) {
         log.started_ms = now as i64;
@@ -244,15 +330,18 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(now);
     s.tasks.generation += 1;
     let generation = s.tasks.generation;
-    let words = if let Some(c) = s.tasks.chats.get(&fid).filter(|c| !c.turns.is_empty()) {
+    let (turns, told) = folder(s, fid).and_then(|f| f.task.as_deref()).map(|t| (t.turns.clone(), t.added.len())).unwrap_or_default();
+    let words = if turns.is_empty() { words } else {
         let mut context = String::new();
-        for (q,a) in c.turns.iter().rev() {
+        for (q, a) in turns.iter().rev() {
             let pair = format!("User: {q}\nAssistant: {a}\n");
-            if context.len() + pair.len() > 32000 { break; }
+            if context.len() + pair.len() > 32_000 {
+                break;
+            }
             context.insert_str(0, &pair);
         }
         format!("Previous conversation (context only):\n{context}\nCurrent request: {words}")
-    } else { words };
+    };
     s.tasks.handed.push((fid, words.clone()));
     let handle = s.tasks.starter.clone().map(|starter| {
         let tell = s.tasks.inbox.get_or_insert_with(mpsc::channel).0.clone();
@@ -263,7 +352,7 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
             }
         })
     });
-    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None });
+    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, granted: None });
     s.dirty = true;
 }
 
@@ -275,8 +364,18 @@ fn end_process(s: &mut State, fid: FolderId) {
     }
 }
 
-/// The person pressed Stop on the task over `fid`.
+/// The person pressed Stop on the task over `fid`: what was to come after it does not start by
+/// itself either.
 pub fn stop(s: &mut State, fid: FolderId) {
+    let waiting = s.b.folder_space(fid).and_then(|sp| s.pills.next.remove(&sp)).map_or(0, |q| q.len());
+    if running(s, fid) {
+        let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
+        s.notify(match waiting {
+            0 => format!("Stopped. Its tabs are in “{name}”"),
+            1 => "Stopped. The request that waited is dropped too".to_string(),
+            n => format!("Stopped. The {n} requests that waited are dropped too"),
+        });
+    }
     end(s, fid, Outcome::Stopped, None);
 }
 
@@ -295,10 +394,21 @@ fn end(s: &mut State, fid: FolderId, outcome: Outcome, detail: Option<String>) {
     let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
     s.end_run(fid);
     crate::agent_rows::vacate(s, fid);
+    fold(s, fid);
     s.dirty = true;
-    if outcome != Outcome::Stopped {
+    // The pill says it in the Space it ran in.
+    if outcome != Outcome::Stopped && !crate::agent_rows::row_reachable(s, fid) {
         let place = elsewhere(s, fid);
-        s.notify(format!("{} See “{name}”{place} in the sidebar.", outcome.line()));
+        s.tasks.unseen.insert(fid);
+        s.push_toast(Toast::persistent_info(format!("{} See “{name}”{place} in the sidebar.", outcome.line())).with_source(ToastSource::Answer(fid.0)));
+    }
+}
+
+/// A finished run's folder closes: its pill has what it found, and opening it shows it again.
+fn fold(s: &mut State, fid: FolderId) {
+    let Some(sp) = s.b.folder_space(fid) else { return };
+    if folder(s, fid).is_some_and(|f| f.task.is_some()) {
+        let _ = s.b.set_folder_open(sp, fid, false);
     }
 }
 
@@ -319,6 +429,7 @@ pub fn handed_back(s: &mut State, fid: FolderId, answer: Option<&str>, gave_up: 
     let now = s.agent_rows.now_ms;
     if folder(s, fid).is_some_and(|f| f.task.is_some()) {
         crate::agent_rows::vacate(s, fid);
+        fold(s, fid);
     }
     if let Some(l) = s.tasks.live.get_mut(&fid) {
         l.finished_ms = Some(now);
@@ -330,6 +441,8 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     if !running(s, fid) {
         return;
     }
+    // What was added too late for it to hear is the next thing asked.
+    let late = take_added(s, fid);
     let words = s.runs.scrub(words);
     let sentence = task::first_sentence(&words);
     if sentence.is_empty() {
@@ -343,43 +456,39 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     crate::agent_rows::settle(s);
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
-    announce(s, fid);
+    let clock = s.agent_rows.now_ms as f64 / 1000.0;
+    let Some((first, rest)) = late.split_first() else { return announce(s, fid) };
+    if !follow_with(s, fid, first, rest, clock) {
+        announce(s, fid);
+        s.notify(format!("Your agent was done before it heard “{}”", lointain_core::agent_row::agent_text(first, TOAST_CHARS)));
+    }
 }
 
-/// The answer itself, wherever the person is: one press reads it whole, or copies it when the
-/// notice already shows all of it. With the row out of sight the notice stays until it is seen.
+/// The answer in a notice, when its pill does not say it: in another Space, or once the pill is
+/// about something else. One press reads it whole, or copies it when the notice already shows all
+/// of it. It stays until the answer is read, or the person is back where the pill has it.
 pub fn announce(s: &mut State, fid: FolderId) {
     let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
     let Some(sentence) = t.sentence.clone() else { return };
     let shown = lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS);
-    if s.tasks.chats.get(&fid).is_some_and(|c| crate::sleep::in_view(s).contains(&Some(c.tab))) {
+    if s.pills.of(s.b.active_space) == Some(fid) {
         return;
     }
-    let action = match s.tasks.chats.contains_key(&fid) || t.has_more() || shown != sentence {
+    let action = match t.has_more() || shown != sentence {
         true => ToastAction::ReadAnswer(fid.0),
         false => ToastAction::CopyAnswer(fid.0),
     };
     let verb = if t.outcome.is_some() { " could not finish" } else { "" };
     let note = format!("{}{}", lointain_core::agent_row::quoted(YOUR_AGENT, verb, &shown), elsewhere(s, fid));
-    let toast = match crate::agent_rows::row_reachable(s, fid) {
-        true => {
-            s.tasks.fresh.insert(fid);
-            Toast::success(note).with_action(action)
-        }
-        false => {
-            s.tasks.unseen.insert(fid);
-            let mut toast = Toast::persistent_info(note).with_action(action);
-            toast.remaining_ms = None; // an action would otherwise put it on a timer
-            toast
-        }
-    };
+    s.tasks.unseen.insert(fid);
+    let mut toast = Toast::persistent_info(note).with_action(action);
+    toast.remaining_ms = None; // an action would otherwise put it on a timer
     s.push_toast(toast.with_source(ToastSource::Answer(fid.0)));
 }
 
 /// The person has the answer of `fid` in front of them: its notice has done its work.
 pub fn seen(s: &mut State, fid: FolderId) -> bool {
     s.tasks.unseen.remove(&fid);
-    s.tasks.fresh.remove(&fid);
     s.toast.clear_source(ToastSource::Answer(fid.0))
 }
 
@@ -471,43 +580,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(MAX_STEP_MS / 2));
         }
     }
-    let gone: Vec<_> = s.tasks.chats.iter().filter(|(_, c)| !s.b.tab(c.tab).is_some_and(|t| t.open && t.space == c.space && t.url == "lointain://agent")).map(|(&fid, c)| (fid, c.space, c.tab)).collect();
-    for (fid, space, tab) in gone {
-        if running(s, fid) {
-            stop(s, fid);
-            changed = true;
-        }
-        // Undo restores the original id. Reopen from the shelf remaps it in reopen_closed.
-        if let Some(t) = s.b.tab(tab).filter(|t| t.url == "lointain://agent") {
-            let dst = t.space;
-            if dst != space && s.b.move_folder_to_space(fid, dst).is_ok() {
-                let c = s.tasks.chats.get_mut(&fid).unwrap();
-                c.space = dst;
-                changed = true;
-            }
-            continue;
-        }
-        if s.closed.iter().any(|entry| entry.tab.id == tab) { continue; }
-        s.tasks.chats.remove(&fid);
-        let _ = s.b.dissolve_folder(space, fid);
-        changed = true;
-    }
     sync_tabs(s);
-    if !s.tasks.fresh.is_empty() {
-        let up = match s.visible_toast().map(|t| t.source) {
-            Some(ToastSource::Answer(fid)) => Some(FolderId(fid)),
-            _ => None,
-        };
-        // A notice that has gone by itself was in front of the person long enough.
-        s.tasks.fresh.retain(|&f| up == Some(f));
-        if let Some(fid) = up.filter(|f| s.tasks.fresh.contains(f) && !crate::agent_rows::row_reachable(s, *f)) {
-            s.tasks.fresh.remove(&fid);
-            announce(s, fid);
-            changed = true;
-        }
-    }
     if !s.tasks.unseen.is_empty() {
-        let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| crate::agent_rows::row_reachable(s, f) || folder(s, f).is_none()).collect();
+        let over: Vec<FolderId> = s.tasks.unseen.iter().copied().filter(|&f| folder(s, f).is_none() || s.pills.of(s.b.active_space) == Some(f)).collect();
         for fid in over {
             changed |= seen(s, fid);
         }
@@ -670,36 +745,48 @@ pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
         return;
     }
     seen(s, fid);
-    if let Some(c) = s.tasks.chats.get(&fid) {
-        let (space, tab) = (c.space, c.tab);
-        if s.b.active_space != space { s.switch_space(space); }
-        s.select(tab);
+    if crate::agent_pill::show(s, fid, tx) {
         return;
     }
     s.open_answer_popup(fid, tx);
 }
 
+/// The page an agent is on, while it works: its tab's row wears the agent's mark.
 pub fn working(s: &State, id: TabId) -> bool {
-    s.tasks.chats.iter().any(|(&fid, c)| s.b.tab(id).is_some_and(|t| t.space == c.space)
-        && s.runs.log(fid).and_then(|l| l.last).is_some_and(|(_, tab, _)| tab == id))
+    let Some(space) = s.b.tab(id).map(|t| t.space) else { return false };
+    busy_in(s, space).is_some_and(|fid| s.runs.log(fid).and_then(|l| l.last).is_some_and(|(_, tab, _)| tab == id))
 }
 
-pub fn follow(s: &mut State, fid: FolderId, tx: &mut Tx) {
-    let Some(c) = s.tasks.chats.get(&fid) else { return };
-    let words = c.draft.text.trim().to_owned();
-    if words.is_empty() || !offered(s) || running(s, fid) || s.b.active_space != c.space { return; }
-    if task::too_long(&words) { return refuse_long(s); }
-    if running_tasks(s) >= MAX_RUNNING { return busy(s); }
-    let Some(secret) = crate::ipc::run_secret() else { return };
-    let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
-    let turn = (t.words.clone(), answer_text(t));
-    if s.b.restart_task(fid).is_none() { return; }
-    s.b.task_mut(fid).unwrap().words = words.clone();
-    let c = s.tasks.chats.get_mut(&fid).unwrap();
-    c.turns.push(turn);
-    c.draft = Default::default();
-    start(s, fid, &secret, words, tx.clock());
-    tx.animated();
+/// Asks the finished task over `fid` something more: a new turn, in its folder. False when it is
+/// not free to be asked.
+pub fn follow(s: &mut State, fid: FolderId, words: &str, clock: f64) -> bool {
+    follow_with(s, fid, words, &[], clock)
+}
+
+fn follow_with(s: &mut State, fid: FolderId, words: &str, added: &[String], clock: f64) -> bool {
+    // Before it is cut: its end may be the limit the person set.
+    if task::too_long(words) {
+        refuse_long(s);
+        return false;
+    }
+    let words = task::clean_task(words);
+    let Some(space) = s.b.folder_space(fid) else { return false };
+    if words.is_empty() || !s.config.agents.ask || s.b.space(space).is_none_or(|x| x.private) || running(s, fid) {
+        return false;
+    }
+    if busy_in(s, space).is_some() {
+        busy(s);
+        return false;
+    }
+    let Some(secret) = crate::ipc::run_secret() else { return false };
+    if s.b.follow_task(fid, &words).is_none() {
+        return false;
+    }
+    let Some(t) = s.b.task_mut(fid) else { return false };
+    t.added = added.to_vec();
+    let words = t.request();
+    start(s, fid, &secret, words, clock);
+    true
 }
 
 /// The answer as it is copied: the whole of it, or the sentence when that is all.

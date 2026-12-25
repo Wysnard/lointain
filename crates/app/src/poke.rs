@@ -440,8 +440,17 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let mut q = TextEdit::new(&words);
             q.set_selection(words.len(), words.len());
             s.bar.query = q;
-            crate::agent_task::ask_from_bar(s, tx);
+            crate::agent_task::ask_from_bar(s, false, tx);
         }
+        // Words added to the running task of the Space on screen, as the bar and the card add them.
+        "add" => {
+            let fid = crate::agent_task::busy_in(s, s.b.active_space);
+            eprintln!("[poke] added: {}", fid.is_some_and(|f| crate::agent_task::add(s, f, &arg.replace("%2C", ","))));
+        }
+        // What the pill is, where its window is, and who has the keys.
+        "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
+        // Puts it out of the way.
+        "pill-away" => crate::agent_pill::put_away(s, tx),
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {
             let newest = s.tasks.handed.last().map(|h| h.0);
