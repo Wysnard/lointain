@@ -6172,3 +6172,17 @@ ts	id	event	commit	hash	note	result
 2026-12-25T18:10:02Z	agent-pill-shape	sync	8d653a74	71833be025a890ca	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
 2026-12-25T18:10:02Z	agent-words-kept	run	8d653a74	3d55ead2216a01cd	exit 0, 5.4 s	holds
 2026-12-25T18:10:07Z	agent-words-kept	sync	8d653a74	3d55ead2216a01cd	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:28:43Z	seam-flows	run	5819233f	37ee3f024d83035b	exit 0, 3.3 s	holds
+2026-12-25T18:28:46Z	seam-flows	sync	5819233f	37ee3f024d83035b	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:46Z	seam-app-side	run	5819233f	1dd338ba110dc9e8	exit 0, 0.3 s	holds
+2026-12-25T18:28:47Z	seam-app-side	sync	5819233f	1dd338ba110dc9e8	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:47Z	seam-sweep	run	5819233f	76b00d16d09cff29	exit 0, 6.5 s	holds
+2026-12-25T18:28:53Z	seam-sweep	sync	5819233f	76b00d16d09cff29	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:28:53Z	drag-flows	run	5819233f	9c5a905b0739755d	exit 0, 7.8 s	holds
+2026-12-25T18:29:01Z	drag-flows	sync	5819233f	9c5a905b0739755d	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:01Z	tab-row-memo	run	5819233f	14e45f8dda631e3c	exit 0, 0.3 s	holds
+2026-12-25T18:29:02Z	tab-row-memo	sync	5819233f	14e45f8dda631e3c	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:02Z	extensions-dock	run	5819233f	3359996e49cafdbe	exit 0, 1.1 s	holds
+2026-12-25T18:29:03Z	extensions-dock	sync	5819233f	3359996e49cafdbe	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds
+2026-12-25T18:29:03Z	agent-words-kept	run	5819233f	96aac798583f8d04	exit 0, 5.8 s	holds
+2026-12-25T18:29:09Z	agent-words-kept	sync	5819233f	96aac798583f8d04	Read this change: Keep and Let go leave the answer and a finished task's folder; the property still holds and its check passes	holds

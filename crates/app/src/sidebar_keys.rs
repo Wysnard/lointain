@@ -143,9 +143,9 @@ pub fn rows(s: &State) -> Vec<Row> {
     out
 }
 
-/// An agent's run over `f` is done, and its row has Keep and Let go.
+/// An agent's run over `f` is done, and its row has Keep and Let go: not a task from the bar.
 fn handed_back(f: &Folder) -> bool {
-    f.owner.as_ref().is_some_and(|o| o.done)
+    f.task.is_none() && f.owner.as_ref().is_some_and(|o| o.done)
 }
 
 /// The tabs drawn in the pins' grid: a pinned tab's split partner shares its tile.

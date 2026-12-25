@@ -1301,6 +1301,12 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         };
         use lointain_core::agent_row::called_within;
         let label = match &f.owner {
+            // A finished task asks nothing of its folder.
+            Some(o) if o.done && f.task.is_some() => match crate::agent_rows::unanswered(f) {
+                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped", f.name),
+                Some(_) => format!("{}, {} did not finish", f.name, called_within(&o.agent)),
+                None => format!("{}, answered by {}", f.name, called_within(&o.agent)),
+            },
             Some(o) if o.done => match crate::agent_rows::unanswered(f) {
                 Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
                 Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, called_within(&o.agent)),

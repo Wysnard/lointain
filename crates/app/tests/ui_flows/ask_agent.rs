@@ -610,9 +610,8 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
     lointain::agent_task::tell(&mut rt.state, fid, Msg::Over(Ok(answer.into())));
     frames(&mut rt, 5);
-    // A press already on its way files nothing.
-    click(&mut rt, "agent-let-go");
-    assert!(rt.state.b.current().folder(fid).is_some());
+    // A press already on its way does not close it unread.
+    click(&mut rt, "agent-put-away");
     frames(&mut rt, 120);
     // Minimized or not, it is there to read at once, and the keys stay where they were.
     assert!(has_key(&rt, "agent-pill") && !rt.state.bar.open);
@@ -650,21 +649,11 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
     frames(&mut rt, 5);
     assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
-    send_key(&mut rt, Key::Text("d".into()), Mods { ctrl: true, ..Default::default() });
+    // One way out of it: its folder stays, to keep or let go from its own menu like any other.
+    assert!(!has_key(&rt, "agent-keep") && !has_key(&rt, &format!("folder-keep-{}", fid.0)));
+    press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
-    assert!(rt.state.b.current().folder(fid).is_some_and(|f| f.section == Section::Kept && f.task.is_some()), "⌃D keeps it with its answer");
-    assert!(!has_key(&rt, "agent-pill"), "filed, it is done with");
-}
-
-#[test]
-fn an_answer_is_filed_from_the_pill_itself() {
-    for (key, stays) in [("agent-keep", true), ("agent-let-go", false)] {
-        let (mut rt, fid) = running();
-        say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
-        click(&mut rt, key);
-        assert!(!has_key(&rt, "agent-pill") && !rt.state.bar.open, "{key}");
-        assert_eq!(rt.state.b.current().folder(fid).is_some_and(|f| f.section == Section::Kept), stays, "{key}");
-    }
+    assert!(rt.state.b.current().folder(fid).is_some());
 }
 
 #[test]

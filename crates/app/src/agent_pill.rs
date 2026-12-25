@@ -15,7 +15,7 @@ use lointain_core::agent_run::Visit;
 use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
-use lointain_core::{Folder, FolderId, Section, SpaceId, TabId, url};
+use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::seam::Host;
 use lointain_ui::bar as ui_bar;
 use lointain_ui::button::{Button, IconButton};
@@ -50,8 +50,6 @@ struct Kept {
     over_ms: Option<u64>,
     /// The person has had its ending open on the card.
     read: bool,
-    /// The ending's buttons were drawn as ones that count.
-    ready: bool,
 }
 
 #[derive(Default)]
@@ -82,7 +80,7 @@ pub struct Pills {
 impl Pills {
     /// Space `space`'s agent is the run over `fid` from now on.
     pub fn begin(&mut self, space: SpaceId, fid: FolderId) {
-        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false, ready: false });
+        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false });
     }
 
     /// The task Space `space`'s pill is about.
@@ -407,19 +405,6 @@ fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
     agent_rows::press(s, fid, act, tx);
 }
 
-fn file(s: &mut State, fid: FolderId, keep: bool, tx: &mut Tx) {
-    // The answer may have come up under a press meant for the page.
-    if !read(s, s.b.active_space) {
-        return;
-    }
-    if card_open(s) {
-        s.close_bar(tx);
-    }
-    put_away_now(s);
-    if keep { s.convert_folder(fid, Section::Kept) } else { s.let_go_folder(fid) }
-    tx.animated();
-}
-
 // ---- The frame loop -----------------------------------------------------------------------------
 
 /// Every frame. With no agent in any Space it does nothing.
@@ -444,13 +429,6 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let over = here(s).filter(|(_, p, shape)| p.over() && (shape.over_the_page() || card_open(s))).map(|_| s.b.active_space);
     for (sp, k) in &mut s.pills.by_space {
         k.over_ms = (over == Some(*sp)).then(|| k.over_ms.unwrap_or(now));
-        // Its buttons look ready once they are.
-        if let Some(at) = k.over_ms.filter(|_| !k.ready) {
-            k.ready = now >= at + ANSWER_GUARD_MS;
-            changed |= k.ready;
-            tx.wake_after(std::time::Duration::from_millis((at + ANSWER_GUARD_MS).saturating_sub(now) + 1));
-        }
-        k.ready &= k.over_ms.is_some();
     }
     if over.is_some() {
         s.agent_rows.now_ms = now;
@@ -661,18 +639,8 @@ fn answer(l: &Look, f: &Folder, lines: Option<usize>) -> El {
     })
 }
 
-/// What to do with an answer, at the foot of it: copy it, and keep its folder or let it go. Their
-/// keys show on the card, which has the keys.
-fn filing(s: &State, l: &Look, f: &Folder, foot: El, keys: bool, ready: bool) -> El {
-    let fid = f.id;
-    let hint = |k: String| if keys { k } else { String::new() };
-    let foot = foot.child(Button::new(l, "Copy").small().quiet().disabled(!ready).keys(hint("⌘C".into())).press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy"));
-    // A folder already kept is the person's: there is nothing to file.
-    if f.owner.is_none() {
-        return foot;
-    }
-    foot.child(Button::new(l, "Keep").small().quiet().disabled(!ready).keys(hint(s.keymap.hint("folder.keep"))).press(move |s: &mut State, tx: &mut Tx| file(s, fid, true, tx)).key("agent-keep"))
-        .child(Button::new(l, "Let go").small().quiet().disabled(!ready).keys(hint(s.keymap.hint("folder.let_go"))).press(move |s: &mut State, tx: &mut Tx| file(s, fid, false, tx)).key("agent-let-go"))
+fn copy(l: &Look, fid: FolderId, keys: &str) -> El {
+    Button::new(l, "Copy").small().quiet().keys(keys).press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy").into()
 }
 
 /// Why it has no answer, and what to do about it.
@@ -714,9 +682,8 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
         }
         if phase == Phase::Answered {
             // Its pages, a follow-up, and what is longer than fits here are on the card.
-            let ready = read(s, s.b.active_space);
             let more = Button::new(l, "Open").small().keys(keys).press(open).key("agent-open");
-            c = c.child(filing(s, l, f, foot(l), false, ready).child(spacer()).child(more));
+            c = c.child(foot(l).child(copy(l, fid, "")).child(spacer()).child(more));
         }
         c
     };
@@ -907,7 +874,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
             }
         }
         Phase::Answered => {
-            f = filing(s, l, task_folder, f, true, true);
+            f = f.child(copy(l, fid, "⌘C"));
         }
         Phase::Failed => {
             if let Some(first) = agent_rows::fixes(s, task_folder).first() {
@@ -1022,8 +989,6 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let id = crate::chord_of(ev).and_then(|c| s.keymap.lookup(&c).map(str::to_string));
             match id.as_deref() {
                 // ⌃D and ⌃W are the field's own while there is something in it.
-                Some("folder.keep") if empty && phase == Phase::Answered => file(s, fid, true, tx),
-                Some("folder.let_go") if empty && phase.over() => file(s, fid, false, tx),
                 Some("bar.open") if !tx.key_repeat() => s.open_bar(BarMode::NewTab, tx),
                 Some("bar.edit") if !tx.key_repeat() => s.open_bar(BarMode::Edit, tx),
                 Some("sidebar.focus") if !tx.key_repeat() => {
