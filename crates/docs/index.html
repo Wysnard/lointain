@@ -281,6 +281,13 @@
         event.preventDefault();
         event.stopPropagation();
       }, { capture: true });
+      // Rune hears keys through its canvas, and in a page a click never focuses that. A press in the
+      // sidebar to use does, or the arrows would never reach its rows. A selection stays.
+      addEventListener("click", event => {
+        const live = document.querySelector('[data-rune-a11y] [aria-label="A sidebar to use"]')?.getBoundingClientRect();
+        const inside = live && event.clientX >= live.left && event.clientX <= live.right && event.clientY >= live.top && event.clientY <= live.bottom;
+        if (inside && getSelection().isCollapsed) document.querySelector("canvas").focus({ preventScroll: true });
+      });
       const markScrolled = () => document.documentElement.classList.toggle("scrolled", scrollY > innerHeight);
       addEventListener("scroll", () => { scheduleFollow(); markScrolled(); }, { passive: true });
       addEventListener("runepresent", () => { clearNightBoot(false); syncNight(); attachA11yObserver(); scheduleFollow(); }, true);

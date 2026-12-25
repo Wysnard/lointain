@@ -1,0 +1,21 @@
+$ sh verify/cargo-test.sh -q -p lointain-docs live_side
+mutate live-side
+files crates/docs/src/live_side.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/docs/src/live_side.rs:282  edit: the tab on screen can be asleep. exit 101
+  killed    crates/docs/src/live_side.rs:192  edit: the keys stay on the row that was let go. exit 101
+  killed    crates/docs/src/live_side.rs:236  edit: Escape keeps the keys. exit 101
+  killed    crates/docs/src/live_side.rs:274  edit: the eighth tab has no key. exit 101
+  killed    crates/docs/src/live_side.rs:275  edit: every tab after the eighth says ⌘9. exit 101
+  killed    crates/docs/src/live_side.rs:267  edit: numbers with no key held. exit 101

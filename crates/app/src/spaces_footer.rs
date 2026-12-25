@@ -13,18 +13,18 @@ use std::time::Duration;
 
 use lointain_core::{Browser, SpaceId};
 use lointain_ui::button::IconButton;
-use lointain_ui::labels::Dot;
 use rune::{Color, Cursor, El, GesturePhase, HelpLook, Shadow, Side, Transition, Tx, WheelEvent, el, icon, row, spacer, text};
 
 use crate::drag::{self, DragItem, Spot};
 use crate::icons;
 use crate::look::{Edges, Look, color};
+use lointain_ui::sidebar as ui_sidebar;
 use crate::state::State;
 
 // ---- Sizes & timings ----------------------------------------------------------------------------
 
 /// Fixed circular Space dot target diameter (never shrinks or stacks).
-pub const DOT_SIZE: f32 = 28.0;
+pub const DOT_SIZE: f32 = lointain_ui::sidebar::SPACE_SIDE;
 /// Gap between Space dots when all Spaces fit without overflow arrows.
 pub const DOT_GAP_FIT: f32 = 4.0;
 /// Gap between Space dots inside the overflowing dot strip (matches `overflow.html`).
@@ -38,7 +38,7 @@ pub const REORDER_VERTICAL_LIMIT: f32 = 56.0;
 /// Horizontal slack (points) outside the sidebar before a Space dot drag becomes invalid.
 const REORDER_SIDEBAR_SLACK_X: f32 = 24.0;
 /// Footer row height in points.
-pub const FOOTER_HEIGHT: f32 = 32.0;
+pub const FOOTER_HEIGHT: f32 = lointain_ui::sidebar::FOOT_H;
 /// Initial hold duration (seconds) over a chevron arrow during drag before first auto-scroll step.
 pub const DRAG_ARROW_HOLD_SECS: f64 = 0.45;
 /// Repeat interval (seconds) while continuing to hold over an enabled chevron arrow during drag.
@@ -854,13 +854,7 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
 /// The active Space's selection ring, like the colour picker's swatch ring: 1.5pt, with a clear
 /// gap between it and the dot it holds. `size` is the ring's outer diameter.
 fn selection_ring(id: SpaceId, ring: Color, size: f32) -> El {
-    row()
-        .key(format!("space-ring-{}", id.0))
-        .size(size, size)
-        .radius(size * 0.5)
-        .center()
-        .shrink_by(0.0)
-        .edge((1.5, ring))
+    ui_sidebar::space_ring(ring, size).key(format!("space-ring-{}", id.0))
 }
 
 fn footer_icon_button(
@@ -1178,32 +1172,22 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             // The colour picker's selection: a ring a shade deeper than the colour, held off the
             // dot by a gap. Keyboard focus draws its accent ring outside the 28pt button, so the
             // two never merge.
-            selection_ring(id, crate::look::mix_oklab(c, l.ink, 0.48), 20.0)
+            selection_ring(id, ui_sidebar::ring_ink(l, c), 20.0)
                 .scale(if over { 1.22 } else { 1.0 })
                 .scale_motion(motion)
-                .child(Dot::new(l, c).size(12.0).view().key(format!("space-dot-{}", id.0)))
+                .child(ui_sidebar::space_dot(l, c, true, over).key(format!("space-dot-{}", id.0)))
         } else {
-            let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
-            let dot_fill = if over { c } else { c.alpha(if l.dark { 0.0 } else { 0.45 }) };
-            let dot_border = if over { (1.0, ring) } else { (1.5, ring) };
-            el().key(format!("space-dot-{}", id.0))
-                .size(10.0, 10.0)
-                .radius(5.0)
-                .fill(dot_fill)
-                .edge(dot_border)
+            ui_sidebar::space_dot(l, c, false, over)
+                .key(format!("space-dot-{}", id.0))
                 .scale(if over { 1.32 } else { 1.0 })
                 .scale_motion(motion)
         };
         let inner = if asks {
-            el()
-                .key(format!("space-asks-{}", id.0))
-                .size(16.0, 16.0)
-                .child(row().size(16.0, 16.0).center().child(inner).absolute(0.0, 0.0))
-                .child(el().size(7.0, 7.0).radius(3.5).fill(l.command_tone().ink).border(1.5, l.page).absolute(10.0, 0.0))
+            ui_sidebar::space_asks(l, inner).key(format!("space-asks-{}", id.0))
         } else {
             inner
         };
-        let mut dot = row()
+        let mut dot = ui_sidebar::space_button(inner)
             .key(format!("space-{}", id.0))
             .transition(Transition::none())
             .instant_changes()
@@ -1213,13 +1197,8 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             .position_in_set(sp_idx + 1, total_spaces)
             .focusable(true)
             .press_on_return()
-            .size(DOT_SIZE, DOT_SIZE)
-            .center()
-            .radius(DOT_SIZE * 0.5)
-            .shrink_by(0.0)
             .cursor(if any_drag { Cursor::Grabbing } else { Cursor::Pointer })
-            .on_press(move |s: &mut State| s.switch_space(id))
-            .child(inner);
+            .on_press(move |s: &mut State| s.switch_space(id));
 
         if let Some(r) = active_reorder {
             if is_lifted {
@@ -1373,7 +1352,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
         } else if !any_drag {
             dot = hint(
-                dot.hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) }),
+                dot.hover_fill(ui_sidebar::space_hover(l)),
                 tip,
                 Some(crate::extensions::Hint::Space(id)),
                 dock_above,
@@ -1427,9 +1406,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     )
     .expanded(s.creating_space.is_some());
     if s.creating_space.is_some() {
-        plus = plus
-            .fill(if l.dark { l.ink.alpha(0.14) } else { crate::view::sidebar_active_fill() })
-            .shade(l.shadow_tab);
+        plus = ui_sidebar::foot_open(plus, l);
     }
     let mut palette = footer_icon_button(
         l,
@@ -1444,9 +1421,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     .expanded(s.appearance_open)
     .controls("appearance");
     if s.appearance_open {
-        palette = palette
-            .fill(if l.dark { l.ink.alpha(0.14) } else { crate::view::sidebar_active_fill() })
-            .shade(l.shadow_tab);
+        palette = ui_sidebar::foot_open(palette, l);
     }
     let mut gear = footer_icon_button(
         l,
@@ -1459,9 +1434,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         |s, tx| s.run(lointain_core::commands::Action::Settings, tx),
     );
     if s.settings_active() {
-        gear = gear
-            .fill(if l.dark { l.ink.alpha(0.14) } else { crate::view::sidebar_active_fill() })
-            .shade(l.shadow_tab);
+        gear = ui_sidebar::foot_open(gear, l);
     }
 
     let trailing = row()
@@ -1473,11 +1446,8 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         .child(if dragging { drag::nowhere(s, palette) } else { palette })
         .child(if dragging { drag::nowhere(s, gear) } else { gear });
 
-    row()
+    ui_sidebar::foot()
         .key("spaces")
-        .w_full()
-        .h(FOOTER_HEIGHT)
-        .center_y()
         .transition(Transition::none())
         .child(strip)
         .child(spacer())

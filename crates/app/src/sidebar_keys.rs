@@ -14,13 +14,13 @@ use std::time::Duration;
 
 use lointain_core::{Folder, FolderId, Section, Space, SpaceId, TabId, TabKind};
 use lointain_engine::Command;
-use rune::{El, Key, KeyEvent, Tx, col, row};
+use rune::{El, Key, KeyEvent, Tx};
 
 use crate::look::Look;
 use crate::state::State;
 
 /// The key list's height at the foot of the sidebar, in the Spaces footer's place.
-pub const LEGEND_HEIGHT: f32 = 58.0;
+pub const LEGEND_HEIGHT: f32 = lointain_ui::sidebar::KEYS_FOOT_H;
 
 /// How long after our own step a page taking the keys is Chromium's doing (a page just shown).
 const GRAB_SECS: f64 = 2.0;
@@ -729,19 +729,9 @@ pub fn legend(s: &State, l: &Look) -> El {
     };
     let back = if on.back == Back::Page && s.b.current().active.is_some_and(|t| !s.is_native_tab(t)) { "Page" } else { "Back" };
     let hint = |k: &str, w: &str| lointain_ui::sidebar::key_hint(l, k, w);
-    let line = || row().w_full().gap(10.0).center_y();
-    col()
-        .key("sidebar-keys")
-        .role("group")
-        .label("Sidebar keys")
-        .w_full()
-        .h(LEGEND_HEIGHT)
-        .pt(7.0)
-        .gap(6.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], l.line)
-        .child(line().child(hint("↑↓", "Move")).child(hint("↵", open)).child(hint("esc", back)))
-        .child(match on.row {
-            Row::Answer(..) => line(),
-            _ => line().child(hint("K", keep)).child(hint("L", let_go)),
-        })
+    let letters = match on.row {
+        Row::Answer(..) => vec![],
+        _ => vec![hint("K", keep), hint("L", let_go)],
+    };
+    lointain_ui::sidebar::keys_foot(l, vec![vec![hint("↑↓", "Move"), hint("↵", open), hint("esc", back)], letters]).key("sidebar-keys").role("group").label("Sidebar keys")
 }

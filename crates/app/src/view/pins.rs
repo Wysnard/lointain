@@ -214,7 +214,7 @@ pub(super) fn pins(s: &State, l: &Look) -> Option<El> {
             }
         }
     }
-    let pins = row().key("pins").w(width).flex_wrap().mx(-3.0).my(-3.0).children(cells);
+    let pins = ui_sidebar::pins(s.theme.layout.sidebar_width).key("pins").children(cells);
     // Its drop area reaches down into the gap above the divider. The slot comes from the grid at
     // rest (the cells' padding is 3 outside the zone), not from tiles sliding to make room.
     // `instant_changes` when a split is active so the split controls header never collides with
@@ -311,20 +311,13 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     }
     if !half && t.open && (hovered || focused || chosen) && s.drag.is_none() {
         tile = tile.child(
-            row()
+            ui_sidebar::pin_close(l)
                 .key(format!("pin-close-{}", id.0))
-                .pin(None, Some(2.0), Some(2.0), None)
-                .size(17.0, 17.0)
-                .center()
-                .radius(5.0)
                 .role("button")
                 .label("Close tab")
                 .focusable(true)
                 .press_on_return()
-                .fill(if l.dark { l.surface.alpha(0.92) } else { Color::WHITE.alpha(0.92) })
-                .hover_fill(if l.dark { l.surface } else { Color::WHITE })
-                .on_press(move |s: &mut State| s.close(id))
-                .child(icon(&icons::MINUS, 12.0).color(l.muted)),
+                .on_press(move |s: &mut State| s.close(id)),
         );
     }
     let needs_hover_anchor = !half && s.hover_preview.needs_anchor(id);
@@ -366,7 +359,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     if half {
         return tile;
     }
-    let cell = el().key(format!("pin-cell-{}", id.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(tile);
+    let cell = ui_sidebar::pin_cell(tile).key(format!("pin-cell-{}", id.0));
     // The tile a drop just pinned takes the slot's place in the same frame the slot goes: the
     // snap of the moment. (An entry animation here started near invisible and read as a fade.)
     // Rune fades new tiles in by default, so the landed one says it wants no transition.
@@ -395,7 +388,7 @@ fn pin_slot(s: &State, l: &Look) -> El {
             }
         });
     // It goes at once when the tab lands (no fade): the tile takes its place in the same frame.
-    el().key("pin-slot").grow(1.0).min_w(drag::PIN_CELL).padding(3.0).transition(Transition::none()).child(slot)
+    ui_sidebar::pin_cell(slot).key("pin-slot").transition(Transition::none())
 }
 
 /// True when the pointer has reached the sidebar's page-side boundary to pull a tab out toward
@@ -710,5 +703,5 @@ fn pin_pair(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>
         });
     }
     // One grid cell, as wide as a pinned tab's, so the pins' drop places stay where they are.
-    el().key(format!("pin-cell-{}", sp.a.0)).grow(1.0).min_w(drag::PIN_CELL).padding(3.0).child(pair)
+    ui_sidebar::pin_cell(pair).key(format!("pin-cell-{}", sp.a.0))
 }

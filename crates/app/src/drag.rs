@@ -350,7 +350,7 @@ pub fn nowhere(s: &State, e: El) -> El {
 
 /// How many pin cells fit in one row of the pins grid `width` wide (cells are at least
 /// `PIN_CELL` wide and share the row).
-pub const PIN_CELL: f32 = 54.0;
+pub use lointain_ui::sidebar::PIN_CELL;
 // ---- Where a point lands: pins and lists --------------------------------------------------------
 
 pub fn pins_per_row(width: f32) -> usize {
@@ -1153,8 +1153,7 @@ pub enum DragInterrupt {
 
 /// Vertical padding of sidebar today-list cells, shared between `view.rs` and `drag.rs` so
 /// hit-testing and slot hysteresis never drift from layout.
-pub const ROW_TOP_FIRST: f32 = 6.0;
-pub const ROW_PAD_Y: f32 = 1.0;
+pub use lointain_ui::sidebar::{ROW_PAD_Y, ROW_TOP_FIRST};
 
 // ---- The loose list's rows and gaps -------------------------------------------------------------
 

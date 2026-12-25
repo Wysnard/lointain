@@ -234,7 +234,7 @@ fn view_with_horizon<'a>(
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere").font(l.body()).color(l.muted))
         .child(el().w(40.0))
-        .child(crate::view::chord(l, &s.keymap.hint("bar.open")));
+        .child(lointain_ui::sidebar::chord(l, &s.keymap.hint("bar.open")));
 
     let mut recent = row().key("start-recents").gap(8.0).flex_wrap().justify_center().max_w(560.0);
     let mut hist = s.history.clone();

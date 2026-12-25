@@ -21,6 +21,7 @@ mod examples;
 mod foundations;
 pub mod jump;
 mod live_bar;
+mod live_side;
 mod page;
 pub mod pages;
 mod parts;
@@ -171,6 +172,11 @@ impl Docs {
         self.play.bar.show(show);
     }
 
+    fn live_side(&mut self, show: live_side::Show) {
+        self.turn_to("sidebar");
+        self.play.side_bar.show(show);
+    }
+
     fn look(&self) -> Look {
         look_for(self.night)
     }
@@ -183,6 +189,11 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("command-bar-scope", |s| s.live_bar(live_bar::Show::Scope)),
     ("command-bar-destructive", |s| s.live_bar(live_bar::Show::Destructive)),
     ("command-bar-agent", |s| s.live_bar(live_bar::Show::Agent)),
+    ("sidebar", |s| s.turn_to("sidebar")),
+    ("sidebar-empty", |s| s.live_side(live_side::Show::Empty)),
+    ("sidebar-many", |s| s.live_side(live_side::Show::Many)),
+    ("sidebar-numbers", |s| s.live_side(live_side::Show::Numbers)),
+    ("sidebar-keys", |s| s.live_side(live_side::Show::Keys)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
     ("switch", |s| s.turn_to("switch")),
@@ -382,6 +393,56 @@ fn still_bars(html: &str) -> String {
     out
 }
 
+/// The icons of the pages made of small pieces that have no name to a screen reader, from the top.
+#[cfg(not(target_arch = "wasm32"))]
+fn quiet_icons(slug: &str) -> Vec<&'static str> {
+    const GLOBE: &str = "GLOBE";
+    match slug {
+        "sidebar" => [
+            // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
+            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "CHEVRON_DOWN", "FOLDER", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
+            // Usage, then the folders.
+            &["LOCK", "PLUS", GLOBE, GLOBE],
+            &["CHEVRON_DOWN", "FOLDER", GLOBE, GLOBE, "CHEVRON_RIGHT", "FOLDER"],
+        ]
+        .concat(),
+        "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],
+        "tile" => vec![GLOBE; 7],
+        "key-cap" => vec!["RETURN"; 2],
+        _ => vec![],
+    }
+}
+
+/// Draws `quiet_icons` where the HTML left them out: an empty square of nothing but a size.
+#[cfg(not(target_arch = "wasm32"))]
+fn still_icons(slug: &str, html: &str) -> String {
+    let names = quiet_icons(slug);
+    if names.is_empty() {
+        return html.to_string();
+    }
+    let svgs = icon_svgs();
+    let square = |class: &str| {
+        let rule = html.split(&format!(".{class}{{")).nth(1)?.split('}').next()?;
+        let mut sides = rule.strip_prefix("flex-shrink:0;")?.split(';');
+        let (w, h) = (sides.next()?.strip_prefix("width:")?, sides.next()?.strip_prefix("height:")?);
+        (w == h && sides.all(|s| s.starts_with("opacity:"))).then_some(())
+    };
+    let (mut out, mut rest, mut left) = (String::with_capacity(html.len() + 8192), html, names.iter());
+    while let Some(at) = rest.find("\"></div>") {
+        let class = rest[..at].rsplit("<div class=\"").next().unwrap_or_default();
+        out.push_str(&rest[..at + 2]);
+        if !class.contains(['"', '<', ' ']) && square(class).is_some() {
+            let name = left.next().unwrap_or_else(|| panic!("the {slug} page has more icons than `quiet_icons` names"));
+            // Quiet, as the live ones are.
+            out.push_str(&svgs[*name].replace(r#"width="20" height="20""#, r#"width="100%" height="100%" style="opacity:.72""#));
+        }
+        rest = &rest[at + 2..];
+    }
+    out.push_str(rest);
+    assert_eq!(left.count(), 0, "the {slug} page has fewer icons than `quiet_icons` names");
+    out
+}
+
 /// `↵` at the end of a key cap as a drawing, for the same reason as `draw_return_as_icon`.
 #[cfg(not(target_arch = "wasm32"))]
 fn return_keys(html: &str) -> String {
@@ -448,7 +509,7 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        let mut html = return_keys(&inject_static_icons(p.slug, &raw));
+                        let mut html = still_icons(p.slug, &return_keys(&inject_static_icons(p.slug, &raw)));
                         if p.slug == "command-bar" {
                             html = still_bars(&html);
                         }
@@ -524,11 +585,15 @@ mod tests {
             for (name, about) in source::pieces(p.pieces) {
                 assert!(!about.is_empty(), "{name} has no doc comment");
             }
+            // The rules of AGENTS.md: a preview on every page about a component, and one that really
+            // works on every page about a component put together from others.
+            assert!(p.sections.is_some() || p.play.is_some() || p.live.is_some(), "{} has a preview to try: give its Page a `play`, or a `live`", p.slug);
+            assert!(p.group != "Put together" || p.live.is_some(), "{} is put together from other components: give its Page a `live` one, with its states and keys", p.slug);
+            assert!(p.sections.is_some() || !p.when.is_empty(), "{} says when to use it", p.slug);
             if p.item.is_empty() {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
                 continue;
             }
-            assert!((p.play.is_some() || p.live.is_some()) && !p.when.is_empty(),"{} can be tried, and says when to use it", p.slug);
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
@@ -836,6 +901,52 @@ mod tests {
             rt.frame(1.0);
             let ([fx, _, fw, _], [x, _, bw, _]) = (rt.presented("live-frame").unwrap().0, rt.presented("live-foot").unwrap().0);
             assert!(x >= fx && x + bw <= fx + fw, "{w}: the bar stays in its frame");
+        }
+    }
+
+    /// The rules are checked in `live_side.rs`; here, that the pointer and the keys reach them.
+    #[test]
+    fn the_sidebar_does_what_is_pressed() {
+        let mut rt = app().headless_runtime((1200.0, 6000.0), Env::new(false, 1.0));
+        rt.state.turn_to("sidebar");
+        rt.frame(1.0);
+        let named = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().find(|e| !e.exiting && e.path.contains("side-window") && e.label.as_deref() == Some(words)).and_then(|e| e.key.clone());
+        let page = |rt: &Runtime<Docs>| rt.elements().iter().find(|e| !e.exiting && e.path.contains("side-page")).and_then(|e| e.text.clone()).unwrap_or_default();
+        let click = |rt: &mut Runtime<Docs>, words: &str| {
+            let key = named(rt, words).unwrap_or_else(|| panic!("nothing says {words}"));
+            rt.click(&key);
+            rt.frame(1.0);
+            rt.frame(1.0);
+        };
+        assert_eq!(page(&rt), "Rust async book");
+        click(&mut rt, "Tide, asleep");
+        assert_eq!(page(&rt), "Tide", "a press wakes it");
+        click(&mut rt, "Close Tide");
+        assert!(named(&rt, "Tide").is_none() && page(&rt) != "Tide");
+        click(&mut rt, "Recipes");
+        assert!(named(&rt, "Mushroom risotto").is_none(), "folded");
+        click(&mut rt, "Stop keeping Hacker News");
+        assert!(named(&rt, "Stop keeping Hacker News").is_none());
+        click(&mut rt, "New tab");
+        assert_eq!(page(&rt), "Zoom Earth");
+        click(&mut rt, "Space Italy trip");
+        assert!(named(&rt, "Trenitalia").is_some());
+        // The keys, from the page's own button.
+        rt.click("show-keys");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        assert!(named(&rt, "Sidebar keys").is_some());
+        press(&mut rt, Key::Up);
+        press(&mut rt, Key::Enter);
+        assert_eq!(page(&rt), "The Rust Programming Language");
+        assert!(named(&rt, "Sidebar keys").is_none(), "Return gives the keys to the page");
+        for w in [390.0, 700.0, 1000.0, 1600.0] {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.turn_to("sidebar");
+            rt.frame(1.0);
+            rt.frame(1.0);
+            let ([fx, _, fw, _], [x, _, bw, _]) = (rt.presented("live-frame").unwrap().0, rt.presented("side-window").unwrap().0);
+            assert!(x >= fx && x + bw <= fx + fw, "{w}: the window stays in its frame");
         }
     }
 

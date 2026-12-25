@@ -63,7 +63,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -171,8 +171,15 @@ pub fn code(name: &'static str) -> &'static str {
 pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         // At the start of a line: a method of the same name is inside an `impl`.
+        // Two files may have a function of the same name: `sidebar::list` says which.
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD)];
+        let (files, name) = match name.strip_prefix("sidebar::") {
+            Some(name) => (&all[1..2], name),
+            None => (&all[..], name),
+        };
         let opening = format!("\npub fn {name}(");
-        let (file, src) = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD)].into_iter().find(|f| f.1.contains(&opening)).unwrap_or_else(|| panic!("no function {name}"));
+        let src = files.iter().copied().find(|f| f.1.contains(&opening));
+        let (file, src) = src.unwrap_or_else(|| panic!("no function {name}"));
         let mut doc: Vec<&str> = src[..src.find(&opening).expect("found above")].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();
         doc.reverse();
         (format!("{file}::{name}"), plain(&doc.join(" ")))

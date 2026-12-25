@@ -14,7 +14,7 @@ use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::popover::Popover;
-use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};
 use lointain_ui::{Look, bar, color, icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
 
@@ -830,6 +830,72 @@ examples! {
     /// In red, when Return destroys something.
     fn key_cap_return(l, _) {
         row().gap(8.0).child(bar::return_cap(l, false, None)).child(bar::return_cap(l, true, None))
+    }
+
+    /// Sidebar
+    fn plain_sidebar(l, _) {
+        let tab = |title: &str, on: bool| {
+            let (fill, ink) = if on { (RowFill::Active, TitleInk::Strong) } else { (RowFill::Rest, TitleInk::Rest) };
+            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            let row = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, fill)
+                .child(sidebar::mark_spacer())
+                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, ink)));
+            sidebar::tab_cell(row, false, false)
+        };
+        let list = sidebar::list()
+            .child(sidebar::new_tab(l, 34.0, 8.0, "⌘T"))
+            .child(col().w_full().child(tab("Rust async book", true)).child(tab("Tide", false)));
+        let space = sidebar::space_pane()
+            .child(sidebar::space_title(l, l.space).child(sidebar::space_name(l, "Personal")))
+            .child(list);
+        let address = sidebar::address(l, 8.0, false, false)
+            .child(sidebar::address_icon(l, &icons::LOCK))
+            .child(sidebar::address_words(l, "rust-lang.github.io", true));
+        let here = sidebar::space_ring(sidebar::ring_ink(l, l.space), 20.0).child(sidebar::space_dot(l, l.space, true, false));
+        Sidebar::new(l)
+            .address(address)
+            .space(space)
+            .foot(sidebar::foot().child(sidebar::space_button(here)))
+            .view()
+            .h(300.0)
+            // The window's own colour, which the sidebar is drawn on.
+            .fill(l.frame).pt(10.0).radius(10.0)
+    }
+
+    /// A folder
+    /// Open, its tabs hang from its own line. Closed, it says how many it holds.
+    fn sidebar_folder(l, _) {
+        let green = color("#8CCB9B");
+        let folder = |name: &str, open: bool| {
+            sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
+                .child(sidebar::folder_chevron(l, open))
+                .child(sidebar::folder_body(l, name.to_string(), Some(green), false))
+        };
+        let tab = |title: &str| {
+            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            let row = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
+                .child(sidebar::mark_spacer())
+                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Rest)));
+            sidebar::tab_cell(row, false, true)
+        };
+        let inside = col().w_full().child(tab("Mushroom risotto")).child(tab("Focaccia, slowly"));
+        col().w(248.0)
+            .child(folder("Recipes", true))
+            .child(inside.child(sidebar::folder_guide(l, Some(green))))
+            .child(folder("Trips", false).child(sidebar::folder_count(l, 4)))
+    }
+
+    /// The Spaces
+    /// The one on screen is full, in a ring. A small dot on another says that something there
+    /// waits for an answer.
+    fn sidebar_spaces(l, _) {
+        let (blue, green, pink) = (color("#8FB8E8"), color("#8CCB9B"), color("#E8A0BF"));
+        let here = sidebar::space_ring(sidebar::ring_ink(l, blue), 20.0).child(sidebar::space_dot(l, blue, true, false));
+        let asks = sidebar::space_asks(l, sidebar::space_dot(l, pink, false, false));
+        sidebar::foot().w(248.0).gap(4.0)
+            .child(sidebar::space_button(here))
+            .child(sidebar::space_button(sidebar::space_dot(l, green, false, false)))
+            .child(sidebar::space_button(asks))
     }
 
     /// Tab row

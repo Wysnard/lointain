@@ -12,11 +12,13 @@ use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::popover::Popover;
+use lointain_ui::sidebar::{self, RowFill, TitleInk};
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, icon, row, text};
 
 use crate::Docs;
 use crate::live_bar::{self, LiveBar};
+use crate::live_side::{self, LiveSide};
 use crate::parts::{self, Width};
 
 pub const NAME: &str = "play";
@@ -52,6 +54,7 @@ pub struct Play {
     error: bool,
     pub presses: u32,
     pub bar: LiveBar,
+    pub side_bar: LiveSide,
 }
 
 /// A call chain, a line for each call that is on.
@@ -550,6 +553,96 @@ pub fn badge(s: &Docs, l: &Look) -> Shown {
     }
 }
 
+pub fn divider(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let words = |w: &str| text(w.to_string()).font(l.font(13.5, 450.0)).color(l.ink).py(10.0);
+    let names: &[&str] = if p.many { &["Personal", "Italy trip", "Reading"] } else { &["Personal", "Italy trip"] };
+    let list: Vec<String> = names.iter().map(|n| format!("words({n:?})")).collect();
+    Shown {
+        live: col().w(240.0).children(lointain_ui::card::divided(l, names.iter().map(|n| words(n)))).key("play-live"),
+        code: format!("col().children(card::divided(l, [{}]))", list.join(", ")),
+        choices: vec![],
+        switches: vec![flip(l, "Three", p.many, |p| p.many = !p.many)],
+    }
+}
+
+pub fn key_cap(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let keys = if p.keys { "⇧⌘K" } else { "⌘T" };
+    let (live, code) = match (p.icon, p.on) {
+        (true, _) => (bar::return_cap(l, p.danger, None), format!("bar::return_cap(l, {}, None)", if p.danger { "danger" } else { "false" })),
+        (false, true) => (bar::hint(l, keys, "New tab"), format!("bar::hint(l, {keys:?}, \"New tab\")")),
+        (false, false) => (bar::key_cap(l, keys), format!("bar::key_cap(l, {keys:?})")),
+    };
+    let mut switches = vec![flip(l, "Return", p.icon, |p| p.icon = !p.icon)];
+    // Only what the one on show can be told.
+    if p.icon {
+        switches.push(flip(l, "Destructive", p.danger, |p| p.danger = !p.danger));
+    } else {
+        switches.push(flip(l, "Three keys", p.keys, |p| p.keys = !p.keys));
+        switches.push(flip(l, "Its word", p.on, |p| p.on = !p.on));
+    }
+    Shown { live: live.key("play-live"), code, choices: vec![], switches }
+}
+
+pub fn tab_row(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    // On screen to begin with. A tab on screen is never asleep.
+    let (on, asleep) = (!p.on && !p.disabled, p.disabled);
+    let ink = if on { TitleInk::Strong } else if asleep { TitleInk::Dim } else { TitleInk::Rest };
+    let mark = if p.icon { sidebar::mark_button(l, sidebar::kept_glyph(l, sidebar::glyph_ink(l), false, asleep)).label("Stop keeping") } else { sidebar::mark_spacer() };
+    let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)).opacity(if asleep { 0.48 } else { 1.0 });
+    let r = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, if on { RowFill::Active } else { RowFill::Rest });
+    let mut r = r.child(mark).child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, on), sidebar::title_ink(l, ink)));
+    if p.keys {
+        r = r.child(sidebar::tab_number(l, "⌘3"));
+    } else if on {
+        r = r.child(sidebar::close_button(l, if p.icon { &icons::MINUS } else { &icons::CLOSE }, true).label("Close tab"));
+    }
+    let (fill, ink) = (format!("sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::{})", if on { "Active" } else { "Rest" }), format!("TitleInk::{ink:?}"));
+    let body = format!(".child(sidebar::tab_body(lead, \"Rust async book\", sidebar::title_font(l, {on}), sidebar::title_ink(l, {ink})))");
+    Shown {
+        live: r.key("play-live").w(248.0),
+        code: chain(fill, &[
+            (p.icon, ".child(sidebar::mark_button(l, sidebar::kept_glyph(l, ink, lit, dim)))"),
+            (!p.icon, ".child(sidebar::mark_spacer())"),
+            (true, &body),
+            (p.keys, ".child(sidebar::tab_number(l, \"⌘3\"))"),
+            (on && !p.keys, if p.icon { ".child(sidebar::close_button(l, &icons::MINUS, true))" } else { ".child(sidebar::close_button(l, &icons::CLOSE, true))" }),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
+            flip(l, "Asleep", asleep, |p| p.disabled = !p.disabled),
+            flip(l, "Kept", p.icon, |p| p.icon = !p.icon),
+            flip(l, "⌘ held", p.keys, |p| p.keys = !p.keys),
+        ],
+    }
+}
+
+pub fn tile(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (on, asleep) = (!p.on && !p.disabled, p.disabled);
+    let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)).opacity(if asleep { 0.45 } else { 1.0 });
+    let inside = row().center().child(glyph);
+    let inside = if p.keys { inside.child(sidebar::pin_number(l, "⌘1")) } else { inside };
+    let t = sidebar::pin_tile(inside, l, 8.0, asleep);
+    let t = if on { sidebar::pin_active(t, l, None) } else { t.hover_fill(sidebar::pin_hover(l)) };
+    let inside = if p.keys { "let inside = row().center().child(icon).child(sidebar::pin_number(l, \"⌘1\"));" } else { "let inside = row().center().child(icon);" };
+    let tile = format!("sidebar::pin_tile(inside, l, 8.0, {})", if asleep { "resting" } else { "false" });
+    let tile = if on { format!("sidebar::pin_active({tile}, l, None)") } else { format!("{tile}.hover_fill(sidebar::pin_hover(l))") };
+    Shown {
+        live: t.key("play-live").w(72.0),
+        code: format!("{inside}\n{tile}"),
+        choices: vec![],
+        switches: vec![
+            flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
+            flip(l, "Asleep", asleep, |p| p.disabled = !p.disabled),
+            flip(l, "⌘ held", p.keys, |p| p.keys = !p.keys),
+        ],
+    }
+}
+
 pub fn result_row(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (words, detail, verb, glyph, code) = if p.danger {
@@ -600,6 +693,25 @@ pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_bar::view(&s.play.bar, l, w), 0.0), shows]).role("group").label("A command bar to type in");
     let limits = "In the browser the page shows through the card, blurred; here the card is solid. ⌘1 to ⌘9 belong to the browser you read this in. Tab walks the rows; Escape on an empty bar leaves it. Emoji and Chinese, Japanese or Korean text draw as boxes.";
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+}
+
+/// The sidebar to use, and a button for each thing it can be in the middle of.
+pub fn sidebar(s: &Docs, l: &Look, w: Width) -> El {
+    let v = &s.play.side_bar;
+    let shows = live_side::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
+        let on = v.shown() == Some(show);
+        let b = Button::new(l, words).size(if matches!(w, Width::Phone | Width::Narrow) { Size::Large } else { Size::Small }).variant(if on { Variant::Secondary } else { Variant::Quiet });
+        let b = b.press(move |s: &mut Docs, tx: &mut Tx| {
+            s.play.side_bar.show(show);
+            tx.instant();
+            live_side::focus(&s.play.side_bar, tx);
+        });
+        r.child(b.key(format!("show-{show:?}").to_lowercase()).checked(on))
+    });
+    let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
+    let live = parts::frame(l, "live", vec![parts::stage(w, live_side::view(v, l, w), 0.0), shows]).role("group").label("A sidebar to use");
+    let limits = "Press a tab, keep it with the bookmark, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows and Escape leaves them. The wheel or a finger moves this page and not the list, so the end of a long list needs the arrows. The pages are made up. Dragging, menus and split tabs are only in the browser.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 
