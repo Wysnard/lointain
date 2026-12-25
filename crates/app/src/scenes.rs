@@ -92,6 +92,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("pages.scheme")));
         s.bar.query = rune::TextEdit::new("");
     }),
+    // The same scope for the search engine: the presets, each with its own icon.
+    ("bar-setting-search", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("search.name")));
+        s.bar.query = rune::TextEdit::new("");
+    }),
     // Native 12: Settings → General showing the Import bookmarks entry card.
     ("settings-general-import", |s| {
         s.open_settings_section(settings::Section::General);
