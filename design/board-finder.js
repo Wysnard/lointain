@@ -83,11 +83,21 @@ export function initBoardFinder({ steps, go, focusReturn }) {
         const code = document.createElement('code');
         code.textContent = it.id;
         const body = document.createElement('span');
+        const head = document.createElement('div');
+        head.className = 'finder-head';
         const strong = document.createElement('b');
         strong.textContent = it.title;
+        head.append(strong);
+        if (it.journey) {
+          const pathTag = document.createElement('em');
+          pathTag.className = 'finder-path';
+          pathTag.style.fontStyle = 'normal';
+          pathTag.textContent = it.journey.replace(/^\d+\s+/, '');
+          head.append(pathTag);
+        }
         const small = document.createElement('small');
         small.textContent = it.note;
-        body.append(strong, small);
+        body.append(head, small);
         row.append(code, body);
         row.onmouseenter = () => { if (sel !== idx) { sel = idx; syncSelection(false); } };
         row.onclick = () => pick(idx);
@@ -99,7 +109,13 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       const countText = result.total > shown.length
         ? `Showing ${shown.length} of ${result.total} steps`
         : `${result.total} ${result.total === 1 ? 'step' : 'steps'}`;
-      foot.textContent = q ? countText : `${countText} · type a step, path or topic`;
+      foot.textContent = '';
+      const left = document.createElement('span');
+      left.textContent = q ? countText : `${countText} · type a step, path or topic`;
+      const keys = document.createElement('span');
+      keys.className = 'finder-keys';
+      keys.textContent = '↑↓ move · ↵ jump · esc close';
+      foot.append(left, keys);
     }
   }
 
