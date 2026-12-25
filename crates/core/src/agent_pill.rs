@@ -33,9 +33,9 @@ pub enum Shape {
     Hidden,
     /// Off the page: a line at the sidebar's foot.
     Line,
-    /// One line over the page's foot.
+    /// One line over the page's foot, while it works.
     Pill,
-    /// The question, or why it could not run, with its buttons.
+    /// The question, the answer, or why it could not run, with its buttons.
     Grown,
 }
 
@@ -61,8 +61,7 @@ impl Pill {
             Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,
             Phase::Asks(_) => Shape::Grown,
             Phase::Answered | Phase::Failed if self.closed => Shape::Hidden,
-            Phase::Answered => Shape::Pill,
-            Phase::Failed => Shape::Grown,
+            Phase::Answered | Phase::Failed => Shape::Grown,
         }
     }
 
@@ -103,7 +102,7 @@ mod tests {
                     Phase::Asks(id) if p.put_off != Some(id) => assert_eq!(shape, Shape::Grown, "{p:?}"),
                     Phase::Asks(_) => assert_eq!(shape, Shape::Line, "{p:?}: a question is still in sight"),
                     Phase::Works => assert_ne!(shape, Shape::Hidden, "{p:?}: a run is always in sight"),
-                    Phase::Answered | Phase::Failed if !p.closed => assert!(shape.over_the_page(), "{p:?}"),
+                    Phase::Answered | Phase::Failed if !p.closed => assert_eq!(shape, Shape::Grown, "{p:?}"),
                     Phase::Answered | Phase::Failed => assert_eq!(shape, Shape::Hidden, "{p:?}"),
                 }
                 let mut next = p;
@@ -136,6 +135,6 @@ mod tests {
         p.put_away(Phase::Asks(7));
         assert_eq!(p.shape(Phase::Asks(7)), Shape::Line);
         assert_eq!(p.shape(Phase::Asks(8)), Shape::Grown, "another question is another matter");
-        assert_eq!(p.shape(Phase::Answered), Shape::Pill);
+        assert_eq!(p.shape(Phase::Answered), Shape::Grown);
     }
 }

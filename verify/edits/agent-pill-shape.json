@@ -25,9 +25,9 @@
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Answered => Shape::Pill,",
-  "replace": "Phase::Answered if self.minimized => Shape::Line,\n            Phase::Answered => Shape::Pill,",
-  "why": "a minimized answer does not come back"
+  "find": "Phase::Answered | Phase::Failed => Shape::Grown,",
+  "replace": "Phase::Answered | Phase::Failed => Shape::Pill,",
+  "why": "an ending comes back as one line"
  },
  {
   "file": "crates/core/src/agent_pill.rs",

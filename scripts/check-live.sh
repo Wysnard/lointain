@@ -488,7 +488,7 @@ run_18() {
   if nth 8 | grep -q 'Press “Pay now”'; then ok "a form that goes nowhere is no search"; else bad "not held: $(nth 8)"; fi
   if nth 9 | grep -q 'Send this message'; then ok "a send button with no name is held"; else bad "not held: $(nth 9)"; fi
   if nth 10 | grep -q 'Send this message'; then ok "Return in a message box is held, whatever button is beside it"; else bad "not held: $(nth 10)"; fi
-  if nth 11 | grep -q 'shape=Pill phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 11)"; fi
+  if nth 11 | grep -q 'shape=Grown phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 11)"; fi
   if grep -qF 'pressed: basket search read-more confirm' "$said" && ! grep -qE 'pressed:[a-z -]*(next|trash|hash|sent|plane|monthly)' "$said"; then ok "what looks was pressed, a yes was, a no was not"; else bad "pressed: $(grep -o 'pressed:[a-z -]*' "$said" | tail -1)"; fi
   if [ "$(grep -c 'just added to your task: .*only with parking' "$said")" = 1 ]; then ok "what was added reached the agent, once"; else bad "added words: $(grep -c 'only with parking' "$said")"; fi
 }

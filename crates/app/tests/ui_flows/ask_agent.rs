@@ -604,13 +604,29 @@ fn its_tabs_are_in_its_folder_and_the_person_s_own_wear_its_mark_while_it_uses_t
 // ---- Endings ------------------------------------------------------------------------------------
 
 #[test]
-fn the_answer_comes_back_in_one_line_and_opens_whole_with_a_follow_up() {
+fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     let (mut rt, fid) = running();
     click(&mut rt, "agent-put-away");
     let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
-    say(&mut rt, fid, Msg::Over(Ok(answer.into())));
-    assert_eq!(texts_in(&rt, "agent-line"), ["The last ferry leaves at 17:45."]);
+    lointain::agent_task::tell(&mut rt.state, fid, Msg::Over(Ok(answer.into())));
+    frames(&mut rt, 5);
+    // A press already on its way files nothing.
+    click(&mut rt, "agent-let-go");
+    assert!(rt.state.b.current().folder(fid).is_some());
+    frames(&mut rt, 120);
+    // Minimized or not, it is there to read at once, and the keys stay where they were.
+    assert!(has_key(&rt, "agent-pill") && !rt.state.bar.open);
+    assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
+    assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"]);
     assert!(rt.state.visible_toast().is_none(), "said once");
+    // Its folder does not say it again: the answer is one press away there.
+    let space = rt.state.b.active_space;
+    rt.update(|s, tx| {
+        s.b.set_folder_open(space, fid, true).unwrap();
+        tx.animated();
+    });
+    frames(&mut rt, 30);
+    assert!(!has_key(&rt, &format!("folder-result-{}", fid.0)) && has_key(&rt, &format!("folder-act-read-{}", fid.0)));
     option_return(&mut rt);
     assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
     assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
@@ -637,6 +653,18 @@ fn the_answer_comes_back_in_one_line_and_opens_whole_with_a_follow_up() {
     send_key(&mut rt, Key::Text("d".into()), Mods { ctrl: true, ..Default::default() });
     frames(&mut rt, 5);
     assert!(rt.state.b.current().folder(fid).is_some_and(|f| f.section == Section::Kept && f.task.is_some()), "⌃D keeps it with its answer");
+    assert!(!has_key(&rt, "agent-pill"), "filed, it is done with");
+}
+
+#[test]
+fn an_answer_is_filed_from_the_pill_itself() {
+    for (key, stays) in [("agent-keep", true), ("agent-let-go", false)] {
+        let (mut rt, fid) = running();
+        say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+        click(&mut rt, key);
+        assert!(!has_key(&rt, "agent-pill") && !rt.state.bar.open, "{key}");
+        assert_eq!(rt.state.b.current().folder(fid).is_some_and(|f| f.section == Section::Kept), stays, "{key}");
+    }
 }
 
 #[test]

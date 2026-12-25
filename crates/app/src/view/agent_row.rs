@@ -222,8 +222,8 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
         });
         let block = match f.task.is_some().then(|| ended(s, l, f)).flatten() {
             Some(why) => block.child(why),
-            // Folded, the folder shows two lines of its answer: enough to know it by.
-            None if f.task.is_some() => block.child(answer_line(l, format!("folder-result-{}", fid.0), line).max_lines(if f.open { usize::MAX } else { 2 })),
+            // Its answer is the pill's to show, and is one press away: not said twice.
+            None if f.task.is_some() => block,
             None => block.child(words(l, format!("folder-result-{}", fid.0), line, said)),
         };
         let block = match steps(s, l, f) {
@@ -235,10 +235,6 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     // A kept folder keeps its task's answer, while it is open.
     if f.owner.is_none() {
         let steps = steps(s, l, f)?;
-        let block = match f.task.as_deref().and_then(|t| t.sentence.as_deref()) {
-            Some(sentence) => block.child(answer_line(l, format!("folder-result-{}", fid.0), lointain_core::agent_row::quoted(lointain_core::agent_row::YOUR_AGENT, "", sentence))),
-            None => block,
-        };
         return Some(block.child(steps));
     }
     let run = run?;

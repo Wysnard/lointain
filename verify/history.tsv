@@ -6160,3 +6160,15 @@ ts	id	event	commit	hash	note	result
 2026-12-25T18:00:07Z	agent-ask-never-hangs	sync	ced83e70	d4a72cdd092dd27c	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
 2026-12-25T18:00:07Z	task-run-tabs	run	ced83e70	74f87975e98e2835	exit 0, 0.3 s	holds
 2026-12-25T18:00:07Z	task-run-tabs	sync	ced83e70	74f87975e98e2835	Read what changed since the last sync: #140 to #145 (key hints, tab numbers, ending the private Space, Linux build, the first Agent tab) and this branch, which takes that tab out; the property still says what the code does, and its check passes	holds
+2026-12-25T18:07:18Z	agent-pill-shape	mutate	8d653a74	71833be025a890ca	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-pill-shape.txt	killed 8 of 8
+2026-12-25T18:09:33Z	agent-words-kept	mutate	8d653a74	3d55ead2216a01cd	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/agent-words-kept.txt	killed 11 of 11
+2026-12-25T18:09:34Z	seam-sweep	run	8d653a74	5c79808f7de83db8	exit 0, 12.1 s	holds
+2026-12-25T18:09:46Z	seam-sweep	sync	8d653a74	5c79808f7de83db8	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:09:46Z	agent-run-tokens	run	8d653a74	46e74ac91f85d07f	exit 0, 9 s	holds
+2026-12-25T18:09:55Z	agent-run-tokens	sync	8d653a74	46e74ac91f85d07f	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:09:55Z	agent-ask-never-hangs	run	8d653a74	3090332e1e5b9167	exit 0, 6.4 s	holds
+2026-12-25T18:10:01Z	agent-ask-never-hangs	sync	8d653a74	3090332e1e5b9167	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:10:01Z	agent-pill-shape	run	8d653a74	71833be025a890ca	exit 0, 0.1 s	holds
+2026-12-25T18:10:02Z	agent-pill-shape	sync	8d653a74	71833be025a890ca	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds
+2026-12-25T18:10:02Z	agent-words-kept	run	8d653a74	3d55ead2216a01cd	exit 0, 5.4 s	holds
+2026-12-25T18:10:07Z	agent-words-kept	sync	8d653a74	3d55ead2216a01cd	Read this change: the answer grows the pill, and a task's folder no longer repeats it; the property still holds and its check passes	holds

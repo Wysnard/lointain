@@ -1434,6 +1434,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-pill-answered", |s| {
         demo_agent_answers(s);
     }),
+    // The folder opened: its answer is one press away, not said twice.
+    ("agent-pill-folder", |s| {
+        let fid = demo_agent_answers(s);
+        let space = s.b.active_space;
+        let _ = s.b.set_folder_open(space, fid, true);
+    }),
     ("agent-pill-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
     // A notice makes room for the pill.
     ("agent-pill-notice", |s| {
@@ -3848,10 +3854,11 @@ fn demo_agent_asks(s: &mut State) {
     crate::agent_rows::explain(s, fid, "Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.");
 }
 
-fn demo_agent_answers(s: &mut State) {
+fn demo_agent_answers(s: &mut State) -> lointain_core::FolderId {
     let fid = demo_agent(s);
     crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.".into())));
     crate::agent_rows::settle_buttons(s);
+    fid
 }
 
 fn demo_put_away(s: &mut State) {

@@ -229,7 +229,7 @@ pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
         return vec![];
     }
     let Some(t) = f.task.as_deref() else { return vec![] };
-    let read = t.sentence.as_ref().map(|_| if t.has_more() { Act::Read } else { Act::Copy });
+    let read = t.sentence.as_ref().map(|_| Act::Read);
     match &f.owner {
         Some(_) => fixes(s, f).into_iter().chain(read).collect(),
         // Kept: the answer stays to read while the folder is open.

@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_pill::
 # defect: crates/core/src/agent_pill.rs:59 edit: a minimized run is nowhere
 # exit: 101
-# digest: f9d36c957010748c
+# digest: eee9f57787ddd692
 FAIL  agent-pill-shape. a planted defect made the check fail at crates/core/src/agent_pill.rs:59: edit: a minimized run is nowhere (exit 101)
 running 2 tests
 agent_pill::tests::a_minimized_task_grows_for_its_question_and_goes_back_after --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- agent_pill::tests::a_minimized_task_grows_for_its_question_and_goes_back_after stdout ----
 
-thread 'agent_pill::tests::a_minimized_task_grows_for_its_question_and_goes_back_after' (15293286) panicked at crates/core/src/agent_pill.rs:133:9:
+thread 'agent_pill::tests::a_minimized_task_grows_for_its_question_and_goes_back_after' (15847724) panicked at crates/core/src/agent_pill.rs:132:9:
 assertion `left == right` failed
   left: Hidden
  right: Line
@@ -20,7 +20,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- agent_pill::tests::a_question_and_an_ending_are_never_out_of_sight_unasked stdout ----
 
-thread 'agent_pill::tests::a_question_and_an_ending_are_never_out_of_sight_unasked' (15293287) panicked at crates/core/src/agent_pill.rs:105:37:
+thread 'agent_pill::tests::a_question_and_an_ending_are_never_out_of_sight_unasked' (15847725) panicked at crates/core/src/agent_pill.rs:104:37:
 assertion `left != right` failed: Pill { minimized: true, put_off: Some(2), closed: true }: a run is always in sight
   left: Hidden
  right: Hidden
@@ -30,6 +30,6 @@ failures:
     agent_pill::tests::a_minimized_task_grows_for_its_question_and_goes_back_after
     agent_pill::tests::a_question_and_an_ending_are_never_out_of_sight_unasked
 
-test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 319 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 320 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

@@ -18,9 +18,9 @@ every defect
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another site. exit 101
   killed    crates/app/src/agent_task.rs:222  edit: what was added is dropped. exit 101
   killed    crates/app/src/agent_task.rs:786  edit: late additions are cut to the first. exit 101
-  killed    crates/app/src/agent_pill.rs:380  edit: an addition being typed answers a question that has just come up. exit 101
-  killed    crates/app/src/agent_pill.rs:447  edit: the tab that was chosen becomes the yes. exit 101
-  killed    crates/app/src/agent_pill.rs:272  edit: Escape closes an answer nobody read. exit 101
-  killed    crates/app/src/agent_pill.rs:350  edit: ⌘1 answers a question. exit 101
+  killed    crates/app/src/agent_pill.rs:382  edit: an addition being typed answers a question that has just come up. exit 101
+  killed    crates/app/src/agent_pill.rs:463  edit: the tab that was chosen becomes the yes. exit 101
+  killed    crates/app/src/agent_pill.rs:274  edit: Escape closes an answer nobody read. exit 101
+  killed    crates/app/src/agent_pill.rs:352  edit: ⌘1 answers a question. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another price. exit 101
-  killed    crates/app/src/agent_pill.rs:169  edit: the open card becomes the next task's. exit 101
+  killed    crates/app/src/agent_pill.rs:171  edit: the open card becomes the next task's. exit 101

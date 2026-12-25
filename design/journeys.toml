@@ -325,7 +325,7 @@ note = "One agent a Space: new words join its task, or come next."
 name = "It answers"
 scene = "agent-pill-answered"
 mark = "agent-pill"
-note = "The answer comes back in one line, and its folder closes."
+note = "The pill grows with the answer, and its folder closes. The keys stay in the page."
 
 [[journey.row.step]]
 name = "The whole answer"

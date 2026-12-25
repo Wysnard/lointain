@@ -50,6 +50,8 @@ struct Kept {
     over_ms: Option<u64>,
     /// The person has had its ending open on the card.
     read: bool,
+    /// The ending's buttons were drawn as ones that count.
+    ready: bool,
 }
 
 #[derive(Default)]
@@ -80,7 +82,7 @@ pub struct Pills {
 impl Pills {
     /// Space `space`'s agent is the run over `fid` from now on.
     pub fn begin(&mut self, space: SpaceId, fid: FolderId) {
-        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false });
+        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false, ready: false });
     }
 
     /// The task Space `space`'s pill is about.
@@ -406,7 +408,14 @@ fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
 }
 
 fn file(s: &mut State, fid: FolderId, keep: bool, tx: &mut Tx) {
-    s.close_bar(tx);
+    // The answer may have come up under a press meant for the page.
+    if !read(s, s.b.active_space) {
+        return;
+    }
+    if card_open(s) {
+        s.close_bar(tx);
+    }
+    put_away_now(s);
     if keep { s.convert_folder(fid, Section::Kept) } else { s.let_go_folder(fid) }
     tx.animated();
 }
@@ -435,6 +444,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let over = here(s).filter(|(_, p, shape)| p.over() && (shape.over_the_page() || card_open(s))).map(|_| s.b.active_space);
     for (sp, k) in &mut s.pills.by_space {
         k.over_ms = (over == Some(*sp)).then(|| k.over_ms.unwrap_or(now));
+        // Its buttons look ready once they are.
+        if let Some(at) = k.over_ms.filter(|_| !k.ready) {
+            k.ready = now >= at + ANSWER_GUARD_MS;
+            changed |= k.ready;
+            tx.wake_after(std::time::Duration::from_millis((at + ANSWER_GUARD_MS).saturating_sub(now) + 1));
+        }
+        k.ready &= k.over_ms.is_some();
     }
     if over.is_some() {
         s.agent_rows.now_ms = now;
@@ -627,6 +643,38 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
     r
 }
 
+/// The answer: its sentence, then the rest of it, at most `lines` of it where it cannot scroll.
+fn answer(l: &Look, f: &Folder, lines: Option<usize>) -> El {
+    let Some(task) = f.task.as_deref() else { return el() };
+    let sentence = task.sentence.clone().unwrap_or_default();
+    let out = col().w_full().gap(6.0).child(words(l, sentence.clone(), 18.0, 600.0).key("agent-answer").selectable(true).max_lines(4));
+    if !task.has_more() {
+        return out;
+    }
+    let all = agent_task::answer_text(task);
+    let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
+    let rest = rest.lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
+    let rest = words(l, rest, 14.0, 430.0).key("agent-answer-rest").selectable(true);
+    out.child(match lines {
+        Some(n) => rest.max_lines(n),
+        None => rest,
+    })
+}
+
+/// What to do with an answer, at the foot of it: copy it, and keep its folder or let it go. Their
+/// keys show on the card, which has the keys.
+fn filing(s: &State, l: &Look, f: &Folder, foot: El, keys: bool, ready: bool) -> El {
+    let fid = f.id;
+    let hint = |k: String| if keys { k } else { String::new() };
+    let foot = foot.child(Button::new(l, "Copy").small().quiet().disabled(!ready).keys(hint("⌘C".into())).press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy"));
+    // A folder already kept is the person's: there is nothing to file.
+    if f.owner.is_none() {
+        return foot;
+    }
+    foot.child(Button::new(l, "Keep").small().quiet().disabled(!ready).keys(hint(s.keymap.hint("folder.keep"))).press(move |s: &mut State, tx: &mut Tx| file(s, fid, true, tx)).key("agent-keep"))
+        .child(Button::new(l, "Let go").small().quiet().disabled(!ready).keys(hint(s.keymap.hint("folder.let_go"))).press(move |s: &mut State, tx: &mut Tx| file(s, fid, false, tx)).key("agent-let-go"))
+}
+
 /// Why it has no answer, and what to do about it.
 fn failure(s: &State, l: &Look, f: &Folder) -> El {
     let fid = f.id;
@@ -648,33 +696,27 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
     let f = folder(s, fid)?;
     let pal = palette(l);
     let body = if shape == Shape::Pill {
-        let run = agent_rows::running(s, f);
-        let line = match &run {
-            Some(r) => step(s, fid, r),
-            None => f.task.as_deref().and_then(|t| t.sentence.clone()).unwrap_or_default(),
-        };
-        // In a narrow page an answer takes a second line rather than lose its end.
-        let narrow = max_w < 440.0 && phase.over();
-        let mut r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().child(mark(l, 17.0))
-            .child({
-                let t = text(line).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0);
-                if narrow { t.wrap().max_lines(2) } else { t.truncate() }
-            });
-        if let Some(run) = run {
-            r = r.child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
-        }
-        let name = if phase.over() { "Read" } else { "Open" };
-        let keys = s.keymap.hint("agent.open");
-        r.child(Button::new(l, name).small().keys(keys).press(open).key("agent-open")).child(minimize(l, phase.over()))
+        let run = agent_rows::running(s, f)?;
+        let r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().child(mark(l, 17.0))
+            .child(text(step(s, fid, &run)).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate())
+            .child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
+        r.child(Button::new(l, "Open").small().keys(s.keymap.hint("agent.open")).press(open).key("agent-open")).child(minimize(l, false))
     } else {
         let inner = match asked(s, fid) {
             Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
+            None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 })),
             None => failure(s, l, f),
         };
         let keys = s.keymap.hint("agent.open");
         let mut c = col().w(max_w).child(head(s, l, fid, phase, None)).child(col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(16.0).child(inner));
         if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
             c = c.child(foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
+        }
+        if phase == Phase::Answered {
+            // Its pages, a follow-up, and what is longer than fits here are on the card.
+            let ready = read(s, s.b.active_space);
+            let more = Button::new(l, "Open").small().keys(keys).press(open).key("agent-open");
+            c = c.child(filing(s, l, f, foot(l), false, ready).child(spacer()).child(more));
         }
         c
     };
@@ -807,14 +849,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
             None => body,
         },
         Phase::Answered => {
-            let sentence = task.sentence.clone().unwrap_or_default();
-            let mut b = body.child(words(l, sentence.clone(), 18.0, 600.0).key("agent-answer").selectable(true).max_lines(4));
-            if task.has_more() {
-                let all = agent_task::answer_text(task);
-                let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
-                let rest = rest.lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
-                b = b.child(words(l, rest, 14.0, 430.0).key("agent-answer-rest").selectable(true));
-            }
+            let mut b = body.child(answer(l, f, None));
             if let Some(line) = next_line(s, l, "Next, once you close this") {
                 b = b.child(line);
             }
@@ -872,12 +907,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
             }
         }
         Phase::Answered => {
-            f = f.child(Button::new(l, "Copy").small().quiet().keys("⌘C").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy"));
-            // A folder already kept is the person's: there is nothing to file.
-            if folder(s, fid).is_some_and(|f| f.owner.is_some()) {
-                f = f.child(Button::new(l, "Keep").small().quiet().keys(s.keymap.hint("folder.keep")).press(move |s: &mut State, tx: &mut Tx| file(s, fid, true, tx)).key("agent-keep"))
-                    .child(Button::new(l, "Let go").small().quiet().keys(s.keymap.hint("folder.let_go")).press(move |s: &mut State, tx: &mut Tx| file(s, fid, false, tx)).key("agent-let-go"));
-            }
+            f = filing(s, l, task_folder, f, true, true);
         }
         Phase::Failed => {
             if let Some(first) = agent_rows::fixes(s, task_folder).first() {

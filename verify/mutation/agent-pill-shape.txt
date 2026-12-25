@@ -17,7 +17,7 @@ every defect
   killed    crates/core/src/agent_pill.rs:61  edit: a minimized run does not grow for a new question. exit 101
   killed    crates/core/src/agent_pill.rs:61  edit: a question put off is nowhere. exit 101
   killed    crates/core/src/agent_pill.rs:62  edit: a question comes up as a line of words. exit 101
-  killed    crates/core/src/agent_pill.rs:64  edit: a minimized answer does not come back. exit 101
+  killed    crates/core/src/agent_pill.rs:64  edit: an ending comes back as one line. exit 101
   killed    crates/core/src/agent_pill.rs:63  edit: a closed ending stays. exit 101
-  killed    crates/core/src/agent_pill.rs:73  edit: Minimize does nothing. exit 101
-  killed    crates/core/src/agent_pill.rs:78  edit: Close does nothing to an ending. exit 101
+  killed    crates/core/src/agent_pill.rs:72  edit: Minimize does nothing. exit 101
+  killed    crates/core/src/agent_pill.rs:77  edit: Close does nothing to an ending. exit 101
