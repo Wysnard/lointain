@@ -370,11 +370,12 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
 /// only its yes makes it, and what they typed is told to the agent.
 pub fn answer_words(s: &mut State, fid: FolderId, id: u64, words: &str, clock: f64) -> bool {
     settle(s);
-    let words = lointain_core::agent_task::clean_task(words);
-    if words.is_empty() {
+    if lointain_core::agent_task::too_long(words) {
+        crate::agent_task::refuse_long(s);
         return false;
     }
-    if lointain_core::agent_task::too_long(&words) {
+    let words = lointain_core::agent_task::clean_task(words);
+    if words.is_empty() {
         return false;
     }
     let Some(ending) = s.agent_rows.desk.say(fid, id, ms(clock)) else { return false };
@@ -589,9 +590,8 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         if s.agent_rows.told.contains(&id) {
             continue;
         }
-        // A task's question is its pill's in its Space, and from another the dot of that Space
-        // says it, as long as there are dots; private browsing gets the notice, as dots there are few.
-        if is_task(s, fid) && (row_reachable(s, fid) || (sidebar_showing(s) && !s.b.in_private())) {
+        // A task's question is its pill's in its Space.
+        if is_task(s, fid) && row_reachable(s, fid) {
             continue;
         }
         // One notice at a time: the next question has its turn when this one's is gone.
@@ -611,7 +611,10 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
         s.agent_rows.told.insert(id);
         // It stays until the question is seen, answered or gone: the run is waiting.
         let mut toast = Toast::persistent_info(note).with_action(ToastAction::ShowQuestion(fid.0)).with_source(ToastSource::Question(fid.0)).with_private(s.b.in_private());
-        toast.remaining_ms = None; // an action would otherwise put it on a timer
+        // Where the dots are in sight, that Space's says it after the notice has gone.
+        if !(is_task(s, fid) && sidebar_showing(s) && !s.b.in_private()) {
+            toast.remaining_ms = None; // an action would otherwise put it on a timer
+        }
         s.push_toast(toast);
         said = true;
     }

@@ -1,0 +1,25 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_risk::
+# defect: crates/core/src/agent_risk.rs:149 edit: Return in a message box sends it
+# exit: 101
+# digest: 56e91cb0d1cdbdcb
+FAIL  agent-risk-words. a planted defect made the check fail at crates/core/src/agent_risk.rs:149: edit: Return in a message box sends it (exit 101)
+running 4 tests
+. 1/4
+agent_risk::tests::a_link_and_a_search_are_reading_unless_they_say_otherwise_and_a_card_or_a_message_never_is --- FAILED
+..
+failures:
+
+---- agent_risk::tests::a_link_and_a_search_are_reading_unless_they_say_otherwise_and_a_card_or_a_message_never_is stdout ----
+
+thread 'agent_risk::tests::a_link_and_a_search_are_reading_unless_they_say_otherwise_and_a_card_or_a_message_never_is' (15300215) panicked at crates/core/src/agent_risk.rs:224:9:
+assertion failed: risk(&Target { message: true, ..button("") }).is_some()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_risk::tests::a_link_and_a_search_are_reading_unless_they_say_otherwise_and_a_card_or_a_message_never_is
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 317 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

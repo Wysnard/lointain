@@ -5954,3 +5954,9 @@ ts	id	event	commit	hash	note	result
 2026-12-25T17:08:26Z	browser-break-scenarios	sync	2176bc20	62ef7ece7bd9bc07	Pre-existing main property untouched by docs/faster-docs-user-paths; verified passing on HEAD	holds
 2026-12-25T17:14:02Z	docs-routing-cache	run	a32318ed	c3d8bd0065d6f3f0	exit 0, 0.6 s	holds
 2026-12-25T17:14:19Z	docs-routing-cache	sync	a32318ed	c3d8bd0065d6f3f0	Merged origin/main update to crates/docs/src/pages.rs; all 12 cargo test -p lointain-docs tests pass	holds
+2026-12-25T17:13:18Z	agent-pill-shape	add	0e54f974	402474a835f1bb86	Whatever a task does and the person did with its pill, a run is always in sight, an open question is over the page until it is put off and then a line, an ending is over the page until it is closed, putting a thing away leaves nothing over the page and hides nothing else that waits, and progress never changes the shape	unchecked
+2026-12-25T17:13:18Z	agent-risk-words	add	0e54f974	3ccf2ca964f556fc	A press whose words pay, book, send, publish, delete or cancel, any form with a card and Return in a message box wait for a yes; words that only look do not; a yes to the agent's own question covers only the kind of step it asks to make	unchecked
+2026-12-25T17:13:18Z	agent-pill-shape	run	0e54f974	402474a835f1bb86	exit 0, 0.2 s	holds
+2026-12-25T17:13:18Z	agent-risk-words	run	0e54f974	3ccf2ca964f556fc	exit 0, 0.2 s	holds
+2026-12-25T17:14:09Z	agent-pill-shape	mutate	0e54f974	402474a835f1bb86	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-pill-shape.txt	killed 8 of 8
+2026-12-25T17:14:56Z	agent-risk-words	mutate	0e54f974	3ccf2ca964f556fc	killed 13, survived 2, invalid 0. 15 planted. Report in verify/mutation/agent-risk-words.txt	killed 13 of 15

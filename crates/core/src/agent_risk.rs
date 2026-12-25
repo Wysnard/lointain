@@ -70,7 +70,7 @@ const THINGS: &[&str] = &[
 /// Of [`BOOKS`], the verbs that matter with nothing beside them, or with anything.
 #[rustfmt::skip]
 const ALONE: &[&str] = &[
-    "book", "reserve", "confirm", "subscribe", "submit", "transfer", "withdraw", "bid",
+    "book", "reserve", "confirm", "subscribe", "submit", "transfer", "withdraw", "bid", "register", "sign up", "join now", "apply now", "get tickets", "enroll", "enrol",
     "réserver", "confirmer", "souscrire", "virer", "reservieren", "bestätigen", "überweisen",
     "reservar", "confirmar", "transferir", "prenota", "conferma", "ordina", "trasferisci",
 ];
@@ -190,7 +190,7 @@ mod tests {
         for (w, want) in [
             ("Confirm booking", Pays), ("Pay £12.40", Pays), ("Pay now", Pays), ("Buy now", Pays), ("Place order", Pays), ("Place your order", Pays), ("Complete booking", Pays), ("Make payment", Pays),
             ("Confirm details and pay", Pays), ("Buy now, pay later", Pays), ("Pay with gift code", Pays), ("Confirm booking for 2 adults, 14 March to 16 March, £280", Pays), ("Submit", Pays), ("Subscribe", Pays),
-            ("BOOK NOW", Pays), ("Reserve a table", Pays), ("Start free trial", Pays), ("Proceed and pay", Pays),
+            ("BOOK NOW", Pays), ("Reserve a table", Pays), ("Start free trial", Pays), ("Proceed and pay", Pays), ("Get tickets", Pays), ("Apply now", Pays), ("Register", Pays), ("Sign up", Pays),
             ("Send", Sends), ("Send message", Sends), ("Post", Sends), ("Post review", Sends), ("Publish", Sends), ("Reply", Sends), ("Submit review", Sends), ("Invite people", Sends),
             ("Delete account", Undoes), ("Delete", Undoes), ("Remove", Undoes), ("Cancel my subscription", Undoes), ("Cancel booking", Undoes), ("Change password", Undoes),
             ("Valider et payer", Pays), ("Finaliser la commande", Pays), ("Passer la commande", Pays), ("Réserver", Pays), ("Envoyer", Sends), ("Supprimer", Undoes), ("Annuler la réservation", Undoes),
@@ -242,6 +242,8 @@ mod tests {
             ("Keep your booking or cancel booking?", "Keep it", None),
             ("Cancel the booking?", "Keep it", None),
             ("Check the return ferry too?", "Yes", None),
+            ("Check how to pay the deposit?", "Yes", None),
+            ("Pay the deposit or the full price?", "Yes", None),
         ] {
             assert_eq!(asked_for(q, yes), want, "{q} / {yes}");
         }

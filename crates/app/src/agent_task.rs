@@ -228,6 +228,12 @@ pub fn take_added(s: &mut State, fid: FolderId) -> Vec<String> {
     new
 }
 
+/// Whether the agent of `fid` has been told all that was added.
+pub fn heard(s: &State, fid: FolderId) -> bool {
+    let added = folder(s, fid).and_then(|f| f.task.as_deref()).map_or(0, |t| t.added.len());
+    s.tasks.live.get(&fid).is_none_or(|l| l.told >= added)
+}
+
 /// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
 /// the site the agent is on, so they are asked once. Any other answer ends an older yes.
 pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, now_ms: u64) {
@@ -243,7 +249,7 @@ pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str) -> bool 
     s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|(was, on, until)| was == step && on == host && now < until)
 }
 
-fn refuse_long(s: &mut State) {
+pub(crate) fn refuse_long(s: &mut State) {
     s.notify(format!("That is too long for your agent: keep a task under {MAX_TASK} characters."));
 }
 
@@ -356,12 +362,11 @@ pub fn stop(s: &mut State, fid: FolderId) {
     let waiting = s.b.folder_space(fid).and_then(|sp| s.pills.next.remove(&sp)).map_or(0, |q| q.len());
     if running(s, fid) {
         let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
-        let with = match waiting {
-            0 => String::new(),
-            1 => ", with the request that waited".to_string(),
-            n => format!(", with the {n} requests that waited"),
-        };
-        s.notify(format!("Stopped{with}. Its tabs are in “{name}”"));
+        s.notify(match waiting {
+            0 => format!("Stopped. Its tabs are in “{name}”"),
+            1 => "Stopped. The request that waited is dropped too".to_string(),
+            n => format!("Stopped. The {n} requests that waited are dropped too"),
+        });
     }
     end(s, fid, Outcome::Stopped, None);
 }
@@ -771,13 +776,14 @@ pub fn follow(s: &mut State, fid: FolderId, words: &str, clock: f64) -> bool {
 }
 
 fn follow_with(s: &mut State, fid: FolderId, words: &str, added: &[String], clock: f64) -> bool {
+    // Before it is cut: its end may be the limit the person set.
+    if task::too_long(words) {
+        refuse_long(s);
+        return false;
+    }
     let words = task::clean_task(words);
     let Some(space) = s.b.folder_space(fid) else { return false };
     if words.is_empty() || !s.config.agents.ask || s.b.space(space).is_none_or(|x| x.private) || running(s, fid) {
-        return false;
-    }
-    if task::too_long(&words) {
-        refuse_long(s);
         return false;
     }
     if busy_in(s, space).is_some() {

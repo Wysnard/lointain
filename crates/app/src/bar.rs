@@ -466,7 +466,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 tx.instant();
             })
         }));
-    } else if !s.bar.query.text.trim().is_empty() && count > 0 {
+    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent {
         head = head.child(memo("bar-count", (count, look_key), || {
             let n = format!("{count} result{}", if count == 1 { "" } else { "s" });
             text(n).font(l.font(12.0, 400.0)).color(bar_meta_color(&l, false)).shrink_by(0.0)

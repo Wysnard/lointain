@@ -1,0 +1,56 @@
+[
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "l.told += new.len();",
+  "replace": "l.told += 0;",
+  "why": "what was added is told again and again"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "was == step && on == host && now < until",
+  "replace": "now < until",
+  "why": "a yes covers any press"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "was == step && on == host && now < until",
+  "replace": "was == step && now < until",
+  "why": "a yes covers another site"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "t.added.push(words);",
+  "replace": "",
+  "why": "what was added is dropped"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "    t.added = added.to_vec();\n",
+  "replace": "",
+  "why": "late additions are cut to the first"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "Phase::Asks(id) if s.pills.answers == Some(id) =>",
+  "replace": "Phase::Asks(id) =>",
+  "why": "an addition being typed answers a question that has just come up"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "        s.pills.answers = None;\n        s.bar.sel = usize::MAX;\n        changed = true;",
+  "replace": "        changed = true;",
+  "why": "the tab that was chosen becomes the yes"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": ".filter(|p| p.over() && read(s, space))",
+  "replace": ".filter(|p| p.over())",
+  "why": "Escape closes an answer nobody read"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "matches!(list[i], CardRow::Tab(_)).then(||",
+  "replace": "Some(()).map(|_|",
+  "why": "⌘1 answers a question"
+ }
+]

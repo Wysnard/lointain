@@ -1,0 +1,36 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib agent_risk::
+mutate agent-risk-words
+files crates/core/src/agent_risk.rs
+planted 15 edits from the list you wrote.
+killed    13. The check failed on a planted defect.
+survived  2. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     13 of 15 caught of the defects that ran, 86.7%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/agent_risk.rs:176  edit: "Keep or cancel?" covers the cancelling
+  crates/core/src/agent_risk.rs:176  edit: "Check the book price?" covers paying
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/agent_risk.rs:149  edit: Return in a message box sends it. exit 101
+  killed    crates/core/src/agent_risk.rs:152  edit: a card form with a plain button is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:131  edit: "Confirm and pay" is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:134  edit: Delete is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:134  edit: a dialog's Cancel is held. exit 101
+  killed    crates/core/src/agent_risk.rs:134  edit: "Cancel booking" is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:138  edit: Send is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:138  edit: "Read post" is held. exit 101
+  killed    crates/core/src/agent_risk.rs:144  edit: "Complete booking" is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:144  edit: "Confirm" alone is pressed. exit 101
+  killed    crates/core/src/agent_risk.rs:160  edit: every link that says Book is held. exit 101
+  killed    crates/core/src/agent_risk.rs:160  edit: a link that pays is followed. exit 101
+  survived  crates/core/src/agent_risk.rs:176  edit: "Keep or cancel?" covers the cancelling
+  killed    crates/core/src/agent_risk.rs:176  edit: "Keep it" covers the cancelling. exit 101
+  survived  crates/core/src/agent_risk.rs:176  edit: "Check the book price?" covers paying

@@ -36,7 +36,7 @@ const PILL_W: f32 = 660.0;
 const GROWN_W: f32 = 600.0;
 const CARD_W: f32 = 640.0;
 /// The tabs the card lists, which ⌘1 to ⌘9 go to.
-const MAX_ROWS: usize = 6;
+const MAX_ROWS: usize = 9;
 const ROW_H: f32 = 38.0;
 pub const LINE_H: f32 = 38.0;
 
@@ -67,8 +67,10 @@ pub struct Pills {
     pub key: AgentKey,
     /// The Space the open card is about, and what it was at when its rows were last chosen from.
     card: Option<(SpaceId, Phase)>,
-    /// The question that was in sight when what is on the card's field was typed.
+    /// The question what is on the card's field is typed for.
     answers: Option<u64>,
+    /// The question the card was opened on: what is typed there is for it from the first letter.
+    opened_on: Option<u64>,
     /// What was last drawn over the page: a change of size is measured again.
     drawn: Option<(FolderId, Shape)>,
 }
@@ -171,6 +173,11 @@ pub fn unread(s: &State, space: SpaceId, was: Option<FolderId>) -> bool {
 
 /// The room a notice leaves under it for the pill.
 pub fn clearance(s: &State) -> f32 {
+    if card_open(s) {
+        let card = s.bar.card_rect.map_or(0.0, |r| r[3]);
+        // In a window the card fills, a notice is at its top edge rather than behind it.
+        return (card + 10.0).min(s.slot.map_or(f32::MAX, |r| r[3] - 2.0 * crate::toast::BOTTOM_INSET - crate::toast::PILL_MIN_H)).max(0.0);
+    }
     match over_the_page(s) {
         Some(_) => s.pills.measured.map_or(PILL_H, |m| m[1]) + 10.0,
         None => 0.0,
@@ -196,11 +203,13 @@ pub fn open(s: &mut State, tx: &mut Tx) {
     let draft = s.pills.by_space.get(&s.b.active_space).map(|k| k.draft.clone()).unwrap_or_default();
     s.bar.query = TextEdit::new(&draft);
     s.bar.query.set_selection(draft.len(), draft.len());
+    s.bar.last_len = draft.len();
     // Nothing is selected: a Return that was meant for the page answers nothing. Nor does a draft
     // from before: it is still what they were adding.
     s.bar.sel = usize::MAX;
     s.pills.answers = None;
     s.pills.card = here(s).map(|(_, p, _)| (s.b.active_space, p));
+    s.pills.opened_on = here(s).and_then(|(_, p, _)| if let Phase::Asks(id) = p { Some(id) } else { None });
 }
 
 /// The ending has been in front of the person long enough to be closed on purpose.
@@ -209,19 +218,24 @@ fn read(s: &State, space: SpaceId) -> bool {
     s.pills.by_space.get(&space).is_some_and(|k| k.over_ms.is_some_and(|at| now >= at + ANSWER_GUARD_MS))
 }
 
-/// The card is closing, or another mode of the bar takes its place: what was typed is kept, and an
-/// ending that was read has done its work.
+/// The card is closing, or another mode of the bar takes its place: what was typed is kept. An
+/// ending goes back to its pill: only [`dismiss`] closes it.
 pub fn closing(s: &mut State) {
     // By the Space it was opened in: the person may be in another by now.
     let Some((space, _)) = s.pills.card.take_if(|_| s.bar.open && s.bar.mode == BarMode::Agent) else { return };
     let draft = s.bar.query.text.clone();
-    let ending = s.pills.of(space).and_then(|fid| phase(s, fid)).filter(|p| p.over() && read(s, space));
     if let Some(k) = s.pills.by_space.get_mut(&space) {
         k.draft = draft;
-        if let Some(p) = ending {
-            k.pill.put_away(p);
-        }
     }
+}
+
+/// Escape on the card: back to the page from a task that goes on, and done with one that is over,
+/// once it could be read.
+fn dismiss(s: &mut State, tx: &mut Tx) {
+    if here(s).is_some_and(|(_, p, _)| p.over()) {
+        put_away_now(s);
+    }
+    s.close_bar(tx);
 }
 
 /// Off the page: into the sidebar while it works or asks, closed once it is over.
@@ -321,6 +335,22 @@ fn number(list: &[CardRow], i: usize) -> Option<usize> {
     matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())
 }
 
+/// Settles what the words on the card's field are for, as they are typed. A question's answer is
+/// one begun with the question in front of the person: words begun before it came up go on being
+/// an addition.
+fn typed_for(s: &mut State) {
+    let began = s.bar.last_len == 0;
+    s.bar.last_len = s.bar.query.text.len();
+    let Some((fid, Phase::Asks(id), _)) = here(s) else {
+        s.pills.answers = None;
+        return;
+    };
+    let could_read = s.pills.opened_on == Some(id) || s.agent_rows.desk.on(fid).is_some_and(|q| q.armed(s.agent_rows.now_ms));
+    if began {
+        s.pills.answers = could_read.then_some(id);
+    }
+}
+
 /// The words typed on the card: they join the task while it works, answer its question when they
 /// were typed for it, or ask it something more once it is over.
 fn send(s: &mut State, tx: &mut Tx) {
@@ -331,6 +361,7 @@ fn send(s: &mut State, tx: &mut Tx) {
     }
     let sent = match phase {
         Phase::Works => agent_task::add(s, fid, &words),
+        // Too soon to have read it: the words stay where they are, and Return works in a moment.
         Phase::Asks(id) if s.pills.answers == Some(id) => agent_rows::answer_words(s, fid, id, &words, tx.clock()),
         // Typed before the question came up.
         Phase::Asks(_) => agent_task::add(s, fid, &words) && {
@@ -344,6 +375,7 @@ fn send(s: &mut State, tx: &mut Tx) {
         s.bar.query = TextEdit::new("");
         // The keys stay in the field: one more thing to add is typed right after.
         s.bar.query.focused = true;
+        s.bar.last_len = 0;
         if !stays {
             s.close_bar(tx);
         }
@@ -481,8 +513,14 @@ fn did(s: &State, fid: FolderId, v: &Visit, phase: Phase) -> String {
 /// The question as it is put: the agent's words quoted, Lointain's own plain.
 fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
     let q = s.agent_rows.desk.on(fid)?;
+    let known = || {
+        let log = s.runs.log(fid)?;
+        let page = s.b.tab(log.last?.1)?.label();
+        let said = log.said.as_ref().map(|w| format!(" Your agent last said “{w}”.")).unwrap_or_default();
+        Some(format!("The page is “{page}”.{said} Nothing is pressed until you say so."))
+    };
     Some(match (q.ours, &q.details) {
-        (true, _) => (q.text.clone(), "Your agent wants to press it. Nothing is pressed until you say so.".into()),
+        (true, _) => (q.text.clone(), known().unwrap_or_else(|| "Nothing is pressed until you say so.".into())),
         (false, Some(d)) => (format!("“{}”", q.text), format!("“{d}”")),
         (false, None) => (format!("“{}”", q.text), "Your answer goes to your agent only.".into()),
     })
@@ -523,7 +561,7 @@ fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) 
 }
 
 /// The two answers and a look at the page the question is about.
-fn answers(s: &State, l: &Look, fid: FolderId) -> El {
+fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
     let Some(q) = s.agent_rows.desk.on(fid) else { return el() };
     let (id, armed) = (q.id, q.armed(s.agent_rows.now_ms));
     let one = |label: &str, yes: bool, key: &'static str| {
@@ -541,12 +579,17 @@ fn answers(s: &State, l: &Look, fid: FolderId) -> El {
         tx.live_only();
         tx.wake_after(std::time::Duration::ZERO);
     }));
-    if let Some((_, tab, _)) = s.runs.log(fid).and_then(|l| l.last).filter(|(_, t, _)| s.b.tab(*t).is_some() && s.b.current().active != Some(*t)) {
-        r = r.child(Button::new(l, "See the page").quiet().press(move |s: &mut State, tx: &mut Tx| {
+    let Some((_, tab, _)) = s.runs.log(fid).and_then(|l| l.last).filter(|(_, t, _)| s.b.tab(*t).is_some() && s.b.current().active != Some(*t)) else { return r };
+    let see = Button::new(l, "See the page").quiet().press(move |s: &mut State, tx: &mut Tx| {
             s.select(tab);
             tx.animated();
-        }).key("agent-see"));
+        }).key("agent-see");
+    // About what the three take side by side: with long answers it has a line of its own.
+    let wide = 7.6 * (q.yes.chars().count() + q.no.chars().count() + 12) as f32 + 3.0 * 28.0 + 16.0;
+    if wide > max_w - 64.0 {
+        return col().w_full().gap(6.0).child(r).child(row().child(see));
     }
+    r = r.child(see);
     r
 }
 
@@ -576,18 +619,22 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
             Some(r) => step(s, fid, r),
             None => f.task.as_deref().and_then(|t| t.sentence.clone()).unwrap_or_default(),
         };
-        let mut r = row().h(PILL_H).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().child(mark(l, 17.0))
-            .child(text(line).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).truncate().min_w(0.0).shrink_by(1.0));
+        // In a narrow page an answer takes a second line rather than lose its end.
+        let narrow = max_w < 440.0 && phase.over();
+        let mut r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().child(mark(l, 17.0))
+            .child({
+                let t = text(line).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0);
+                if narrow { t.wrap().max_lines(2) } else { t.truncate() }
+            });
         if let Some(run) = run {
             r = r.child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
         }
         let name = if phase.over() { "Read" } else { "Open" };
-        // In a narrow page the words need the room more than the key.
-        let keys = if max_w < 440.0 { String::new() } else { s.keymap.hint("agent.open") };
+        let keys = s.keymap.hint("agent.open");
         r.child(Button::new(l, name).small().keys(keys).press(open).key("agent-open")).child(minimize(l, phase.over()))
     } else {
         let inner = match asked(s, fid) {
-            Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid).pt(8.0)),
+            Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
             None => failure(s, l, f),
         };
         let keys = s.keymap.hint("agent.open");
@@ -676,11 +723,15 @@ pub fn line(s: &State, l: &Look) -> Option<El> {
 pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
     let (fid, phase, _) = here(s).filter(|(.., shape)| *shape == Shape::Line)?;
     let waits = phase != Phase::Works;
-    let said = if waits { "Needs you".to_string() } else { step(s, fid, &agent_rows::running(s, folder(s, fid)?)?) };
+    let run = agent_rows::running(s, folder(s, fid)?);
+    let said = if waits { "Needs you".to_string() } else { step(s, fid, run.as_ref()?) };
     let mut r = row().key("agent-minimized").role("button").focusable(false).label(format!("Your agent: {said}")).h(26.0).px(8.0).gap(7.0).center_y().radius(7.0).shrink_by(0.0)
         .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.055 })).hover_fill(l.ink.alpha(if l.dark { 0.15 } else { 0.10 })).cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, 14.0));
     if wide || waits {
         r = r.child(text(said).key("agent-line").font(l.font(12.0, if waits { 620.0 } else { 500.0 })).color(if waits { l.command_tone().ink } else { l.ink }).truncate().max_w(220.0));
+    }
+    if let Some(run) = run.filter(|_| !waits) {
+        r = r.child(text(run.time).font(l.font(11.0, 450.0).features("'tnum' 1")).color(l.muted).shrink_by(0.0));
     }
     Some(r)
 }
@@ -700,8 +751,8 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
     let list = rows(s);
 
     let mut body = col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(8.0).gap(4.0);
-    // Head, field and foot, and a row for each thing listed: what is left is the answer's.
-    let left = (area[3] - 40.0 - 150.0 - list.len() as f32 * ROW_H).clamp(60.0, 340.0);
+    // What the head, the field and the foot leave: more than that scrolls.
+    let room = (area[3] - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 460.0);
     body = match phase {
         Phase::Works => {
             let mut b = body;
@@ -710,11 +761,19 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
             }
             if let Some(w) = task.added.last() {
                 let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
-                b = b.child(quiet(l, format!("You added: “{w}”{more}"), 13.0).key("agent-added").max_lines(2));
+                b = b.child(quiet(l, format!("You added: “{w}”{more}. {}", if agent_task::heard(s, fid) { "It has this" } else { "It hears this at its next step" }), 13.0).key("agent-added").max_lines(2));
             }
             if let Some(next) = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty()) {
                 let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
-                b = b.child(quiet(l, format!("Next: “{}”{more}", next[0]), 13.0).key("agent-next").max_lines(1));
+                let line = text(format!("Next: “{}”{more}", next[0])).key("agent-next").font(l.font(13.0, 440.0)).color(pal.muted).truncate().min_w(0.0).shrink_by(1.0);
+                let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(|s: &mut State, tx: &mut Tx| {
+                    let space = s.b.active_space;
+                    if let Some(q) = s.pills.next.get_mut(&space) {
+                        q.pop_front();
+                    }
+                    tx.animated();
+                }).key("agent-next-drop");
+                b = b.child(row().w_full().gap(4.0).center_y().child(line).child(drop));
             }
             b
         }
@@ -729,8 +788,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
                 let all = agent_task::answer_text(task);
                 let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
                 let rest = rest.lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
-                b = b.child(col().key("agent-scroll").w_full().max_h(left).scroll(ScrollSpec::default()).focusable(true).label("The whole answer")
-                    .child(words(l, rest, 14.0, 430.0).key("agent-answer-rest").selectable(true)));
+                b = b.child(words(l, rest, 14.0, 430.0).key("agent-answer-rest").selectable(true));
             }
             b
         }
@@ -738,14 +796,16 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
     };
 
     let mut c = col().key("agent-card").role("dialog").label("Your agent").w(w).radius(RADIUS).fill(pal.fill).border(1.0, pal.edge)
-        .child(head(s, l, fid, phase, run.as_ref().map(|r| r.time.clone()))).child(body);
+        .child(head(s, l, fid, phase, run.as_ref().map(|r| r.time.clone())));
+    let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).child(body);
     if !list.is_empty() {
         let mut out = col().w_full().px(8.0).pb(6.0);
         for (i, r) in list.iter().enumerate() {
             out = out.child(card_row(s, l, fid, phase, i, *r));
         }
-        c = c.child(out);
+        inside = inside.child(out);
     }
+    c = c.child(inside);
     let placeholder = match phase {
         Phase::Works => "Add or change something: it keeps working",
         Phase::Asks(_) => "Or answer in your own words",
@@ -754,17 +814,14 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
     };
     let field = text_input(&s.bar.query, l.font(14.0, 450.0)).key(crate::bar::INPUT).label(placeholder).placeholder(placeholder, pal.muted).color(pal.ink).caret(l.accent, l.accent.alpha(0.3))
         .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
-            // What is typed now is the choice, and is for the question that can be read, if any.
+            // What is typed now is the choice.
             s.bar.sel = usize::MAX;
-            s.pills.answers = here(s).and_then(|(fid, p, _)| match p {
-                Phase::Asks(id) if s.agent_rows.desk.on(fid).is_some_and(|q| q.armed(s.agent_rows.now_ms)) => Some(id),
-                _ => None,
-            });
+            typed_for(s);
             tx.instant();
         }).on_input_key(on_key);
     c = c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field));
 
-    let narrow = w < 520.0;
+    let (narrow, task_folder) = (w < 520.0, f);
     let act = |keys: &str, what: &'static str| ui_bar::hint(l, keys, what);
     let mut f = foot(l);
     match phase {
@@ -776,8 +833,14 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
         }
         Phase::Asks(_) => {
             f = f.child(act("↑↓", "Choose"));
-            if s.bar.sel < list.len() || !s.bar.query.text.trim().is_empty() {
-                f = f.child(act("↵", "Answer"));
+            let typed = !s.bar.query.text.trim().is_empty();
+            if s.bar.sel < list.len() || typed {
+                let what = match list.get(s.bar.sel) {
+                    Some(CardRow::Tab(_)) => "Go there",
+                    None if s.pills.answers.is_none() => "Add",
+                    _ => "Answer",
+                };
+                f = f.child(act("↵", what));
             }
         }
         Phase::Answered => {
@@ -788,13 +851,17 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
                     .child(Button::new(l, "Let go").small().quiet().keys(s.keymap.hint("folder.let_go")).press(move |s: &mut State, tx: &mut Tx| file(s, fid, false, tx)).key("agent-let-go"));
             }
         }
-        Phase::Failed => {}
+        Phase::Failed => {
+            if let Some(first) = agent_rows::fixes(s, task_folder).first() {
+                f = f.child(act("↵", first.words()));
+            }
+        }
     }
     f = f.child(spacer());
     if !phase.over() {
         f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
     }
-    c = c.child(f.child(act("esc", "Close")));
+    c = c.child(f.child(act("esc", if phase.over() { "Close" } else if narrow { "Back" } else { "Back to your page" })));
 
     let (y, blur, shade) = pal.shadow;
     let c = c
@@ -854,7 +921,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let (list, empty) = (rows(s), s.bar.query.text.is_empty());
     let n = list.len();
     match ev.key {
-        Key::Escape => s.close_bar(tx),
+        Key::Escape => dismiss(s, tx),
         Key::Enter if ev.mods.alt => {
             if !tx.key_repeat() {
                 put_away(s, tx);
@@ -866,10 +933,25 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter => match list.get(s.bar.sel).copied() {
             Some(r) => run_row(s, r, tx),
             None if !empty => send(s, tx),
-            None => {}
+            None => {
+                if phase == Phase::Failed
+                    && read(s, s.b.active_space)
+                    && let Some(act) = folder(s, fid).and_then(|f| agent_rows::fixes(s, f).first().copied())
+                {
+                    press(s, fid, act, tx);
+                }
+            }
         },
-        Key::Down if n > 0 => s.bar.sel = if s.bar.sel >= n { 0 } else { (s.bar.sel + 1) % n },
-        Key::Up if n > 0 => s.bar.sel = if s.bar.sel >= n { n - 1 } else { (s.bar.sel + n - 1) % n },
+        Key::Down | Key::Up if n > 0 => {
+            let (down, sel) = (ev.key == Key::Down, s.bar.sel);
+            s.bar.sel = match (down, sel >= n) {
+                (true, true) => 0,
+                (true, false) => (sel + 1) % n,
+                (false, true) => n - 1,
+                (false, false) => (sel + n - 1) % n,
+            };
+            tx.scroll_into_view(format!("agent-row-{}", s.bar.sel));
+        }
         _ if ev.is_command('.') && !phase.over() => press(s, fid, Act::Stop, tx),
         _ if ev.is_command('c') && phase == Phase::Answered && { let (a, b) = s.bar.query.range(); a == b } => press(s, fid, Act::Copy, tx),
         _ => {
