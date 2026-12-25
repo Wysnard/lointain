@@ -1,0 +1,70 @@
+name: Deploy board
+
+# Draws the board (scripts/board.py: the user paths in design/journeys.toml, as pictures of the
+# code) and publishes it to the Cloudflare Pages project `lointain-board`:
+# https://lointain-board.pages.dev, open to anyone with the link and kept out of search engines.
+# On a Mac, because the scenes are the Mac app's. Uses the same two secrets as deploy-site.yml.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/core/**"
+      - "crates/ui/**"
+      - "crates/app/src/**"
+      - "defaults/**"
+      - "design/board.html"
+      - "design/journeys.toml"
+      - "scripts/board.py"
+      - "Cargo.lock"
+      - ".github/workflows/deploy-board.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-board
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Prepare CEF cache directory
+        run: mkdir -p /Users/Shared/lointain/cef-cache
+
+      # test.yml's cache: the app links CEF even to draw without it.
+      - name: Cache CEF binaries
+        uses: actions/cache@v6
+        with:
+          path: /Users/Shared/lointain/cef-cache
+          key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+
+      - name: Draw the board
+        run: python3 -I scripts/board.py
+
+      # The first run makes the project; later ones are told it exists, which is fine. A real
+      # problem (a bad token) fails the deploy below.
+      - name: Make the Pages project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages project create lointain-board --production-branch=main || true
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy target/board/site --project-name=lointain-board --branch=main
