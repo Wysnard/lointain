@@ -3,6 +3,7 @@
 
 use lointain_core::url;
 use lointain_core::TabId;
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, Cx, El, Tx, col, el, icon, row, spacer, text};
 
 use crate::drag;
@@ -252,39 +253,8 @@ fn strip_button(
     active: bool,
     f: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let rest = if !enabled {
-        l.muted.alpha(0.42)
-    } else if active {
-        l.ink
-    } else if l.dark {
-        l.ink.alpha(0.84)
-    } else {
-        sidebar_icon(l)
-    };
-    let mut glyph_el = icon(glyph, 16.0).color(rest);
-    if enabled && !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
-    }
-    let mut b = row()
-        .key(key)
-        .size(27.0, 27.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(label)
-        .shrink_by(0.0)
-        .child(glyph_el);
-    if active {
-        b = b.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.065) });
-    }
-    if enabled {
-        b.hover_group()
-            .hover_fill(if l.dark { l.wash(0.08) } else { sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .on_press(f)
-    } else {
-        b
-    }
+    // A click must not take the keys from the page.
+    IconButton::new(l, glyph, label).disabled(!enabled).open(active).press(f).key(key).focusable(false)
 }
 
 /// The 38pt focused-mode top strip shown while the sidebar is hidden: traffic-light clearance,
@@ -483,30 +453,8 @@ pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover 
 use lointain_ui::sidebar::{ink as sidebar_ink, regular as sidebar_regular};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    let rest = if enabled {
-        if l.dark { l.ink.alpha(0.82) } else { sidebar_icon(l) }
-    } else {
-        l.muted.alpha(0.45)
-    };
-    let mut glyph_el = icon(glyph, 17.0).color(rest);
-    if enabled && !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
-    }
-    let b = row()
-        .size(30.0, 28.0)
-        .center()
-        .radius(7.0)
-        .role("button")
-        .label(label.to_string())
-        .child(glyph_el);
-    if enabled {
-        b.hover_group()
-            .hover_fill(if l.dark { l.wash(0.08) } else { sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .on_press(f)
-    } else {
-        b
-    }
+    // A click must not take the keys from the page.
+    IconButton::new(l, glyph, label).disabled(!enabled).press(f).focusable(false)
 }
 
 fn nav_strip_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::nav_history::NavDirection, enabled: bool) -> El {
@@ -886,8 +834,8 @@ mod tests {
             assert!(left[0] + left[2] <= mid[0] + 0.5, "{label}: left {left:?} overlaps middle {mid:?}");
             assert!(mid[0] + mid[2] <= right[0] + 0.5, "{label}: middle {mid:?} overlaps right {right:?}");
             assert!(find_btn[0] + find_btn[2] <= size.0 - 13.0, "{label}: find button {find_btn:?} clipped");
-            assert_eq!(find_btn[2], 27.0, "{label}: find button width");
-            assert_eq!(find_btn[3], 27.0, "{label}: find button height");
+            assert_eq!(find_btn[2], IconButton::SIDE, "{label}: find button width");
+            assert_eq!(find_btn[3], IconButton::SIDE, "{label}: find button height");
             if expect_centered {
                 let mid_center = mid[0] + mid[2] / 2.0;
                 assert!((mid_center - size.0 / 2.0).abs() < 2.0, "{label}: strip-middle center {mid_center} != {}", size.0 / 2.0);

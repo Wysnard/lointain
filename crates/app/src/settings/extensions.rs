@@ -10,7 +10,7 @@
 
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
-use lointain_ui::button::Button;
+use lointain_ui::button::{Button, IconButton};
 use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, toggle_switch};
 use super::*;
 use crate::extensions::Extension;
@@ -207,20 +207,10 @@ fn developer_tools(s: &State, l: &Look) -> El {
                     .fill(l.wash(0.05))
                     .child(text(display_path(&abs)).font(l.font(11.5, 500.0)).color(l.ink).truncate().max_w(260.0))
                     .child(
-                        row()
-                            .role("button")
-                            .focusable(true)
-                            .label(format!("Don't load {raw}"))
-                            .size(22.0, 22.0)
-                            .center()
-                            .radius(5.0)
-                            .hover_fill(l.wash(0.10))
-                            .cursor(Cursor::Pointer)
-                            .on_press(move |s: &mut State, tx: &mut Tx| {
-                                crate::ext_manager::forget_unpacked(s, &folder);
-                                tx.animated();
-                            })
-                            .child(icon(&icons::CLOSE, 11.0).color(muted_fg(l))),
+                        IconButton::new(l, &icons::CLOSE, format!("Don't load {raw}")).small().press(move |s: &mut State, tx: &mut Tx| {
+                            crate::ext_manager::forget_unpacked(s, &folder);
+                            tx.animated();
+                        }),
                     ),
             );
         }
@@ -324,26 +314,12 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
     }
     let more_id = id.clone();
     ctrls.push(
-        row()
-            .key(format!("settings-ext-more-{}", m.id))
-            .role("button")
-            .focusable(true)
-            .expanded(expanded)
-            .label(format!("Details for {}", m.name))
-            .size(28.0, 28.0)
-            .center()
-            .radius(7.0)
-            .fill(if expanded { l.wash(0.09) } else { l.wash(0.0) })
-            .hover_fill(l.wash(0.09))
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                let open = s.ext_manager.expanded.as_deref() == Some(more_id.as_str());
-                s.ext_manager.expanded = if open { None } else { Some(more_id.clone()) };
-                s.ext_manager.site_input = TextEdit::new("");
-                tx.animated();
-            })
-            .child(icon(if expanded { &icons::CHEVRON_UP } else { &icons::CHEVRON_DOWN }, 13.0).color(muted_fg(l))),
+        IconButton::new(l, if expanded { &icons::CHEVRON_UP } else { &icons::CHEVRON_DOWN }, format!("Details for {}", m.name)).open(expanded).press(move |s: &mut State, tx: &mut Tx| {
+            let open = s.ext_manager.expanded.as_deref() == Some(more_id.as_str());
+            s.ext_manager.expanded = if open { None } else { Some(more_id.clone()) };
+            s.ext_manager.site_input = TextEdit::new("");
+            tx.animated();
+        }).key(format!("settings-ext-more-{}", m.id)).expanded(expanded),
     );
 
     let head = if stack {

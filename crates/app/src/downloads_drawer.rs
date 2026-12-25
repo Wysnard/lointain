@@ -10,6 +10,7 @@
 //!   Finder/external apps), while preserving website input and strict private isolation.
 
 use lointain_engine::DownloadState;
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text, text_input};
 
 use crate::downloads::{self, Item};
@@ -170,34 +171,12 @@ fn palette(l: &Look) -> DrawerPalette {
 
 fn action_icon_button(
     l: &Look,
-    pal: &DrawerPalette,
     key: String,
     glyph: &'static rune::Icon,
     label: &'static str,
     on_press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let rest = if l.dark { l.ink.alpha(0.80) } else { crate::view::sidebar_icon(l) };
-    let mut g = icon(glyph, 14.5).color(rest);
-    if !l.dark {
-        g = g.group_color(l.ink);
-    }
-    row()
-        .key(key)
-        .size(25.0, 26.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .press_on_return()
-        .tab_always(true)
-        .shrink_by(0.0)
-        .hover_group()
-        .hover_fill(pal.wash)
-        .cursor(Cursor::Pointer)
-        .help(label)
-        .on_press(on_press)
-        .child(g)
+    IconButton::new(l, glyph, label).press(on_press).key(key).tab_always(true).help(label)
 }
 
 fn disabled_icon_button(
@@ -206,17 +185,7 @@ fn disabled_icon_button(
     glyph: &'static rune::Icon,
     label: &'static str,
 ) -> El {
-    let rest = if l.dark { l.ink.alpha(0.38) } else { crate::view::sidebar_icon(l).alpha(0.42) };
-    row()
-        .key(key)
-        .size(25.0, 26.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(label)
-        .shrink_by(0.0)
-        .help(label)
-        .child(icon(glyph, 14.5).color(rest))
+    IconButton::new(l, glyph, label).disabled(true).press(|_: &mut State, _| {}).key(key).help(label)
 }
 
 /// Renders the full in-place Downloads sidebar view (`aside#rail` in `downloads.html`),
@@ -246,7 +215,6 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .center_y()
         .child(action_icon_button(
             l,
-            &pal,
             "downloads-back".into(),
             &icons::BACK,
             "Back to tabs",
@@ -256,7 +224,6 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .child(spacer())
         .child(action_icon_button(
             l,
-            &pal,
             "downloads-open-folder".into(),
             &icons::FOLDER,
             "Downloads folder in Finder",
@@ -303,22 +270,10 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
 
     if !query.is_empty() {
         search_box = search_box.child(
-            row()
-                .key("downloads-search-clear")
-                .size(20.0, 20.0)
-                .center()
-                .radius(5.0)
-                .role("button")
-                .label("Clear search")
-                .focusable(true)
-                .press_on_return()
-                .hover_fill(pal.wash)
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.downloads_drawer.clear_search();
-                    tx.instant();
-                })
-                .child(icon(&icons::CLOSE, 11.5).color(pal.soft)),
+            IconButton::new(l, &icons::CLOSE, "Clear search").small().press(|s: &mut State, tx: &mut rune::Tx| {
+                s.downloads_drawer.clear_search();
+                tx.instant();
+            }).key("downloads-search-clear"),
         );
     }
 
@@ -554,7 +509,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         } else {
             action_icon_button(
                 l,
-                pal,
                 format!("dl-pause-{id}"),
                 &icons::PAUSE,
                 "Pause",
@@ -569,7 +523,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
             .child(pause_btn)
             .child(action_icon_button(
                 l,
-                pal,
                 format!("dl-dismiss-{id}"),
                 &icons::CLOSE,
                 "Cancel download",
@@ -584,7 +537,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         } else {
             action_icon_button(
                 l,
-                pal,
                 format!("dl-resume-{id}"),
                 &icons::PLAY,
                 "Resume",
@@ -599,7 +551,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
             .child(resume_btn)
             .child(action_icon_button(
                 l,
-                pal,
                 format!("dl-dismiss-{id}"),
                 &icons::CLOSE,
                 "Cancel download",
@@ -612,7 +563,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         if !item.url.is_empty() && (!item.private || in_private) {
             actions = actions.child(action_icon_button(
                 l,
-                pal,
                 format!("dl-retry-{id}"),
                 &icons::RELOAD,
                 "Retry",
@@ -624,7 +574,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         }
         actions = actions.child(action_icon_button(
             l,
-            pal,
             format!("dl-dismiss-{id}"),
             &icons::CLOSE,
             "Dismiss",
@@ -637,7 +586,6 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         let p = item.path.clone();
         actions = actions.child(action_icon_button(
             l,
-            pal,
             format!("dl-finder-{id}"),
             &icons::FOLDER,
             "Show in Finder",

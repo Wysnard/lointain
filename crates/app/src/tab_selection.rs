@@ -14,7 +14,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
-use rune::{Color, Cursor, El, Mods, Transition, Tx, el, icon, row, spacer, text};
+use lointain_ui::button::IconButton;
+use rune::{Color, El, Mods, Transition, Tx, el, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, MovedTabOrigin, Undo, UndoKind};
 use crate::icons;
@@ -176,46 +177,12 @@ fn tray_button(
     key: &'static str,
     width: f32,
     glyph: &'static rune::Icon,
-    icon_size: f32,
     label: &'static str,
     tip: &'static str,
     enabled: bool,
     on_press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let fg = if !enabled {
-        l.muted.alpha(0.38)
-    } else if l.dark {
-        l.ink.alpha(0.86)
-    } else {
-        crate::view::sidebar_icon(l)
-    };
-    let mut glyph_el = icon(glyph, icon_size).color(fg);
-    if enabled && !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
-    }
-    let mut btn = row()
-        .key(key)
-        .size(width, 28.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(label)
-        .shrink_by(0.0)
-        .help(tip)
-        .help_above()
-        .child(glyph_el);
-    if enabled {
-        btn = btn
-            .focusable(true)
-            .press_on_return()
-            .hover_group()
-            .hover_fill(if l.dark { l.wash(0.10) } else { crate::view::sidebar_hover(l) })
-            .cursor(Cursor::Pointer)
-            .on_press(on_press);
-    } else {
-        btn = btn.disabled(true);
-    }
-    btn
+    IconButton::new(l, glyph, label).disabled(!enabled).press(on_press).key(key).w(width).help(tip).help_above()
 }
 
 /// Temporary compact action bar rendered directly above the fixed horizontal Spaces footer while
@@ -267,7 +234,6 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         "selection-folder",
         btn_w,
         &icons::FOLDER_PLUS,
-        15.5,
         "New folder",
         folder_tip,
         can_folder,
@@ -278,7 +244,6 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         "selection-move",
         btn_w,
         &icons::MOVE_SPACE,
-        15.5,
         "Move to Space",
         move_tip,
         can_move,
@@ -295,7 +260,6 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         "selection-clear",
         btn_w,
         &icons::CLOSE,
-        14.5,
         "Clear selection",
         "Clear selection",
         true,

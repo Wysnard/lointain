@@ -12,7 +12,7 @@
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
-use lointain_ui::button::Button;
+use lointain_ui::button::{Button, IconButton};
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -664,24 +664,11 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
                 .truncate(),
         );
 
-    let close_btn = row()
-        .key("site-info-close")
-        .role("button")
-        .label("Close")
-        .focusable(true)
-        .press_on_return()
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .shrink_by(0.0)
-        .hover_fill(hover_bg)
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.close_site_info();
-            tx.focus("site-info-button", tx.focus_visible());
-            tx.animated();
-        })
-        .child(icon(&icons::CLOSE, 13.0).color(l.muted));
+    let close_btn = IconButton::new(l, &icons::CLOSE, "Close").press(|s: &mut State, tx: &mut rune::Tx| {
+        s.close_site_info();
+        tx.focus("site-info-button", tx.focus_visible());
+        tx.animated();
+    }).key("site-info-close");
 
     let header = row()
         .key("site-info-header")
