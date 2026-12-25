@@ -50,7 +50,7 @@ fn a_running_row_says_what_its_tabs_are_doing_until_the_agent_says_its_own() {
     let mut rt = run_scene("folders-agent", STANDARD, |_| {});
     let fid = folder(&rt.state);
     let (say, clock) = (format!("folder-say-{}", fid.0), format!("folder-clock-{}", fid.0));
-    assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
+    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
     assert_eq!(texts_in(&rt, &clock), ["2 min 14 s"]);
     let mark = info_of(&rt, &format!("folder-agent-{}", fid.0)).unwrap();
     assert_eq!(mark.label.as_deref(), Some("Agent working: claude, 2 min 14 s"));
@@ -58,10 +58,10 @@ fn a_running_row_says_what_its_tabs_are_doing_until_the_agent_says_its_own() {
     // Its words are cleaned, capped and quoted as its own.
     lointain::agent_rows::say(&mut rt.state, fid, "comparing\nprices \u{202e}");
     frames(&mut rt, 70, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["claude: “comparing prices”"]);
+    assert_eq!(texts_in(&rt, &say), ["Your agent: “comparing prices”"]);
     lointain::agent_rows::say(&mut rt.state, fid, "");
     frames(&mut rt, 70, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
+    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
 }
 
 #[test]
@@ -89,12 +89,12 @@ fn the_clock_redraws_once_a_second_while_in_view_and_not_at_all_out_of_view() {
 fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_coming() {
     let (mut rt, fid, rx) = asking(|_| {});
     let (yes, no) = (format!("folder-yes-{}", fid.0), format!("folder-no-{}", fid.0));
-    assert_eq!(texts_in(&rt, &format!("folder-question-{}", fid.0)), ["claude asks: “Fill in the dates?”"]);
+    assert_eq!(texts_in(&rt, &format!("folder-question-{}", fid.0)), ["Your agent asks: “Fill in the dates?”"]);
     assert_eq!(texts_in(&rt, &yes), ["Allow on this site"]);
     assert_eq!(texts_in(&rt, &no), ["No"]);
-    assert_eq!(info_of(&rt, &yes).unwrap().label.as_deref(), Some("Answer claude asks: “Fill in the dates?”: Allow on this site"));
+    assert_eq!(info_of(&rt, &yes).unwrap().label.as_deref(), Some("Answer Your agent asks: “Fill in the dates?”: Allow on this site"));
 
-    assert_eq!(texts_in(&rt, &format!("folder-note-{}", fid.0)), ["Your answer goes to claude only."]);
+    assert_eq!(texts_in(&rt, &format!("folder-note-{}", fid.0)), ["Your answer goes to your agent only."]);
 
     // The buttons have only just appeared under the pointer.
     click(&mut rt, &yes);
@@ -107,7 +107,7 @@ fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_com
     let say = format!("folder-say-{}", fid.0);
     assert_eq!(texts_in(&rt, &say), ["Answered: “Allow on this site”"]);
     frames(&mut rt, 300, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["claude has 3 tabs open"]);
+    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn a_handed_back_row_keeps_its_two_buttons_and_shows_their_keys_only_when_they_a
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     let fid = folder(&rt.state);
     let (keep, let_go) = (format!("folder-keep-{}", fid.0), format!("folder-let-go-{}", fid.0));
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["claude: “2 of 3 huts have beds on 15 July. Averau is full.”"]);
+    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Your agent: “2 of 3 huts have beds on 15 July. Averau is full.”"]);
     // The tab on screen is elsewhere: ⌃D and ⌃W would act on another folder.
     assert_eq!((texts_in(&rt, &keep), texts_in(&rt, &let_go)), (vec!["Keep".to_string()], vec!["Let go".to_string()]));
     let inside = rt.state.b.current().folder(fid).unwrap().tabs[0];
@@ -178,7 +178,7 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
         s.switch_space(other);
     });
     frames(&mut rt, 40, 1.0 / 60.0);
-    let said = "claude has a question in “Hut availability” (Dolomites)";
+    let said = "Your agent has a question in “Hut availability” (Dolomites)";
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
     let dolomites = rt.state.b.spaces.iter().find(|s| s.name == "Dolomites").unwrap().id;
     assert!(has_key(&rt, &format!("space-asks-{}", dolomites.0)));
@@ -210,7 +210,7 @@ fn a_question_put_out_of_sight_after_it_was_seen_gets_its_notice_too() {
         frames(rt, 40, 1.0 / 60.0);
     };
     hide(&mut rt);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("claude has a question in “Hut availability”"));
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent has a question in “Hut availability”"));
     // Put away by the person, it is not said again.
     rt.state.dismiss_toast();
     frames(&mut rt, 120, 1.0 / 60.0);

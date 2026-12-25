@@ -468,7 +468,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: Some("agents"),
         field: "ask",
         title: "Ask your agent from the command bar",
-        description: "⌥↵ hands what you typed to your agent, which runs Claude Code in your Space with the accounts you are signed in to there",
+        description: "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
         keywords: "agent agents claude code ask task hand automate assistant option return",
         section: SettingSection::General,
         kind: SettingKind::Bool,

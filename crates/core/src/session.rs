@@ -297,6 +297,10 @@ pub struct SavedFolder {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SavedTask {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<(String, String)>,
     pub words: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sentence: Option<String>,
@@ -332,7 +336,7 @@ impl SavedFolder {
             agent: owner.as_ref().map(|o| o.agent.clone()),
             agent_done: owner.as_ref().is_some_and(|o| o.done),
             agent_result: owner.as_ref().and_then(|o| o.result.clone()),
-            task: task.as_ref().map(|t| SavedTask { words: t.words.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
+            task: task.as_ref().map(|t| SavedTask { conversation: t.archived_position, turns: t.turns.clone(), words: t.words.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
         }
     }
 
@@ -342,6 +346,7 @@ impl SavedFolder {
         let saved = self.task.as_ref()?;
         let mut task = Task::new(&saved.words);
         task.sentence = saved.sentence.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
+        task.turns = saved.turns.iter().map(|(q,a)| (crate::agent_task::clean_task(q), agent_block(a, MAX_FULL_ANSWER))).collect();
         task.answer = saved.answer.as_deref().map(|a| agent_block(a, MAX_FULL_ANSWER)).filter(|a| !a.is_empty());
         task.outcome = saved.outcome.as_deref().map(|c| Outcome::from_code(c).unwrap_or(Outcome::Failed));
         task.detail = saved.detail.as_deref().map(|d| crate::agent_row::agent_text(d, MAX_DETAIL)).filter(|d| !d.is_empty());
@@ -428,7 +433,14 @@ pub fn save(b: &Browser) -> Saved {
                 let folders = s
                     .folders_in(Section::Kept)
                     .chain(s.folders_in(Section::Regular))
-                    .map(|f| SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner, &f.task))
+                    .filter(|f| f.task.as_ref().and_then(|t| t.conversation).is_none_or(|id| b.tab(id).is_some()))
+                    .map(|f| {
+                        let mut saved = SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner, &f.task);
+                        if let Some(task) = &mut saved.task {
+                            task.conversation = f.task.as_ref().and_then(|t| t.conversation).and_then(|id| s.ordered().position(|i| i == id));
+                        }
+                        saved
+                    })
                     .collect();
                 SavedSpace {
                     name: s.name.clone(),
@@ -542,7 +554,9 @@ fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
             saved_title: if preserved { st.saved_title.clone().filter(|t| t != &st.title) } else { None },
         })
         .collect();
-    Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner(), task: sf.folder_task() })
+    let mut task = sf.folder_task();
+    if let Some(t) = &mut task { t.archived_position = sf.task.as_ref().and_then(|saved| saved.conversation); }
+    Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner(), task })
 }
 
 /// Rebuilds a browser from a save. Returns `None` for a save with no spaces. Older saves also hold
@@ -636,6 +650,15 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             let id = add_tab(&mut b, t, false)?;
             regular_ids.push(id);
             order.push(id);
+        }
+
+        for folder in &mut restored_folders {
+            if let Some(task) = &mut folder.task {
+                task.conversation = s.folders.iter().find(|f| f.name == folder.name)
+                    .and_then(|f| f.task.as_ref()?.conversation)
+                    .and_then(|i| order.get(i).copied())
+                    .filter(|&id| b.tab(id).is_some_and(|t| t.url == "lointain://agent"));
+            }
         }
 
         // Put tabs back in saved order, preserving open/closed state.

@@ -590,7 +590,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
                     .child(text(f.name.clone()).font(l.font(l.size, 550.0)).color(if l.dark { l.ink.alpha(0.86) } else { ui::ink(l) }).truncate().grow(1.0)),
             );
         if let Some(o) = &f.owner {
-            header = header.child(text(o.agent.clone()).font(l.font(11.0, 450.0)).color(l.muted).max_w(64.0).truncate().mr(6.0));
+            header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
         } else if !f.open {
             header = header.child(text(f.tabs.len().to_string()).font(l.font(11.5, 400.0).features("'tnum' 1")).color(l.muted).mr(6.0).shrink_by(0.0));
         }
@@ -638,7 +638,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         new_tab = new_tab.child(text(hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
     }
     c = c.child(new_tab);
-    let regular: Vec<El> = sp.folders_in(Section::Regular).map(folder).collect();
+    let regular: Vec<El> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(folder).collect();
     if !regular.is_empty() {
         c = c.child(zone(regular));
     }

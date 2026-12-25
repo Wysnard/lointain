@@ -985,7 +985,7 @@ stdout:
     "value": ""
   },
   {
-    "description": "⌥↵ hands what you typed to your agent, which runs Claude Code in your Space with the accounts you are signed in to there",
+    "description": "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
     "display": "On",
     "key": "agents.ask",
     "section": "GENERAL",

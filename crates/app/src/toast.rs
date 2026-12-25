@@ -75,7 +75,7 @@ fn lead_icon(t: &Toast) -> Option<(&'static Icon, &'static str)> {
     // First: an agent's words are in this one, and none of them may pick its mark.
     if matches!(t.source, ToastSource::Answer(_)) {
         // Lointain's own words come first: an agent's quote cannot start the message so.
-        return Some(if t.message.starts_with("Claude Code could not") { (&icons::ALERT, "Did not finish") } else { (&icons::CHECK, "Answered") });
+        return Some(if t.message.starts_with("Your agent could not") { (&icons::ALERT, "Did not finish") } else { (&icons::CHECK, "Answered") });
     }
     if matches!(t.source, ToastSource::Download(_)) {
         return Some(if t.kind == ToastKind::Success {

@@ -42,7 +42,7 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
 - **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
-- **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and you follow it on a folder in the sidebar. See [Ask your agent](#ask-your-agent).
+- **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and opens an Agent tab for the conversation. See [Ask your agent](#ask-your-agent).
 - **Agent folders.** Agents can also open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
 - **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
@@ -50,11 +50,11 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 
 ### Ask your agent
 
-Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The bar closes, you stay on your page, and a folder in the sidebar shows the run.
+Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your agent** under the results). Plain **↵** does what it always did. The Agent tab opens in your current Space. It is a tab like any other: split it with a page to follow the work while you browse.
 
 - **What it uses.** The Claude Code installed on your Mac, signed in as you signed it in (a subscription, a Console account, a key helper, a gateway or a cloud provider; an API key set in a shell reaches it only when Lointain was started from that shell, not from Finder or the Dock). Lointain offers no login and never reads a credential.
 - **What it can do.** It works in the current Space, with the accounts you are signed in to there: it can read and act on those pages, and send what it reads to any web address. It gets Lointain's ten browser tools and nothing else: no shell, no files, none of your Claude Code settings, hooks or MCP servers. It is told to ask before it buys, sends, posts or deletes anything; that is an instruction, not a guarantee.
-- **What you see.** Its step, its questions, **Stop**, then its answer: one sentence on the row, **Copy answer**, or **Read answer** when there is more. A task is up to 2,000 characters. **Keep** or **Let go** the folder as any agent's.
+- **What you see.** Follow recent actions, answer questions, or press **Stop**. The agent’s icon marks the web tab the agent last used. Read the full answer, copy it or ask a follow-up in the same conversation. Each request can contain up to 2,000 characters. Closing the Agent tab stops its run.
 - **Downloads.** Pages the run works in save nothing. A page it left behind saves again once you click or type in it, or send it somewhere yourself.
 - **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
 

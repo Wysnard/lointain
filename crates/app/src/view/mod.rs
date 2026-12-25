@@ -11,7 +11,7 @@ use crate::icons;
 use crate::look::{Edges, Look};
 use crate::state::{BarMode, State};
 
-mod agent_row;
+pub(crate) mod agent_row;
 mod pins;
 mod rows;
 mod sidebar;
@@ -385,6 +385,9 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let fallback_w = (window_w - s.theme.layout.sidebar_width * v - g - g * (1.0 - v)).max(0.0);
     let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
+    if let Some(id) = s.b.current().active && s.b.tab(id).is_some_and(|t| t.url == "lointain://agent") {
+        return crate::answer::conversation(s, l, id);
+    }
     if s.settings_active() {
         return col()
             .grow(1.0)

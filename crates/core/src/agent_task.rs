@@ -23,6 +23,11 @@ pub const WORK_LIMIT_MS: u64 = 15 * 60 * 1000;
 /// What a folder keeps of a task, beside the run's sentence.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Task {
+    /// Native conversation tab, remapped through the Space's saved tab order.
+    pub conversation: Option<crate::TabId>,
+    /// Archived Spaces have positions instead of live tab ids.
+    pub archived_position: Option<usize>,
+    pub turns: Vec<(String, String)>,
     /// The person's words.
     pub words: String,
     /// The one sentence it answered with, kept when the person keeps the folder.
@@ -113,21 +118,21 @@ impl Outcome {
         Outcome::ALL.into_iter().find(|o| o.code() == code)
     }
 
-    /// What happened, in one sentence. `agent` is the program's name.
-    pub fn line(self, agent: &str) -> String {
+    /// What happened, in one sentence. The program is not named: its mark is beside the words.
+    pub fn line(self) -> &'static str {
         match self {
-            Outcome::NotInstalled => format!("Lointain could not find {agent} on this Mac."),
-            Outcome::NotSignedIn => format!("{agent} is not signed in."),
-            Outcome::PlanLimit => format!("{agent} reached your plan’s limit."),
-            Outcome::NoCredit => format!("The account {agent} uses has no credit left."),
-            Outcome::Offline => format!("{agent} could not reach its server."),
-            Outcome::Outdated => format!("This version of {agent} is too old for Lointain."),
-            Outcome::Unlocked => format!("Stopped: {agent} had a tool that is not Lointain’s."),
-            Outcome::Crashed => format!("{agent} stopped unexpectedly."),
-            Outcome::Failed => format!("{agent} could not finish this."),
-            Outcome::Stopped => "You stopped this.".into(),
-            Outcome::TimedOut => "Stopped after 15 minutes of work.".into(),
-            Outcome::Interrupted => format!("Lointain quit while {agent} was working."),
+            Outcome::NotInstalled => "Lointain could not find your agent on this Mac.",
+            Outcome::NotSignedIn => "Your agent is not signed in.",
+            Outcome::PlanLimit => "Your agent reached your plan’s limit.",
+            Outcome::NoCredit => "The account your agent uses has no credit left.",
+            Outcome::Offline => "Your agent could not reach its server.",
+            Outcome::Outdated => "This version of your agent is too old for Lointain.",
+            Outcome::Unlocked => "Stopped: your agent had a tool that is not Lointain’s.",
+            Outcome::Crashed => "Your agent stopped unexpectedly.",
+            Outcome::Failed => "Your agent could not finish this.",
+            Outcome::Stopped => "You stopped this.",
+            Outcome::TimedOut => "Stopped after 15 minutes of work.",
+            Outcome::Interrupted => "Lointain quit while your agent was working.",
         }
     }
 
@@ -135,12 +140,12 @@ impl Outcome {
     pub fn next(self) -> &'static str {
         match self {
             Outcome::NotInstalled => "Install it, then run this again.",
-            Outcome::NotSignedIn => "Sign in with Claude Code, then run this again.",
+            Outcome::NotSignedIn => "Sign in, then run this again.",
             Outcome::PlanLimit => "Run this again when the limit resets.",
             Outcome::NoCredit => "Add credit to that account, then run this again.",
             Outcome::Offline => "Check your internet connection, then run this again.",
             Outcome::Outdated => "Run “claude update” in Terminal, then run this again.",
-            Outcome::Unlocked => "Update Claude Code, then run this again.",
+            Outcome::Unlocked => "Update it, then run this again.",
             Outcome::Crashed | Outcome::Failed | Outcome::Interrupted => "Run this again.",
             Outcome::Stopped => "Run it again if you still want the answer.",
             Outcome::TimedOut => "Run it again, or ask for something smaller.",
@@ -274,7 +279,7 @@ mod tests {
     #[test]
     fn every_outcome_says_what_happened_and_one_thing_to_do_and_keeps_its_saved_name() {
         for o in Outcome::ALL {
-            let line = o.line("Claude Code");
+            let line = o.line();
             assert!(line.ends_with('.'), "{line}");
             assert!(o.next().ends_with('.'), "{o:?}");
             assert_eq!(Outcome::from_code(o.code()), Some(o), "{o:?}");

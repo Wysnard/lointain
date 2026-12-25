@@ -439,7 +439,7 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
     }
     let mut child = match start_unless_stopped(handle, cmd)? {
         Ok(child) => child,
-        Err(_) => return Err(failed("Claude Code could not be started.")),
+        Err(_) => return Err(failed("Your agent could not be started.")),
     };
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
     let (tx, lines) = mpsc::channel();

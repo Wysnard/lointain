@@ -498,6 +498,7 @@ impl State {
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
+        let tasks = crate::agent_task::restored(&b);
         let mod_commands = mods.commands();
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config, b.current().color.as_deref());
@@ -569,7 +570,7 @@ impl State {
             colour_folder: None,
             runs: Default::default(),
             agent_rows: Default::default(),
-            tasks: Default::default(),
+            tasks,
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

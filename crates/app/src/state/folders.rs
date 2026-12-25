@@ -463,7 +463,7 @@ impl State {
             .iter()
             .find_map(|sp| sp.folder(fid))
             .filter(|f| f.agent_running())
-            .map(|f| (f.name.clone(), f.owner.as_ref().map(|o| o.agent.clone()).unwrap_or_default()))
+            .map(|f| (f.name.clone(), f.owner.as_ref().map(|o| lointain_core::agent_row::called_within(&o.agent).to_string()).unwrap_or_default()))
         else {
             return false;
         };
@@ -755,7 +755,7 @@ impl State {
         // Every normal space's (the current one first): the notice can come from anywhere.
         let in_private = self.b.in_private();
         let spaces = std::iter::once(self.b.current()).chain(self.b.spaces.iter().filter(|s| s.id != self.b.active_space && !s.private && !in_private));
-        for f in spaces.flat_map(|s| s.folders.iter()).filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
+        for f in spaces.flat_map(|s| s.folders.iter()).filter(|f| !self.tasks.chats.contains_key(&f.id) && f.owner.as_ref().is_some_and(|o| o.done)) {
             // Matched on their titles alone: no hidden words, so "close" or the agent's name never
             // lands on them by accident.
             out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: String::new() });
@@ -777,10 +777,10 @@ impl State {
         if id.starts_with(HANDED_KEEP)
             && let Some(words) = f.owner.as_ref().and_then(|o| o.result.as_deref())
         {
-            let said = lointain_core::agent_row::quoted(agent, "", words);
+            let said = lointain_core::agent_row::quoted(lointain_core::agent_row::called(agent), "", words);
             return elsewhere.map_or(said.clone(), |space| format!("{space} · {said}"));
         }
-        let mut sub = format!("From {agent} · {n} tab{}", if n == 1 { "" } else { "s" });
+        let mut sub = format!("From {} · {n} tab{}", lointain_core::agent_row::called_within(agent), if n == 1 { "" } else { "s" });
         if let Some(space) = elsewhere {
             sub.push_str(&format!(" · {space}"));
         }
