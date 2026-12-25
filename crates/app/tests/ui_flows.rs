@@ -17,6 +17,8 @@ mod audio_tabs;
 mod bar_modifiers;
 #[path = "ui_flows/bar_numbers.rs"]
 mod bar_numbers;
+#[path = "ui_flows/board.rs"]
+mod board;
 #[path = "ui_flows/bookmark_import.rs"]
 mod bookmark_import;
 #[path = "ui_flows/close_and_undo.rs"]
