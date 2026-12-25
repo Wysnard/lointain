@@ -9,7 +9,8 @@
 
 use lointain_core::{FolderId, JarId, Space, SpaceId, TabId};
 use lointain_engine::{Command, TabKey};
-use rune::{Cursor, El, Tx, col, icon, row, text};
+use lointain_ui::button::Button;
+use rune::{El, Tx, col, icon, row, text};
 
 use crate::drag::Spot;
 use crate::icons;
@@ -533,25 +534,14 @@ pub fn jar_line(space: &str) -> String {
 /// button, which lists what goes and asks before it resets the Space's logins and site data.
 pub fn logins_group(l: &Look, sp: &Space) -> El {
     let space = sp.id;
-    let sign_out = row()
-        .key("appearance-sign-out")
-        .role("button")
-        .label(format!("Reset {}\u{2019}s logins and site data", sp.name))
-        .focusable(true)
-        .press_on_return()
-        .h(22.0)
-        .px(7.0)
-        .center_y()
-        .radius(6.0)
-        .fill(l.ink.alpha(0.045))
-        .hover_fill(l.ink.alpha(0.09))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+    let sign_out = Button::new(l, "Reset…")
+        .small()
+        .press(move |s: &mut State, tx: &mut rune::Tx| {
             // The panel closes under the dialog: the keys go back to the button that opens it.
             s.open_sign_out_space_popup(space, Some("appearance-button".into()), tx);
         })
-        .child(text("Reset\u{2026}").font(l.font(11.5, 540.0)).color(l.ink));
+        .label(format!("Reset {}’s logins and site data", sp.name))
+        .key("appearance-sign-out");
     let head = row()
         .key("appearance-logins-head")
         .w_full()

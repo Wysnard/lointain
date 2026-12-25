@@ -11,7 +11,7 @@
 
 use lointain_engine::DownloadState;
 use lointain_ui::field::Field;
-use lointain_ui::button::IconButton;
+use lointain_ui::button::{Button, IconButton};
 use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::downloads::{self, Item};
@@ -359,20 +359,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
 
     if finished_count > 0 {
         footer = footer.child(spacer()).child(
-            row()
-                .key("downloads-drawer-clear")
-                .h(26.0)
-                .px(7.0)
-                .center_y()
-                .radius(6.0)
-                .role("button")
-                .label("Clear finished downloads")
-                .focusable(true)
-                .press_on_return()
-                .tab_always(true)
-                .hover_fill(pal.wash)
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            Button::new(l, "Clear").small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
                     if downloads::clear_finished(s) {
                         if reduced_motion {
                             tx.instant();
@@ -380,8 +367,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
                             tx.animated();
                         }
                     }
-                })
-                .child(text("Clear").font(l.font(12.0, 550.0)).color(l.ink)),
+                }).label("Clear finished downloads").key("downloads-drawer-clear").tab_always(true),
         );
     }
 

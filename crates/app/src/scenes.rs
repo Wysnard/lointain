@@ -1030,7 +1030,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("welcome-look-menu", |s| {
         s.welcome.seed_demo(welcome::Step::MakeItYours);
-        s.welcome.open_dropdown = Some(welcome::Dropdown::Search);
+        s.open_menu.open("welcome-search");
     }),
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);

@@ -1,5 +1,7 @@
 //! The dropdown: one option out of many, shown when it is pressed.
 
+use std::rc::Rc;
+
 use rune::{Align, Color, Cursor, El, Key, KeyEvent, OverlayTarget, Side, Transition, Tx, el, icon, text};
 
 use crate::button::Size;
@@ -33,22 +35,28 @@ impl OpenMenu {
 }
 
 /// One option: its value, the word shown for it, and what may stand around the word.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Choice {
     value: String,
     words: String,
-    dot: Option<Color>,
+    mark: Option<Rc<dyn Fn() -> El>>,
     note: String,
 }
 
 impl Choice {
     pub fn new(value: impl Into<String>, words: impl Into<String>) -> Self {
-        Choice { value: value.into(), words: words.into(), dot: None, note: String::new() }
+        Choice { value: value.into(), words: words.into(), mark: None, note: String::new() }
     }
 
     /// A dot of this colour before the word: a Space's, or a browser's.
-    pub fn dot(mut self, c: Color) -> Self {
-        self.dot = Some(c);
+    pub fn dot(self, c: Color) -> Self {
+        self.mark(move || dot(c))
+    }
+
+    /// Something else before the word, such as a browser's icon. It is drawn twice: in the menu
+    /// and, once picked, on the dropdown.
+    pub fn mark(mut self, draw: impl Fn() -> El + 'static) -> Self {
+        self.mark = Some(Rc::new(draw));
         self
     }
 
@@ -151,8 +159,8 @@ impl<'a> Dropdown<'a> {
             .focusable(!self.disabled)
             .aria_disabled(self.disabled)
             .shrink_by(0.0);
-        if let Some(c) = now.and_then(|o| o.dot) {
-            b = b.child(dot(c));
+        if let Some(mark) = now.and_then(|o| o.mark.as_ref()) {
+            b = b.child(mark().shrink_by(0.0));
         }
         b = b
             .child(text(words.clone()).font(l.font(size.text(), 500.0)).color(if now.is_some() { l.ink } else { muted_fg(l) }).truncate().min_w(0.0).grow(1.0))
@@ -189,8 +197,8 @@ impl<'a> Dropdown<'a> {
             let picked = o.value == self.current;
             let (keys, trigger, back, value) = (keys.clone(), key.clone(), key.clone(), o.value);
             let mut r = MenuItem::new(l, o.words).keys(o.note).checked(picked);
-            if let Some(c) = o.dot {
-                r = r.lead(dot(c));
+            if let Some(mark) = o.mark {
+                r = r.lead(mark().shrink_by(0.0));
             }
             rows.push(r
                 .press(move |s: &mut S, tx: &mut Tx| {

@@ -67,7 +67,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
     if s.welcome.open {
         let (win_w, win_h) = cx.window_size();
-        return crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion);
+        return crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::dropdown::MENUS);
     }
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);

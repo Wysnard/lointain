@@ -14,7 +14,7 @@
 use lointain_core::link_preview::display_host;
 use lointain_core::{SpaceId, TabId};
 use lointain_engine::TabKey;
-use lointain_ui::button::IconButton;
+use lointain_ui::button::{Button, IconButton};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -175,7 +175,6 @@ struct Palette {
     ink: Color,
     muted: Color,
     accent: Color,
-    btn_hover: Color,
     divider: Color,
     shadow: (f32, f32, Color),
 }
@@ -194,7 +193,6 @@ fn palette(s: &State, private: bool) -> Palette {
             ink: l.ink,
             muted: l.muted,
             accent: l.accent,
-            btn_hover: l.accent.alpha(0.14),
             divider: l.accent.alpha(0.20),
             shadow: (18.0, 48.0, color("#000000A6")),
         }
@@ -209,7 +207,6 @@ fn palette(s: &State, private: bool) -> Palette {
             ink: color("#242426"),
             muted: color("#68686D"),
             accent: color("#242426"),
-            btn_hover: color("#17171712"),
             divider: color("#00000014"),
             shadow: (16.0, 46.0, color("#11203430")),
         }
@@ -231,7 +228,6 @@ fn preview_header(
     let lead_icon = if private { &icons::MASK } else { &icons::PREVIEW_PAGE };
     let lead_color = if private { p.accent } else { p.muted };
     let host_style = l.font(if compact { 11.5 } else { 12.0 }, 500.0);
-    let btn_style = l.font(if compact { 11.0 } else { 12.0 }, 500.0);
 
     let mut host_group = row()
         .grow(1.0)
@@ -253,23 +249,7 @@ fn preview_header(
         host_group = host_group.window_drag();
     }
 
-    let open_btn = row()
-        .key("link-preview-open-in-tab")
-        .role("button")
-        .label("Open in tab")
-        .focusable(true)
-        .press_on_return()
-        .h(28.0)
-        .px(7.0)
-        .gap(5.0)
-        .center_y()
-        .radius(6.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.btn_hover)
-        .shrink_by(0.0)
-        .on_press(on_promote)
-        .child(icon(&icons::OPEN_IN_TAB, 14.0).color(p.ink).shrink_by(0.0))
-        .child(text("Open in tab").font(btn_style).color(p.ink));
+    let open_btn = Button::new(l, "Open in tab").small().quiet().icon(&icons::OPEN_IN_TAB).press(on_promote).key("link-preview-open-in-tab");
 
     let divider = el().w(1.0).h(18.0).fill(p.divider).mx(2.0).shrink_by(0.0);
 

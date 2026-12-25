@@ -206,12 +206,6 @@ pub struct WashMotion {
     pub progress: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dropdown {
-    Search,
-    Source,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImportState {
     Idle,
@@ -230,8 +224,6 @@ pub struct WelcomeState {
     pub open: bool,
     pub step: Step,
     pub demo: DemoView,
-    pub open_dropdown: Option<Dropdown>,
-    pub dropdown_sel: usize,
     pub selected_source: BrowserKind,
     pub source_picked_by_user: bool,
     pub browsers: Vec<DetectedBrowser>,
@@ -254,8 +246,6 @@ impl Default for WelcomeState {
             open: false,
             step: Step::Welcome,
             demo: DemoView::Command,
-            open_dropdown: None,
-            dropdown_sel: 0,
             selected_source: BrowserKind::Chrome,
             source_picked_by_user: false,
             browsers: vec![],
@@ -308,7 +298,6 @@ impl WelcomeState {
         self.open = true;
         self.step = step;
         self.demo = DemoView::Command;
-        self.open_dropdown = None;
         self.selected_source = BrowserKind::Chrome;
         self.scanned_browsers = true;
         self.browsers = vec![
@@ -615,7 +604,7 @@ impl State {
         self.welcome.open = true;
         self.welcome.step = Step::Welcome;
         self.welcome.demo = DemoView::Command;
-        self.welcome.open_dropdown = None;
+        self.open_menu.close();
         self.welcome.trigger_reveal(RevealKind::Command);
         self.engine.send(lointain_engine::Command::ClosePopover);
         self.engine.send(lointain_engine::Command::FocusUi);
@@ -624,7 +613,7 @@ impl State {
     /// Closes the welcome flow, persists `.welcome-done`, and returns to the browser.
     pub fn finish_welcome(&mut self) {
         self.welcome.open = false;
-        self.welcome.open_dropdown = None;
+        self.open_menu.close();
         self.welcome.reveal = None;
         self.welcome.wash_anim = None;
         // A requested import can outlive setup. Keep its receiver until the
@@ -772,7 +761,7 @@ fn commit_motion(s: &State, tx: &mut Tx) {
 fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     let prev = s.welcome.step;
     s.welcome.step = step;
-    s.welcome.open_dropdown = None;
+    s.open_menu.close();
     if step == Step::MakeItYours && !s.welcome.scanned_browsers && s.dir.as_os_str() != "/nonexistent" {
         start_browser_scan(s);
     }
@@ -926,47 +915,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let plain = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt;
 
-    if let Some(dd) = s.welcome.open_dropdown {
-        let len = match dd {
-            Dropdown::Search => SEARCH_PRESETS.len(),
-            Dropdown::Source => IMPORT_BROWSER_ORDER.len(),
-        };
-        match ev.key {
-            Key::Escape => {
-                s.welcome.open_dropdown = None;
-                tx.animated();
-                return true;
-            }
-            Key::Down => {
-                s.welcome.dropdown_sel = (s.welcome.dropdown_sel + 1) % len;
-                tx.animated();
-                return true;
-            }
-            Key::Up => {
-                s.welcome.dropdown_sel = (s.welcome.dropdown_sel + len - 1) % len;
-                tx.animated();
-                return true;
-            }
-            Key::Enter => {
-                match dd {
-                    Dropdown::Search => {
-                        if let Some(p) = SEARCH_PRESETS.get(s.welcome.dropdown_sel) {
-                            crate::settings::select_search_preset(s, p.name, p.url);
-                        }
-                    }
-                    Dropdown::Source => {
-                        if let Some(&kind) = IMPORT_BROWSER_ORDER.get(s.welcome.dropdown_sel) {
-                            s.welcome.selected_source = kind;
-                            s.welcome.source_picked_by_user = true;
-                        }
-                    }
-                }
-                s.welcome.open_dropdown = None;
-                tx.animated();
-                return true;
-            }
-            _ => {}
-        }
+    // An open dropdown has the keys itself: Return picks there, and steps nowhere.
+    if s.open_menu.is("welcome-search") || s.open_menu.is("welcome-browser") {
+        return false;
     }
 
     if ev.key == Key::Escape {
@@ -1206,7 +1157,7 @@ mod tests {
         assert!(rect_of(&rt, "welcome-preview-wash").is_some(), "Blue swatch must tint preview sidebar");
 
         // Opening Search Engine dropdown and choosing Kagi updates config & writes config.toml.
-        click_key(&mut rt, "welcome-search-picker");
+        click_key(&mut rt, "welcome-search");
         assert!(rect_of(&rt, "welcome-search-menu").is_some());
         for preset in SEARCH_PRESETS {
             let key = format!("welcome-search-{}", preset.name.to_ascii_lowercase());

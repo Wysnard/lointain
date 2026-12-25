@@ -8,7 +8,7 @@ use lointain_ui::field::Field;
 use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Badge;
 use lointain_ui::menu::{self, MenuItem};
-use lointain_ui::button::{Button, IconButton, Size};
+use lointain_ui::button::{Button, IconButton, Size, Variant};
 use rune::{
     Align, Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, Side, TextEdit, Transition, Tx, col, el,
     icon, row, spacer, text,
@@ -247,37 +247,20 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         );
     }
 
-    let mut clear_btn = row()
-        .key("history-clear-btn")
-        .role("button")
-        .label("Clear history")
-        .focusable(true)
-        .press_on_return()
-        .h(if short { 28.0 } else { 31.0 })
-        .px(if compact { 8.0 } else { 9.0 })
-        .gap(6.0)
-        .center()
-        .radius(7.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(l.wash(0.06))
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            ensure_history_active(s);
-            s.history_ui.filters_open = false;
-            s.history_ui.menu_sel = None;
-            s.history_ui.context = None;
-            s.history_ui.modal = Some(HistoryModal::ClearHistory {
-                range: ClearRange::LastHour });
-            tx.animated();
-        })
-        .child(icon(&icons::TRASH, 14.5).color(muted_ink(l)));
-    if !compact {
-        clear_btn = clear_btn.child(
-            text("Clear history")
-                .font(l.font(12.0, 450.0))
-                .color(if l.dark { l.muted } else { color("#65666B") }),
-        );
-    }
+    let clear = |s: &mut State, tx: &mut Tx| {
+        ensure_history_active(s);
+        s.history_ui.filters_open = false;
+        s.history_ui.menu_sel = None;
+        s.history_ui.context = None;
+        s.history_ui.modal = Some(HistoryModal::ClearHistory { range: ClearRange::LastHour });
+        tx.animated();
+    };
+    let clear_btn = if compact {
+        IconButton::new(l, &icons::TRASH, "Clear history").press(clear)
+    } else {
+        Button::new(l, "Clear history").small().quiet().icon(&icons::TRASH).press(clear)
+    };
+    let clear_btn = clear_btn.key("history-clear-btn");
 
     let title = text("History")
         .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
@@ -325,20 +308,11 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
     let btn_h = if short { 28.0 } else { 30.0 };
     let size = Size::Small;
     let multi = s.history_ui.multi;
-    let mut toggle_sel = row()
-        .key("history-select-btn")
-        .role("button")
-        .label(if multi { "Done" } else { "Select" })
-        .focusable(true)
-        .press_on_return()
-        .h(btn_h)
-        .px(if compact { 8.0 } else { 10.0 })
-        .center()
-        .radius(7.0)
-        .hover_fill(l.wash(0.07))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+    let variant = if multi { Variant::Secondary } else { Variant::Quiet };
+    let toggle_sel = Button::new(l, if multi { "Done" } else { "Select" })
+        .small()
+        .variant(variant)
+        .press(|s: &mut State, tx: &mut Tx| {
             ensure_history_active(s);
             s.history_ui.filters_open = false;
             s.history_ui.menu_sel = None;
@@ -347,14 +321,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             s.history_ui.selected.clear();
             tx.animated();
         })
-        .child(
-            text(if multi { "Done" } else { "Select" })
-                .font(l.font(if compact { 11.0 } else { 12.0 }, 500.0))
-                .color(if multi { l.ink } else if l.dark { l.muted } else { color("#505157") }),
-        );
-    if multi {
-        toggle_sel = toggle_sel.fill(if l.dark { l.wash(0.12) } else { color("#EEEEEE") });
-    }
+        .key("history-select-btn");
 
     if stacked {
         let open = s.history_ui.filters_open;

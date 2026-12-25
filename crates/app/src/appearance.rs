@@ -14,6 +14,7 @@ use lointain_core::commands::ModCommand;
 use lointain_core::config::TRANSPARENCY;
 use lointain_core::theme::Theme;
 use lointain_core::{SpaceColor, SpaceId};
+use lointain_ui::button::Button;
 use lointain_ui::field::Field;
 use rune::{Color, Cursor, El, Key, KeyEvent, Phase, Pixels, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 
@@ -1114,10 +1115,6 @@ fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_mot
         .child(hue_thumb);
 
     let err_color = if l.dark { l.danger_tone().ink } else { color("#9B342C") };
-    let apply_bg = if l.dark { l.ink } else { color("#222222") };
-    let apply_hover = if l.dark { l.ink.alpha(0.86) } else { color("#444444") };
-    let apply_fg = if l.dark { l.surface } else { Color::WHITE };
-
     let sample = el()
         .key("appearance-sample")
         .size(28.0, 28.0)
@@ -1145,22 +1142,7 @@ fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_mot
         .edit(|s: &mut State| &mut s.appearance.hex_input)
         .grow(1.0);
 
-    let apply_btn = row()
-        .key("appearance-apply")
-        .role("button")
-        .label("Apply")
-        .focusable(true)
-        .press_on_return()
-        .h(28.0)
-        .px(11.0)
-        .center()
-        .radius(7.0)
-        .fill(apply_bg)
-        .hover_fill(apply_hover)
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| apply_custom_picker(s, tx))
-        .child(text("Apply").font(l.font(12.0, 550.0)).color(apply_fg));
+    let apply_btn = Button::new(l, "Apply").small().primary().press(apply_custom_picker).key("appearance-apply");
 
     let form_row = row().key("appearance-form").w_full().gap(6.0).center_y().child(sample).child(hex_field).child(apply_btn);
 

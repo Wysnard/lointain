@@ -1,12 +1,9 @@
+use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
 
 use super::*;
 
 // Local onboarding UI stroke glyphs matching the approved prototype.
-static CHEVRON_DOWN: Icon = Icon::svg(
-    "welcome-chevron-down",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5L12 15l5.5-5.5"/></svg>"##,
-);
 static ARROW_LEFT: Icon = Icon::svg(
     "welcome-arrow-left",
     r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5.5M10.5 7L5.5 12l5 5"/></svg>"##,
@@ -21,7 +18,6 @@ static ARROW_RIGHT: Icon = Icon::svg(
 #[derive(Clone, Copy)]
 struct Layout {
     win_w: f32,
-    win_h: f32,
     compact_w: bool,  // 700..=860
     single_col: bool, // < 700
     short_h: bool,    // <= 650
@@ -75,7 +71,6 @@ impl Layout {
 
         Self {
             win_w,
-            win_h,
             compact_w,
             single_col,
             short_h,
@@ -197,12 +192,6 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
     if !lay.single_col {
         main_card = main_card.child(preview_panel(s, lay, reduced_motion));
-    }
-
-    // Anchored dropdown overlay rendered on top of main_card so it never shifts the fixed footer
-    // or gets clipped by the scroll container.
-    if let Some(dd) = s.welcome.open_dropdown {
-        main_card = main_card.child(dropdown_overlay(s, l, lay, dd));
     }
 
     let body = col().w_full().grow(1.0).min_h(0.0).px(8.0).pb(8.0).child(main_card);
@@ -484,7 +473,6 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
         18.0
     };
     let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
-    let ctrl_px = if lay.compact_w { 8.0 } else { 12.0 };
 
     let heading = text("Make it yours")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
@@ -499,40 +487,23 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     // 1. Real Search Engine selector
     let cur_engine = s.config.search.name.clone();
-    let engine_icon = match icons::site_pixels(&cur_engine) {
-        Some(px) => icons::brand_el(px, 18.0, 4.0),
-        None => icon(&icons::SEARCH, 16.0).color(color("#171717")),
-    };
-    let search_open = s.welcome.open_dropdown == Some(Dropdown::Search);
-    let search_trigger = row()
-        .key("welcome-search-picker")
-        .h(37.0)
-        .px(ctrl_px)
-        .gap(7.0)
-        .center_y()
-        .radius(8.0)
-        .fill(if search_open { color("#F3F3F2") } else { Color::WHITE })
-        .hover_fill(color("#00000009"))
-        .border(1.0, if search_open { color("#486987") } else { color("#DEDEDE") })
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .focusable(true)
-        .label(format!("Search engine: {cur_engine}"))
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            if s.welcome.open_dropdown == Some(Dropdown::Search) {
-                s.welcome.open_dropdown = None;
-            } else {
-                s.welcome.dropdown_sel = SEARCH_PRESETS
-                    .iter()
-                    .position(|p| p.name.eq_ignore_ascii_case(&s.config.search.name))
-                    .unwrap_or(0);
-                s.welcome.open_dropdown = Some(Dropdown::Search);
-            }
-            tx.animated();
+    let engines = SEARCH_PRESETS.iter().map(|p| {
+        Choice::new(p.name.to_ascii_lowercase(), p.name).mark(|| match icons::site_pixels(p.name) {
+            Some(px) => icons::brand_el(px, 16.0, 4.0),
+            None => icon(&icons::SEARCH, 15.0).color(color("#171717")),
         })
-        .child(engine_icon)
-        .child(text(cur_engine).font(l.font(13.0, 500.0)).color(color("#171717")))
-        .child(icon(&CHEVRON_DOWN, 13.0).color(color("#555555")));
+    });
+    let current = SEARCH_PRESETS.iter().find(|p| p.name.eq_ignore_ascii_case(&cur_engine)).map_or(String::new(), |p| p.name.to_ascii_lowercase());
+    let search_trigger = Dropdown::new(l, "welcome-search", "Search engine")
+        .options(engines)
+        .current(current)
+        .placeholder(cur_engine)
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, name, _| {
+            if let Some(p) = SEARCH_PRESETS.iter().find(|p| p.name.eq_ignore_ascii_case(name)) {
+                crate::settings::select_search_preset(s, p.name, p.url);
+            }
+        });
 
     let search_row = col()
         .w_full()
@@ -629,36 +600,22 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
     let source_state = s.welcome.import_state.get(&source).cloned().unwrap_or(ImportState::Idle);
     let (note_text, note_color) = import_note_for(source, source_det, &source_state, s.welcome.scanned_browsers, l);
 
-    let source_open = s.welcome.open_dropdown == Some(Dropdown::Source);
-    let source_trigger = row()
-        .key("welcome-source-picker")
-        .h(37.0)
-        .px(ctrl_px)
-        .gap(7.0)
-        .center_y()
-        .radius(8.0)
-        .fill(if source_open { color("#F3F3F2") } else { Color::WHITE })
-        .hover_fill(color("#00000009"))
-        .border(1.0, if source_open { color("#486987") } else { color("#DEDEDE") })
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .focusable(true)
-        .label(format!("Import from: {}", source.short()))
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            if s.welcome.open_dropdown == Some(Dropdown::Source) {
-                s.welcome.open_dropdown = None;
-            } else {
-                s.welcome.dropdown_sel = IMPORT_BROWSER_ORDER
-                    .iter()
-                    .position(|&k| k == s.welcome.selected_source)
-                    .unwrap_or(0);
-                s.welcome.open_dropdown = Some(Dropdown::Source);
+    let browsers = IMPORT_BROWSER_ORDER.iter().map(|&kind| {
+        let missing = s.welcome.scanned_browsers && !s.welcome.detected(kind).is_none_or(|d| d.installed);
+        Choice::new(kind.id(), kind.short())
+            .note(if missing { "Not found" } else { "" })
+            .mark(move || icons::brand_el(icons::browser_pixels(kind), 16.0, 4.0).opacity(if missing { 0.5 } else { 1.0 }))
+    });
+    let source_trigger = Dropdown::new(l, "welcome-browser", "Import from")
+        .options(browsers)
+        .current(source.id())
+        .open(&s.open_menu)
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
+            if let Some(&kind) = IMPORT_BROWSER_ORDER.iter().find(|k| k.id() == id) {
+                s.welcome.selected_source = kind;
+                s.welcome.source_picked_by_user = true;
             }
-            tx.animated();
-        })
-        .child(icons::brand_el(icons::browser_pixels(source), 18.0, 4.0))
-        .child(text(source.short().to_string()).font(l.font(13.0, 500.0)).color(color("#171717")))
-        .child(icon(&CHEVRON_DOWN, 13.0).color(color("#555555")));
+        });
 
     let is_running = matches!(source_state, ImportState::Running);
     let is_done = matches!(source_state, ImportState::Done { .. });
@@ -670,36 +627,15 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
     } else {
         "Import"
     };
-    let mut import_btn = row()
-        .key("welcome-import-btn")
-        .h(37.0)
-        .px(ctrl_px)
-        .gap(6.0)
-        .center()
-        .radius(8.0)
-        .border(1.0, if is_done { color("#8CCB9B") } else { color("#DEDEDE") })
-        .fill(if is_done { color("#F2FAF4") } else { Color::WHITE })
-        .role("button")
-        .focusable(can_import)
-        .aria_disabled(!can_import)
+    let import = Button::new(l, import_label).disabled(!can_import);
+    let import_btn = if is_done { import.icon(&icons::CHECK) } else { import }
+        .press(move |s: &mut State, tx: &mut rune::Tx| {
+            s.open_menu.close();
+            start_import(s, source);
+            tx.animated();
+        })
         .label(format!("Import from {}", source.name()))
-        .child(text(import_label).font(l.font(13.0, 520.0)).color(if is_done {
-            color("#1F6E43")
-        } else if is_running {
-            color("#68686C")
-        } else {
-            color("#171717")
-        }));
-    if can_import {
-        import_btn = import_btn
-            .hover_fill(color("#00000009"))
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                s.welcome.open_dropdown = None;
-                start_import(s, source);
-                tx.animated();
-            });
-    }
+        .key("welcome-import-btn");
 
     let import_row = col()
         .w_full()
@@ -785,137 +721,6 @@ fn import_note_for(
             }
         }
     }
-}
-
-// ---- Dropdown popover overlay (Step 2 search engine & import source) ----------------------------
-
-fn dropdown_overlay(s: &State, l: &Look, lay: Layout, dd: Dropdown) -> El {
-    // Position the floating menu inside the left column aligned cleanly with the right edge of
-    // the 450px content track, never shifting the fixed footer.
-    let left_col_w = (lay.win_w - 16.0) * lay.left_frac;
-    let inner_w = (left_col_w - lay.section_px * 2.0).min(450.0).max(200.0);
-    let content_left = (left_col_w - inner_w) * 0.5;
-    let menu_w = 210.0f32.min(inner_w);
-    let menu_x = (content_left + inner_w - menu_w - 5.0).max(12.0);
-    let card_h = (lay.win_h - 50.0).max(200.0);
-    let article_top = match lay.content_fixed_h {
-        Some(h) => ((card_h - h - lay.footer_h) * 0.5).max(8.0),
-        None => 8.0,
-    };
-    let menu_y = match dd {
-        Dropdown::Search => (article_top + if lay.short_h { 130.0 } else { 196.0 }).min(card_h - 240.0).max(12.0),
-        Dropdown::Source => (article_top + if lay.short_h { 145.0 } else { 215.0 }).min(card_h - 220.0).max(12.0),
-    };
-
-    let mut menu = col()
-        .key(match dd {
-            Dropdown::Search => "welcome-search-menu",
-            Dropdown::Source => "welcome-source-menu",
-        })
-        .role("listbox")
-        .label(match dd {
-            Dropdown::Search => "Search engines",
-            Dropdown::Source => "Import browsers",
-        })
-        .absolute(menu_x, menu_y)
-        .w(menu_w)
-        .padding(5.0)
-        .gap(2.0)
-        .radius(10.0)
-        .fill(Color::WHITE)
-        .border(1.0, color("#DEDEDE"))
-        .shadow(10.0, 28.0, color("#00000024"));
-
-    match dd {
-        Dropdown::Search => {
-            for (idx, preset) in SEARCH_PRESETS.iter().enumerate() {
-                let active = s.config.search.name.eq_ignore_ascii_case(preset.name);
-                let highlighted = s.welcome.dropdown_sel == idx;
-                let name = preset.name;
-                let url = preset.url;
-                let mark = match icons::site_pixels(name) {
-                    Some(px) => icons::brand_el(px, 16.0, 4.0),
-                    None => icon(&icons::SEARCH, 15.0).color(color("#171717")),
-                };
-                let mut item = row()
-                    .key(format!("welcome-search-{}", name.to_ascii_lowercase()))
-                    .w_full()
-                    .h(32.0)
-                    .px(9.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(7.0)
-                    .fill(if highlighted { color("#F3F3F2") } else { Color::TRANSPARENT })
-                    .hover_fill(color("#F3F3F2"))
-                    .cursor(Cursor::Pointer)
-                    .role("option")
-                    .focusable(true)
-                    .checked(active)
-                    .label(name)
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        crate::settings::select_search_preset(s, name, url);
-                        s.welcome.open_dropdown = None;
-                        tx.animated();
-                    })
-                    .child(mark)
-                    .child(text(name).font(l.font(13.0, if active { 600.0 } else { 460.0 })).color(color("#171717")).grow(1.0));
-                if active {
-                    item = item.child(icon(&icons::CHECK, 13.0).color(color("#171717")));
-                }
-                menu = menu.child(item);
-            }
-        }
-        Dropdown::Source => {
-            for (idx, &kind) in IMPORT_BROWSER_ORDER.iter().enumerate() {
-                let active = s.welcome.selected_source == kind;
-                let highlighted = s.welcome.dropdown_sel == idx;
-                let installed = s.welcome.detected(kind).map(|d| d.installed).unwrap_or(true);
-                let mut item = row()
-                    .key(format!("welcome-browser-{}", kind.id()))
-                    .w_full()
-                    .h(32.0)
-                    .px(9.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(7.0)
-                    .fill(if highlighted { color("#F3F3F2") } else { Color::TRANSPARENT })
-                    .hover_fill(color("#F3F3F2"))
-                    .cursor(Cursor::Pointer)
-                    .role("option")
-                    .focusable(true)
-                    .checked(active)
-                    .label(kind.name())
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        s.welcome.selected_source = kind;
-                        s.welcome.source_picked_by_user = true;
-                        s.welcome.open_dropdown = None;
-                        tx.animated();
-                    })
-                    .child(icons::brand_el(icons::browser_pixels(kind), 16.0, 4.0).opacity(if installed { 1.0 } else { 0.5 }))
-                    .child(
-                        text(kind.short())
-                            .font(l.font(13.0, if active { 600.0 } else { 460.0 }))
-                            .color(if installed { color("#171717") } else { color("#68686C") })
-                            .grow(1.0),
-                    );
-                if !installed && s.welcome.scanned_browsers {
-                    item = item.child(text("Not found").font(l.font(11.0, 450.0)).color(color("#767676")));
-                } else if active {
-                    item = item.child(icon(&icons::CHECK, 13.0).color(color("#171717")));
-                }
-                menu = menu.child(item);
-            }
-        }
-    }
-
-    // Transparent dismiss backdrop behind the menu so clicking anywhere outside closes it cleanly.
-    el().key("welcome-dropdown-backdrop")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.welcome.open_dropdown = None;
-            tx.animated();
-        })
-        .child(menu)
 }
 
 // ---- Step 3: Ready to browse (real setup summary + explicit native default browser action) ------
