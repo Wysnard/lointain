@@ -1,8 +1,18 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="128" height="128" alt="Lointain's icon: a ring filled up to the horizon">
+
 # Lointain
 
-**A browser for macOS that you run from one bar.** Press **⌘T** and type: a tab, a page, a search, a setting or a command. Real Chromium draws the web underneath.
+**A browser for macOS that you run from one bar.**
+
+Press **⌘T** and type: a tab, a page, a search, a setting or a command.<br>Real Chromium draws the web underneath.
+
+[Install](#install) · [Everything it does](docs/guide.md) · [Shortcuts](docs/shortcuts.md) · [Website](https://lointain.pages.dev/)
 
 ![Pressing ⌘T in Lointain: finding a page, previewing Space colours live, then opening Settings](docs/images/command-bar.webp)
+
+</div>
 
 **Before you install:** it's early, and it runs only on Apple Silicon Macs. Netflix and other DRM video won't play, and neither will H.264 video, which some sites depend on. [All the limits](docs/limits.md)
 
