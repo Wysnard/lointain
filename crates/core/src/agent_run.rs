@@ -1,5 +1,5 @@
-//! Agent tokens. CLI runs own their opened folder pages. Native conversations additionally
-//! reach open web pages in the Space where the user launched them.
+//! Agent tokens. A run reaches the pages it opened in its folder. A task from the bar also reaches
+//! the web pages open in the Space the person asked in.
 //!
 //! Starting an agent run (`lointain folders new <name> --agent <who>`) makes a Regular folder
 //! owned by that run and hands back a token, 256 random bits from the OS (the app draws them;
@@ -39,7 +39,8 @@ pub fn may_visit(url: &str) -> bool {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Runs {
     tokens: BTreeMap<String, FolderId>,
-    conversations: BTreeMap<FolderId, (crate::SpaceId, TabId)>,
+    /// The tasks from the bar, with the Space whose pages each may use.
+    spaces: BTreeMap<FolderId, crate::SpaceId>,
     /// The tabs each run opened itself (its `folders open`, the tabs its pages opened): the only
     /// tabs it reaches. A tab the person drags into the folder stays the person's.
     opened: BTreeMap<FolderId, BTreeSet<TabId>>,
@@ -54,6 +55,39 @@ pub struct RunLog {
     pub started_ms: i64,
     pub said: Option<String>,
     pub last: Option<(Verb, TabId, u64)>,
+    /// The pages it used, in the order it first did, with what it did there last.
+    pub pages: Vec<Visit>,
+}
+
+/// What a run did on one page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Visit {
+    pub tab: TabId,
+    pub verb: Verb,
+    /// What it said while it was there.
+    pub said: Option<String>,
+}
+
+impl RunLog {
+    /// The run did `verb` on `tab`, at `now_ms`.
+    pub fn did(&mut self, verb: Verb, tab: TabId, now_ms: u64) {
+        self.last = Some((verb, tab, now_ms));
+        match self.pages.iter_mut().find(|v| v.tab == tab) {
+            Some(v) => v.verb = verb,
+            None => self.pages.push(Visit { tab, verb, said: None }),
+        }
+    }
+
+    /// The run said `words`: they are about the page it is on.
+    pub fn say(&mut self, words: Option<String>) {
+        if let Some((_, tab, _)) = self.last
+            && let Some(v) = self.pages.iter_mut().find(|v| v.tab == tab)
+            && words.is_some()
+        {
+            v.said.clone_from(&words);
+        }
+        self.said = words;
+    }
 }
 
 /// Prints the folders only: a token must never reach a log through `{:?}`.
@@ -70,7 +104,7 @@ impl Runs {
         assert!(secret.len() >= 16, "a run token needs at least 128 random bits");
         let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
         self.tokens.retain(|_, f| *f != fid);
-        self.conversations.remove(&fid);
+        self.spaces.remove(&fid);
         self.tokens.insert(token.clone(), fid);
         self.opened.insert(fid, BTreeSet::new());
         self.logs.insert(fid, RunLog::default());
@@ -118,20 +152,19 @@ impl Runs {
         let fid = found?;
         let sp = b.space(b.folder_space(fid)?)?;
         let f = sp.folder(fid)?;
-        if let Some(&(space, id)) = self.conversations.get(&fid)
-            && (sp.id != space || !b.tab(id).is_some_and(|t| t.open && t.space == space && t.url == "lointain://agent"))
-        {
+        if self.spaces.get(&fid).is_some_and(|&space| space != sp.id) {
             return None;
         }
         (!sp.private && f.agent_running()).then_some(fid)
     }
 
-    pub fn bind_conversation(&mut self, fid: FolderId, space: crate::SpaceId, id: TabId) {
-        self.conversations.insert(fid, (space, id));
+    /// The run over `fid` may also use the web pages open in `space`.
+    pub fn bind_space(&mut self, fid: FolderId, space: crate::SpaceId) {
+        self.spaces.insert(fid, space);
     }
 
     pub fn accessible(&self, fid: FolderId, tab: TabId, b: &Browser) -> bool {
-        if let Some(&(space, _)) = self.conversations.get(&fid) {
+        if let Some(&space) = self.spaces.get(&fid) {
             return b.tab(tab).is_some_and(|t| t.open && t.space == space && may_visit(&t.url));
         }
         self.opened.get(&fid).is_some_and(|t| t.contains(&tab))
@@ -147,7 +180,7 @@ impl Runs {
     /// Ends the run over folder `fid` (handed back, stopped, or taken over by the person).
     pub fn end(&mut self, fid: FolderId) {
         self.tokens.retain(|_, f| *f != fid);
-        self.conversations.remove(&fid);
+        self.spaces.remove(&fid);
         self.opened.remove(&fid);
         self.logs.remove(&fid);
     }
@@ -156,7 +189,7 @@ impl Runs {
     pub fn prune(&mut self, b: &Browser) {
         self.tokens.retain(|_, fid| b.folder_space(*fid).and_then(|s| b.space(s)).and_then(|s| s.folder(*fid)).is_some_and(|f| f.agent_running()));
         let live: BTreeSet<FolderId> = self.tokens.values().copied().collect();
-        self.conversations.retain(|fid, _| live.contains(fid));
+        self.spaces.retain(|fid, _| live.contains(fid));
         self.opened.retain(|fid, _| live.contains(fid));
         self.logs.retain(|fid, _| live.contains(fid));
     }
@@ -251,21 +284,32 @@ mod tests {
     }
 
     #[test]
-    fn conversation_rechecks_space_on_every_request() {
+    fn a_task_from_the_bar_reaches_its_space_s_web_pages_and_the_space_is_checked_each_time() {
         let (mut b, mut runs, (fid, token, _), (_, other, _), (_, page)) = two_runs();
         let space = b.active_space;
-        let tab = b.new_tab(space, "lointain://agent").unwrap();
-        runs.bind_conversation(fid, space, tab);
+        let ours = b.new_tab(space, "lointain://settings").unwrap();
+        runs.bind_space(fid, space);
         assert!(runs.reaches_tab(&token, page, &b));
-        assert!(!runs.reaches_tab(&other, page, &b));
-        assert!(!runs.reaches_tab(&token, tab, &b));
+        assert!(!runs.reaches_tab(&other, page, &b), "only the task the person asked here");
+        assert!(!runs.reaches_tab(&token, ours, &b), "web pages only");
         let away = b.new_space_background("Away");
         b.move_tab_to_space(page, away).unwrap();
         assert!(!runs.reaches_tab(&token, page, &b));
-        b.move_tab_to_space(tab, away).unwrap();
-        assert!(runs.folder(&token, &b).is_none());
         runs.end(fid);
         assert!(runs.folder(&token, &b).is_none());
+    }
+
+    #[test]
+    fn a_run_keeps_what_it_did_and_said_on_each_page() {
+        let mut log = RunLog::default();
+        log.say(Some("starting".into()));
+        assert!(log.pages.is_empty(), "about no page yet");
+        log.did(Verb::Open, TabId(1), 10);
+        log.did(Verb::Read, TabId(1), 20);
+        log.say(Some("£320".into()));
+        log.did(Verb::Read, TabId(2), 30);
+        log.say(None);
+        assert_eq!(log.pages, [Visit { tab: TabId(1), verb: Verb::Read, said: Some("£320".into()) }, Visit { tab: TabId(2), verb: Verb::Read, said: None }]);
     }
 
     #[test]

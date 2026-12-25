@@ -237,3 +237,19 @@ fn every_question_ends_once_in_every_order_of_events() {
     walk(&World::default(), &steps, 6, &mut seen);
     assert_eq!(seen, (0..=6).map(|d| (steps.len() as u64).pow(d)).sum::<u64>());
 }
+
+#[test]
+fn a_held_press_is_lointain_s_question_and_words_answer_any() {
+    let mut d = Desk::default();
+    let (f, g) = (FolderId(1), FolderId(2));
+    let id = d.hold(f, "Press “Pay” on a.example?", "Yes, press it", "Not now", 0).unwrap();
+    assert!(d.on(f).unwrap().ours);
+    assert_eq!(d.hold(f, "Another?", "Yes", "No", 0), None, "one at a time");
+    assert!(d.answer(f, id, true, 10).is_none(), "the same guard as any");
+    let theirs = d.ask(g, "Which one?", None, None, 0, 1_000).unwrap();
+    assert!(!d.on(g).unwrap().ours);
+    assert_eq!(d.say(g, theirs + 1, 5), None, "an old question");
+    assert_eq!(d.say(g, theirs, 5), Some(Ending::Said));
+    assert!(d.on(g).is_none());
+    assert_eq!(d.say(f, id, MAX_WAIT_SECS * 1000), None, "past its time");
+}

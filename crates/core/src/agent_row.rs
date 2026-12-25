@@ -178,15 +178,15 @@ pub fn handed_back(agent: &str, tabs: usize) -> String {
 
 // ---- The time since a run started ----------------------------------------------------------------
 
-/// Under this long the seconds show; after it, whole minutes, so a long run redraws once a minute.
-const SECONDS_FOR_MS: u64 = 10 * 60 * 1000;
+/// Under this long the seconds show; after it, whole minutes: a clock that ticks over a page draws
+/// the eye, and a long run redraws once a minute.
+const SECONDS_FOR_MS: u64 = 60 * 1000;
 
-/// `12 s`, `3 min 4 s`, `12 min`, `1 h 5 min`.
+/// `12 s`, `3 min`, `1 h 5 min`.
 pub fn elapsed(ms: u64) -> String {
     let s = ms / 1000;
     match s {
         0..=59 => format!("{s} s"),
-        _ if ms < SECONDS_FOR_MS => format!("{} min {} s", s / 60, s % 60),
         60..=3599 => format!("{} min", s / 60),
         _ => format!("{} h {} min", s / 3600, s % 3600 / 60),
     }
@@ -211,6 +211,8 @@ pub struct Question {
     /// Since when its buttons have been on screen; none while they are not.
     pub seen_ms: Option<u64>,
     pub deadline_ms: u64,
+    /// Lointain asks, about a press it holds: its own words, drawn unquoted.
+    pub ours: bool,
 }
 
 /// How a question ended. Each open question gets exactly one.
@@ -218,6 +220,8 @@ pub struct Question {
 pub enum Ending {
     /// The person pressed a button: `true` for the first.
     Answered(bool),
+    /// The person typed something else.
+    Said,
     /// The run was stopped or handed back, or its folder kept, let go or removed.
     RunOver,
     TimedOut,
@@ -273,8 +277,24 @@ impl Desk {
         self.issued += 1;
         let (yes, no) = (answer_label(yes, "Yes"), answer_label(no, "No"));
         let deadline_ms = now_ms.saturating_add(wait_ms.min(MAX_WAIT_SECS * 1000));
-        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms });
+        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms, ours: false });
         Ok(self.issued)
+    }
+
+    /// Lointain's own question on the run over `fid`, about a press it holds. `None` while the
+    /// run has another open.
+    pub fn hold(&mut self, fid: FolderId, text: &str, yes: &str, no: &str, now_ms: u64) -> Option<u64> {
+        let id = self.ask(fid, text, Some(yes), Some(no), now_ms, MAX_WAIT_SECS * 1000).ok()?;
+        self.open.get_mut(&fid)?.ours = true;
+        Some(id)
+    }
+
+    /// The person typed an answer to question `id` instead of pressing one. Typing is not a stray
+    /// press: it needs no guard.
+    pub fn say(&mut self, fid: FolderId, id: u64, now_ms: u64) -> Option<Ending> {
+        self.open.get(&fid).filter(|q| q.id == id && now_ms < q.deadline_ms)?;
+        self.open.remove(&fid);
+        Some(Ending::Said)
     }
 
     /// The person pressed an answer of question `id`. Nothing happens for an old id, in a

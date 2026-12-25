@@ -300,17 +300,13 @@ impl State {
                     .map(|f| (f.id, f.tabs.len()))
                     .or_else(|| {
                         let fid = crate::agent_task::run_of(self, TabId(from))?;
-                        let chat = self.tasks.chats.get(&fid)?;
-                        (!watched && chat.space == space).then(|| (fid, self.runs.tabs_of(fid).count()))
+                        (!watched && self.runs.owns(fid) && self.b.folder_space(fid) == Some(space)).then(|| (fid, self.runs.tabs_of(fid).count()))
                     });
                 if let Some((fid, held)) = agent_folder {
                     if held < lointain_core::agent_run::MAX_RUN_TABS
                         && lointain_core::agent_run::may_visit(&clean)
                         && let Ok(id) = self.b.new_tab_in_folder(space, fid, &clean)
                     {
-                        if self.tasks.chats.contains_key(&fid) {
-                            self.b.place_tab(id, space, false, 0).expect("new tab in this Space");
-                        }
                         // Its page opened it: the run's own.
                         self.runs.opened(fid, id);
                         crate::agent_task::block(self, id, fid);

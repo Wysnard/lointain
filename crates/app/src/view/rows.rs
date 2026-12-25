@@ -153,9 +153,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
         }
         fav
     };
-    let lead = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
-        icons::agent_el(l, lointain_core::claude_code::NAME, 14.0)
-    } else { lead };
+    let lead = if crate::agent_task::working(s, id) { icons::agent_el(l, lointain_core::claude_code::NAME, 14.0) } else { lead };
     // Both pages are on screen: both titles read clearly, the one with the keys in semibold.
     let half_font = if active { l.font(12.0, 600.0) } else { l.font(12.0, 450.0) };
     let half_ink = if failed {
@@ -445,9 +443,6 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
             TitleInk::Rest
         },
     );
-    let fav = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
-        crate::icons::agent_el(l, lointain_core::claude_code::NAME, 15.0)
-    } else { fav };
     r = r.child(mark_el).child(ui_sidebar::tab_body(fav, t.label(), ui_sidebar::title_font(l, active), ink));
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));

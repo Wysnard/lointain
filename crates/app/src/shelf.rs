@@ -176,9 +176,6 @@ impl State {
 
     /// The Space `archive` came back as `id`, and the tabs closed in it with it.
     pub(crate) fn closed_back_with_space(&mut self, archive: ArchiveId, id: SpaceId) {
-        for (fid, chat) in crate::agent_task::restored(&self.b).chats {
-            if chat.space == id { self.tasks.chats.insert(fid, chat); }
-        }
         for c in self.closed.iter_mut().filter(|c| c.with_space == Some(archive)) {
             c.with_space = None;
             c.tab.space = id;
@@ -215,19 +212,7 @@ impl State {
             crate::spaces_footer::reveal_active(self);
         }
         self.reopen_with(c.page);
-        let id = if c.tab.url == "lointain://agent" {
-            let fid = self.tasks.chats.iter().find(|(_, chat)| chat.tab == c.tab.id).map(|(&fid,_)| fid);
-            fid.and_then(|fid| {
-                let id = self.b.new_tab(self.b.active_space, &c.tab.url).ok()?;
-                let tab = self.b.tab_mut(id)?;
-                tab.title.clone_from(&c.tab.title);
-                tab.loading = false;
-                self.tasks.chats.get_mut(&fid)?.tab = id;
-                self.b.task_mut(fid)?.conversation = Some(id);
-                self.select(id);
-                Some(id)
-            })
-        } else { self.open_new_tab(&c.tab.url) };
+        let id = self.open_new_tab(&c.tab.url);
         self.end_reopening();
         // A link removed from its Space is a link again.
         if let Some(id) = id {

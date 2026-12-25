@@ -192,6 +192,9 @@ fn ended(s: &State, l: &Look, f: &Folder) -> Option<El> {
 
 /// Everything under an agent folder's header; `None` for a folder with no run to speak of.
 pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El> {
+    if !agent_rows::told_under(f) {
+        return None;
+    }
     let fid = f.id;
     let block = col().key(format!("folder-run-{}", fid.0)).w_full().pl(INDENT).pr(6.0).pt(1.0).pb(6.0).gap(6.0);
     let buttons = |first: El, second: El| row().w_full().gap(6.0).center_y().child(first).child(second);

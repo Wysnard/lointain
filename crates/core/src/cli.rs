@@ -1603,6 +1603,35 @@ pub fn resolve_target_js(target: &str) -> String {
     target_js(target, &[BOX_JS, CLICK_JS].concat())
 }
 
+/// What pressing an element would do, before an agent does it ([`crate::agent_risk::Target`]).
+/// `submit`: Return in a field, which presses its form's own button.
+pub fn weigh_target_js(target: &str, submit: bool) -> String {
+    target_js(target, &WEIGH_JS.replace("SUBMIT", if submit { "true" } else { "false" }))
+}
+
+const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,label,[role=button],[role=link],[role=menuitem],[onclick]') || el;
+  const named = near.tagName === 'LABEL' && near.control ? near.control : near;
+  const form = named.form || el.form || named.closest('form');
+  const kinds = 'button:not([type]),button[type=submit],input[type=submit],input[type=image]';
+  const sends = !!form && named.matches(kinds);
+  const button = SUBMIT && form ? form.querySelector(kinds) : SUBMIT ? null : named;
+  const says = (n) => {
+    if (!n) return '';
+    const by = (n.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => id && document.getElementById(id)?.innerText).filter(Boolean).join(' ');
+    const own = ['submit', 'button', 'reset', 'image'].includes(n.type) ? n.value || n.alt : '';
+    return (n.getAttribute('aria-label') || by || n.innerText || own || n.title || n.querySelector('img[alt]')?.alt || n.querySelector('svg title')?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+  };
+  const href = named.tagName === 'A' ? named.getAttribute('href') || '' : '';
+  const card = '[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card-number" i],input[name*="card_number" i],input[name*="cvc" i],input[name*="cvv" i]';
+  const get = !!form && form.hasAttribute('action') && form.method === 'get';
+  return {
+    ok: true,
+    words: says(button),
+    link: !SUBMIT && /^(https?:|\/|\.|\?|[\w-]+[\/.])/i.test(href),
+    card: (SUBMIT || sends) && !!form && [...form.querySelectorAll(card)].some((n) => n.type !== 'hidden'),
+    search: !!form && (form.getAttribute('role') === 'search' || !!form.closest('[role=search],search') || !!form.querySelector('input[type=search]') || get),
+  };"#;
+
 const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   // The nearest `selector` at or above `n`, out through slots and components' shadow roots.
   const up = (n, selector) => {

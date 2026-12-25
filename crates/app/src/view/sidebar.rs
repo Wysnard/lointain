@@ -593,6 +593,10 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     } else {
         spaces_el
     };
+    // The agent of this Space, out of the way.
+    if let Some(line) = crate::agent_pill::line(s, l) {
+        c = c.child(drag::nowhere(s, line));
+    }
     let mut c = c.child(dots);
     if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion) {
         c = c.child(drag::nowhere(s, panel));
@@ -634,7 +638,7 @@ fn sidebar_plan_height(s: &State, win_h: f32) -> f32 {
 }
 
 /// The sidebar's fixed chrome that always comes first: Spaces footer with its bottom inset,
-/// selection tray, top toolbar, address and the minimum usable tab list, with their gaps.
+/// selection tray, a minimized agent, top toolbar, address and the minimum usable tab list, with their gaps.
 fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
@@ -643,6 +647,9 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let mut outer = pt + pb + foot;
     if has_tray {
         outer += 36.0 + gap;
+    }
+    if crate::agent_pill::minimized(s) {
+        outer += crate::agent_pill::LINE_H + gap;
     }
     if !peeking {
         outer += 38.0 + gap; // top toolbar
@@ -1233,7 +1240,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
 fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(|f| f.id).collect();
+    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
     if reg_folders.is_empty() && !creating_reg {
         return None;
     }

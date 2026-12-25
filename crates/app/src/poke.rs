@@ -440,7 +440,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let mut q = TextEdit::new(&words);
             q.set_selection(words.len(), words.len());
             s.bar.query = q;
-            crate::agent_task::ask_from_bar(s, tx);
+            crate::agent_task::ask_from_bar(s, false, tx);
         }
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {

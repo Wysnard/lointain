@@ -486,6 +486,11 @@ enum ActiveOp {
     PressFinish { cdp_id: u64, key: String, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Waiting for a tab load to finish (`Loading { loading: false }`).
     GotoWait { tab: u64, saw_loading: bool, started: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// An agent is about to press something: the page is asked what it is.
+    Weigh { cdp_id: u64, fid: lointain_core::FolderId, req: Box<IpcRequest>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// The press waits for the person's yes (`agent_rows::hold`). It has no time of its own: the
+    /// question has.
+    Held { answer: mpsc::Receiver<IpcResponse>, req: Box<IpcRequest>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Waiting for a condition (`WaitSpec`).
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
 }
@@ -515,6 +520,8 @@ impl ActiveOp {
             | ActiveOp::State { deadline, .. }
             | ActiveOp::PressFinish { deadline, .. }
             | ActiveOp::GotoWait { deadline, .. }
+            | ActiveOp::Weigh { deadline, .. }
+            | ActiveOp::Held { deadline, .. }
             | ActiveOp::WaitPoll { deadline, .. } => *deadline,
         }
     }
@@ -535,6 +542,8 @@ impl ActiveOp {
             | ActiveOp::State { reply, .. }
             | ActiveOp::PressFinish { reply, .. }
             | ActiveOp::GotoWait { reply, .. }
+            | ActiveOp::Weigh { reply, .. }
+            | ActiveOp::Held { reply, .. }
             | ActiveOp::WaitPoll { reply, .. } => {
                 let _ = reply.send(IpcResponse::err(msg));
             }
@@ -668,6 +677,9 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
+            ActiveOp::Weigh { cdp_id, fid, req, reply, .. } if cdp_id == id => {
+                next_ops.push(weighed(s, fid, req, resolved_target(ok, result), reply));
+            }
             ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
                 let resp = decode_eval_response(ok, result, kind);
                 let _ = reply.send(resp);
@@ -790,6 +802,47 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
     });
 }
 
+/// What the page says an agent's press is: made at once when it only looks, held for the person's
+/// yes when it pays, sends or deletes. A page that cannot say is let the press answer for itself.
+fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+    let target: lointain_core::agent_risk::Target = said.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    if !lointain_core::agent_risk::risky(&target) || crate::agent_task::take_grant(s, fid) {
+        return press_op(s, *req, reply);
+    }
+    let on = match &*req {
+        IpcRequest::Click { tab: Some(t), .. } | IpcRequest::Type { tab: Some(t), .. } => s.b.tab(TabId(*t)).and_then(|t| url::host(&t.url)),
+        _ => None,
+    };
+    let host = lointain_core::agent_row::agent_text(&on.unwrap_or_else(|| "this page".into()), 32);
+    let words = lointain_core::agent_row::agent_text(&target.words, 40);
+    let question = match words.is_empty() {
+        true => format!("Send the form on {host}?"),
+        false => format!("Press “{words}” on {host}?"),
+    };
+    let (tell, answer) = mpsc::channel();
+    let clock = s.agent_rows.now_ms as f64 / 1000.0;
+    if !crate::agent_rows::hold(s, fid, &question, clock, tell.clone()) {
+        let _ = tell.send(IpcResponse::err("a question of yours is still open: wait for its answer first"));
+    }
+    ActiveOp::Held { answer, req, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply }
+}
+
+/// Starts a click or a typing that was looked at first.
+fn press_op(s: &mut State, req: IpcRequest, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    match req {
+        IpcRequest::Type { tab: Some(tab), target, text, clear, submit } => {
+            let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &focus_target_js(&target, clear));
+            ActiveOp::TypeFocus { cdp_id, tab, target, text, submit, deadline, reply }
+        }
+        IpcRequest::Click { tab: Some(tab), target } => {
+            let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &resolve_target_js(&target));
+            ActiveOp::ClickResolve { cdp_id, tab, target, deadline, reply }
+        }
+        other => unreachable!("only a click or a typing is weighed: {other:?}"),
+    }
+}
+
 fn tick_ops(s: &mut State, tx: &mut Tx) {
     drop_lapsed_ops(s);
     let now = Instant::now();
@@ -805,6 +858,23 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         match op {
+            // Nothing to look for between frames: the press that answers it wakes the app.
+            ActiveOp::Held { answer, req, deadline, reply } => match answer.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => next_ops.push(ActiveOp::Held { answer, req, deadline, reply }),
+                Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
+                    wake_soon = true;
+                    next_ops.push(press_op(s, *req, reply));
+                }
+                Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
+                    let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
+                }
+                Ok(IpcResponse { error: Some(e), .. }) => {
+                    let _ = reply.send(IpcResponse::err(format!("not pressed: {e}")));
+                }
+                _ => {
+                    let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
+                }
+            },
             ActiveOp::WaitPoll { tab, spec: WaitSpec::Ms { ms }, deadline, reply, .. } => {
                 wake_soon = true;
                 next_ops.push(ActiveOp::WaitPoll {
@@ -854,7 +924,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             if let Some(verb) = verb_of(&req)
                 && let Some(tab) = tab
             {
-                if s.tasks.chats.contains_key(&fid) {
+                if crate::agent_rows::is_task(s, fid) {
                     crate::agent_task::block(s, tab, fid);
                 }
                 crate::agent_rows::note(s, fid, tab, verb, tx.clock());
@@ -866,7 +936,14 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     true
                 }
                 IpcRequest::Folder { cmd } => {
-                    let (resp, changed) = agent_folder(s, fid, cmd, tx.clock());
+                    let (mut resp, changed) = agent_folder(s, fid, cmd, tx.clock());
+                    // What the person added since goes with whatever it asked.
+                    if let Some(data) = resp.data.as_mut().filter(|d| d.is_object()) {
+                        let added = crate::agent_task::take_added(s, fid);
+                        if !added.is_empty() {
+                            data["added"] = serde_json::json!(added);
+                        }
+                    }
                     let _ = reply.send(resp);
                     changed
                 }
@@ -889,6 +966,19 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     });
                     tx.wake_after(Duration::from_millis(50));
                     true
+                }
+                // A press of a task's agent is looked at first.
+                page @ (IpcRequest::Click { .. } | IpcRequest::Type { submit: true, .. }) if crate::agent_rows::is_task(s, fid) => {
+                    let _serving = Serving::start(token.0, tab);
+                    let (target, submit) = match &page {
+                        IpcRequest::Type { target, .. } => (target.clone(), true),
+                        IpcRequest::Click { target, .. } => (target.clone(), false),
+                        _ => unreachable!("matched above"),
+                    };
+                    let Some(tid) = target_engine_tab(s, tab.map(|t| t.0), &reply) else { return false };
+                    let cdp_id = send_eval_cdp(s.engine.as_mut(), tid, &lointain_core::cli::weigh_target_js(&target, submit));
+                    push_op(ActiveOp::Weigh { cdp_id, fid, req: Box::new(page), deadline: Instant::now() + Duration::from_secs(15), reply });
+                    false
                 }
                 page => {
                     // The ops this starts carry the run, and end with it.
@@ -1395,9 +1485,6 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             }
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
-                    if s.tasks.chats.contains_key(&fid) {
-                        s.b.place_tab(id, sid, false, 0).expect("new tab in this Space");
-                    }
                     s.runs.opened(fid, id);
                     // Before its page is made: a first load that is a download is refused too.
                     crate::agent_task::block(s, id, fid);
@@ -1432,6 +1519,13 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             (IpcResponse::ok(serde_json::json!({ "say": said })), true)
         }
         FolderCmd::Done | FolderCmd::Stop | FolderCmd::DoneWith { .. } | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { .. } => {
+            // Not over yet: the person added something it has not heard.
+            let late = crate::agent_task::take_added(s, fid);
+            if !late.is_empty() {
+                let mut resp = IpcResponse::err("not finished: the person just added something to the task. Do that, then finish");
+                resp.data = Some(serde_json::json!({ "added": late }));
+                return (resp, true);
+            }
             let stopped = matches!(cmd, FolderCmd::Stop | FolderCmd::StopWith { .. } | FolderCmd::FinishWith { stopped: true, .. });
             let _ = s.b.hand_back_folder(sid, fid);
             if let FolderCmd::DoneWith { result } | FolderCmd::StopWith { result } | FolderCmd::FinishWith { result, .. } = &cmd {

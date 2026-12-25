@@ -200,7 +200,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     let card_w = (win_w - left - right).max(160.0);
     let pal = surface(s, l, cx.system_reduced_transparency());
     let p = pill(s, l, pal, true, max_pill_width(card_w, cap(s)), cx.system_reduced_motion())?;
-    let bottom = g + BOTTOM_INSET;
+    let bottom = g + BOTTOM_INSET + crate::agent_pill::clearance(s);
     Some(
         col()
             .key("toast-layer")

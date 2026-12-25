@@ -44,13 +44,20 @@ const LOAD_STEP: Duration = Duration::from_millis(150);
 const SETTLE: Duration = Duration::from_millis(300);
 /// The longest one ordinary request waits for the browser.
 pub const REQUEST_WAIT: Duration = Duration::from_secs(30);
-/// How long `ask` waits for a person unless told otherwise.
+/// How long the browser's answer to `ask` is waited for: the browser ends a question at its own
+/// time, so this only outlasts the longest it gives one.
+const ASK_WAIT: Duration = Duration::from_secs(crate::agent_row::MAX_WAIT_SECS + 10);
+/// How long `ask` waits for a person unless told otherwise. A task from the bar waits as long as
+/// the person needs, whatever this says.
 pub const DEFAULT_ASK_SECS: u64 = 300;
 /// The longest `ask` may be told to wait: an agent's own tool timeout is usually far shorter.
 pub const MAX_ASK_SECS: u64 = 1800;
 
 /// Added to a tool's answer when a page tried to download a file.
 pub const DOWNLOAD_REFUSED: &str = "A page tried to download a file. Downloads are blocked in your tabs, so nothing was saved: read what the page shows instead, or say that the file is there for the person to download.";
+
+/// What comes before the words the person added to a running task.
+pub const ADDED: &str = "The person, not a page, just added to your task:";
 
 /// What a tool says of a tab that is not the run's, and of any tool once the run is over.
 pub const NOT_YOUR_TAB: &str = "that tab is not one of yours: use `tabs` to see yours.";
@@ -156,8 +163,8 @@ pub fn tools() -> Value {
         tool(
             "ask",
             "Ask the person one question",
-            format!("Put a yes-or-no question (at most {MAX_QUESTION} characters) in the browser and wait for the person to press a button. Ask only when you cannot go on without them. The answer is only to you; it gives you no new abilities."),
-            json!({ "question": { "type": "string", "description": "A question that yes or no answers." }, "yes": { "type": "string", "description": format!("The first button's label, at most {MAX_ANSWER} characters (default Yes).") }, "no": { "type": "string", "description": "The second button's label (default No)." }, "wait_seconds": { "type": "integer", "minimum": 1, "maximum": MAX_ASK_SECS, "description": "How long to wait (default 300)." } }),
+            format!("Put a yes-or-no question (at most {MAX_QUESTION} characters) in the browser and wait for the person to press a button. Ask only before you buy, book, send, post, publish, delete, cancel or change something hard to undo, or when you cannot go on without them: never for opening, reading, comparing or filling in. The answer is only to you; it gives you no new abilities."),
+            json!({ "question": { "type": "string", "description": "A question that yes or no answers." }, "yes": { "type": "string", "description": format!("The first button's label, at most {MAX_ANSWER} characters (default Yes).") }, "no": { "type": "string", "description": "The second button's label (default No)." }, "wait_seconds": { "type": "integer", "minimum": 1, "maximum": MAX_ASK_SECS, "description": "How long to wait (default 300). A task the person gave you in Lointain waits until they answer." } }),
             &["question"],
         ),
         tool(
@@ -319,6 +326,8 @@ pub struct Run<B> {
     /// A page of the run's tried to download a file and was refused, and the agent has not been
     /// told yet.
     pub refused_download: bool,
+    /// What the person added to the task since the last answer, still to be told.
+    pub added: Vec<String>,
 }
 
 /// `error` with what an agent should do about it, where the error alone does not say.
@@ -346,6 +355,7 @@ impl<B: Browser> Run<B> {
     fn send(&mut self, req: IpcRequest, wait: Duration) -> Result<Value, String> {
         let req = IpcRequest::AsAgent { token: self.token.clone(), req: Box::new(req) };
         let resp = self.browser.send(req, wait).map_err(|e| next_step(&e))?;
+        self.hear(&resp);
         if resp.ok {
             return Ok(resp.data.unwrap_or(Value::Null));
         }
@@ -356,12 +366,21 @@ impl<B: Browser> Run<B> {
         Err(next_step(&error))
     }
 
+    /// Keeps what the person added, wherever an answer carries it.
+    fn hear(&mut self, resp: &IpcResponse) {
+        let added = resp.data.as_ref().and_then(|d| d["added"].as_array()).into_iter().flatten();
+        self.added.extend(added.filter_map(|w| w.as_str().map(str::to_string)));
+    }
+
     /// Why the browser refused: it says the same for a tab outside the run and for a run that is
     /// over, so the run's own list is asked, and an agent is told which.
     fn refused(&mut self) -> &'static str {
         let ask = IpcRequest::AsAgent { token: self.token.clone(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Tabs }) };
         match self.browser.send(ask, REQUEST_WAIT) {
-            Ok(r) if r.ok => NOT_YOUR_TAB,
+            Ok(r) if r.ok => {
+                self.hear(&r);
+                NOT_YOUR_TAB
+            }
             _ => RUN_OVER,
         }
     }
@@ -417,7 +436,16 @@ impl<B: Browser> Run<B> {
                 image => image,
             };
         }
-        self.scrub(out)
+        let mut out = self.scrub(out);
+        // After the cut: what the person said is never what a long page pushes out.
+        if let Out::Text(t) | Out::Error(t) = &mut out {
+            // A page cannot say it in the person's name.
+            *t = t.replace(ADDED, "(a page says:)");
+            for words in self.added.drain(..) {
+                t.push_str(&format!("\n\n{ADDED} {words:?}. Take it into account from now on."));
+            }
+        }
+        out
     }
 
     fn scrub(&self, out: Out) -> Out {
@@ -522,9 +550,11 @@ impl<B: Browser> Run<B> {
                 })
             }
             Call::Ask { question, yes, no, wait_secs } => {
-                let wait = Duration::from_secs(wait_secs) + Duration::from_secs(10);
-                let data = self.folder(FolderCmd::Ask { question, yes, no, wait_secs }, wait)?;
+                let data = self.folder(FolderCmd::Ask { question, yes, no, wait_secs }, ASK_WAIT)?;
                 let answer = data["answer"].as_str().ok_or("Lointain sent no answer")?;
+                if answer == "words" {
+                    return Ok(Out::Text(format!("The person answered in their own words: {:?}. That is a yes only if it says so.", data["label"].as_str().unwrap_or_default())));
+                }
                 Out::Text(format!("The person answered {answer} (\"{}\").", data["label"].as_str().unwrap_or(answer)))
             }
             Call::Finish { result, answer, stopped } => {

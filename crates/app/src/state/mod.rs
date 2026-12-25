@@ -35,6 +35,8 @@ pub enum BarMode {
     Edit,
     /// Cmd+F: find in page (see `find.rs`).
     Find,
+    /// ⌥↵: the card of this Space's agent (see `agent_pill.rs`).
+    Agent,
     /// "Split with…": pick another tab of this space to show beside this one.
     SplitWith,
     /// ⌥⌘T: what you pick opens beside this tab, in a split.
@@ -213,6 +215,8 @@ pub struct State {
     pub agent_rows: crate::agent_rows::AgentRows,
     /// Tasks handed to the person's own agent from the bar.
     pub tasks: crate::agent_task::Tasks,
+    /// Each Space's agent as its pill shows it (`agent_pill.rs`).
+    pub pills: crate::agent_pill::Pills,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
     pub tab_menu: Option<crate::tab_menu::TabMenu>,
     /// Open web page or link context menu (`page_menu.rs`).
@@ -502,7 +506,6 @@ impl State {
     /// A browser state talking to Chromium through `engine`: the real one live (`seam::live()`),
     /// a replay in tests. Given here, before anything can send, so nothing reaches another engine.
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
-        let tasks = crate::agent_task::restored(&b);
         let mod_commands = mods.commands();
         let mut settings = crate::settings::SettingsState::default();
         settings.sync_from(&config, b.current().color.as_deref());
@@ -575,7 +578,8 @@ impl State {
             colour_folder: None,
             runs: Default::default(),
             agent_rows: Default::default(),
-            tasks,
+            tasks: Default::default(),
+            pills: Default::default(),
             tab_menu: None,
             page_menu: None,
             switcher: Default::default(),

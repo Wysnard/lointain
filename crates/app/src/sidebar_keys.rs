@@ -116,15 +116,17 @@ pub fn rows(s: &State) -> Vec<Row> {
     let mut out: Vec<Row> = pin_stops(sp).into_iter().map(Row::Tab).collect();
     out.extend(sp.kept.iter().copied().map(Row::Tab));
     for section in [Section::Kept, Section::Regular] {
-        for f in sp.folders_in(section).filter(|f| !s.tasks.chats.contains_key(&f.id)) {
+        for f in sp.folders_in(section) {
             out.push(Row::Folder(f.id));
-            if !handed_back(f)
+            let told = crate::agent_rows::told_under(f);
+            if told
+                && !handed_back(f)
                 && let Some(q) = s.agent_rows.desk.on(f.id)
             {
                 out.extend([Row::Answer(f.id, q.id, true), Row::Answer(f.id, q.id, false)]);
             }
             out.extend(crate::agent_rows::actions(s, f).into_iter().map(|a| Row::Act(f.id, a)));
-            if handed_back(f) {
+            if told && handed_back(f) {
                 out.extend([Row::Button(f.id, true), Row::Button(f.id, false)]);
             }
             if f.open {
@@ -199,8 +201,7 @@ fn start_row(s: &State) -> Option<Row> {
     // An agent waiting for an answer comes before the tab on screen. The keys land on its
     // folder, just above the answers: never on one, so no press meant for something else sends it.
     let asking = all.iter().find(|r| match r {
-        Row::Folder(f) => s.agent_rows.desk.on(*f).is_some(),
-        Row::Tab(tab) => s.tasks.chats.iter().any(|(fid,c)| c.tab == *tab && s.agent_rows.desk.on(*fid).is_some()),
+        Row::Folder(f) => !crate::agent_rows::is_task(s, *f) && s.agent_rows.desk.on(*f).is_some(),
         _ => false,
     });
     if let Some(r) = asking {
