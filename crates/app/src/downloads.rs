@@ -13,6 +13,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_engine::{self as engine, Download, DownloadState};
 use lointain_ui::button::IconButton;
+use lointain_ui::button::Button;
 use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -737,21 +738,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
         .child(spacer());
     if finished > 0 {
         head = head.child(
-            row()
-                .key("downloads-clear")
-                .h(24.0)
-                .px(5.0)
-                .mr(-5.0)
-                .center_y()
-                .radius(6.0)
-                .role("button")
-                .label("Clear finished downloads")
-                .focusable(true)
-                .press_on_return()
-                .tab_always(true)
-                .hover_fill(pal.wash)
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+            Button::new(l, "Clear finished").small().quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
                     if clear_finished(s) {
                         if reduced_motion {
                             tx.instant();
@@ -759,8 +746,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                             tx.animated();
                         }
                     }
-                })
-                .child(text("Clear finished").font(l.small()).color(pal.soft)),
+                }).label("Clear finished downloads").key("downloads-clear").tab_always(true).mr(-6.0),
         );
     }
 
@@ -790,23 +776,14 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
     let more = visible.len().saturating_sub(n);
     if more > 0 {
         section = section.child(
-            row()
+            Button::new(l, format!("Show all downloads ({more} more)"))
+                .small()
+                .quiet()
+                .press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))
                 .key("downloads-more")
-                .w_full()
-                .h(24.0)
-                .mt(4.0)
-                .px(6.0)
-                .center_y()
-                .radius(6.0)
-                .role("button")
-                .label(format!("Show all downloads ({more} more)"))
-                .focusable(true)
-                .press_on_return()
                 .tab_always(true)
-                .hover_fill(pal.wash)
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_downloads_drawer(tx))
-                .child(text(format!("Show all downloads ({more} more)")).font(l.small()).color(pal.soft).truncate()),
+                .w_full()
+                .mt(4.0),
         );
     }
     Some(section)

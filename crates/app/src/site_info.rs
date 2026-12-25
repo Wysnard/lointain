@@ -13,6 +13,7 @@ use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::menu::MenuItem;
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -830,37 +831,19 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
                     for (idx, opt) in PermissionSetting::ALL.into_iter().enumerate() {
                         let selected = cur == opt;
                         let highlighted = info.opt_sel == idx;
-                        let mut opt_row = row()
+                        // As high as the panel counts on: its window is sized before it is drawn.
+                        let opt_row = MenuItem::new(l, opt.label())
+                            .checked(selected)
+                            .lit(highlighted)
+                            .press(move |s: &mut State, tx: &mut rune::Tx| {
+                                s.set_site_permission(p, opt, tx);
+                                tx.focus(format!("site-perm-{}", p.id()), tx.focus_visible());
+                            })
                             .key(format!("site-perm-opt-{}", opt.label().to_ascii_lowercase()))
                             .role("menuitemradio")
                             .checked(selected)
                             .label(format!("{} {}", p.label(), opt.label()))
-                            .focusable(true)
-                            .press_on_return()
-                            .w_full()
-                            .h(26.0)
-                            .px(8.0)
-                            .gap(6.0)
-                            .center_y()
-                            .radius(6.0)
-                            .hover_fill(hover_bg)
-                            .cursor(Cursor::Pointer)
-                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                                s.set_site_permission(p, opt, tx);
-                                tx.focus(format!("site-perm-{}", p.id()), tx.focus_visible());
-                            })
-                            .child(
-                                text(opt.label())
-                                    .font(l.font(12.0, if selected { 600.0 } else { 450.0 }))
-                                    .color(l.ink)
-                                    .grow(1.0),
-                            );
-                        if selected {
-                            opt_row = opt_row.child(icon(&icons::CHECK, 12.0).color(if l.dark { l.accent } else { l.ink }));
-                        }
-                        if highlighted {
-                            opt_row = opt_row.fill(hover_bg);
-                        }
+                            .h(26.0);
                         menu = menu.child(opt_row);
                     }
                     inner = inner.child(menu);
