@@ -6,9 +6,14 @@
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
-use lointain_ui::inputs::{Segmented, Switch};
-use lointain_ui::{Look, color, icons};
-use rune::{El, TextEdit, Tx, col, row, text};
+use lointain_ui::dialog::Dialog;
+use lointain_ui::inputs::{Checkbox, Segmented, Switch};
+use lointain_ui::labels::{Badge, Message};
+use lointain_ui::menu::{self, MenuItem};
+use lointain_ui::notice::Notice;
+use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::{Look, bar, color, icons};
+use rune::{El, TextEdit, Tx, col, icon, row, text};
 
 use crate::Docs as State;
 
@@ -416,5 +421,319 @@ examples! {
     /// Only a placeholder
     fn dont_only_a_placeholder(l, s) {
         Field::new(l, "home-bare", "Home page", &s.bare).placeholder("Home page").edit(|s: &mut State| &mut s.bare).w(220.0)
+    }
+
+    /// Checkbox
+    fn plain_checkbox(l, s) {
+        Checkbox::new(l, "Hiking routes").on(s.pdfs).press(|s: &mut State, _| s.pdfs = !s.pdfs)
+    }
+
+    /// In a list
+    /// Draw only the box with `face`, and let a press anywhere on the row tick it.
+    fn checkbox_list(l, s) {
+        let line = |name: &'static str, on: bool| {
+            row().gap(12.0).h(34.0).center_y()
+                .role("checkbox").checked(on).label(name).focusable(true).press_on_return()
+                .child(Checkbox::new(l, name).on(on).face())
+                .child(text(name).font(l.font(13.5, 500.0)).color(l.ink))
+        };
+        col()
+            .child(line("Hiking routes", s.swipe).on_press(|s: &mut State| s.swipe = !s.swipe))
+            .child(line("Hotels", s.pdfs).on_press(|s: &mut State| s.pdfs = !s.pdfs))
+    }
+
+    /// Disabled
+    /// Say beside it why it can't be changed.
+    fn checkbox_disabled(l, _) {
+        row().gap(16.0)
+            .child(Checkbox::new(l, "Off").disabled(true).press(save))
+            .child(Checkbox::new(l, "On").on(true).disabled(true).press(save))
+    }
+
+    /// Menu
+    fn plain_menu(l, _) {
+        menu::card(l, vec![
+            MenuItem::new(l, "Reload").icon(&icons::RELOAD).keys("⌘R").press(open),
+            MenuItem::new(l, "Copy link").icon(&icons::LINK).keys("⇧⌘C").press(open),
+            menu::line(l),
+            MenuItem::new(l, "Close tab").icon(&icons::CLOSE).keys("⌘W").press(open),
+        ], None).label("This tab").w(230.0)
+    }
+
+    /// Groups
+    /// A line parts two groups. A heading names one, when the rows alone don't say what they are.
+    fn menu_groups(l, _) {
+        menu::card(l, vec![
+            menu::heading(l, "SORT"),
+            MenuItem::new(l, "Most recent").checked(true).press(open),
+            MenuItem::new(l, "Most visited").press(open),
+            menu::line(l),
+            menu::heading(l, "GROUP"),
+            MenuItem::new(l, "By date").checked(true).press(open),
+            MenuItem::new(l, "By website").press(open),
+        ], None).label("Filters").w(200.0)
+    }
+
+    /// Leads on
+    /// An arrow says the row opens more rows instead of doing something.
+    fn menu_submenu(l, _) {
+        menu::card(l, vec![
+            MenuItem::new(l, "Move to Space").icon(&icons::MOVE_SPACE).submenu(true).press(open),
+            MenuItem::new(l, "Split with").icon(&icons::SPLIT).submenu(true).press(open),
+        ], None).label("This tab").w(210.0)
+    }
+
+    /// Destructive and disabled
+    /// A destructive row turns red only when it is pointed at. A row that can't be used now stays,
+    /// faded, so the others keep their places.
+    fn menu_states(l, _) {
+        menu::card(l, vec![
+            MenuItem::new(l, "Move to Space").icon(&icons::MOVE_SPACE).disabled(true).press(open),
+            MenuItem::new(l, "Remove from history").icon(&icons::TRASH).danger(true).press(delete),
+        ], None).label("This page").w(220.0)
+    }
+
+    /// Dialog
+    fn plain_dialog(l, _) {
+        Dialog::new(l, "plain", "Let go of Italy trip?")
+            .words("Its 12 kept links stay on the shelf for 30 days.")
+            .actions([
+                Button::new(l, "Cancel").press(cancel),
+                Button::new(l, "Let go").primary().press(save),
+            ])
+            .width(320.0)
+            .card()
+    }
+
+    /// Over the page
+    /// `over` fades the page behind it. A press on the page is the same as Cancel.
+    fn dialog_over(l, _) {
+        let ask = Dialog::new(l, "over", "Remove 3 pages?")
+            .words("Kept links stay in their Spaces.")
+            .width(260.0)
+            .compact(true)
+            .actions([Button::new(l, "Cancel").small().press(cancel), Button::new(l, "Remove").small().primary().danger().press(delete)]);
+        row().w_full().max_w(460.0).h(240.0).radius(10.0).clip_rounded(10.0).border(1.0, l.wash(0.12)).child(ask.over(cancel))
+    }
+
+    /// Destructive
+    /// An icon and a badge say what it is about. The tile and the answer are red.
+    fn dialog_danger(l, _) {
+        Dialog::new(l, "delete", "Delete Kyoto permanently?")
+            .icon(&icons::TRASH)
+            .danger(true)
+            .tag(Badge::new(l, "Kyoto").dot(color("#E7A3B1")).large(true).view())
+            .words("2 kept links and 1 tab are deleted. This can’t be undone.")
+            .width(340.0)
+            .actions([Button::new(l, "Cancel").press(cancel), Button::new(l, "Delete permanently").primary().danger().press(delete)])
+            .card()
+    }
+
+    /// With a field
+    /// Anything can stand between the title and the buttons.
+    fn dialog_field(l, s) {
+        Dialog::new(l, "new-space", "New Space")
+            .body(Field::new(l, "dialog-name", "Space name", &s.bare).placeholder("Space name").edit(|s: &mut State| &mut s.bare).w_full())
+            .width(300.0)
+            .actions([Button::new(l, "Cancel").press(cancel), Button::new(l, "Create").primary().press(save)])
+            .card()
+    }
+
+    /// Asks in the title
+    fn do_ask_in_the_title(l, _) {
+        Dialog::new(l, "good", "Clear history?")
+            .words("7 pages from today are removed.")
+            .compact(true)
+            .width(236.0)
+            .actions([Button::new(l, "Cancel").small().press(cancel), Button::new(l, "Clear").small().primary().danger().press(delete)])
+            .card()
+    }
+
+    /// Asks if you are sure
+    fn dont_ask_are_you_sure(l, _) {
+        Dialog::new(l, "bad", "Are you sure?")
+            .words("This action can’t be undone.")
+            .compact(true)
+            .width(236.0)
+            .actions([Button::new(l, "No").small().press(cancel), Button::new(l, "Yes").small().primary().press(delete)])
+            .card()
+    }
+
+    /// Notice
+    fn plain_notice(l, _) {
+        Notice::new(l, "Moved to Work")
+            .icon(&icons::MOVE_SPACE, "Moved")
+            .action("Undo", open)
+            .dismiss(cancel)
+            .view(None)
+    }
+
+    /// Only words
+    /// With nothing to do about it, a dot takes the icon's place.
+    fn notice_words(l, _) {
+        Notice::new(l, "Link copied").dismiss(cancel).view(None)
+    }
+
+    /// Something went wrong
+    /// A red sign, and the way to put it right.
+    fn notice_error(l, _) {
+        Notice::new(l, "config.toml: line 14 has a mistake").error(true).action("Open", open).dismiss(cancel).view(None)
+    }
+
+    /// Message
+    fn plain_message(l, _) {
+        Message::new(l, "Private visits aren’t saved.").icon(&icons::MASK).view().max_w(420.0)
+    }
+
+    /// Something is wrong
+    /// Red, with a warning sign. A screen reader says it as soon as it shows.
+    fn message_error(l, _) {
+        Message::new(l, "The address needs {} where the words go.").error(true).view().max_w(420.0)
+    }
+
+    /// With a way out
+    /// Put the buttons that settle it beside the words.
+    fn message_action(l, _) {
+        Message::new(l, "⌘K is already used by Search.")
+            .error(true)
+            .action(row().gap(6.0)
+                .child(Button::new(l, "Replace").small().press(save))
+                .child(Button::new(l, "Cancel").small().quiet().press(cancel)))
+            .view()
+            .max_w(460.0)
+    }
+
+    /// Says what to do
+    fn do_say_what_to_do(l, _) {
+        Message::new(l, "No bookmarks found in Safari.").action(Button::new(l, "Choose file…").small().press(open)).view()
+    }
+
+    /// Only says error
+    fn dont_only_say_error(l, _) {
+        Message::new(l, "Error: import failed.").error(true).view()
+    }
+
+    /// Badge
+    fn plain_badge(l, _) {
+        Badge::new(l, "Off in private").view()
+    }
+
+    /// Strong
+    /// Tinted with the Space's colour, for the one to notice.
+    fn badge_strong(l, _) {
+        row().gap(8.0)
+            .child(Badge::new(l, "Unpacked").view())
+            .child(Badge::new(l, "Needs access").strong(true).view())
+    }
+
+    /// With a dot
+    /// The dot is a Space's colour. Large stands on its own, as at the top of a dialog.
+    fn badge_dot(l, _) {
+        row().gap(8.0).center_y()
+            .child(Badge::new(l, "Work").dot(color("#E7A3B1")).view())
+            .child(Badge::new(l, "Italy trip").dot(color("#8CCB9B")).large(true).view())
+    }
+
+    /// Key cap
+    fn plain_key_cap(l, _) {
+        row().gap(8.0).child(bar::key_cap(l, "⌘T")).child(bar::key_cap(l, "esc"))
+    }
+
+    /// With what it does
+    /// The command bar's foot is a line of these.
+    fn key_cap_hint(l, _) {
+        row().gap(20.0).flex_wrap()
+            .child(bar::hint(l, "↑↓", "Move"))
+            .child(bar::hint(l, "⌥↵", "Ask your agent"))
+    }
+
+    /// Return
+    /// In red, when Return destroys something.
+    fn key_cap_return(l, _) {
+        row().gap(8.0).child(bar::return_cap(l, false)).child(bar::return_cap(l, true))
+    }
+
+    /// Tab row
+    fn plain_tab_row(l, _) {
+        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Active)
+            .child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, true), sidebar::title_ink(l, TitleInk::Strong)))
+            .child(sidebar::close_button(l, &icons::CLOSE, true))
+            .w(232.0)
+    }
+
+    /// States
+    /// At rest, on screen, and with its menu open.
+    fn tab_row_states(l, _) {
+        let line = |title: &str, fill: RowFill| {
+            let on = fill == RowFill::Active;
+            let ink = if on { TitleInk::Strong } else { TitleInk::Rest };
+            let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, fill)
+                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, ink)))
+        };
+        col().w(232.0).gap(3.0)
+            .child(line("At rest", RowFill::Rest))
+            .child(line("On screen", RowFill::Active))
+            .child(line("Menu open", RowFill::Chosen))
+    }
+
+    /// Asleep
+    /// Its page let go of its memory. The title and the icon fade; it wakes when it is pressed.
+    fn tab_row_asleep(l, _) {
+        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)).opacity(0.48);
+        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
+            .child(sidebar::tab_body(lead, "Night drive playlist", sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Dim)))
+            .w(232.0)
+    }
+
+    /// Tile
+    fn plain_tile(l, _) {
+        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        sidebar::pin_tile(row().center().child(glyph), l, 8.0, false).w(72.0)
+    }
+
+    /// States
+    /// At rest, on screen, with its menu open, and with no page running.
+    fn tile_states(l, _) {
+        let tile = |resting: bool| {
+            let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)).opacity(if resting { 0.45 } else { 1.0 });
+            sidebar::pin_tile(row().center().child(glyph), l, 8.0, resting).w(60.0)
+        };
+        row().gap(8.0)
+            .child(tile(false))
+            .child(sidebar::pin_active(tile(false), l, None))
+            .child(sidebar::pin_chosen(tile(false), l))
+            .child(tile(true))
+    }
+
+    /// Result row
+    fn plain_result_row(l, _) {
+        let title = bar::result_title(l, "Rust async book", true, l.ink);
+        let r = bar::result_row(14.0)
+            .child(bar::result_lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))))
+            .child(bar::result_words(l, title, "rust-lang.github.io", true));
+        bar::select_row(r, l, None).child(bar::action_cue(l, "Switch", None, true)).max_w(560.0)
+    }
+
+    /// At rest
+    /// Its number is the key that runs it: ⌘3 runs the third row.
+    fn result_row_rest(l, _) {
+        let title = bar::result_title(l, "Rust async book", false, l.ink);
+        bar::result_row(14.0)
+            .child(bar::result_lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))))
+            .child(bar::result_words(l, title, "rust-lang.github.io", false))
+            .child(bar::row_number(l, 3))
+            .max_w(560.0)
+    }
+
+    /// Destructive
+    /// The whole row turns red once it is selected.
+    fn result_row_danger(l, _) {
+        let red = l.danger_tone();
+        let r = bar::result_row(14.0)
+            .child(bar::result_lead(icon(&icons::TRASH, 16.0).color(red.ink)))
+            .child(bar::result_words(l, bar::result_title(l, "Delete Space", true, red.ink), "", true));
+        bar::select_row(r, l, Some(red)).child(bar::action_cue(l, "Run command", Some(red), true)).max_w(560.0)
     }
 }

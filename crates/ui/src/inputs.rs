@@ -1,8 +1,8 @@
-//! What a person sets: the switch and the segmented control, and the inks they share.
+//! What a person sets: the switch, the checkbox and the segmented control, and the inks they share.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, el, icon, row, text};
 
-use crate::{Look, color, mix_oklab};
+use crate::{Look, color, icons, mix_oklab};
 
 // ---- Inks ---------------------------------------------------------------------------------------
 
@@ -76,6 +76,54 @@ impl<'a> Switch<'a> {
             .fill(track)
             .child(thumb.pin(Some(if self.on { 18.0 } else { 2.0 }), Some(2.0), None, None).transition(Transition::none()));
         if self.disabled { b.opacity(0.45) } else { b.press_on_return().cursor(Cursor::Pointer).on_press(f) }
+    }
+}
+
+// ---- Checkbox -----------------------------------------------------------------------------------
+
+/// A box to tick: for picking any number of things from a list.
+pub struct Checkbox<'a> {
+    l: &'a Look,
+    label: String,
+    on: bool,
+    disabled: bool,
+}
+
+impl<'a> Checkbox<'a> {
+    /// A box that is not ticked. `label` is its name for a screen reader.
+    pub fn new(l: &'a Look, label: impl Into<String>) -> Self {
+        Checkbox { l, label: label.into(), on: false, disabled: false }
+    }
+
+    /// Whether it is ticked.
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+
+    /// Faded, and can't be changed.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Only what is seen: for a row that is ticked by a press anywhere on it.
+    pub fn face(self) -> El {
+        let l = self.l;
+        let b = row().size(17.0, 17.0).center().shrink_by(0.0).radius(5.0);
+        let b = if self.on {
+            b.fill(l.ink).child(icon(&icons::CHECK, 11.5).color(l.surface))
+        } else {
+            b.fill(l.surface).border(1.25, l.ink.alpha(if l.dark { 0.45 } else { 0.32 }))
+        };
+        if self.disabled { b.opacity(0.45) } else { b }
+    }
+
+    /// The box, which runs `f` when it is ticked or cleared: a click, Return or Space.
+    pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let (label, on, disabled) = (self.label.clone(), self.on, self.disabled);
+        let b = self.face().role("checkbox").checked(on).label(label).focusable(!disabled).aria_disabled(disabled);
+        if disabled { b } else { b.press_on_return().cursor(Cursor::Pointer).on_press(f) }
     }
 }
 

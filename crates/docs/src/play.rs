@@ -4,7 +4,11 @@
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
-use lointain_ui::inputs::{Segmented, Switch};
+use lointain_ui::dialog::Dialog;
+use lointain_ui::inputs::{Checkbox, Segmented, Switch};
+use lointain_ui::labels::{Badge, Message};
+use lointain_ui::menu::{self, MenuItem};
+use lointain_ui::notice::Notice;
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, row, text};
 
@@ -268,9 +272,160 @@ pub fn field(s: &Docs, l: &Look) -> Shown {
     }
 }
 
+pub fn checkbox(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let live = Checkbox::new(l, "Hiking routes").on(p.on).disabled(p.disabled).press(|s: &mut Docs, _| s.play.on = !s.play.on);
+    let words = text("Hiking routes").font(l.font(13.5, 500.0)).color(l.ink);
+    Shown {
+        live: row().gap(12.0).center_y().child(live.key("play-live")).child(words),
+        code: chain("Checkbox::new(l, \"Hiking routes\")".into(), &[(p.on, ".on(true)"), (p.disabled, ".disabled(true)"), (true, ".press(tick)")]),
+        choices: vec![],
+        switches: vec![flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled)],
+    }
+}
+
+pub fn menu(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (words, glyph, code) = if p.danger { ("Delete", &icons::TRASH, ".icon(&icons::TRASH)") } else { ("Keep", &icons::BOOKMARK, ".icon(&icons::BOOKMARK)") };
+    let item = MenuItem::new(l, words).icon(glyph).keys(if p.keys { "⌘D" } else { "" }).checked(p.on).submenu(p.many).danger(p.danger).disabled(p.disabled);
+    let rest = MenuItem::new(l, "Copy link").icon(&icons::LINK).press(press);
+    let card = menu::card(l, vec![rest, item.press(press).key("play-live")], None).label("A tab").w(220.0);
+    Shown {
+        live: counted(l, card, p.presses),
+        code: chain(format!("MenuItem::new(l, {words:?})"), &[
+            (true, code),
+            (p.keys, ".keys(\"⌘D\")"),
+            (p.on, ".checked(true)"),
+            (p.many, ".submenu(true)"),
+            (p.danger, ".danger(true)"),
+            (p.disabled, ".disabled(true)"),
+            (true, ".press(run)"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Shortcut", p.keys, |p| p.keys = !p.keys),
+            flip(l, "Checked", p.on, |p| p.on = !p.on),
+            flip(l, "Leads on", p.many, |p| p.many = !p.many),
+            flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
+            flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
+        ],
+    }
+}
+
+pub fn dialog(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (title, words, answer, glyph, code) = if p.danger {
+        ("Delete Italy trip?", "12 kept links are deleted. This can’t be undone.", "Delete", &icons::TRASH, ".icon(&icons::TRASH)")
+    } else {
+        ("Let go of Italy trip?", "Its 12 kept links stay on the shelf for 30 days.", "Let go", &icons::ARCHIVE, ".icon(&icons::ARCHIVE)")
+    };
+    let primary = Button::new(l, answer).primary();
+    let primary = if p.danger { primary.danger() } else { primary }.press(press);
+    let mut d = Dialog::new(l, "play", title).words(words).danger(p.danger).compact(p.small).width(320.0).actions([Button::new(l, "Cancel").press(press), primary]);
+    if p.icon {
+        d = d.icon(glyph);
+    }
+    if p.on {
+        d = d.tag(Badge::new(l, "Italy trip").dot(color("#8CCB9B")).large(true).view());
+    }
+    let words = format!(".words({words:?})");
+    Shown {
+        live: d.card(),
+        code: chain(format!("Dialog::new(l, \"ask\", {title:?})"), &[
+            (true, &words),
+            (p.icon, code),
+            (p.on, ".tag(Badge::new(l, \"Italy trip\").dot(green).large(true).view())"),
+            (p.danger, ".danger(true)"),
+            (p.small, ".compact(true)"),
+            (true, ".actions([cancel, answer])"),
+            (true, ".over(close)"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Badge", p.on, |p| p.on = !p.on),
+            flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
+            flip(l, "Compact", p.small, |p| p.small = !p.small),
+        ],
+    }
+}
+
+pub fn notice(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let words = if p.error { "config.toml: line 14 has a mistake" } else { "Moved to Work" };
+    let mut n = Notice::new(l, words).error(p.error).width(420.0);
+    if p.icon {
+        n = n.icon(&icons::MOVE_SPACE, "Moved");
+    }
+    if p.keys {
+        n = n.action(if p.error { "Open" } else { "Undo" }, press);
+    }
+    Shown {
+        live: n.dismiss(press).view(None),
+        code: chain(format!("Notice::new(l, {words:?})"), &[
+            (p.icon, ".icon(&icons::MOVE_SPACE, \"Moved\")"),
+            (p.error, ".error(true)"),
+            (p.keys, if p.error { ".action(\"Open\", open)" } else { ".action(\"Undo\", undo)" }),
+            (true, ".dismiss(close)"),
+            (true, ".view(None)"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Action", p.keys, |p| p.keys = !p.keys),
+            flip(l, "Error", p.error, |p| p.error = !p.error),
+        ],
+    }
+}
+
+pub fn message(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let words = if p.error { "⌘K is already used by Search." } else { "Imported folders go into a normal Space." };
+    let mut m = Message::new(l, words).error(p.error);
+    if p.icon {
+        m = m.icon(&icons::MASK);
+    }
+    if p.keys {
+        m = m.action(Button::new(l, "Replace").small().press(press));
+    }
+    Shown {
+        live: row().w_full().max_w(440.0).child(m.view()),
+        code: chain(format!("Message::new(l, {words:?})"), &[
+            (p.icon, ".icon(&icons::MASK)"),
+            (p.error, ".error(true)"),
+            (p.keys, ".action(replace_button)"),
+            (true, ".view()"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Error", p.error, |p| p.error = !p.error),
+            flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Button", p.keys, |p| p.keys = !p.keys),
+        ],
+    }
+}
+
+pub fn badge(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut b = Badge::new(l, "Italy trip").strong(p.on).large(p.many);
+    if p.icon {
+        b = b.dot(color("#8CCB9B"));
+    }
+    Shown {
+        live: b.view(),
+        code: chain("Badge::new(l, \"Italy trip\")".into(), &[(p.icon, ".dot(green)"), (p.on, ".strong(true)"), (p.many, ".large(true)"), (true, ".view()")]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Dot", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Strong", p.on, |p| p.on = !p.on),
+            flip(l, "Large", p.many, |p| p.many = !p.many),
+        ],
+    }
+}
+
 /// The component, its controls and its code, in one frame.
-pub fn view(s: &Docs, l: &Look, w: Width, page: &crate::pages::Page) -> El {
-    let Shown { live, code, choices, switches } = (page.play)(s, l);
+pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
+    let Shown { live, code, choices, switches } = shown(s, l);
     let mut controls = if w == Width::Phone { col().gap(4.0) } else { row().gap(40.0).items_start() };
     if !choices.is_empty() {
         controls = controls.child(choices.into_iter().fold(col().gap(4.0), |c, e| c.child(e)));

@@ -17,10 +17,10 @@ use lointain_core::TabId;
 use lointain_core::link_preview::is_web_url;
 use lointain_core::url;
 use lointain_engine::{Command, ContextMenuItem, PageContextMenu};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Shadow, Spring, Transition, Tx, col, el, icon, row, spacer, text};
+use lointain_ui::menu::{self as kit, MenuItem};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Spring, Transition, Tx, el};
 
 use crate::icons;
-use crate::look::{Edges, Look, color, contact_shadow};
 use crate::state::State;
 use crate::view::look;
 
@@ -29,11 +29,11 @@ use crate::view::look;
 /// Desktop card width matching `target/air-twelve/review.html` `.pageMenu { width: 240px }`.
 pub const MENU_W: f32 = 240.0;
 /// Single menu row height matching `.menu .row { height: 31px }`.
-const ITEM_H: f32 = 31.0;
+const ITEM_H: f32 = kit::ROW_H;
 /// Outer padding inside the menu card matching `.menu { padding: 6px }`.
-const CARD_PAD: f32 = 6.0;
+const CARD_PAD: f32 = kit::PAD;
 /// Vertical height of a hairline separator (`5pt` top + `1pt` line + `5pt` bottom).
-const SEP_H: f32 = 11.0;
+const SEP_H: f32 = kit::LINE_H;
 /// Minimum margin kept between the menu card and any window edge.
 const EDGE_PAD: f32 = 8.0;
 /// Blur grace before closing when the overlay window loses focus (matches `bar::BLUR_GRACE`).
@@ -1573,50 +1573,6 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 
 // ---- Palette & view -----------------------------------------------------------------------------
 
-/// Menu surface tokens for Air light and Private Night / dark themes.
-struct Palette {
-    bg: Color,
-    border: Color,
-    rim: Color,
-    sep: Color,
-    ink: Color,
-    icon: Color,
-    muted: Color,
-    hover_bg: Color,
-    shadow_far: (f32, f32, Color),
-    shadow_near: Shadow,
-}
-
-fn palette(l: &Look, blur: bool) -> Palette {
-    if l.dark {
-        Palette {
-            bg: if blur { color("#1A1724").alpha(0.96) } else { color("#1A1724") },
-            border: l.bar_border_or(l.line),
-            rim: l.ink.alpha(0.07),
-            sep: l.line,
-            ink: l.ink,
-            icon: l.muted,
-            muted: l.muted,
-            hover_bg: l.wash(0.085),
-            shadow_far: (14.0, 42.0, Color::BLACK.alpha(0.56)),
-            shadow_near: contact_shadow(7.0, Color::BLACK.alpha(0.32)),
-        }
-    } else {
-        Palette {
-            bg: if blur { Color::WHITE.alpha(0.96) } else { Color::WHITE },
-            border: Color::BLACK.alpha(0.08),
-            rim: Color::WHITE.alpha(if blur { 0.70 } else { 0.45 }),
-            sep: Color::BLACK.alpha(0.08),
-            ink: color("#19191B"),
-            icon: color("#515157"),
-            muted: color("#64646A"),
-            hover_bg: color("#171717").alpha(0.055),
-            shadow_far: (14.0, 42.0, color("#142135").alpha(0.16)),
-            shadow_near: contact_shadow(7.0, Color::BLACK.alpha(0.07)),
-        }
-    }
-}
-
 /// Renders the page/link context menu inside the full-window overlay (live) or inline layer (headless).
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
@@ -1634,71 +1590,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let reduced_transparency = cx.system_reduced_transparency();
     let reduced_motion = cx.system_reduced_motion();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
-    let pal = palette(&l, blur);
 
     let w = menu_width(win_w);
     let h = menu_height(&list, win_h);
     let [left, top, _, _] = card_rect(menu.ctx.pos, w, h, win_w, win_h);
 
-    let mut rows_col = col().w_full();
+    let mut rows = Vec::new();
     for (idx, item) in list.iter().enumerate() {
         if item.sep_before {
-            rows_col = rows_col.child(
-                el().key(format!("page-menu-sep-{idx}"))
-                    .w_full()
-                    .px(7.0)
-                    .py(5.0)
-                    .child(el().w_full().h(1.0).fill(pal.sep)),
-            );
+            rows.push(kit::line(&l).key(format!("page-menu-sep-{idx}")));
         }
-        let selected = menu.highlight && menu.sel == idx && item.enabled;
-        let is_return = item.action == Action::ReturnRoot;
-        let row_bg = if selected { pal.hover_bg } else { Color::TRANSPARENT };
-
-        let lead_el = icon(item.icon, if is_return { 14.0 } else { 15.0 }).color(pal.icon).shrink_by(0.0);
-        let label_el = text(item.label.clone())
-            .font(l.font(12.5, if is_return { 540.0 } else { 450.0 }))
-            .color(pal.ink)
-            .truncate()
-            .min_w(0.0)
-            .shrink();
-
-        let mut r = row()
-            .key(format!("page-menu-item-{idx}"))
-            .role("menuitem")
-            .label(item.label.clone())
-            .w_full()
-            .h(ITEM_H)
-            .px(9.0)
-            .gap(9.0)
-            .center_y()
-            .radius(8.0)
-            .fill(row_bg)
-            .child(lead_el)
-            .child(label_el);
-
-        if item.submenu {
-            r = r.child(spacer());
-            if !item.shortcut.is_empty() {
-                r = r.child(
-                    text(item.shortcut.clone())
-                        .font(l.font(12.0, 450.0))
-                        .color(pal.muted)
-                        .shrink_by(0.0),
-                );
-            }
-            r = r.child(icon(&icons::FORWARD, 13.0).color(pal.muted).shrink_by(0.0));
-        } else if item.checked {
-            r = r.child(spacer()).child(icon(&icons::CHECK, 13.0).color(pal.muted).shrink_by(0.0));
-        } else if !item.shortcut.is_empty() {
-            r = r.child(spacer()).child(
-                text(item.shortcut.clone())
-                    .font(l.font(12.0, 450.0))
-                    .color(pal.muted)
-                    .shrink_by(0.0),
-            );
-        }
-
+        let mut r = MenuItem::new(&l, item.label.clone())
+            .icon(item.icon)
+            .keys(item.shortcut.clone())
+            .checked(item.checked && !item.submenu)
+            .submenu(item.submenu)
+            .disabled(!item.enabled)
+            .lit(menu.highlight && menu.sel == idx)
+            .face()
+            .key(format!("page-menu-item-{idx}"));
         if item.enabled {
             let act = item.action.clone();
             r = r
@@ -1717,34 +1627,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     }
                 })
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.run_page_menu_action(act.clone(), tx));
-        } else {
-            r = r.aria_disabled(true).opacity(0.40).cursor(Cursor::Default);
         }
-        rows_col = rows_col.child(r);
-    }
-
-    let max_body_h = (win_h - EDGE_PAD * 2.0 - CARD_PAD * 2.0).max(90.0);
-    let body = col()
-        .w_full()
-        .max_h(max_body_h)
-        .scroll(rune::ScrollSpec::default())
-        .child(rows_col);
-
-    let r = 12.0_f32;
-    let mut glass_layer = col()
-        .w_full()
-        .padding(CARD_PAD)
-        .radius(r)
-        .clip_rounded(r)
-        .fill(pal.bg)
-        .border(1.0, pal.rim)
-        .child(body);
-    if blur {
-        if s.bar_inline {
-            glass_layer = glass_layer.backdrop_blur(19.0);
-        } else {
-            glass_layer = glass_layer.system_material(rune::SystemMaterial::Popover);
-        }
+        rows.push(r);
     }
 
     let menu_label = if !menu.ctx.link_url.is_empty() {
@@ -1752,23 +1636,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         "Page context menu"
     };
-    let mut card = col()
+    let mut card = kit::card(&l, rows, crate::tab_menu::glass_behind(s, blur))
         .key("page-menu")
-        .role("menu")
         .label(menu_label)
         .w(w)
-        .radius(r)
+        .max_h(h)
         .focusable(true)
         .autofocus()
         .focus_ring(0.0, 0.0, Color::TRANSPARENT)
-        .shade(Some(pal.shadow_far))
-        .box_shadow(pal.shadow_near)
-        .outline(1.0, 0.0, pal.border)
         .on_key(on_key)
         .on_press(|_s: &mut State| {})
         .on_secondary_press(|_s: &mut State, _, _| {})
-        .modal_tx(true, |s: &mut State, tx| s.close_page_menu(tx)) // sweep: allow, paired with backdrop click dismissal below
-        .child(glass_layer);
+        .modal_tx(true, |s: &mut State, tx| s.close_page_menu(tx)); // sweep: allow, paired with backdrop click dismissal below
 
     if menu.highlight {
         card = card.active_descendant(format!("page-menu-item-{}", menu.sel));
@@ -1794,22 +1673,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::look::wcag::{blend, wcag_contrast};
-
-    #[test]
-    fn page_menu_palettes_meet_wcag_aa_in_air_and_private_night() {
-        let air = lointain_core::theme::Theme::default_theme();
-        let night = crate::private::night(&air);
-        for (name, theme, page_bg) in [("air", &air, Color::WHITE), ("private-night", &night, color("#12101A"))] {
-            let l = Look::new(theme, theme.space_color(0));
-            let p = palette(&l, true);
-            let surf = blend(p.bg, page_bg);
-            let hov = blend(p.hover_bg, surf);
-            assert!(wcag_contrast(p.ink, surf) >= 7.0, "{name}: ink on surface < 7.0");
-            assert!(wcag_contrast(p.ink, hov) >= 4.5, "{name}: ink on hover < 4.5");
-            assert!(wcag_contrast(p.muted, surf) >= 4.5, "{name}: muted shortcut on surface < 4.5");
-        }
-    }
 
     #[test]
     fn card_rect_flips_and_clamps_near_window_edges() {

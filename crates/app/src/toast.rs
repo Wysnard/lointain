@@ -2,10 +2,11 @@
 //! composite the same translucent tint over the page.
 
 use lointain_core::toast::{Toast, ToastAction, ToastKind, ToastSource};
-use rune::{Color, Cursor, Cx, El, Icon, Transition, Tx, col, el, icon, row, text};
+use lointain_ui::notice::{Colors, Notice, colors};
+use rune::{Cx, El, Icon, Transition, Tx, col, el};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::Look;
 use crate::state::State;
 
 /// Vertical inset from the bottom edge of the page card to the bottom edge of the pill.
@@ -17,7 +18,7 @@ pub const PILL_MAX_W: f32 = 540.0;
 /// The same for a task's answer.
 pub const ANSWER_MAX_W: f32 = 660.0;
 /// Minimum height of a single-line pill.
-pub const PILL_MIN_H: f32 = 40.0;
+pub const PILL_MIN_H: f32 = lointain_ui::notice::MIN_H;
 
 /// Single browser tab outline icon for single-tab close/sleep confirmations (24×24 stroke).
 static TAB_CLOSED_ICON: Icon = Icon::svg(
@@ -25,64 +26,19 @@ static TAB_CLOSED_ICON: Icon = Icon::svg(
     r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></svg>"##,
 );
 
-pub const RADIUS: f32 = 13.0;
-
-/// Shared by the inline renderer and the floating panel.
-#[derive(Clone, Copy, Debug)]
-pub struct Palette {
-    pub bg: Color,
-    pub border: Color,
-    pub ink: Color,
-    pub muted: Color,
-    pub action_ink: Color,
-    pub btn_fill: Color,
-    pub btn_hover: Color,
-    pub error_icon: Color,
-    pub shadow: (f32, f32, Color),
-}
+pub const RADIUS: f32 = lointain_ui::notice::RADIUS;
 
 /// Browser feedback follows the chrome, independently of the website's color scheme.
 pub fn is_dark(s: &State) -> bool {
     (s.b.in_private() && crate::private::is_night(s)) || s.theme.dark()
 }
 
-fn surface(s: &State, l: &Look, reduced: bool) -> Palette {
+fn surface(s: &State, l: &Look, reduced: bool) -> Colors {
     // The private frame stays solid. The floating panel only blurs its own page.
     let glass = if reduced { 0.0 } else {
         crate::appearance::preview_glass(s).unwrap_or_else(|| s.config.glass())
     };
-    palette(is_dark(s), l.wash, glass)
-}
-
-fn palette(dark: bool, wash: Color, glass: f32) -> Palette {
-    use crate::look::mix_oklab;
-    let glass = glass.clamp(0.0, 0.65);
-    if dark {
-        Palette {
-            // Even a white document behind the panel must leave the coral glyph legible.
-            bg: mix_oklab(color("#1A1627"), wash, 0.14).alpha(1.0 - glass * 0.12),
-            border: Color::WHITE.alpha(0.18),
-            ink: color("#FAF8FF"),
-            muted: color("#D3CDE4"),
-            action_ink: color("#E4D9FF"),
-            btn_fill: color("#59516F").alpha(0.42),
-            btn_hover: color("#59516F").alpha(0.75),
-            error_icon: color("#FF927C"),
-            shadow: (2.0, 8.0, Color::BLACK.alpha(0.20)),
-        }
-    } else {
-        Palette {
-            bg: mix_oklab(Color::WHITE, wash, 0.34).alpha(1.0 - glass * 0.38),
-            border: color("#282135").alpha(0.13),
-            ink: color("#1D1C22"),
-            muted: color("#48464F"),
-            action_ink: color("#24212C"),
-            btn_fill: Color::WHITE.alpha(0.48),
-            btn_hover: Color::WHITE.alpha(0.85),
-            error_icon: color("#A13020"),
-            shadow: (2.0, 8.0, color("#181028").alpha(0.08)),
-        }
-    }
+    colors(is_dark(s), l.wash, glass)
 }
 
 /// Maximum pill width allowed inside `card_width` while keeping [`SIDE_MARGIN`] on each side, and
@@ -114,50 +70,38 @@ pub fn overlay_rect(card: [f32; 4], measured: Option<[f32; 2]>, cap: f32) -> [f6
     [x.max(0.0) as f64, y.max(0.0) as f64, pw as f64, ph as f64]
 }
 
-/// Picks the contextual leading icon and its width for `t`.
-/// Only [`ToastKind::Error`] uses coral red; all other leading icons stay calm in `pal.muted`.
-fn lead_icon(t: &Toast, pal: Palette) -> (El, f32) {
-    if t.kind == ToastKind::Error {
-        return (icon(&icons::ALERT, 15.0).color(pal.error_icon).label("Error").shrink_by(0.0), 15.0);
-    }
+/// The icon that says what `t` is about, and its name; `None` for a plain note.
+fn lead_icon(t: &Toast) -> Option<(&'static Icon, &'static str)> {
     // First: an agent's words are in this one, and none of them may pick its mark.
     if matches!(t.source, ToastSource::Answer(_)) {
         // Lointain's own words come first: an agent's quote cannot start the message so.
-        if t.message.starts_with("Claude Code could not") {
-            return (icon(&icons::ALERT, 15.0).color(pal.muted).label("Did not finish").shrink_by(0.0), 15.0);
-        }
-        return (icon(&icons::CHECK, 15.0).color(pal.muted).label("Answered").shrink_by(0.0), 15.0);
+        return Some(if t.message.starts_with("Claude Code could not") { (&icons::ALERT, "Did not finish") } else { (&icons::CHECK, "Answered") });
     }
     if matches!(t.source, ToastSource::Download(_)) {
-        let (ic, lbl) = if t.kind == ToastKind::Success {
+        return Some(if t.kind == ToastKind::Success {
             (&icons::CHECK, "Done")
         } else if t.message.starts_with("Paused ") {
             (&icons::PAUSE, "Paused")
         } else {
             (&icons::DOWNLOAD, "Download")
-        };
-        return (icon(ic, 15.0).color(pal.muted).label(lbl).shrink_by(0.0), 15.0);
+        });
     }
     if matches!(t.source, ToastSource::Keychain) {
-        return (icon(&icons::KEY, 15.0).color(pal.muted).label("Keychain").shrink_by(0.0), 15.0);
+        return Some((&icons::KEY, "Keychain"));
     }
     if t.message.contains("tabs closed") || t.message.contains("tabs asleep") || t.message.contains("tabs moved") {
-        return (icon(&icons::STACK, 15.0).color(pal.muted).label("Tabs").shrink_by(0.0), 15.0);
+        return Some((&icons::STACK, "Tabs"));
     }
     if t.message.starts_with("Tab closed") || t.message.contains("tab asleep") {
-        return (icon(&TAB_CLOSED_ICON, 15.0).color(pal.muted).label("Tab").shrink_by(0.0), 15.0);
+        return Some((&TAB_CLOSED_ICON, "Tab"));
     }
     if t.message.starts_with("Moved ") || t.message.starts_with("Kept ") {
-        return (icon(&icons::MOVE_SPACE, 15.0).color(pal.muted).label("Moved").shrink_by(0.0), 15.0);
+        return Some((&icons::MOVE_SPACE, "Moved"));
     }
     if t.message.starts_with("Let go of ") {
-        return (icon(&icons::ARCHIVE, 15.0).color(pal.muted).label("Let go").shrink_by(0.0), 15.0);
+        return Some((&icons::ARCHIVE, "Let go"));
     }
-    match t.kind {
-        ToastKind::Success => (icon(&icons::CHECK, 15.0).color(pal.muted).label("Done").shrink_by(0.0), 15.0),
-        ToastKind::Info => (el().size(6.0, 6.0).radius(3.0).fill(pal.muted).shrink_by(0.0), 6.0),
-        ToastKind::Error => unreachable!(),
-    }
+    (t.kind == ToastKind::Success).then_some((&icons::CHECK, "Done"))
 }
 
 fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 'static {
@@ -174,7 +118,7 @@ fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 
 /// The toast pill element itself, shared by both the live overlay window (`inline: false`) and
 /// headless inline layer (`inline: true`). Shrink-wraps its true content width up to `max_w` so
 /// neither wide/CJK text nor narrow Latin text clips or leaves dead trailing space.
-fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_motion: bool) -> Option<El> {
+fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_motion: bool) -> Option<El> {
     let t = s.visible_toast()?;
     let in_private = s.b.in_private();
     let active_action = t.action.as_ref().filter(|a| match a {
@@ -187,36 +131,40 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
         }
         _ => true,
     });
-    let pad_left = 12.0;
-    let pad_right = 6.0;
-    let gap = 9.0;
-
-    let (lead, lead_w) = lead_icon(t, pal);
-    let action_w = active_action
-        .map(|a| gap + 16.0 + (a.label().chars().count() as f32) * 7.2)
-        .unwrap_or(0.0);
-    let close_w = gap + 26.0 - if active_action.is_some() { 3.0 } else { 0.0 };
-    let chrome_w = pad_left + lead_w + gap + action_w + close_w + pad_right;
-    let text_max_w = (max_w - chrome_w).max(100.0);
-
-    let msg = text(t.message.clone())
-        .font(l.font(13.0, 500.0))
-        .color(pal.ink)
-        .wrap()
-        .max_w(text_max_w)
-        .min_w(0.0);
-
-    let mut p = row()
-        .key("notice")
-        .role(if t.kind == ToastKind::Error { "alert" } else { "status" })
-        .min_h(PILL_MIN_H)
-        .max_w(max_w)
-        .pl(pad_left)
-        .pr(pad_right)
-        .py(5.0)
-        .gap(gap)
-        .center_y()
-        .radius(RADIUS)
+    let redraw = move |tx: &mut Tx| if reduced_motion { tx.instant() } else { tx.animated() };
+    let mut n = Notice::new(l, t.message.clone()).colors(pal).width(max_w).error(t.kind == ToastKind::Error);
+    if let Some((glyph, name)) = lead_icon(t) {
+        n = n.icon(glyph, name);
+    }
+    if let Some(action) = active_action {
+        let act = action.clone();
+        let name = match &act {
+            ToastAction::Undo => "Undo the move",
+            ToastAction::RetryDownload(_) => "Retry download",
+            ToastAction::RevealDownload(_) => "Show in Finder",
+            ToastAction::ReloadPage(_) => "Reload page",
+            ToastAction::OpenConfig => "Open config folder",
+            ToastAction::OpenSettings => "Open Settings",
+            ToastAction::OpenInSpace { .. } => "Open this page in the Space where you are signed in",
+            ToastAction::ShowQuestion(_) => "Show the agent's question",
+            ToastAction::ReadAnswer(_) => "Read the whole answer",
+            ToastAction::CopyAnswer(_) => "Copy the answer",
+        };
+        n = n
+            .action(action.label(), move |s: &mut State, tx: &mut Tx| {
+                s.run_toast_action(&act, tx);
+                redraw(tx);
+            })
+            .with_action(|b| b.label(name).on_focus_change(on_control_focus_change(0)));
+    }
+    n = n
+        .dismiss(move |s: &mut State, tx: &mut Tx| {
+            s.dismiss_toast();
+            redraw(tx);
+        })
+        .with_dismiss(|b| b.on_focus_change(on_control_focus_change(1)));
+    let p = n
+        .view(if inline { None } else { Some(|p| p.system_material(rune::SystemMaterial::Glass)) })
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
             if s.toast.set_hovered_for(s.b.in_private(), inside) {
@@ -232,100 +180,6 @@ fn pill(s: &State, l: &Look, pal: Palette, inline: bool, max_w: f32, reduced_mot
                 s.toast_measured_size = Some(sz);
             }
         });
-
-    if inline {
-        p = p.fill(pal.bg).edge((1.0, pal.border)).shade(Some(pal.shadow));
-    } else if pal.bg.a < 1.0 {
-        // A native material drops its element's own fill, so the tint (and the rim over it) is
-        // a layer of its own over the glass, under the text.
-        p = p.system_material(rune::SystemMaterial::Glass).child(
-            el().key("toast-tint")
-                .w_full()
-                .h_full()
-                .absolute(0.0, 0.0)
-                .radius(RADIUS)
-                .continuous_corners()
-                .fill(pal.bg)
-                .edge((1.0, pal.border)),
-        );
-    } else {
-        p = p.fill(pal.bg).edge((1.0, pal.border));
-    }
-    p = p.child(lead).child(msg);
-
-    if let Some(action) = active_action {
-        let act = action.clone();
-        let label = act.label();
-        let a11y_label = match &act {
-            ToastAction::Undo => "Undo the move",
-            ToastAction::RetryDownload(_) => "Retry download",
-            ToastAction::RevealDownload(_) => "Show in Finder",
-            ToastAction::ReloadPage(_) => "Reload page",
-            ToastAction::OpenConfig => "Open config folder",
-            ToastAction::OpenSettings => "Open Settings",
-            ToastAction::OpenInSpace { .. } => "Open this page in the Space where you are signed in",
-            ToastAction::ShowQuestion(_) => "Show the agent's question",
-            ToastAction::ReadAnswer(_) => "Read the whole answer",
-            ToastAction::CopyAnswer(_) => "Copy the answer",
-        };
-        p = p.child(
-            row()
-                .key("toast-action")
-                .h(28.0)
-                .px(8.0)
-                .center_y()
-                .radius(7.0)
-                .role("button")
-                .label(a11y_label)
-                .focusable(true)
-                .focus_ring(2.0, 1.0, pal.action_ink)
-                .press_on_return()
-                .tab_always(true)
-                .fill(pal.btn_fill)
-                .hover_fill(pal.btn_hover)
-                .cursor(Cursor::Pointer)
-                .shrink_by(0.0)
-                .on_focus_change(on_control_focus_change(0))
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    s.run_toast_action(&act, tx);
-                    if reduced_motion {
-                        tx.instant();
-                    } else {
-                        tx.animated();
-                    }
-                })
-                .child(text(label).font(l.font(12.5, 600.0)).color(pal.action_ink)),
-        );
-    }
-
-    p = p.child(
-        row()
-            .key("toast-dismiss")
-            .size(26.0, 28.0)
-            .ml(if active_action.is_some() { -3.0 } else { 0.0 })
-            .center()
-            .radius(7.0)
-            .role("button")
-            .label("Dismiss")
-            .focusable(true)
-            .focus_ring(2.0, 1.0, pal.action_ink)
-            .press_on_return()
-            .tab_always(true)
-            .hover_fill(pal.btn_fill)
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_focus_change(on_control_focus_change(1))
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                s.dismiss_toast();
-                if reduced_motion {
-                    tx.instant();
-                } else {
-                    tx.animated();
-                }
-            })
-            .child(icon(&icons::CLOSE, 12.0).color(pal.muted)),
-    );
-
     Some(p)
 }
 
@@ -375,7 +229,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let card_w = s.slot.map(|r| r[2]).unwrap_or(crate::WINDOW.0);
     let pal = surface(s, &l, cx.system_reduced_transparency());
-    cx.focus_ring(2.0, 1.0, pal.action_ink);
+    cx.focus_ring(2.0, 1.0, pal.action);
     let Some(p) = pill(s, &l, pal, false, max_pill_width(card_w, cap(s)), reduced_motion) else {
         return el().w_full().h_full();
     };
@@ -385,6 +239,8 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::Color;
+    use crate::look::color;
     use crate::look::wcag::{blend, wcag_contrast};
 
     /// The live panel's native glass drops the pill's own fill, so the tint and rim must be a
@@ -414,27 +270,27 @@ mod tests {
         let mut s = State::demo();
         let lilac = Look::new(&s.theme, "#B9A3E3");
         let blue = Look::new(&s.theme, "#8FB3E6");
-        assert_ne!(surface(&s, &lilac, false).bg, surface(&s, &blue, false).bg);
-        assert_eq!(surface(&s, &lilac, true).bg.a, 1.0);
+        assert_ne!(surface(&s, &lilac, false).fill, surface(&s, &blue, false).fill);
+        assert_eq!(surface(&s, &lilac, true).fill.a, 1.0);
         let mut previous = 1.01;
         for level in ["none", "low", "medium", "high"] {
             s.config.transparency = level.into();
-            let bg = surface(&s, &lilac, false).bg;
+            let bg = surface(&s, &lilac, false).fill;
             assert!(bg.a < previous);
             previous = bg.a;
         }
         for hex in ["#000000", "#FF0000", "#0000FF", "#FFFFFF", "#B9A3E3"] {
             let p = surface(&s, &Look::new(&s.theme, hex), false);
-            let bg = blend(p.bg, Color::BLACK);
+            let bg = blend(p.fill, Color::BLACK);
             assert!(wcag_contrast(p.ink, bg) >= 4.5);
-            assert!(wcag_contrast(p.error_icon, bg) >= 3.0, "{hex}");
+            assert!(wcag_contrast(p.error, bg) >= 3.0, "{hex}");
         }
         s.b.open_private("Private");
         assert!(is_dark(&s));
         let p = surface(&s, &crate::private::look(&s), false);
-        let bg = blend(p.bg, Color::WHITE);
+        let bg = blend(p.fill, Color::WHITE);
         assert!(wcag_contrast(p.ink, bg) >= 4.5);
-        assert!(wcag_contrast(p.error_icon, bg) >= 3.0);
+        assert!(wcag_contrast(p.error, bg) >= 3.0);
     }
 
     #[test]
@@ -443,16 +299,16 @@ mod tests {
             ("light-on-white", false, Color::WHITE),
             ("dark-on-night", true, color("#12101A")),
         ] {
-            let p = palette(dark, color("#B9A3E3"), 0.65);
-            let surf = blend(p.bg, page_bg);
-            let btn = blend(p.btn_fill, surf);
-            let btn_hover = blend(p.btn_hover, surf);
+            let p = colors(dark, color("#B9A3E3"), 0.65);
+            let surf = blend(p.fill, page_bg);
+            let btn = blend(p.action_fill, surf);
+            let btn_hover = blend(p.action_hover, surf);
             assert!(wcag_contrast(p.ink, surf) >= 7.0, "{label}: ink contrast < 7.0");
             assert!(wcag_contrast(p.muted, surf) >= 4.5, "{label}: muted contrast < 4.5");
-            assert!(wcag_contrast(p.action_ink, btn) >= 7.0, "{label}: action ink on resting pill < 7.0");
-            assert!(wcag_contrast(p.action_ink, btn_hover) >= 4.5, "{label}: action ink on hover pill < 4.5");
+            assert!(wcag_contrast(p.action, btn) >= 7.0, "{label}: action ink on resting pill < 7.0");
+            assert!(wcag_contrast(p.action, btn_hover) >= 4.5, "{label}: action ink on hover pill < 4.5");
             // Non-text UI icon contrast (WCAG 1.4.11 >= 3.0:1).
-            assert!(wcag_contrast(p.error_icon, surf) >= 3.0, "{label}: coral-ember error icon contrast < 3.0");
+            assert!(wcag_contrast(p.error, surf) >= 3.0, "{label}: coral-ember error icon contrast < 3.0");
         }
     }
 

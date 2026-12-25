@@ -16,11 +16,13 @@
 use lointain_core::shelf::ShelfId;
 use lointain_core::{ArchivedSpace, Placement, Section, Space, SpaceId, Split, Tab, TabId};
 use lointain_ui::button::Button;
-use rune::{Color, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text};
+use lointain_ui::dialog::Dialog;
+use lointain_ui::labels::Badge;
+use rune::{Color, Cx, El, Key, KeyEvent, Tx, col, el, text};
 
 use crate::drag::{ClosedTabRestore, Undo, UndoKind};
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Look, color};
 use crate::state::State;
 
 /// Compact confirmation popup target for destructive or Space-hiding actions.
@@ -667,90 +669,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ if danger => &icons::TRASH,
         _ => &icons::ARCHIVE,
     };
-    let tile_color = if danger { pal.danger_ink } else { pal.ink };
-    let tile_bg = if danger { pal.tile_danger_bg } else { pal.tile_bg };
-
-    let header = row()
-        .w_full()
-        .center_y()
-        .gap(10.0)
-        .child(
-            row()
-                .size(36.0, 36.0)
-                .center()
-                .radius(10.0)
-                .fill(tile_bg)
-                .shrink_by(0.0)
-                .child(icon(tile_icon, 16.5).color(tile_color)),
-        )
-        .child(
-            row()
-                .h(24.0)
-                .px(9.0)
-                .gap(6.0)
-                .center_y()
-                .radius(12.0)
-                .fill(pal.tile_bg)
-                .child(el().size(8.0, 8.0).radius(4.0).fill(space_dot).border(1.0, pal.border).shrink_by(0.0))
-                .child(text(space_name).font(l.font(11.5, 540.0)).color(pal.muted).truncate().max_w(card_w - 110.0)),
-        );
-
-    let cancel_btn = Button::new(&l, "Cancel").press(|s: &mut State, tx: &mut rune::Tx| {
-        s.cancel_confirm(tx);
-    }).key("confirm-cancel").tab_always(true);
-
+    let cancel = Button::new(&l, "Cancel").press(|s: &mut State, tx: &mut Tx| _ = s.cancel_confirm(tx)).key("confirm-cancel").tab_always(true);
     let primary = Button::new(&l, primary_label).primary();
-    let primary_btn = if danger { primary.danger() } else { primary }.press(|s: &mut State, tx: &mut rune::Tx| {
-            s.accept_confirm(tx);
-        }).key("confirm-primary").tab_always(true).max_w(card_w - 130.0);
-
-    let dialog = col()
-        .key("confirm-dialog")
-        .role("dialog")
-        .label(title.clone())
-        .w(card_w)
-        .px(18.0)
-        .py(18.0)
-        .gap(10.0)
-        .radius(15.0)
-        .fill(pal.bg)
-        .edge((1.0, pal.border))
-        .shade(Some(pal.shadow))
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
-        .on_press(|_: &mut State| {})
-        .child(header)
-        .child(
-            text(title)
-                .key("confirm-title")
-                .font(l.font(16.0, 620.0))
-                .color(pal.ink)
-                .wrap()
-                .w_full()
-                .mt(2.0),
-        )
-        .child(body)
-        .child(
-            row()
-                .key("confirm-actions")
-                .w_full()
-                .mt(8.0)
-                .gap(8.0)
-                .center_y()
-                .child(spacer())
-                .child(cancel_btn)
-                .child(primary_btn),
-        );
-
-    col()
-        .key("confirm-scrim")
-        .w_full()
-        .h_full()
-        .center()
-        .fill(pal.scrim)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.cancel_confirm(tx);
-        })
-        .child(dialog)
+    let primary = if danger { primary.danger() } else { primary }
+        .press(|s: &mut State, tx: &mut Tx| _ = s.accept_confirm(tx))
+        .key("confirm-primary")
+        .tab_always(true)
+        .max_w(card_w - 130.0);
+    // Reduced motion is the window's own setting here (`cx.reduced_motion` above).
+    Dialog::new(&l, "confirm", title)
+        .width(card_w)
+        .icon(tile_icon)
+        .danger(danger)
+        .tag(Badge::new(&l, space_name).dot(space_dot).large(true).view().max_w(card_w - 90.0))
+        .body(body)
+        .actions([cancel, primary])
+        .over(|s: &mut State, tx: &mut Tx| _ = s.cancel_confirm(tx))
 }
 
 #[cfg(test)]

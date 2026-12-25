@@ -53,7 +53,8 @@ impl State {
                     self.settings.sync_from(&self.config, hex.as_deref());
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
-                    self.history_ui.open_menu = None;
+                    self.history_ui.filters_open = false;
+                    self.open_menu.close();
                     self.history_ui.context = None;
                     self.queue_history_scroll_restore();
                     self.engine.send(Command::FocusUi);
@@ -123,7 +124,8 @@ impl State {
                 self.settings.sync_from(&self.config, hex.as_deref());
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(t) {
-                self.history_ui.open_menu = None;
+                self.history_ui.filters_open = false;
+                self.open_menu.close();
                 self.history_ui.context = None;
                 self.queue_history_scroll_restore();
                 self.engine.send(Command::FocusUi);
@@ -240,7 +242,8 @@ impl State {
                 t.title = "History".into();
                 t.loading = false;
             }
-            self.history_ui.open_menu = None;
+            self.history_ui.filters_open = false;
+            self.open_menu.close();
             self.history_ui.context = None;
             self.queue_history_scroll_restore();
             self.engine.send(Command::FocusUi);
@@ -343,7 +346,8 @@ impl State {
                 self.settings.sync_from(&self.config, hex.as_deref());
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(id) {
-                self.history_ui.open_menu = None;
+                self.history_ui.filters_open = false;
+                self.open_menu.close();
                 self.history_ui.context = None;
                 self.queue_history_scroll_restore();
                 self.engine.send(Command::FocusUi);
@@ -802,7 +806,8 @@ impl State {
                     self.settings.sync_from(&self.config, hex.as_deref());
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
-                    self.history_ui.open_menu = None;
+                    self.history_ui.filters_open = false;
+                    self.open_menu.close();
                     self.history_ui.context = None;
                     self.queue_history_scroll_restore();
                     self.engine.send(Command::FocusUi);

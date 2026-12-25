@@ -128,6 +128,99 @@ stroke_thin!(RECOVERY_CRASHED, "recovery-crashed", r#"<path d="M14 2H5v20h14V7zM
 
 // ---- Lookups ------------------------------------------------------------------------------------
 
+/// Every icon and the name it has in the code.
+pub static ALL: &[(&str, &Icon)] = &[
+    ("BACK", &BACK),
+    ("FORWARD", &FORWARD),
+    ("CHEVRON_UP", &CHEVRON_UP),
+    ("CHEVRON_DOWN", &CHEVRON_DOWN),
+    ("CHEVRON_LEFT", &CHEVRON_LEFT),
+    ("CHEVRON_RIGHT", &CHEVRON_RIGHT),
+    ("CHEVRONS_UP_DOWN", &CHEVRONS_UP_DOWN),
+    ("RELOAD", &RELOAD),
+    ("STOP", &STOP),
+    ("CLOSE", &CLOSE),
+    ("MINUS", &MINUS),
+    ("BOOKMARK", &BOOKMARK),
+    ("BOOKMARK_FILLED", &BOOKMARK_FILLED),
+    ("FOLDER_PLUS", &FOLDER_PLUS),
+    ("MOVE_SPACE", &MOVE_SPACE),
+    ("PENCIL", &PENCIL),
+    ("MORE_HORIZONTAL", &MORE_HORIZONTAL),
+    ("STACK", &STACK),
+    ("RETURN_ORIGIN", &RETURN_ORIGIN),
+    ("CANCEL_CIRCLE", &CANCEL_CIRCLE),
+    ("PLUS", &PLUS),
+    ("SEARCH", &SEARCH),
+    ("LOCK", &LOCK),
+    ("GLOBE", &GLOBE),
+    ("SIDEBAR", &SIDEBAR),
+    ("SIDEBAR_LEFT", &SIDEBAR_LEFT),
+    ("SIDEBAR_RIGHT", &SIDEBAR_RIGHT),
+    ("PIN", &PIN),
+    ("COMMAND", &COMMAND),
+    ("HISTORY", &HISTORY),
+    ("PUZZLE", &PUZZLE),
+    ("SPARK", &SPARK),
+    ("PALETTE", &PALETTE),
+    ("SPACE", &SPACE),
+    ("COPY", &COPY),
+    ("LINK", &LINK),
+    ("PREVIEW_PAGE", &PREVIEW_PAGE),
+    ("OPEN_IN_TAB", &OPEN_IN_TAB),
+    ("FOLDER", &FOLDER),
+    ("FOLDER_MOVE", &FOLDER_MOVE),
+    ("RETURN", &RETURN),
+    ("ARROW_UP_RIGHT", &ARROW_UP_RIGHT),
+    ("DOWNLOAD", &DOWNLOAD),
+    ("PAUSE", &PAUSE),
+    ("PLAY", &PLAY),
+    ("CHECK", &CHECK),
+    ("ALERT", &ALERT),
+    ("ALERT_TRIANGLE", &ALERT_TRIANGLE),
+    ("CAMERA", &CAMERA),
+    ("MICROPHONE", &MICROPHONE),
+    ("LOCATION", &LOCATION),
+    ("BELL", &BELL),
+    ("COOKIE", &COOKIE),
+    ("FINDER", &FINDER),
+    ("KEYBOARD", &KEYBOARD),
+    ("SPLIT", &SPLIT),
+    ("SPLIT_STACK", &SPLIT_STACK),
+    ("SPLIT_SEPARATE", &SPLIT_SEPARATE),
+    ("SWAP", &SWAP),
+    ("SWAP_VERTICAL", &SWAP_VERTICAL),
+    ("MASK", &MASK),
+    ("SETTINGS", &SETTINGS),
+    ("ROTATE_CCW", &ROTATE_CCW),
+    ("DOCUMENT", &DOCUMENT),
+    ("SUN", &SUN),
+    ("MOON", &MOON),
+    ("CONTRAST", &CONTRAST),
+    ("AIR_LOOK", &AIR_LOOK),
+    ("GLASS_NONE", &GLASS_NONE),
+    ("GLASS_LOW", &GLASS_LOW),
+    ("GLASS_MEDIUM", &GLASS_MEDIUM),
+    ("GLASS_HIGH", &GLASS_HIGH),
+    ("TRASH", &TRASH),
+    ("ARCHIVE", &ARCHIVE),
+    ("ZOOM_IN", &ZOOM_IN),
+    ("ZOOM_OUT", &ZOOM_OUT),
+    ("ZOOM_RESET", &ZOOM_RESET),
+    ("PRINT", &PRINT),
+    ("TERMINAL", &TERMINAL),
+    ("KEY", &KEY),
+    ("ARROW_UP", &ARROW_UP),
+    ("ARROW_DOWN", &ARROW_DOWN),
+    ("POWER", &POWER),
+    ("BACKSPACE", &BACKSPACE),
+    ("VOLUME_HIGH", &VOLUME_HIGH),
+    ("VOLUME_MUTED", &VOLUME_MUTED),
+    ("RECOVERY_UNAVAILABLE", &RECOVERY_UNAVAILABLE),
+    ("RECOVERY_OFFLINE", &RECOVERY_OFFLINE),
+    ("RECOVERY_CRASHED", &RECOVERY_CRASHED),
+];
+
 /// The command bar's fallback icon for each kind of result.
 pub fn for_kind(kind: Kind) -> &'static Icon {
     match kind {
@@ -137,5 +230,14 @@ pub fn for_kind(kind: Kind) -> &'static Icon {
         Kind::History => &HISTORY,
         Kind::Command | Kind::Here => &COMMAND,
         Kind::Space => &SPACE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_icon_is_in_the_list() {
+        let drawn = include_str!("icons.rs").lines().filter(|l| l.starts_with("stroke!(") || l.starts_with("stroke_thin!(")).count();
+        assert_eq!(super::ALL.len(), drawn);
     }
 }

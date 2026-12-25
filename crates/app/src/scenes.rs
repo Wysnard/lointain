@@ -1526,9 +1526,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-clear", |s| {
         demo_history(s);
         s.history_ui.modal = Some(history::HistoryModal::ClearHistory {
-            range: lointain_core::history::ClearRange::Today,
-            range_open: false,
-        });
+            range: lointain_core::history::ClearRange::Today });
     }),
     // Two of today's pages were visited before too: the dialog says those visits stay.
     ("history-clear-older", |s| {
@@ -1536,7 +1534,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let now = s.history_ui.fixed_clock.map_or(0, |c| c.0);
         let again = s.history.iter().filter(|h| h.last < now - 86_400).take(2).cloned().map(|h| lointain_core::commands::HistoryEntry { last: now - 60, ..h }).collect();
         s.history_store.add(again);
-        s.history_ui.modal = Some(history::HistoryModal::ClearHistory { range: lointain_core::history::ClearRange::Today, range_open: true });
+        s.history_ui.modal = Some(history::HistoryModal::ClearHistory { range: lointain_core::history::ClearRange::Today });
+        s.open_menu.open("history-clear-range-btn");
     }),
     ("history-drag-space", |s| {
         demo_history(s);

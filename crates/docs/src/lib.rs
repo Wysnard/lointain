@@ -17,6 +17,7 @@ use lointain_ui::dropdown::OpenMenu;
 use rune::{App, AppSpec, TextEdit};
 
 mod examples;
+mod foundations;
 mod page;
 pub mod pages;
 mod parts;
@@ -91,6 +92,11 @@ impl Docs {
         *self = Docs { page, night: self.night, ..Docs::default() };
     }
 
+    /// Turns to the page at this address.
+    fn turn_to(&mut self, slug: &str) {
+        self.open(pages::at(slug));
+    }
+
     fn look(&self) -> Look {
         let air = Theme::default_theme();
         if self.night {
@@ -104,14 +110,28 @@ impl Docs {
 
 /// A scene for each page, by its slug: `--html` writes each one out.
 const SCENES: &[(&str, fn(&mut Docs))] = &[
-    ("button", |s| s.open(0)),
-    ("icon-button", |s| s.open(1)),
-    ("switch", |s| s.open(2)),
-    ("segmented-control", |s| s.open(3)),
-    ("dropdown", |s| s.open(4)),
-    ("text-field", |s| s.open(5)),
+    ("button", |s| s.turn_to("button")),
+    ("icon-button", |s| s.turn_to("icon-button")),
+    ("switch", |s| s.turn_to("switch")),
+    ("checkbox", |s| s.turn_to("checkbox")),
+    ("segmented-control", |s| s.turn_to("segmented-control")),
+    ("dropdown", |s| s.turn_to("dropdown")),
+    ("text-field", |s| s.turn_to("text-field")),
+    ("menu", |s| s.turn_to("menu")),
+    ("dialog", |s| s.turn_to("dialog")),
+    ("notice", |s| s.turn_to("notice")),
+    ("message", |s| s.turn_to("message")),
+    ("badge", |s| s.turn_to("badge")),
+    ("key-cap", |s| s.turn_to("key-cap")),
+    ("tab-row", |s| s.turn_to("tab-row")),
+    ("tile", |s| s.turn_to("tile")),
+    ("result-row", |s| s.turn_to("result-row")),
+    ("colour", |s| s.turn_to("colour")),
+    ("type", |s| s.turn_to("type")),
+    ("shape", |s| s.turn_to("shape")),
+    ("icons", |s| s.turn_to("icons")),
     ("dropdown-open", |s| {
-        s.open(4);
+        s.turn_to("dropdown");
         s.menu.open("space");
     }),
     ("night", |s| s.night = true),
@@ -161,7 +181,14 @@ mod tests {
             assert_eq!(s.page, i, "{}", p.slug);
             assert_eq!(pages::at(&format!("/docs/{}.html", p.slug)), i);
             assert_eq!(pages::at(&format!("/{}", p.slug)), i);
-            assert!(examples::ALL.iter().any(|e| e.name.starts_with(p.prefix)), "{} has examples", p.slug);
+            assert_eq!(p.sections.is_none(), examples::ALL.iter().any(|e| e.name.starts_with(p.prefix)), "{} has examples", p.slug);
+            for (name, about) in source::pieces(p.pieces) {
+                assert!(!about.is_empty(), "{name} has no doc comment");
+            }
+            if p.item.is_empty() {
+                assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
+                continue;
+            }
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
@@ -180,12 +207,14 @@ mod tests {
         assert_eq!((source::last("Button"), source::last("Segmented"), source::last("Field")), ("press", "pick", "edit"));
         assert_eq!(find("Dropdown", "placeholder").default, "“Choose…”");
         assert_eq!(find("Field", "on_enter").choices, "what to run");
+        assert_eq!((find("Dialog", "width").choices.as_str(), find("Dialog", "width").default.as_str()), ("points", "398"));
+        assert_eq!((source::last("MenuItem"), source::last("Dialog"), source::last("Badge")), ("press", "over", "view"));
     }
 
     #[test]
     fn every_example_has_its_words_code_and_page() {
         for e in examples::ALL {
-            assert!(source::code(e.name).contains("::new(l, "), "{}: its code is found", e.name);
+            assert!(source::code(e.name).contains("l, "), "{}: its code is found", e.name);
             let paired = pages::ALL.iter().any(|p| p.pairs.iter().flatten().any(|x| x.0 == e.name));
             let own = pages::ALL.iter().any(|p| e.name.starts_with(p.prefix));
             let plain = pages::ALL.iter().any(|p| p.plain == e.name);
@@ -243,7 +272,7 @@ mod tests {
     #[test]
     fn a_dropdown_opens_moves_picks_and_closes() {
         let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
-        rt.state.open(4);
+        rt.state.turn_to("dropdown");
         rt.frame(1.0);
         rt.click("space");
         rt.frame(1.0);
@@ -292,7 +321,7 @@ mod tests {
     #[test]
     fn a_field_takes_text_and_a_disabled_one_does_not() {
         let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
-        rt.state.open(5);
+        rt.state.turn_to("text-field");
         rt.frame(1.0);
         rt.click("name");
         rt.frame(1.0);

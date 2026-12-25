@@ -42,35 +42,6 @@ pub const LIST_KEY: &str = "history-list";
 /// How many rows are read from the database at a time.
 pub const PART: usize = 200;
 
-/// Toolbar dropdown menu currently open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToolbarMenu {
-    Date,
-    Sort,
-    Group,
-    Filters,
-}
-
-impl ToolbarMenu {
-    fn idx(self) -> usize {
-        match self {
-            ToolbarMenu::Date => 0,
-            ToolbarMenu::Sort => 1,
-            ToolbarMenu::Group => 2,
-            ToolbarMenu::Filters => 3,
-        }
-    }
-
-    fn trigger_key(self) -> &'static str {
-        match self {
-            ToolbarMenu::Date => "history-date-btn",
-            ToolbarMenu::Sort => "history-sort-btn",
-            ToolbarMenu::Group => "history-group-btn",
-            ToolbarMenu::Filters => "history-filters-btn",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuEntry {
     Date(DateFilter),
@@ -79,6 +50,14 @@ enum MenuEntry {
 }
 
 impl MenuEntry {
+    fn label(self) -> &'static str {
+        match self {
+            MenuEntry::Date(opt) => opt.label(),
+            MenuEntry::Sort(opt) => opt.label(),
+            MenuEntry::Group(opt) => opt.label(),
+        }
+    }
+
     fn key(self) -> String {
         match self {
             MenuEntry::Date(opt) => format!("history-date-opt-{}", opt.label()),
@@ -88,27 +67,10 @@ impl MenuEntry {
     }
 }
 
-fn effective_menu(menu: ToolbarMenu, card_w: f32) -> ToolbarMenu {
-    if card_w < 410.0 {
-        ToolbarMenu::Filters
-    } else {
-        menu
-    }
-}
-
-fn menu_entries(menu: ToolbarMenu) -> Vec<MenuEntry> {
-    let mut out = Vec::new();
-    match menu {
-        ToolbarMenu::Date => out.extend(DateFilter::ALL.into_iter().map(MenuEntry::Date)),
-        ToolbarMenu::Sort => out.extend(HistorySort::ALL.into_iter().map(MenuEntry::Sort)),
-        ToolbarMenu::Group => out.extend(HistoryGroup::ALL.into_iter().map(MenuEntry::Group)),
-        ToolbarMenu::Filters => {
-            out.extend(DateFilter::ALL.into_iter().map(MenuEntry::Date));
-            out.extend(HistorySort::ALL.into_iter().map(MenuEntry::Sort));
-            out.extend(HistoryGroup::ALL.into_iter().map(MenuEntry::Group));
-        }
-    }
-    out
+/// The rows of the one Filters menu a narrow pane has, in place of three dropdowns.
+fn filter_entries() -> Vec<MenuEntry> {
+    let dates = DateFilter::ALL.into_iter().map(MenuEntry::Date);
+    dates.chain(HistorySort::ALL.into_iter().map(MenuEntry::Sort)).chain(HistoryGroup::ALL.into_iter().map(MenuEntry::Group)).collect()
 }
 
 /// Right-click / keyboard context menu anchored over a History row.
@@ -133,7 +95,7 @@ pub enum HistoryModal {
     /// Confirm bulk removal of selected history pages.
     ConfirmRemove { urls: Vec<String> },
     /// Clear history over a selected time range across all websites.
-    ClearHistory { range: ClearRange, range_open: bool },
+    ClearHistory { range: ClearRange },
 }
 
 /// The rows of the History tab, read from the database for what the toolbar says.
@@ -215,7 +177,7 @@ pub struct HistoryUi {
     pub selected: HashMap<String, Picked>,
     pub listing: Listing,
     pub clear_count: Option<ClearCount>,
-    pub open_menu: Option<ToolbarMenu>,
+    pub filters_open: bool,
     /// Keyboard-highlighted option index inside the open toolbar dropdown menu.
     pub menu_sel: Option<usize>,
     pub context: Option<RowContextMenu>,
@@ -229,10 +191,6 @@ pub struct HistoryUi {
     pub pending_scroll: Option<f32>,
     /// Measured `[width, height]` of the History card for clamping overlays cleanly.
     pub card_size: Rc<Cell<[f32; 2]>>,
-    /// Measured `[x, y]` origin of `history-root` in window coordinates for exact menu anchoring.
-    pub root_origin: Rc<Cell<[f32; 2]>>,
-    /// Measured `[x, y, w, h]` of `[Date, Sort, Group, Filters]` toolbar buttons in window coords.
-    pub btn_rects: Rc<Cell<[[f32; 4]; 4]>>,
     /// Optional deterministic `(now_epoch_secs, tz_offset_secs)` for headless scenes & tests only.
     pub fixed_clock: Option<(u64, i64)>,
 }
@@ -250,7 +208,7 @@ impl Default for HistoryUi {
             selected: HashMap::new(),
             listing: Listing::default(),
             clear_count: None,
-            open_menu: None,
+            filters_open: false,
             menu_sel: None,
             context: None,
             modal: None,
@@ -259,8 +217,6 @@ impl Default for HistoryUi {
             scroll_y: Rc::new(Cell::new(0.0)),
             pending_scroll: None,
             card_size: Rc::new(Cell::new([1040.0, 840.0])),
-            root_origin: Rc::new(Cell::new([0.0, 0.0])),
-            btn_rects: Rc::new(Cell::new([[0.0; 4]; 4])),
             fixed_clock: None,
         }
     }
@@ -274,7 +230,7 @@ impl HistoryUi {
         self.sort = HistorySort::MostRecent;
         self.group = HistoryGroup::ByDate;
         self.selected.clear();
-        self.open_menu = None;
+        self.filters_open = false;
         self.menu_sel = None;
         self.context = None;
         self.scroll_y.set(0.0);
@@ -479,7 +435,7 @@ impl State {
         let removed = self.take_history(gone);
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.open_menu = None;
+        self.history_ui.filters_open = false;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         let note = "Removed from history".to_string();
@@ -529,7 +485,7 @@ impl State {
         }
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.open_menu = None;
+        self.history_ui.filters_open = false;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         if added_any {
@@ -560,7 +516,7 @@ impl State {
         }
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.open_menu = None;
+        self.history_ui.filters_open = false;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         self.undo = Some(snap);
@@ -682,22 +638,20 @@ fn count_clear(s: &mut State) -> bool {
 }
 
 /// Handles keyboard shortcuts local to the History tab: full arrow/Tab/Home/End/Enter/Escape
-/// navigation inside open toolbar dropdowns (`Date`, `Sort`, `Group`, `Filters`), plus Escape
+/// navigation inside the open Filters menu, plus Escape
 /// dismissal for context menus, modals, multi-select, and search in priority order.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.history_active() {
         return false;
     }
-    if let Some(raw_menu) = s.history_ui.open_menu {
-        let card_w = s.history_ui.card_size.get()[0];
-        let eff = effective_menu(raw_menu, card_w);
-        let entries = menu_entries(eff);
+    if s.history_ui.filters_open {
+        let entries = filter_entries();
         let count = entries.len();
         match ev.key {
             Key::Escape => {
-                s.history_ui.open_menu = None;
+                s.history_ui.filters_open = false;
                 s.history_ui.menu_sel = None;
-                tx.focus(eff.trigger_key(), true);
+                tx.focus("history-filters-btn", true);
                 tx.animated();
                 return true;
             }
@@ -764,9 +718,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Enter => {
                 if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
                     apply_menu_entry(s, entries[i]);
-                    s.history_ui.open_menu = None;
+                    s.history_ui.filters_open = false;
                     s.history_ui.menu_sel = None;
-                    tx.focus(eff.trigger_key(), true);
+                    tx.focus("history-filters-btn", true);
                     tx.animated();
                     return true;
                 }
@@ -774,9 +728,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Text(ref t) if t == " " => {
                 if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
                     apply_menu_entry(s, entries[i]);
-                    s.history_ui.open_menu = None;
+                    s.history_ui.filters_open = false;
                     s.history_ui.menu_sel = None;
-                    tx.focus(eff.trigger_key(), true);
+                    tx.focus("history-filters-btn", true);
                     tx.animated();
                     return true;
                 }
@@ -785,19 +739,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     if ev.key == Key::Escape {
-        if s.history_ui.open_menu.take().is_some() {
+        if std::mem::take(&mut s.history_ui.filters_open) {
             s.history_ui.menu_sel = None;
             tx.animated();
             return true;
         }
         if s.history_ui.context.take().is_some() {
-            tx.animated();
-            return true;
-        }
-        if let Some(HistoryModal::ClearHistory { range_open: true, .. }) = &mut s.history_ui.modal {
-            if let Some(HistoryModal::ClearHistory { range_open, .. }) = &mut s.history_ui.modal {
-                *range_open = false;
-            }
             tx.animated();
             return true;
         }
@@ -822,7 +769,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         && let Some((url, title)) = s.history_ui.focused()
     {
         let entries = s.history_batch_for(&url, &title);
-        s.history_ui.open_menu = None;
+        s.history_ui.filters_open = false;
         s.history_ui.context = Some(RowContextMenu {
             entries,
             primary_url: url,

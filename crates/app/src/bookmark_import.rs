@@ -20,6 +20,8 @@ use lointain_core::import::{
 };
 use lointain_ui::button::Button;
 use lointain_ui::dropdown::{Choice, Dropdown};
+use lointain_ui::inputs::Checkbox;
+use lointain_ui::labels::Message;
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -650,10 +652,6 @@ fn card_fill(l: &Look) -> Color {
     if l.dark { l.surface } else { l.page }
 }
 
-fn active_accent(l: &Look) -> Color {
-    if l.dark { l.space } else { l.accent }
-}
-
 fn err_fg(l: &Look) -> Color {
     if l.dark { color("#F28B82") } else { color("#C5221F") }
 }
@@ -801,26 +799,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
 
     if s.b.in_private() {
         out = out.child(
-            row()
-                .key("settings-import-private-note")
-                .w_full()
-                .min_w(0.0)
-                .px(12.0)
-                .py(9.0)
-                .gap(8.0)
-                .center_y()
-                .radius(r)
-                .fill(l.wash(0.05))
-                .border(1.0, card_border(l))
-                .child(icon(&icons::MASK, 14.0).color(active_accent(l)))
-                .child(
-                    text("Private browsing stays separate. Imported folders go into a normal Space.")
-                        .font(l.font(12.0, 450.0))
-                        .color(muted_fg(l))
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                ),
+            Message::new(l, "Private browsing stays separate. Imported folders go into a normal Space.")
+                .icon(&icons::MASK)
+                .view()
+                .key("settings-import-private-note"),
         );
     }
 
@@ -849,6 +831,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .current(picked)
         .placeholder(st.source.label())
         .open(&s.open_menu)
+        .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
             if let Some(kind) = BrowserKind::ALL.into_iter().find(|k| k.id() == id) {
                 select_browser(s, kind);
@@ -888,6 +871,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .options(spaces.map(|sp| Choice::new(sp.id.0.to_string(), sp.name.clone()).dot(color(sp.color.as_deref().unwrap_or("#C8C8C8")))))
         .current(dest_id.map(|id| id.0.to_string()).unwrap_or_default())
         .open(&s.open_menu)
+        .within("settings-root")
         .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, id, _| {
             if let Some(id) = s.b.spaces.iter().map(|sp| sp.id).find(|sp| sp.0.to_string() == id) {
                 select_dest_space(s, id);
@@ -1062,15 +1046,7 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
 
 fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El {
     let checked = folder.selected;
-    let check_fg = if l.dark { color("#121016") } else { Color::WHITE };
-    let mut checkbox = row().size(18.0, 18.0).center().radius(5.0);
-    if checked {
-        checkbox = checkbox
-            .fill(l.ink)
-            .child(icon(&icons::CHECK, 12.0).color(check_fg));
-    } else {
-        checkbox = checkbox.fill(Color::TRANSPARENT).border(1.25, card_border(l));
-    }
+    let checkbox = Checkbox::new(l, "").on(checked).face();
 
     row()
         .key(format!("settings-import-folder-{idx}"))

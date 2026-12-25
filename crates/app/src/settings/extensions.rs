@@ -11,8 +11,9 @@
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
 use lointain_ui::field::Field;
+use lointain_ui::labels::Badge;
 use lointain_ui::button::{Button, IconButton};
-use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
+use super::view::{card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -221,14 +222,7 @@ fn developer_tools(s: &State, l: &Look) -> El {
 }
 
 fn badge(l: &Look, label: &str, strong: bool) -> El {
-    row()
-        .h(18.0)
-        .px(6.0)
-        .center_y()
-        .radius(4.0)
-        .fill(if strong { active_accent(l).alpha(0.14) } else { l.wash(0.06) })
-        .shrink_by(0.0)
-        .child(text(label.to_string()).font(l.font(10.5, 520.0)).color(if strong { active_accent(l) } else { muted_fg(l) }))
+    Badge::new(l, label).strong(strong).view().shrink_by(0.0)
 }
 
 fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bool) -> El {
