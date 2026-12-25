@@ -19,6 +19,7 @@ use rune::{App, AppSpec, TextEdit, Tx};
 
 mod examples;
 mod foundations;
+pub mod jump;
 mod page;
 pub mod pages;
 mod parts;
@@ -37,6 +38,7 @@ pub struct Docs {
     /// The example whose code was copied last.
     pub copied: Option<&'static str>,
     pub play: play::Play,
+    pub filter: TextEdit,
     // What the examples set.
     swipe: bool,
     pdfs: bool,
@@ -66,6 +68,7 @@ impl Default for Docs {
             code: BTreeSet::new(),
             copied: None,
             play: play::Play::default(),
+            filter: TextEdit::new(""),
             swipe: true,
             pdfs: false,
             side: "left",

@@ -176,9 +176,10 @@ def build_sprite(wanted: list[str], cache: pathlib.Path, cwebp: str | None, ext:
     return sprite, rows
 
 
-def inline_math() -> str:
-    raw = (ROOT / "design" / "board-math.js").read_text()
-    return "\n".join(line.removeprefix("export ") for line in raw.splitlines())
+def inline_module(path: pathlib.Path) -> str:
+    if not path.exists():
+        return ""
+    return "\n".join(line.removeprefix("export ") for line in path.read_text().splitlines())
 
 
 def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asset_prefix: str, ext: str, rev: str) -> str:
@@ -209,6 +210,15 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
         )
     out = (ROOT / "design" / "board.html").read_text()
     paths = "".join(f'<a href="#{j["number"]}">{j["number"]} {esc(j["name"])}</a>' for j in board["journeys"])
+    finder_js = inline_module(ROOT / "design" / "board-finder.js")
+    has_finder = bool(finder_js) and os.environ.get("BOARD_FINDER", "1") != "0"
+    find_btn = '<button id="find-btn" type="button" aria-label="Jump to step">Jump<kbd>/</kbd></button>' if has_finder else ""
+    finder_html = (
+        '<div id="finder" hidden role="dialog" aria-modal="true" aria-label="Jump to step">'
+        '<div class="finder-card">'
+        '<input id="finder-input" type="search" placeholder="Jump to a step (e.g. 5A.2, split, private)…" autocomplete="off" spellcheck="false">'
+        '<div id="finder-list" role="listbox"></div></div></div>'
+    ) if has_finder else ""
     replacements = {
         "PATHS": paths,
         "WORLD": "\n".join(parts),
@@ -219,7 +229,10 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
         "THUMBS": f"{asset_prefix}/thumbs.{ext}",
         "SPRITE_W": str(SPRITE_COLS * 100),
         "SPRITE_H": str(rows * 100),
-        "MATH": inline_math(),
+        "MATH": inline_module(ROOT / "design" / "board-math.js"),
+        "FIND_BTN": find_btn,
+        "FINDER_HTML": finder_html,
+        "FINDER_JS": finder_js if has_finder else "",
     }
     for name, value in replacements.items():
         out = out.replace(f"{{{{{name}}}}}", value)

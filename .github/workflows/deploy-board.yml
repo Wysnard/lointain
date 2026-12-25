@@ -15,6 +15,7 @@ on:
       - "defaults/**"
       - "design/board.html"
       - "design/board-math.js"
+      - "design/board-finder.js"
       - "design/journeys.toml"
       - "scripts/board.py"
       - "scripts/board-sprite.swift"

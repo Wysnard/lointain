@@ -8,7 +8,7 @@ use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
 use crate::examples::{self, Example};
 use crate::pages::{self, Page};
 use crate::parts::{self, Width, heading, prose};
-use crate::{Docs, play, source, web};
+use crate::{Docs, jump, play, source, web};
 
 /// The board of the paths a person takes through the app (`scripts/board.py`).
 const BOARD: &str = "https://lointain-board.pages.dev/";
@@ -67,13 +67,22 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         return nav(pages::ALL.iter().enumerate().fold(row().w_full().flex_wrap().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
+    list = list.child(row().px(10.0).pb(10.0).w_full().child(jump::input(s, l)));
     let mut group = "";
+    let mut shown = 0usize;
     for (i, p) in pages::ALL.iter().enumerate() {
+        if !jump::matches(p, &s.filter.text) {
+            continue;
+        }
+        shown += 1;
         if p.group != group {
-            list = list.child(text(p.group).font(l.font(12.0, 500.0)).color(l.muted).px(10.0).pt(if group.is_empty() { 0.0 } else { 18.0 }).pb(4.0));
+            list = list.child(text(p.group).font(l.font(12.0, 500.0)).color(l.muted).px(10.0).pt(if group.is_empty() { 4.0 } else { 18.0 }).pb(4.0));
             group = p.group;
         }
         list = list.child(link(i, p));
+    }
+    if shown == 0 {
+        list = list.child(text("No matching components").font(l.font(13.0, 400.0)).color(l.muted).px(10.0).pt(8.0));
     }
     nav(list)
 }
