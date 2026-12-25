@@ -14,10 +14,11 @@ use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::menu::MenuItem;
-use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
+use lointain_ui::popover::{self, Popover};
+use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Look, color};
 use crate::state::State;
 
 /// Exact top offset inside the `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
@@ -618,7 +619,6 @@ fn perm_icon(p: SitePermission) -> &'static rune::Icon {
 /// (`10pt` left/right inset, `6pt` below the address pill).
 pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: bool) -> Option<El> {
     let info = s.site_info.as_ref()?;
-    let panel_r = 12.0;
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
     // Reserve bottom clearance so compact 720×480 windows never overlap the sidebar space footer.
     let max_panel_h = (win_h - panel_top - 56.0).max(160.0);
@@ -970,32 +970,20 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
         .key("site-info-scroll")
         .w_full()
         .max_h(max_panel_h)
-        .clip_rounded(panel_r)
+        .clip_rounded(popover::RADIUS)
         .scroll(ScrollSpec::default())
         .child(inner);
 
-    let mut card = col()
+    let card = Popover::new(l, "Site information").body(scroll).view()
         .key("site-info")
-        .role("dialog")
-        .label("Site information")
         .pin(Some(PANEL_INSET_X), Some(panel_top), Some(PANEL_INSET_X), None)
-        .radius(panel_r)
-        .fill(l.surface)
         .on_background_press(|_: &mut State| {})
         .transition(if reduced_motion {
             Transition::none()
         } else {
             Transition::offset(0.0, -5.0).combined(Transition::opacity())
-        })
-        .child(scroll);
+        });
 
-    card = if l.dark {
-        card.edge(l.border_notice).shadow(8.0, 24.0, Color::BLACK.alpha(0.45))
-    } else {
-        card.border(1.0, Color::BLACK.alpha(0.075))
-            .shadow(6.0, 18.0, color("#172331").alpha(0.07))
-            .shadow(1.0, 3.0, color("#172331").alpha(0.05))
-    };
     Some(card)
 }
 

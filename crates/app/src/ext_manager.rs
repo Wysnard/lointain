@@ -21,11 +21,12 @@ use std::path::{Path, PathBuf};
 use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
 use lointain_ui::button::{Button, IconButton, Variant};
-use rune::{Color, El, TextEdit, col, el, icon, row, spacer, text};
+use lointain_ui::popover::Popover;
+use rune::{Color, El, TextEdit, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
 use crate::icons;
-use crate::look::{Look, color};
+use crate::look::Look;
 use crate::state::State;
 
 /// Maximum number of explicitly pinned extension buttons shown beside the address before `+N`.
@@ -1044,24 +1045,12 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
         }).key("ext-popup-done"),
     );
 
-    let shadow_color = if l.dark {
-        Color::BLACK.alpha(0.50)
-    } else {
-        color("#141E30").alpha(0.16)
-    };
-
-    let card = col()
+    let card = Popover::new(l, format!("{} popup", ext.name)).view()
         .key("ext-popup-panel")
-        .role("dialog")
-        .label(format!("{} popup", ext.name))
         .absolute(pop_x, 12.0)
         .w(pop_w)
         .padding(16.0)
         .gap(10.0)
-        .radius(14.0)
-        .fill(l.surface)
-        .border(1.0, card_border(l))
-        .shadow(10.0, 28.0, shadow_color)
         .child(header)
         .child(el().w_full().h(1.0).fill(card_border(l)))
         .child(

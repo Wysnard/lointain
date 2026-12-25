@@ -1,6 +1,7 @@
 use lointain_core::url;
 use lointain_core::{FolderId, Section, TabId};
 use lointain_ui::button::IconButton;
+use lointain_ui::labels::Dot;
 use lointain_ui::sidebar::{self as ui_sidebar, RowFill, Sidebar};
 use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text, text_input};
 
@@ -706,7 +707,7 @@ fn space_title(s: &State, l: &Look) -> El {
         }).key("space-create-save");
         return ui_sidebar::name_box(l, s.theme.radius.control, border)
             .on_background_press(|_: &mut State| {})
-            .child(ui_sidebar::title_dot(l, next_color))
+            .child(Dot::new(l, next_color).view())
             .child(field)
             .child(save);
     }
@@ -772,7 +773,7 @@ fn space_title(s: &State, l: &Look) -> El {
                     s.commit_space_rename_from_blur(tx);
                 }
             })
-            .child(ui_sidebar::title_dot(l, l.space))
+            .child(Dot::new(l, l.space).view())
             .child(field)
             .child(save);
     }

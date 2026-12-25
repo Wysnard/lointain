@@ -13,7 +13,9 @@ use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybindi
 use lointain_ui::field::Field;
 use lointain_ui::labels::Badge;
 use lointain_ui::button::{Button, IconButton};
-use super::view::{card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
+use lointain_ui::card::Card;
+
+use super::view::{display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -40,9 +42,7 @@ fn rows(s: &State) -> Vec<RowModel<'_>> {
 /// The card: heading with Developer mode and "Get extensions", the developer tools when on,
 /// Chromium's last refusal, and the list.
 pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
-    let r = s.theme.radius.control;
     let pad = if compact { 12.0 } else { 16.0 };
-    let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
     let snap = s.ext_bridge.snapshot.as_ref();
     let dev = snap.is_some_and(|x| x.developer_mode);
     let dev_locked = snap.is_some_and(|x| x.developer_mode_locked);
@@ -101,15 +101,8 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .child(controls)
     };
 
-    let mut card = col()
+    let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
         .key("settings-card-chrome-extensions")
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(12.0)
-        .radius(r + 4.0)
-        .fill(soft_bg)
-        .border(1.0, card_border(l))
         .child(head);
 
     if dev {
@@ -135,13 +128,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         for m in &list {
             items.push(ext_row(s, l, m, narrow, stack, dev));
         }
-        let mut body = col().key("settings-ext-list").w_full().min_w(0.0).gap(0.0).radius(r).clip_rounded(r).fill(l.page).border(1.0, card_border(l));
-        for (i, item) in items.into_iter().enumerate() {
-            if i > 0 {
-                body = body.child(el().w_full().h(1.0).fill(quiet_line(l)));
-            }
-            body = body.child(item);
-        }
+        let body = Card::new(l).inset(true).rows(items).view().key("settings-ext-list");
         card = card.child(body);
     }
     card.child(
@@ -632,7 +619,6 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
 pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
     let r = s.theme.radius.control;
     let pad = if compact { 12.0 } else { 16.0 };
-    let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
     let back = Button::new(l, "All extensions").small().icon(&icons::PUZZLE).press(|s: &mut State, tx| {
         s.ext_manager.shortcuts = false;
         s.ext_manager.recording_shortcut = None;
@@ -651,15 +637,8 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .child(spacer())
             .child(back)
     };
-    let mut card = col()
+    let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
         .key("settings-card-ext-shortcuts")
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(12.0)
-        .radius(r + 4.0)
-        .fill(soft_bg)
-        .border(1.0, card_border(l))
         .child(head);
     if let Some(e) = &s.ext_bridge.error {
         card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(err_fg(l))).child(inline_err_text(l, e)));
@@ -679,15 +658,9 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         );
     }
     for i in with {
-        let mut body = col()
+        let mut body = Card::new(l).inset(true).padding(0.0).gap(0.0).view()
             .key(format!("settings-ext-shortcuts-{}", i.id))
-            .w_full()
-            .min_w(0.0)
-            .gap(0.0)
-            .radius(r)
             .clip_rounded(r)
-            .fill(l.page)
-            .border(1.0, card_border(l))
             .child(
                 row()
                     .w_full()

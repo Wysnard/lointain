@@ -12,6 +12,8 @@ const MENU: &str = include_str!("../../ui/src/menu.rs");
 const DIALOG: &str = include_str!("../../ui/src/dialog.rs");
 const NOTICE: &str = include_str!("../../ui/src/notice.rs");
 const LABELS: &str = include_str!("../../ui/src/labels.rs");
+const CARD: &str = include_str!("../../ui/src/card.rs");
+const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
@@ -61,7 +63,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -115,7 +117,7 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("Item = El", ("buttons", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
@@ -170,13 +172,14 @@ pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD)];
         let (files, name) = match name.strip_prefix("sidebar::") {
-            Some(name) => (&[SIDEBAR][..], name),
-            None => (&[BAR, SIDEBAR][..], name),
+            Some(name) => (&all[1..2], name),
+            None => (&all[..], name),
         };
         let opening = format!("\npub fn {name}(");
-        let src = files.iter().copied().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no function {name}"));
-        let file = if std::ptr::eq(src, BAR) { "bar" } else { "sidebar" };
+        let src = files.iter().copied().find(|f| f.1.contains(&opening));
+        let (file, src) = src.unwrap_or_else(|| panic!("no function {name}"));
         let mut doc: Vec<&str> = src[..src.find(&opening).expect("found above")].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();
         doc.reverse();
         (format!("{file}::{name}"), plain(&doc.join(" ")))

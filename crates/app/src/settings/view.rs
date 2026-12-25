@@ -1,4 +1,5 @@
 pub(super) use lointain_ui::inputs::{Segmented, Switch, active_accent, muted_fg, quiet_line};
+use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::field::Field;
 use lointain_ui::labels::Message;
 use lointain_ui::button::{Button, IconButton};
@@ -302,7 +303,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .child(text("Passwords & privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }).truncate());
 
     rail.child(spacer())
-        .child(el().w_full().h(1.0).fill(quiet_line(l)).mx(8.0).mb(5.0))
+        .child(card::hairline(l).mx(8.0).mb(5.0))
         .child(chrome_btn)
         .child(config_btn)
 }
@@ -437,29 +438,20 @@ fn content_pane(
             }
         }
         if !any {
+            let clear = Button::new(l, "Clear search").press(|s: &mut State, tx| {
+                s.settings.search = TextEdit::new("");
+                tx.animated();
+            });
+            let chromium = Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
+                s.run(Action::ChromiumSettings, tx);
+            });
             inner = inner.child(
-                col()
-                    .w_full()
-                    .min_w(0.0)
-                    .py(36.0)
-                    .items_center()
-                    .gap(12.0)
-                    .child(icon(&icons::SEARCH, 26.0).color(muted_fg(l).alpha(0.5)))
-                    .child(text(format!("No settings match \"{}\"", s.settings.search.text.trim())).font(l.strong()).color(l.ink).wrap())
-                    .child(text("Passwords, cookies, and site permissions live in Chromium settings.").font(l.small()).color(muted_fg(l)).wrap())
-                    .child(
-                        row()
-                            .gap(8.0)
-                            .flex_wrap()
-                            .center()
-                            .child(Button::new(l, "Clear search").press(|s: &mut State, tx| {
-                                s.settings.search = TextEdit::new("");
-                                tx.animated();
-                            }))
-                            .child(Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
-                                s.run(Action::ChromiumSettings, tx);
-                            })),
-                    ),
+                EmptyState::new(l, format!("No settings match \"{}\"", s.settings.search.text.trim()))
+                    .icon(&icons::SEARCH)
+                    .words("Passwords, cookies, and site permissions live in Chromium settings.")
+                    .actions([clear, chromium])
+                    .view()
+                    .py(36.0),
             );
         }
     } else if s.settings.section == Section::General && s.bookmark_import.active {
@@ -798,7 +790,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             .w_full()
             .min_w(0.0)
             .gap(0.0)
-            .child(el().w_full().h(1.0).fill(quiet_line(l)))
+            .child(card::hairline(l))
             .child(
                 text("All spaces")
                     .font(l.font(15.5, 650.0).tracking(-0.2))
@@ -808,7 +800,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             );
         for (idx, row_el) in rows.into_iter().enumerate() {
             if idx > 0 {
-                all_spaces = all_spaces.child(el().w_full().h(1.0).fill(quiet_line(l)));
+                all_spaces = all_spaces.child(card::hairline(l));
             }
             all_spaces = all_spaces.child(row_el);
         }
@@ -817,20 +809,13 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     out
 }
 
+/// A row of a list on the page itself, with room above and below for the lines between.
 fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack: bool) -> El {
-    let info = match note {
-        Some(desc) => col()
-            .min_w(0.0)
-            .gap(2.0)
-            .child(text(title.to_string()).font(l.body()).color(l.ink).wrap())
-            .child(text(desc.to_string()).font(l.small()).color(muted_fg(l)).wrap()),
-        None => col().min_w(0.0).child(text(title.to_string()).font(l.body()).color(l.ink).wrap()),
-    };
-    if stack {
-        col().w_full().min_w(0.0).py(10.0).gap(8.0).child(info.w_full()).child(control)
-    } else {
-        row().w_full().min_w(0.0).py(12.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(control)
+    let mut r = ControlRow::new(l, title).stacked(stack);
+    if let Some(note) = note {
+        r = r.note(note);
     }
+    r.control(control).py(if stack { 10.0 } else { 12.0 })
 }
 
 /// Wide live miniature browser reflecting space colour, transparency level, page colour scheme
@@ -1155,7 +1140,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     search_engine_card(s, l, query, compact, narrow, &mut out);
 
     // 1b. Import bookmarks (Settings → General inline folder importer)
-    if let Some(card) = crate::bookmark_import::general_entry_card(s, l, query, compact, narrow) {
+    if let Some(card) = crate::bookmark_import::general_entry_card(l, query, compact, narrow) {
         out.push(card);
     }
 
@@ -1167,7 +1152,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     privacy_card(s, l, query, compact, narrow, &mut out);
     logins_card(s, l, query, compact, narrow, &mut out);
     ai_card(s, l, query, compact, narrow, &mut out);
-    updates_card(s, l, query, compact, narrow, &mut out);
+    updates_card(l, query, compact, narrow, &mut out);
     reset_card(s, l, query, compact, narrow, &mut out);
     out
 }
@@ -1352,29 +1337,21 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .w_full()
             .min_w(0.0)
             .gap(8.0)
-            .child(setting_row(
-                s,
-                l,
-                "Search suggestions",
-                "Autocomplete suggestions in the command bar (always off in private browsing).",
-                sug_seg,
-                compact || narrow,
-            ))
+            .child(ControlRow::new(l, "Search suggestions").note("Autocomplete suggestions in the command bar (always off in private browsing).").stacked(compact || narrow).control(sug_seg))
             .child(row().w_full().min_w(0.0).gap(8.0).center_y().child(sug_input).child(sug_save));
         if let Some(msg) = sug_err {
             suggest_block = suggest_block.child(inline_err_text(l, msg));
         }
 
         out.push(general_card(
-            s,
             l,
             "Search engine",
             compact,
             vec![
                 grid,
-                el().w_full().h(1.0).fill(quiet_line(l)),
+                card::hairline(l),
                 custom,
-                el().w_full().h(1.0).fill(quiet_line(l)),
+                card::hairline(l),
                 suggest_block,
             ],
         ));
@@ -1385,36 +1362,24 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
 fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     let mut startup_rows: Vec<El> = vec![];
     if matches_query(query, "restore previous session bring back startup tabs spaces reopen general") {
-        startup_rows.push(compact_toggle_row(
-            l,
-            "Restore previous session",
-            Switch::new(l, "Restore previous session").on(s.config.restore_session).press(|s: &mut State, tx| {
+        startup_rows.push(ControlRow::new(l, "Restore previous session").control(Switch::new(l, "Restore previous session").on(s.config.restore_session).press(|s: &mut State, tx| {
                 toggle_restore_session(s);
                 tx.animated();
-            }).key("settings-toggle-restore"),
-        ));
+            }).key("settings-toggle-restore")));
     }
 
     if matches_query(query, "ask your agent claude code command bar option return task general") {
-        startup_rows.push(row().w_full().min_w(0.0).gap(8.0).center_y().child(crate::icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)).child(compact_toggle_row(
-            l,
-            "Ask your agent (⌥↵)",
-            Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
+        startup_rows.push(row().w_full().min_w(0.0).gap(8.0).center_y().child(crate::icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)).child(ControlRow::new(l, "Ask your agent (⌥↵)").control(Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
                 toggle_ask_agent(s);
                 tx.animated();
-            }).key("settings-toggle-ask-agent"),
-        ).grow(1.0)));
+            }).key("settings-toggle-ask-agent")).grow(1.0)));
     }
 
     if matches_query(query, "sidebar visible show hide launch default general") {
-        startup_rows.push(compact_toggle_row(
-            l,
-            "Show sidebar on launch",
-            Switch::new(l, "Show sidebar on launch").on(s.config.sidebar.visible).press(|s: &mut State, tx| {
+        startup_rows.push(ControlRow::new(l, "Show sidebar on launch").control(Switch::new(l, "Show sidebar on launch").on(s.config.sidebar.visible).press(|s: &mut State, tx| {
                 toggle_sidebar_visible(s);
                 tx.animated();
-            }).key("settings-toggle-sidebar-visible"),
-        ));
+            }).key("settings-toggle-sidebar-visible")));
     }
 
     if matches_query(query, "default spaces first run workspaces startup general") {
@@ -1479,28 +1444,14 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 set_sidebar_side(s, val);
                 tx.animated();
             });
-        startup_rows.push(setting_row(
-            s,
-            l,
-            "Sidebar side",
-            "Place the sidebar along the left or right edge of the window.",
-            side_seg,
-            compact || narrow,
-        ));
+        startup_rows.push(ControlRow::new(l, "Sidebar side").note("Place the sidebar along the left or right edge of the window.").stacked(compact || narrow).control(side_seg));
     }
 
     if matches_query(query, "swipe gesture trackpad two fingers horizontal scroll switch spaces arc sidebar general") {
-        startup_rows.push(setting_row(
-            s,
-            l,
-            "Swipe between spaces",
-            "Swipe sideways with two fingers on the sidebar to move to the next or previous space.",
-            Switch::new(l, "Swipe between spaces").on(s.config.sidebar.swipe_spaces).press(|s: &mut State, tx| {
+        startup_rows.push(ControlRow::new(l, "Swipe between spaces").note("Swipe sideways with two fingers on the sidebar to move to the next or previous space.").control(Switch::new(l, "Swipe between spaces").on(s.config.sidebar.swipe_spaces).press(|s: &mut State, tx| {
                 toggle_swipe_spaces(s);
                 tx.animated();
-            }).key("settings-toggle-swipe-spaces"),
-            false,
-        ));
+            }).key("settings-toggle-swipe-spaces")));
     }
 
     if matches_query(query, "home page homepage start url new tab general") {
@@ -1529,7 +1480,7 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 
     if !startup_rows.is_empty() {
-        out.push(general_card(s, l, "Startup & Sidebar", compact, interleave_dividers(l, startup_rows)));
+        out.push(general_card(l, "Startup & Sidebar", compact, card::divided(l, startup_rows)));
     }
 }
 
@@ -1549,14 +1500,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                 }
                 tx.animated();
             });
-        let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
-            s,
-            l,
-            "Sleep tabs after",
-            "A tab out of view this long lets its page go and keeps its place. Waking it loads the page again. A page that is playing, in a call, downloading, or has unsaved form edits stays awake; private tabs never sleep.",
-            sleep_seg,
-            true,
-        ));
+        let mut block = col().w_full().min_w(0.0).gap(8.0).child(ControlRow::new(l, "Sleep tabs after").note("A tab out of view this long lets its page go and keeps its place. Waking it loads the page again. A page that is playing, in a call, downloading, or has unsaved form edits stays awake; private tabs never sleep.").stacked(true).control(sleep_seg));
         // A value from config.toml that is none of the choices is shown as it is.
         if !lointain_core::settings::SLEEP_AFTER_CHOICES.iter().any(|(m, _)| *m == minutes) {
             block = block.child(
@@ -1582,14 +1526,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                 }
                 tx.animated();
             });
-        let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
-            s,
-            l,
-            "Tabs kept awake",
-            "Past this many, the tab you left longest ago goes to sleep 30 seconds after you leave it. Waking it loads the page again (you lose your scroll position). Kept and private tabs do not count.",
-            awake_seg,
-            true,
-        ));
+        let mut block = col().w_full().min_w(0.0).gap(8.0).child(ControlRow::new(l, "Tabs kept awake").note("Past this many, the tab you left longest ago goes to sleep 30 seconds after you leave it. Waking it loads the page again (you lose your scroll position). Kept and private tabs do not count.").stacked(true).control(awake_seg));
         if !lointain_core::settings::MAX_AWAKE_CHOICES.iter().any(|(c, _)| *c == count) {
             block = block.child(
                 text(format!("Now {}, set in config.toml.", lointain_core::settings::max_awake_label(count)))
@@ -1613,7 +1550,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         rows.push(block);
     }
     if !rows.is_empty() {
-        out.push(general_card(s, l, "Tabs", compact, rows));
+        out.push(general_card(l, "Tabs", compact, rows));
     }
 }
 
@@ -1634,14 +1571,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
         }
         tx.animated();
     });
-    let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
-        s,
-        l,
-        "Delete shelved items after",
-        "Folders and Spaces you let go wait on the shelf (⌘T, then Shelf) this long, then they are deleted for good, a Space with its logins. Tabs you close stay there until you quit.",
-        seg,
-        true,
-    ));
+    let mut block = col().w_full().min_w(0.0).gap(8.0).child(ControlRow::new(l, "Delete shelved items after").note("Folders and Spaces you let go wait on the shelf (⌘T, then Shelf) this long, then they are deleted for good, a Space with its logins. Tabs you close stay there until you quit.").stacked(true).control(seg));
     if !lointain_core::settings::KEEP_DAYS_CHOICES.iter().any(|(d, _)| *d == days) {
         block = block.child(
             text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Never")))
@@ -1651,7 +1581,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                 .wrap(),
         );
     }
-    out.push(general_card(s, l, "Shelf", compact, vec![block]));
+    out.push(general_card(l, "Shelf", compact, vec![block]));
 }
 
 /// 2d. History: how long a visit is kept.
@@ -1671,14 +1601,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         }
         tx.animated();
     });
-    let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
-        s,
-        l,
-        "Keep history for",
-        "Pages you visited longer ago than this are deleted for good. A change takes effect the next time Lointain starts, or about a day later if you leave it open.",
-        seg,
-        true,
-    ));
+    let mut block = col().w_full().min_w(0.0).gap(8.0).child(ControlRow::new(l, "Keep history for").note("Pages you visited longer ago than this are deleted for good. A change takes effect the next time Lointain starts, or about a day later if you leave it open.").stacked(true).control(seg));
     if !lointain_core::settings::KEEP_HISTORY_CHOICES.iter().any(|(d, _)| *d == days) {
         block = block.child(
             text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Forever")))
@@ -1688,7 +1611,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .wrap(),
         );
     }
-    out.push(general_card(s, l, "History", compact, vec![block]));
+    out.push(general_card(l, "History", compact, vec![block]));
 }
 
 /// 3. Downloads
@@ -1740,38 +1663,26 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
     }
 
     if matches_query(query, "downloads sidebar cards progress show hide general") {
-        dl_rows.push(compact_toggle_row(
-            l,
-            "Show downloads in sidebar",
-            Switch::new(l, "Show downloads in sidebar").on(s.config.downloads.sidebar).press(|s: &mut State, tx| {
+        dl_rows.push(ControlRow::new(l, "Show downloads in sidebar").control(Switch::new(l, "Show downloads in sidebar").on(s.config.downloads.sidebar).press(|s: &mut State, tx| {
                 toggle_downloads_sidebar(s);
                 tx.animated();
-            }).key("settings-toggle-downloads-sidebar"),
-        ));
+            }).key("settings-toggle-downloads-sidebar")));
     }
 
     if matches_query(query, "downloads pdf preview viewer tab browser external general") {
-        dl_rows.push(setting_row(
-            s,
-            l,
-            "Open saved PDFs in Lointain",
-            "PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.",
-            Switch::new(l, "Open saved PDFs in Lointain").on(s.config.downloads.preview_pdfs).press(|s: &mut State, tx| {
+        dl_rows.push(ControlRow::new(l, "Open saved PDFs in Lointain").note("PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.").control(Switch::new(l, "Open saved PDFs in Lointain").on(s.config.downloads.preview_pdfs).press(|s: &mut State, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();
-            }).key("settings-toggle-preview-pdfs"),
-            false,
-        ));
+            }).key("settings-toggle-preview-pdfs")));
     }
 
     if !dl_rows.is_empty() {
-        out.push(general_card(s, l, "Downloads", compact, interleave_dividers(l, dl_rows)));
+        out.push(general_card(l, "Downloads", compact, card::divided(l, dl_rows)));
     }
 }
 
 /// 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
 fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
     if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings general") {
         let mut actions = row()
             .gap(8.0)
@@ -1790,7 +1701,7 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(text("Privacy & site data").font(l.font(13.5, 650.0)).color(l.ink))
+                .child(card::heading(l, "Privacy & site data"))
                 .child(actions)
         } else {
             row()
@@ -1798,19 +1709,12 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .min_w(0.0)
                 .gap(16.0)
                 .center_y()
-                .child(text("Privacy & site data").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                .child(card::heading(l, "Privacy & site data").grow(1.0).min_w(0.0))
                 .child(actions)
         };
         out.push(
-            col()
+            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(10.0).view()
                 .key("settings-card-privacy-&-site-data")
-                .w_full()
-                .min_w(0.0)
-                .gap(10.0)
-                .padding(if compact { 14.0 } else { 20.0 })
-                .radius(r + 4.0)
-                .fill(if l.dark { l.surface } else { l.page })
-                .border(1.0, card_border(l))
                 .child(body)
                 // Chromium's settings open as a tab in this Space, so they are this Space's.
                 .child(
@@ -1892,8 +1796,8 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
         .collect();
     let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
     let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(muted_fg(l)).wrap()];
-    children.extend(interleave_dividers(l, rows.into_iter().chain(kept).collect()));
-    out.push(general_card(s, l, "Logins per Space", compact, children));
+    children.extend(card::divided(l, rows.into_iter().chain(kept)));
+    out.push(general_card(l, "Logins per Space", compact, children));
 }
 
 /// 5. AI Assistant (provider, model, local endpoint; secrets stay in keychain, never config.toml).
@@ -1965,31 +1869,19 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
             ai_detail_block = ai_detail_block.child(inline_err_text(l, msg));
         }
         out.push(general_card(
-            s,
             l,
             "AI Assistant",
             compact,
-            interleave_dividers(
-                l,
-                vec![
-                    setting_row(
-                        s,
-                        l,
-                        "AI provider",
-                        "Choose the active provider for Lointain AI features.",
-                        prov_seg,
-                        compact || narrow,
-                    ),
+            card::divided(l, vec![
+                    ControlRow::new(l, "AI provider").note("Choose the active provider for Lointain AI features.").stacked(compact || narrow).control(prov_seg),
                     ai_detail_block,
-                ],
-            ),
+                ]),
         ));
     }
 }
 
 /// 6. Reset defaults
 fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
     if matches_query(query, "reset defaults config restore factory general") {
         let reset_content = if s.settings.reset_armed {
             col()
@@ -2001,7 +1893,7 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                         .w_full()
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text("Reset settings to defaults?").font(l.font(13.5, 650.0)).color(l.ink))
+                        .child(card::heading(l, "Reset settings to defaults?"))
                         .child(
                             text("Restores Lointain's default preferences. Extensions, comments, keyboard shortcuts, and space colours are not changed.")
                                 .font(l.small())
@@ -2037,7 +1929,7 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                     .w_full()
                     .min_w(0.0)
                     .gap(10.0)
-                    .child(text("Reset").font(l.font(13.5, 650.0)).color(l.ink))
+                    .child(card::heading(l, "Reset"))
                     .child(reset_btn)
             } else {
                 row()
@@ -2045,19 +1937,13 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                     .min_w(0.0)
                     .gap(16.0)
                     .center_y()
-                    .child(text("Reset").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                    .child(card::heading(l, "Reset").grow(1.0).min_w(0.0))
                     .child(reset_btn)
             }
         };
         out.push(
-            col()
+            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).view()
                 .key("settings-card-reset")
-                .w_full()
-                .min_w(0.0)
-                .padding(if compact { 14.0 } else { 20.0 })
-                .radius(r + 4.0)
-                .fill(if l.dark { l.surface } else { l.page })
-                .border(1.0, card_border(l))
                 .child(reset_content),
         );
     }
@@ -2065,8 +1951,7 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
 
 
 /// 6. Updates (Sparkle in-app check + current version)
-fn updates_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
+fn updates_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     if matches_query(query, "updates update upgrade release version sparkle check general") {
         let check_btn = Button::new(l, "Check for updates").press(|s: &mut State, tx| {
             s.run(Action::CheckForUpdates, tx);
@@ -2077,7 +1962,7 @@ fn updates_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(text("Updates").font(l.font(13.5, 650.0)).color(l.ink))
+                .child(card::heading(l, "Updates"))
                 .child(check_btn)
         } else {
             row()
@@ -2085,65 +1970,23 @@ fn updates_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .min_w(0.0)
                 .gap(16.0)
                 .center_y()
-                .child(text("Updates").font(l.font(13.5, 650.0)).color(l.ink).grow(1.0).min_w(0.0))
+                .child(card::heading(l, "Updates").grow(1.0).min_w(0.0))
                 .child(check_btn)
         };
         out.push(
-            col()
+            Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
                 .key("settings-card-updates")
-                .w_full()
-                .min_w(0.0)
-                .gap(8.0)
-                .padding(if compact { 14.0 } else { 20.0 })
-                .radius(r + 4.0)
-                .fill(if l.dark { l.surface } else { l.page })
-                .border(1.0, card_border(l))
                 .child(body)
                 .child(text(subtitle).font(l.small()).color(muted_fg(l)).wrap()),
         );
     }
 }
 
-// ---- General cards, toggle rows & dividers ------------------------------------------------------
+// ---- General cards ---------------------------------------------------------------------------------
 
-fn general_card(s: &State, l: &Look, heading: &str, compact: bool, children: Vec<El>) -> El {
-    let pad = if compact { 14.0 } else { 20.0 };
+fn general_card(l: &Look, heading: &str, compact: bool, children: impl IntoIterator<Item = El>) -> El {
     let key = format!("settings-card-{}", heading.to_ascii_lowercase().replace(' ', "-"));
-    let mut c = col()
-        .key(key)
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(14.0)
-        .radius(s.theme.radius.control + 4.0)
-        .fill(if l.dark { l.surface } else { l.page })
-        .border(1.0, card_border(l))
-        .child(text(heading.to_string()).font(l.font(13.5, 650.0)).color(l.ink));
-    for ch in children {
-        c = c.child(ch);
-    }
-    c
-}
-
-fn compact_toggle_row(l: &Look, title: &str, control: El) -> El {
-    row()
-        .w_full()
-        .min_w(0.0)
-        .gap(16.0)
-        .center_y()
-        .child(text(title.to_string()).font(l.body()).color(l.ink).wrap().grow(1.0).min_w(0.0))
-        .child(control)
-}
-
-fn interleave_dividers(l: &Look, items: Vec<El>) -> Vec<El> {
-    let mut out = Vec::with_capacity(items.len() * 2);
-    for (idx, item) in items.into_iter().enumerate() {
-        if idx > 0 {
-            out.push(el().w_full().h(1.0).fill(quiet_line(l)));
-        }
-        out.push(item);
-    }
-    out
+    Card::new(l).title(heading).padding(if compact { 14.0 } else { 20.0 }).children(children).view().key(key)
 }
 
 // ---- Shortcuts section --------------------------------------------------------------------------
@@ -2172,7 +2015,6 @@ pub(super) fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
 }
 
 fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
-    let r = s.theme.radius.control;
     let defaults = Keymap::default();
     let accent = active_accent(l);
 
@@ -2349,9 +2191,6 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                 item_col = item_col.child(inline_err_text(l, msg));
             }
 
-            if !rows.is_empty() {
-                rows.push(el().w_full().h(1.0).fill(quiet_line(l)));
-            }
             rows.push(item_col);
         }
         if !rows.is_empty() {
@@ -2364,15 +2203,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .gap(8.0)
                     .child(text(group_name.to_uppercase()).font(l.label()).color(muted_fg(l)).px(4.0))
                     .child(
-                        col()
-                            .w_full()
-                            .min_w(0.0)
-                            .gap(0.0)
-                            .radius(r + 4.0)
-                            .clip_rounded(r + 4.0)
-                            .fill(if l.dark { l.surface } else { l.page })
-                            .border(1.0, card_border(l))
-                            .children(rows),
+                        Card::new(l).rows(rows).view(),
                     ),
             );
         }
@@ -2409,65 +2240,35 @@ const CHROME_EXT_HEAD_INLINE_MIN_W: f32 = 600.0;
 
 fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, card_inner_w: f32) -> Vec<El> {
     let mut out = vec![];
-    let r = s.theme.radius.control;
     let pad = if compact { 12.0 } else { 16.0 };
-    let soft_bg = if l.dark { l.surface } else { l.wash(0.025) };
 
     // 1. Extension dock & opening behaviour
     let mut toolbar_rows: Vec<El> = vec![];
     if matches_query(query, "sidebar extensions dock tiles buttons icons spaces toolbar pinned") {
-        toolbar_rows.push(setting_row(
-            s,
-            l,
-            "Show the extension dock in the sidebar",
-            "Keep installed extensions in a scrolling dock above the Spaces bar.",
-            Switch::new(l, "Show the extension dock in the sidebar").on(s.config.sidebar.extensions).press(|s: &mut State, tx| {
+        toolbar_rows.push(ControlRow::new(l, "Show the extension dock in the sidebar").note("Keep installed extensions in a scrolling dock above the Spaces bar.").control(Switch::new(l, "Show the extension dock in the sidebar").on(s.config.sidebar.extensions).press(|s: &mut State, tx| {
                 toggle_sidebar_extensions(s);
                 tx.animated();
-            }).key("settings-toggle-sidebar-ext"),
-            false,
-        ));
+            }).key("settings-toggle-sidebar-ext")));
     }
     if matches_query(query, "sidebar extension open tab page popover popup bitwarden") {
         let seg = Segmented::new(l, "settings-extension-open").options([("popover", "Popup over page"), ("tab", "Full tab")]).current(&s.config.sidebar.extension_open).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_extension_open(s, val);
                 tx.animated();
             });
-        toolbar_rows.push(setting_row(
-            s,
-            l,
-            "Open extensions in",
-            "Popup opens a small floating window pointed at the active page (like Arc); full tab keeps logins and vaults open in a dedicated tab.",
-            seg,
-            compact || narrow,
-        ));
+        toolbar_rows.push(ControlRow::new(l, "Open extensions in").note("Popup opens a small floating window pointed at the active page (like Arc); full tab keeps logins and vaults open in a dedicated tab.").stacked(compact || narrow).control(seg));
     }
     if matches_query(query, "sidebar extension popup corner left right placement position") {
         let seg = Segmented::new(l, "settings-popup-side").options([("right", "Top right"), ("left", "Top left")]).current(&s.config.sidebar.popup).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_popup(s, val);
                 tx.animated();
             });
-        toolbar_rows.push(setting_row(
-            s,
-            l,
-            "Extension popup placement",
-            "Which corner of the page an extension popup opens from when using popup mode.",
-            seg,
-            compact || narrow,
-        ));
+        toolbar_rows.push(ControlRow::new(l, "Extension popup placement").note("Which corner of the page an extension popup opens from when using popup mode.").stacked(compact || narrow).control(seg));
     }
     if !toolbar_rows.is_empty() {
-        let mut card = col()
+        let mut card = Card::new(l).padding(pad).gap(14.0).soft(true).view()
             .key("settings-card-toolbar-&-popups")
-            .w_full()
-            .min_w(0.0)
-            .padding(pad)
-            .gap(14.0)
-            .radius(r + 4.0)
-            .fill(soft_bg)
-            .border(1.0, card_border(l))
             .child(text("TOOLBAR & POPUPS").font(l.label()).color(muted_fg(l)));
-        for ch in interleave_dividers(l, toolbar_rows) {
+        for ch in card::divided(l, toolbar_rows) {
             card = card.child(ch);
         }
         out.push(card);
@@ -2508,15 +2309,8 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 tx.animated();
             }).key("settings-toggle-mods"));
 
-        let mut card = col()
+        let mut card = Card::new(l).padding(pad).gap(12.0).soft(true).view()
             .key("settings-card-luau-mods")
-            .w_full()
-            .min_w(0.0)
-            .padding(pad)
-            .gap(12.0)
-            .radius(r + 4.0)
-            .fill(soft_bg)
-            .border(1.0, card_border(l))
             .child(header);
 
         if s.mod_commands.is_empty() {
@@ -2548,15 +2342,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 );
             }
             card = card.child(
-                col()
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(0.0)
-                    .radius(r)
-                    .clip_rounded(r)
-                    .fill(l.page)
-                    .border(1.0, card_border(l))
-                    .children(interleave_dividers(l, mod_list_rows)),
+                Card::new(l).inset(true).rows(mod_list_rows).view(),
             );
         }
 
@@ -2599,18 +2385,3 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
 pub(super) fn inline_err_text(l: &Look, msg: &str) -> El {
     text(msg.to_string()).font(l.font(11.5, 550.0)).color(err_fg(l)).wrap()
 }
-
-fn setting_row(s: &State, l: &Look, title: &str, desc: &str, control: El, stack: bool) -> El {
-    let _ = s;
-    let info = col()
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(title.to_string()).font(l.font(13.0, 550.0)).color(l.ink).wrap())
-        .child(text(desc.to_string()).font(l.small()).color(muted_fg(l)).wrap());
-    if stack {
-        col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(control)
-    } else {
-        row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(control)
-    }
-}
-

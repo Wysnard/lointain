@@ -6,6 +6,7 @@
 
 pub mod bar;
 pub mod button;
+pub mod card;
 pub mod dialog;
 pub mod dropdown;
 pub mod field;
@@ -15,6 +16,7 @@ pub mod labels;
 mod look;
 pub mod menu;
 pub mod notice;
+pub mod popover;
 pub mod sidebar;
 
 pub use look::{Look, ModeTone};

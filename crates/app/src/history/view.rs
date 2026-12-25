@@ -2,6 +2,7 @@ use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
 };
+use lointain_ui::card::{EmptyState, hairline};
 use lointain_ui::dialog::Dialog;
 use lointain_ui::dropdown::{Dropdown, MENUS};
 use lointain_ui::field::Field;
@@ -908,7 +909,7 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
     col()
         .w_full()
         .shrink_by(0.0)
-        .child(el().w_full().h(1.0).fill(quiet_line(l)))
+        .child(hairline(l))
         .child(foot)
 }
 
@@ -917,50 +918,25 @@ fn empty_state(s: &State, l: &Look) -> El {
     let has_search = !s.history_ui.search.text.trim().is_empty();
     let has_date_filter = s.history_ui.date != DateFilter::All;
 
-    let mut box_el = col()
-        .key("history-empty")
-        .w_full()
-        .pt(88.0)
-        .pb(40.0)
-        .px(24.0)
-        .items_center()
-        .gap(10.0)
-        .child(
-            icon(
-                if !truly_empty && has_search { &icons::SEARCH } else { &icons::HISTORY },
-                26.0,
-            )
-            .color(muted_ink(l).alpha(0.68)),
-        )
-        .child(
-            text(if truly_empty { "No browsing history yet." } else { "No pages found" })
-                .font(l.font(14.0, 560.0))
-                .color(if truly_empty { muted_ink(l) } else { l.ink }),
-        );
-    if truly_empty {
-        box_el = box_el.child(
-            text("Pages you visit outside private browsing appear here.")
-                .font(l.font(12.0, 400.0))
-                .color(muted_ink(l).alpha(0.85)),
-        );
+    let empty = if truly_empty {
+        EmptyState::new(l, "No browsing history yet.").icon(&icons::HISTORY).words("Pages you visit outside private browsing appear here.")
     } else {
-        let mut actions = row().gap(8.0).pt(4.0).flex_wrap().justify_center().center_y();
-        if has_search {
-            actions = actions.child(Button::new(l, "Clear search").press(|s: &mut State, tx| {
+        let clear = has_search.then(|| {
+            Button::new(l, "Clear search").press(|s: &mut State, tx| {
                 s.history_ui.search = TextEdit::new("");
                 s.history_ui.on_filter_changed();
                 tx.animated();
-            }).key("history-clear-search"));
-        }
-        if has_date_filter || !has_search {
-            actions = actions.child(Button::new(l, "Reset filters").press(|s: &mut State, tx| {
+            }).key("history-clear-search")
+        });
+        let reset = (has_date_filter || !has_search).then(|| {
+            Button::new(l, "Reset filters").press(|s: &mut State, tx| {
                 s.history_ui.reset_filters();
                 tx.animated();
-            }).key("history-reset-filters"));
-        }
-        box_el = box_el.child(actions);
-    }
-    box_el
+            }).key("history-reset-filters")
+        });
+        EmptyState::new(l, "No pages found").icon(if has_search { &icons::SEARCH } else { &icons::HISTORY }).actions(clear.into_iter().chain(reset))
+    };
+    empty.view().key("history-empty").pt(88.0).pb(40.0).px(24.0)
 }
 
 // ---- Floating overlays: toolbar dropdown & context menu -----------------------------------------

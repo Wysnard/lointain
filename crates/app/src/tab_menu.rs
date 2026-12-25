@@ -11,6 +11,7 @@ use std::time::Duration;
 use lointain_core::{FolderId, Section as FolderSection, Side, SpaceId, TabId, TabKind};
 use lointain_engine::Command;
 use lointain_ui::menu::{self as kit, MenuItem};
+use lointain_ui::labels::Dot;
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Spring, Transition, Tx, el, row};
 
 use crate::icons;
@@ -1791,10 +1792,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .lit(menu.highlight && menu.sel == idx);
         r = match &item.lead {
             Lead::Icon(ic) => r.icon(ic),
-            Lead::SpaceDot(c) => {
-                let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(*c, l.ink, 0.34) };
-                r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(el().size(9.0, 9.0).radius(4.5).fill(*c).border(1.0, ring)))
-            }
+            Lead::SpaceDot(c) => r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(Dot::new(&l, *c).size(9.0).view())),
             Lead::TabFavicon(tid) => r.lead(favicon(s, &l, *tid, 15.0).shrink_by(0.0)),
         };
         let mut r = r.face().key(format!("tab-menu-item-{idx}"));

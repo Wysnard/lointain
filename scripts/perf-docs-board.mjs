@@ -70,7 +70,7 @@ if (d) {
   check(d.headers_safe === true, `docs _headers caches unhashed files dangerously: ${JSON.stringify(d.unsafe_cache_rules)}`);
   check(d.night_blocked_opacity === 1, `docs Private Night stayed blank when WASM blocked (opacity=${d.night_blocked_opacity})`);
   check(Math.abs(d.reload_scroll_y - 900) <= 30, `docs reload lost scroll position (expected ~900, got ${d.reload_scroll_y})`);
-  check(d.static_fallback.links === 22, `docs static links=${d.static_fallback.links} (expected 22; baseline 0)`);
+  check(d.static_fallback.links === 28, `docs static links=${d.static_fallback.links} (expected 28; baseline 0)`);
   check(d.static_fallback.icons_svg_count >= 40, `docs static icons_svg_count=${d.static_fallback.icons_svg_count} (expected >= 40 inline SVGs)`);
   check(
     d.static_fallback.dropdown_svg_count >= 1 &&

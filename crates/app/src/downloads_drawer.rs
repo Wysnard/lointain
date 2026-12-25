@@ -12,6 +12,7 @@
 use lointain_engine::DownloadState;
 use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::card::EmptyState;
 use rune::{Color, Cursor, El, Key, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
 
 use crate::downloads::{self, Item};
@@ -274,16 +275,10 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
             "Try a different filename or clear your search."
         };
         list_rows.push(
-            col()
+            EmptyState::new(l, msg).icon(&icons::DOWNLOAD).words(sub).compact(true).view()
                 .key("downloads-empty")
-                .w_full()
                 .py(28.0)
-                .px(8.0)
-                .gap(6.0)
-                .center()
-                .child(icon(&icons::DOWNLOAD, 22.0).color(pal.soft.alpha(0.75)))
-                .child(text(msg).font(l.font(13.0, 560.0)).color(l.ink))
-                .child(text(sub).font(l.font(11.5, 430.0)).color(pal.soft).wrap()),
+                .px(8.0),
         );
     } else {
         let mut last_group: Option<DownloadGroup> = None;

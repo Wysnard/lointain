@@ -6,6 +6,7 @@
 
 use rune::{Color, Cursor, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
+use crate::labels::Dot;
 use crate::{Edges, Look, icons, mix_oklab};
 
 // ---- Tokens -------------------------------------------------------------------------------------
@@ -217,17 +218,7 @@ pub fn address_words(l: &Look, words: &str, page: bool) -> El {
 
 /// The line with the Space's name: its colour, then `space_name`.
 pub fn space_title(l: &Look, colour: Color) -> El {
-    row().w_full().h(22.0).pl(6.0).pr(3.0).gap(5.0).center_y().child(title_dot(l, colour))
-}
-
-/// The small dot of the Space's colour before its name.
-pub fn title_dot(l: &Look, colour: Color) -> El {
-    el().size(8.0, 8.0).radius(4.0).fill(colour).border(1.0, dot_edge(l, colour)).shrink_by(0.0)
-}
-
-/// A dot's edge on Air: a shade deeper than its colour, so a pastel one still shows.
-fn dot_edge(l: &Look, colour: Color) -> Color {
-    if l.dark { colour.alpha(0.0) } else { mix_oklab(colour, l.ink, 0.34) }
+    row().w_full().h(22.0).pl(6.0).pr(3.0).gap(5.0).center_y().child(Dot::new(l, colour).view())
 }
 
 /// The Space's name, in capitals.
@@ -258,7 +249,7 @@ pub fn spaces_count(l: &Look, n: usize) -> El {
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.ink))
 }
 
-/// The box a Space's name is typed in, in the title's place: `title_dot`, a text input and a
+/// The box a Space's name is typed in, in the title's place: a `Dot`, a text input and a
 /// button to save it.
 pub fn name_box(l: &Look, radius: f32, border: Color) -> El {
     let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(radius).fill(l.surface).border(1.0, border);
@@ -647,9 +638,9 @@ pub fn space_button(dot: El) -> El {
 /// `over`: a tab is held over it.
 pub fn space_dot(l: &Look, colour: Color, current: bool, over: bool) -> El {
     if current {
-        return el().size(12.0, 12.0).radius(6.0).fill(colour).border(1.0, dot_edge(l, colour));
+        return Dot::new(l, colour).size(12.0).view();
     }
-    let edge = if l.dark { colour.alpha(0.8) } else { dot_edge(l, colour) };
+    let edge = if l.dark { colour.alpha(0.8) } else { mix_oklab(colour, l.ink, 0.34) };
     el()
         .size(10.0, 10.0)
         .radius(5.0)
