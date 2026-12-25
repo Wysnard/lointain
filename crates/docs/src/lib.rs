@@ -250,8 +250,8 @@ fn inject_static_icons(html: &str) -> String {
         let icon_spec: Option<(&str, u32)> = if let Some(name) = label.strip_prefix("Copy icons::") {
             Some((name, 20))
         } else if label.contains(": ") && !label.starts_with("Copy ") {
-            // Dropdown triggers export as `aria-label="<Label>: <Selected>"` with a trailing empty icon div.
-            Some(("CHEVRONS_UP_DOWN", 14))
+            // Dropdown triggers draw `CHEVRON_DOWN` at 12px (`crates/ui/src/dropdown.rs`).
+            Some(("CHEVRON_DOWN", 12))
         } else {
             match label {
                 "Reload" => Some(("RELOAD", 16)),
@@ -260,7 +260,13 @@ fn inject_static_icons(html: &str) -> String {
                 "Save name" => Some(("CHECK", 16)),
                 "Find in page" => Some(("SEARCH", 16)),
                 "Clear search" => Some(("CLOSE", 14)),
-                "Delete" => Some(("TRASH", 16)),
+                "Delete" | "Remove from history" => Some(("TRASH", 16)),
+                "Copy link" => Some(("LINK", 15)),
+                "Close tab" => Some(("CLOSE", 15)),
+                "Move to Space" => Some(("MOVE_SPACE", 15)),
+                "Split" | "Split with" => Some(("SPLIT", 15)),
+                "Keep" => Some(("BOOKMARK", 15)),
+                "Site access" => Some(("CHEVRON_RIGHT", 14)),
                 _ => None,
             }
         };

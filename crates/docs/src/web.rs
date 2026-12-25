@@ -1,9 +1,22 @@
 //! What the page asks its browser: which address it is at, the document title, per-entry scroll
-//! position restoration across Back/Forward, and the look picked last time.
+//! position restoration across Back/Forward and reloads, and the look picked last time.
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
-const savedScroll = new Map();
+const STORE_KEY = 'lointain-docs-scroll';
+function readStore() {
+  try {
+    const raw = sessionStorage.getItem(STORE_KEY);
+    return raw ? new Map(JSON.parse(raw)) : new Map();
+  } catch { return new Map(); }
+}
+function writeStore(map) {
+  try {
+    const entries = [...map.entries()].slice(-64);
+    sessionStorage.setItem(STORE_KEY, JSON.stringify(entries));
+  } catch {}
+}
+const savedScroll = readStore();
 function urlKey(href) {
   try {
     const u = new URL(href || location.href, location.href);
@@ -14,11 +27,23 @@ function urlKey(href) {
 }
 let activeKey = urlKey(location.href);
 let restoring = false;
-if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let saveTimer = 0;
+function persistScroll(key, y) {
+  savedScroll.set(key, Math.round(y));
+  if (!saveTimer) {
+    saveTimer = setTimeout(() => { saveTimer = 0; writeStore(savedScroll); }, 120);
+  }
+}
 addEventListener('popstate', () => { restoring = true; }, true);
 addEventListener('scroll', () => {
-  if (!restoring) savedScroll.set(activeKey, Math.round(window.scrollY));
+  if (!restoring) persistScroll(activeKey, window.scrollY);
 }, { passive: true });
+addEventListener('pagehide', () => {
+  if (!restoring) {
+    savedScroll.set(activeKey, Math.round(window.scrollY));
+    writeStore(savedScroll);
+  }
+});
 addEventListener('hashchange', () => {
   activeKey = urlKey(location.href);
 });
@@ -34,6 +59,7 @@ export function set_title(title) { document.title = title; }
 export function save_scroll() {
   activeKey = urlKey(location.href);
   savedScroll.set(activeKey, Math.round(window.scrollY));
+  writeStore(savedScroll);
 }
 export function scroll_top_for(dest) {
   restoring = true;

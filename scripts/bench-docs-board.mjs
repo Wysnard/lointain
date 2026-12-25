@@ -312,7 +312,25 @@ async function benchBoard(browser, boardDir) {
       });
       if (ov > maxHeaderOverlapPx) maxHeaderOverlapPx = ov;
     }
+    // Check malformed hash (#%E0%A4%A) does not throw or leave #world hidden
+    const badHashErrors = [];
+    respPage.on('pageerror', err => badHashErrors.push(String(err)));
+    await respPage.goto(url + '/#%E0%A4%A', { waitUntil: 'load' });
+    await respPage.waitForTimeout(150);
+    const badHashVisible = await respPage.evaluate(() => getComputedStyle(document.getElementById('world')).visibility === 'visible');
     await respCtx.close();
+
+    // Wide touch tablet check (1180x820, pointer: coarse via hasTouch): #paths must sit cleanly below header
+    const tabCtx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: false });
+    const tabPage = await tabCtx.newPage();
+    await tabPage.goto(url + '/', { waitUntil: 'load' });
+    await tabPage.waitForTimeout(200);
+    const tabletPathsOverlapPx = await tabPage.evaluate(() => {
+      const h = document.querySelector('header').getBoundingClientRect();
+      const p = document.getElementById('paths').getBoundingClientRect();
+      return Math.round(h.bottom - p.top);
+    });
+    await tabCtx.close();
 
     return {
       cold: {
@@ -337,8 +355,10 @@ async function benchBoard(browser, boardDir) {
       },
       responsive: {
         max_header_overlap_px: maxHeaderOverlapPx,
+        tablet_touch_paths_overlap_px: tabletPathsOverlapPx,
         phone_initial_hash: phoneInitialHash,
         phone_show_all_survived_rotate: phoneShowAllSurvived,
+        malformed_hash_visible: badHashVisible && badHashErrors.length === 0,
       },
       has_404_page: fs.existsSync(path.join(boardDir, '404.html')) && fs.existsSync(path.join(boardDir, 'assets', '404.html')),
       failed_tile_requests: failedTileReqs,
@@ -409,10 +429,15 @@ async function benchDocs(browser, docsDir) {
     await staticPage.goto(url + '/icons.html', { waitUntil: 'load' });
     const staticIconsSvgCount = await staticPage.evaluate(() => document.querySelectorAll('svg').length);
     await staticPage.goto(url + '/dropdown.html', { waitUntil: 'load' });
-    const staticDropdownCheck = await staticPage.evaluate(() => ({
-      svg_count: document.querySelectorAll('svg').length,
-      dead_show_all: document.body.innerText.includes('Show all '),
-    }));
+    const staticDropdownCheck = await staticPage.evaluate(() => {
+      const html = document.body.innerHTML;
+      return {
+        svg_count: document.querySelectorAll('svg').length,
+        has_chevron_down: html.includes('M6 9l6 6 6-6'),
+        has_wrong_double_chevron: html.includes('M8 9.5l4-3.5'),
+        dead_show_all: document.body.innerText.includes('Show all '),
+      };
+    });
     await staticCtx.close();
 
     // 2) Live WebGPU/WASM mode (with GPU if available in headless Chromium)
@@ -541,6 +566,28 @@ async function benchDocs(browser, docsDir) {
       reloaded: window.__bootId !== prevBoot,
     }), bootBeforeBtnJump);
 
+    // Check Private Night with blocked WASM never stays blank past 400ms
+    const nightCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    const nightPage = await nightCtx.newPage();
+    await nightPage.addInitScript(() => { try { localStorage.setItem('look', 'night'); } catch {} });
+    await nightPage.route('**/app_bg.wasm', route => route.abort());
+    await nightPage.goto(url + '/button.html', { waitUntil: 'load' });
+    await nightPage.waitForTimeout(400);
+    const nightBlockedOpacity = await nightPage.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-rune-static]')).opacity || '0'));
+    await nightCtx.close();
+
+    // Reload scroll persistence check on Icons: scroll to 900, reload -> stays near 900
+    await livePage.setViewportSize({ width: 1440, height: 900 });
+    await livePage.goto(url + '/icons.html', { waitUntil: 'load' });
+    if (hasCanvas) await livePage.waitForSelector('canvas', { timeout: 4000 }).catch(() => {});
+    await livePage.waitForTimeout(350);
+    await livePage.evaluate(() => window.scrollTo(0, 900));
+    await livePage.waitForTimeout(200);
+    await livePage.reload({ waitUntil: 'load' });
+    if (hasCanvas) await livePage.waitForSelector('canvas', { timeout: 4000 }).catch(() => {});
+    await livePage.waitForTimeout(450);
+    const reloadScrollY = await livePage.evaluate(() => Math.round(window.scrollY));
+
     // Check _headers never sets immutable/long cache on unhashed snippets, app.js, or app_bg.wasm
     const headersText = fs.existsSync(path.join(docsDir, '_headers')) ? fs.readFileSync(path.join(docsDir, '_headers'), 'utf8') : '';
     const unsafeCacheRules = ['/snippets/', '/app.js', '/app_bg.wasm'].filter(p => headersText.includes(p));
@@ -549,10 +596,14 @@ async function benchDocs(browser, docsDir) {
     return {
       headers_safe: unsafeCacheRules.length === 0,
       unsafe_cache_rules: unsafeCacheRules,
+      night_blocked_opacity: nightBlockedOpacity,
+      reload_scroll_y: reloadScrollY,
       static_fallback: {
         ...staticMetrics,
         icons_svg_count: staticIconsSvgCount,
         dropdown_svg_count: staticDropdownCheck.svg_count,
+        dropdown_has_chevron_down: staticDropdownCheck.has_chevron_down,
+        dropdown_has_wrong_double_chevron: staticDropdownCheck.has_wrong_double_chevron,
         dropdown_dead_show_all: staticDropdownCheck.dead_show_all,
         requests: staticCount,
         bytes: staticBytes,

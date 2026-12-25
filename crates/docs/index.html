@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
     <title>__TITLE__ · Lointain components</title>
-    <script>try{if(localStorage.getItem("look")==="night"&&"gpu"in navigator){const c=document.documentElement.classList;c.add("night","night-boot")}}catch{}</script>
+    <script>try{if(localStorage.getItem("look")==="night"&&"gpu"in navigator){const c=document.documentElement.classList;c.add("night","night-boot");setTimeout(()=>{if(!document.querySelector("canvas"))c.remove("night-boot","night")},250)}}catch{}</script>
     <link rel="preload" href="first/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="first/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <style>
@@ -273,7 +273,7 @@
         event.stopPropagation();
       }, { capture: true });
       addEventListener("scroll", scheduleFollow, { passive: true });
-      addEventListener("runepresent", () => { clearNightBoot(false); attachA11yObserver(); scheduleFollow(); }, true);
+      addEventListener("runepresent", () => { clearNightBoot(false); syncNight(); attachA11yObserver(); scheduleFollow(); }, true);
     </script>
   </body>
 </html>

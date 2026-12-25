@@ -5714,3 +5714,5 @@ ts	id	event	commit	hash	note	result
 2026-12-25T16:29:20Z	docs-routing-cache	sync	1b0b7a9f	c3f1a5e1fe4eeda9	Updated crates/docs/src/jump.rs (title/group priority, Escape keeps focus) and crates/docs/src/lib.rs (inline SVG icon export, Escape-keeps-focus unit test); all 12 cargo tests pass	holds
 2026-12-25T16:44:27Z	docs-routing-cache	run	f841847d	fcd8ca50158f395c	exit 0, 0.2 s	holds
 2026-12-25T16:44:27Z	docs-routing-cache	sync	f841847d	fcd8ca50158f395c	Expanded inject_static_icons in crates/docs/src/lib.rs to cover Dropdown chevrons and IconButtons on all static HTML exports; all 12 cargo tests pass	holds
+2026-12-25T16:55:26Z	docs-routing-cache	run	69c0c2ce	80de1af3fd9371c5	exit 0, 0.2 s	holds
+2026-12-25T16:55:26Z	docs-routing-cache	sync	69c0c2ce	80de1af3fd9371c5	Updated inject_static_icons in crates/docs/src/lib.rs to use CHEVRON_DOWN (12px) for Dropdown and cover Menu/Button icons; all 12 cargo tests pass	holds

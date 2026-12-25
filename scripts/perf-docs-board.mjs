@@ -49,7 +49,9 @@ if (b) {
   check(b.failed_tile_requests <= 10, `board failed tile requests=${b.failed_tile_requests} (budget <= 10; unbounded retry regression)`);
   check(b.recovered_natural_w === 2640, `board failed tile did not recover on revisit (got ${b.recovered_natural_w})`);
   check(b.responsive.max_header_overlap_px <= 0, `board header overlaps zoom nav across 320..1440px (max overlap=${b.responsive.max_header_overlap_px}px)`);
+  check(b.responsive.tablet_touch_paths_overlap_px <= 0, `board touch tablet #paths overlaps header by ${b.responsive.tablet_touch_paths_overlap_px}px`);
   check(b.responsive.phone_initial_hash === '#1.1' && b.responsive.phone_show_all_survived_rotate, `board phone initial/#all rotate failed: ${JSON.stringify(b.responsive)}`);
+  check(b.responsive.malformed_hash_visible === true, 'board malformed hash #%E0%A4%A hid board or threw error');
   check(b.has_404_page === true, 'board 404.html / assets/404.html missing');
   check(b.after_escape_hash === '', 'board Escape did not return to overview');
   check(b.pan.p95_ms <= 25, `board pan p95_ms=${b.pan.p95_ms} (budget <= 25ms)`);
@@ -63,9 +65,17 @@ const d = data.docs;
 check(d != null, 'docs benchmark missing');
 if (d) {
   check(d.headers_safe === true, `docs _headers caches unhashed files dangerously: ${JSON.stringify(d.unsafe_cache_rules)}`);
+  check(d.night_blocked_opacity === 1, `docs Private Night stayed blank when WASM blocked (opacity=${d.night_blocked_opacity})`);
+  check(Math.abs(d.reload_scroll_y - 900) <= 30, `docs reload lost scroll position (expected ~900, got ${d.reload_scroll_y})`);
   check(d.static_fallback.links === 20, `docs static links=${d.static_fallback.links} (expected 20; baseline 0)`);
   check(d.static_fallback.icons_svg_count >= 40, `docs static icons_svg_count=${d.static_fallback.icons_svg_count} (expected >= 40 inline SVGs)`);
-  check(d.static_fallback.dropdown_svg_count >= 1 && !d.static_fallback.dropdown_dead_show_all, `docs static dropdown icons/code check failed: svg=${d.static_fallback.dropdown_svg_count}, dead_show_all=${d.static_fallback.dropdown_dead_show_all}`);
+  check(
+    d.static_fallback.dropdown_svg_count >= 1 &&
+    d.static_fallback.dropdown_has_chevron_down &&
+    !d.static_fallback.dropdown_has_wrong_double_chevron &&
+    !d.static_fallback.dropdown_dead_show_all,
+    `docs static dropdown icons/code check failed: ${JSON.stringify(d.static_fallback)}`
+  );
   check(d.static_fallback.bytes <= 500_000, `docs static bytes=${d.static_fallback.bytes} (budget <= 500,000; baseline 896,684)`);
   check(d.static_fallback.errors.length === 0, `docs static errors: ${JSON.stringify(d.static_fallback.errors)}`);
   check(d.live.has_canvas === true, 'docs live WebGPU canvas did not mount');

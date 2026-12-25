@@ -77,7 +77,9 @@ button:disabled { opacity: .3; cursor: default; background: none; }
   header b span { display: none; }
 }
 @media (pointer: coarse) {
-  #paths a, nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  #paths { top: calc(max(12px, env(safe-area-inset-top)) + 68px); }
+  #paths a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: flex-start; flex-shrink: 0; }
+  nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   header a { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
   #retry-tile, #reload-board { min-height: 44px; padding: 0 12px; }
 }
@@ -154,7 +156,7 @@ const stepMeta = steps.map((el, index) => ({
 }));
 const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
 let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false, minZoom = MIN_ZOOM;
-let lastK = null, lastNear = null, lastFar = null, drawRaf = 0, upgradeTimer = 0, activeLoads = 0;
+let lastK = null, lastNear = null, lastFar = null, drawRaf = 0, upgradeTimer = 0, scaleSettleTimer = 0, activeLoads = 0;
 let cachedInsets = null;
 const MAX_CONCURRENT = 6;
 const MAX_RETRIES = 2;
@@ -284,26 +286,38 @@ function scheduleUpgrades(immediate = false) {
   upgradeTimer = setTimeout(() => { upgradeTimer = 0; flushUpgrades(); }, 40);
 }
 
+function applyScaleVars() {
+  const s = labelScales(cam.k);
+  root.style.setProperty('--k', cam.k);
+  root.style.setProperty('--s-h1', s.h1);
+  root.style.setProperty('--s-h2', s.h2);
+  root.style.setProperty('--s-step', s.step);
+  lastK = cam.k;
+  const near = cam.k > .45;
+  if (near !== lastNear) {
+    view.classList.toggle('near', near);
+    lastNear = near;
+  }
+  const far = cam.k * TILE_W < 26;
+  if (far !== lastFar) {
+    view.classList.toggle('far', far);
+    lastFar = far;
+  }
+}
+
 /** Paints the current camera state with zero DOM layout reads or text reflow. */
 function draw(immediateUpgrade = false) {
   world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.k})`;
   if (!world.classList.contains('ready')) world.classList.add('ready');
   if (shouldUpdateScaleVar(lastK, cam.k)) {
-    const s = labelScales(cam.k);
-    root.style.setProperty('--k', cam.k);
-    root.style.setProperty('--s-h1', s.h1);
-    root.style.setProperty('--s-h2', s.h2);
-    root.style.setProperty('--s-step', s.step);
-    lastK = cam.k;
-    const near = cam.k > .45;
-    if (near !== lastNear) {
-      view.classList.toggle('near', near);
-      lastNear = near;
-    }
-    const far = cam.k * TILE_W < 36;
-    if (far !== lastFar) {
-      view.classList.toggle('far', far);
-      lastFar = far;
+    // Throttle root CSS var style recalcs during active continuous zoom (~4% ratio steps),
+    // and always apply exact values immediately on settle or discrete camera jumps.
+    if (immediateUpgrade || lastK === null || Math.abs(Math.log(cam.k / lastK)) >= 0.04) {
+      if (scaleSettleTimer) { clearTimeout(scaleSettleTimer); scaleSettleTimer = 0; }
+      applyScaleVars();
+    } else {
+      if (scaleSettleTimer) clearTimeout(scaleSettleTimer);
+      scaleSettleTimer = setTimeout(() => { scaleSettleTimer = 0; applyScaleVars(); }, 80);
     }
   }
   if (neededTier(cam.k, devicePixelRatio || 1) > 1) {
@@ -344,9 +358,17 @@ function show([x, y, w, h], most, glide = true) {
   });
 }
 
+function safeHashId() {
+  try {
+    return decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
 /** Follows the address: `#5A.2` is that step, `#5` that path, empty hash always the whole board. */
 function follow(glide = true) {
-  const id = decodeURIComponent(location.hash.slice(1)), path = document.getElementById('j' + id);
+  const id = safeHashId(), path = document.getElementById('j' + id);
   const meta = stepById.get('s' + id) || null;
   now = meta ? meta.el : null;
   const activePath = String(parseInt(id));
