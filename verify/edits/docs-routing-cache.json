@@ -1,0 +1,32 @@
+[
+  {
+    "file": "crates/docs/src/pages.rs",
+    "find": "let without_frag = url.split('#').next().unwrap_or(url);",
+    "replace": "let without_frag = url;",
+    "why": "fragment #hash is not stripped from URL slug lookup"
+  },
+  {
+    "file": "crates/docs/src/lib.rs",
+    "find": "let _ = tx.push_url(&format!(\"{}.html\", pages::ALL[page].slug));",
+    "replace": "",
+    "why": "client navigation forgets to push browser URL"
+  },
+  {
+    "file": "crates/docs/src/lib.rs",
+    "find": "if next != self.page {",
+    "replace": "if true {",
+    "why": "same-page hash navigation resets interactive page state"
+  },
+  {
+    "file": "crates/docs/src/source.rs",
+    "find": "map.entry(item).or_insert_with(|| Box::leak(parse_options(item).into_boxed_slice()))",
+    "replace": "map.entry(item).or_insert_with(|| &[])",
+    "why": "options cache returns empty slice instead of parsed options"
+  },
+  {
+    "file": "crates/docs/src/jump.rs",
+    "find": ".find(|(_, p)| p.title.to_lowercase().starts_with(&q) || p.slug.starts_with(&q))",
+    "replace": ".find(|_| false)",
+    "why": "sidebar filter stops preferring prefix matches"
+  }
+]

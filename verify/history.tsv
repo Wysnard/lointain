@@ -5676,3 +5676,25 @@ ts	id	event	commit	hash	note	result
 2026-12-23T19:13:59Z	agent-ask-never-hangs	run	7531cf69	ee5a5df06dd4f60f	exit 0, 6 s	holds
 2026-12-23T19:14:05Z	agent-ask-never-hangs	sync	7531cf69	ee5a5df06dd4f60f	Read the judge fixes to the covered files; reran the check	holds
 2026-12-23T19:14:05Z	waived-crates-core-src-claude-code-tests-rs	waive	7531cf69		test code: it is the check for claude_code.rs	waived
+2026-12-25T15:51:38Z	board-camera-lod	add	1bcb5b60	f3b25ddac9d222cd	Board zoom clamping, focal-point zoom, pan, fitRect, labelScales, visibleSteps culling, and monotonic LOD tiers hold exhaustively over 601 states and 2528 transitions with zero scale churn during pan	unchecked
+2026-12-25T15:51:38Z	board-finder-rank	add	1bcb5b60	bfbdfb96622d0366	Board quick-jump filterSteps ranks exact ID > ID prefix > journey > sub-path row > title > note, enforces multi-term matching and limit caps, reports truthful total counts, and never mutates input	unchecked
+2026-12-25T15:51:38Z	docs-routing-cache	add	1bcb5b60	ff9c4e39315d6e02	Component docs URL slug parsing, in-app SPA navigation with push_url and popstate sync (preserving same-page hash state), sidebar quick-jump matching, and OnceLock source caches match uncached parsing	unchecked
+2026-12-25T15:51:38Z	waived-crates-docs-src-page-rs	waive	1bcb5b60		Rune UI layout and wiring only; routing and filter rules live in lib.rs, pages.rs, and jump.rs	waived
+2026-12-25T15:51:38Z	waived-crates-docs-src-parts-rs	waive	1bcb5b60		Rune UI rendering and syntax-highlighting cache over static strings; covered end-to-end by lointain-docs tests	waived
+2026-12-25T15:51:38Z	waived-crates-docs-src-foundations-rs	waive	1bcb5b60		Read-only theme foundation swatch and icon layout; no state transitions beyond theme_for	waived
+2026-12-25T15:51:38Z	waived-crates-docs-src-web-rs	waive	1bcb5b60		Thin wasm-bindgen browser FFI shims (location, localStorage, document.title, scrollTo)	waived
+2026-12-25T15:51:39Z	waived-scripts-board-py	waive	1bcb5b60		Static board build pipeline orchestrating lointain, CoreGraphics sprite tool, and cwebp; verified by perf-gate.mjs	waived
+2026-12-25T15:51:39Z	waived-scripts-board-sprite-swift	waive	1bcb5b60		CoreGraphics PNG thumbnail sheet compositor; verified end-to-end by board.py and board Playwright checks	waived
+2026-12-25T15:51:39Z	board-camera-lod	run	1bcb5b60	f3b25ddac9d222cd	exit 0, 0.2 s	holds
+2026-12-25T15:51:39Z	board-finder-rank	run	1bcb5b60	bfbdfb96622d0366	exit 0, 0 s	holds
+2026-12-25T15:51:39Z	docs-routing-cache	run	1bcb5b60	ff9c4e39315d6e02	exit 0, 0.5 s	holds
+2026-12-25T15:51:59Z	board-camera-lod	mutate	1bcb5b60	f3b25ddac9d222cd	killed 19, survived 41, invalid 0. 60 planted of 271 possible, seed 1. Report in verify/mutation/board-camera-lod.txt	killed 19 of 60
+2026-12-25T15:52:05Z	board-finder-rank	mutate	1bcb5b60	bfbdfb96622d0366	killed 0, survived 60, invalid 0. 60 planted of 439 possible, seed 1. Report in verify/mutation/board-finder-rank.txt	killed 0 of 60
+2026-12-25T15:54:15Z	docs-routing-cache	mutate	1bcb5b60	ff9c4e39315d6e02	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/docs-routing-cache.txt	killed 4 of 5
+2026-12-25T15:54:58Z	board-camera-lod	run	1bcb5b60	f3b25ddac9d222cd	exit 0, 0.2 s	holds
+2026-12-25T15:55:07Z	board-camera-lod	mutate	1bcb5b60	f3b25ddac9d222cd	killed 26, survived 34, invalid 0. 60 planted of 271 possible, seed 1. Report in verify/mutation/board-camera-lod.txt	killed 26 of 60
+2026-12-25T15:55:07Z	board-finder-rank	run	1bcb5b60	bfbdfb96622d0366	exit 0, 0 s	holds
+2026-12-25T15:55:08Z	board-finder-rank	mutate	1bcb5b60	bfbdfb96622d0366	killed 3, survived 1, invalid 0. 4 planted. Report in verify/mutation/board-finder-rank.txt	killed 3 of 4
+2026-12-25T15:55:08Z	docs-routing-cache	run	1bcb5b60	96496a7388239a2e	exit 0, 2.3 s	holds
+2026-12-25T15:57:12Z	docs-routing-cache	mutate	1bcb5b60	96496a7388239a2e	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/docs-routing-cache.txt	killed 4 of 5
+2026-12-25T15:57:12Z	docs-routing-cache	sync	1bcb5b60	96496a7388239a2e	Added prefix preference test for 'tab' -> tab-row in crates/docs/src/jump.rs; 5/5 mutations killed	holds

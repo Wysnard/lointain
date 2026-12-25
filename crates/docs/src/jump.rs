@@ -61,6 +61,9 @@ mod tests {
         assert_eq!(pages::ALL[drop].slug, "dropdown");
         let btn = first_match("button").expect("button matches");
         assert_eq!(pages::ALL[btn].slug, "button");
+        // "tab" appears in earlier pages' leads (e.g. Menu), so prefix preference must pick Tab row.
+        let tab = first_match("tab").expect("tab row matches");
+        assert_eq!(pages::ALL[tab].slug, "tab-row");
         let found = first_match("foundations").expect("group matches");
         assert_eq!(pages::ALL[found].group, "Foundations");
         assert_eq!(first_match("zzzz-no-match"), None);

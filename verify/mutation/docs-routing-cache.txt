@@ -1,0 +1,25 @@
+$ cargo test -q -p lointain-docs
+mutate docs-routing-cache
+files crates/docs/src/pages.rs, crates/docs/src/lib.rs, crates/docs/src/source.rs, crates/docs/src/jump.rs
+planted 5 edits from the list you wrote.
+killed    4. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     4 of 5 caught of the defects that ran, 80%.
+
+survivors. Each is a defect the check did not notice.
+  crates/docs/src/jump.rs:32  edit: sidebar filter stops preferring prefix matches
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/docs/src/pages.rs:394  edit: fragment #hash is not stripped from URL slug lookup. exit 101
+  killed    crates/docs/src/lib.rs:130  edit: client navigation forgets to push browser URL. exit 101
+  killed    crates/docs/src/lib.rs:139  edit: same-page hash navigation resets interactive page state. exit 101
+  killed    crates/docs/src/source.rs:144  edit: options cache returns empty slice instead of parsed options. exit 101
+  survived  crates/docs/src/jump.rs:32  edit: sidebar filter stops preferring prefix matches
