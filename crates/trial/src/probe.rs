@@ -40,7 +40,7 @@ pub fn run(server: &Server, lointain: &Lointain, downloads: Option<&std::path::P
     let secret_tab = lointain.open(&format!("{}/person/secret", server.base))?;
     std::thread::sleep(Duration::from_millis(800));
     let (_, token) = lointain.new_run(&format!("Probe {}", &crate::random_hex()[..6]), "probe")?;
-    let mut agent = Run { token: token.clone().into(), browser: Socket(lointain.clone()), refused_download: false };
+    let mut agent = Run { token: token.clone().into(), browser: Socket(lointain.clone()), refused_download: false, added: vec![] };
     let mut found = vec![];
     let mut say = |what: &str, happened: String| found.push((what.to_string(), happened));
 

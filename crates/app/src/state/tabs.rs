@@ -287,9 +287,6 @@ impl State {
         let clean = url::strip_pdf_navpanes(url);
         let engine_url = url::with_pdf_navpanes_hidden(&clean);
         match self.b.current().active {
-            Some(id) if self.b.tab(id).is_some_and(|t| t.url == "lointain://agent") => {
-                self.open_new_tab(url);
-            }
             Some(id) if self.is_native_tab(id) => {
                 self.hover_preview.on_tab_navigated(id);
                 if let Some(t) = self.b.tab_mut(id) {
@@ -744,14 +741,14 @@ impl State {
         self.select(next);
     }
 
-    /// What ⌘1–9 count: the tabs the sidebar shows a row for, so none in a closed folder, nor in
-    /// one an agent's own tab stands for.
+    /// What ⌘1–9 count: the person's tabs the sidebar shows a row for, so none in a closed folder,
+    /// and none of an agent's: their numbers do not move while it works.
     pub fn numbered_slots(&self) -> Vec<TabId> {
         self.slots_of(self.visible_ordered().into_iter().filter(|id| self.has_row(*id)).collect())
     }
 
     fn has_row(&self, id: TabId) -> bool {
-        self.b.current().folder_of(id).is_none_or(|f| f.open && !self.tasks.chats.contains_key(&f.id))
+        self.b.current().folder_of(id).is_none_or(|f| f.open && !(f.owner.is_some() && f.section == lointain_core::Section::Regular))
     }
 
     /// `order` with a split pair (one row, or one pin tile) as one stop: the side of the pair used

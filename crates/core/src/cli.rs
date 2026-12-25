@@ -125,7 +125,15 @@ pub enum FolderCmd {
     Say { words: String },
     /// Agent run: one question on the folder's row, answered when the person presses a button, or
     /// with an error when the run ends, the wait runs out or Lointain quits.
-    Ask { question: String, yes: Option<String>, no: Option<String>, wait_secs: u64 },
+    Ask {
+        question: String,
+        /// What the person decides on: when, how much, what cannot be undone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<String>,
+        yes: Option<String>,
+        no: Option<String>,
+        wait_secs: u64,
+    },
     /// `done` with one sentence that stays on the row until the person answers.
     DoneWith { result: String },
     /// `stop` with one sentence.
@@ -672,7 +680,7 @@ fn parse_ask(args: &[String]) -> Result<FolderCmd, String> {
         }
         i += 2;
     }
-    Ok(FolderCmd::Ask { question: question.ok_or(ASK_USAGE)?, yes, no, wait_secs })
+    Ok(FolderCmd::Ask { question: question.ok_or(ASK_USAGE)?, details: None, yes, no, wait_secs })
 }
 
 /// A folder's id on the shelf, as `folders shelf` prints it (`12` or `#12`).
@@ -1241,11 +1249,13 @@ pub struct IpcResponse {
 }
 
 impl IpcRequest {
-    /// How long this request may wait for its answer beyond the usual: `folders ask` waits for a
-    /// person, and ends early when the caller goes away.
+    /// How long this request may wait for its answer beyond the usual: `folders ask`, and an
+    /// agent's press that pays or sends, wait for a person, and ends early when the caller goes away.
     pub fn waits_for_a_person(&self) -> Option<std::time::Duration> {
         match self {
             IpcRequest::AsAgent { req, .. } => req.waits_for_a_person(),
+            // Lointain may hold it until the person says yes; any other is answered at once.
+            IpcRequest::Click { .. } | IpcRequest::Type { submit: true, .. } => Some(std::time::Duration::from_secs(crate::agent_row::MAX_WAIT_SECS)),
             IpcRequest::Folder { cmd: FolderCmd::Ask { wait_secs, .. } } => Some(std::time::Duration::from_secs((*wait_secs).min(crate::agent_row::MAX_WAIT_SECS))),
             _ => None,
         }
@@ -1602,6 +1612,60 @@ const BOX_JS: &str = r#"  // Itself, or, for a label and the words in one, the f
 pub fn resolve_target_js(target: &str) -> String {
     target_js(target, &[BOX_JS, CLICK_JS].concat())
 }
+
+/// What pressing an element would do, before an agent does it ([`crate::agent_risk::Target`]).
+/// `submit`: Return in a field, which presses its form's own button.
+pub fn weigh_target_js(target: &str, submit: bool) -> String {
+    target_js(target, &WEIGH_JS.replace("SUBMIT", if submit { "true" } else { "false" }))
+}
+
+const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,label,[role=button],[role=link],[role=menuitem],[onclick]') || el;
+  const named = near.tagName === 'LABEL' && near.control ? near.control : near;
+  const form = named.form || el.form || named.closest('form');
+  const kinds = 'button:not([type]),button[type=submit],input[type=submit],input[type=image]';
+  const sends = !!form && named.matches(kinds);
+  const button = SUBMIT && form ? form.querySelector(kinds) : SUBMIT ? null : named;
+  const says = (n) => {
+    if (!n) return '';
+    const by = (n.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => id && document.getElementById(id)?.innerText).filter(Boolean).join(' ');
+    const own = ['submit', 'button', 'reset', 'image'].includes(n.type) ? n.value || n.alt : '';
+    return (n.getAttribute('aria-label') || by || n.innerText || own || n.title || n.querySelector('img[alt]')?.alt || n.querySelector('svg title')?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+  };
+  const href = named.tagName === 'A' ? named.getAttribute('href') || '' : '';
+  const card = '[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card-number" i],input[name*="card_number" i],input[name*="cvc" i],input[name*="cvv" i]';
+  const quest = (n) => !!n && (n.type === 'search' || n.getAttribute('role') === 'searchbox' || !!n.closest('[role=search],search') || /^(q|query|search|s)$/i.test(n.name || ''));
+  const text = 'textarea,[contenteditable]:not([contenteditable=false]),[role=textbox]';
+  const box = (n) => !!n && (n.matches(text) || n.isContentEditable) && !quest(n);
+  const line = (n) => n.tagName === 'INPUT' && ['text', 'email', 'tel', 'url', 'number'].includes(n.type) && !quest(n);
+  const holds = (n) => !!(n.value ?? n.innerText ?? '').trim();
+  // A button with no words is a chat's paper plane when it is beside a box that is written in.
+  const plane = () => {
+    if (says(named) || !named.matches('button,[role=button],input[type=submit],input[type=image]')) return false;
+    if (sends && [...form.elements].some((n) => box(n) || line(n))) return true;
+    for (let n = form || named.parentElement, up = 0; n && n !== document.body && up < 5; n = n.parentElement, up++) {
+      if ([...n.querySelectorAll(text)].some((b) => box(b) && holds(b))) return true;
+    }
+    return false;
+  };
+  const price = /(?:[£$€¥₹]|CHF|USD|EUR|GBP)\s?\d[\d.,]*|\d[\d.,]*(?:\s\d{3})*\s?(?:[£€¥₹]|CHF|USD|EUR|GBP|kr\b|zł)/g;
+  const few = (list) => [...new Set((list || []).map((p) => p.replace(/\s+/g, ' ').replace(/[.,]$/, '')))].slice(0, 6);
+  // The amounts in the nearest part of the page that has any, and what the page calls a total.
+  let prices = [];
+  for (let n = button || el; n && n !== document.body && !prices.length; n = n.parentElement) prices = few(n.innerText?.match(price));
+  const due = /(?:total|amount|due|to pay|you pay|montant|à payer|summe|gesamt|betrag|importe|a pagar|totale|da pagare)[^\d£$€¥₹]{0,40}?((?:[£$€¥₹]|CHF|USD|EUR|GBP)\s?\d[\d.,]*|\d[\d.,]*(?:\s\d{3})*\s?(?:[£€¥₹]|CHF|USD|EUR|GBP|kr\b|zł))/gi;
+  const totals = few([...(document.body?.innerText || '').matchAll(due)].map((m) => m[1]));
+  return {
+    ok: true,
+    words: says(button),
+    prices,
+    totals,
+    link: !SUBMIT && /^(https?:|\/|\.|\?|[\w-]+[\/.])/i.test(href),
+    card: (SUBMIT || sends) && !!form && [...form.querySelectorAll(card)].some((n) => n.type !== 'hidden'),
+    // Its own button or field, not one that shares a form with a search.
+    search: SUBMIT ? quest(el) : !!named.closest('[role=search],search') || (sends && !!form && [...form.elements].filter((n) => n.matches('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).every(quest) && [...form.elements].some(quest)),
+    // Whatever button its form has: a script of the page's sends it on Return.
+    message: SUBMIT ? box(el) || (!says(button) && !quest(el) && el.tagName === 'INPUT') : plane(),
+  };"#;
 
 const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };
   // The nearest `selector` at or above `n`, out through slots and components' shadow roots.

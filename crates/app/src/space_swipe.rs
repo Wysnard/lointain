@@ -638,14 +638,17 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         new_tab = new_tab.child(text(hint.as_str()).font(l.font(11.0, 600.0)).color(l.muted.alpha(0.85)));
     }
     c = c.child(new_tab);
-    let regular: Vec<El> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(folder).collect();
+    let regular: Vec<El> = sp.own_folders().map(folder).collect();
     if !regular.is_empty() {
         c = c.child(zone(regular));
     }
 
     let rows: Vec<El> = sp.tabs.iter().take(GHOST_ROWS).enumerate().filter_map(|(i, &t)| row_of(t, i == 0, false)).collect();
-    if !rows.is_empty() {
-        c = c.child(col().w_full().children(rows));
+    // As in the sidebar: an agent's folders are at the list's foot.
+    c = c.child(col().w_full().grow(1.0).children(rows));
+    let agents: Vec<El> = sp.agent_folders().map(folder).collect();
+    if !agents.is_empty() {
+        c = c.child(zone(agents));
     }
     c
 }

@@ -257,7 +257,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let has_kept = sp.has_kept_content()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
         || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
-    let has_reg_folders = sp.folders_in(Section::Regular).next().is_some()
+    let has_reg_folders = sp.own_folders().next().is_some()
         || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
     let in_private = s.b.in_private();
     let has_visible_downloads = s.config.downloads.sidebar
@@ -436,7 +436,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                     .map(|gap| Spot::Gap { pinned: false, gap })
             }
             DragItem::Folder(_) => {
-                let count = s.b.current().folders_in(Section::Regular).count();
+                let count = s.b.current().own_folders().count();
                 Some(Spot::FolderOrder { section: Section::Regular, gap: count })
             }
             DragItem::History(_) => None,
@@ -566,7 +566,11 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     if let Some(rf) = reg_folders_el {
         list = list.child(rf);
     }
-    pane = pane.child(list.child(rest));
+    list = list.child(rest);
+    if let Some(agents) = agent_folders_section(s, l, active, reduced_motion) {
+        list = list.child(agents);
+    }
+    pane = pane.child(list);
     c = c.child(crate::space_swipe::pane(s, l, pane));
     if let Some(d) = crate::downloads::view(s, l, win_h, downloads_budget, reduced_motion) {
         c = c.child(drag::nowhere(s, d));
@@ -593,6 +597,10 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     } else {
         spaces_el
     };
+    // The agent of this Space, out of the way.
+    if let Some(line) = crate::agent_pill::line(s, l) {
+        c = c.child(drag::nowhere(s, line));
+    }
     let mut c = c.child(dots);
     if let Some(panel) = crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion) {
         c = c.child(drag::nowhere(s, panel));
@@ -634,7 +642,7 @@ fn sidebar_plan_height(s: &State, win_h: f32) -> f32 {
 }
 
 /// The sidebar's fixed chrome that always comes first: Spaces footer with its bottom inset,
-/// selection tray, top toolbar, address and the minimum usable tab list, with their gaps.
+/// selection tray, a minimized agent, top toolbar, address and the minimum usable tab list, with their gaps.
 fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
@@ -643,6 +651,9 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let mut outer = pt + pb + foot;
     if has_tray {
         outer += 36.0 + gap;
+    }
+    if crate::agent_pill::minimized(s) {
+        outer += crate::agent_pill::LINE_H + gap;
     }
     if !peeking {
         outer += 38.0 + gap; // top toolbar
@@ -1229,11 +1240,19 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
     ))
 }
 
+/// The folders agents work in, at the foot of the list: they push none of the person's tabs down.
+fn agent_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
+    let sp = s.b.current();
+    let own = sp.own_folders().count();
+    let blocks: Vec<El> = sp.agent_folders().enumerate().map(|(i, f)| folder_block(s, l, f.id, own + i, active, reduced_motion)).collect();
+    (!blocks.is_empty()).then(|| col().key("agent-folders").multiselectable(true).w_full().shrink_by(0.0).children(blocks))
+}
+
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
 fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(|f| f.id).collect();
+    let reg_folders: Vec<FolderId> = sp.own_folders().map(|f| f.id).collect();
     if reg_folders.is_empty() && !creating_reg {
         return None;
     }
@@ -1294,6 +1313,12 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         };
         use lointain_core::agent_row::called_within;
         let label = match &f.owner {
+            // A finished task asks nothing of its folder.
+            Some(o) if o.done && f.task.is_some() => match crate::agent_rows::unanswered(f) {
+                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped", f.name),
+                Some(_) => format!("{}, {} did not finish", f.name, called_within(&o.agent)),
+                None => format!("{}, answered by {}", f.name, called_within(&o.agent)),
+            },
             Some(o) if o.done => match crate::agent_rows::unanswered(f) {
                 Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
                 Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, called_within(&o.agent)),

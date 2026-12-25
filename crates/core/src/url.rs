@@ -54,7 +54,7 @@ pub fn is_extensions(url: &str) -> bool {
 
 /// True when `url` is a built-in native Rune tab (never creating a Chromium process).
 pub fn is_native(url: &str) -> bool {
-    is_settings(url) || is_history(url) || url == "lointain://agent"
+    is_settings(url) || is_history(url)
 }
 
 /// True when `s` starts with `prefix`, ignoring ASCII case, without lowercasing a copy.

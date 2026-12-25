@@ -3488,6 +3488,7 @@ Command | Copy page URL | page.copy_url · ⇧⌘C | Rebind | EnterScope(Shortcu
 Command | Zoom in | page.zoom_in · ⌘= | Rebind | EnterScope(ShortcutEdit("page.zoom_in")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Zoom out | page.zoom_out · ⌘- | Rebind | EnterScope(ShortcutEdit("page.zoom_out")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Actual size | page.zoom_reset · ⌘0 | Rebind | EnterScope(ShortcutEdit("page.zoom_reset")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Open or minimize your agent | agent.open · ⌥↵ | Rebind | EnterScope(ShortcutEdit("agent.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move the keys to the sidebar | sidebar.focus · ⌥⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Next tab | tab.next · ⌥⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.next")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3551,7 +3552,6 @@ Command | Sleep other tabs | tabs.sleep_others · Unbound | Rebind | EnterScope(
 Command | Run notification action | toast.action · Unbound | Rebind | EnterScope(ShortcutEdit("toast.action")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Check for updates | app.check_updates · Unbound | Rebind | EnterScope(ShortcutEdit("app.check_updates")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Quit Lointain | app.quit · Unbound | Rebind | EnterScope(ShortcutEdit("app.quit")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reset all shortcuts to defaults | Removes all custom overrides from keys.toml | Reset all | ResetAllShortcuts | None | Some("RESET") | true
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false

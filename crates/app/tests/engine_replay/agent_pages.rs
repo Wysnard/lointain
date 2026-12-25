@@ -2,7 +2,9 @@
 //! while the run goes, nor after it until the person has looked at them, the tabs they open
 //! count too, and the agent hears of a refused download once. What Chromium then does with the
 //! list is live (`scripts/check-live.sh`, run 17); the person's own answers are in
-//! `ui_flows/ask_agent.rs`.
+//! `ui_flows/ask_agent.rs`. Also here: the presses of a task from the bar that wait for the
+//! person's yes, since what the page says of its button decides (`ipc.rs`, `Weigh` and `Held`;
+//! which words count: `lointain_core::agent_risk`).
 
 use std::cell::RefCell;
 
@@ -10,7 +12,7 @@ use lointain::ipc;
 use lointain::state::State;
 use lointain_core::TabId;
 use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
-use lointain_engine::Event;
+use lointain_engine::{Command, Event};
 use lointain_engine::seam::{Host, Replay};
 use rune::Runtime;
 
@@ -110,4 +112,233 @@ fn a_closed_run_page_leaves_the_list() {
     rt.update(|s, _| s.close(TabId(opened)));
     settle(&mut rt);
     assert_eq!(told(&replay), Vec::<u64>::new());
+}
+
+// ---- Presses that wait for a yes ----------------------------------------------------------------
+
+/// A task from the bar over one page of its own.
+struct Task {
+    rt: Runtime<State>,
+    replay: std::rc::Rc<RefCell<Replay>>,
+    fid: lointain_core::FolderId,
+    token: RunToken,
+    tab: u64,
+}
+
+fn task() -> Task {
+    let (mut rt, replay) = app(vec![]);
+    let fid = RefCell::new(None);
+    rt.update(|s, tx| *fid.borrow_mut() = lointain::agent_task::ask(s, "Book a hall", tx.clock()));
+    let fid = fid.into_inner().unwrap();
+    let token = rt.state.runs.start(fid, &[42; 32]);
+    let space = rt.state.b.folder_space(fid).unwrap();
+    rt.state.runs.bind_space(fid, space);
+    let token = RunToken::from(token.as_str());
+    let tab = as_run(&mut rt, &token, FolderCmd::Open { url: "https://hall.example/".into() })["id"].as_u64().unwrap();
+    settle(&mut rt);
+    Task { rt, replay, fid, token, tab }
+}
+
+impl Task {
+    /// The agent presses something: where its answer will come.
+    fn press(&mut self) -> std::sync::mpsc::Receiver<IpcResponse> {
+        let out = RefCell::new(None);
+        let req = IpcRequest::AsAgent { token: self.token.clone(), req: Box::new(IpcRequest::Click { tab: Some(self.tab), target: "@e1".into() }) };
+        self.rt.update(|s, tx| *out.borrow_mut() = Some(ipc::answer_later(s, tx, req).0));
+        out.into_inner().unwrap()
+    }
+
+    /// The page answers the last script it was sent.
+    fn page_says(&mut self, value: serde_json::Value) {
+        let id = self.scripts().last().expect("a script").0;
+        let result = serde_json::json!({ "result": { "type": "object", "value": value } }).to_string();
+        self.replay.borrow_mut().deliver(Event::CdpResult { id, tab: self.tab, ok: true, result });
+        settle(&mut self.rt);
+    }
+
+    fn scripts(&self) -> Vec<(u64, String)> {
+        self.replay.borrow().sent.iter().filter_map(|c| if let Command::Cdp { id, params, .. } = c { Some((*id, params.clone())) } else { None }).collect()
+    }
+
+    /// Whether the script that makes the click has gone to the page.
+    fn pressed(&self) -> bool {
+        self.scripts().iter().any(|(_, p)| p.contains("elementFromPoint"))
+    }
+
+    /// The agent asks `question` itself, and the person says yes.
+    fn ask_and_yes(&mut self, question: &str) {
+        let (reply, rx) = std::sync::mpsc::channel();
+        let (fid, reply) = (self.fid, RefCell::new(Some(reply)));
+        self.rt.update(|s, tx| lointain::agent_rows::ask(s, fid, question, None, None, 60, tx.clock(), reply.take().unwrap(), Default::default()));
+        self.answer(true);
+        assert!(rx.try_recv().unwrap().ok);
+    }
+
+    fn answer(&mut self, yes: bool) {
+        let (fid, id) = (self.fid, self.rt.state.agent_rows.desk.on(self.fid).expect("a question").id);
+        self.rt.state.agent_rows.desk.see(fid, true, 0);
+        let said = RefCell::new(false);
+        self.rt.update(|s, tx| *said.borrow_mut() = lointain::agent_rows::answer(s, fid, id, yes, tx.clock() + 60.0));
+        assert!(said.into_inner());
+        settle(&mut self.rt);
+    }
+}
+
+fn button(words: &str) -> serde_json::Value {
+    serde_json::json!({ "ok": true, "words": words, "link": false, "card": false, "search": false })
+}
+
+#[test]
+fn a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it() {
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(button("Confirm booking"));
+    let q = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("held");
+    assert!(q.ours && q.text == "Press “Confirm booking” on hall.example?", "{q:?}");
+    assert!(!t.pressed() && rx.try_recv().is_err());
+    t.answer(true);
+    assert!(!t.pressed(), "the page is asked again first");
+    t.page_says(button("Confirm booking"));
+    assert!(t.pressed(), "their yes makes it");
+
+    // It changed while the question waited: the yes was to something else.
+    let mut t = task();
+    let _rx = t.press();
+    t.page_says(button("Pay £28"));
+    t.answer(true);
+    t.page_says(button("Pay £280"));
+    let q = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("asked again");
+    assert!(!t.pressed() && q.text == "It changed. Press “Pay £280” on hall.example?", "{}", q.text);
+
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(button("Pay £280"));
+    t.answer(false);
+    assert!(!t.pressed());
+    let no = rx.try_recv().unwrap();
+    assert!(!no.ok && no.error.unwrap().contains("said no"));
+
+    // The run is stopped while it waits: nothing is pressed after.
+    let mut t = task();
+    let _rx = t.press();
+    t.page_says(button("Delete account"));
+    lointain::agent_task::stop(&mut t.rt.state, t.fid);
+    settle(&mut t.rt);
+    assert!(!t.pressed() && t.rt.state.agent_rows.desk.is_empty());
+}
+
+#[test]
+fn a_held_press_goes_with_its_agent_and_with_its_tab_and_so_does_its_question() {
+    // The agent stopped waiting for its answer (its connection closed): a yes would press behind
+    // its back.
+    let mut t = task();
+    let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let req = IpcRequest::AsAgent { token: t.token.clone(), req: Box::new(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() }) };
+    let _rx = {
+        let out = RefCell::new(None);
+        t.rt.update(|s, tx| *out.borrow_mut() = Some(ipc::answer_later_for(s, tx, req, gone.clone())));
+        out.into_inner().unwrap()
+    };
+    t.page_says(button("Confirm booking"));
+    assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some());
+    gone.store(true, std::sync::atomic::Ordering::Release);
+    settle(&mut t.rt);
+    assert!(t.rt.state.agent_rows.desk.is_empty(), "nothing is left to say yes to");
+    assert!(!t.pressed());
+
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(button("Pay £280"));
+    let tab = TabId(t.tab);
+    t.rt.update(|s, _| s.close(tab));
+    settle(&mut t.rt);
+    // The next thing it asks for is where the closed tab is noticed.
+    as_run(&mut t.rt, &t.token.clone(), FolderCmd::Tabs);
+    settle(&mut t.rt);
+    assert!(!rx.try_recv().unwrap().ok && t.rt.state.agent_rows.desk.is_empty());
+}
+
+/// "Confirm booking" on a page that shows `total`.
+fn at(total: &str) -> serde_json::Value {
+    let mut b = button("Confirm booking");
+    b["totals"] = serde_json::json!([total]);
+    b
+}
+
+#[test]
+fn a_yes_is_to_the_amount_the_person_was_shown() {
+    let mut t = task();
+    let _rx = t.press();
+    t.page_says(at("£280"));
+    let q = |t: &Task| t.rt.state.agent_rows.desk.on(t.fid).cloned();
+    assert_eq!(q(&t).unwrap().details.as_deref(), Some("£280"));
+    t.answer(true);
+    t.page_says(at("£2,800"));
+    assert!(!t.pressed(), "the page changed its price while the question waited");
+    let again = q(&t).unwrap();
+    assert!(again.text.starts_with("It changed.") && again.details.as_deref() == Some("£2,800"), "{again:?}");
+    t.answer(true);
+    t.page_says(at("£2,800"));
+    assert!(t.pressed());
+
+    // The agent's own question: its amount is what they agreed to.
+    for (total, covered) in [("£280.00", true), ("£2,800", false)] {
+        let mut t = task();
+        t.ask_and_yes("Book Mill Street Hall for £280?");
+        let _rx = t.press();
+        t.page_says(at(total));
+        assert_eq!((t.pressed(), q(&t).is_none()), (covered, covered), "{total}");
+    }
+    let mut t = task();
+    t.ask_and_yes("Book Mill Street Hall?");
+    let _rx = t.press();
+    t.page_says(at("£280"));
+    assert!(!t.pressed(), "nobody told them what it costs");
+}
+
+#[test]
+fn a_press_that_only_looks_is_made_at_once() {
+    for words in ["Search", "Add to basket", "Next", "Accept cookies"] {
+        let mut t = task();
+        let _rx = t.press();
+        assert!(!t.pressed(), "looked at first");
+        t.page_says(button(words));
+        assert!(t.pressed(), "{words}: {:?}", t.scripts());
+        assert!(t.rt.state.agent_rows.desk.is_empty(), "{words}");
+    }
+}
+
+#[test]
+fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
+    let ask_and_yes = Task::ask_and_yes;
+    let mut t = task();
+    ask_and_yes(&mut t, "Book Mill Street Hall for £280?");
+    let _rx = t.press();
+    t.page_says(button("Confirm booking"));
+    assert!(t.pressed(), "asked once, not twice");
+    t.page_says(serde_json::json!({ "ok": true, "x": 1, "y": 1 }));
+    let _rx = t.press();
+    t.page_says(button("Pay now"));
+    assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some(), "the next one is another matter");
+
+    // Nor another kind of step, nor the same one on another site.
+    let mut t = task();
+    ask_and_yes(&mut t, "Send the message to Anna?");
+    let _rx = t.press();
+    t.page_says(button("Delete account"));
+    assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some());
+    let mut t = task();
+    ask_and_yes(&mut t, "Book Mill Street Hall for £280?");
+    let tab = TabId(t.tab);
+    t.rt.update(|s, _| s.b.tab_mut(tab).unwrap().url = "https://elsewhere.example/".into());
+    let _rx = t.press();
+    t.page_says(button("Confirm booking"));
+    assert!(!t.pressed());
+
+    // A yes to something else covers nothing.
+    let mut t = task();
+    ask_and_yes(&mut t, "Check the return ferry too?");
+    let _rx = t.press();
+    t.page_says(button("Pay now"));
+    assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some() && !t.pressed());
 }

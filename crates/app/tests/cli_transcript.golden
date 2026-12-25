@@ -1388,6 +1388,7 @@ page.copy_url          ⇧⌘C            Copy page URL
 page.zoom_in           ⌘=             Zoom in
 page.zoom_out          ⌘-             Zoom out
 page.zoom_reset        ⌘0             Actual size
+agent.open             ⌥↵             Open or minimize your agent
 sidebar.toggle         ⌘S             Show or hide the sidebar
 sidebar.focus          ⌥⌘S            Move the keys to the sidebar
 tab.next               ⌥⌘↓            Next tab
@@ -1585,6 +1586,14 @@ stdout:
     "glyphs": "⌘0",
     "id": "page.zoom_reset",
     "title": "Actual size"
+  },
+  {
+    "chords": [
+      "alt+enter"
+    ],
+    "glyphs": "⌥↵",
+    "id": "agent.open",
+    "title": "Open or minimize your agent"
   },
   {
     "chords": [

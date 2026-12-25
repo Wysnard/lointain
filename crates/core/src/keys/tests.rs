@@ -26,6 +26,7 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && !shift && !alt && !ctrl && code == 0x30 => "page.zoom_reset",
         // Added with the keys in the sidebar: ⌥⌘S, on a chord the old table gave ⌘S.
         _ if cmd && alt && !shift && !ctrl && key('S') => "sidebar.focus",
+        _ if alt && !cmd && !shift && !ctrl && code == 13 => "agent.open",
         _ if cmd && !shift && key('T') => "bar.open",
         _ if cmd && !shift && key('F') => "find.open",
         _ if cmd && shift && key('T') => "tab.reopen",
@@ -292,4 +293,14 @@ fn a_persons_own_keys_win_over_the_keep_and_let_go_defaults() {
     assert_eq!((mine.hint("tab.keep"), run(&mine, "cmd+shift+w")), (String::new(), None));
     assert_eq!((run(&mine, "cmd+alt+w").as_deref(), mine.hint("folder.keep").as_str()), (Some("folder.let_go"), "⌃D"));
     assert!(page_first("folder.let_go") && page_first("folder.archive") && !page_first("space.let_go") && !page_first("tab.close"));
+}
+
+#[test]
+fn the_page_keeps_the_agent_s_key_until_something_waits() {
+    let map = Keymap::default();
+    let of = |k| map.page_table_for(k).into_iter().filter(|(vk, ..)| *vk == 13).map(|(.., id)| id).collect::<Vec<_>>();
+    assert_eq!(of(AgentKey::Page), Vec::<String>::new());
+    assert_eq!(of(AgentKey::PageFirst), ["agent.look"]);
+    assert_eq!(of(AgentKey::Ours), ["agent.open"]);
+    assert!(page_first("agent.look") && !page_first("agent.open"));
 }

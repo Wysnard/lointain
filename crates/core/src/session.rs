@@ -297,11 +297,11 @@ pub struct SavedFolder {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SavedTask {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub conversation: Option<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub turns: Vec<(String, String)>,
     pub words: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sentence: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -336,7 +336,7 @@ impl SavedFolder {
             agent: owner.as_ref().map(|o| o.agent.clone()),
             agent_done: owner.as_ref().is_some_and(|o| o.done),
             agent_result: owner.as_ref().and_then(|o| o.result.clone()),
-            task: task.as_ref().map(|t| SavedTask { conversation: t.archived_position, turns: t.turns.clone(), words: t.words.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
+            task: task.as_ref().map(|t| SavedTask { turns: t.turns.clone(), words: t.words.clone(), added: t.added.clone(), sentence: t.sentence.clone(), answer: t.answer.clone(), outcome: t.outcome.map(|o| o.code().to_string()), detail: t.detail.clone() }),
         }
     }
 
@@ -347,6 +347,7 @@ impl SavedFolder {
         let mut task = Task::new(&saved.words);
         task.sentence = saved.sentence.as_deref().map(|r| crate::agent_row::agent_text(r, crate::agent_row::MAX_RESULT)).filter(|r| !r.is_empty());
         task.turns = saved.turns.iter().map(|(q,a)| (crate::agent_task::clean_task(q), agent_block(a, MAX_FULL_ANSWER))).collect();
+        task.added = saved.added.iter().map(|w| crate::agent_task::clean_task(w)).filter(|w| !w.is_empty()).collect();
         task.answer = saved.answer.as_deref().map(|a| agent_block(a, MAX_FULL_ANSWER)).filter(|a| !a.is_empty());
         task.outcome = saved.outcome.as_deref().map(|c| Outcome::from_code(c).unwrap_or(Outcome::Failed));
         task.detail = saved.detail.as_deref().map(|d| crate::agent_row::agent_text(d, MAX_DETAIL)).filter(|d| !d.is_empty());
@@ -433,14 +434,7 @@ pub fn save(b: &Browser) -> Saved {
                 let folders = s
                     .folders_in(Section::Kept)
                     .chain(s.folders_in(Section::Regular))
-                    .filter(|f| f.task.as_ref().and_then(|t| t.conversation).is_none_or(|id| b.tab(id).is_some()))
-                    .map(|f| {
-                        let mut saved = SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner, &f.task);
-                        if let Some(task) = &mut saved.task {
-                            task.conversation = f.task.as_ref().and_then(|t| t.conversation).and_then(|id| s.ordered().position(|i| i == id));
-                        }
-                        saved
-                    })
+                    .map(|f| SavedFolder::new(&f.name, f.section, f.open, f.tabs.iter().map(|&i| tab(i, f.section == Section::Kept)).collect(), &f.color, &f.owner, &f.task))
                     .collect();
                 SavedSpace {
                     name: s.name.clone(),
@@ -554,8 +548,7 @@ fn archived_folder_of(sf: &SavedFolder) -> Option<ArchivedFolder> {
             saved_title: if preserved { st.saved_title.clone().filter(|t| t != &st.title) } else { None },
         })
         .collect();
-    let mut task = sf.folder_task();
-    if let Some(t) = &mut task { t.archived_position = sf.task.as_ref().and_then(|saved| saved.conversation); }
+    let task = sf.folder_task();
     Some(ArchivedFolder { name: clean, section, open: sf.open, tabs, color: sf.folder_color(), owner: sf.folder_owner(), task })
 }
 
@@ -652,15 +645,6 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
             order.push(id);
         }
 
-        for folder in &mut restored_folders {
-            if let Some(task) = &mut folder.task {
-                task.conversation = s.folders.iter().find(|f| f.name == folder.name)
-                    .and_then(|f| f.task.as_ref()?.conversation)
-                    .and_then(|i| order.get(i).copied())
-                    .filter(|&id| b.tab(id).is_some_and(|t| t.url == "lointain://agent"));
-            }
-        }
-
         // Put tabs back in saved order, preserving open/closed state.
         let active_candidate = s.active.and_then(|i| order.get(i).copied()).filter(|id| b.tab(*id).is_some_and(|t| t.open));
         let valid_splits: Vec<Split> = {
@@ -695,6 +679,7 @@ pub fn restore(saved: &Saved) -> Option<Browser> {
     }
     let active = ids.get(saved.active_space).copied().unwrap_or(ids[0]);
     b.switch_space(active).ok()?;
+    b.drop_agent_tabs();
     load_archives(&mut b, saved);
     let jars = saved.spaces.iter().map(|s| s.jar).collect();
     restore_jars(&mut b, saved, jars);
@@ -853,6 +838,22 @@ fn load_archives(b: &mut Browser, saved: &Saved) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_tab_of_an_earlier_build_goes_and_its_folder_keeps_the_answer() {
+        let json = r#"{"spaces":[{"name":"Personal","pinned":[{"url":"https://p.example","title":"P"}],"kept":[],"folders":[
+            {"name":"Ferry","regular":true,"open":true,"tabs":[],"agent":"Claude Code","agent_done":true,"agent_result":"17:45.",
+             "task":{"conversation":2,"turns":[["When?","At noon."]],"words":"The last one?","sentence":"17:45.","answer":"17:45.\nPier 2."}}],
+            "tabs":[{"url":"https://a.example","title":"A"},{"url":"lointain://agent","title":"Agent"},{"url":"https://b.example","title":"B"}],"active":2,"splits":[{"a":1,"b":2,"stacked":false,"share":500}]}],"active_space":0}"#;
+        let b = restore(&serde_json::from_str(json).unwrap()).unwrap();
+        assert!(b.tabs.values().all(|t| t.url != "lointain://agent"));
+        assert_eq!(b.current().tabs.len(), 2);
+        assert!(b.current().active.is_some_and(|t| b.tab(t).is_some()) && b.current().splits.is_empty());
+        let task = b.current().folders[0].task.as_deref().unwrap();
+        assert_eq!((task.words.as_str(), task.answer.as_deref()), ("The last one?", Some("17:45.\nPier 2.")));
+        assert_eq!(task.turns, [("When?".to_string(), "At noon.".to_string())]);
+        assert!(b.check().is_empty(), "{:?}", b.check());
+    }
 
     #[test]
     fn a_task_stays_with_its_folder_and_one_cut_off_by_a_quit_says_so() {

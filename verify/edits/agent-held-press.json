@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if yes.as_ref() == Some(&what) ||",
+  "replace": "if yes.is_some() ||",
+  "why": "a yes presses whatever is there by then"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            ActiveOp::Held { ref caller, .. } if caller.load(Ordering::Acquire) => {}\n",
+  "replace": "",
+  "why": "a yes presses behind the back of an agent that left"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if r.data.as_ref().is_some_and(|d| d[\"answer\"] == \"yes\") => {\n                    wake_soon = true;\n                    next_ops.push(weigh_op",
+  "replace": "if r.ok => {\n                    wake_soon = true;\n                    next_ops.push(weigh_op",
+  "why": "a no presses it"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        self.0.store(true, Ordering::Release);\n    }\n}\n\n/// How a",
+  "replace": "    }\n}\n\n/// How a",
+  "why": "the question outlives its press"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let Some(risk) = agent_risk::risk(&what.target) else { return press_op(s, *req, reply) };",
+  "replace": "let Some(risk) = agent_risk::risk(&what.target).filter(|_| false) else { return press_op(s, *req, reply) };",
+  "why": "nothing is held"
+ }
+]

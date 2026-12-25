@@ -329,6 +329,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let (win_w, win_h) = cx.window_size();
         return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency(), cx.system_reduced_motion()));
     }
+    if s.bar.mode == BarMode::Agent {
+        return root.child(crate::agent_pill::card(s, &l, cx.window_size(), cx.system_reduced_motion()));
+    }
     let scoped = s.bar.scope.as_ref();
     // The results and the inline completion come from one pass (`results` works the completion
     // out anyway).
@@ -463,7 +466,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 tx.instant();
             })
         }));
-    } else if !s.bar.query.text.trim().is_empty() && count > 0 {
+    } else if !s.bar.query.text.trim().is_empty() && count > 0 && !for_agent {
         head = head.child(memo("bar-count", (count, look_key), || {
             let n = format!("{count} result{}", if count == 1 { "" } else { "s" });
             text(n).font(l.font(12.0, 400.0)).color(bar_meta_color(&l, false)).shrink_by(0.0)
@@ -519,7 +522,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
     let asks = crate::agent_task::words_in_bar(s);
-    let ask_h = if asks.is_some() { ASK_H } else { 0.0 };
+    let busy = busy_here(s);
+    let ask_h = if asks.is_some() { if busy { 2.0 * ASK_H - 8.0 } else { ASK_H } } else { 0.0 };
     let room = (bottom - top - 58.0 - 1.0 - 1.0 - FOOTER_H - ask_h - 6.0).max(ROW * 2.0 + 12.0);
     let row_h = if scoped.is_some() { ROW } else { RESULT_ROW };
     let sep = bar_line(&l);
@@ -779,7 +783,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if scoped.is_some() && !s.bar.from_space_header { hint(&l, "⌫ / esc", "Back") } else { hint(&l, "esc", "Close") }
             };
             let held_foot = if for_agent {
-                Some(f.clone().child(hint(&l, "⌥↵", "Ask your agent")))
+                Some(match busy_here(s) {
+                    true => f.clone().child(hint(&l, "⌥↵", "Add")).child(hint(&l, "⌥⇧↵", "Do it next")),
+                    false => f.clone().child(hint(&l, "⌥↵", "Ask your agent")),
+                })
             } else {
                 held.return_keys().map(|keys| {
                     let mut f = f.clone();
@@ -860,7 +867,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(el().key("bar-sep").w_full().h(1.0).fill(sep));
     let content = content.child(list.key("bar-list"));
     let content = match asks {
-        Some(words) => content.child(ask_strip(&l, look_key, to_agent.then_some(words))),
+        Some(words) => {
+            // Busy, the line says what the words would join.
+            let task = crate::agent_task::busy_in(s, s.b.active_space).and_then(|f| s.b.current().folder(f)).and_then(|f| f.task.as_ref()).map(|t| t.words.as_str());
+            content.child(ask_strip(&l, look_key, to_agent, if busy { task } else { to_agent.then_some(words) }, busy))
+        }
         None => content,
     };
     let content = content.child(foot);
@@ -929,37 +940,54 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// The height of the line that offers the person's agent.
 const ASK_H: f32 = 42.0;
 
-/// The line under the results that hands what is typed to the person's agent: a button, with
-/// its key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held:
-/// `sends` is then the words it would hand over.
-fn ask_strip(l: &Look, look_key: u64, sends: Option<&str>) -> El {
-    memo("bar-ask", (look_key, sends), || {
-        let title = text("Ask your agent").font(l.font(13.5, 580.0)).color(l.ink).min_w(0.0).truncate();
-        let button = row()
-            .key("bar-ask")
-            .role("button")
-            .label(format!("Ask your agent, {}", lointain_core::claude_code::NAME))
-            .shortcut_hint("⌥↵")
-            .w_full()
-            .h(ASK_H - 9.0)
-            // The columns of a result row. No fill until the pointer is on it: a filled row reads
-            // as the selected one.
-            .px(13.0)
-            .gap(12.0)
-            .center_y()
-            .radius(9.0)
-            .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, tx))
-            .child(ui_bar::result_lead(icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)))
-            .child(match sends {
-                Some(words) => ui_bar::result_words(l, title.shrink_by(0.0), words, true),
-                None => title.grow(1.0),
-            })
-            .child(ui_bar::key_cap(l, "⌥↵"));
-        let button = if sends.is_some() { button.fill(selected_wash(l)).child(marker(l, l.accent, ASK_H - 9.0)) } else { button };
-        row().w_full().h(ASK_H).px(8.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], bar_line(l)).child(button)
+/// The line under the results that hands what is typed to the person's agent: a button, with its
+/// key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held.
+/// `about`: the words it would hand over, or, with the agent at work (`busy`, two lines), the task
+/// they would join.
+fn ask_strip(l: &Look, look_key: u64, held: bool, about: Option<&str>, busy: bool) -> El {
+    memo("bar-ask-strip", (look_key, held, about, busy), || {
+        let line = |key: &'static str, name: &'static str, detail: Option<&str>, keys: &'static str, next: bool| {
+            let title = text(name).font(l.font(13.5, 580.0)).color(l.ink).min_w(0.0).truncate();
+            let lit = held && !next;
+            let lead = if next { icon(&icons::HISTORY, 15.0).color(ui_bar::icon_ink(l)) } else { icons::agent_el(l, lointain_core::claude_code::NAME, 16.0) };
+            let button = row()
+                .key(key)
+                .role("button")
+                .label(format!("{name}, {}", lointain_core::claude_code::NAME))
+                .shortcut_hint(keys)
+                .w_full()
+                .h(ASK_H - 9.0)
+                // The columns of a result row. No fill until the pointer is on it: a filled row
+                // reads as the selected one.
+                .px(13.0)
+                .gap(12.0)
+                .center_y()
+                .radius(9.0)
+                .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, next, tx))
+                .child(ui_bar::result_lead(lead))
+                .child(match detail {
+                    Some(words) => ui_bar::result_words(l, title.shrink_by(0.0), words, lit),
+                    None => title.grow(1.0),
+                })
+                .child(ui_bar::key_cap(l, keys));
+            if lit { button.fill(selected_wash(l)).child(marker(l, l.accent, ASK_H - 9.0)) } else { button }
+        };
+        let strip = col().w_full().px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], bar_line(l));
+        if busy {
+            strip.h(2.0 * ASK_H - 8.0)
+                .child(line("bar-ask", "Add to what it is doing", about, "⌥↵", false))
+                .child(line("bar-ask-next", "Do it next", Some("Starts when this task is done"), "⌥⇧↵", true))
+        } else {
+            strip.h(ASK_H).child(line("bar-ask", "Ask your agent", about, "⌥↵", false))
+        }
     })
+}
+
+/// This Space's agent is on a task: words handed over join it, or come next.
+fn busy_here(s: &State) -> bool {
+    !s.b.in_private() && crate::agent_task::busy_in(s, s.b.active_space).is_some()
 }
 
 /// The top of each row in the list, as [`view`] lays it out: a heading over each new group, and a
@@ -1818,8 +1846,10 @@ fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             // ⌥↵ hands the words to the person's agent, and is never ↵ by another name: where
             // there is nothing to hand over it does nothing. With the feature off it is ↵.
             if ev.mods.alt && s.config.agents.ask {
-                if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.shift && !tx.key_repeat() {
-                    crate::agent_task::ask_from_bar(s, tx);
+                // ⇧ is for a task to do next: with the agent free there is no next.
+                let next = ev.mods.shift && busy_here(s);
+                if !ev.mods.cmd && !ev.mods.ctrl && ev.mods.shift == next && !tx.key_repeat() {
+                    crate::agent_task::ask_from_bar(s, next, tx);
                 }
                 return true;
             }
@@ -1970,6 +2000,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if s.bar.mode == BarMode::Find {
         return crate::find::field_key(s, ev, tx);
+    }
+    if s.bar.mode == BarMode::Agent {
+        return crate::agent_pill::on_key(s, ev, tx);
     }
     field_key(s, ev, tx)
 }

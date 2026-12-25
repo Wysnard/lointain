@@ -1400,31 +1400,91 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (reply, _) = std::sync::mpsc::channel();
         crate::agent_rows::ask(s, fid, "Send the booking form for Sunday?", Some("Yes, send it"), Some("Not now"), 3600, 0.0, reply, Default::default());
     }),
-    ("agent-chat-working", |s| {
-        let fid = demo_task(s);
-        let page = s.b.new_tab(s.b.active_space, "https://ferries.example/sunday").ok();
-        if let Some(t) = page.and_then(|id| s.b.tab_mut(id)) {
-            t.title = "Sunday ferries".into();
-            t.loading = false;
-        }
-        crate::agent_task::attach(s, fid, DEMO_TASK);
-        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
-        if let Some(id) = page {
-            crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);
-        }
-        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
+    // The person's agent as its pill (`agent_pill.rs`): at work, out of the way, asking, over; and
+    // its card, opened with ⌥↵.
+    ("agent-pill", |s| {
+        demo_agent(s);
     }),
-    ("agent-chat-question", |s| {
-        let fid = demo_task(s);
-        crate::agent_task::attach(s, fid, DEMO_TASK);
+    ("agent-pill-minimized", |s| {
+        demo_agent(s);
+        demo_put_away(s);
+    }),
+    ("agent-pill-strip", |s| {
+        demo_agent(s);
+        demo_put_away(s);
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
+    ("agent-pill-asks", |s| {
+        demo_agent_asks(s);
+    }),
+    ("agent-pill-put-off", |s| {
+        demo_agent_asks(s);
+        demo_put_away(s);
+    }),
+    // A press Lointain holds, in its own words.
+    ("agent-pill-held", |s| {
+        let fid = demo_agent(s);
         let (reply, _) = std::sync::mpsc::channel();
-        crate::agent_rows::ask(s, fid, "Check the return ferry too?", Some("Yes"), Some("No"), 3600, 0.0, reply, Default::default());
+        demo_on(s, fid, "Mill Street Hall");
+        crate::agent_rows::hold(s, fid, "Press “Confirm booking” on millstreethall.example?", 0.0, reply, Default::default());
+        let id = s.agent_rows.desk.on(fid).map(|q| q.id).unwrap_or_default();
+        s.agent_rows.desk.explain(fid, id, "£280");
     }),
-    ("agent-chat", |s| {
-        let fid = demo_task(s);
-        crate::agent_task::attach(s, fid, DEMO_TASK);
-        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
-        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry leaves at 17:45.\n\nBoard at Pier 2 by 17:30. The crossing takes 35 minutes.".into())));
+    ("agent-pill-answered", |s| {
+        demo_agent_answers(s);
+    }),
+    // The folder opened: its answer is one press away, not said twice.
+    ("agent-pill-folder", |s| {
+        let fid = demo_agent_answers(s);
+        let space = s.b.active_space;
+        let _ = s.b.set_folder_open(space, fid, true);
+    }),
+    // The answer closed: its folder is on the shelf.
+    ("agent-pill-closed", |s| {
+        demo_agent_answers(s);
+        crate::agent_pill::scene_closed(s);
+    }),
+    ("agent-pill-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
+    // A notice makes room for the pill.
+    ("agent-pill-notice", |s| {
+        demo_agent(s);
+        s.notify_success("Link copied");
+    }),
+    ("agent-pill-split", |s| {
+        demo_agent(s);
+        let tabs: Vec<_> = s.b.current().tabs.clone();
+        let _ = s.b.split(tabs[0], tabs[1], lointain_core::Side::Right);
+    }),
+    ("agent-card", |s| {
+        let fid = demo_agent(s);
+        crate::agent_task::add(s, fid, "only ones with parking");
+        demo_card(s);
+    }),
+    ("agent-card-asks", |s| {
+        demo_agent_asks(s);
+        demo_card(s);
+    }),
+    ("agent-card-answered", |s| {
+        demo_agent_answers(s);
+        demo_card(s);
+    }),
+    ("agent-card-long", |s| {
+        demo_long_answer(s);
+        demo_card(s);
+    }),
+    ("agent-card-failed", |s| {
+        demo_failed(s, Outcome::Offline, None);
+        demo_card(s);
+    }),
+    // Words typed in the bar while it is on a task: they join it, or come next.
+    ("ask-bar-busy", |s| {
+        demo_agent(s);
+        demo_put_away(s);
+        demo_ask_bar(s);
+        s.bar.query = rune::TextEdit::new("only ones with parking");
+        s.bar.last_len = s.bar.query.text.len();
+        s.bar.held = crate::bar_modifiers::Held::Option;
     }),
     ("ask-answered", |s| {
         let fid = demo_task_at_work(s);
@@ -1469,8 +1529,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_task::stop(s, fid);
         demo_task_over(s);
     }),
-    // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its
-    // conversation, in the Space of the other previews (`scripts/welcome-agent-preview.sh`).
+    // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its answer, in
+    // the Space of the other previews (`scripts/welcome-agent-preview.sh`).
     ("welcome-agent-preview", |s| {
         demo_welcome_task(s);
     }),
@@ -1479,10 +1539,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("site-agent", |s| {
         let fid = demo_welcome_run(s);
         crate::agent_rows::say(s, fid, "comparing the Sunday trains");
+        // The site draws its own page over the window's: the agent is where that leaves it seen.
+        demo_put_away(s);
     }),
     ("ask-keys", |s| {
-        let fid = demo_task_at_work(s);
-        sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Stop));
+        demo_failed(s, Outcome::Offline, None);
+        let fid = s.pills.of(s.b.active_space).expect("the task");
+        let _ = s.b.set_folder_open(s.b.active_space, fid, true);
+        sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Again));
     }),
     ("agent-asks-private", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -3715,6 +3779,8 @@ fn demo_ask_bar(s: &mut State) {
 
 /// The task handed over in the Space on screen: nothing is started for it in a scene.
 fn demo_task(s: &mut State) -> lointain_core::FolderId {
+    // The pill is a window of its own live, and inside the main one in a scene.
+    s.bar_inline = true;
     crate::agent_task::ask(s, DEMO_TASK, 0.0).expect("a task in the demo")
 }
 
@@ -3734,16 +3800,95 @@ fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
             t.title = title.into();
             t.loading = false;
         }
+        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, -20.0);
     }
     fid
 }
 
+/// An agent two minutes into a task over several tabs, one of them the person's.
+fn demo_agent(s: &mut State) -> lointain_core::FolderId {
+    use lointain_core::agent_row::Verb;
+    s.bar_inline = true;
+    let sp = s.b.active_space;
+    let fid = crate::agent_task::ask(s, "Find a hall for 40 people in March", 0.0).expect("a task in the demo");
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+    if let Some(log) = s.runs.log_mut(fid) {
+        log.started_ms = -124_000;
+    }
+    let mine = s.b.new_tab(sp, "https://notes.example/team-day").expect("a tab");
+    if let Some(t) = s.b.tab_mut(mine) {
+        t.title = "Team day, plan".into();
+        t.loading = false;
+    }
+    crate::agent_rows::note(s, fid, mine, Verb::Read, 0.0);
+    crate::agent_rows::say(s, fid, "budget is £300");
+    for (url, title, said) in [
+        ("https://northgate.example/hire", "Northgate Rooms", Some("free 14 March, £320")),
+        ("https://millstreethall.example/prices", "Mill Street Hall", Some("free 14 March, £280")),
+        ("https://oldlibrary.example/book", "The Old Library", Some("too small: 25 people")),
+        ("https://quayside.example/studio", "Quayside Studio", None),
+    ] {
+        let id = s.b.new_tab_in_folder(sp, fid, url).expect("the folder");
+        s.runs.opened(fid, id);
+        if let Some(t) = s.b.tab_mut(id) {
+            t.title = title.into();
+            t.loading = false;
+        }
+        crate::agent_rows::note(s, fid, id, Verb::Read, 0.0);
+        if let Some(words) = said {
+            crate::agent_rows::say(s, fid, words);
+        }
+    }
+    if let Some(log) = s.runs.log_mut(fid) {
+        log.said = Some("comparing four halls".into());
+    }
+    fid
+}
+
+/// The agent of `fid` goes back to its page titled `title`.
+fn demo_on(s: &mut State, fid: lointain_core::FolderId, title: &str) {
+    let tab = s.b.current().folder(fid).and_then(|f| f.tabs.iter().copied().find(|&t| s.b.tab(t).is_some_and(|t| t.title == title))).expect("one of its tabs");
+    crate::agent_rows::note(s, fid, tab, lointain_core::agent_row::Verb::Click, 0.0);
+}
+
+fn demo_agent_asks(s: &mut State) {
+    let fid = demo_agent(s);
+    demo_on(s, fid, "Mill Street Hall");
+    let (reply, _) = std::sync::mpsc::channel();
+    crate::agent_rows::ask(s, fid, "Book Mill Street Hall for £280?", Some("Yes, book it"), Some("Not now"), 3600, 0.0, reply, Default::default());
+    crate::agent_rows::explain(s, fid, "Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.");
+}
+
+fn demo_agent_answers(s: &mut State) -> lointain_core::FolderId {
+    let fid = demo_agent(s);
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.".into())));
+    crate::agent_rows::settle_buttons(s);
+    fid
+}
+
+fn demo_put_away(s: &mut State) {
+    crate::agent_pill::put_away_now(s);
+}
+
+/// The agent's card, open as ⌥↵ opens it.
+fn demo_card(s: &mut State) {
+    s.bar.open = true;
+    s.bar_inline = true;
+    s.bar.mode = state::BarMode::Agent;
+    s.bar.query = rune::TextEdit::new("");
+    s.bar.sel = usize::MAX;
+    crate::agent_pill::scene_card(s);
+}
+
 fn demo_welcome_task(s: &mut State) {
     let fid = demo_welcome_run(s);
-    crate::agent_task::attach(s, fid, "When does the last train back from Bolzano leave on Sunday?");
-    crate::agent_rows::say(s, fid, "Comparing the Sunday timetables");
-    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
+    for (id, said) in s.b.current().folder(fid).map(|f| f.tabs.clone()).unwrap_or_default().into_iter().zip(["bus 180 until 23:10", "last train at 22:32"]) {
+        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);
+        crate::agent_rows::say(s, fid, said);
+    }
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.".into())));
     demo_task_over(s);
+    demo_card(s);
 }
 
 /// The other previews' Space with a task at work beside its article.

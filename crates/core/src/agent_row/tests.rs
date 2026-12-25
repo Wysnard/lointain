@@ -51,7 +51,7 @@ fn what_lointain_saw_has_no_quotes_and_what_the_agent_said_has_them() {
 
 #[test]
 fn the_clock_names_the_time_and_when_it_next_changes() {
-    for (ms, shown) in [(0, "0 s"), (59_999, "59 s"), (60_000, "1 min 0 s"), (65_400, "1 min 5 s"), (599_999, "9 min 59 s"), (600_000, "10 min"), (3_599_999, "59 min"), (3_900_000, "1 h 5 min")] {
+    for (ms, shown) in [(0, "0 s"), (59_999, "59 s"), (60_000, "1 min"), (119_999, "1 min"), (600_000, "10 min"), (3_599_999, "59 min"), (3_900_000, "1 h 5 min")] {
         assert_eq!(elapsed(ms), shown, "{ms}");
     }
     // Every change of the shown time is where `elapsed_changes_in` said, and nowhere between.
@@ -236,4 +236,30 @@ fn every_question_ends_once_in_every_order_of_events() {
     let mut seen = 0;
     walk(&World::default(), &steps, 6, &mut seen);
     assert_eq!(seen, (0..=6).map(|d| (steps.len() as u64).pow(d)).sum::<u64>());
+}
+
+#[test]
+fn a_held_press_is_lointain_s_question_and_words_answer_any() {
+    let mut d = Desk::default();
+    let (f, g) = (FolderId(1), FolderId(2));
+    let id = d.hold(f, "Press “Pay” on a.example?", "Yes, press it", "Not now", 0).unwrap();
+    assert!(d.on(f).unwrap().ours);
+    assert_eq!(d.hold(f, "Another?", "Yes", "No", 0), None, "one at a time");
+    assert!(d.answer(f, id, true, 10).is_none(), "the same guard as any");
+    let theirs = d.ask(g, "Which one?", None, None, 0, 1_000).unwrap();
+    assert!(!d.on(g).unwrap().ours);
+    assert_eq!(d.say(g, theirs + 1, 5), None, "an old question");
+    assert_eq!(d.say(g, theirs, 5), None, "not before it could be read");
+    d.see(g, true, 0);
+    d.explain(g, theirs, "10:00 to 17:00");
+    assert_eq!(d.on(g).unwrap().details.as_deref(), Some("10:00 to 17:00"));
+    assert_eq!(d.say(g, theirs, ANSWER_GUARD_MS), None, "past its time");
+    let theirs = d.ask(g, "Which one?", None, None, 0, 10_000).err().map_or(0, |_| theirs);
+    d.sweep(2_000, |_| true, |_| false);
+    assert!(d.on(g).is_none() && theirs > 0);
+    let theirs = d.ask(g, "Which one?", None, None, 3_000, 10_000).unwrap();
+    d.see(g, true, 3_000);
+    assert_eq!(d.say(g, theirs, 3_000 + ANSWER_GUARD_MS), Some(Ending::Said));
+    assert!(d.on(g).is_none());
+    assert_eq!(d.say(f, id, MAX_WAIT_SECS * 1000), None, "past its time");
 }

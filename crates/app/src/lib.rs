@@ -3,6 +3,7 @@
 // Off macOS the app is compiled only for the headless tests (CI): what needs a Mac is left out.
 #![cfg_attr(not(target_os = "macos"), allow(unused))]
 
+pub mod agent_pill;
 pub mod agent_proc;
 pub mod agent_rows;
 pub mod agent_task;
@@ -134,6 +135,9 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
         if want_status
             && let Some(layer) = link_status::inline_layer(s, cx)
         {
+            stack = stack.child(layer.absolute(0.0, 0.0));
+        }
+        if let Some(layer) = agent_pill::inline_layer(s, cx) {
             stack = stack.child(layer.absolute(0.0, 0.0));
         }
         if want_toast {
@@ -318,7 +322,7 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     match o {
         Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
-        Overlay::Toast | Overlay::NavHistory => w.set_color_scheme(of(chrome_dark)),
+        Overlay::Toast | Overlay::NavHistory | Overlay::Agent => w.set_color_scheme(of(chrome_dark)),
         _ => {}
     }
 }
@@ -432,6 +436,7 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
         (Overlay::Preview, s.preview_overlay_rect.is_some() || s.link_preview.is_some()),
         (Overlay::Quick, s.quick_window_rect.is_some() || s.quick_preview.is_some()),
         (Overlay::NavHistory, s.nav_history.overlay_rect.is_some() || s.nav_history.is_visible()),
+        (Overlay::Agent, s.pills.overlay_rect.is_some()),
     ];
     let mut earliest = f64::INFINITY;
     for (o, is_active) in active {
@@ -583,6 +588,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= ipc::poll(s, tx);
     changed |= agent_rows::poll(s, clock, tx);
     changed |= agent_task::poll(s, clock, tx);
+    changed |= agent_pill::poll(s, clock, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
@@ -686,6 +692,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_nav_history_overlay(s, tx);
     place_hover_overlay(s, tx);
     link_status::place_overlay(s, tx);
+    place_agent(s, tx);
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     s.save_session();
@@ -818,6 +825,7 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
         (Overlay::Peek, &s.peek_window),
         (Overlay::Toast, &s.toast_window),
         (Overlay::NavHistory, &s.nav_history.overlay_window),
+        (Overlay::Agent, &s.pills.window),
     ] {
         if let Some(w) = w {
             apply_overlay_scheme(o, w, dark, chrome_dark);
@@ -1055,10 +1063,32 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
     }
 }
 
+// ---- Placing the notices: the agent's pill and the toast -------------------------------------------
+
+/// The agent's pill: over the page's foot, or nowhere.
+fn place_agent(s: &mut State, tx: &mut Tx) {
+    let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
+    if want.is_some() {
+        ensure_overlay(s, Overlay::Agent, tx);
+    }
+    if want == s.pills.overlay_rect && (want.is_none() || s.pills.attached) {
+        return;
+    }
+    let shown = match &s.pills.window {
+        Some(w) => overlay::show_toast(s.engine.as_mut(), w, want), // sweep: allow, needs the agent overlay window, which a headless run has none of
+        None => false,
+    };
+    s.pills.attached = want.is_some() && shown;
+    if shown || want.is_none() {
+        s.pills.overlay_rect = want;
+    }
+}
+
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
-        let card = card_rect(s, laid);
+        let mut card = card_rect(s, laid);
+        card[3] -= agent_pill::clearance(s);
         Some(toast::overlay_rect(card, s.toast_measured_size, toast::cap(s)))
     } else {
         None
@@ -1128,6 +1158,7 @@ fn mark_overlays_unattached(s: &mut State) {
     if s.drag_overlay_shown {
         s.drag_overlay_attached = false;
     }
+    s.pills.attached = false;
     if s.preview_overlay_rect.is_some() {
         s.preview_overlay_rect = None;
     }
@@ -1484,11 +1515,12 @@ pub enum Overlay {
     Preview,
     Quick,
     NavHistory,
+    Agent,
 }
 
 impl Overlay {
     /// Every overlay window, in the order `main` makes them.
-    pub const ALL: [Overlay; 9] = [
+    pub const ALL: [Overlay; 10] = [
         Overlay::Bar,
         Overlay::Drag,
         Overlay::Hover,
@@ -1498,6 +1530,7 @@ impl Overlay {
         Overlay::Preview,
         Overlay::Quick,
         Overlay::NavHistory,
+        Overlay::Agent,
     ];
 
     /// Its window spec, from the factory below (each says why its window is set up that way).
@@ -1512,6 +1545,7 @@ impl Overlay {
             Overlay::Preview => preview_window(),
             Overlay::Quick => quick_window(),
             Overlay::NavHistory => nav_history_window(),
+            Overlay::Agent => agent_window(),
         }
     }
 
@@ -1552,6 +1586,7 @@ impl Overlay {
                 (nav_history::PANEL_WIDTH, 260.0),
                 hidden_panel(nav_history::PANEL_RADIUS),
             ),
+            Overlay::Agent => (overlay::AGENT_KEY, "Lointain agent", (420.0, 42.0), hidden_panel(agent_pill::RADIUS)),
         }
     }
 
@@ -1574,6 +1609,7 @@ impl Overlay {
             Overlay::Preview => (&mut s.preview_window, Some(&mut s.preview_excluded)),
             Overlay::Quick => (&mut s.quick_window, Some(&mut s.quick_excluded)),
             Overlay::NavHistory => (&mut s.nav_history.overlay_window, Some(&mut s.nav_history.overlay_excluded)),
+            Overlay::Agent => (&mut s.pills.window, Some(&mut s.pills.excluded)),
         }
     }
 }
@@ -1646,6 +1682,12 @@ pub fn quick_window() -> rune::SharedWindowSpec<State> {
 /// page windows so the 275pt list never clips behind CEF in left/right sidebar, strip, peek, or split.
 pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
     Overlay::NavHistory.window(nav_history::overlay_view).on_key(nav_history::on_key)
+}
+
+/// The agent's pill over the page: a non-activating panel, so neither its coming nor a click on it
+/// takes the keys from the page.
+pub fn agent_window() -> rune::SharedWindowSpec<State> {
+    Overlay::Agent.window(agent_pill::overlay_view)
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
@@ -1809,6 +1851,7 @@ mod overlay_window_tests {
             Overlay::NavHistory => {
                 hidden().macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true))
             }
+            Overlay::Agent => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(agent_pill::RADIUS).shadow(true)),
         }
     }
 
@@ -1827,7 +1870,7 @@ mod overlay_window_tests {
             assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
             assert_eq!(options.min_size, Some(if o == Overlay::Quick { (360.0, 320.0) } else { (0.0, 0.0) }), "{o:?}");
             let panel = format!("{options:?}").contains("nonactivating_panel: true");
-            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory), "{o:?}");
+            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent), "{o:?}");
             // Every field, the macOS ones (panel, corner radius, shadow) included.
             assert_eq!(format!("{options:?}"), format!("{expected:?}"), "{o:?}: overlay options");
         }

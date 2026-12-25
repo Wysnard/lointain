@@ -4,6 +4,7 @@ run's own `lointain mcp`. It prints the stream-json lines Lointain reads and doe
 words say, one step per `;`:
 
   open URL       say WORDS      click TARGET     read           ask QUESTION
+  enter TARGET WORDS   (type them and press Return)
   finish WORDS   answer WORDS   sleep SECONDS    child          grandchild
   log FILE       (write each tool's answer there)
   pids FILE      (write the ids of what `child` and `grandchild` start)
@@ -84,7 +85,7 @@ def main(argv):
     tab = None
     sentence, answer = None, None
     for verb, _, arg in steps:
-        if verb in ("open", "read", "click", "say", "ask") and mcp is None:
+        if verb in ("open", "read", "click", "enter", "say", "ask") and mcp is None:
             mcp = Mcp(config)
         if verb == "log":
             LOG = arg
@@ -96,6 +97,9 @@ def main(argv):
             mcp.call("read", {"tab": tab})
         elif verb == "click":
             mcp.call("click", {"tab": tab, "target": arg})
+        elif verb == "enter":
+            target, _, words = arg.partition(" ")
+            mcp.call("type", {"tab": tab, "target": target, "text": words, "submit": True})
         elif verb == "say":
             mcp.call("say", {"step": arg})
         elif verb == "ask":

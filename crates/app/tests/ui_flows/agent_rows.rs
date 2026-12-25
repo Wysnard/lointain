@@ -51,22 +51,32 @@ fn a_running_row_says_what_its_tabs_are_doing_until_the_agent_says_its_own() {
     let fid = folder(&rt.state);
     let (say, clock) = (format!("folder-say-{}", fid.0), format!("folder-clock-{}", fid.0));
     assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
-    assert_eq!(texts_in(&rt, &clock), ["2 min 14 s"]);
+    assert_eq!(texts_in(&rt, &clock), ["2 min"]);
     let mark = info_of(&rt, &format!("folder-agent-{}", fid.0)).unwrap();
-    assert_eq!(mark.label.as_deref(), Some("Agent working: claude, 2 min 14 s"));
+    assert_eq!(mark.label.as_deref(), Some("Agent working: claude, 2 min"));
 
     // Its words are cleaned, capped and quoted as its own.
-    lointain::agent_rows::say(&mut rt.state, fid, "comparing\nprices \u{202e}");
+    rt.update(|s, tx| {
+        lointain::agent_rows::say(s, fid, "comparing\nprices \u{202e}");
+        tx.animated();
+    });
     frames(&mut rt, 70, 1.0 / 60.0);
     assert_eq!(texts_in(&rt, &say), ["Your agent: “comparing prices”"]);
-    lointain::agent_rows::say(&mut rt.state, fid, "");
+    rt.update(|s, tx| {
+        lointain::agent_rows::say(s, fid, "");
+        tx.animated();
+    });
     frames(&mut rt, 70, 1.0 / 60.0);
     assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
 }
 
 #[test]
 fn the_clock_redraws_once_a_second_while_in_view_and_not_at_all_out_of_view() {
-    let mut rt = run_scene("folders-agent", STANDARD, |_| {});
+    // Its first minute: later it says whole minutes.
+    let mut rt = run_scene("folders-agent", STANDARD, |s| {
+        let fid = folder(s);
+        s.runs.log_mut(fid).unwrap().started_ms = 0;
+    });
     frames(&mut rt, 60, 1.0 / 60.0);
     let fid = folder(&rt.state);
     let before = redraws();
@@ -117,6 +127,8 @@ fn the_sidebar_keys_reach_the_answers() {
     lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "a waiting question comes first, its folder");
+    // At the list's foot, it comes into view with both its answers, which then have their moment.
+    frames(&mut rt, 120, 1.0 / 60.0);
     press(&mut rt, Key::Down);
     frames(&mut rt, 4, 1.0 / 60.0);
     press(&mut rt, Key::Right);

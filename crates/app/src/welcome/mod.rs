@@ -160,7 +160,7 @@ impl DemoView {
 }
 
 /// What statement the welcome makes about the person's own agent, wherever it offers it.
-pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to the agent you already have. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. Follow its Agent tab and stop it any time.";
+pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to the agent you already have. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. It is told to ask before it pays, books or sends.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealKind {

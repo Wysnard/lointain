@@ -309,6 +309,9 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         .key("strip-right")
         .gap(4.0)
         .center_y();
+    if let Some(agent) = crate::agent_pill::strip(s, l, win_w >= 900.0) {
+        right_group = right_group.child(agent);
+    }
     if let Some(zb) = strip_zoom {
         right_group = right_group.child(zb);
     }
@@ -385,9 +388,6 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
     let v = s.sidebar_shown.clamp(0.0, 1.0);
     let fallback_w = (window_w - s.theme.layout.sidebar_width * v - g - g * (1.0 - v)).max(0.0);
     let card_w = s.slot.map(|r| r[2]).unwrap_or(fallback_w);
-    if let Some(id) = s.b.current().active && s.b.tab(id).is_some_and(|t| t.url == "lointain://agent") {
-        return crate::answer::conversation(s, l, id);
-    }
     if s.settings_active() {
         return col()
             .grow(1.0)
