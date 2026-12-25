@@ -1,7 +1,11 @@
 //! Every page, and what is written by hand on it: when to use the component, and a pair of examples
 //! to follow and to avoid. The rest is read from the code.
 
-use crate::play;
+use lointain_ui::Look;
+use rune::El;
+
+use crate::parts::Width;
+use crate::{Docs, foundations, play};
 
 pub struct Page {
     /// Its address: `/<slug>.html`.
@@ -20,8 +24,31 @@ pub struct Page {
     pub when: &'static [&'static str],
     /// An example to follow and one to avoid, and why.
     pub pairs: &'static [[(&'static str, &'static str); 2]],
-    pub play: play::View,
+    pub play: Option<play::View>,
+    /// The functions it is put together from, when it is not one builder: `item` is empty then.
+    pub pieces: &'static [&'static str],
+    /// What a page about no component shows in place of examples and options.
+    pub sections: Option<fn(&Docs, &Look, Width) -> Vec<Section>>,
 }
+
+/// A part of such a page: its address, its heading, and what is under it.
+pub type Section = (&'static str, &'static str, El);
+
+const NONE: Page = Page {
+    slug: "",
+    title: "",
+    group: "",
+    lead: "",
+    plain: "",
+    import: "",
+    item: "",
+    prefix: "-",
+    when: &[],
+    pairs: &[],
+    play: None,
+    pieces: &[],
+    sections: None,
+};
 
 pub const ALL: &[Page] = &[
     Page {
@@ -48,7 +75,8 @@ pub const ALL: &[Page] = &[
                 ("dont_say_ok", "Yes or OK, which mean nothing alone, or a plain button when something is destroyed."),
             ],
         ],
-        play: play::button,
+        play: Some(play::button),
+        ..NONE
     },
     Page {
         slug: "icon-button",
@@ -65,7 +93,8 @@ pub const ALL: &[Page] = &[
             "When the icon could mean two things, use a button with words.",
         ],
         pairs: &[],
-        play: play::icon_button,
+        play: Some(play::icon_button),
+        ..NONE
     },
     Page {
         slug: "switch",
@@ -85,7 +114,25 @@ pub const ALL: &[Page] = &[
             ("do_name_what_is_on", "Name what is there when it is on."),
             ("dont_name_a_negative", "A negative name: on means not hidden, which takes a second to work out."),
         ]],
-        play: play::switch,
+        play: Some(play::switch),
+        ..NONE
+    },
+    Page {
+        slug: "checkbox",
+        title: "Checkbox",
+        group: "Inputs",
+        lead: "Picks any number of things from a list.",
+        plain: "plain_checkbox",
+        import: "use lointain_ui::inputs::Checkbox;",
+        item: "Checkbox",
+        prefix: "checkbox_",
+        when: &[
+            "Use checkboxes to pick some things from a list, and act on them with a button afterwards.",
+            "For a setting that takes effect at once, use a switch.",
+            "To pick exactly one of a few, use a segmented control.",
+        ],
+        play: Some(play::checkbox),
+        ..NONE
     },
     Page {
         slug: "segmented-control",
@@ -105,7 +152,8 @@ pub const ALL: &[Page] = &[
             ("do_a_few_short_options", "A few options, a word or two each."),
             ("dont_say_on_and_off", "On and Off as options: that is a switch."),
         ]],
-        play: play::segmented,
+        play: Some(play::segmented),
+        ..NONE
     },
     Page {
         slug: "dropdown",
@@ -125,7 +173,8 @@ pub const ALL: &[Page] = &[
             ("do_a_list_that_grows", "A list that can grow, with the picked option in view."),
             ("dont_hide_two_options", "Two short options: the other one is hidden for no reason."),
         ]],
-        play: play::dropdown,
+        play: Some(play::dropdown),
+        ..NONE
     },
     Page {
         slug: "text-field",
@@ -145,7 +194,198 @@ pub const ALL: &[Page] = &[
             ("do_label_the_field", "A label that stays, and an example of what to type."),
             ("dont_only_a_placeholder", "Only a placeholder: once something is typed, nothing says what the field is for."),
         ]],
-        play: play::field,
+        play: Some(play::field),
+        ..NONE
+    },
+    Page {
+        slug: "menu",
+        title: "Menu",
+        group: "Over the page",
+        lead: "A short list of things to do, which opens where it was asked for.",
+        plain: "plain_menu",
+        import: "use lointain_ui::menu::{self, MenuItem};",
+        item: "MenuItem",
+        prefix: "menu_",
+        when: &[
+            "Use a menu for what can be done to one thing: a tab, a folder, a link.",
+            "Start with what people do most. Put what destroys something last, after a line.",
+            "To pick a value rather than do something, use a dropdown: it is made of the same rows.",
+        ],
+        play: Some(play::menu),
+        ..NONE
+    },
+    Page {
+        slug: "dialog",
+        title: "Dialog",
+        group: "Over the page",
+        lead: "Asks a question that has to be answered first.",
+        plain: "plain_dialog",
+        import: "use lointain_ui::dialog::Dialog;",
+        item: "Dialog",
+        prefix: "dialog_",
+        when: &[
+            "Use a dialog before something that can’t be undone, or when an answer is needed to go on.",
+            "When it can be undone, do it at once and offer Undo in a notice.",
+            "Ask in the title, say what will happen under it, and name the answer on the button.",
+        ],
+        pairs: &[[
+            ("do_ask_in_the_title", "The title asks, and the button says the same verb."),
+            ("dont_ask_are_you_sure", "“Are you sure?” says nothing about what will happen."),
+        ]],
+        play: Some(play::dialog),
+        ..NONE
+    },
+    Page {
+        slug: "notice",
+        title: "Notice",
+        group: "Over the page",
+        lead: "Says what just happened, offers to take it back, and goes away by itself.",
+        plain: "plain_notice",
+        import: "use lointain_ui::notice::Notice;",
+        item: "Notice",
+        prefix: "notice_",
+        when: &[
+            "Use a notice after something the person did, when they may not see its result or may want it back.",
+            "Keep it to a few words and one action. It is gone in a few seconds, so nothing in it can be needed later.",
+            "For something that stays wrong until it is fixed, use a message where the problem is.",
+        ],
+        play: Some(play::notice),
+        ..NONE
+    },
+    Page {
+        slug: "message",
+        title: "Message",
+        group: "Labels",
+        lead: "A sentence in the page, right where it matters.",
+        plain: "plain_message",
+        import: "use lointain_ui::labels::Message;",
+        item: "Message",
+        prefix: "message_",
+        when: &[
+            "Use a message for something to know before going on, or a problem that stays until it is fixed.",
+            "Say what is wrong and what to do about it.",
+            "For something that just happened and needs no answer, use a notice.",
+        ],
+        pairs: &[[
+            ("do_say_what_to_do", "Says what is wrong, with the way out beside it."),
+            ("dont_only_say_error", "Says that something failed, but not what, or what to do."),
+        ]],
+        play: Some(play::message),
+        ..NONE
+    },
+    Page {
+        slug: "badge",
+        title: "Badge",
+        group: "Labels",
+        lead: "A word or a number beside a name.",
+        plain: "plain_badge",
+        import: "use lointain_ui::labels::Badge;",
+        item: "Badge",
+        prefix: "badge_",
+        when: &[
+            "Use a badge for a count, a state, or the Space something belongs to.",
+            "One or two words. A sentence is a message.",
+            "Leave most of them quiet: a strong one only stands out when it is alone.",
+        ],
+        play: Some(play::badge),
+        ..NONE
+    },
+    Page {
+        slug: "key-cap",
+        title: "Key cap",
+        group: "Labels",
+        lead: "A key to press, drawn as a key.",
+        plain: "plain_key_cap",
+        import: "use lointain_ui::bar;",
+        prefix: "key_cap_",
+        when: &[
+            "Use a key cap where the keys are the point: the command bar’s foot, a list of shortcuts.",
+            "Inside a button or a menu row, use its own `keys` option instead: plain text, so it does not compete with the words.",
+        ],
+        pieces: &["key_cap", "return_cap", "hint", "row_number"],
+        ..NONE
+    },
+    Page {
+        slug: "tab-row",
+        title: "Tab row",
+        group: "Lists",
+        lead: "One page in the sidebar’s list.",
+        plain: "plain_tab_row",
+        import: "use lointain_ui::sidebar;",
+        prefix: "tab_row_",
+        when: &[
+            "Use it for anything that sits in the sidebar’s list: a tab, a kept link, a finished download.",
+            "The row on screen is lifted. Only one is.",
+        ],
+        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "close_button", "keys_on"],
+        ..NONE
+    },
+    Page {
+        slug: "tile",
+        title: "Tile",
+        group: "Lists",
+        lead: "A page that is always there, as an icon only.",
+        plain: "plain_tile",
+        import: "use lointain_ui::sidebar;",
+        prefix: "tile_",
+        when: &["Use tiles for a handful of pages people know by their icon. With more than eight, a list is quicker to read."],
+        pieces: &["pin_tile", "pin_active", "pin_chosen", "pin_hover"],
+        ..NONE
+    },
+    Page {
+        slug: "result-row",
+        title: "Result row",
+        group: "Lists",
+        lead: "One thing the command bar found, and what Return does with it.",
+        plain: "plain_result_row",
+        import: "use lointain_ui::bar;",
+        prefix: "result_row_",
+        when: &[
+            "Use it for a list that is moved through with the arrow keys and answered with Return.",
+            "Only the selected row says what Return does.",
+        ],
+        pieces: &["result_row", "result_lead", "result_title", "result_words", "select_row", "action_cue"],
+        ..NONE
+    },
+    Page {
+        slug: "colour",
+        title: "Colour",
+        group: "Foundations",
+        lead: "Near-black on white. Colour comes from the Space, and from nothing else.",
+        when: &[
+            "Take a colour from `Look` by what it is for, never as a hex value: the two looks then both work.",
+            "Red is for what destroys something. It is not for getting attention.",
+            "Words need a contrast of at least 4.5 on what is behind them. The numbers above are measured.",
+        ],
+        sections: Some(foundations::colour),
+        ..NONE
+    },
+    Page {
+        slug: "type",
+        title: "Type",
+        group: "Foundations",
+        lead: "One family in a few sizes. Weight does more than size.",
+        when: &["Use one of the named styles. When none fits, `Look::font` takes a size and a weight.", "Write labels as sentences: a capital for the first word only."],
+        sections: Some(foundations::kind),
+        ..NONE
+    },
+    Page {
+        slug: "shape",
+        title: "Shape",
+        group: "Foundations",
+        lead: "Corners, sizes and shadows, from the smallest control to the whole page.",
+        when: &["The further something floats over the page, the rounder its corners and the wider its shadow.", "Controls in one row have one height."],
+        sections: Some(foundations::shape),
+        ..NONE
+    },
+    Page {
+        slug: "icons",
+        title: "Icons",
+        group: "Foundations",
+        lead: "One set, drawn with one line. Press an icon to copy its name.",
+        when: &["Use an icon people know, or put words beside it.", "One icon means one thing everywhere: the box is always Let go, the bin always Delete."],
+        sections: Some(foundations::icons),
+        ..NONE
     },
 ];
 

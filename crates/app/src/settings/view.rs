@@ -1,5 +1,6 @@
 pub(super) use lointain_ui::inputs::{Segmented, Switch, active_accent, muted_fg, quiet_line};
 use lointain_ui::field::Field;
+use lointain_ui::labels::Message;
 use lointain_ui::button::{Button, IconButton};
 
 use super::*;
@@ -410,29 +411,16 @@ fn content_pane(
         && fb.field == FeedbackField::Global
         && (fb.is_err || compact)
     {
-        let bg = if fb.is_err { err_bg(l) } else { l.space.alpha(if l.dark { 0.20 } else { 0.12 }) };
-        let fg = if fb.is_err { err_fg(l) } else { l.ink };
-        let bd = if fb.is_err { err_border(l) } else { l.line };
-        let mut banner = row()
-            .key("settings-global-feedback")
-            .w_full()
-            .min_w(0.0)
-            .px(12.0)
-            .py(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(s.theme.radius.control)
-            .fill(bg)
-            .border(1.0, bd)
-            .child(text(fb.msg.clone()).font(l.small()).color(fg).wrap().grow(1.0).min_w(0.0));
+        let mut banner = Message::new(l, fb.msg.clone()).error(fb.is_err);
         if fb.is_err {
-            banner = banner.child(
+            banner = banner.action(
                 IconButton::new(l, &icons::CLOSE, "Dismiss error").small().press(|s: &mut State, tx: &mut rune::Tx| {
                     s.settings.feedback = None;
                     tx.animated();
                 }).key("settings-feedback-dismiss"),
             );
         }
+        let banner = banner.view().key("settings-global-feedback");
         inner = inner.child(banner);
     }
 
@@ -2347,28 +2335,11 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     tx.animated();
                 }).key(format!("settings-key-conflict-cancel-{id}")).label("Cancel shortcut replacement");
                 item_col = item_col.child(
-                    row()
-                        .key(format!("settings-key-conflict-{id}"))
-                        .w_full()
-                        .min_w(0.0)
-                        .px(12.0)
-                        .py(8.0)
-                        .gap(8.0)
-                        .flex_wrap()
-                        .center_y()
-                        .radius(r)
-                        .fill(err_bg(l))
-                        .border(1.0, err_border(l))
-                        .child(icon(&icons::ALERT, 14.5).color(err_fg(l)))
-                        .child(
-                            text(format!("{} is already used by {}.", conflict.chord.glyphs(), conflict.other_title))
-                                .font(l.font(12.0, 500.0))
-                                .color(err_fg(l))
-                                .wrap()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .child(row().gap(6.0).center_y().child(replace_btn).child(cancel_btn)),
+                    Message::new(l, format!("{} is already used by {}.", conflict.chord.glyphs(), conflict.other_title))
+                        .error(true)
+                        .action(row().gap(6.0).center_y().child(replace_btn).child(cancel_btn))
+                        .view()
+                        .key(format!("settings-key-conflict-{id}")),
                 );
             } else if let Some(msg) = field_has_err(s, &FeedbackField::Shortcut(id_owned)) {
                 item_col = item_col.child(inline_err_text(l, msg));

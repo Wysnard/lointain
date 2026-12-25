@@ -1,0 +1,234 @@
+//! Menus: the card that floats, its rows, the line between groups and the word over one. The tab
+//! and page menus, a dropdown's options and the lists behind a toolbar button are all made of these.
+
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, Tx, col, el, icon, row, text};
+
+use crate::{Edges, Look, color, contact_shadow, icons};
+
+/// The height of a row, of the line between two groups with the room around it, and the room
+/// between the card's edge and its rows. A menu that must know its height before it is drawn adds
+/// these up.
+pub const ROW_H: f32 = 31.0;
+pub const LINE_H: f32 = 11.0;
+pub const PAD: f32 = 6.0;
+pub const RADIUS: f32 = 12.0;
+
+/// What a menu is drawn with.
+pub struct Colors {
+    pub fill: Color,
+    /// The hairline around the card, and the lighter one just inside it.
+    pub edge: Color,
+    pub rim: Color,
+    pub line: Color,
+    pub ink: Color,
+    pub muted: Color,
+    pub lit: Color,
+    pub danger_ink: Color,
+    pub danger_lit: Color,
+    pub far: (f32, f32, Color),
+    pub near: Shadow,
+}
+
+/// The colours of a menu; `glass` when the system blurs what is behind it.
+pub fn colors(l: &Look, glass: bool) -> Colors {
+    let fill = color(if l.dark { "#201D2C" } else { "#FEFEFE" }).alpha(if glass { 0.96 } else { 1.0 });
+    if l.dark {
+        Colors {
+            fill,
+            edge: l.bar_border_or(Color::WHITE.alpha(0.09)),
+            rim: l.ink.alpha(0.06),
+            line: Color::WHITE.alpha(0.09),
+            ink: color("#EFECFA"),
+            muted: color("#BDB7D3"),
+            lit: color("#383248"),
+            danger_ink: color("#FFAFA6"),
+            danger_lit: color("#482C38"),
+            far: (10.0, 28.0, Color::BLACK.alpha(0.52)),
+            near: contact_shadow(6.0, Color::BLACK.alpha(0.30)),
+        }
+    } else {
+        Colors {
+            fill,
+            edge: Color::BLACK.alpha(0.09),
+            rim: Color::WHITE.alpha(if glass { 0.65 } else { 0.45 }),
+            line: Color::BLACK.alpha(0.09),
+            ink: color("#212123"),
+            muted: color("#606168"),
+            lit: color("#171717").alpha(0.065),
+            danger_ink: color("#AC3528"),
+            danger_lit: color("#FCECE8"),
+            far: (7.0, 25.0, Color::BLACK.alpha(0.12)),
+            near: contact_shadow(5.0, Color::BLACK.alpha(0.07)),
+        }
+    }
+}
+
+/// One row of a menu.
+pub struct MenuItem<'a> {
+    l: &'a Look,
+    words: String,
+    lead: Option<El>,
+    glyph: Option<&'static Icon>,
+    keys: String,
+    checked: bool,
+    submenu: bool,
+    danger: bool,
+    disabled: bool,
+    lit: bool,
+}
+
+impl<'a> MenuItem<'a> {
+    /// A row that says `words`.
+    pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
+        MenuItem { l, words: words.into(), lead: None, glyph: None, keys: String::new(), checked: false, submenu: false, danger: false, disabled: false, lit: false }
+    }
+
+    /// An icon before the words.
+    pub fn icon(mut self, glyph: &'static Icon) -> Self {
+        self.glyph = Some(glyph);
+        self
+    }
+
+    /// Something else before the words: a Space's dot, or a page's icon.
+    pub fn lead(mut self, lead: El) -> Self {
+        self.lead = Some(lead);
+        self
+    }
+
+    /// The keyboard shortcut that does the same, or another quiet word, at the end of the row.
+    pub fn keys(mut self, keys: impl Into<String>) -> Self {
+        self.keys = keys.into();
+        self
+    }
+
+    /// A check mark: this is the picked one, or it is on.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// An arrow: it leads to more rows.
+    pub fn submenu(mut self, submenu: bool) -> Self {
+        self.submenu = submenu;
+        self
+    }
+
+    /// Turns red when it is pointed at, for an action that destroys something.
+    pub fn danger(mut self, danger: bool) -> Self {
+        self.danger = danger;
+        self
+    }
+
+    /// Faded, and can't be pressed.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Lit, when the arrow keys have moved to it.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
+
+    /// Only what is seen, with its role and name: for a menu that has the keys itself.
+    pub fn face(self) -> El {
+        let MenuItem { l, .. } = self;
+        let c = colors(l, false);
+        let lit = self.lit && !self.disabled;
+        let hot = if self.danger { c.danger_ink } else { c.ink };
+        let shade = |rest: Color| if lit && self.danger { hot } else { rest };
+        let end = |g: &'static Icon| icon(g, 13.0).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0);
+        let mut r = row()
+            .role("menuitem")
+            .label(self.words.clone())
+            .aria_disabled(self.disabled)
+            .w_full()
+            .h(ROW_H)
+            .px(9.0)
+            .gap(10.0)
+            .center_y()
+            .shrink_by(0.0)
+            .radius(RADIUS - PAD)
+            .fill(match (lit, self.danger) {
+                (false, _) => Color::TRANSPARENT,
+                (true, false) => c.lit,
+                (true, true) => c.danger_lit,
+            });
+        if let Some(lead) = self.lead {
+            r = r.child(lead);
+        } else if let Some(g) = self.glyph {
+            r = r.child(icon(g, 15.0).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
+        }
+        // The words take the room themselves: a spacer would cost the row a second gap, and cut
+        // "Let go of Space…" short of its key.
+        r = r.child(text(self.words).font(l.font(12.5, 450.0)).color(shade(c.ink)).group_color(hot).truncate().min_w(0.0).grow(1.0));
+        if self.checked {
+            r = r.child(end(&icons::CHECK));
+        }
+        // After the check, so the words at the ends of the rows line up.
+        if !self.keys.is_empty() {
+            r = r.child(text(self.keys).font(l.font(12.0, 400.0)).color(shade(c.muted)).group_color(if self.danger { hot } else { c.muted }).shrink_by(0.0));
+        }
+        if self.submenu {
+            r = r.child(end(&icons::CHEVRON_RIGHT));
+        }
+        if self.disabled { r.opacity(0.45).cursor(Cursor::Default) } else { r }
+    }
+
+    /// The row, which runs `f`: a click, Return or Space.
+    pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let c = colors(self.l, false);
+        let (hover, disabled) = (if self.danger { c.danger_lit } else { c.lit }, self.disabled);
+        let r = self.face().focusable(!disabled);
+        if disabled { r } else { r.hover_group().press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
+    }
+}
+
+/// The line between two groups of rows.
+pub fn line(l: &Look) -> El {
+    el().w_full().px(7.0).py(5.0).shrink_by(0.0).child(el().w_full().h(1.0).fill(colors(l, false).line))
+}
+
+/// The word over a group of rows.
+pub fn heading(l: &Look, words: &str) -> El {
+    row().w_full().px(9.0).pt(4.0).pb(2.0).shrink_by(0.0).child(text(words.to_string()).font(l.label()).color(colors(l, false).muted))
+}
+
+/// The card that floats, around `rows`. It scrolls when it is given less height than it needs.
+/// With `glass`, `behind` puts the blur on the layer under the rows.
+pub fn card(l: &Look, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
+    let c = colors(l, glass.is_some());
+    let list = col().w_full().shrink().min_h(0.0).scroll(ScrollSpec::default()).child(col().w_full().children(rows));
+    let layer = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).clip_rounded(RADIUS).fill(c.fill).border(1.0, c.rim).child(list);
+    let layer = match glass {
+        Some(behind) => behind(layer),
+        None => layer,
+    };
+    col().role("menu").radius(RADIUS).shade(Some(c.far)).box_shadow(c.near).outline(1.0, 0.0, c.edge).child(layer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wcag::{blend, wcag_contrast};
+    use lointain_core::theme::{Theme, night};
+
+    #[test]
+    fn a_menu_reads_in_both_looks() {
+        let air = Theme::default_theme();
+        for (theme, page) in [(&air, Color::WHITE), (&night(&air), color("#12101A"))] {
+            let c = colors(&Look::new(theme, theme.space_color(0)), true);
+            let fill = blend(c.fill, page);
+            for (what, ink, on, least) in [
+                ("words", c.ink, fill, 7.0),
+                ("words when lit", c.ink, blend(c.lit, fill), 4.5),
+                ("keys", c.muted, fill, 4.5),
+                ("keys when lit", c.muted, blend(c.lit, fill), 4.5),
+                ("red words", c.danger_ink, blend(c.danger_lit, fill), 4.5),
+            ] {
+                assert!(wcag_contrast(ink, on) >= least, "{what}: {:.2}", wcag_contrast(ink, on));
+            }
+        }
+    }
+}

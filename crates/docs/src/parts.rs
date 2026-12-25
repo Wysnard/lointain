@@ -168,3 +168,15 @@ pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
     }
     t
 }
+
+/// The functions a component is put together from, a row each.
+pub fn pieces(l: &Look, w: Width, rows: Vec<(String, String)>) -> El {
+    let mut table = col().key("pieces-table").w_full().mt(16.0);
+    for (name, about) in rows {
+        let name = text(name.clone()).key(format!("piece-{name}")).font(TextStyle::new(13.0, 500.0).mono()).color(l.ink).selectable(true);
+        let about = prose(l, &about, 14.0, l.ink);
+        let r = if w == Width::Phone { col().gap(6.0).child(name).child(about) } else { row().w_full().gap(20.0).items_start().child(name.w(210.0).shrink_by(0.0)).child(about.w(0.0).grow(1.0).min_w(0.0)) };
+        table = table.child(rule(l)).child(r.py(12.0));
+    }
+    table.child(rule(l))
+}

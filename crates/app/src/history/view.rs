@@ -2,15 +2,20 @@ use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
 };
+use lointain_ui::dialog::Dialog;
+use lointain_ui::dropdown::{Dropdown, MENUS};
 use lointain_ui::field::Field;
+use lointain_ui::inputs::Checkbox;
+use lointain_ui::labels::Badge;
+use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::button::{Button, IconButton, Size};
 use rune::{
-    Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, TextEdit, Transition, Tx, col, el,
+    Align, Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, Side, TextEdit, Transition, Tx, col, el,
     icon, row, spacer, text,
 };
 
 use super::{
-    HistoryModal, LIST_KEY, RowContextMenu, SEARCH_KEY, Shown, ToolbarMenu, ensure_history_active, menu_entries, now_and_today,
+    HistoryModal, LIST_KEY, RowContextMenu, MenuEntry, SEARCH_KEY, Shown, apply_menu_entry, ensure_history_active, filter_entries,
 };
 use crate::drag::{Drag, DragItem};
 use crate::icons;
@@ -41,10 +46,6 @@ fn row_selected_bg(l: &Look) -> Color {
 
 fn rail_color(l: &Look) -> Color {
     if l.dark { l.line } else { color("#E5E5E6") }
-}
-
-fn danger_hover_bg(l: &Look) -> Color {
-    if l.dark { l.danger_tone().fill } else { color("#FFF0ED") }
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -95,11 +96,10 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     let stacked_toolbar = card_w < 410.0;
     let short = card_h < 280.0;
 
-    let (_, today) = now_and_today(s.history_ui.fixed_clock);
 
     let divider = quiet_line(l);
     let header = header_bar(s, l, compact, narrow, stacked_toolbar, short);
-    let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short, today);
+    let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short);
     let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact, stacked_toolbar, short));
 
     let list_pad_x = if compact { 8.0 } else { 20.0 };
@@ -165,7 +165,6 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     }
 
     let size_cell = s.history_ui.card_size.clone();
-    let orig_cell = s.history_ui.root_origin.clone();
     let mut root = col()
         .key("history-root")
         .role("region")
@@ -179,18 +178,12 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
         .fill(l.page)
         .shade(if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page })
         .edge(if s.b.in_private() { crate::private::page_edge(l) } else { l.border_page })
-        .on_layout(move |_s: &mut State, r: [f32; 4]| {
-            size_cell.set([r[2], r[3]]);
-            orig_cell.set([r[0], r[1]]);
-        })
+        .on_layout(move |_s: &mut State, r: [f32; 4]| size_cell.set([r[2], r[3]]))
         .child(header)
         .child(el().w_full().h(1.0).fill(divider))
         .child(body);
 
     // Floating overlays inside the History card: toolbar dropdown, row context menu, modals.
-    if let Some(menu) = s.history_ui.open_menu {
-        root = root.child(toolbar_dropdown_layer(s, l, menu, compact, stacked_toolbar, short, card_w, card_h, today));
-    }
     if let Some(ctx) = &s.history_ui.context {
         root = root.child(context_menu_layer(s, l, ctx));
     }
@@ -270,13 +263,11 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         .shrink_by(0.0)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
-            s.history_ui.open_menu = None;
+            s.history_ui.filters_open = false;
             s.history_ui.menu_sel = None;
             s.history_ui.context = None;
             s.history_ui.modal = Some(HistoryModal::ClearHistory {
-                range: ClearRange::LastHour,
-                range_open: false,
-            });
+                range: ClearRange::LastHour });
             tx.animated();
         })
         .child(icon(&icons::TRASH, 14.5).color(muted_ink(l)));
@@ -330,69 +321,9 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         .child(clear_btn)
 }
 
-fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, today: LocalDate) -> El {
+fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -> El {
     let btn_h = if short { 28.0 } else { 30.0 };
-    let select_btn = |key: &'static str, aria: &'static str, label: &'static str, which: ToolbarMenu, open: bool| {
-        let bg = if open {
-            if l.dark { l.wash(0.10) } else { color("#F2F2F3") }
-        } else {
-            l.surface
-        };
-        let rects = s.history_ui.btn_rects.clone();
-        let idx = which.idx();
-        row()
-            .key(key)
-            .role("button")
-            .label(aria)
-            .expanded(open)
-            .focusable(true)
-            .press_on_return()
-            .h(btn_h)
-            .px(if compact { 7.0 } else { 9.0 })
-            .gap(if compact { 4.0 } else { 6.0 })
-            .center_y()
-            .radius(7.0)
-            .fill(bg)
-            .border(1.0, control_border(l))
-            .hover_fill(if l.dark { l.wash(0.08) } else { color("#F6F6F7") })
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_layout(move |_s: &mut State, r: [f32; 4]| {
-                let mut arr = rects.get();
-                arr[idx] = r;
-                rects.set(arr);
-            })
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                ensure_history_active(s);
-                s.history_ui.context = None;
-                if s.history_ui.open_menu == Some(which) {
-                    s.history_ui.open_menu = None;
-                    s.history_ui.menu_sel = None;
-                } else {
-                    s.history_ui.open_menu = Some(which);
-                    if tx.focus_visible() {
-                        let entries = menu_entries(which);
-                        if let Some(first) = entries.first() {
-                            s.history_ui.menu_sel = Some(0);
-                            tx.focus_when_shown(first.key(), true);
-                        } else {
-                            s.history_ui.menu_sel = None;
-                        }
-                    } else {
-                        s.history_ui.menu_sel = None;
-                    }
-                }
-                let _ = today;
-                tx.animated();
-            })
-            .child(
-                text(label)
-                    .font(l.font(if compact { 11.0 } else { 12.0 }, 450.0))
-                    .color(l.ink),
-            )
-            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_ink(l)))
-    };
-
+    let size = Size::Small;
     let multi = s.history_ui.multi;
     let mut toggle_sel = row()
         .key("history-select-btn")
@@ -409,7 +340,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, t
         .shrink_by(0.0)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
-            s.history_ui.open_menu = None;
+            s.history_ui.filters_open = false;
             s.history_ui.menu_sel = None;
             s.history_ui.context = None;
             s.history_ui.multi = !s.history_ui.multi;
@@ -426,7 +357,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, t
     }
 
     if stacked {
-        let open = s.history_ui.open_menu.is_some();
+        let open = s.history_ui.filters_open;
         let active_count = usize::from(s.history_ui.date != DateFilter::All)
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
@@ -441,8 +372,6 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, t
             s.history_ui.sort.label(),
             s.history_ui.group.label()
         );
-        let rects = s.history_ui.btn_rects.clone();
-        let idx = ToolbarMenu::Filters.idx();
         let mut filters_btn = row()
             .key("history-filters-btn")
             .role("button")
@@ -460,49 +389,26 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, t
             .hover_fill(if l.dark { l.wash(0.08) } else { color("#F6F6F7") })
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
-            .on_layout(move |_s: &mut State, r: [f32; 4]| {
-                let mut arr = rects.get();
-                arr[idx] = r;
-                rects.set(arr);
-            })
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 ensure_history_active(s);
                 s.history_ui.context = None;
-                if s.history_ui.open_menu.is_some() {
-                    s.history_ui.open_menu = None;
-                    s.history_ui.menu_sel = None;
-                } else {
-                    s.history_ui.open_menu = Some(ToolbarMenu::Filters);
-                    if tx.focus_visible() {
-                        let entries = menu_entries(ToolbarMenu::Filters);
-                        if let Some(first) = entries.first() {
-                            s.history_ui.menu_sel = Some(0);
-                            tx.focus_when_shown(first.key(), true);
-                        } else {
-                            s.history_ui.menu_sel = None;
-                        }
-                    } else {
-                        s.history_ui.menu_sel = None;
-                    }
+                s.history_ui.filters_open = !s.history_ui.filters_open;
+                s.history_ui.menu_sel = None;
+                if s.history_ui.filters_open && tx.focus_visible() {
+                    s.history_ui.menu_sel = Some(0);
+                    tx.focus_when_shown(filter_entries()[0].key(), true);
                 }
                 tx.animated();
             })
             .child(text("Filters").font(l.font(11.5, 500.0)).color(l.ink));
         if active_count > 0 {
-            let pill_bg = if l.dark { l.space.alpha(0.24) } else { l.ink.alpha(0.08) };
-            filters_btn = filters_btn.child(
-                row()
-                    .key("history-filters-count")
-                    .h(16.0)
-                    .px(5.0)
-                    .center()
-                    .radius(8.0)
-                    .fill(pill_bg)
-                    .shrink_by(0.0)
-                    .child(text(active_count.to_string()).font(l.font(10.0, 620.0)).color(l.ink)),
-            );
+            filters_btn = filters_btn.child(Badge::new(l, active_count.to_string()).view().key("history-filters-count").shrink_by(0.0));
         }
         filters_btn = filters_btn.child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_ink(l)));
+        if open {
+            let [away, card] = filters_menu(s, l);
+            filters_btn = filters_btn.portal(MENUS, away).portal(MENUS, card);
+        }
 
         return row()
             .key("history-toolbar")
@@ -527,29 +433,27 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool, t
         .gap(if compact { 5.0 } else { 7.0 })
         .center_y()
         .shrink_by(0.0)
-        .child(select_btn(
-            "history-date-btn",
-            "Date filter",
-            s.history_ui.date.label(),
-            ToolbarMenu::Date,
-            s.history_ui.open_menu == Some(ToolbarMenu::Date),
-        ))
-        .child(select_btn(
-            "history-sort-btn",
-            "Sort history",
-            s.history_ui.sort.label(),
-            ToolbarMenu::Sort,
-            s.history_ui.open_menu == Some(ToolbarMenu::Sort),
-        ))
-        .child(select_btn(
-            "history-group-btn",
-            "Group history",
-            s.history_ui.group.label(),
-            ToolbarMenu::Group,
-            s.history_ui.open_menu == Some(ToolbarMenu::Group),
-        ))
+        .child(filter_dropdown(s, l, size, "history-date-btn", "Dates", s.history_ui.date.label(), DateFilter::ALL.map(MenuEntry::Date)))
+        .child(filter_dropdown(s, l, size, "history-sort-btn", "Sort", s.history_ui.sort.label(), HistorySort::ALL.map(MenuEntry::Sort)))
+        .child(filter_dropdown(s, l, size, "history-group-btn", "Group", s.history_ui.group.label(), HistoryGroup::ALL.map(MenuEntry::Group)))
         .child(spacer())
         .child(toggle_sel)
+}
+
+/// One of the three choices over the list: which dates, in what order, and in what groups.
+fn filter_dropdown<const N: usize>(s: &State, l: &Look, size: Size, key: &'static str, label: &'static str, now: &'static str, entries: [MenuEntry; N]) -> El {
+    Dropdown::new(l, key, label)
+        .options(entries.map(|e| (e.label(), e.label())))
+        .current(now)
+        .size(size)
+        .open(&s.open_menu)
+        .within("history-root")
+        .pick(|s: &mut State| &mut s.open_menu, move |s: &mut State, picked, _| {
+            ensure_history_active(s);
+            if let Some(e) = entries.into_iter().find(|e| e.label() == picked) {
+                apply_menu_entry(s, e);
+            }
+        })
 }
 
 fn custom_range_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -> El {
@@ -803,7 +707,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
-            s.history_ui.open_menu = None;
+            s.history_ui.filters_open = false;
             s.history_ui.context = None;
             if s.history_ui.multi {
                 if s.history_ui.selected.remove(&clicked.url).is_none() {
@@ -818,7 +722,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .on_secondary_press_local(move |s: &mut State, p: PointerEvent, tx: &mut Tx| {
             ensure_history_active(s);
-            s.history_ui.open_menu = None;
+            s.history_ui.filters_open = false;
             let entries = s.history_batch_for(&url_ctx, &title_ctx);
             let card_origin = s.slot.map(|r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
             let pos = [(p.window_x - card_origin[0]).max(8.0), (p.window_y - card_origin[1]).max(8.0)];
@@ -840,31 +744,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     // 1. Multi-select checkbox (only in Select mode).
     if multi {
-        let cb_fill = if checked {
-            if l.dark { l.accent } else { color("#313238") }
-        } else {
-            l.surface
-        };
-        let cb_border = if checked {
-            cb_fill
-        } else if l.dark {
-            l.muted.alpha(0.6)
-        } else {
-            color("#B6B7BC")
-        };
-        let mut cb = row()
-            .key(format!("history-check-{key}"))
-            .size(15.0, 15.0)
-            .mx(2.0)
-            .center()
-            .radius(4.0)
-            .fill(cb_fill)
-            .border(1.25, cb_border)
-            .shrink_by(0.0);
-        if checked {
-            let mark_c = if l.dark { color("#12101A") } else { Color::WHITE };
-            cb = cb.child(icon(&icons::CHECK, 10.5).color(mark_c));
-        }
+        let cb = Checkbox::new(l, "").on(checked).face().key(format!("history-check-{key}")).mx(1.0);
         r = r.child(cb);
     }
 
@@ -954,7 +834,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 grab,
             });
             s.history_ui.context = None;
-            s.history_ui.open_menu = None;
+            s.history_ui.filters_open = false;
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             s.dismiss_tab_menu_quiet();
             s.space_dot_rects.clear();
@@ -1118,220 +998,45 @@ fn empty_state(s: &State, l: &Look) -> El {
 
 // ---- Floating overlays: toolbar dropdown & context menu -----------------------------------------
 
-fn popover_shadow(l: &Look) -> (f32, f32, Color) {
-    if l.dark {
-        (12.0, 34.0, Color::BLACK.alpha(0.55))
-    } else {
-        (12.0, 34.0, color("#172331").alpha(0.14))
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn toolbar_dropdown_layer(
-    s: &State,
-    l: &Look,
-    menu: ToolbarMenu,
-    compact: bool,
-    stacked: bool,
-    short: bool,
-    card_w: f32,
-    card_h: f32,
-    today: LocalDate,
-) -> El {
-    let effective = if stacked { ToolbarMenu::Filters } else { menu };
-    let base_x = if compact { 10.0 } else { 20.0 };
-    let menu_w = if effective == ToolbarMenu::Filters {
-        (card_w - 20.0).clamp(180.0, 224.0)
-    } else {
-        156.0
-    };
-    let br = s.history_ui.btn_rects.get()[effective.idx()];
-    let orig = s.history_ui.root_origin.get();
-    let raw_left: f32 = if br[2] > 0.0 {
-        br[0] - orig[0]
-    } else {
-        match effective {
-            ToolbarMenu::Date | ToolbarMenu::Filters => base_x,
-            ToolbarMenu::Sort => base_x + if compact { 92.0 } else { 108.0 },
-            ToolbarMenu::Group => base_x + if compact { 188.0 } else { 222.0 },
+/// The three choices in one menu, for a narrow pane, and what closes it.
+fn filters_menu(s: &State, l: &Look) -> [El; 2] {
+    let h = &s.history_ui;
+    let mut rows = Vec::new();
+    let mut group = "";
+    for e in filter_entries() {
+        let (words, picked) = match e {
+            MenuEntry::Date(o) => ("DATE", h.date == o),
+            MenuEntry::Sort(o) => ("SORT", h.sort == o),
+            MenuEntry::Group(o) => ("GROUP", h.group == o),
+        };
+        if words != group {
+            if !group.is_empty() {
+                rows.push(menu::line(l));
+            }
+            rows.push(menu::heading(l, words));
+            group = words;
         }
-    };
-    let left = raw_left.clamp(8.0, (card_w - menu_w - 8.0).max(8.0));
-    let fallback_top = if stacked {
-        (if short { 65.0 } else { 87.0 }) + 1.0 + (if short { 36.0 } else { 44.0 })
-    } else {
-        (if short { 40.0 } else { 53.0 }) + 1.0 + (if short { 36.0 } else if compact { 44.0 } else { 48.0 })
-    };
-    let top = if br[3] > 0.0 {
-        (br[1] + br[3] - orig[1] + 4.0).max(0.0)
-    } else {
-        fallback_top
-    };
-
-    let dense_menu = short || (effective == ToolbarMenu::Filters && card_h < 540.0);
-    let item_h = if dense_menu { 24.0 } else { 29.0 };
-    let trigger_key = effective.trigger_key();
-    let push_date = |out: &mut Vec<El>| {
-        for opt in DateFilter::ALL {
-            let active = s.history_ui.date == opt;
-            out.push(dropdown_item_h(
-                l,
-                format!("history-date-opt-{}", opt.label()),
-                opt.label(),
-                active,
-                item_h,
-                move |s, tx| {
-                    s.history_ui.date = opt;
-                    if opt == DateFilter::Custom {
-                        s.history_ui.ensure_custom_bounds(today);
-                    }
-                    s.history_ui.open_menu = None;
-                    s.history_ui.menu_sel = None;
-                    s.history_ui.on_filter_changed();
-                    if tx.focus_visible() {
-                        tx.focus(trigger_key, true);
-                    }
-                    tx.animated();
-                },
-            ));
-        }
-    };
-    let push_sort = |out: &mut Vec<El>| {
-        for opt in HistorySort::ALL {
-            let active = s.history_ui.sort == opt;
-            out.push(dropdown_item_h(
-                l,
-                format!("history-sort-opt-{}", opt.label()),
-                opt.label(),
-                active,
-                item_h,
-                move |s, tx| {
-                    s.history_ui.sort = opt;
-                    s.history_ui.open_menu = None;
-                    s.history_ui.menu_sel = None;
-                    s.history_ui.on_filter_changed();
-                    if tx.focus_visible() {
-                        tx.focus(trigger_key, true);
-                    }
-                    tx.animated();
-                },
-            ));
-        }
-    };
-    let push_group = |out: &mut Vec<El>| {
-        for opt in HistoryGroup::ALL {
-            let active = s.history_ui.group == opt;
-            out.push(dropdown_item_h(
-                l,
-                format!("history-group-opt-{}", opt.label()),
-                opt.label(),
-                active,
-                item_h,
-                move |s, tx| {
-                    s.history_ui.group = opt;
-                    s.history_ui.open_menu = None;
-                    s.history_ui.menu_sel = None;
-                    s.history_ui.on_filter_changed();
-                    if tx.focus_visible() {
-                        tx.focus(trigger_key, true);
-                    }
-                    tx.animated();
-                },
-            ));
-        }
-    };
-    let section_lbl = |key: &'static str, title: &'static str| {
-        row()
-            .key(key)
-            .w_full()
-            .px(9.0)
-            .pt(if dense_menu { 2.0 } else { 4.0 })
-            .pb(if dense_menu { 1.0 } else { 2.0 })
-            .child(text(title).font(l.label()).color(muted_ink(l)))
-    };
-
-    let mut rows_el: Vec<El> = Vec::new();
-    match effective {
-        ToolbarMenu::Date => push_date(&mut rows_el),
-        ToolbarMenu::Sort => push_sort(&mut rows_el),
-        ToolbarMenu::Group => push_group(&mut rows_el),
-        ToolbarMenu::Filters => {
-            let div_my = if dense_menu { 2.0 } else { 3.0 };
-            rows_el.push(section_lbl("history-filters-sec-date", "DATE"));
-            push_date(&mut rows_el);
-            rows_el.push(el().key("history-filters-div-sort").w_full().h(1.0).my(div_my).fill(quiet_line(l)));
-            rows_el.push(section_lbl("history-filters-sec-sort", "SORT"));
-            push_sort(&mut rows_el);
-            rows_el.push(el().key("history-filters-div-group").w_full().h(1.0).my(div_my).fill(quiet_line(l)));
-            rows_el.push(section_lbl("history-filters-sec-group", "GROUP"));
-            push_group(&mut rows_el);
-        }
-    }
-
-    let sh = popover_shadow(l);
-    let max_h = (card_h - top - 6.0).max(48.0);
-    let mut card = col()
-        .key("history-toolbar-menu")
-        .role("menu")
-        .w(menu_w)
-        .max_h(max_h)
-        .padding(4.0)
-        .radius(10.0)
-        .fill(l.surface)
-        .border(1.0, control_border(l))
-        .shadow(sh.0, sh.1, sh.2)
-        .transition(Transition::none())
-        .children(rows_el)
-        .pin(Some(left), Some(top), None, None);
-    if effective == ToolbarMenu::Filters || short {
-        card = card.scroll(ScrollSpec::default());
-    }
-
-    el().key("history-dropdown-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.history_ui.open_menu = None;
+        let pick = move |s: &mut State, tx: &mut Tx| {
+            apply_menu_entry(s, e);
+            s.history_ui.filters_open = false;
             s.history_ui.menu_sel = None;
+            tx.focus("history-filters-btn", tx.focus_visible());
             tx.animated();
-        })
-        .child(card)
-}
-
-fn dropdown_item_h(
-    l: &Look,
-    key: String,
-    label: &'static str,
-    selected: bool,
-    height: f32,
-    on_pick: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    let mut r = row()
-        .key(key)
-        .role("menuitem")
-        .label(label)
-        .focusable(true)
-        .press_on_return()
-        .w_full()
-        .h(height)
-        .px(9.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .hover_fill(l.wash(0.07))
-        .cursor(Cursor::Pointer)
-        .on_press(on_pick)
-        .child(
-            text(label)
-                .font(l.font(12.0, if selected { 600.0 } else { 450.0 }))
-                .color(l.ink)
-                .grow(1.0),
-        );
-    if selected {
-        r = r.child(icon(&icons::CHECK, 12.5).color(if l.dark { l.accent } else { l.ink }));
+        };
+        rows.push(MenuItem::new(l, e.label()).checked(picked).press(pick).key(e.key()));
     }
-    r
+    let card = menu::card(l, rows, None)
+        .key("history-toolbar-menu")
+        .w(210.0)
+        .transition(Transition::none())
+        .anchored_fit("history-filters-btn", Side::Bottom, Align::Start, 4.0)
+        .anchored_in("history-root");
+    let away = el().key("history-filters-away").absolute(0.0, 0.0).w_full().h_full().anchored_backdrop("history-filters-btn").on_press(|s: &mut State, tx: &mut Tx| {
+        s.history_ui.filters_open = false;
+        s.history_ui.menu_sel = None;
+        tx.animated();
+    });
+    [away, card]
 }
 
 fn context_menu_layer(s: &State, l: &Look, ctx: &RowContextMenu) -> El {
@@ -1379,7 +1084,7 @@ fn context_menu_layer(s: &State, l: &Look, ctx: &RowContextMenu) -> El {
             tx.animated();
         },
     ));
-    items.push(el().w_full().h(1.0).my(4.0).fill(quiet_line(l)));
+    items.push(menu::line(l));
     items.push(context_item(
         l,
         "history-ctx-remove",
@@ -1397,18 +1102,10 @@ fn context_menu_layer(s: &State, l: &Look, ctx: &RowContextMenu) -> El {
         },
     ));
 
-    let sh = popover_shadow(l);
-    let card = col()
+    let card = menu::card(l, items, None)
         .key("history-context-menu")
-        .role("menu")
         .w(menu_w)
-        .padding(5.0)
-        .radius(12.0)
-        .fill(l.surface)
-        .border(1.0, control_border(l))
-        .shadow(sh.0, sh.1, sh.2)
         .transition(Transition::none())
-        .children(items)
         .pin(Some(left), Some(top), None, None);
 
     el().key("history-context-backdrop")
@@ -1422,34 +1119,8 @@ fn context_menu_layer(s: &State, l: &Look, ctx: &RowContextMenu) -> El {
         .child(card)
 }
 
-fn context_item(
-    l: &Look,
-    key: &'static str,
-    label: &str,
-    glyph: &'static rune::Icon,
-    danger: bool,
-    on_press: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    let hover_bg = if danger { danger_hover_bg(l) } else { l.wash(0.07) };
-    let hover_ink = if danger { danger_hover_ink(l) } else { l.ink };
-    row()
-        .key(key)
-        .role("menuitem")
-        .label(label.to_string())
-        .focusable(true)
-        .press_on_return()
-        .w_full()
-        .h(32.0)
-        .px(10.0)
-        .gap(10.0)
-        .center_y()
-        .radius(7.0)
-        .hover_group()
-        .hover_fill(hover_bg)
-        .cursor(Cursor::Pointer)
-        .on_press(on_press)
-        .child(icon(glyph, 14.5).color(muted_ink(l)).group_color(hover_ink))
-        .child(text(label.to_string()).font(l.font(12.0, 450.0)).color(l.ink).group_color(hover_ink))
+fn context_item(l: &Look, key: &'static str, label: &str, glyph: &'static rune::Icon, danger: bool, on_press: impl Fn(&mut State, &mut Tx) + 'static) -> El {
+    MenuItem::new(l, label).icon(glyph).danger(danger).press(on_press).key(key)
 }
 
 // ---- Modals & dialogs ---------------------------------------------------------------------------
@@ -1460,51 +1131,32 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
     let max_dialog_h = (card_h - 12.0).max(120.0);
     // Two buttons side by side fit a narrow pane only when small.
     let btn = if short_modal || card_w < 300.0 { Size::Small } else { Size::Medium };
-    let dialog_pad = if short_modal { 10.0 } else if card_w < 300.0 { 14.0 } else { 18.0 };
-    let sh = if l.dark {
-        (14.0, 44.0, Color::BLACK.alpha(0.60))
-    } else {
-        (14.0, 44.0, color("#172331").alpha(0.16))
-    };
-
-    let content = match modal {
+    let (title, body, buttons) = match modal {
         HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries, short_modal, max_dialog_h, btn),
-        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), short_modal, btn),
-        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, short_modal, btn),
-        HistoryModal::ClearHistory { range, range_open } => clear_history_dialog(s, l, *range, *range_open, short_modal, dialog_w, btn),
+        HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), btn),
+        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, btn),
+        HistoryModal::ClearHistory { range } => clear_history_dialog(s, l, *range, btn),
     };
-
-    let card = col()
-        .key("history-modal")
-        .role("dialog")
-        .w(dialog_w)
-        .max_h(max_dialog_h)
-        .padding(dialog_pad)
-        .radius(15.0)
-        .fill(l.surface)
-        .border(1.0, control_border(l))
-        .shadow(sh.0, sh.1, sh.2)
-        .transition(Transition::none())
-        // Absorb clicks on the dialog surface so they don't hit the backdrop closer.
-        .on_press(|_s: &mut State| {})
-        .child(content);
-
-    let scrim = if l.dark { color("#050408").alpha(0.50) } else { color("#172331").alpha(0.15) };
-    row()
-        .key("history-modal-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
-        .fill(scrim)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
+    Dialog::new(l, "history", title)
+        .width(dialog_w)
+        .compact(short_modal || card_w < 300.0)
+        .body(body)
+        .actions(buttons)
+        .over(|s: &mut State, tx: &mut Tx| {
             s.history_ui.modal = None;
             tx.animated();
         })
-        .child(card)
+        .absolute(0.0, 0.0)
 }
 
-fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32, btn: Size) -> El {
+/// What a dialog says, and its buttons.
+type Asked = (String, El, Vec<El>);
+
+fn note(l: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(l.font(12.5, 440.0)).color(muted_ink(l)).wrap().w_full()
+}
+
+fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short_modal: bool, max_dialog_h: f32, btn: Size) -> Asked {
     let title = if entries.len() == 1 {
         "Keep page in Space".to_string()
     } else {
@@ -1591,22 +1243,10 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
             .scroll(ScrollSpec::default());
     }
 
-    col()
-        .w_full()
-        .gap(if short_modal { 6.0 } else { 10.0 })
-        .child(text(title).font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink).shrink_by(0.0))
-        .child(list)
-        .child(
-            row()
-                .w_full()
-                .pt(if short_modal { 2.0 } else { 4.0 })
-                .shrink_by(0.0)
-                .child(spacer())
-                .child(modal_cancel_btn(l, btn)),
-        )
+    (title, list, vec![modal_cancel_btn(l, btn)])
 }
 
-fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>, short_modal: bool, btn: Size) -> El {
+fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, error: Option<&str>, btn: Size) -> Asked {
     let batch_submit = entries.to_vec();
     let batch_btn = entries.to_vec();
 
@@ -1650,74 +1290,43 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
         })
         .w_full();
 
-    let mut c = col()
-        .w_full()
-        .gap(if short_modal { 6.0 } else { 10.0 })
-        .child(text("New Space").font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink))
-        .child(input_box);
+    let mut c = col().w_full().gap(6.0).child(input_box);
     if let Some(err) = error {
         c = c.child(text(err.to_string()).font(l.font(11.5, 450.0)).color(danger_hover_ink(l)));
     }
-    c.child(
-        row()
-            .w_full()
-            .pt(if short_modal { 2.0 } else { 4.0 })
-            .gap(6.0)
-            .child(spacer())
-            .child(modal_cancel_btn(l, btn))
-            .child(
-                Button::new(l, "Create and keep").size(btn).primary().press(move |s: &mut State, tx: &mut rune::Tx| {
-                    let typed = match &s.history_ui.modal {
-                        Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
-                        _ => String::new(),
-                    };
-                    s.create_space_and_keep_history(&typed, &batch_btn);
-                    tx.animated();
-                }).key("history-new-space-submit"),
-            ),
-    )
+    let create = Button::new(l, "Create and keep")
+        .size(btn)
+        .primary()
+        .press(move |s: &mut State, tx: &mut Tx| {
+            let typed = match &s.history_ui.modal {
+                Some(HistoryModal::NewSpace { name, .. }) => name.text.clone(),
+                _ => String::new(),
+            };
+            s.create_space_and_keep_history(&typed, &batch_btn);
+            tx.animated();
+        })
+        .key("history-new-space-submit");
+    ("New Space".into(), c, vec![modal_cancel_btn(l, btn), create])
 }
 
-fn confirm_remove_dialog(l: &Look, urls: &[String], short_modal: bool, btn: Size) -> El {
+fn confirm_remove_dialog(l: &Look, urls: &[String], btn: Size) -> Asked {
     let n = urls.len();
-    let heading = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
+    let title = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
     let to_remove = urls.to_vec();
-    col()
-        .w_full()
-        .gap(if short_modal { 8.0 } else { 12.0 })
-        .child(text(heading).font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink))
-        .child(
-            text("Kept links stay in their Spaces.")
-                .font(l.font(12.0, 420.0))
-                .color(muted_ink(l))
-                .wrap(),
-        )
-        .child(
-            row()
-                .w_full()
-                .pt(if short_modal { 2.0 } else { 4.0 })
-                .gap(6.0)
-                .child(spacer())
-                .child(modal_cancel_btn(l, btn))
-                .child(
-                    Button::new(l, "Remove").size(btn).primary().danger().press(move |s: &mut State, tx: &mut rune::Tx| {
-                        s.remove_history_urls(to_remove.clone());
-                        tx.animated();
-                    }).key("history-confirm-remove"),
-                ),
-        )
+    let remove = Button::new(l, "Remove")
+        .size(btn)
+        .primary()
+        .danger()
+        .press(move |s: &mut State, tx: &mut Tx| {
+            s.remove_history_urls(to_remove.clone());
+            tx.animated();
+        })
+        .key("history-confirm-remove");
+    (title, note(l, "Kept links stay in their Spaces."), vec![modal_cancel_btn(l, btn), remove])
 }
 
 #[allow(clippy::too_many_arguments)]
-fn clear_history_dialog(
-    s: &State,
-    l: &Look,
-    range: ClearRange,
-    range_open: bool,
-    short_modal: bool,
-    dialog_w: f32,
-    btn: Size,
-) -> El {
+fn clear_history_dialog(s: &State, l: &Look, range: ClearRange, btn: Size) -> Asked {
     let reach = s.history_ui.clear_count.as_ref().filter(|c| c.range == range).and_then(|c| c.reach);
     let count = reach.map_or(0, |r| r.pages);
     let noun = match reach {
@@ -1742,95 +1351,18 @@ fn clear_history_dialog(
     };
     let summary = format!("Remove {noun}{what}{when}, across all websites, regardless of filters?{stay}{private} Kept links stay in their Spaces.");
 
-    let trigger = row()
-        .key("history-clear-range-btn")
-        .role("button")
-        .label("Clear range")
-        .expanded(range_open)
-        .focusable(true)
-        .press_on_return()
-        .w_full()
-        .h(if short_modal { 28.0 } else { 34.0 })
-        .px(10.0)
-        .center_y()
-        .radius(7.0)
-        .fill(l.surface)
-        .border(1.0, control_border(l))
-        .hover_fill(l.wash(0.05))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            if let Some(HistoryModal::ClearHistory { range_open, .. }) = &mut s.history_ui.modal {
-                *range_open = !*range_open;
+    let ranges = Dropdown::new(l, "history-clear-range-btn", "Clear range")
+        .options(ClearRange::ALL.map(|r| (r.label(), r.label())))
+        .current(range.label())
+        .size(btn)
+        .open(&s.open_menu)
+        .within("history-root")
+        .pick(|s: &mut State| &mut s.open_menu, |s: &mut State, picked, _| {
+            if let Some(range) = ClearRange::ALL.into_iter().find(|r| r.label() == picked) {
+                s.history_ui.modal = Some(HistoryModal::ClearHistory { range });
             }
-            tx.animated();
         })
-        .child(text(range.label()).font(l.font(if short_modal { 12.0 } else { 12.5 }, 480.0)).color(l.ink).grow(1.0))
-        .child(icon(&icons::CHEVRON_DOWN, 13.0).color(muted_ink(l)));
-
-    let mut selector = col().w_full().gap(if short_modal { 3.0 } else { 4.0 }).child(trigger);
-    if range_open {
-        let make_opt = |opt: ClearRange, h: f32| {
-            let sel = opt == range;
-            dropdown_item_h(
-                l,
-                format!("history-clear-opt-{}", opt.label()),
-                opt.label(),
-                sel,
-                h,
-                move |s, tx| {
-                    s.history_ui.modal = Some(HistoryModal::ClearHistory {
-                        range: opt,
-                        range_open: false,
-                    });
-                    tx.animated();
-                },
-            )
-        };
-        if short_modal && dialog_w >= 260.0 {
-            // In short stacked split panes (~228pt tall), lay out the four time ranges in a 2×2
-            // grid so all options, the summary, and Cancel/Clear history remain visible together.
-            let r1 = row()
-                .w_full()
-                .gap(2.0)
-                .child(make_opt(ClearRange::ALL[0], 24.0).grow(1.0).min_w(0.0))
-                .child(make_opt(ClearRange::ALL[1], 24.0).grow(1.0).min_w(0.0));
-            let r2 = row()
-                .w_full()
-                .gap(2.0)
-                .child(make_opt(ClearRange::ALL[2], 24.0).grow(1.0).min_w(0.0))
-                .child(make_opt(ClearRange::ALL[3], 24.0).grow(1.0).min_w(0.0));
-            selector = selector.child(
-                col()
-                    .key("history-clear-range-list")
-                    .w_full()
-                    .padding(3.0)
-                    .gap(2.0)
-                    .radius(9.0)
-                    .fill(l.surface)
-                    .border(1.0, control_border(l))
-                    .child(r1)
-                    .child(r2),
-            );
-        } else {
-            let opt_h = if short_modal { 22.0 } else { 29.0 };
-            let mut opts = Vec::with_capacity(ClearRange::ALL.len());
-            for opt in ClearRange::ALL {
-                opts.push(make_opt(opt, opt_h));
-            }
-            let mut list_box = col()
-                .key("history-clear-range-list")
-                .w_full()
-                .padding(4.0)
-                .radius(9.0)
-                .fill(l.surface)
-                .border(1.0, control_border(l))
-                .children(opts);
-            if short_modal {
-                list_box = list_box.max_h(64.0).scroll(ScrollSpec::default());
-            }
-            selector = selector.child(list_box);
-        }
-    }
+        .w_full();
 
     let enabled = count > 0;
     let confirm_btn = Button::new(l, "Clear history")
@@ -1844,32 +1376,12 @@ fn clear_history_dialog(
         })
         .key("history-clear-confirm");
 
-    col()
-        .w_full()
-        .gap(if short_modal { 6.0 } else { 12.0 })
-        .child(text("Clear history").font(l.font(if short_modal { 13.5 } else { 15.0 }, 620.0)).color(l.ink).shrink_by(0.0))
-        .child(selector)
-        .child(
-            text(summary)
-                .key("history-clear-summary")
-                .font(l.font(if short_modal { 11.5 } else { 12.0 }, 420.0))
-                .color(muted_ink(l))
-                .wrap(),
-        )
-        .child(
-            row()
-                .w_full()
-                .pt(if short_modal { 2.0 } else { 4.0 })
-                .gap(6.0)
-                .shrink_by(0.0)
-                .child(spacer())
-                .child(modal_cancel_btn(l, btn))
-                .child(confirm_btn),
-        )
+    let body = col().w_full().gap(8.0).child(ranges).child(note(l, summary).key("history-clear-summary"));
+    ("Clear history".into(), body, vec![modal_cancel_btn(l, btn), confirm_btn])
 }
 
 fn modal_cancel_btn(l: &Look, btn: Size) -> El {
-    Button::new(l, "Cancel").size(btn).quiet().press(|s: &mut State, tx: &mut rune::Tx| {
+    Button::new(l, "Cancel").size(btn).press(|s: &mut State, tx: &mut rune::Tx| {
         s.history_ui.modal = None;
         tx.animated();
     }).key("history-modal-cancel")

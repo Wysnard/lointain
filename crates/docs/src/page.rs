@@ -31,7 +31,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     } else {
         let mut b = row().items_start().gap(56.0).pt(48.0).child(components(s, l, false)).child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0));
         if w == Width::Full {
-            b = b.child(contents(l, page));
+            b = b.child(contents(s, l, w, page));
         }
         b
     };
@@ -82,10 +82,19 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
 }
 
 /// The sections of this page.
-fn contents(l: &Look, page: &Page) -> El {
-    let mut all = vec![("usage", "Usage", false), ("examples", "Examples", false)];
-    all.extend(own(page).map(|e| (e.name, e.title(), true)));
-    all.extend([("try", "Try it", false), ("when", "When to use it", false), ("options", "Options", false)]);
+fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
+    let mut all = Vec::new();
+    if let Some(sections) = page.sections {
+        all.extend(sections(s, l, w).into_iter().map(|(id, words, _)| (id, words, false)));
+    } else {
+        all.extend([("usage", "Usage", false), ("examples", "Examples", false)]);
+        all.extend(own(page).map(|e| (e.name, e.title(), true)));
+        all.extend(page.play.map(|_| ("try", "Try it", false)));
+    }
+    all.push(("when", "When to use it", false));
+    if page.sections.is_none() {
+        all.push(if page.item.is_empty() { ("pieces", "Its pieces", false) } else { ("options", "Options", false) });
+    }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
     for (id, words, inside) in all {
         let link = row().href(format!("#{id}")).h(28.0).pl(if inside { 14.0 } else { 0.0 }).center_y().hover_group();
@@ -110,12 +119,18 @@ fn pair(s: &Docs, l: &Look, w: Width, pair: &[(&str, &str); 2]) -> El {
 }
 
 fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
-    let plain = examples::named(page.plain);
-    let usage = format!("{}\n\n{}", page.import, source::code(page.plain));
     let mut a = col().key(format!("{}-page", page.slug)).role("main")
         .child(heading(l, page.slug, page.title, 1))
-        .child(prose(l, page.lead, 18.0, l.muted).mt(6.0).mb(24.0))
-        .child(parts::frame(l, page.plain, vec![parts::stage(w, (plain.draw)(l, s), 200.0)]))
+        .child(prose(l, page.lead, 18.0, l.muted).mt(6.0).mb(24.0));
+    if let Some(sections) = page.sections {
+        for (id, title, body) in sections(s, l, w) {
+            a = a.child(heading(l, id, title, 2)).child(body);
+        }
+        return when(s, l, w, page, a);
+    }
+    let plain = examples::named(page.plain);
+    let usage = format!("{}\n\n{}", page.import, source::code(page.plain));
+    a = a.child(parts::frame(l, page.plain, vec![parts::stage(w, (plain.draw)(l, s), 200.0)]))
         .child(heading(l, "usage", "Usage", 2))
         .child(parts::frame(l, "usage-code", vec![parts::code(s, l, "usage", usage)]).mt(16.0))
         .child(heading(l, "examples", "Examples", 2));
@@ -125,18 +140,29 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
             .child(prose(l, &e.about(), 15.0, l.muted).mt(4.0).mb(16.0))
             .child(parts::example(s, l, w, e.name, e.title(), (e.draw)(l, s), source::code(e.name))));
     }
-    a = a.child(heading(l, "try", "Try it", 2))
-        .child(prose(l, "Change it, and the code follows.", 15.5, l.muted).mt(6.0).mb(16.0))
-        .child(play::view(s, l, w, page))
-        .child(heading(l, "when", "When to use it", 2));
+    if let Some(shown) = page.play {
+        a = a.child(heading(l, "try", "Try it", 2))
+            .child(prose(l, "Change it, and the code follows.", 15.5, l.muted).mt(6.0).mb(16.0))
+            .child(play::view(s, l, w, shown));
+    }
+    a = when(s, l, w, page, a);
+    if page.item.is_empty() {
+        return a.child(heading(l, "pieces", "Its pieces", 2))
+            .child(prose(l, "It is put together from these, so a row can leave out what it does not need.", 15.5, l.muted).mt(6.0))
+            .child(parts::pieces(l, w, source::pieces(page.pieces)));
+    }
+    a.child(heading(l, "options", "Options", 2))
+        .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
+        .child(parts::options(l, w, source::options(page.item)))
+}
+
+/// Adds when to use it, and the pairs to follow and to avoid.
+fn when(s: &Docs, l: &Look, w: Width, page: &'static Page, a: El) -> El {
     let mut list = col().key("when-list").role("list").w_full().gap(8.0).mt(12.0);
     for words in page.when {
         list = list.child(row().role("listitem").w_full().gap(12.0).items_start()
             .child(el().size(5.0, 5.0).radius(2.5).fill(l.muted).mt(10.0).shrink_by(0.0))
             .child(prose(l, words, 15.5, l.ink).w(0.0).grow(1.0).min_w(0.0)));
     }
-    a = page.pairs.iter().fold(a.child(list), |a, p| a.child(pair(s, l, w, p)));
-    a.child(heading(l, "options", "Options", 2))
-        .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
-        .child(parts::options(l, w, source::options(page.item)))
+    page.pairs.iter().fold(a.child(heading(l, "when", "When to use it", 2)).child(list), |a, p| a.child(pair(s, l, w, p)))
 }

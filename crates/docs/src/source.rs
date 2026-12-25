@@ -4,6 +4,12 @@ const BUTTON: &str = include_str!("../../ui/src/button.rs");
 const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
 const FIELD: &str = include_str!("../../ui/src/field.rs");
 const DROPDOWN: &str = include_str!("../../ui/src/dropdown.rs");
+const MENU: &str = include_str!("../../ui/src/menu.rs");
+const DIALOG: &str = include_str!("../../ui/src/dialog.rs");
+const NOTICE: &str = include_str!("../../ui/src/notice.rs");
+const LABELS: &str = include_str!("../../ui/src/labels.rs");
+const BAR: &str = include_str!("../../ui/src/bar.rs");
+const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
@@ -50,7 +56,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -73,9 +79,9 @@ fn methods(item: &str) -> Vec<Method> {
     all
 }
 
-/// The method that ends the chain: it takes what to run.
+/// The method that ends the chain and gives the element.
 pub fn last(item: &str) -> &'static str {
-    methods(item).iter().rev().find(|m| m.signature.contains("Fn(")).expect("a component runs something").name
+    methods(item).iter().rev().find(|m| m.signature.ends_with("-> El {")).expect("a component is drawn").name
 }
 
 /// Everything `item` can be told. A method that only calls another one, such as `primary`, is a
@@ -85,7 +91,7 @@ pub fn options(item: &str) -> Vec<Opt> {
     let new = all.iter().find(|m| m.name == "new").expect("a component starts with `new`").body;
     let mut short: Vec<(&str, &str)> = Vec::new();
     let mut rows: Vec<Opt> = Vec::new();
-    for m in all.iter().filter(|m| m.name != "new" && !m.signature.contains("-> El")) {
+    for m in all.iter().filter(|m| m.name != "new" && m.signature.contains("-> Self") && !m.signature.contains("FnOnce")) {
         let calls = m.body.split("self.").nth(1).and_then(|c| c.split_once('(')).map(|c| c.0).and_then(|c| all.iter().find(|o| o.name == c));
         if let Some(of) = calls {
             // `primary_if` says `primary`, which says `variant`.
@@ -98,13 +104,15 @@ pub fn options(item: &str) -> Vec<Opt> {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("Item = El", ("buttons", "none")), (": El)", ("an element", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
             // Words the component starts with, such as "Choose…".
             let words = new.split(&format!(" {}: \"", m.name)).nth(1).and_then(|w| w.split('"').next());
-            (choices.into(), words.map_or(default.into(), |w| format!("“{w}”")))
+            // Or a number: `width: 398.0`.
+            let number = new.split(&format!(" {}: ", m.name)).nth(1).and_then(|w| w.split(&[',', ' '][..]).next()).filter(|w| w.parse::<f32>().is_ok()).map(|w| w.trim_end_matches(".0"));
+            (choices.into(), words.map(|w| format!("“{w}”")).or(number.map(String::from)).unwrap_or(default.into()))
         };
         rows.push(Opt { name: m.name, choices, default, about: m.doc.clone() });
     }
@@ -127,4 +135,18 @@ pub fn code(name: &str) -> String {
     let start = EXAMPLES.find(&format!("fn {name}(l, ")).unwrap_or_else(|| panic!("no example {name}"));
     let body = block(&EXAMPLES[start..], " {");
     body.lines().map(|l| l.strip_prefix("        ").unwrap_or(l)).collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+/// The functions a row is put together from, each with what it does: for a component that is a
+/// few pieces rather than one builder.
+pub fn pieces(names: &[&str]) -> Vec<(String, String)> {
+    let find = |name: &str| {
+        let opening = format!("pub fn {name}(");
+        let src = [BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no function {name}"));
+        let file = if std::ptr::eq(src, BAR) { "bar" } else { "sidebar" };
+        let mut doc: Vec<&str> = src[..src.find(&opening).expect("found above")].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();
+        doc.reverse();
+        (format!("{file}::{name}"), plain(&doc.join(" ")))
+    };
+    names.iter().map(|n| find(n)).collect()
 }
