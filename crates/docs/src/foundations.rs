@@ -11,9 +11,8 @@ use crate::Docs;
 use crate::pages::Section;
 use crate::parts::Width;
 
-fn theme_of(s: &Docs) -> Theme {
-    let air = Theme::default_theme();
-    if s.night { theme::night(&air) } else { air }
+fn theme_of(s: &Docs) -> &'static Theme {
+    crate::theme_for(s.night)
 }
 
 fn small(l: &Look, words: impl Into<String>) -> El {

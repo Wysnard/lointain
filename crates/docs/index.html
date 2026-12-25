@@ -6,11 +6,16 @@
     <meta name="color-scheme" content="light" />
     <meta name="robots" content="noindex" />
     <title>__TITLE__ · Lointain components</title>
-    <link rel="preload" href="Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="first/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="first/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <style>
-      @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
-      @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
-      @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
+      /* Fast Latin-subset Inter for first paint (~122 KB/face); full faces load only if a glyph outside this range appears. */
+      @font-face { font-family: "Inter"; src: url("first/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+21E7, U+2318, U+2325; }
+      @font-face { font-family: "Inter"; src: url("first/Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+21E7, U+2318, U+2325; }
+      @font-face { font-family: "Inter"; src: url("first/Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+21E7, U+2318, U+2325; }
+      @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+21B5; }
+      @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; unicode-range: U+21B5; }
+      @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+21B5; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: #17171722; --rune-focus: #171717; }
       html { scroll-padding-top: 80px; }
       body { margin: 0; background: #fff; }
@@ -20,25 +25,41 @@
   <body>
     <!-- rune:body -->
     <script type="module">
-      // The page is already here as HTML. The live one replaces it where there is WebGPU on a real
-      // graphics chip; anyone else keeps the HTML and downloads nothing more.
-      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) import("./app.js").then(rune => rune.default()).catch(console.error);
-    
+      // The page is already here as HTML. Boot the live WebGPU runtime right after first paint so
+      // static content renders immediately; browsers without a real WebGPU adapter download nothing more.
+      const boot = async () => {
+        const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+        if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
+          import("./app.js").then(rune => rune.default()).catch(console.error);
+        }
+      };
+      if (document.readyState === "complete") {
+        requestAnimationFrame(() => setTimeout(boot, 0));
+      } else {
+        addEventListener("load", () => requestAnimationFrame(() => setTimeout(boot, 0)), { once: true });
+      }
+
       // Rune's canvas covers the part of the page in view. A jump that leaves it wholly off screen
       // (the page opened on a section, back, forward) makes Rune take it for hidden and stop
       // drawing: put it back in view, and Rune draws and places it again.
-      function follow() {
-        const canvas = document.querySelector("canvas"), box = canvas?.getBoundingClientRect();
-        if (!box || (box.top < innerHeight && box.bottom > 0)) return;
-        canvas.style.transform = `translateY(${scrollY}px)`;
-        dispatchEvent(new Event("scroll"));
+      let followTimer = 0;
+      function scheduleFollow() {
+        if (followTimer) clearTimeout(followTimer);
+        followTimer = setTimeout(() => {
+          followTimer = 0;
+          const canvas = document.querySelector("canvas"), box = canvas?.getBoundingClientRect();
+          if (!box || (box.top < innerHeight && box.bottom > 0)) return;
+          canvas.style.transform = `translateY(${scrollY}px)`;
+          dispatchEvent(new Event("scroll"));
+        }, 100);
       }
+
       // In a page Rune forgets which option of a menu has the focus as soon as the mouse moves. The
       // options are real buttons laid over the drawing, so the browser's own focus moves on those.
       const all = role => [...document.querySelectorAll(`[data-rune-a11y] [role=${role}]`)];
       let from = null;
-      new MutationObserver(() => {
+      let a11yObserved = null;
+      const optionObserver = new MutationObserver(() => {
         const options = all("option");
         if (options.length && from === null) {
           from = all("combobox").findIndex(e => e.getAttribute("aria-expanded") === "true");
@@ -47,7 +68,14 @@
           all("combobox")[from]?.focus({ preventScroll: true });
           from = null;
         }
-      }).observe(document.body, { childList: true, subtree: true });
+      });
+      function attachA11yObserver() {
+        const root = document.querySelector("[data-rune-a11y]");
+        if (!root || root === a11yObserved) return;
+        optionObserver.disconnect();
+        a11yObserved = root;
+        optionObserver.observe(root, { childList: true, subtree: true });
+      }
       addEventListener("keydown", event => {
         const at = document.activeElement, options = all("option"), i = options.indexOf(at);
         if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -59,8 +87,8 @@
         event.preventDefault();
         event.stopPropagation();
       }, { capture: true });
-      addEventListener("scroll", () => setTimeout(follow, 100), { passive: true });
-      addEventListener("runepresent", () => setTimeout(follow, 100), true);
+      addEventListener("scroll", scheduleFollow, { passive: true });
+      addEventListener("runepresent", () => { attachA11yObserver(); scheduleFollow(); }, true);
     </script>
   </body>
 </html>

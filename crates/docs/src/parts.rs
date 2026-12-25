@@ -145,7 +145,7 @@ pub fn example(s: &Docs, l: &Look, w: Width, name: &'static str, label: &str, li
 }
 
 /// What a component can be told, a row each.
-pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
+pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
     let small = l.font(13.5, 400.0).lh(21.0);
     let line = |key: String, [name, choices, default, about]: [El; 4]| {
         let r = if w == Width::Phone {
@@ -162,19 +162,19 @@ pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
         t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(small).color(l.muted).role("columnheader"))));
     }
     for o in rows {
-        let cell = |t: String| text(t).font(small).color(l.muted).wrap().role("cell");
+        let cell = |t: &str| text(t.to_string()).font(small).color(l.muted).wrap().role("cell");
         let name = text(o.name).font(TextStyle::new(13.0, 400.0).lh(21.0).mono()).color(l.ink).role("rowheader");
-        t = t.child(line(format!("option-{}", o.name), [name, cell(o.choices), cell(o.default), prose(l, &o.about, 13.5, l.ink).role("cell")]));
+        t = t.child(line(format!("option-{}", o.name), [name, cell(&o.choices), cell(&o.default), prose(l, &o.about, 13.5, l.ink).role("cell")]));
     }
     t
 }
 
 /// The functions a component is put together from, a row each.
-pub fn pieces(l: &Look, w: Width, rows: Vec<(String, String)>) -> El {
+pub fn pieces(l: &Look, w: Width, rows: &[(String, String)]) -> El {
     let mut table = col().key("pieces-table").w_full().mt(16.0);
     for (name, about) in rows {
         let name = text(name.clone()).key(format!("piece-{name}")).font(TextStyle::new(13.0, 500.0).mono()).color(l.ink).selectable(true);
-        let about = prose(l, &about, 14.0, l.ink);
+        let about = prose(l, about, 14.0, l.ink);
         let r = if w == Width::Phone { col().gap(6.0).child(name).child(about) } else { row().w_full().gap(20.0).items_start().child(name.w(210.0).shrink_by(0.0)).child(about.w(0.0).grow(1.0).min_w(0.0)) };
         table = table.child(rule(l)).child(r.py(12.0));
     }

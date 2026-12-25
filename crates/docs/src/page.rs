@@ -3,7 +3,7 @@
 use lointain_ui::dropdown::MENUS;
 use lointain_ui::Look;
 use lointain_ui::inputs::Segmented;
-use rune::{Cx, El, Tx, col, el, row, spacer, text};
+use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
 
 use crate::examples::{self, Example};
 use crate::pages::{self, Page};
@@ -57,13 +57,10 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         let here = i == s.page;
         let words = text(p.title).font(l.font(13.5, if here { 600.0 } else { 400.0 })).color(if here { l.ink } else { l.muted }).group_color(l.ink);
         let e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
-        let e = if here { e.fill(l.wash(0.07)) } else { e };
-        // A real address in the browser, so a page can be shared; the Mac window turns its own.
-        if web::links() {
-            e.href(format!("{}.html", p.slug))
-        } else {
-            e.role("link").label(p.title).focusable(true).press_on_return().on_press(move |s: &mut Docs, _: &mut Tx| s.open(i))
-        }
+        let e = if here { e.fill(l.wash(0.07)).current(Current::Page) } else { e };
+        // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while
+        // `on_press` switches pages client-side in-app with zero reload in live WebGPU and native modes.
+        e.href(format!("{}.html", p.slug)).label(p.title).focusable(true).press_on_return().on_press(move |s: &mut Docs, tx: &mut Tx| s.navigate(i, tx))
     };
     let nav = |e: El| e.key("components").role("navigation").label("Components");
     if inline {
@@ -138,7 +135,7 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
         a = a.child(col().key(format!("{}-section", e.name)).w_full()
             .child(heading(l, e.name, e.title(), 3).mt(if i == 0 { 20.0 } else { 44.0 }))
             .child(prose(l, &e.about(), 15.0, l.muted).mt(4.0).mb(16.0))
-            .child(parts::example(s, l, w, e.name, e.title(), (e.draw)(l, s), source::code(e.name))));
+            .child(parts::example(s, l, w, e.name, e.title(), (e.draw)(l, s), source::code(e.name).to_string())));
     }
     if let Some(shown) = page.play {
         a = a.child(heading(l, "try", "Try it", 2))

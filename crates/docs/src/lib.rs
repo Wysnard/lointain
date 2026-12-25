@@ -10,11 +10,12 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::dropdown::OpenMenu;
-use rune::{App, AppSpec, TextEdit};
+use rune::{App, AppSpec, TextEdit, Tx};
 
 mod examples;
 mod foundations;
@@ -86,10 +87,57 @@ impl Default for Docs {
     }
 }
 
+/// Cached Air and Private Night themes, parsed once from `air.toml`.
+pub(crate) fn theme_for(night: bool) -> &'static Theme {
+    static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
+    let (air, dark) = THEMES.get_or_init(|| {
+        let air = Theme::default_theme();
+        let dark = theme::night(&air);
+        (air, dark)
+    });
+    if night { dark } else { air }
+}
+
+/// Cached Air and Private Night looks (thread-local because `Look` holds `Rc<Theme>`).
+fn look_for(night: bool) -> Look {
+    thread_local! {
+        static LOOKS: (Look, Look) = {
+            let a = theme_for(false);
+            let d = theme_for(true);
+            (Look::new(a, a.space_color(theme::DEFAULT_SPACE_HUE)), Look::new(d, d.space_color(0)))
+        };
+    }
+    LOOKS.with(|(air, dark)| if night { dark.clone() } else { air.clone() })
+}
+
 impl Docs {
     /// Turns to another page, as it opens.
     fn open(&mut self, page: usize) {
+        let page = if page < pages::ALL.len() { page } else { 0 };
         *self = Docs { page, night: self.night, ..Docs::default() };
+    }
+
+    /// Switches to `page` in-app, updating the browser URL, tab title, and scroll position
+    /// without reloading the page or WebGPU runtime.
+    pub(crate) fn navigate(&mut self, page: usize, tx: &mut Tx) {
+        let page = if page < pages::ALL.len() { page } else { 0 };
+        let changed = self.page != page;
+        if changed {
+            self.open(page);
+            let _ = tx.push_url(&format!("{}.html", pages::ALL[page].slug));
+            web::set_title(&pages::title_for(page));
+        }
+        web::scroll_top();
+    }
+
+    /// Synchronizes state when browser Back/Forward (`popstate`) changes the URL.
+    pub(crate) fn sync_url(&mut self, url: &str) {
+        let next = pages::at(url);
+        if next != self.page {
+            self.open(next);
+            web::set_title(&pages::title_for(next));
+            web::scroll_top();
+        }
     }
 
     /// Turns to the page at this address.
@@ -98,13 +146,7 @@ impl Docs {
     }
 
     fn look(&self) -> Look {
-        let air = Theme::default_theme();
-        if self.night {
-            let t = theme::night(&air);
-            Look::new(&t, t.space_color(0))
-        } else {
-            Look::new(&air, air.space_color(theme::DEFAULT_SPACE_HUE))
-        }
+        look_for(self.night)
     }
 }
 
@@ -139,10 +181,12 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
 ];
 
 pub fn app() -> App<Docs> {
-    let title = format!("{} · Lointain components", pages::ALL[pages::at(&web::path())].title);
+    let title = pages::title_for(pages::at(&web::path()));
     // The fixed-width face Rune brings along, by name: a browser has no other for code.
     let families = ("Inter", if cfg!(target_arch = "wasm32") { "IBM Plex Mono" } else { "ui-monospace" });
-    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) }).web_document()
+    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) })
+        .web_document()
+        .on_url_change(|s, url, _| s.sync_url(url))
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
@@ -197,7 +241,7 @@ mod tests {
 
     #[test]
     fn the_options_are_what_the_code_says() {
-        let find = |item: &str, name: &str| source::options(item).into_iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}"));
+        let find = |item: &'static str, name: &str| source::options(item).iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}"));
         let v = find("Button", "variant");
         assert_eq!((v.choices.as_str(), v.default.as_str()), ("Primary, Secondary, Quiet", "Secondary"));
         assert!(v.about.ends_with("Shorter: `primary`, `primary_if`, `quiet`."), "{}", v.about);
@@ -209,6 +253,44 @@ mod tests {
         assert_eq!(find("Field", "on_enter").choices, "what to run");
         assert_eq!((find("Dialog", "width").choices.as_str(), find("Dialog", "width").default.as_str()), ("points", "398"));
         assert_eq!((source::last("MenuItem"), source::last("Dialog"), source::last("Badge")), ("press", "over", "view"));
+    }
+
+    #[test]
+    fn cached_source_matches_uncached_parsing() {
+        for p in pages::ALL {
+            if !p.item.is_empty() {
+                assert_eq!(source::options(p.item), source::parse_options(p.item).as_slice(), "options cache {}", p.item);
+                assert_eq!(source::last(p.item), source::parse_last(p.item), "last cache {}", p.item);
+            }
+            if !p.pieces.is_empty() {
+                assert_eq!(source::pieces(p.pieces), source::parse_pieces(p.pieces).as_slice(), "pieces cache {}", p.slug);
+            }
+        }
+        for e in examples::ALL {
+            assert_eq!(source::code(e.name), source::parse_code(e.name), "code cache {}", e.name);
+        }
+    }
+
+    #[test]
+    fn client_navigation_updates_url_and_handles_popstate() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.set_current_url(Some("https://lointain-components.pages.dev/button.html"));
+        rt.frame(1.0);
+        rt.click("nav-dropdown");
+        rt.frame(1.0);
+        assert_eq!(pages::ALL[rt.state.page].slug, "dropdown");
+        assert_eq!(rt.current_url(), Some("https://lointain-components.pages.dev/dropdown.html"));
+        // Same-page hash change keeps current page & interactive state intact.
+        rt.state.play.presses = 3;
+        rt.notify_url_change("https://lointain-components.pages.dev/dropdown.html#try");
+        assert_eq!(pages::ALL[rt.state.page].slug, "dropdown");
+        assert_eq!(rt.state.play.presses, 3);
+        // Back navigation via popstate restores the earlier page.
+        rt.notify_popstate("https://lointain-components.pages.dev/switch.html");
+        assert_eq!(pages::ALL[rt.state.page].slug, "switch");
+        // Unknown or root paths fall back cleanly to page 0.
+        rt.notify_popstate("https://lointain-components.pages.dev/does-not-exist.html?foo=1#bar");
+        assert_eq!(rt.state.page, 0);
     }
 
     #[test]

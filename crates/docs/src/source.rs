@@ -1,4 +1,8 @@
-//! What the page reads from the code it documents.
+//! What the page reads from the code it documents. Parsed once on first use and cached for the
+//! life of the process so rendering a frame never re-scans source files.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 const BUTTON: &str = include_str!("../../ui/src/button.rs");
 const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
@@ -13,6 +17,7 @@ const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opt {
     pub name: &'static str,
     /// What it can be, in words.
@@ -79,14 +84,20 @@ fn methods(item: &str) -> Vec<Method> {
     all
 }
 
-/// The method that ends the chain and gives the element.
-pub fn last(item: &str) -> &'static str {
+/// Uncached computation of `last` (used to populate the cache and verify cache equivalence).
+pub fn parse_last(item: &str) -> &'static str {
     methods(item).iter().rev().find(|m| m.signature.ends_with("-> El {")).expect("a component is drawn").name
 }
 
-/// Everything `item` can be told. A method that only calls another one, such as `primary`, is a
-/// shorter way to say it and is named in the other's row.
-pub fn options(item: &str) -> Vec<Opt> {
+/// The method that ends the chain and gives the element.
+pub fn last(item: &'static str) -> &'static str {
+    static CACHE: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    *map.entry(item).or_insert_with(|| parse_last(item))
+}
+
+/// Uncached computation of `options` (used to populate the cache and verify cache equivalence).
+pub fn parse_options(item: &str) -> Vec<Opt> {
     let all = methods(item);
     let new = all.iter().find(|m| m.name == "new").expect("a component starts with `new`").body;
     let mut short: Vec<(&str, &str)> = Vec::new();
@@ -125,21 +136,35 @@ pub fn options(item: &str) -> Vec<Opt> {
     rows
 }
 
+/// Everything `item` can be told. A method that only calls another one, such as `primary`, is a
+/// shorter way to say it and is named in the other's row.
+pub fn options(item: &'static str) -> &'static [Opt] {
+    static CACHE: OnceLock<Mutex<HashMap<&'static str, &'static [Opt]>>> = OnceLock::new();
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    map.entry(item).or_insert_with(|| Box::leak(parse_options(item).into_boxed_slice()))
+}
+
 /// The choices of an enum.
 fn choices(item: &str) -> Vec<&'static str> {
     block(BUTTON, &format!("pub enum {item} {{")).lines().map(str::trim).filter(|l| !l.starts_with(['/', '#'])).filter_map(|l| l.strip_suffix(',')).collect()
 }
 
-/// The code of an example: the body of its function.
-pub fn code(name: &str) -> String {
+/// Uncached computation of `code` (used to populate the cache and verify cache equivalence).
+pub fn parse_code(name: &str) -> String {
     let start = EXAMPLES.find(&format!("fn {name}(l, ")).unwrap_or_else(|| panic!("no example {name}"));
     let body = block(&EXAMPLES[start..], " {");
     body.lines().map(|l| l.strip_prefix("        ").unwrap_or(l)).collect::<Vec<_>>().join("\n").trim().to_string()
 }
 
-/// The functions a row is put together from, each with what it does: for a component that is a
-/// few pieces rather than one builder.
-pub fn pieces(names: &[&str]) -> Vec<(String, String)> {
+/// The code of an example: the body of its function.
+pub fn code(name: &'static str) -> &'static str {
+    static CACHE: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    map.entry(name).or_insert_with(|| Box::leak(parse_code(name).into_boxed_str()))
+}
+
+/// Uncached computation of `pieces` (used to populate the cache and verify cache equivalence).
+pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         let opening = format!("pub fn {name}(");
         let src = [BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no function {name}"));
@@ -149,4 +174,13 @@ pub fn pieces(names: &[&str]) -> Vec<(String, String)> {
         (format!("{file}::{name}"), plain(&doc.join(" ")))
     };
     names.iter().map(|n| find(n)).collect()
+}
+
+/// The functions a row is put together from, each with what it does: for a component that is a
+/// few pieces rather than one builder.
+pub fn pieces(names: &'static [&'static str]) -> &'static [(String, String)] {
+    static CACHE: OnceLock<Mutex<HashMap<usize, &'static [(String, String)]>>> = OnceLock::new();
+    let key = names.as_ptr() as usize;
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    map.entry(key).or_insert_with(|| Box::leak(parse_pieces(names).into_boxed_slice()))
 }

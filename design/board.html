@@ -5,25 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Lointain: user paths</title>
+<link rel="preload" href="{{THUMBS}}" as="image" fetchpriority="high">
 <!-- The board's page. scripts/board.py fills in the {{…}} and writes target/board/site. -->
 <style>
 :root { --bg: #ecebe7; --panel: #fff; --ink: #171717; --muted: #66645f; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; color-scheme: light dark; }
 @media (prefers-color-scheme: dark) { :root { --bg: #161618; --panel: #232326; --ink: #f2f2f0; --muted: #a5a4a0; --line: #6a6a6e; --edge: #ffffff26; --ring: #7d5ff0; } }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
-#view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
 #view.held { cursor: grabbing; }
-#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; }
+#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; }
 /* Names keep their size on screen, up to the room the canvas has for them. */
 h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; }
 h1 { font-size: clamp(20px, calc(21px / var(--k)), 460px); font-weight: 680; letter-spacing: -.02em; }
 h2 { font-size: clamp(16px, calc(17px / var(--k)), 120px); font-weight: 650; letter-spacing: -.01em; }
-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 path { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
-.step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; }
+.step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; contain: layout style; }
 .step span { left: 0; bottom: calc(100% + 24px); font-size: clamp(12px, calc(12.5px / var(--k)), 82px); font-weight: 500; }
-.step img { display: block; border-radius: 20px; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background: var(--panel); }
-.step:hover img { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
+.shot { position: relative; width: 1320px; height: 860px; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background-color: var(--panel); background-image: url("{{THUMBS}}"); background-size: {{SPRITE_W}}% {{SPRITE_H}}%; background-repeat: no-repeat; }
+.step:hover .shot { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
+.shot img { display: block; width: 1320px; height: 860px; opacity: 0; pointer-events: none; }
+.shot img.loaded { opacity: 1; }
 .step:hover, .step.on { color: var(--ink); }
 .step:focus-visible { outline: calc(3px / var(--k)) solid var(--ring); outline-offset: calc(3px / var(--k)); border-radius: 20px; }
 .step i { position: absolute; border-radius: 12px; outline: calc(2px / var(--k)) solid var(--ring); outline-offset: calc(1px / var(--k)); transition: opacity .2s; pointer-events: none; }
@@ -60,48 +63,136 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 <nav aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
 <footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
 <script>
+{{MATH}}
 const $ = id => document.getElementById(id);
-const view = $('view'), world = $('world'), foot = document.querySelector('footer');
+const root = document.documentElement;
+const view = $('view'), world = $('world'), foot = document.querySelector('footer'), pathNav = $('paths');
 const steps = [...document.querySelectorAll('.step')], paths = [...document.querySelectorAll('#paths a')];
-const SIZE = [{{W}}, {{H}}], TILE = [1320, 860], MIN = .03, MAX = 3;
+const SIZE = [{{W}}, {{H}}];
+const stepMeta = steps.map((el, index) => ({
+  index,
+  el,
+  img: el.querySelector('img'),
+  x: Number(el.dataset.x),
+  y: Number(el.dataset.y),
+  mid: el.dataset.mid,
+  full: el.dataset.full,
+  tier: 1,
+  inflight: 0,
+}));
+const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
 let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false;
+let lastK = null, lastNear = null, drawRaf = 0, upgradeTimer = 0, activeLoads = 0;
+let cachedInsets = null;
+const MAX_CONCURRENT = 6;
 
-function draw() {
-  world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`;
-  document.documentElement.style.setProperty('--k', cam.k);
-  view.classList.toggle('near', cam.k > .45);
-  // The full picture only for steps on screen, and only once the small one would look soft.
-  if (cam.k * devicePixelRatio > .7) for (const s of steps) {
-    const img = s.querySelector('img');
-    if (!img.dataset.full) continue;
-    const r = s.getBoundingClientRect();
-    if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
-    const full = new Image();
-    full.src = img.dataset.full;
-    delete img.dataset.full;
-    full.decode().then(() => { img.src = full.src; }, () => {});
+function measureInsets() {
+  const list = pathNav.getBoundingClientRect(), beside = list.height > list.width;
+  const pad = Math.min(32, innerWidth * .04);
+  cachedInsets = {
+    left: beside ? list.right + 20 : pad,
+    right: pad,
+    top: beside ? 72 : list.bottom + 16,
+    bottom: foot.hidden ? pad : foot.offsetHeight + 28,
+  };
+  return cachedInsets;
+}
+
+function upgradeStep(m, targetTier) {
+  const next = nextStepTier(m.tier, targetTier);
+  if (next <= m.tier || m.inflight >= next || activeLoads >= MAX_CONCURRENT) return;
+  const src = next >= 3 ? m.full : m.mid;
+  if (!src) return;
+  m.inflight = next;
+  activeLoads++;
+  const loader = new Image();
+  loader.decoding = 'async';
+  loader.src = src;
+  loader.decode().then(() => {
+    if (next > m.tier) {
+      m.img.src = src;
+      m.img.classList.add('loaded');
+      m.tier = next;
+    }
+  }, () => {
+    // Fallback if decode() rejects on an already-fetched image
+    if (loader.complete && loader.naturalWidth > 0 && next > m.tier) {
+      m.img.src = src;
+      m.img.classList.add('loaded');
+      m.tier = next;
+    }
+  }).finally(() => {
+    if (m.inflight === next) m.inflight = 0;
+    activeLoads = Math.max(0, activeLoads - 1);
+    if (neededTier(cam.k, devicePixelRatio || 1) > 1) flushUpgrades();
+  });
+}
+
+function flushUpgrades() {
+  const tier = neededTier(cam.k, devicePixelRatio || 1);
+  if (tier <= 1) return;
+  const vis = visibleSteps(stepMeta, cam, { w: innerWidth, h: innerHeight }, 240);
+  for (let i = 0; i < vis.length && activeLoads < MAX_CONCURRENT; i++) {
+    upgradeStep(vis[i], tier);
   }
+}
+
+function scheduleUpgrades(immediate = false) {
+  if (immediate) {
+    if (upgradeTimer) { clearTimeout(upgradeTimer); upgradeTimer = 0; }
+    flushUpgrades();
+    return;
+  }
+  if (upgradeTimer) return;
+  upgradeTimer = setTimeout(() => { upgradeTimer = 0; flushUpgrades(); }, 40);
+}
+
+/** Paints the current camera state with zero DOM layout reads. */
+function draw(immediateUpgrade = false) {
+  world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.k})`;
+  if (shouldUpdateScaleVar(lastK, cam.k)) {
+    root.style.setProperty('--k', cam.k);
+    lastK = cam.k;
+    const near = cam.k > .45;
+    if (near !== lastNear) {
+      view.classList.toggle('near', near);
+      lastNear = near;
+    }
+  }
+  if (neededTier(cam.k, devicePixelRatio || 1) > 1) {
+    scheduleUpgrades(immediateUpgrade);
+  }
+}
+
+function scheduleDraw() {
+  if (drawRaf) return;
+  drawRaf = requestAnimationFrame(() => {
+    drawRaf = 0;
+    draw(false);
+  });
 }
 
 /** Shows the canvas rectangle [x, y, w, h] between the bars, no larger than `most`. */
 function show([x, y, w, h], most, glide = true) {
-  // The list of paths is a column on the left, or a line under the title where there is no room.
-  const list = $('paths').getBoundingClientRect(), beside = list.height > list.width;
-  const pad = Math.min(32, innerWidth * .04), left = beside ? list.right + 20 : pad, top = beside ? 72 : list.bottom + 16, bottom = foot.hidden ? pad : foot.offsetHeight + 28;
-  const room = [innerWidth - left - pad, innerHeight - top - bottom];
-  const k = Math.min(room[0] / w, room[1] / h, most);
-  const to = { k, x: left + (room[0] - w * k) / 2 - x * k, y: top + (room[1] - h * k) / 2 - y * k };
+  const insets = cachedInsets || measureInsets();
+  const to = fitRect({ x, y, w, h }, { w: innerWidth, h: innerHeight }, insets, most);
   free = false;
   const from = { ...cam }, start = performance.now(), me = ++run;
-  if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; return draw(); }
+  if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; return draw(true); }
+  // Start upgrading destination tiles right away so they are crisp as the glide lands.
+  const destTier = neededTier(to.k, devicePixelRatio || 1);
+  if (destTier > 1) {
+    const destVis = visibleSteps(stepMeta, to, { w: innerWidth, h: innerHeight }, 160);
+    for (let i = 0; i < Math.min(destVis.length, 4); i++) upgradeStep(destVis[i], destTier);
+  }
   // The zoom eases evenly in ratio, and what is in the middle travels in a straight line.
   const mid = c => [(innerWidth / 2 - c.x) / c.k, (innerHeight / 2 - c.y) / c.k], a = mid(from), b = mid(to);
   requestAnimationFrame(function step(t) {
     if (me !== run) return;
-    const p = Math.min(1, Math.max(0, (t - start) / 380)), e = 1 - (1 - p) ** 3, zoom = from.k * (to.k / from.k) ** e;
-    const f = Math.abs(to.k - from.k) < 1e-6 ? e : (1 / from.k - 1 / zoom) / (1 / from.k - 1 / to.k);
-    cam = p === 1 ? to : { k: zoom, x: innerWidth / 2 - (a[0] + (b[0] - a[0]) * f) * zoom, y: innerHeight / 2 - (a[1] + (b[1] - a[1]) * f) * zoom };
-    draw();
+    const p = Math.min(1, Math.max(0, (t - start) / 380)), e = 1 - (1 - p) ** 3, z = from.k * (to.k / from.k) ** e;
+    const f = Math.abs(to.k - from.k) < 1e-6 ? e : (1 / from.k - 1 / z) / (1 / from.k - 1 / to.k);
+    cam = p === 1 ? to : { k: z, x: innerWidth / 2 - (a[0] + (b[0] - a[0]) * f) * z, y: innerHeight / 2 - (a[1] + (b[1] - a[1]) * f) * z };
+    draw(p === 1);
     if (p < 1) requestAnimationFrame(step);
   });
 }
@@ -109,23 +200,29 @@ function show([x, y, w, h], most, glide = true) {
 /** Follows the address: `#5A.2` is that step, `#5` that path, anything else the whole board. */
 function follow(glide = true) {
   const id = decodeURIComponent(location.hash.slice(1)), path = document.getElementById('j' + id);
-  now = document.getElementById('s' + id);
+  const meta = stepById.get('s' + id) || null;
+  now = meta ? meta.el : null;
   paths.forEach(a => {
     const on = a.hash.slice(1) === String(parseInt(id));
     a.classList.toggle('on', on);
     if (on && a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 40;
   });
   steps.forEach(s => s.classList.toggle('on', s === now));
+  const wasHidden = foot.hidden;
   foot.hidden = !now;
+  if (wasHidden !== foot.hidden || !cachedInsets) measureInsets();
   if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
-  if (!now) return show([0, 0, ...SIZE], .6, glide);
-  const i = steps.indexOf(now);
-  $('name').textContent = now.querySelector('span').textContent;
-  $('note').textContent = now.dataset.note;
+  if (!meta) return show([0, 0, ...SIZE], .6, glide);
+  const i = meta.index;
+  $('name').textContent = meta.el.querySelector('span').textContent;
+  $('note').textContent = meta.el.dataset.note;
   $('copy').textContent = 'Copy link';
   $('prev').disabled = i === 0;
   $('next').disabled = i === steps.length - 1;
-  show([now.offsetLeft, now.offsetTop - 60, TILE[0], TILE[1] + 60], 1.25, glide);
+  // Upgrade this step immediately and prefetch the next step for instant ArrowRight stepping.
+  upgradeStep(meta, 3);
+  if (i + 1 < stepMeta.length) upgradeStep(stepMeta[i + 1], 3);
+  show([meta.x, meta.y - 60, TILE_W, TILE_H + 60], 1.25, glide);
 }
 function go(to) {
   const hash = to ? to.hash : '';
@@ -136,11 +233,10 @@ const beside = d => { const s = steps[steps.indexOf(now) + d]; if (s) go(s); };
 
 function zoom(by, x = innerWidth / 2, y = innerHeight / 2) {
   run++; free = true;
-  const k = Math.min(MAX, Math.max(MIN, cam.k * by)), f = k / cam.k;
-  cam = { k, x: x - (x - cam.x) * f, y: y - (y - cam.y) * f };
-  draw();
+  cam = zoomAround(cam, by, x, y);
+  scheduleDraw();
 }
-function pan(dx, dy) { run++; free = true; cam.x += dx; cam.y += dy; draw(); }
+function pan(dx, dy) { run++; free = true; cam = panBy(cam, dx, dy); scheduleDraw(); }
 
 view.addEventListener('wheel', e => {
   e.preventDefault();
@@ -167,8 +263,10 @@ addEventListener('pointermove', e => {
   const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
     const gap = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
-    zoom(gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2);
-    pan((at[0] - was[0]) / 2, (at[1] - was[1]) / 2);
+    cam = zoomAround(cam, gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2);
+    cam = panBy(cam, (at[0] - was[0]) / 2, (at[1] - was[1]) / 2);
+    run++; free = true;
+    scheduleDraw();
   } else pan(at[0] - was[0], at[1] - was[1]);
   down.set(e.pointerId, at);
 });
@@ -200,10 +298,11 @@ $('next').onclick = () => beside(1);
 $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copy the address above'; });
 addEventListener('popstate', () => follow());
 // A phone resizes the page as its bars come and go: a view someone moved stays where it is.
-addEventListener('resize', () => free ? draw() : follow(false));
+addEventListener('resize', () => { measureInsets(); free ? draw(true) : follow(false); });
 // Tab to a step out of view: the browser would scroll the clipped canvas, which breaks the camera.
 view.addEventListener('scroll', () => { view.scrollLeft = view.scrollTop = 0; });
 steps.forEach(s => s.addEventListener('focus', () => { if (s.matches(':focus-visible') && s !== now && now) go(s); }));
+measureInsets();
 follow(false);
 </script>
 </body>
