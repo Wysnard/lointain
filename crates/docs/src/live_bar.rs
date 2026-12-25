@@ -11,16 +11,18 @@ use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupT
 use lointain_core::{Browser, url};
 use lointain_ui::bar::{self, CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::notice::Notice;
 use lointain_ui::{Look, icons};
-use rune::{El, Icon, Key, KeyEvent, Mods, PhysicalInput, PointerEvent, TextEdit, Tx, col, el, icon, spacer, text};
+use rune::{El, Icon, Key, KeyEvent, Mods, PhysicalInput, PointerEvent, TextEdit, Tx, col, el, icon, text};
 
 use crate::Docs;
 use crate::parts::Width;
 
 /// The most rows it lists.
 const ROWS: usize = 8;
-/// The most room for them: the rest scrolls.
-const ROOM: f32 = 350.0;
+/// The most room for them. What does not fit is left out rather than scrolled to: in a web page the
+/// wheel and a finger scroll the page, and a phone has no arrow keys.
+const ROOM: f32 = 343.0;
 /// The room for the whole bar and what it says, so the page under it stays where it is as rows
 /// come and go.
 const HEIGHT: f32 = 536.0;
@@ -206,10 +208,16 @@ pub const SHOWS: [(Show, &str); 5] =
 
 impl LiveBar {
     fn rows(&self) -> Rows {
-        world(|w| match &self.scope {
+        let mut rows = world(|w| match &self.scope {
             None => Rows::Found(w.found(&self.typed.text)),
             Some(sc) => Rows::Scoped(w.rows_of(sc, &self.typed.text, &self.carried).unwrap_or_default()),
-        })
+        });
+        let n = fits(&rows, self.typed.text.trim().is_empty());
+        match &mut rows {
+            Rows::Found(r) => r.truncate(n),
+            Rows::Scoped(r) => r.truncate(n),
+        }
+        rows
     }
 
     /// The row Return runs. The buttons for the tab on screen are only reached by the arrows.
@@ -285,16 +293,13 @@ impl LiveBar {
         let rows = self.rows();
         let Some(at) = at.or(self.selected(&rows)) else {
             let words = self.typed.text.trim();
-            self.said = (self.agent && !words.is_empty()).then(|| format!("⌥↵: Ask your agent, “{words}”"));
+            self.said = (self.agent && !words.is_empty()).then(|| format!("Would ask your agent: “{words}”"));
             return;
         };
         match &rows {
             Rows::Found(items) => {
                 let Some(it) = items.get(at) else { return };
-                self.said = Some(match self.opens.cue(it) {
-                    Some((keys, what)) => format!("{keys}: {what}, “{}”", it.title),
-                    None => format!("Return: {}, “{}”", verb(it), it.title),
-                });
+                self.said = Some(would(it, self.opens));
             }
             Rows::Scoped(items) => {
                 let Some(it) = items.get(at) else { return };
@@ -313,7 +318,7 @@ impl LiveBar {
                     }
                     _ => {}
                 }
-                self.said = Some(format!("Return: {}, “{}”", it.action_label, it.title));
+                self.said = Some(format!("Would run “{}”", it.title.trim_end_matches('…')));
             }
         }
     }
@@ -332,6 +337,10 @@ impl LiveBar {
             Key::Enter => {
                 (self.opens, self.agent) = (Opens::of(m), false);
                 self.run(None);
+                // The browser's bar closes here. The next word starts afresh.
+                if self.said.is_some() {
+                    (self.typed.anchor, self.typed.focus) = (0, self.typed.text.len());
+                }
             }
             Key::Left | Key::Right if plain && self.typed.text.is_empty() && self.selected(&rows).is_some_and(|s| s < rows.buttons()) => {
                 let at = self.selected(&rows).unwrap_or(0);
@@ -382,6 +391,11 @@ impl LiveBar {
         }
     }
 
+    #[cfg(test)]
+    pub fn words(&self) -> &str {
+        &self.typed.text
+    }
+
     /// Which of the page's buttons it is at, if any: the keys lead further.
     pub fn shown(&self) -> Option<Show> {
         match &self.scope {
@@ -392,6 +406,23 @@ impl LiveBar {
             None if self.typed.text.trim().is_empty() => Some(Show::Empty),
             None => Some(Show::Results),
         }
+    }
+}
+
+/// What Return would have done, in the browser.
+fn would(it: &Item, opens: Opens) -> String {
+    let t = &it.title;
+    match (it.kind, opens.cue(it).map(|_| opens)) {
+        (Kind::Search, None) => format!("Would search for “{t}”"),
+        (Kind::Search, Some(Opens::Private)) => format!("Would search for “{t}” privately"),
+        (Kind::Search, Some(_)) => format!("Would search for “{t}” in a new tab"),
+        (_, Some(Opens::Private)) => format!("Would open “{t}” privately"),
+        (_, Some(_)) => format!("Would open “{t}” in a new tab"),
+        (Kind::Tab, None) => format!("Would switch to “{t}”"),
+        (Kind::Space, None) if here(it) => format!("Would show what to do with “{t}”"),
+        (Kind::Space, None) => format!("Would switch to the Space “{t}”"),
+        (Kind::Open | Kind::History, None) => format!("Would open “{t}”"),
+        (Kind::Command | Kind::Here, None) => format!("Would run “{t}”"),
     }
 }
 
@@ -468,16 +499,15 @@ fn glyph_of(it: &Item) -> &'static Icon {
     }
 }
 
-/// How tall the list is, and the room it gets: all of it, or up to the last row that is whole.
-fn room_for(rows: &Rows, empty: bool, phone: bool) -> (f32, f32) {
+/// How many of `rows` fit in the room there is, with the headings over them.
+fn fits(rows: &Rows, empty: bool) -> usize {
     let scoped = matches!(rows, Rows::Scoped(_));
     let ((pad, gap), row_h) = (bar::list_spacing(scoped), if scoped { bar::SCOPED_ROW } else { bar::RESULT_ROW });
-    let (mut y, mut whole, mut last) = (pad, 0.0, None);
+    let (mut y, mut last) = (2.0 * pad - gap, None);
     for i in 0..rows.len() {
         let (group, h) = match rows {
             Rows::Found(r) if r[i].kind == Kind::Here && i > 0 => continue,
-            // On a phone the buttons take two lines.
-            Rows::Found(r) if r[i].kind == Kind::Here => (Some(r[i].kind.section()), if phone { 2.0 * bar::HERE_H + 6.0 } else { bar::HERE_H }),
+            Rows::Found(r) if r[i].kind == Kind::Here => (Some(r[i].kind.section()), bar::HERE_H),
             Rows::Found(r) => ((empty || i > 0).then(|| r[i].kind.section()), row_h),
             Rows::Scoped(r) => (r[i].group.filter(|_| empty), row_h),
         };
@@ -486,12 +516,11 @@ fn room_for(rows: &Rows, empty: bool, phone: bool) -> (f32, f32) {
             last = group;
         }
         y += h + gap;
-        if y <= ROOM {
-            whole = y;
+        if y > ROOM {
+            return i;
         }
     }
-    let height = y - gap + pad;
-    (height, if rows.len() == 0 || height <= ROOM { ROOM } else { whole })
+    rows.len()
 }
 
 /// The bar, and under it what Return did.
@@ -587,7 +616,11 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 let on = sel == Some(i);
                 let top = typed && i == 0;
                 if !top && last != Some(it.kind) {
-                    let words = if it.kind == Kind::Tab && !typed { "Recent" } else { it.kind.section() };
+                    let words = match it.kind {
+                        Kind::Tab if typed => "Tabs and kept links",
+                        Kind::Tab => "Recent",
+                        kind => kind.section(),
+                    };
                     if i > 0 {
                         list = list.child(bar::divider(l, false).key(format!("live-rule-{words}")));
                     }
@@ -679,8 +712,6 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         list = list.opacity(0.45);
     }
 
-    let (height, room) = room_for(&rows, b.typed.text.trim().is_empty(), phone);
-
     // What the keys do.
     let mut foot = bar::foot(l).key("live-foot");
     if phone {
@@ -689,11 +720,18 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     if b.agent {
         foot = foot.child(bar::hint(l, "⌥↵", "Ask your agent"));
     } else {
-        if rows.len() > 1 && keys_held.is_none() {
-            foot = foot.child(bar::hint(l, "↑↓", if height > ROOM { "Scroll" } else { "Move" }));
+        if !phone && rows.len() > 1 && keys_held.is_none() {
+            foot = foot.child(bar::hint(l, "↑↓", "Move"));
         }
         if sel.is_some() && !does.is_empty() {
             foot = foot.child(bar::hint(l, keys_held.unwrap_or("↵"), does));
+        }
+        let page = |o: Opens| match &rows {
+            Rows::Found(items) if !phone && keys_held.is_none() => sel.and_then(|s| o.cue(&items[s])),
+            _ => None,
+        };
+        for (keys, what) in [Opens::NewTab, Opens::Private].into_iter().filter_map(page) {
+            foot = foot.child(bar::hint(l, keys, what));
         }
         if !phone && completion.is_some() {
             foot = foot.child(bar::hint(l, "→", "Complete"));
@@ -705,23 +743,27 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let nothing = !scoped && b.typed.text.is_empty() && b.said.is_none() && !b.agent;
     let foot = if phone || nothing { foot } else { foot.child(bar::hint(l, "esc", if scoped { "Back" } else { "Clear" })) };
 
-    let mut card = CommandBar::new(l).head(head).list(bar::scroller(list, room)).foot(foot);
+    let mut card = CommandBar::new(l).head(head).list(list).foot(foot);
     if !scoped {
         let words = b.typed.text.trim();
-        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(bar::icon_ink(l)), "Ask your agent", b.agent.then_some(words), "⌥↵", b.agent);
-        card = card.agent(bar::agent_strip(l, vec![line.key("live-agent").on_press(|s: &mut Docs, _: &mut Tx| {
+        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(bar::icon_ink(l)), "Ask your agent", b.agent.then_some(words), if phone { "" } else { "⌥↵" }, b.agent);
+        card = card.agent(bar::agent_strip(l, vec![line.key("live-agent").on_press(|s: &mut Docs, tx: &mut Tx| {
             bar_of(s).agent = true;
             bar_of(s).run(None);
+            tx.focus("live-bar", false);
         })]).key("live-ask"));
     }
-    let said = b.said.as_deref().unwrap_or("Click the bar and type. The pages are made up: Return only says what it would do.");
+    let idle = if b.typed.focused { "Return says what it would do. The pages are made up." } else { "Click the bar and type. The pages are made up: Return only says what it would do." };
+    let said = match &b.said {
+        Some(words) => Notice::new(l, words).width(420.0).view(None),
+        None => text(idle).font(l.font(13.0, 400.0)).color(l.muted).wrap().max_w_full(),
+    };
     // A press beside a row leaves the keys in the field.
     let keep = |e: El| e.focusable(false).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));
     keep(col()).w_full().h(HEIGHT).items_center()
         // In the page, not over it.
         .child(keep(card.view()).role("group"))
-        .child(spacer())
-        .child(text(said.to_string()).key("live-said").role("status").font(l.font(13.0, 400.0)).color(l.muted).wrap())
+        .child(col().key("live-said").role("status").w_full().items_center().mt(14.0).child(said))
 }
 
 // ---- Tests --------------------------------------------------------------------------------------

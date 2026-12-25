@@ -584,12 +584,6 @@ impl<'a> ResultRow<'a> {
         self
     }
 
-    /// The row: an option of the list. What a press does is the caller's.
-    pub fn view(self) -> El {
-        let (title, selected) = (self.title.clone(), self.selected);
-        self.face().role("option").label(title).checked(selected)
-    }
-
     /// How it looks, for a caller that makes it something else than an option of a list.
     pub fn face(self) -> El {
         let l = self.l;
@@ -657,6 +651,12 @@ impl<'a> ResultRow<'a> {
             Some(button) => r.child(button),
             None => r,
         }
+    }
+
+    /// The row: an option of the list. What a press does is the caller's.
+    pub fn view(self) -> El {
+        let (title, selected) = (self.title.clone(), self.selected);
+        self.face().role("option").label(title).checked(selected)
     }
 }
 
@@ -736,7 +736,7 @@ pub fn agent_strip(l: &Look, lines: Vec<El>) -> El {
     lines.into_iter().fold(strip, |s, e| s.child(e))
 }
 
-/// A button that hands what is typed to the person's agent, with its key. Not a row of the list,
+/// A button that hands what is typed to the person's agent, with its key if there is one. Not a row of the list,
 /// so it has no number, and it is `lit` only while ⌥ is held.
 pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &str, lit: bool) -> El {
     let title = text(name.to_string()).font(l.font(13.5, 580.0)).color(l.ink).min_w(0.0).truncate();
@@ -745,7 +745,6 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
     let button = row()
         .role("button")
         .label(name.to_string())
-        .shortcut_hint(keys.to_string())
         .w_full()
         .h(h)
         // The columns of a result row. No fill until the pointer is on it: a filled row reads as
@@ -757,8 +756,8 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
         .hover_fill(l.ink.alpha(if l.dark { 0.12 } else { 0.085 }))
         .cursor(Cursor::Pointer)
         .child(lead_slot(mark, 20.0))
-        .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail))
-        .child(key_cap(l, keys));
+        .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail));
+    let button = if keys.is_empty() { button } else { button.shortcut_hint(keys.to_string()).child(key_cap(l, keys)) };
     if lit { button.fill(selected_wash(l)).child(marker(l, l.accent, h)) } else { button }
 }
 

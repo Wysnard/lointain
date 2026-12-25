@@ -771,10 +771,16 @@ mod tests {
         "rust".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
         assert!(has(&rt, "Rust async book") && has(&rt, "4 results"), "the browser's ranking");
         press(&mut rt, Key::Enter);
-        assert!(has(&rt, "Return: Search, “rust”"));
+        assert!(has(&rt, "Would search for “rust”"));
         press(&mut rt, Key::Down);
         press(&mut rt, Key::Enter);
-        assert!(has(&rt, "Return: Switch, “Rust async book”"), "the next row");
+        assert!(has(&rt, "Would switch to “Rust async book”"), "the next row");
+        "git".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.play.bar.words(), "git", "after Return the next word starts afresh");
+        rt.click("live-agent");
+        rt.frame(1.0);
+        press(&mut rt, Key::Text("s".into()));
+        assert_eq!(rt.state.play.bar.words(), "gits", "a press on the agent's line leaves the keys in the field");
         press(&mut rt, Key::Escape);
         assert!(has(&rt, "RECENT"), "empty again");
         // The page's own buttons put it in the middle of things, and give it the keys.

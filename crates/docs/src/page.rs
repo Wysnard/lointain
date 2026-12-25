@@ -76,7 +76,7 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     };
     let nav = |e: El| e.key("components").role("navigation").label("Components");
     if inline {
-        return nav(pages::ALL.iter().enumerate().fold(row().w_full().flex_wrap().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p))));
+        return nav(pages::ALL.iter().enumerate().fold(row().w_full().scroll_x().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
     // Reserve the exact 38px height (28px small Field + 10px pb) in static HTML so links do not
