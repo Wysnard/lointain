@@ -389,8 +389,23 @@ pub const ALL: &[Page] = &[
     },
 ];
 
-/// The page at an address such as `/switch.html` or `/switch`; the first one for any other.
+/// The slug part of a path or full URL, with any query or fragment stripped.
+pub fn slug_from_url(url: &str) -> &str {
+    let without_frag = url.split('#').next().unwrap_or(url);
+    let without_query = without_frag.split('?').next().unwrap_or(without_frag);
+    let path = without_query.strip_prefix("http://").or_else(|| without_query.strip_prefix("https://")).and_then(|rest| rest.find('/').map(|i| &rest[i..])).unwrap_or(without_query);
+    path.trim_end_matches('/').rsplit('/').next().unwrap_or("").trim_end_matches(".html")
+}
+
+/// The page at an address such as `/switch.html`, `/switch`, or `https://host/switch.html#try`;
+/// the first one for any other.
 pub fn at(path: &str) -> usize {
-    let slug = path.rsplit('/').next().unwrap_or("").trim_end_matches(".html");
+    let slug = slug_from_url(path);
     ALL.iter().position(|p| p.slug == slug).unwrap_or(0)
+}
+
+/// The page title shown in the browser tab and window bar.
+pub fn title_for(page: usize) -> String {
+    let title = ALL.get(page).unwrap_or(&ALL[0]).title;
+    format!("{title} · Lointain components")
 }

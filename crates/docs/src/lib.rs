@@ -10,14 +10,16 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::dropdown::OpenMenu;
-use rune::{App, AppSpec, TextEdit};
+use rune::{App, AppSpec, TextEdit, Tx};
 
 mod examples;
 mod foundations;
+pub mod jump;
 mod page;
 pub mod pages;
 mod parts;
@@ -36,6 +38,7 @@ pub struct Docs {
     /// The example whose code was copied last.
     pub copied: Option<&'static str>,
     pub play: play::Play,
+    pub filter: TextEdit,
     // What the examples set.
     swipe: bool,
     pdfs: bool,
@@ -65,6 +68,7 @@ impl Default for Docs {
             code: BTreeSet::new(),
             copied: None,
             play: play::Play::default(),
+            filter: TextEdit::new(""),
             swipe: true,
             pdfs: false,
             side: "left",
@@ -86,10 +90,62 @@ impl Default for Docs {
     }
 }
 
+/// Cached Air and Private Night themes, parsed once from `air.toml`.
+pub(crate) fn theme_for(night: bool) -> &'static Theme {
+    static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
+    let (air, dark) = THEMES.get_or_init(|| {
+        let air = Theme::default_theme();
+        let dark = theme::night(&air);
+        (air, dark)
+    });
+    if night { dark } else { air }
+}
+
+/// Cached Air and Private Night looks (thread-local because `Look` holds `Rc<Theme>`).
+fn look_for(night: bool) -> Look {
+    thread_local! {
+        static LOOKS: (Look, Look) = {
+            let a = theme_for(false);
+            let d = theme_for(true);
+            (Look::new(a, a.space_color(theme::DEFAULT_SPACE_HUE)), Look::new(d, d.space_color(0)))
+        };
+    }
+    LOOKS.with(|(air, dark)| if night { dark.clone() } else { air.clone() })
+}
+
 impl Docs {
     /// Turns to another page, as it opens.
     fn open(&mut self, page: usize) {
+        let page = if page < pages::ALL.len() { page } else { 0 };
         *self = Docs { page, night: self.night, ..Docs::default() };
+    }
+
+    /// Switches to `page` in-app, saving the current scroll position, updating the browser URL and
+    /// tab title, and scrolling to top without reloading the page or WebGPU runtime.
+    pub(crate) fn navigate(&mut self, page: usize, tx: &mut Tx) {
+        let page = if page < pages::ALL.len() { page } else { 0 };
+        let changed = self.page != page;
+        if changed {
+            web::save_scroll();
+            self.open(page);
+            let dest = format!("{}.html", pages::ALL[page].slug);
+            let _ = tx.push_url(&dest);
+            web::set_title(&pages::title_for(page));
+            web::scroll_top_for(&dest);
+        } else {
+            web::scroll_top();
+        }
+    }
+
+    /// Synchronizes state when browser Back/Forward (`popstate`) changes the URL, restoring the
+    /// saved scroll position or hash target rather than snapping to top.
+    pub(crate) fn sync_url(&mut self, url: &str) {
+        let next = pages::at(url);
+        if next != self.page {
+            self.open(next);
+            web::set_title(&pages::title_for(next));
+        }
+        web::restore_scroll(url);
     }
 
     /// Turns to the page at this address.
@@ -98,13 +154,7 @@ impl Docs {
     }
 
     fn look(&self) -> Look {
-        let air = Theme::default_theme();
-        if self.night {
-            let t = theme::night(&air);
-            Look::new(&t, t.space_color(0))
-        } else {
-            Look::new(&air, air.space_color(theme::DEFAULT_SPACE_HUE))
-        }
+        look_for(self.night)
     }
 }
 
@@ -139,10 +189,155 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
 ];
 
 pub fn app() -> App<Docs> {
-    let title = format!("{} · Lointain components", pages::ALL[pages::at(&web::path())].title);
+    let title = pages::title_for(pages::at(&web::path()));
     // The fixed-width face Rune brings along, by name: a browser has no other for code.
     let families = ("Inter", if cfg!(target_arch = "wasm32") { "IBM Plex Mono" } else { "ui-monospace" });
-    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) }).web_document()
+    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) })
+        .web_document()
+        .on_url_change(|s, url, _| s.sync_url(url))
+}
+
+/// Extracts inline SVG strings for every `stroke!` / `stroke_thin!` icon in `crates/ui/src/icons.rs`
+/// so static HTML exports of `icons.html` render crisp stroke glyphs even without WebGPU.
+#[cfg(not(target_arch = "wasm32"))]
+fn icon_svgs() -> std::collections::HashMap<String, String> {
+    let src = include_str!("../../ui/src/icons.rs");
+    let mut map = std::collections::HashMap::new();
+    for line in src.lines() {
+        let trimmed = line.trim();
+        let (thin, rest) = if let Some(r) = trimmed.strip_prefix("stroke_thin!(") {
+            (true, r)
+        } else if let Some(r) = trimmed.strip_prefix("stroke!(") {
+            (false, r)
+        } else {
+            continue;
+        };
+        let Some((name, after_name)) = rest.split_once(',') else { continue };
+        let Some((_, after_raw)) = after_name.split_once("r#\"") else { continue };
+        let Some((paths, _)) = after_raw.rsplit_once("\"#)") else { continue };
+        let sw = if thin { "1.45" } else { "1.7" };
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{paths}</svg>"#
+        );
+        map.insert(name.trim().to_string(), svg);
+    }
+    map
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn svg_at(svg_20: &str, px: u32) -> String {
+    if px == 20 {
+        svg_20.to_string()
+    } else {
+        svg_20.replace(r#"width="20" height="20""#, &format!(r#"width="{px}" height="{px}""#))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn inject_static_icons(html: &str) -> String {
+    let svgs = icon_svgs();
+    let mut out = String::with_capacity(html.len() + 8192);
+    let mut rest = html;
+    let needle = "aria-label=\"";
+    while let Some(pos) = rest.find(needle) {
+        let after_needle = pos + needle.len();
+        let Some(end_label) = rest[after_needle..].find('"') else {
+            out.push_str(rest);
+            return out;
+        };
+        let label = &rest[after_needle..after_needle + end_label];
+        let after_attr = after_needle + end_label + 1;
+        let icon_spec: Option<(&str, u32)> = if let Some(name) = label.strip_prefix("Copy icons::") {
+            Some((name, 20))
+        } else if label.contains(": ") && !label.starts_with("Copy ") {
+            // Dropdown triggers draw `CHEVRON_DOWN` at 12px (`crates/ui/src/dropdown.rs`).
+            Some(("CHEVRON_DOWN", 12))
+        } else {
+            match label {
+                "Reload" => Some(("RELOAD", 16)),
+                "Back" => Some(("BACK", 16)),
+                "Settings" => Some(("SETTINGS", 16)),
+                "Save name" => Some(("CHECK", 16)),
+                "Find in page" => Some(("SEARCH", 16)),
+                "Clear search" => Some(("CLOSE", 14)),
+                "Delete" | "Remove from history" => Some(("TRASH", 16)),
+                "Copy link" => Some(("LINK", 15)),
+                "Close tab" => Some(("CLOSE", 15)),
+                "Move to Space" => Some(("MOVE_SPACE", 15)),
+                "Split" | "Split with" => Some(("SPLIT", 15)),
+                "Keep" => Some(("BOOKMARK", 15)),
+                "Site access" => Some(("CHEVRON_RIGHT", 14)),
+                _ => None,
+            }
+        };
+        if let Some((name, px)) = icon_spec
+            && let Some(svg) = svgs.get(name)
+            && let Some(empty_div) = rest[after_attr..].find("></div>")
+            && empty_div < 140
+        {
+            let insert_at = after_attr + empty_div + 1;
+            out.push_str(&rest[..insert_at]);
+            out.push_str(&svg_at(svg, px));
+            rest = &rest[insert_at..];
+            continue;
+        }
+        out.push_str(&rest[..after_attr]);
+        rest = &rest[after_attr..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn export_all_html(out_dir: &str, template_path: &str) {
+    let out = std::path::Path::new(out_dir);
+    std::fs::create_dir_all(out).expect("create docs output dir");
+    let template_src = std::fs::read_to_string(template_path).expect("read docs html template");
+    let tmp_dir = std::env::temp_dir().join(format!("lointain-docs-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+
+    // Pre-warm shared source & theme caches once before parallel threads start.
+    let _ = theme_for(false);
+    let _ = theme_for(true);
+    web::set_static_export(true);
+
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pages::ALL.len()).min(8);
+    let chunk = pages::ALL.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        for slice in pages::ALL.chunks(chunk) {
+            let template_src = &template_src;
+            let tmp_dir = &tmp_dir;
+            scope.spawn(move || {
+                for p in slice {
+                    let tpl = tmp_dir.join(format!("{}.html", p.slug));
+                    std::fs::write(&tpl, template_src.replace("__TITLE__", p.title)).expect("write temp template");
+                    let dest = out.join(format!("{}.html", p.slug));
+                    app()
+                        .args([
+                            "lointain-docs".into(),
+                            "--scene".into(),
+                            p.slug.into(),
+                            "--html".into(),
+                            dest.to_string_lossy().into_owned(),
+                            "--html-widths".into(),
+                            "320,390,640,900,1180,1280".into(),
+                            "--html-template".into(),
+                            tpl.to_string_lossy().into_owned(),
+                        ])
+                        .run();
+                    if let Ok(raw) = std::fs::read_to_string(&dest) {
+                        let _ = std::fs::write(&dest, inject_static_icons(&raw));
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(first) = pages::ALL.first() {
+        std::fs::copy(out.join(format!("{}.html", first.slug)), out.join("index.html")).expect("copy index.html");
+    }
+    web::set_static_export(false);
+    let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
@@ -152,7 +347,19 @@ pub fn start() {
         log_error(&error.to_string());
     }
     #[cfg(not(target_arch = "wasm32"))]
-    app().run();
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(i) = args.iter().position(|a| a == "--html-all")
+            && let (Some(out_dir), Some(template_path)) = (args.get(i + 1), args.get(i + 2))
+        {
+            export_all_html(out_dir, template_path);
+            return;
+        }
+        if args.iter().any(|a| a == "--html") {
+            web::set_static_export(true);
+        }
+        app().run();
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -197,7 +404,7 @@ mod tests {
 
     #[test]
     fn the_options_are_what_the_code_says() {
-        let find = |item: &str, name: &str| source::options(item).into_iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}"));
+        let find = |item: &'static str, name: &str| source::options(item).iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}"));
         let v = find("Button", "variant");
         assert_eq!((v.choices.as_str(), v.default.as_str()), ("Primary, Secondary, Quiet", "Secondary"));
         assert!(v.about.ends_with("Shorter: `primary`, `primary_if`, `quiet`."), "{}", v.about);
@@ -209,6 +416,44 @@ mod tests {
         assert_eq!(find("Field", "on_enter").choices, "what to run");
         assert_eq!((find("Dialog", "width").choices.as_str(), find("Dialog", "width").default.as_str()), ("points", "398"));
         assert_eq!((source::last("MenuItem"), source::last("Dialog"), source::last("Badge")), ("press", "over", "view"));
+    }
+
+    #[test]
+    fn cached_source_matches_uncached_parsing() {
+        for p in pages::ALL {
+            if !p.item.is_empty() {
+                assert_eq!(source::options(p.item), source::parse_options(p.item).as_slice(), "options cache {}", p.item);
+                assert_eq!(source::last(p.item), source::parse_last(p.item), "last cache {}", p.item);
+            }
+            if !p.pieces.is_empty() {
+                assert_eq!(source::pieces(p.pieces), source::parse_pieces(p.pieces).as_slice(), "pieces cache {}", p.slug);
+            }
+        }
+        for e in examples::ALL {
+            assert_eq!(source::code(e.name), source::parse_code(e.name), "code cache {}", e.name);
+        }
+    }
+
+    #[test]
+    fn client_navigation_updates_url_and_handles_popstate() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.set_current_url(Some("https://lointain-components.pages.dev/button.html"));
+        rt.frame(1.0);
+        rt.click("nav-dropdown");
+        rt.frame(1.0);
+        assert_eq!(pages::ALL[rt.state.page].slug, "dropdown");
+        assert_eq!(rt.current_url(), Some("https://lointain-components.pages.dev/dropdown.html"));
+        // Same-page hash change keeps current page & interactive state intact.
+        rt.state.play.presses = 3;
+        rt.notify_url_change("https://lointain-components.pages.dev/dropdown.html#try");
+        assert_eq!(pages::ALL[rt.state.page].slug, "dropdown");
+        assert_eq!(rt.state.play.presses, 3);
+        // Back navigation via popstate restores the earlier page.
+        rt.notify_popstate("https://lointain-components.pages.dev/switch.html");
+        assert_eq!(pages::ALL[rt.state.page].slug, "switch");
+        // Unknown or root paths fall back cleanly to page 0.
+        rt.notify_popstate("https://lointain-components.pages.dev/does-not-exist.html?foo=1#bar");
+        assert_eq!(rt.state.page, 0);
     }
 
     #[test]
@@ -316,6 +561,21 @@ mod tests {
         rt.pointer_up(5.0, 900.0);
         rt.frame(1.0);
         assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+    }
+
+    #[test]
+    fn sidebar_filter_clears_on_escape() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.frame(1.0);
+        rt.click("nav-filter");
+        rt.frame(1.0);
+        "drop".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.filter.text, "drop");
+        press(&mut rt, Key::Escape);
+        assert_eq!(rt.state.filter.text, "", "Escape must clear the sidebar filter");
+        // Focus stays in the filter after the first Escape so the visitor can type again right away.
+        "sw".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.filter.text, "sw");
     }
 
     #[test]

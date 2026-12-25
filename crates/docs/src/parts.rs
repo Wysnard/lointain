@@ -1,6 +1,9 @@
 //! What the page is built from besides the shared components: headings, words with code in them, a
 //! block of code, and a table.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 use lointain_ui::button::Button;
 use lointain_ui::{Look, mix_oklab};
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
@@ -89,6 +92,17 @@ fn painted(l: &Look, code: &str) -> Vec<Span> {
     spans
 }
 
+fn painted_cached(l: &Look, code: &str) -> Vec<Span> {
+    static CACHE: OnceLock<Mutex<HashMap<(bool, String), Vec<Span>>>> = OnceLock::new();
+    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+    let key = (l.dark, code.to_string());
+    if let Some(spans) = map.get(&key) {
+        return spans.clone();
+    }
+    let spans = painted(l, code);
+    map.insert(key, spans.clone());
+    spans
+}
 /// How much of a long example shows before "Show all".
 const SHORT: usize = 5;
 
@@ -116,19 +130,22 @@ pub fn stage(w: Width, live: El, min_h: f32) -> El {
 
 /// Code with its Copy button. More than a few lines show their start, until asked for all.
 pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    let static_export = crate::web::is_static_export();
     let lines = code.lines().count();
-    let (long, all) = (lines > SHORT + 1, s.code.contains(name));
+    let (long, all) = (lines > SHORT + 1, static_export || s.code.contains(name));
     let shown = if long && !all { code.lines().take(SHORT).collect::<Vec<_>>().join("\n") } else { code.clone() };
     let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
-    let words = rich(shown.clone(), painted(l, &shown)).font(font).color(l.ink).selectable(true);
-    let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
-        tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
-    });
-    let top = row().w_full().min_w(0.0).gap(12.0).items_start()
-        .child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words))
-        .child(copy.key(format!("{name}-copy")).mt(-4.0).mr(-6.0));
+    let words = rich(shown.clone(), painted_cached(l, &shown)).font(font).color(l.ink).selectable(true);
+    let mut top = row().w_full().min_w(0.0).gap(12.0).items_start()
+        .child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words));
+    if !static_export {
+        let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
+            tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
+        });
+        top = top.child(copy.key(format!("{name}-copy")).mt(-4.0).mr(-6.0));
+    }
     let mut block = col().w_full().min_w(0.0).px(18.0).py(16.0).gap(8.0).items_start().child(top);
-    if long {
+    if long && !static_export {
         let more = Button::new(l, if all { "Show less".to_string() } else { format!("Show all {lines} lines") }).small().quiet().press(move |s: &mut Docs, _: &mut Tx| {
             if !s.code.remove(name) {
                 s.code.insert(name);
@@ -145,7 +162,7 @@ pub fn example(s: &Docs, l: &Look, w: Width, name: &'static str, label: &str, li
 }
 
 /// What a component can be told, a row each.
-pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
+pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
     let small = l.font(13.5, 400.0).lh(21.0);
     let line = |key: String, [name, choices, default, about]: [El; 4]| {
         let r = if w == Width::Phone {
@@ -162,19 +179,19 @@ pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
         t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(small).color(l.muted).role("columnheader"))));
     }
     for o in rows {
-        let cell = |t: String| text(t).font(small).color(l.muted).wrap().role("cell");
+        let cell = |t: &str| text(t.to_string()).font(small).color(l.muted).wrap().role("cell");
         let name = text(o.name).font(TextStyle::new(13.0, 400.0).lh(21.0).mono()).color(l.ink).role("rowheader");
-        t = t.child(line(format!("option-{}", o.name), [name, cell(o.choices), cell(o.default), prose(l, &o.about, 13.5, l.ink).role("cell")]));
+        t = t.child(line(format!("option-{}", o.name), [name, cell(&o.choices), cell(&o.default), prose(l, &o.about, 13.5, l.ink).role("cell")]));
     }
     t
 }
 
 /// The functions a component is put together from, a row each.
-pub fn pieces(l: &Look, w: Width, rows: Vec<(String, String)>) -> El {
+pub fn pieces(l: &Look, w: Width, rows: &[(String, String)]) -> El {
     let mut table = col().key("pieces-table").w_full().mt(16.0);
     for (name, about) in rows {
         let name = text(name.clone()).key(format!("piece-{name}")).font(TextStyle::new(13.0, 500.0).mono()).color(l.ink).selectable(true);
-        let about = prose(l, &about, 14.0, l.ink);
+        let about = prose(l, about, 14.0, l.ink);
         let r = if w == Width::Phone { col().gap(6.0).child(name).child(about) } else { row().w_full().gap(20.0).items_start().child(name.w(210.0).shrink_by(0.0)).child(about.w(0.0).grow(1.0).min_w(0.0)) };
         table = table.child(rule(l)).child(r.py(12.0));
     }

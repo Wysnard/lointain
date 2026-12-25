@@ -5,29 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Lointain: user paths</title>
+<link rel="preload" href="{{THUMBS}}" as="image" fetchpriority="high">
 <!-- The board's page. scripts/board.py fills in the {{…}} and writes target/board/site. -->
 <style>
-:root { --bg: #ecebe7; --panel: #fff; --ink: #171717; --muted: #66645f; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --bg: #161618; --panel: #232326; --ink: #f2f2f0; --muted: #a5a4a0; --line: #6a6a6e; --edge: #ffffff26; --ring: #7d5ff0; } }
+:root { --bg: #ecebe7; --panel: #fff; --slot: #e0ded8; --ink: #171717; --muted: #575550; --line: #a9a69e; --edge: #17171722; --ring: #6d4fe0; --k: .15; --s-h1: 6.67; --s-h2: 6.67; --s-step: 6.56; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #161618; --panel: #232326; --slot: #2b2b2f; --ink: #f2f2f0; --muted: #b0afa9; --line: #6a6a6e; --edge: #ffffff26; --ring: #7d5ff0; } }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
-#view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
 #view.held { cursor: grabbing; }
-#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; }
-/* Names keep their size on screen, up to the room the canvas has for them. */
-h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; }
-h1 { font-size: clamp(20px, calc(21px / var(--k)), 460px); font-weight: 680; letter-spacing: -.02em; }
-h2 { font-size: clamp(16px, calc(17px / var(--k)), 120px); font-weight: 650; letter-spacing: -.01em; }
-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; visibility: hidden; }
+#world.ready { visibility: visible; }
+/* Names keep their size on screen via GPU transform scaling (zero text layout reflow while zooming). */
+h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; transform-origin: 0 0; }
+h1 { font-size: 21px; font-weight: 680; letter-spacing: -.02em; transform: scale(var(--s-h1)); }
+h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; transform: scale(var(--s-h2)); }
+svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 path { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
-.step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; }
-.step span { left: 0; bottom: calc(100% + 24px); font-size: clamp(12px, calc(12.5px / var(--k)), 82px); font-weight: 500; }
-.step img { display: block; border-radius: 20px; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background: var(--panel); }
-.step:hover img { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
+.step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; contain: layout style; }
+.step span { left: 0; bottom: calc(100% + 24px); font-size: 12.5px; font-weight: 500; transform-origin: 0 100%; transform: scale(var(--s-step)); }
+.shot { position: relative; width: 1320px; height: 860px; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background-color: var(--slot); background-image: url("{{THUMBS}}"); background-size: {{SPRITE_W}}% {{SPRITE_H}}%; background-repeat: no-repeat; }
+.step:hover .shot { box-shadow: 0 0 0 calc(2px / var(--k)) var(--line); }
+.shot img { display: block; width: 1320px; height: 860px; opacity: 0; pointer-events: none; transition: opacity .14s ease-out; }
+.shot img.loaded { opacity: 1; }
 .step:hover, .step.on { color: var(--ink); }
 .step:focus-visible { outline: calc(3px / var(--k)) solid var(--ring); outline-offset: calc(3px / var(--k)); border-radius: 20px; }
 .step i { position: absolute; border-radius: 12px; outline: calc(2px / var(--k)) solid var(--ring); outline-offset: calc(1px / var(--k)); transition: opacity .2s; pointer-events: none; }
-.near .step i, .step.on i { opacity: 0; }
+.far .step i, .near .step i, .step.on i { opacity: 0; }
 header, footer { position: fixed; display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
 header { top: max(12px, env(safe-area-inset-top)); left: 12px; padding: 8px 14px; }
 header b { font-weight: 650; }
@@ -37,95 +41,366 @@ footer { bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: t
 footer[hidden] { display: none; }
 footer div { flex: 1; min-width: 0; }
 footer p { color: var(--muted); font-size: 13px; }
-nav { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; display: flex; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
-button { font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; min-width: 36px; height: 36px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
-button:hover { background: var(--edge); }
-button:focus-visible { outline: 2px solid var(--ring); }
+#tile-err { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+#tile-err[hidden] { display: none; }
+#retry-tile, #reload-board { height: 28px; min-width: 0; padding: 0 8px; font-size: 12.5px; font-weight: 550; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+#reload-board[hidden] { display: none; }
+nav { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; min-width: 34px; height: 34px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
+button:active { background: var(--edge); }
+button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 button:disabled { opacity: .3; cursor: default; background: none; }
-#paths { left: 12px; right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); flex-direction: column; padding: 6px; }
+#paths { left: 12px; right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); flex-direction: column; align-items: stretch; padding: 6px; }
+.paths-track { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
 #paths a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
-#paths a:hover { background: var(--edge); }
 #paths a.on { color: var(--ink); font-weight: 600; }
 #paths a:focus-visible { outline: 2px solid var(--ring); }
-@media (max-width: 900px) { #paths { right: 12px; flex-direction: row; overflow-x: auto; scrollbar-width: none; } }
-@media (max-width: 560px) { header small, #in, #out { display: none; } footer { flex-wrap: wrap; } footer div { flex-basis: 100%; } }
+@media (hover: hover) {
+  button:hover, #paths a:hover { background: var(--edge); }
+  #find-btn:hover { color: var(--ink); }
+}
+@media (max-width: 900px) {
+  #paths { right: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 64px); flex-direction: row; align-items: center; padding: 2px 6px; overflow: hidden; }
+  .paths-track { flex: 1; flex-direction: row; align-items: center; overflow-x: auto; scrollbar-width: none; padding: 0 6px; }
+  .paths-track.fade-r { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); }
+  .paths-track.fade-l { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); }
+  .paths-track.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+  #paths a, nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  header { min-height: 52px; padding: 4px 10px 4px 12px; }
+  header a { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
+  #retry-tile, #reload-board { min-height: 44px; padding: 0 12px; }
+}
+@media (max-width: 840px) {
+  header small { display: none; }
+}
+@media (max-width: 640px) {
+  header b span { display: none; }
+}
+@media (pointer: coarse) {
+  #paths { top: calc(max(12px, env(safe-area-inset-top)) + 68px); }
+  #paths a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: flex-start; flex-shrink: 0; }
+  nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  header a { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
+  #retry-tile, #reload-board { min-height: 44px; padding: 0 12px; }
+}
+@media (max-width: 560px) {
+  header { padding: 4px 8px 4px 10px; gap: 6px; }
+  header b span, header small, #in, #out, #find-btn kbd { display: none; }
+  header b { font-size: 13.5px; }
+  nav { padding: 2px; gap: 0; }
+  nav button { padding: 0 8px; font-size: 13px; }
+  footer { flex-wrap: wrap; gap: 8px; }
+  footer div { flex-basis: 100%; }
+}
+/* Quick-jump finder seam (`design/board-finder.js`). */
+#find-btn { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+#find-btn kbd { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--edge); }
+.nav-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: var(--edge); }
+#finder { position: fixed; inset: 0; z-index: 20; display: grid; place-items: start center; padding-top: min(14vh, 110px); background: #00000038; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+#finder[hidden] { display: none; }
+@keyframes finderIn { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
+.finder-card { width: min(540px, calc(100vw - 24px)); background: var(--panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--edge), 0 18px 48px #00000038; overflow: hidden; display: flex; flex-direction: column; animation: finderIn .15s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .finder-card, .shot img { animation: none; transition: none; } }
+.finder-bar { display: flex; align-items: center; border-bottom: 1px solid var(--edge); }
+#finder-input { flex: 1; min-width: 0; padding: 14px 12px 14px 16px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.4; outline: none; }
+#finder-close { flex-shrink: 0; min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 13px; color: var(--muted); }
+#finder-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+#finder-list { max-height: min(360px, 55vh); overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.finder-row { flex: 0 0 auto; width: 100%; min-height: 44px; height: auto; padding: 9px 10px; display: flex; align-items: flex-start; gap: 10px; text-align: left; border-radius: 8px; white-space: normal; }
+.finder-row.on { background: var(--edge); }
+.finder-row code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); min-width: 44px; flex-shrink: 0; padding-top: 1px; }
+.finder-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.finder-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.finder-row b { font-size: 13.5px; line-height: 1.3; font-weight: 600; color: var(--ink); }
+.finder-path { font-size: 12px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.finder-row small { font-size: 12px; line-height: 1.35; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+.finder-empty { padding: 18px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+#finder-foot { padding: 7px 14px; border-top: 1px solid var(--edge); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 12px; white-space: nowrap; }
+.finder-keys { white-space: nowrap; }
+@media (hover: none), (pointer: coarse), (max-width: 560px) { .finder-keys { display: none; } }
 </style>
 </head>
 <body>
 <main id="view"><div id="world">
 {{WORLD}}
 </div></main>
-<header><b>Lointain user paths</b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small><a href="https://lointain-components.pages.dev/">Components</a></header>
-<nav id="paths" aria-label="Paths">{{PATHS}}</nav>
-<nav aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
-<footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
+<header><b>Lointain<span> user paths</span></b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small><a href="https://lointain-components.pages.dev/">Components</a></header>
+<nav id="paths" aria-label="Paths"><div class="paths-track">{{PATHS}}</div></nav>
+<nav aria-label="Zoom">{{FIND_BTN}}<button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
+<footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p><span id="tile-err" hidden>The sharp picture did not load. <button id="retry-tile" type="button">Try again</button> <button id="reload-board" type="button" hidden>Reload the board</button></span></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
+{{FINDER_HTML}}
 <script>
+{{MATH}}
+{{FINDER_JS}}
 const $ = id => document.getElementById(id);
-const view = $('view'), world = $('world'), foot = document.querySelector('footer');
+const root = document.documentElement;
+const view = $('view'), world = $('world'), foot = document.querySelector('footer'), pathNav = $('paths'), pathTrack = pathNav.querySelector('.paths-track') || pathNav;
+const tileErr = $('tile-err'), retryTileBtn = $('retry-tile'), reloadBoardBtn = $('reload-board');
 const steps = [...document.querySelectorAll('.step')], paths = [...document.querySelectorAll('#paths a')];
-const SIZE = [{{W}}, {{H}}], TILE = [1320, 860], MIN = .03, MAX = 3;
-let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false;
+const SIZE = [{{W}}, {{H}}];
+const WORLD_SIZE = { w: SIZE[0], h: SIZE[1] };
+const stepMeta = steps.map((el, index) => ({
+  index,
+  el,
+  img: el.querySelector('img'),
+  x: Number(el.dataset.x),
+  y: Number(el.dataset.y),
+  mid: el.dataset.mid,
+  full: el.dataset.full,
+  tier: 1,
+  inflight: 0,
+  failed: 0,
+  retries: 0,
+  retryTimer: 0,
+  manualTried: false,
+}));
+const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
+let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false, minZoom = MIN_ZOOM;
+let lastK = null, lastNear = null, lastFar = null, drawRaf = 0, upgradeTimer = 0, scaleSettleTimer = 0, activeLoads = 0;
+let cachedInsets = null;
+const MAX_CONCURRENT = 6;
+const MAX_RETRIES = 2;
+const RETRY_DELAYS = [600, 1600];
 
-function draw() {
-  world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`;
-  document.documentElement.style.setProperty('--k', cam.k);
-  view.classList.toggle('near', cam.k > .45);
-  // The full picture only for steps on screen, and only once the small one would look soft.
-  if (cam.k * devicePixelRatio > .7) for (const s of steps) {
-    const img = s.querySelector('img');
-    if (!img.dataset.full) continue;
-    const r = s.getBoundingClientRect();
-    if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
-    const full = new Image();
-    full.src = img.dataset.full;
-    delete img.dataset.full;
-    full.decode().then(() => { img.src = full.src; }, () => {});
+function syncTileError() {
+  if (!tileErr) return;
+  const meta = now ? stepById.get(now.id) : null;
+  const showErr = Boolean(meta && meta.tier < 2 && meta.failed >= 2 && meta.retries >= MAX_RETRIES && !meta.inflight && !meta.retryTimer);
+  const changed = tileErr.hidden === showErr;
+  tileErr.hidden = !showErr;
+  if (reloadBoardBtn) reloadBoardBtn.hidden = !(showErr && meta?.manualTried);
+  if (changed && !foot.hidden) measureInsets();
+}
+
+function resetStepFailure(m, keepManual = false) {
+  if (m.retryTimer) { clearTimeout(m.retryTimer); m.retryTimer = 0; }
+  m.failed = 0;
+  m.retries = 0;
+  if (!keepManual) m.manualTried = false;
+}
+
+function measureInsets() {
+  const list = pathNav.getBoundingClientRect(), beside = list.height > list.width;
+  const pad = Math.min(32, innerWidth * .04);
+  cachedInsets = {
+    left: beside ? list.right + 20 : pad,
+    right: pad,
+    top: beside ? 72 : list.bottom + 16,
+    bottom: foot.hidden ? pad : foot.offsetHeight + 28,
+  };
+  const overview = fitRect({ x: 0, y: 0, w: SIZE[0], h: SIZE[1] }, { w: innerWidth, h: innerHeight }, cachedInsets, .6);
+  minZoom = Math.min(MIN_ZOOM, overview.k);
+  return cachedInsets;
+}
+
+function upgradeStep(m, targetTier) {
+  const next = nextStepTier(m.tier, targetTier);
+  if (next <= m.tier || next <= m.failed || m.inflight >= next || activeLoads >= MAX_CONCURRENT) return;
+  const src = next >= 3 ? m.full : m.mid;
+  if (!src) return;
+  m.inflight = next;
+  activeLoads++;
+  const loader = new Image();
+  loader.decoding = 'async';
+  loader.src = src;
+  let succeeded = false;
+  const markFail = () => {
+    m.failed = Math.max(m.failed, next);
+    if (m.retries < MAX_RETRIES && !m.retryTimer) {
+      const delay = RETRY_DELAYS[m.retries] ?? 1600;
+      m.retries++;
+      m.retryTimer = setTimeout(() => {
+        m.retryTimer = 0;
+        m.failed = 0;
+        const need = neededTier(cam.k, devicePixelRatio || 1);
+        if (now === m.el || need > 1) upgradeStep(m, Math.max(need, now === m.el ? 3 : 1));
+      }, delay);
+    }
+  };
+  loader.decode().then(() => {
+    if (loader.naturalWidth > 0 && next > m.tier) {
+      m.img.src = src;
+      m.img.classList.add('loaded');
+      m.tier = next;
+      resetStepFailure(m);
+      succeeded = true;
+    } else {
+      markFail();
+    }
+  }, () => {
+    // Fallback if decode() rejects on an already-fetched valid image; otherwise bound retries cleanly.
+    if (loader.complete && loader.naturalWidth > 0 && next > m.tier) {
+      m.img.src = src;
+      m.img.classList.add('loaded');
+      m.tier = next;
+      resetStepFailure(m);
+      succeeded = true;
+    } else {
+      markFail();
+    }
+  }).finally(() => {
+    if (m.inflight === next) m.inflight = 0;
+    activeLoads = Math.max(0, activeLoads - 1);
+    if (now === m.el) syncTileError();
+    if (succeeded && neededTier(cam.k, devicePixelRatio || 1) > 1) flushUpgrades();
+  });
+}
+
+// Retry previously failed tile upgrades once when the browser regains network connectivity.
+addEventListener('online', () => {
+  for (let i = 0; i < stepMeta.length; i++) resetStepFailure(stepMeta[i]);
+  syncTileError();
+  flushUpgrades();
+});
+if (retryTileBtn) {
+  retryTileBtn.onclick = () => {
+    const meta = now ? stepById.get(now.id) : null;
+    if (!meta) return;
+    meta.manualTried = true;
+    resetStepFailure(meta, true);
+    meta.retries = MAX_RETRIES;
+    syncTileError();
+    upgradeStep(meta, 3);
+  };
+}
+if (reloadBoardBtn) {
+  reloadBoardBtn.onclick = () => location.reload();
+}
+
+function flushUpgrades() {
+  const tier = neededTier(cam.k, devicePixelRatio || 1);
+  if (tier <= 1) return;
+  const vis = visibleSteps(stepMeta, cam, { w: innerWidth, h: innerHeight }, 240);
+  for (let i = 0; i < vis.length && activeLoads < MAX_CONCURRENT; i++) {
+    upgradeStep(vis[i], tier);
   }
+}
+
+function scheduleUpgrades(immediate = false) {
+  if (immediate) {
+    if (upgradeTimer) { clearTimeout(upgradeTimer); upgradeTimer = 0; }
+    flushUpgrades();
+    return;
+  }
+  if (upgradeTimer) return;
+  upgradeTimer = setTimeout(() => { upgradeTimer = 0; flushUpgrades(); }, 40);
+}
+
+function applyScaleVars() {
+  const s = labelScales(cam.k);
+  root.style.setProperty('--k', cam.k);
+  root.style.setProperty('--s-h1', s.h1);
+  root.style.setProperty('--s-h2', s.h2);
+  root.style.setProperty('--s-step', s.step);
+  lastK = cam.k;
+  const near = cam.k > .45;
+  if (near !== lastNear) {
+    view.classList.toggle('near', near);
+    lastNear = near;
+  }
+  const far = cam.k * TILE_W < 26;
+  if (far !== lastFar) {
+    view.classList.toggle('far', far);
+    lastFar = far;
+  }
+}
+
+/** Paints the current camera state with zero DOM layout reads or text reflow. */
+function draw(immediateUpgrade = false) {
+  world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.k})`;
+  if (!world.classList.contains('ready')) world.classList.add('ready');
+  if (shouldUpdateScaleVar(lastK, cam.k)) {
+    // Throttle root CSS var style recalcs during active continuous zoom (~4% ratio steps),
+    // and always apply exact values immediately on settle or discrete camera jumps.
+    if (immediateUpgrade || lastK === null || Math.abs(Math.log(cam.k / lastK)) >= 0.04) {
+      if (scaleSettleTimer) { clearTimeout(scaleSettleTimer); scaleSettleTimer = 0; }
+      applyScaleVars();
+    } else {
+      if (scaleSettleTimer) clearTimeout(scaleSettleTimer);
+      scaleSettleTimer = setTimeout(() => { scaleSettleTimer = 0; applyScaleVars(); }, 80);
+    }
+  }
+  if (neededTier(cam.k, devicePixelRatio || 1) > 1) {
+    scheduleUpgrades(immediateUpgrade);
+  }
+}
+
+function scheduleDraw() {
+  if (drawRaf) return;
+  drawRaf = requestAnimationFrame(() => {
+    drawRaf = 0;
+    draw(false);
+  });
 }
 
 /** Shows the canvas rectangle [x, y, w, h] between the bars, no larger than `most`. */
 function show([x, y, w, h], most, glide = true) {
-  // The list of paths is a column on the left, or a line under the title where there is no room.
-  const list = $('paths').getBoundingClientRect(), beside = list.height > list.width;
-  const pad = Math.min(32, innerWidth * .04), left = beside ? list.right + 20 : pad, top = beside ? 72 : list.bottom + 16, bottom = foot.hidden ? pad : foot.offsetHeight + 28;
-  const room = [innerWidth - left - pad, innerHeight - top - bottom];
-  const k = Math.min(room[0] / w, room[1] / h, most);
-  const to = { k, x: left + (room[0] - w * k) / 2 - x * k, y: top + (room[1] - h * k) / 2 - y * k };
+  const insets = cachedInsets || measureInsets();
+  const to = fitRect({ x, y, w, h }, { w: innerWidth, h: innerHeight }, insets, most);
   free = false;
   const from = { ...cam }, start = performance.now(), me = ++run;
-  if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; return draw(); }
+  if (!glide || matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = to; return draw(true); }
+  // Start upgrading destination tiles right away so they are crisp as the glide lands.
+  const destTier = neededTier(to.k, devicePixelRatio || 1);
+  if (destTier > 1) {
+    const destVis = visibleSteps(stepMeta, to, { w: innerWidth, h: innerHeight }, 160);
+    for (let i = 0; i < Math.min(destVis.length, 4); i++) upgradeStep(destVis[i], destTier);
+  }
   // The zoom eases evenly in ratio, and what is in the middle travels in a straight line.
   const mid = c => [(innerWidth / 2 - c.x) / c.k, (innerHeight / 2 - c.y) / c.k], a = mid(from), b = mid(to);
   requestAnimationFrame(function step(t) {
     if (me !== run) return;
-    const p = Math.min(1, Math.max(0, (t - start) / 380)), e = 1 - (1 - p) ** 3, zoom = from.k * (to.k / from.k) ** e;
-    const f = Math.abs(to.k - from.k) < 1e-6 ? e : (1 / from.k - 1 / zoom) / (1 / from.k - 1 / to.k);
-    cam = p === 1 ? to : { k: zoom, x: innerWidth / 2 - (a[0] + (b[0] - a[0]) * f) * zoom, y: innerHeight / 2 - (a[1] + (b[1] - a[1]) * f) * zoom };
-    draw();
+    const p = Math.min(1, Math.max(0, (t - start) / 380)), e = 1 - (1 - p) ** 3, z = from.k * (to.k / from.k) ** e;
+    const f = Math.abs(to.k - from.k) < 1e-6 ? e : (1 / from.k - 1 / z) / (1 / from.k - 1 / to.k);
+    cam = p === 1 ? to : { k: z, x: innerWidth / 2 - (a[0] + (b[0] - a[0]) * f) * z, y: innerHeight / 2 - (a[1] + (b[1] - a[1]) * f) * z };
+    draw(p === 1);
     if (p < 1) requestAnimationFrame(step);
   });
 }
 
-/** Follows the address: `#5A.2` is that step, `#5` that path, anything else the whole board. */
+function safeHashId() {
+  try {
+    return decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
+/** Follows the address: `#5A.2` is that step, `#5` that path, empty hash always the whole board. */
 function follow(glide = true) {
-  const id = decodeURIComponent(location.hash.slice(1)), path = document.getElementById('j' + id);
-  now = document.getElementById('s' + id);
+  const id = safeHashId(), path = document.getElementById('j' + id);
+  const meta = stepById.get('s' + id) || null;
+  now = meta ? meta.el : null;
+  const activePath = String(parseInt(id));
   paths.forEach(a => {
-    const on = a.hash.slice(1) === String(parseInt(id));
+    const on = a.hash.slice(1) === activePath;
     a.classList.toggle('on', on);
-    if (on && a.parentNode.scrollWidth > a.parentNode.clientWidth) a.parentNode.scrollLeft = a.offsetLeft - 40;
+    if (on && pathTrack.scrollWidth > pathTrack.clientWidth) pathTrack.scrollLeft = a.offsetLeft - 40;
   });
+  syncPathFade();
   steps.forEach(s => s.classList.toggle('on', s === now));
   foot.hidden = !now;
-  if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
-  if (!now) return show([0, 0, ...SIZE], .6, glide);
-  const i = steps.indexOf(now);
-  $('name').textContent = now.querySelector('span').textContent;
-  $('note').textContent = now.dataset.note;
+  if (tileErr) tileErr.hidden = true;
+  if (!meta) {
+    measureInsets();
+    if (path) return show(path.dataset.box.split(',').map(Number), .6, glide);
+    return show([0, 0, ...SIZE], .6, glide);
+  }
+  const i = meta.index;
+  $('name').textContent = meta.el.querySelector('span').textContent;
+  $('note').textContent = meta.el.dataset.note;
   $('copy').textContent = 'Copy link';
   $('prev').disabled = i === 0;
   $('next').disabled = i === steps.length - 1;
-  show([now.offsetLeft, now.offsetTop - 60, TILE[0], TILE[1] + 60], 1.25, glide);
+  // Clear prior failure state when explicitly opening a step so transient network glitches recover cleanly.
+  resetStepFailure(meta);
+  syncTileError();
+  // Measure footer AFTER updating its title/note so bottom inset matches its real height.
+  measureInsets();
+  // Upgrade this step immediately and prefetch the next step for instant ArrowRight stepping.
+  upgradeStep(meta, 3);
+  if (i + 1 < stepMeta.length) upgradeStep(stepMeta[i + 1], 3);
+  show([meta.x, meta.y - 60, TILE_W, TILE_H + 60], 1.25, glide);
 }
 function go(to) {
   const hash = to ? to.hash : '';
@@ -136,11 +411,14 @@ const beside = d => { const s = steps[steps.indexOf(now) + d]; if (s) go(s); };
 
 function zoom(by, x = innerWidth / 2, y = innerHeight / 2) {
   run++; free = true;
-  const k = Math.min(MAX, Math.max(MIN, cam.k * by)), f = k / cam.k;
-  cam = { k, x: x - (x - cam.x) * f, y: y - (y - cam.y) * f };
-  draw();
+  cam = clampCamera(zoomAround(cam, by, x, y, minZoom), WORLD_SIZE, { w: innerWidth, h: innerHeight });
+  scheduleDraw();
 }
-function pan(dx, dy) { run++; free = true; cam.x += dx; cam.y += dy; draw(); }
+function pan(dx, dy) {
+  run++; free = true;
+  cam = clampCamera(panBy(cam, dx, dy), WORLD_SIZE, { w: innerWidth, h: innerHeight });
+  scheduleDraw();
+}
 
 view.addEventListener('wheel', e => {
   e.preventDefault();
@@ -167,8 +445,10 @@ addEventListener('pointermove', e => {
   const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
     const gap = p => Math.hypot(p[0] - other[0], p[1] - other[1]) || 1;
-    zoom(gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2);
-    pan((at[0] - was[0]) / 2, (at[1] - was[1]) / 2);
+    cam = zoomAround(cam, gap(at) / gap(was), (at[0] + other[0]) / 2, (at[1] + other[1]) / 2, minZoom);
+    cam = clampCamera(panBy(cam, (at[0] - was[0]) / 2, (at[1] - was[1]) / 2), WORLD_SIZE, { w: innerWidth, h: innerHeight });
+    run++; free = true;
+    scheduleDraw();
   } else pan(at[0] - was[0], at[1] - was[1]);
   down.set(e.pointerId, at);
 });
@@ -180,10 +460,22 @@ view.addEventListener('click', e => {
   if (step && !moved) go(step === now && cam.k > .45 ? null : step);
 });
 
-for (const a of paths) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a); };
+function syncPathFade() {
+  const overflow = pathTrack.scrollWidth > pathTrack.clientWidth + 2;
+  pathTrack.classList.toggle('fade-l', overflow && pathTrack.scrollLeft > 4);
+  pathTrack.classList.toggle('fade-r', overflow && pathTrack.scrollLeft + pathTrack.clientWidth < pathTrack.scrollWidth - 4);
+}
+pathTrack.addEventListener('scroll', syncPathFade, { passive: true });
+for (const a of paths) {
+  a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a); };
+}
 
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const finder = $('finder');
+  if (finder && !finder.hidden) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const path = paths.find(a => a.hash === '#' + e.key);
   if (path) return go(path);
   if (e.key === 'Escape' || e.key === '0') go(null);
@@ -200,11 +492,19 @@ $('next').onclick = () => beside(1);
 $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copy the address above'; });
 addEventListener('popstate', () => follow());
 // A phone resizes the page as its bars come and go: a view someone moved stays where it is.
-addEventListener('resize', () => free ? draw() : follow(false));
+addEventListener('resize', () => { measureInsets(); syncPathFade(); free ? draw(true) : follow(false); });
 // Tab to a step out of view: the browser would scroll the clipped canvas, which breaks the camera.
 view.addEventListener('scroll', () => { view.scrollLeft = view.scrollTop = 0; });
 steps.forEach(s => s.addEventListener('focus', () => { if (s.matches(':focus-visible') && s !== now && now) go(s); }));
+measureInsets();
+syncPathFade();
+// On narrow phone cold opens with no hash, land on readable #1.1 via replaceState so empty hash
+// always means "Show all" across rotate/Back and Copy link copies #1.1.
+if (!location.hash && innerWidth <= 640 && stepMeta.length) {
+  history.replaceState(null, '', '#' + stepMeta[0].el.id.slice(1));
+}
 follow(false);
+if (typeof initBoardFinder === 'function') initBoardFinder({ steps, go, focusReturn: () => view.focus?.() });
 </script>
 </body>
 </html>

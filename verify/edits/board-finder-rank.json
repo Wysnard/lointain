@@ -1,0 +1,26 @@
+[
+  {
+    "file": "design/board-finder.js",
+    "find": "if (!q) return { items: items.slice(0, limit), total: items.length };",
+    "replace": "if (!q) return { items: [], total: 0 };",
+    "why": "empty query drops all items"
+  },
+  {
+    "file": "design/board-finder.js",
+    "find": "else if (journey.startsWith(q) || journey.includes(q)) score += 520;",
+    "replace": "else if (false) score += 520;",
+    "why": "journey match loses priority over body text"
+  },
+  {
+    "file": "design/board-finder.js",
+    "find": "else if (rowLower.startsWith(q) || rowLower.includes(q)) score += 480;",
+    "replace": "else if (false) score += 480;",
+    "why": "sub-path row match loses priority over body text"
+  },
+  {
+    "file": "design/board-finder.js",
+    "find": "return { items: scored.slice(0, limit).map(s => s.item), total: scored.length };",
+    "replace": "return { items: scored.map(s => s.item), total: scored.length };",
+    "why": "limit cap is ignored"
+  }
+]

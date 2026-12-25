@@ -11,9 +11,8 @@ use crate::Docs;
 use crate::pages::Section;
 use crate::parts::Width;
 
-fn theme_of(s: &Docs) -> Theme {
-    let air = Theme::default_theme();
-    if s.night { theme::night(&air) } else { air }
+fn theme_of(s: &Docs) -> &'static Theme {
+    crate::theme_for(s.night)
 }
 
 fn small(l: &Look, words: impl Into<String>) -> El {
@@ -33,12 +32,14 @@ fn grid(w: Width, cards: Vec<El>) -> El {
     };
     let mut rows = col().w_full().gap(24.0).mt(18.0);
     let mut left = cards.into_iter().peekable();
+    let mut row_idx = 0usize;
     while left.peek().is_some() {
-        let mut r = row().w_full().gap(16.0).items_start();
-        for _ in 0..across {
-            r = r.child(left.next().unwrap_or_else(el).w(0.0).grow(1.0).min_w(0.0));
+        let mut r = row().key(format!("grid-r-{row_idx}")).w_full().gap(16.0).items_start();
+        for col_idx in 0..across {
+            r = r.child(left.next().unwrap_or_else(|| el().key(format!("grid-pad-{row_idx}-{col_idx}"))).w(0.0).grow(1.0).min_w(0.0));
         }
         rows = rows.child(r);
+        row_idx += 1;
     }
     rows
 }

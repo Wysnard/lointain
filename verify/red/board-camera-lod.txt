@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: node verify/board-math-check.mjs
+# defect: design/board-math.js:4 number: 0.03 becomes 1.03
+# exit: 1
+# digest: f0dd028a23004fd5
+FAIL  board-camera-lod. a planted defect made the check fail at design/board-math.js:4: number: 0.03 becomes 1.03 (exit 1)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+1.03 !== 0.5
+
+    at runWholeResultChecks (file://<project>/verify/board-math-check.mjs:18:10)
+    at file://<project>/verify/board-math-check.mjs:99:3
+    at ModuleJob.run (node:internal/modules/esm/module_job:274:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:644:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 1.03,
+  expected: 0.5,
+  operator: 'strictEqual'
+}
+
+Node.js v22.16.0
