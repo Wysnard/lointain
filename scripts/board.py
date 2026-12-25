@@ -212,7 +212,7 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
     paths = "".join(f'<a href="#{j["number"]}">{j["number"]} {esc(j["name"])}</a>' for j in board["journeys"])
     finder_js = inline_module(ROOT / "design" / "board-finder.js")
     has_finder = bool(finder_js) and os.environ.get("BOARD_FINDER", "1") != "0"
-    find_btn = '<button id="find-btn" type="button" aria-label="Jump to step">Jump<kbd>/</kbd></button>' if has_finder else ""
+    find_btn = '<button id="find-btn" type="button" aria-label="Jump to step">Jump<kbd>/</kbd></button><span class="nav-sep" aria-hidden="true"></span>' if has_finder else ""
     finder_html = (
         '<div id="finder" hidden role="dialog" aria-modal="true" aria-label="Jump to step">'
         '<div class="finder-card">'
