@@ -16,6 +16,7 @@ use lointain_core::theme::Theme;
 use lointain_core::{SpaceColor, SpaceId};
 use lointain_ui::button::Button;
 use lointain_ui::field::Field;
+use lointain_ui::popover::{self, Popover};
 use rune::{Color, Cursor, El, Key, KeyEvent, Phase, Pixels, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 
 use crate::look::{Edges, Look, color};
@@ -689,7 +690,6 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
         return None;
     }
     let r = s.theme.radius.control;
-    let panel_r = r + 5.0;
     let max_panel_h = (win_h - 58.0).max(120.0);
     let field_w = (s.theme.layout.sidebar_width - 42.0).max(120.0);
 
@@ -910,32 +910,20 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
         .key("appearance-scroll")
         .w_full()
         .max_h(max_panel_h)
-        .clip_rounded(panel_r)
+        .clip_rounded(popover::RADIUS)
         .scroll(ScrollSpec::default())
         .child(inner);
 
-    let mut card = col()
+    let card = Popover::new(l, "Appearance").body(scroll).view()
         .key("appearance")
-        .role("dialog")
-        .label("Appearance")
         .pin(Some(10.0), None, Some(10.0), Some(48.0))
-        .radius(panel_r)
-        .fill(l.surface)
         .on_background_press(|_: &mut State| {})
         .transition(if reduced_motion {
             Transition::none()
         } else {
             Transition::offset(0.0, 6.0).combined(Transition::opacity())
-        })
-        .child(scroll);
+        });
 
-    card = if l.dark {
-        card.edge(l.border_notice).shade(l.shadow_page)
-    } else {
-        card.border(1.0, Color::BLACK.alpha(0.055))
-            .shadow(6.0, 22.0, color("#162331").alpha(0.075))
-            .shadow(1.0, 4.0, Color::BLACK.alpha(0.06))
-    };
     Some(card)
 }
 

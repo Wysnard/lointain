@@ -19,10 +19,11 @@ use lointain_core::import::{
     BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_tsv_bookmarks,
 };
 use lointain_ui::button::Button;
+use lointain_ui::card::{self, Card};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Message;
-use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
 use crate::icons;
 use crate::look::{Look, color};
@@ -644,24 +645,12 @@ fn card_border(l: &Look) -> Color {
     if l.dark { l.ink.alpha(0.11) } else { l.ink.alpha(0.085) }
 }
 
-fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.08) } else { l.ink.alpha(0.065) }
-}
-
 fn card_fill(l: &Look) -> Color {
     if l.dark { l.surface } else { l.page }
 }
 
 fn err_fg(l: &Look) -> Color {
     if l.dark { color("#F28B82") } else { color("#C5221F") }
-}
-
-fn err_bg(l: &Look) -> Color {
-    err_fg(l).alpha(if l.dark { 0.14 } else { 0.08 })
-}
-
-fn err_border(l: &Look) -> Color {
-    err_fg(l).alpha(if l.dark { 0.45 } else { 0.35 })
 }
 
 fn tile_icon(l: &Look, ic: &'static rune::Icon) -> El {
@@ -692,14 +681,13 @@ fn kept_links_label(n: usize) -> String {
 // ---- Settings → General entry card --------------------------------------------------------------
 
 /// Compact entry card rendered inside Settings → General (matching `revisions.html` item 12).
-pub fn general_entry_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Option<El> {
+pub fn general_entry_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Option<El> {
     if let Some(q) = query {
         let hay = "import bookmarks folders safari chrome firefox arc brave html plist space kept browsing general";
         if !q.split_whitespace().all(|w| hay.contains(w)) {
             return None;
         }
     }
-    let r = s.theme.radius.control;
     let pad = if compact { 14.0 } else { 20.0 };
 
     let info = row()
@@ -734,16 +722,9 @@ pub fn general_entry_card(s: &State, l: &Look, query: Option<&str>, compact: boo
     };
 
     Some(
-        col()
+        Card::new(l).padding(pad).gap(14.0).view()
             .key("settings-card-import-bookmarks")
-            .w_full()
-            .min_w(0.0)
-            .padding(pad)
-            .gap(14.0)
-            .radius(r + 4.0)
-            .fill(card_fill(l))
-            .border(1.0, card_border(l))
-            .child(text("Bookmarks").font(l.font(13.5, 650.0)).color(l.ink))
+            .child(card::heading(l, "Bookmarks"))
             .child(body),
     )
 }
@@ -766,7 +747,7 @@ pub fn view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .child(row().w_full().child(back_btn));
 
     if let Some(outcome) = &s.bookmark_import.outcome {
-        root = root.child(done_view(s, l, outcome, compact));
+        root = root.child(done_view(l, outcome, compact));
     } else {
         root = root.child(picker_view(s, l, compact, narrow));
     }
@@ -898,17 +879,10 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         row().w_full().min_w(0.0).gap(12.0).center_y().child(dest_left).child(dest_btn)
     };
 
-    let config_card = col()
+    let config_card = Card::new(l).padding(pad).gap(12.0).view()
         .key("settings-import-config-card")
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(12.0)
-        .radius(r + 4.0)
-        .fill(card_fill(l))
-        .border(1.0, card_border(l))
         .child(source_row)
-        .child(el().w_full().h(1.0).fill(quiet_line(l)))
+        .child(card::hairline(l))
         .child(dest_row);
 
     out = out.child(config_card);
@@ -956,27 +930,14 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
 
     if st.loading {
         out = out.child(
-            row()
+            Card::new(l).padding(pad).view()
                 .key("settings-import-loading")
-                .w_full()
-                .min_w(0.0)
-                .padding(pad)
-                .radius(r + 4.0)
-                .fill(card_fill(l))
-                .border(1.0, card_border(l))
                 .child(text("Reading bookmark folders…").font(l.body()).color(muted_fg(l))),
         );
     } else if let Some(err) = &st.error {
         out = out.child(
-            col()
+            Card::new(l).padding(pad).gap(10.0).error(true).view()
                 .key("settings-import-error")
-                .w_full()
-                .min_w(0.0)
-                .padding(pad)
-                .gap(10.0)
-                .radius(r + 4.0)
-                .fill(err_bg(l))
-                .border(1.0, err_border(l))
                 .child(
                     row()
                         .w_full()
@@ -993,15 +954,8 @@ fn picker_view(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         );
     } else if st.preview.is_empty() {
         out = out.child(
-            col()
+            Card::new(l).padding(pad).gap(10.0).view()
                 .key("settings-import-empty")
-                .w_full()
-                .min_w(0.0)
-                .padding(pad)
-                .gap(10.0)
-                .radius(r + 4.0)
-                .fill(card_fill(l))
-                .border(1.0, card_border(l))
                 .child(text("No bookmark folders found.").font(l.body()).color(muted_fg(l)))
                 .child(row().child(Button::new(l, "Choose bookmarks file…").press(|s: &mut State, tx| {
                     pick_file(s);
@@ -1082,8 +1036,7 @@ fn folder_choice_row(l: &Look, r: f32, idx: usize, folder: &FolderPreview) -> El
         .child(text(links_label(folder.len())).font(l.font(12.0, 450.0)).color(muted_fg(l)))
 }
 
-fn done_view(s: &State, l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
-    let r = s.theme.radius.control;
+fn done_view(l: &Look, outcome: &BookmarkImportOutcome, compact: bool) -> El {
     let pad = if compact { 14.0 } else { 18.0 };
 
     let subtitle = if outcome.links_added == 0 && outcome.duplicates_skipped > 0 {
@@ -1102,19 +1055,12 @@ fn done_view(s: &State, l: &Look, outcome: &BookmarkImportOutcome, compact: bool
         format!("Imported from {}", outcome.source_label)
     };
 
-    let mut list_card = col()
-        .key("settings-import-done-list")
-        .w_full()
-        .min_w(0.0)
-        .padding(pad)
-        .gap(12.0)
-        .radius(r + 4.0)
-        .fill(card_fill(l))
-        .border(1.0, card_border(l));
+    let mut list_card = Card::new(l).padding(pad).gap(12.0).view()
+        .key("settings-import-done-list");
 
     for (idx, f) in outcome.folders.iter().enumerate() {
         if idx > 0 {
-            list_card = list_card.child(el().w_full().h(1.0).fill(quiet_line(l)));
+            list_card = list_card.child(card::hairline(l));
         }
         let detail = if f.added == 0 && f.skipped > 0 {
             format!("Already kept ({} skipped)", f.skipped)

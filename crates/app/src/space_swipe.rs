@@ -21,6 +21,7 @@
 //! Idle cost: `step` and `blend` are one `Option` check each; nothing is built while no swipe runs.
 
 use lointain_core::SpaceId;
+use lointain_ui::labels::Dot;
 use rune::{El, GesturePhase, Tx, WheelEvent, col, el, row, text};
 
 use crate::look::Look;
@@ -488,7 +489,6 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
     let colour = crate::look::color(sp.color(&s.theme));
-    let dot_ring = if l.dark { colour.alpha(0.0) } else { crate::look::mix_oklab(colour, l.ink, 0.34) };
     let row_h = s.theme.layout.row_height;
     let radius = s.theme.radius.control;
     let icon_c = if l.dark { l.muted } else { ui::icon_ink(l) };
@@ -510,7 +510,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         .pr(3.0)
         .gap(5.0)
         .center_y()
-        .child(el().size(8.0, 8.0).radius(4.0).fill(colour).border(1.0, dot_ring).shrink_by(0.0))
+        .child(Dot::new(l, colour).view())
         .child(name);
     let mut c = col().key("space-swipe-ghost").w(w).gap(10.0).role("none").child(title);
 

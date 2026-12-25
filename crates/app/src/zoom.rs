@@ -16,10 +16,11 @@ use lointain_core::TabId;
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use lointain_ui::button::{Button, IconButton};
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, row, spacer, text};
+use lointain_ui::popover::Popover;
+use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, row, spacer, text};
 
 use crate::icons;
-use crate::look::{Edges, Look, color};
+use crate::look::{Look, color};
 use crate::state::State;
 
 /// Exact top offset inside the docked `252pt` sidebar: `38pt` top row + `10pt` gap + `36pt` address + `6pt` gap.
@@ -452,13 +453,9 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
         .child(reset_btn)
         .child(close_btn);
 
-    let mut card = col()
+    let card = Popover::new(l, "Page zoom").body(inner).view()
         .key("zoom-popover")
-        .role("dialog")
-        .label("Page zoom")
         .pin(Some(PANEL_INSET_X), Some(panel_top), Some(PANEL_INSET_X), None)
-        .radius(12.0)
-        .fill(l.surface)
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
             if let Some(p) = &mut s.zoom_popover {
                 p.hovered = inside;
@@ -473,22 +470,15 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
             Transition::none()
         } else {
             Transition::offset(0.0, -4.0).combined(Transition::opacity())
-        })
-        .child(inner);
+        });
 
-    card = if l.dark {
-        card.edge(l.border_notice).shadow(8.0, 24.0, Color::BLACK.alpha(0.45))
-    } else {
-        card.border(1.0, Color::BLACK.alpha(0.075))
-            .shadow(8.0, 24.0, color("#141E30").alpha(0.13))
-            .shadow(2.0, 5.0, Color::BLACK.alpha(0.06))
-    };
     Some(card)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::Color;
     use lointain_core::theme::Theme;
     use crate::look::wcag::{blend, wcag_contrast};
 

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use lointain_core::{Browser, SpaceId};
 use lointain_ui::button::IconButton;
+use lointain_ui::labels::Dot;
 use rune::{Color, Cursor, El, GesturePhase, HelpLook, Shadow, Side, Transition, Tx, WheelEvent, el, icon, row, spacer, text};
 
 use crate::drag::{self, DragItem, Spot};
@@ -1177,11 +1178,10 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             // The colour picker's selection: a ring a shade deeper than the colour, held off the
             // dot by a gap. Keyboard focus draws its accent ring outside the 28pt button, so the
             // two never merge.
-            let edge = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             selection_ring(id, crate::look::mix_oklab(c, l.ink, 0.48), 20.0)
                 .scale(if over { 1.22 } else { 1.0 })
                 .scale_motion(motion)
-                .child(el().key(format!("space-dot-{}", id.0)).size(12.0, 12.0).radius(6.0).fill(c).border(1.0, edge))
+                .child(Dot::new(l, c).size(12.0).view().key(format!("space-dot-{}", id.0)))
         } else {
             let ring = if l.dark { c.alpha(0.8) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             let dot_fill = if over { c } else { c.alpha(if l.dark { 0.0 } else { 0.45 }) };
