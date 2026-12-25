@@ -3,7 +3,7 @@
 //! side-by-side or stacked split view) without creating a Chromium process.
 
 mod extensions;
-pub(crate) mod view;
+mod view;
 pub use extensions::add_typed_site;
 pub use view::view;
 
@@ -17,7 +17,7 @@ use lointain_core::config_edit::{
 };
 use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Transition, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text, text_input};
 
 use crate::appearance::{SWATCH_ORDER, SWATCHES, title as cap_title};
 use crate::files;

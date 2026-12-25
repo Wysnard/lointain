@@ -9,7 +9,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
-use lointain_core::theme::Theme;
 use rune::{Color, Cursor, El, ImageCache, Pixels, SurfaceFit, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -236,51 +235,7 @@ pub fn horizon_pixels() -> &'static Pixels {
     loader.pixels()
 }
 
-/// The night look: a frame darker than any bundled theme, with a cold violet cast and one
-/// lavender accent, so a glance says "private" before any word does.
-const NIGHT: &str = r##"
-extends = "air"
-name = "Private"
-appearance = "dark"
-spaces = ["#B8A6FF"]
-
-[colors]
-frame = "#0B0A10"
-tint = 0.06
-surface = "#1A1724"
-ink = "#ECE8F6"
-muted = "#C4BED9"
-line = "#B8A6FF1F"
-accent = "#B8A6FF"
-page = "#12101A"
-scrim = "#05040866"
-query = "#7BB8FF"
-command = "#E5B869"
-danger = "#F28BA8"
-
-[borders]
-page = { width = 1.0, color = "#B8A6FF40" }
-bar = { width = 1.0, color = "#B8A6FF33" }
-notice = { width = 1.0, color = "#B8A6FF2E" }
-active_tab = { width = 0.0, color = "" }
-
-[shadows]
-page = { y = 0.0, blur = 28.0, color = "#7C5CFF29" }
-bar = { y = 24.0, blur = 60.0, color = "#000000A6" }
-active_tab = { y = 1.0, blur = 4.0, color = "#00000059" }
-notice = { y = 0.0, blur = 0.0, color = "#00000000" }
-"##;
-
-pub(crate) fn night(base: &Theme) -> Theme {
-    static T: OnceLock<Theme> = OnceLock::new();
-    let mut t = T.get_or_init(|| lointain_core::theme::parse(NIGHT).expect("the night look parses")).clone();
-    // The person's layout, type and motion stay: only the colours go dark.
-    t.layout = base.layout.clone();
-    t.font = base.font.clone();
-    t.motion = base.motion.clone();
-    t.radius = base.radius.clone();
-    t
-}
+pub(crate) use lointain_core::theme::night;
 
 /// Whether the night look is on (else the theme's own colours).
 pub fn is_night(s: &State) -> bool {

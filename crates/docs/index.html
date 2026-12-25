@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="noindex" />
+    <title>Button · Lointain components</title>
+    <link rel="preload" href="Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <style>
+      @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+      @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+      @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
+      :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: #17171722; --rune-focus: #171717; }
+      html { scroll-padding-top: 80px; }
+      body { margin: 0; background: #fff; }
+    </style>
+    <!-- rune:css -->
+  </head>
+  <body>
+    <!-- rune:body -->
+    <script type="module">
+      // The page is already here as HTML. The live one replaces it where there is WebGPU on a real
+      // graphics chip; anyone else keeps the HTML and downloads nothing more.
+      const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+      if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) import("./app.js").then(rune => rune.default()).catch(console.error);
+    
+      // Rune's canvas covers the part of the page in view. A jump that leaves it wholly off screen
+      // (the page opened on a section, back, forward) makes Rune take it for hidden and stop
+      // drawing: put it back in view, and Rune draws and places it again.
+      function follow() {
+        const canvas = document.querySelector("canvas"), box = canvas?.getBoundingClientRect();
+        if (!box || (box.top < innerHeight && box.bottom > 0)) return;
+        canvas.style.transform = `translateY(${scrollY}px)`;
+        dispatchEvent(new Event("scroll"));
+      }
+      addEventListener("scroll", () => setTimeout(follow, 100), { passive: true });
+      addEventListener("runepresent", () => setTimeout(follow, 100), true);
+    </script>
+  </body>
+</html>

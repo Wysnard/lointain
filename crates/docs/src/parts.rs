@@ -1,0 +1,137 @@
+//! What the page is built from besides the shared components: headings, words with code in them, a
+//! block of code, and a table.
+
+use lointain_ui::button::Button;
+use lointain_ui::{Look, inputs, mix_oklab};
+use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
+
+use crate::Docs;
+
+/// Widths at which the page changes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Width {
+    Phone,
+    /// No room for the list of sections.
+    Narrow,
+    Wide,
+}
+
+impl Width {
+    pub fn of(w: f32) -> Width {
+        if w < 640.0 {
+            Width::Phone
+        } else if w < 1000.0 {
+            Width::Narrow
+        } else {
+            Width::Wide
+        }
+    }
+}
+
+pub fn heading(l: &Look, id: &str, words: &str, level: u32) -> El {
+    let (size, lh, top) = match level {
+        1 => (36.0, 42.0, 0.0),
+        2 => (24.0, 31.0, 64.0),
+        _ => (17.0, 24.0, 40.0),
+    };
+    let e = text(words.to_string()).font(l.font(size, 600.0).lh(lh).tracking(-0.018 * size)).color(l.ink).wrap().selectable(true).mt(top);
+    e.key(id.to_string()).role("heading").level(level)
+}
+
+/// Words, with what is between backticks as code.
+pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
+    let (mut plain, mut spans) = (String::new(), Vec::new());
+    for (i, part) in words.split('`').enumerate() {
+        let start = plain.len();
+        plain.push_str(part);
+        if i % 2 == 1 {
+            spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).bg(l.wash(0.07), 3.0));
+        }
+    }
+    rich(plain, spans).font(l.font(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
+}
+
+fn painted(l: &Look, code: &str) -> Vec<Span> {
+    let pull = |c: Color| mix_oklab(c, l.ink, if l.dark { 0.15 } else { 0.35 });
+    let (string, name, number) = (pull(l.query_tone().ink), pull(l.command_tone().ink), pull(l.danger_tone().ink));
+    let bytes = code.as_bytes();
+    let (mut spans, mut i) = (Vec::new(), 0);
+    while i < bytes.len() {
+        let start = i;
+        let word = |i: &mut usize| while *i < bytes.len() && (bytes[*i].is_ascii_alphanumeric() || matches!(bytes[*i], b'_' | b'.') && bytes[start].is_ascii_digit() || bytes[*i] == b'_') { *i += 1 };
+        match bytes[i] {
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += 1;
+                }
+                i = (i + 1).min(bytes.len());
+                spans.push(Span::new(start, i).color(string));
+            }
+            b if b.is_ascii_digit() => {
+                word(&mut i);
+                spans.push(Span::new(start, i).color(number));
+            }
+            b if b.is_ascii_alphabetic() => {
+                word(&mut i);
+                if b.is_ascii_uppercase() || matches!(&code[start..i], "true" | "false" | "let") {
+                    spans.push(Span::new(start, i).color(name));
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    spans
+}
+
+/// A block of code with its Copy button.
+pub fn code_block(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
+    let words = rich(code.clone(), painted(l, &code)).font(font).color(l.ink).selectable(true);
+    let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
+        tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
+    });
+    let block = row().w_full().min_w(0.0).padding(16.0).pr(8.0).gap(12.0).items_start().radius(10.0).fill(l.wash(0.055));
+    block.child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words)).child(copy.key(format!("{name}-copy")).mt(-6.0))
+}
+
+/// A preview straight on the page, or its code.
+pub fn example(s: &Docs, l: &Look, name: &'static str, label: &str, live: El, code: String) -> El {
+    let showing = s.code.contains(name);
+    let options = [("preview", "Preview".to_string()), ("code", "Code".to_string())];
+    let pick = move |s: &mut Docs, which: &'static str, _: &mut Tx| {
+        if which == "code" {
+            s.code.insert(name);
+        } else {
+            s.code.remove(name);
+        }
+    };
+    let tabs = inputs::segmented(l, l.t.radius.control, name, &options, if showing { "code" } else { "preview" }, false, false, pick);
+    let shown = if showing { code_block(s, l, name, code) } else { row().w_full().flex_wrap().child(live) };
+    col().key(format!("{name}-example")).role("group").label(label.to_string()).w_full().gap(20.0).pt(16.0).pb(8.0).items_start().child(tabs).child(shown)
+}
+
+/// Rows of a name, what it takes and what it does.
+pub fn table(l: &Look, id: &str, w: Width, head: [&str; 3], rows: Vec<[String; 3]>) -> El {
+    let small = l.font(13.5, 400.0).lh(21.0);
+    let line = |key: String, cells: [El; 3], role: &'static str| {
+        let [a, b, c] = cells;
+        let r = if w == Width::Phone {
+            col().gap(3.0).child(row().gap(10.0).items_baseline().child(a).child(b)).child(c.w_full())
+        } else {
+            row().gap(16.0).items_start().child(a.w(118.0).shrink_by(0.0)).child(b.w(118.0).shrink_by(0.0)).child(c.w(0.0).grow(1.0).min_w(0.0))
+        };
+        col().key(key).role(role).w_full().child(r.w_full().py(9.0)).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+    };
+    let mut t = col().key(id.to_string()).role("table").label("Options").w_full().mt(12.0);
+    if w != Width::Phone {
+        let cell = |t: &str| text(t.to_string()).font(small).color(l.muted).role("columnheader");
+        t = t.child(line(format!("{id}-head"), head.map(cell), "row"));
+    }
+    for [name, takes, about] in rows {
+        let key = format!("{id}-{name}");
+        let cells = [text(name).font(TextStyle::new(13.0, 400.0).lh(21.0).mono()).color(l.ink).role("rowheader"), text(takes).font(small).color(l.muted).wrap().role("cell"), prose(l, &about, 13.5, l.ink).role("cell")];
+        t = t.child(line(key, cells, "row"));
+    }
+    t
+}

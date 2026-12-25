@@ -8,11 +8,10 @@
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::{Button, IconButton, Size, Strength};
 use lointain_ui::sidebar::{RowFill, TitleInk};
-use lointain_ui::{Look, bar, icons, sidebar};
+use lointain_ui::{Look, bar, icons, inputs, sidebar};
 use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, Tx, col, el, icon, row, text};
 use rune_knobs::{Group, Knob, Knobs, Style};
 
-use crate::settings::view as settings;
 
 // ---- The playground -----------------------------------------------------------------------------
 
@@ -209,7 +208,7 @@ fn switch() -> Story<Shown> {
     story("Inputs/Switch", "", GROUPS, |s, l| {
         let is_on = s.on(&ON);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&ON, if is_on { 0.0 } else { 1.0 });
-        on(l.page, 80.0, row().center().child(settings::toggle_switch(l, "switch", "A setting", is_on, flip)))
+        on(l.page, 80.0, row().center().child(inputs::toggle_switch(l, "switch", "A setting", is_on, flip)))
     })
     .variant("Off", |_| {})
     .variant("On", set(&ON, 1))
@@ -314,7 +313,7 @@ fn segmented() -> Story<Shown> {
         let options = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")].map(|(v, n)| (v, n.to_string()));
         let current = if s.picked.is_empty() { "medium" } else { s.picked };
         let pick = |s: &mut Shown, v: &'static str, _: &mut Tx| s.picked = v;
-        on(l.page, 300.0, row().center().child(settings::segmented(l, s.theme().radius.control, "level", &options, current, s.on(&OFF), false, pick)))
+        on(l.page, 300.0, row().center().child(inputs::segmented(l, s.theme().radius.control, "level", &options, current, s.on(&OFF), false, pick)))
     })
     .variant("In use", |_| {})
     .variant("Disabled", set(&OFF, 1))

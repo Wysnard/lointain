@@ -984,6 +984,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lointain-docs"
+version = "0.2.2"
+dependencies = [
+ "lointain-core",
+ "lointain-ui",
+ "rune",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "lointain-engine"
 version = "0.2.2"
 dependencies = [
