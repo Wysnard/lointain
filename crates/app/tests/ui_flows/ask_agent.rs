@@ -890,6 +890,51 @@ fn a_task_works_for_at_most_its_limit() {
 }
 
 #[test]
+fn clicking_the_pill_or_follow_up_field_opens_it_and_answers_can_collapse_to_a_pill() {
+    // Working pill has no Open button; clicking the pill itself opens the card.
+    let (mut rt, fid) = running();
+    assert!(!has_key(&rt, "agent-open") && has_key(&rt, "agent-pill"));
+    click(&mut rt, "agent-line");
+    assert!(card_open(&rt.state) && !has_key(&rt, "agent-pill"));
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"));
+
+    // Finished answer has a follow-up field instead of Open, and can collapse to a pill and expand.
+    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
+    assert!(has_key(&rt, "agent-answer") && has_key(&rt, "agent-follow-up") && !has_key(&rt, "agent-open"));
+    assert!(!rt.state.bar.open, "the keys stay on the page until clicked");
+
+    // Collapse to a one-line pill, expand back, then open by clicking the follow-up box.
+    click(&mut rt, "agent-collapse");
+    assert!(has_key(&rt, "agent-pill") && !has_key(&rt, "agent-answer") && !has_key(&rt, "agent-follow-up"));
+    assert_eq!(texts_in(&rt, "agent-line"), ["The last ferry leaves at 17:45."]);
+    click(&mut rt, "agent-line");
+    assert!(has_key(&rt, "agent-answer") && has_key(&rt, "agent-follow-up") && !card_open(&rt.state));
+
+    // Clicking the follow-up field focuses the interactive card and lets the person type right away.
+    click(&mut rt, "agent-follow-up");
+    assert!(card_open(&rt.state));
+    // Collapse also works from the interactive card.
+    click(&mut rt, "agent-collapse");
+    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill") && !has_key(&rt, "agent-answer"));
+    // Closing the collapsed pill ends the run.
+    click(&mut rt, "agent-put-away");
+    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
+    assert!(rt.state.b.current().folder(fid).is_none());
+
+    // Direct follow-up flow: click follow-up box, type, Return.
+    let (mut rt, fid) = running();
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    click(&mut rt, "agent-follow-up");
+    type_text(&mut rt, "And Monday?");
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)]);
+    assert!(rt.state.tasks.handed.last().unwrap().1.contains("And Monday?"));
+}
+
+#[test]
 fn an_answer_panel_goes_with_its_folder() {
     let mut rt = run_scene("ask-answer", STANDARD, |_| {});
     frames(&mut rt, 5);

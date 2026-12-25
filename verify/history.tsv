@@ -6350,3 +6350,7 @@ ts	id	event	commit	hash	note	result
 2026-12-25T22:52:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	3fef1f66	f4f1dcdf03541eb0	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
 2026-12-25T22:52:39Z	docs-routing-cache	run	3fef1f66	dac359020f1a76cf	exit 0, 19.7 s	holds
 2026-12-25T22:52:59Z	docs-routing-cache	sync	3fef1f66	dac359020f1a76cf	Brought up to main (#156, 0.3.0): the sidebar draws main's Dot; 399 of 399 scenes identical to main, all flows pass	holds
+2026-12-25T23:39:17Z	agent-pill-shape	run	80b4cbc1	47273c352236b8b3	exit 0, 0.2 s	holds
+2026-12-25T23:39:17Z	agent-words-kept	run	80b4cbc1	2f62cbebf0881235	exit 0, 5.5 s	holds
+2026-12-25T23:39:43Z	agent-pill-shape	sync	80b4cbc1	47273c352236b8b3	Added collapsed pill state for finished answers; exhaustive state-space test walks all 16 states and confirms endings stay over the page until closed.	holds
+2026-12-25T23:39:43Z	agent-words-kept	sync	80b4cbc1	2f62cbebf0881235	Replaced Open button with clickable pill and follow-up row and added collapse for finished answers; all ask_agent and agent_pages tests pass.	holds

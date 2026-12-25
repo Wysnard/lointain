@@ -207,6 +207,9 @@ pub fn open(s: &mut State, tx: &mut Tx) {
     if here(s).is_none() {
         return;
     }
+    if let Some(k) = s.pills.by_space.get_mut(&s.b.active_space) {
+        k.pill.expand();
+    }
     s.open_bar(BarMode::Agent, tx);
     let draft = s.pills.of(s.b.active_space).and_then(|fid| s.pills.drafts.remove(&fid)).unwrap_or_default();
     s.bar.query = TextEdit::new(&draft);
@@ -261,6 +264,34 @@ pub fn put_away(s: &mut State, tx: &mut Tx) {
         s.close_bar(tx);
     }
     tx.animated();
+}
+
+/// Shrinks a finished answer back to a one-line pill over the page without closing it.
+pub fn collapse(s: &mut State, tx: &mut Tx) {
+    if let Some((_, phase, _)) = here(s).filter(|(_, p, _)| *p == Phase::Answered)
+        && let Some(k) = s.pills.by_space.get_mut(&s.b.active_space)
+    {
+        k.pill.collapse(phase);
+        if card_open(s) {
+            s.close_bar(tx);
+        }
+        tx.animated();
+    }
+}
+
+/// Expands a collapsed finished answer pill back out over the page.
+pub fn expand(s: &mut State, tx: &mut Tx) {
+    if let Some(k) = s.pills.by_space.get_mut(&s.b.active_space) {
+        k.pill.expand();
+        tx.animated();
+    }
+}
+
+/// For scenes: a finished answer collapsed back to a pill.
+pub(crate) fn scene_collapsed(s: &mut State) {
+    if let Some(k) = s.pills.by_space.get_mut(&s.b.active_space) {
+        k.pill.collapse(Phase::Answered);
+    }
 }
 
 /// For scenes: the card's window is open, as ⌥↵ leaves it.
@@ -612,6 +643,9 @@ fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) 
     if let Some(t) = time {
         r = r.child(text(t).font(l.font(12.0, 450.0).features("'tnum' 1")).color(palette(l).muted).shrink_by(0.0));
     }
+    if phase == Phase::Answered {
+        r = r.child(IconButton::new(l, &icons::MINUS, "Collapse").press(collapse).key("agent-collapse"));
+    }
     r.child(minimize(l, phase.over()))
 }
 
@@ -690,27 +724,49 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
     let (fid, phase, shape) = over_the_page(s)?;
     let f = folder(s, fid)?;
     let pal = palette(l);
+    let keys = s.keymap.hint("agent.open");
     let body = if shape == Shape::Pill {
-        let run = agent_rows::running(s, f)?;
-        let r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().child(mark(l, 17.0))
-            .child(text(step(s, fid, &run)).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate())
-            .child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
-        r.child(Button::new(l, "Open").small().keys(s.keymap.hint("agent.open")).press(open).key("agent-open")).child(minimize(l, false))
+        let mut r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(rune::Cursor::Pointer).child(mark(l, 17.0));
+        if phase == Phase::Works {
+            let run = agent_rows::running(s, f)?;
+            r = r
+                .on_press(open)
+                .child(text(step(s, fid, &run)).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate())
+                .child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
+        } else {
+            let line = f.task.as_deref().and_then(|t| t.sentence.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone());
+            r = r
+                .on_press(expand)
+                .child(text(line).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate());
+        }
+        if !keys.is_empty() {
+            r = r.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
+        }
+        r.child(minimize(l, phase.over()))
     } else {
         let inner = match asked(s, fid) {
             Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
             None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 })),
             None => failure(s, l, f),
         };
-        let keys = s.keymap.hint("agent.open");
         let mut c = col().w(max_w).child(head(s, l, fid, phase, None)).child(col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(16.0).child(inner));
         if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
             c = c.child(foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
         }
         if phase == Phase::Answered {
-            // Its pages, a follow-up, and what is longer than fits here are on the card.
-            let more = Button::new(l, "Open").small().keys(keys).press(open).key("agent-open");
-            c = c.child(foot(l).child(copy(l, fid, "")).child(spacer()).child(more));
+            let draft = s.pills.drafts.get(&fid).map(String::as_str).unwrap_or("");
+            let prompt = if draft.is_empty() { "Ask a follow-up" } else { draft };
+            let mut input = row().key("agent-follow-up").role("button").label("Ask a follow-up")
+                .w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y()
+                .border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l))
+                .cursor(rune::Cursor::Pointer).hover_fill(l.ink.alpha(0.04))
+                .on_press(open)
+                .child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0))
+                .child(text(prompt).font(l.font(14.0, 450.0)).color(if draft.is_empty() { pal.muted } else { pal.ink }).truncate().grow(1.0).min_w(0.0));
+            if !keys.is_empty() {
+                input = input.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
+            }
+            c = c.child(input).child(foot(l).child(copy(l, fid, "")));
         }
         c
     };
