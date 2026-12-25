@@ -11,6 +11,7 @@ export function filterSteps(items, query, limit = 20) {
     const id = it.idLower;
     const title = it.titleLower;
     const journey = it.journeyLower || '';
+    const rowLower = it.rowLower || '';
     const hay = it.haystack;
     let ok = true;
     for (let t = 0; t < terms.length; t++) {
@@ -20,12 +21,14 @@ export function filterSteps(items, query, limit = 20) {
     let score = 0;
     if (id === q) score += 1000;
     else if (id.startsWith(q)) score += 700;
-    else if (journey.startsWith(q) || journey.includes(q)) score += 500;
-    else if (title.startsWith(q)) score += 450;
+    else if (journey.startsWith(q) || journey.includes(q)) score += 520;
+    else if (rowLower.startsWith(q) || rowLower.includes(q)) score += 480;
+    else if (title.startsWith(q)) score += 420;
     else if (title.includes(q)) score += 250;
     else score += 50;
-    // Prefer the opening step of a matched journey when searching a journey name like "split" or "split view".
-    if (journey.includes(q) && (id.endsWith('.1') && !/[A-Z]/i.test(id))) score += 120;
+    // Prefer the opening step of a matched journey or sub-path row (e.g. "split view" -> 4.1, "download" -> 2C.1).
+    if (journey.includes(q) && id.endsWith('.1') && !/[A-Z]/i.test(id)) score += 120;
+    else if (rowLower.includes(q) && id.endsWith('.1')) score += 100;
     scored.push({ item: it, score, index: i });
   }
   scored.sort((a, b) => b.score - a.score || a.index - b.index);
@@ -56,6 +59,7 @@ export function initBoardFinder({ steps, go, focusReturn }) {
       idLower: id.toLowerCase(),
       titleLower: title.toLowerCase(),
       journeyLower: journey.toLowerCase(),
+      rowLower: rowName.toLowerCase(),
       haystack: `${id} ${journey} ${rowName} ${title} ${note}`.toLowerCase(),
     };
   });
@@ -111,7 +115,7 @@ export function initBoardFinder({ steps, go, focusReturn }) {
         : `${result.total} ${result.total === 1 ? 'step' : 'steps'}`;
       foot.textContent = '';
       const left = document.createElement('span');
-      left.textContent = q ? countText : `${countText} · type a step, path or topic`;
+      left.textContent = q ? countText : `${shown.length} of ${result.total} steps · type to filter`;
       const keys = document.createElement('span');
       keys.className = 'finder-keys';
       keys.textContent = '↑↓ move · ↵ jump · esc close';
