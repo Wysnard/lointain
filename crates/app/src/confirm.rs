@@ -7,7 +7,8 @@
 //! - Letting a normal Space go and deleting for good use compact centered confirmation
 //!   popups with truthful consequences, safe cancellation (`Cancel`, `Escape`, backdrop click,
 //!   and initial focus on `Cancel` so accidental `Enter` never destroys data), and dispatch
-//!   through `archive_space`, `delete_from_shelf`, and `delete_confirmed_space`.
+//!   through `archive_space`, `delete_from_shelf`, and `delete_confirmed_space`. Letting the
+//!   private Space go ends private browsing (`end_private`), asked the same way.
 //!
 //! Live runs render the popup inside the shared full-window overlay (`bar_window`) above native
 //! CEF child windows; headless snapshots and tests (`s.bar_inline`) draw the identical layer
@@ -43,6 +44,10 @@ pub enum SpaceConfirm {
     /// Confirm permanently deleting an active normal Space.
     DeleteSpace {
         space: SpaceId,
+        return_focus: Option<String>,
+    },
+    /// Confirm ending private browsing: its pages, cookies and sign-ins go (irreversible).
+    EndPrivate {
         return_focus: Option<String>,
     },
     /// Confirm signing a normal Space out of every site (a new, empty cookie jar; irreversible).
@@ -269,6 +274,13 @@ pub fn delete_space_copy(sp: &Space) -> (String, String) {
     (title, body)
 }
 
+/// Heading and copy for ending private browsing, which is letting go of the private Space.
+pub fn end_private_copy(sp: &Space) -> (String, String) {
+    let (kept, tabs, folders) = space_item_counts(sp);
+    let what = truthful_counts(kept, tabs, folders).unwrap_or_else(|| "This Space".into());
+    ("End private browsing?".into(), format!("{what} will close, and this session’s cookies and sign-ins are deleted. Downloaded files stay on your Mac. This can’t be undone."))
+}
+
 /// Heading and copy for a move that reloads a busy page: "Move and reload Inbox? It's in a
 /// call; it will reload with Work's logins."
 pub fn move_busy_copy(title: &str, why: &str, dst: &str, others: usize) -> (String, String) {
@@ -323,6 +335,20 @@ impl State {
         }
         self.prepare_for_confirm(tx);
         self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
+        self.show_confirm_overlay(tx);
+        true
+    }
+
+    /// Asks before ending private browsing, from inside it or from its dot in another Space. An
+    /// empty session holds nothing to lose: it ends at once.
+    pub fn open_end_private_popup(&mut self, return_focus: Option<String>, tx: &mut Tx) -> bool {
+        let Some(sp) = self.b.private_space().and_then(|id| self.b.space(id)) else { return false };
+        if sp.is_empty() {
+            self.end_private();
+            return false;
+        }
+        self.prepare_for_confirm(tx);
+        self.confirm = Some(SpaceConfirm::EndPrivate { return_focus });
         self.show_confirm_overlay(tx);
         true
     }
@@ -443,6 +469,7 @@ impl State {
             SpaceConfirm::Archive { return_focus, .. }
             | SpaceConfirm::DeleteShelved { return_focus, .. }
             | SpaceConfirm::DeleteSpace { return_focus, .. }
+            | SpaceConfirm::EndPrivate { return_focus }
             | SpaceConfirm::SignOut { return_focus, .. }
             | SpaceConfirm::ForgetJars { return_focus, .. } => {
                 if let Some(key) = return_focus {
@@ -506,6 +533,7 @@ impl State {
                 }
             }
             SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),
+            SpaceConfirm::EndPrivate { .. } => self.end_private(),
             SpaceConfirm::Answer { folder } => self.copy_answer(folder, tx),
         }
         // Moves that waited their turn behind any confirmation run now.
@@ -643,6 +671,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let (t, b) = delete_space_copy(sp);
             (t, paragraph(b), "Delete permanently", true, sp.name.clone(), color(sp.color(&s.theme)))
         }
+        SpaceConfirm::EndPrivate { .. } => {
+            let Some(sp) = s.b.private_space().and_then(|id| s.b.space(id)) else {
+                return el().w_full().h_full();
+            };
+            let (t, b) = end_private_copy(sp);
+            (t, paragraph(b), "End private browsing", true, sp.name.clone(), crate::private::mark(&l))
+        }
         SpaceConfirm::SignOut { space, .. } => {
             let Some(sp) = s.b.space(*space).filter(|sp| !sp.private) else {
                 return el().w_full().h_full();
@@ -666,6 +701,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let tile_icon = match confirm {
         SpaceConfirm::SignOut { .. } | SpaceConfirm::ForgetJars { .. } => &icons::COOKIE,
         SpaceConfirm::MoveBusy { .. } => &icons::MOVE_SPACE,
+        SpaceConfirm::EndPrivate { .. } => &icons::MASK,
         _ if danger => &icons::TRASH,
         _ => &icons::ARCHIVE,
     };

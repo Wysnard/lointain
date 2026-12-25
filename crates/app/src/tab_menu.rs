@@ -181,6 +181,8 @@ pub enum Action {
     OpenShelf,
     ArchiveSpace(SpaceId),
     DeleteSpace(SpaceId),
+    /// Ends private browsing: what letting go and deleting are for the private Space.
+    EndPrivate,
     // Multi-tab selection actions
     NewFolderWithSelection,
     MoveSelectionToSpace(SpaceId),
@@ -372,29 +374,43 @@ fn sidebar_entries(s: &State, sec: Option<FolderSection>) -> Vec<Entry> {
     }
 }
 
+/// Whether the Space `sid` has a context menu now: the private one always, the others outside
+/// private browsing only.
+fn space_has_menu(s: &State, sid: SpaceId) -> bool {
+    s.b.space(sid).is_some_and(|sp| sp.private || !s.b.in_private())
+}
+
 fn space_entries(s: &State, sid: SpaceId) -> Vec<Entry> {
-    if s.b.in_private() {
-        return vec![];
-    }
-    let Some(sp) = s.b.space(sid).filter(|sp| !sp.private) else {
+    let Some(sp) = s.b.space(sid).filter(|_| space_has_menu(s, sid)) else {
         return vec![];
     };
     let mut out = Vec::new();
     if sid != s.b.active_space {
         out.push(entry(format!("Switch to {}", sp.name), Lead::Icon(&icons::CHEVRON_RIGHT), Action::SwitchToSpace(sid)));
     }
-    let mut rename = entry("Rename Space", Lead::Icon(&icons::PENCIL), Action::RenameSpace(sid));
-    rename.sep_before = !out.is_empty();
-    out.push(rename);
-    out.push(entry("Change colour", Lead::Icon(&icons::PALETTE), Action::ChangeSpaceColour(sid)));
+    // The private Space's name and look are its own.
+    if !sp.private {
+        let mut rename = entry("Rename Space", Lead::Icon(&icons::PENCIL), Action::RenameSpace(sid));
+        rename.sep_before = !out.is_empty();
+        out.push(rename);
+        out.push(entry("Change colour", Lead::Icon(&icons::PALETTE), Action::ChangeSpaceColour(sid)));
+    }
     append_space_removal_entries(s, sid, &mut out);
     out
 }
 
 /// Letting the Space go, the shelf it goes to, and deleting it. The shelf is there for the last
-/// Space too: folders are let go from it.
+/// Space too: folders are let go from it. The private Space has one way out, for good, on the
+/// same key.
 fn append_space_removal_entries(s: &State, sid: SpaceId, out: &mut Vec<Entry>) {
-    if s.b.in_private() {
+    if s.b.private_space() == Some(sid) {
+        let mut end = entry("End Private…", Lead::Icon(&icons::CLOSE), Action::EndPrivate);
+        if sid == s.b.active_space {
+            end.shortcut = s.keymap.hint("space.let_go");
+        }
+        end.sep_before = !out.is_empty();
+        end.danger = true;
+        out.push(end);
         return;
     }
     let mut shelf = entry("Shelf", Lead::Icon(&icons::ARCHIVE), Action::OpenShelf);
@@ -901,9 +917,9 @@ impl State {
         self.open_menu_common(MenuTarget::Folder(fid), TabId(0), p, return_key, tx);
     }
 
-    /// Opens the normal Space context menu targeting `sid` (current or background Space dot).
+    /// Opens the Space context menu targeting `sid` (current or background Space dot).
     pub fn open_space_menu(&mut self, sid: SpaceId, p: PointerEvent, return_key: String, tx: &mut Tx) {
-        if self.b.in_private() || !self.b.space(sid).is_some_and(|sp| !sp.private) {
+        if !space_has_menu(self, sid) {
             return;
         }
         self.open_menu_common(MenuTarget::Space(sid), TabId(0), p, return_key, tx);
@@ -1048,9 +1064,9 @@ impl State {
         self.tab_menu = Some(menu);
     }
 
-    /// Opens the normal Space context menu directly at a known anchor rect (for headless scenes and tests).
+    /// Opens the Space context menu directly at a known anchor rect (for headless scenes and tests).
     pub fn open_space_menu_at(&mut self, sid: SpaceId, anchor: [f32; 4], return_key: impl Into<String>, keyboard: bool) {
-        if self.b.in_private() || !self.b.space(sid).is_some_and(|sp| !sp.private) {
+        if !space_has_menu(self, sid) {
             return;
         }
         self.hover_preview.cancel_for_menu();
@@ -1088,7 +1104,7 @@ impl State {
             MenuTarget::Tab(id) => self.b.tab(id).is_some() && self.b.current().contains(id),
             MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
             MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-            MenuTarget::Space(sid) => self.b.space(sid).is_some_and(|sp| !sp.private),
+            MenuTarget::Space(sid) => space_has_menu(self, sid),
             MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
         };
         if restore_tab_focus && !menu.return_key.is_empty() && can_restore {
@@ -1436,7 +1452,7 @@ impl State {
                 }
             }
             Action::SwitchToSpace(sid) => {
-                if self.b.space(sid).is_some_and(|sp| !sp.private) {
+                if self.b.space(sid).is_some() {
                     self.switch_space(sid);
                 }
             }
@@ -1459,6 +1475,9 @@ impl State {
             Action::DeleteSpace(sid) => {
                 self.open_delete_space_popup(sid, None, tx);
             }
+            Action::EndPrivate => {
+                self.open_end_private_popup(None, tx);
+            }
             Action::NewFolderWithSelection => {
                 self.start_folder_from_selection(tx);
             }
@@ -1479,7 +1498,7 @@ impl State {
                 MenuTarget::Tab(id) => self.b.current().contains(id),
                 MenuTarget::Folder(fid) => self.b.current().folder(fid).is_some(),
                 MenuTarget::Sidebar(_) => menu.return_key == "space-name" && !self.b.in_private(),
-                MenuTarget::Space(sid) => self.b.space(sid).is_some_and(|sp| !sp.private),
+                MenuTarget::Space(sid) => space_has_menu(self, sid),
                 MenuTarget::Selection => !self.ordered_selected_tabs().is_empty(),
             };
             if valid {
@@ -1670,7 +1689,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         MenuTarget::Tab(id) => s.b.current().contains(id),
         MenuTarget::Folder(fid) => s.b.current().folder(fid).is_some(),
         MenuTarget::Sidebar(_) => true,
-        MenuTarget::Space(sid) => !s.b.in_private() && s.b.space(sid).is_some_and(|sp| !sp.private),
+        MenuTarget::Space(sid) => space_has_menu(s, sid),
         MenuTarget::Selection => !s.ordered_selected_tabs().is_empty(),
     };
     if !target_valid || (!s.sidebar && !s.peek.is_visible()) {

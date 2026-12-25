@@ -8,6 +8,7 @@
 //!   (active or background) without switching active Space/page; palette & custom hex edits persist
 //!   to the targeted Space only and never bleed drafts into the active Space's window tint.
 //! - Archive and Delete confirm the targeted Space without switching and hide on the last Space.
+//! - The private Space's dot has a menu too, and ⇧⌘W lets it go: both ask, then end the session.
 //! - Private mode isolation and Escape focus restoration are preserved.
 
 use lointain::appearance;
@@ -18,7 +19,7 @@ use lointain_core::SpaceColor;
 use lointain_core::scope::{BarScope, CommandScope};
 use rune::{Key, Runtime};
 
-use crate::common::{main_runtime, press_key, right_click_key};
+use crate::common::{cmd_shift, main_runtime, press_key, right_click_key};
 
 fn rect_of_text(rt: &Runtime<State>, label: &str) -> Option<[f32; 4]> {
     rt.elements()
@@ -305,4 +306,72 @@ fn last_normal_space_hides_archive_and_delete_and_private_stays_isolated() {
     assert!(!rt.state.appearance_open, "Private mode must block normal Space appearance open");
     rt.state.open_space_menu_at(personal, [10.0, 982.0, 28.0, 28.0], format!("space-{}", personal.0), false);
     assert!(rt.state.tab_menu.is_none(), "Private mode must block Space dot menu");
+}
+
+/// The private Space is a Space: ⇧⌘W asks to let it go, and so does a right click on its dot or
+/// its title, from inside it or from another Space. Letting it go ends the session.
+#[test]
+fn the_private_space_is_let_go_like_any_other() {
+    for from in ["key", "dot", "title", "dot in another Space"] {
+        let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
+        let personal = rt.state.b.active_space;
+        let normal = rt.state.b.normal_space_count();
+        rt.update(|s, _| {
+            let (private, _) = s.b.open_private("Private");
+            s.b.new_tab(private, "https://private.example/one").unwrap();
+        });
+        let private = rt.state.b.private_space().unwrap();
+        let away = from == "dot in another Space";
+        if away {
+            rt.update(|s, _| s.switch_space(personal));
+        }
+        rt.frame(1.0 / 60.0);
+        let here = rt.state.b.active_space;
+        let ask = |rt: &mut Runtime<State>| {
+            if from == "key" {
+                rt.key(cmd_shift('w'));
+                rt.frame(1.0 / 60.0);
+            } else {
+                right_click_key(rt, &if from == "title" { "space-title".to_owned() } else { format!("space-{}", private.0) });
+                assert_eq!(rect_of_text(rt, "Switch to Private").is_some(), away, "{from}");
+                assert_eq!(rect_of_text(rt, "⇧⌘W").is_some(), !away, "{from}: the key acts on the Space on screen");
+                for normal_only in ["Rename Space", "Change colour", "Let go of Space…", "Shelf", "Delete Space…"] {
+                    assert!(rect_of_text(rt, normal_only).is_none(), "{from}: {normal_only}");
+                }
+                let end = rect_of_text(rt, "End Private…").expect("the way out");
+                click_rect(rt, end);
+            }
+            assert!(matches!(rt.state.confirm, Some(SpaceConfirm::EndPrivate { .. })), "{from}: it asks");
+        };
+        ask(&mut rt);
+        press_key(&mut rt, Key::Escape);
+        assert!(rt.state.confirm.is_none() && rt.state.b.private_space() == Some(private), "{from}: Escape keeps it");
+        assert_eq!(rt.state.b.active_space, here);
+        ask(&mut rt);
+        rt.click("confirm-primary");
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.b.private_space().is_none(), "{from}");
+        assert_eq!(rt.state.b.active_space, personal, "{from}");
+        assert_eq!(rt.state.b.normal_space_count(), normal, "{from}: no other Space goes");
+    }
+}
+
+#[test]
+fn the_private_dots_menu_switches_to_it_and_an_empty_session_ends_unasked() {
+    let mut rt = main_runtime(|_| {}, (1280.0, 1024.0));
+    let personal = rt.state.b.active_space;
+    rt.update(|s, _| {
+        s.b.open_private("Private");
+        s.switch_space(personal);
+    });
+    rt.frame(1.0 / 60.0);
+    let private = rt.state.b.private_space().unwrap();
+    right_click_key(&mut rt, &format!("space-{}", private.0));
+    let go = rect_of_text(&rt, "Switch to Private").unwrap();
+    click_rect(&mut rt, go);
+    assert_eq!(rt.state.b.active_space, private);
+    rt.key(cmd_shift('w'));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_none() && rt.state.b.private_space().is_none());
+    assert_eq!(rt.state.b.active_space, personal);
 }
