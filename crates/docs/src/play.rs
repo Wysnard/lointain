@@ -1,6 +1,7 @@
 //! "Try it": the component with a control for each thing it can be, and the code that makes it as it
 //! is now.
 
+use lointain_ui::bar::{self, ResultRow};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
@@ -10,9 +11,10 @@ use lointain_ui::labels::{Badge, Message};
 use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::{Look, color, icons};
-use rune::{El, TextEdit, Tx, col, row, text};
+use rune::{El, TextEdit, Tx, col, icon, row, text};
 
 use crate::Docs;
+use crate::live_bar::{self, LiveBar};
 use crate::parts::{self, Width};
 
 pub const NAME: &str = "play";
@@ -26,6 +28,7 @@ pub struct Shown {
 }
 
 pub type View = fn(&Docs, &Look) -> Shown;
+pub type Live = fn(&Docs, &Look, Width) -> El;
 
 #[derive(Default)]
 pub struct Play {
@@ -46,6 +49,7 @@ pub struct Play {
     typed: TextEdit,
     error: bool,
     pub presses: u32,
+    pub bar: LiveBar,
 }
 
 /// A call chain, a line for each call that is on.
@@ -421,6 +425,59 @@ pub fn badge(s: &Docs, l: &Look) -> Shown {
             flip(l, "Large", p.many, |p| p.many = !p.many),
         ],
     }
+}
+
+pub fn result_row(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (words, detail, verb, glyph, code) = if p.danger {
+        ("Delete this space", "Its tabs go with it", "Run command", &icons::TRASH, ".lead(icon(&icons::TRASH, 16.0).color(l.danger_tone().ink))")
+    } else {
+        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, ".lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l)))")
+    };
+    // Off by default here, on by default in a bar: Return needs a row to run.
+    let selected = !p.on;
+    let ink = if p.danger { l.danger_tone().ink } else { bar::icon_ink(l) };
+    let r = ResultRow::new(l, words).lead(icon(glyph, 16.0).color(ink)).detail(detail).selected(selected).danger(p.danger).two_lines(p.many).verb(verb).number(Some(3)).keys(if p.keys { "⇧⌘K" } else { "" });
+    let (detail, verb) = (format!(".detail({detail:?})"), format!(".verb({verb:?})"));
+    Shown {
+        live: r.view().on_press(press).key("play-live").max_w(560.0),
+        code: chain(format!("ResultRow::new(l, {words:?})"), &[
+            (true, code),
+            (true, &detail),
+            (selected, ".selected(true)"),
+            (p.danger, ".danger(true)"),
+            (p.many, ".two_lines(true)"),
+            (true, &verb),
+            (true, ".number(Some(3))"),
+            (p.keys, ".keys(\"⇧⌘K\")"),
+            (true, ".view()"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Selected", selected, |p| p.on = !p.on),
+            flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
+            flip(l, "Two lines", p.many, |p| p.many = !p.many),
+            flip(l, "Shortcut", p.keys, |p| p.keys = !p.keys),
+        ],
+    }
+}
+
+/// The command bar to type in, and a button for each thing it can be in the middle of.
+pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
+    let now = s.play.bar.shown();
+    let shows = live_bar::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
+        let b = Button::new(l, words).size(if matches!(w, Width::Phone | Width::Narrow) { Size::Large } else { Size::Small }).variant(if Some(show) == now { Variant::Secondary } else { Variant::Quiet });
+        let b = b.press(move |s: &mut Docs, tx: &mut Tx| {
+            s.play.bar.show(show);
+            tx.instant();
+            tx.focus("live-bar", false);
+        });
+        r.child(b.key(format!("show-{show:?}").to_lowercase()).checked(Some(show) == now))
+    });
+    let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
+    let live = parts::frame(l, "live", vec![parts::stage(w, live_bar::view(&s.play.bar, l, w), 0.0), shows]).role("group").label("A command bar to type in");
+    let limits = "In the browser the page shows through the card, blurred; here the card is solid. ⌘1 to ⌘9 belong to the browser you read this in. Tab walks the rows; Escape on an empty bar leaves it. Emoji and Chinese, Japanese or Korean text draw as boxes.";
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 
 /// The component, its controls and its code, in one frame.

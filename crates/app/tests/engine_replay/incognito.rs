@@ -312,7 +312,7 @@ fn cmd_n_makes_a_new_space() {
     });
     settle(&mut rt);
     let at = rt.state.results().iter().position(|i| i.title == "New space").expect("New space is offered");
-    let caps = texts_in(&rt, &format!("result-keys-{at}"));
+    let caps = texts_in(&rt, &format!("result-{at}"));
     assert!(caps.iter().any(|t| t == "⌘N"), "the bar shows the key beside it: {caps:?}");
     played_to_the_end(&replay, "cmd-n");
 }

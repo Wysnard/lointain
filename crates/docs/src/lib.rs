@@ -20,6 +20,7 @@ use rune::{App, AppSpec, TextEdit, Tx};
 mod examples;
 mod foundations;
 pub mod jump;
+mod live_bar;
 mod page;
 pub mod pages;
 mod parts;
@@ -58,6 +59,12 @@ pub struct Docs {
     bare: TextEdit,
     find: TextEdit,
     hex: TextEdit,
+    query: TextEdit,
+    filter_space: TextEdit,
+    confirm: TextEdit,
+    page_name: TextEdit,
+    pick: usize,
+    opened: Option<usize>,
 }
 
 impl Default for Docs {
@@ -86,6 +93,12 @@ impl Default for Docs {
             bare: TextEdit::new(""),
             find: TextEdit::new("dolomites"),
             hex: TextEdit::new("#12"),
+            query: TextEdit::new("rust"),
+            filter_space: TextEdit::new(""),
+            confirm: TextEdit::new(""),
+            page_name: TextEdit::new(""),
+            pick: 0,
+            opened: None,
         }
     }
 }
@@ -153,6 +166,11 @@ impl Docs {
         self.open(pages::at(slug));
     }
 
+    fn live_bar(&mut self, show: live_bar::Show) {
+        self.turn_to("command-bar");
+        self.play.bar.show(show);
+    }
+
     fn look(&self) -> Look {
         look_for(self.night)
     }
@@ -160,6 +178,11 @@ impl Docs {
 
 /// A scene for each page, by its slug: `--html` writes each one out.
 const SCENES: &[(&str, fn(&mut Docs))] = &[
+    ("command-bar", |s| s.turn_to("command-bar")),
+    ("command-bar-results", |s| s.live_bar(live_bar::Show::Results)),
+    ("command-bar-scope", |s| s.live_bar(live_bar::Show::Scope)),
+    ("command-bar-destructive", |s| s.live_bar(live_bar::Show::Destructive)),
+    ("command-bar-agent", |s| s.live_bar(live_bar::Show::Agent)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
     ("switch", |s| s.turn_to("switch")),
@@ -234,8 +257,9 @@ fn svg_at(svg_20: &str, px: u32) -> String {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn inject_static_icons(html: &str) -> String {
+fn inject_static_icons(slug: &str, html: &str) -> String {
     let svgs = icon_svgs();
+    let bar = matches!(slug, "command-bar" | "result-row");
     let mut out = String::with_capacity(html.len() + 8192);
     let mut rest = html;
     let needle = "aria-label=\"";
@@ -252,6 +276,8 @@ fn inject_static_icons(html: &str) -> String {
         } else if label.contains(": ") && !label.starts_with("Copy ") {
             // Dropdown triggers draw `CHEVRON_DOWN` at 12px (`crates/ui/src/dropdown.rs`).
             Some(("CHEVRON_DOWN", 12))
+        } else if bar && let Some(name) = bar_icon(label) {
+            Some((name, 16))
         } else {
             match label {
                 "Reload" => Some(("RELOAD", 16)),
@@ -283,6 +309,96 @@ fn inject_static_icons(html: &str) -> String {
         }
         out.push_str(&rest[..after_attr]);
         rest = &rest[after_attr..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The icon of what the Command bar and Result row pages show, by its label.
+#[cfg(not(target_arch = "wasm32"))]
+fn bar_icon(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "The Rust Programming Language" | "Rust async book" | "Hacker News" | "Tide" | "Tre Cime huts" => "GLOBE",
+        "rust" | "zoom" | "rust async" | "rust async book" => "SEARCH",
+        "Zoom Earth" => "HISTORY",
+        "Zoom in" => "ZOOM_IN",
+        "Zoom out" => "ZOOM_OUT",
+        "Switch to Italy trip" => "CHEVRON_RIGHT",
+        "Rename" => "PENCIL",
+        "Cancel" => "BACK",
+        "Back" => "BACKSPACE",
+        "Pin" => "PIN",
+        "Ask your agent" => "SPARK",
+        "Let go of Italy trip" => "ARCHIVE",
+        "Medium transparency" | "High transparency" => "PALETTE",
+        "Reset all settings to defaults" | "Scope: Reset settings" | "Delete this space" => "TRASH",
+        _ => return None,
+    })
+}
+
+/// Fills in what the HTML of a still bar leaves empty: the text of its field, the icon before it,
+/// and the sign on the Return key.
+#[cfg(not(target_arch = "wasm32"))]
+fn still_bars(html: &str) -> String {
+    const FIELD: &str = r#"<div class="FIELD" aria-hidden="true"></div></div>"#;
+    let svgs = icon_svgs();
+    // The fields of the page, from the top: the live one, then the examples'. (Words, typed.)
+    let mut fields = [("Search or open a tab", false), ("rust", true), ("Up, down, then Return", false), ("Find a page", false), ("Return resets", false)].into_iter();
+    let (mut out, mut rest) = (String::with_capacity(html.len() + 4096), html);
+    let tail = FIELD.split("FIELD").nth(1).expect("the text has a gap");
+    while let Some(at) = rest.find(tail) {
+        // `<div class="lead"></div><div class="slot"><div class="…" aria-hidden="true"></div></div>`
+        let opening = rest[..at].rfind("<div class=\"").expect("the class is in a tag");
+        let slot = rest[..opening].rfind("<div class=\"").expect("the field is in its slot");
+        // Anything else hidden from a screen reader, such as a line, has something before it.
+        if rest[slot..opening].matches('<').count() != 1 {
+            out.push_str(&rest[..at + tail.len()]);
+            rest = &rest[at + tail.len()..];
+            continue;
+        }
+        let (words, typed) = fields.next().expect("a field of the Command bar page has no words here: add them to `still_bars`");
+        match rest[..slot].strip_suffix("></div>") {
+            Some(lead) => {
+                out.push_str(lead);
+                out.push('>');
+                out.push_str(&svg_at(&svgs["SEARCH"], 20));
+                out.push_str("</div>");
+            }
+            None => out.push_str(&rest[..slot]),
+        }
+        out.push_str(&rest[slot..opening]);
+        let (size, faint) = (if typed || ["Search", "Up,"].iter().any(|w| words.starts_with(w)) { 19 } else { 15 }, if typed { "" } else { ";opacity:.75" });
+        out.push_str(&format!(r#"<p style="margin:0;width:100%;font:450 {size}px/58px var(--rune-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis{faint}">{words}</p></div>"#));
+        rest = &rest[at + tail.len()..];
+    }
+    out.push_str(rest);
+    assert!(fields.next().is_none(), "the Command bar page has fewer fields than `still_bars` has words");
+    out
+}
+
+/// `↵` at the end of a key cap as a drawing, for the same reason as `draw_return_as_icon`.
+#[cfg(not(target_arch = "wasm32"))]
+fn return_keys(html: &str) -> String {
+    let svg = svg_at(&icon_svgs()["RETURN"], 12).replace("<svg ", r#"<svg style="vertical-align:-2px" "#);
+    html.replace("↵</p>", &format!("{svg}</p>"))
+}
+
+/// The Return key's sign, in the empty cap at the end of a selected row.
+#[cfg(not(target_arch = "wasm32"))]
+fn return_signs(html: &str) -> String {
+    let svg = svg_at(&icon_svgs()["RETURN"], 12);
+    let (mut out, mut rest) = (String::with_capacity(html.len() + 4096), html);
+    while let Some(at) = rest.find("></div></div>") {
+        // `<p …>Switch</p><div class="…"><div class="…"></div></div></div>`, and on a phone, where
+        // the word is left out, the same two at the start of their row.
+        let (cap, after) = (rest[..at].rmatch_indices('<').nth(1).map_or(at, |(i, _)| i), &rest[at + "></div></div>".len()..]);
+        let empty = rest[cap..at].matches("<div class=\"").count() == 2;
+        let ends_its_row = rest[..cap].ends_with("</p>") && after.starts_with("</div>");
+        out.push_str(&rest[..at + 1]);
+        if empty && (ends_its_row || after.starts_with("<p ")) {
+            out.push_str(&svg);
+        }
+        rest = &rest[at + 1..];
     }
     out.push_str(rest);
     out
@@ -326,7 +442,14 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        let _ = std::fs::write(&dest, inject_static_icons(&raw));
+                        let mut html = return_keys(&inject_static_icons(p.slug, &raw));
+                        if p.slug == "command-bar" {
+                            html = still_bars(&html);
+                        }
+                        if matches!(p.slug, "command-bar" | "result-row") {
+                            html = return_signs(&html);
+                        }
+                        let _ = std::fs::write(&dest, html);
                     }
                 }
             });
@@ -343,8 +466,11 @@ fn export_all_html(out_dir: &str, template_path: &str) {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
     #[cfg(target_arch = "wasm32")]
-    if let Err(error) = app().try_run() {
-        log_error(&error.to_string());
+    {
+        lointain_ui::bar::draw_return_as_icon();
+        if let Err(error) = app().try_run() {
+            log_error(&error.to_string());
+        }
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -396,7 +522,7 @@ mod tests {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
                 continue;
             }
-            assert!(p.play.is_some() && !p.when.is_empty(), "{} can be tried, and says when to use it", p.slug);
+            assert!((p.play.is_some() || p.live.is_some()) && !p.when.is_empty(),"{} can be tried, and says when to use it", p.slug);
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
@@ -550,6 +676,7 @@ mod tests {
     #[test]
     fn a_preview_is_pressed_and_a_control_changes_it() {
         let mut rt = app().headless_runtime((1200.0, 4000.0), Env::new(false, 1.0));
+        rt.state.turn_to("button");
         rt.frame(1.0);
         rt.click("play-live");
         assert_eq!(rt.state.play.presses, 1);
@@ -568,6 +695,7 @@ mod tests {
     fn the_words_have_their_column_at_every_width() {
         for (w, at_least) in [(390.0, 350.0), (760.0, 700.0), (1000.0, 700.0), (1200.0, 700.0), (1600.0, 720.0)] {
             let mut rt = app().headless_runtime((w, 3000.0), Env::new(false, 1.0));
+            rt.state.turn_to("button");
             rt.frame(1.0);
             rt.frame(1.0);
             let [x, _, width, _] = rt.presented("button-page").unwrap().0;
@@ -640,6 +768,69 @@ mod tests {
         rt.pointer_up(5.0, 900.0);
         rt.frame(1.0);
         assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+    }
+
+    /// The rules are checked in `live_bar.rs`; here, that the keys and the pointer reach them.
+    #[test]
+    fn the_command_bar_answers_as_you_type() {
+        let mut rt = app().headless_runtime((1200.0, 6000.0), Env::new(false, 1.0));
+        rt.state.turn_to("command-bar");
+        rt.frame(1.0);
+        let has = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().any(|e| !e.exiting && e.path.contains("live-frame") && (e.text.as_deref() == Some(words) || e.label.as_deref() == Some(words)));
+        rt.click("live-bar");
+        "rust".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert!(has(&rt, "Rust async book") && has(&rt, "4 results"), "the browser's ranking");
+        press(&mut rt, Key::Enter);
+        assert!(has(&rt, "Would search for “rust”"));
+        press(&mut rt, Key::Down);
+        press(&mut rt, Key::Enter);
+        assert!(has(&rt, "Would switch to “Rust async book”"), "the next row");
+        "git".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        assert_eq!(rt.state.play.bar.words(), "git", "after Return the next word starts afresh");
+        rt.click("live-agent");
+        rt.frame(1.0);
+        press(&mut rt, Key::Text("s".into()));
+        assert_eq!(rt.state.play.bar.words(), "gits", "a press on the agent's line leaves the keys in the field");
+        press(&mut rt, Key::Escape);
+        assert!(has(&rt, "RECENT"), "empty again");
+        rt.click("live-agent");
+        rt.frame(1.0);
+        "hut".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+        press(&mut rt, Key::Enter);
+        assert!(has(&rt, "Would ask your agent: “hut”"), "the task it asked for goes to the agent");
+        press(&mut rt, Key::Escape);
+        // The page's own buttons put it in the middle of things, and give it the keys.
+        rt.click("show-scope");
+        rt.frame(1.0);
+        assert!(rt.presented("live-scope").is_some());
+        press(&mut rt, Key::Escape);
+        assert!(rt.presented("live-scope").is_none_or(|_| !has(&rt, "Scope: Italy trip")));
+        rt.click("show-destructive");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        rt.click("live-row-1");
+        rt.frame(1.0);
+        assert!(has(&rt, "Settings") && has(&rt, "APPEARANCE"), "Cancel goes back to the settings, as in the browser");
+        // No row is cut where the list ends, whatever it lists.
+        for (show, words) in live_bar::SHOWS {
+            for w in [390.0, 1200.0] {
+                let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+                rt.state.live_bar(show);
+                rt.frame(1.0);
+                rt.frame(1.0);
+                let [_, y, _, h] = rt.elements().iter().find(|e| e.path.contains("live-frame") && e.key.as_deref() == Some("bar-list")).expect("the list").rect;
+                let cut = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("live-row-")) && e.rect[1] < y + h - 1.0 && e.rect[1] + e.rect[3] > y + h + 1.0).count();
+                assert_eq!(cut, 0, "{words} at {w}");
+            }
+        }
+        for w in [390.0, 700.0, 1000.0, 1600.0] {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.live_bar(live_bar::Show::Results);
+            rt.frame(1.0);
+            rt.frame(1.0);
+            let ([fx, _, fw, _], [x, _, bw, _]) = (rt.presented("live-frame").unwrap().0, rt.presented("live-foot").unwrap().0);
+            assert!(x >= fx && x + bw <= fx + fw, "{w}: the bar stays in its frame");
+        }
     }
 
     #[test]

@@ -76,7 +76,7 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     };
     let nav = |e: El| e.key("components").role("navigation").label("Components");
     if inline {
-        return nav(pages::ALL.iter().enumerate().fold(row().w_full().flex_wrap().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p))));
+        return nav(pages::ALL.iter().enumerate().fold(row().w_full().scroll_x().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
     // Reserve the exact 38px height (28px small Field + 10px pb) in static HTML so links do not
@@ -117,7 +117,8 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
     }
     all.push(("when", "When to use it", false));
     if page.sections.is_none() {
-        all.push(if page.item.is_empty() { ("pieces", "Its pieces", false) } else { ("options", "Options", false) });
+        all.extend((!page.item.is_empty()).then_some(("options", "Options", false)));
+        all.extend((!page.pieces.is_empty()).then_some(("pieces", "Its pieces", false)));
     }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
     for (id, words, inside) in all {
@@ -159,9 +160,16 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     }
     let plain = examples::named(page.plain);
     let usage = format!("{}\n\n{}", page.import, source::code(page.plain));
-    a = a.child(parts::frame(l, page.plain, vec![parts::stage(w, (plain.draw)(l, s), 200.0)]))
+    let still = || parts::stage(w, (plain.draw)(l, s), 200.0);
+    let code = parts::code(s, l, "usage", usage);
+    // With the live one at the top, the plain one is beside the code that makes it.
+    let (first, usage) = match page.live {
+        Some(live) => (live(s, l, w), vec![still(), code]),
+        None => (parts::frame(l, page.plain, vec![still()]), vec![code]),
+    };
+    a = a.child(first)
         .child(heading(l, "usage", "Usage", 2))
-        .child(parts::frame(l, "usage-code", vec![parts::code(s, l, "usage", usage)]).mt(16.0))
+        .child(parts::frame(l, "usage-code", usage).mt(16.0))
         .child(heading(l, "examples", "Examples", 2));
     for (i, e) in own(page).enumerate() {
         a = a.child(col().key(format!("{}-section", e.name)).w_full()
@@ -175,14 +183,17 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
             .child(play::view(s, l, w, shown));
     }
     a = when(s, l, w, page, a);
-    if page.item.is_empty() {
-        return a.child(heading(l, "pieces", "Its pieces", 2))
-            .child(prose(l, "It is put together from these, so a row can leave out what it does not need.", 15.5, l.muted).mt(6.0))
-            .child(parts::pieces(l, w, source::pieces(page.pieces)));
+    if !page.item.is_empty() {
+        a = a.child(heading(l, "options", "Options", 2))
+            .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
+            .child(parts::options(l, w, source::options(page.item)));
     }
-    a.child(heading(l, "options", "Options", 2))
-        .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
-        .child(parts::options(l, w, source::options(page.item)))
+    if page.pieces.is_empty() {
+        return a;
+    }
+    a.child(heading(l, "pieces", "Its pieces", 2))
+        .child(prose(l, "It is put together from these. Leave out what you do not need.", 15.5, l.muted).mt(6.0))
+        .child(parts::pieces(l, w, source::pieces(page.pieces)))
 }
 
 /// Adds when to use it, and the pairs to follow and to avoid.

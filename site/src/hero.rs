@@ -7,10 +7,10 @@
 
 use lointain_core::Browser;
 use lointain_core::commands::{HistoryEntry, Item, Kind, Sources, Target, rank};
-use rune::{Cursor, Cx, El, Key, KeyEvent, Span, TextEdit, TextStyle, Tx, col, el, rich, row, spacer, text, text_input};
+use rune::{Cursor, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, row, spacer, text};
 use rune_motion::{Animated, Spring};
 
-use lointain_ui::bar as ui_bar;
+use lointain_ui::bar::{self as ui_bar, CommandBar, ResultRow};
 use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
 
 use crate::State;
@@ -359,25 +359,9 @@ fn bar_field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// The browser's result title (`ui_bar::title_font`), with the ranker's hit letters in ink and
-/// the rest muted: the site's one addition, so a visitor sees why a row matched.
-fn hit_text(item: &Item, ul: &lointain_ui::Look, selected: bool) -> El {
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    for (i, (at, ch)) in item.title.char_indices().enumerate() {
-        if item.hits.contains(&i) {
-            match runs.last_mut() {
-                Some(run) if run.1 == at => run.1 = at + ch.len_utf8(),
-                _ => runs.push((at, at + ch.len_utf8())),
-            }
-        }
-    }
-    let spans = runs.into_iter().map(|(a, b)| Span::new(a, b).color(ul.ink)).collect();
-    rich(item.title.clone(), spans).font(ui_bar::title_font(ul, selected)).color(ul.muted).truncate().min_w(0.0).shrink_by(1.0)
-}
-
 /// The row's kind as a text glyph in the browser's icon ink: the site draws no SVG icons (Rune's
 /// `svg` feature would weigh on the wasm), so it stands in for `lointain_ui::icons::for_kind`.
-fn kind_mark(item: &Item, ul: &lointain_ui::Look, i: usize) -> El {
+fn kind_mark(item: &Item, ul: &lointain_ui::Look) -> El {
     let glyph = match item.kind {
         Kind::Tab => "→",
         Kind::Open | Kind::Search => "↗",
@@ -387,12 +371,13 @@ fn kind_mark(item: &Item, ul: &lointain_ui::Look, i: usize) -> El {
         // The demo has no tab of its own to act on.
         Kind::Here => "",
     };
-    ui_bar::result_lead(text(glyph).font(ul.font(13.0, 500.0)).color(ui_bar::icon_ink(ul))).key(format!("mark-{i}"))
+    text(glyph).font(ul.font(13.0, 500.0)).color(ui_bar::icon_ink(ul))
 }
 
-/// The Air command bar floating over the page: backed by a real focusable `rune::text_input` so
-/// clicking, Tabbing, or pressing `/` focuses and types live (with Space never scrolling the page),
-/// while fitting its result count tightly.
+/// The browser's command bar (`lointain_ui::bar`) floating over the page, at the sizes of a small
+/// window: backed by a real focusable `rune::text_input` so clicking, Tabbing, or pressing `/`
+/// focuses and types live (with Space never scrolling the page). The site's own: the letters that
+/// matched stand out, so a visitor sees why a row is there, and the selection slides.
 fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El {
     let b = &s.bar;
     let query = b.active_query();
@@ -406,16 +391,13 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // export (where `autoplay == false` and no JS runs yet) renders the resting query + caret as
     // plain text so non-WebGPU browsers and first paint show "zoom|" cleanly.
     let field = if s.autoplay || b.interactive {
-        text_input(&b.query, look.ui_medium())
+        ui_bar::field(ul, &b.query, "Try the command bar", "Search tabs, history, commands", false, None)
+            .font(look.ui_medium())
+            .placeholder_font(look.ui_medium())
             .key(BAR_INPUT)
-            .label("Try the command bar")
-            .placeholder("Search tabs, history, commands", look.muted)
-            .color(look.ink)
-            .caret(look.accent, look.accent.alpha(0.25))
             .grow(1.0)
             .min_w(0.0)
             .h(input_h - 6.0)
-            .align_y(rune::Align::Center)
             .on_edit(|s: &mut State| &mut s.bar.query)
             .on_focus_change(|s: &mut State, focused: bool, tx: &mut Tx| {
                 if focused {
@@ -445,7 +427,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
             .child(el().size(1.5, 16.0).fill(look.accent).ml(1.0))
     };
 
-    let input = row().key("bar-input-row").w_full().h(input_h).px(14.0).gap(10.0).center_y()
+    let input = ui_bar::head().h(input_h).px(14.0).gap(10.0)
         .cursor(Cursor::Text)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
             if !s.bar.interactive {
@@ -458,7 +440,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
         .child(field)
         .child(ui_bar::key_cap(ul, "⌘T").key("bar-hint").a11y_hidden());
 
-    let mut rows = col().key("bar-rows").w_full().py(5.0).a11y_hidden();
+    let mut rows = ui_bar::list(false).px(0.0).py(5.0).gap(0.0).a11y_hidden();
     let sel_y = 5.0 + b.sel_now().min(items.len().saturating_sub(1) as f32) * row_h;
     // The browser's selected-row wash and leading marker, sliding between rows on a spring.
     rows = rows.child(
@@ -473,19 +455,24 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
         rows = rows.child(match items.get(i).cloned() {
             Some(item) => {
                 let pick = item.clone();
-                let mut r = ui_bar::result_row(look.t.radius.bar).key(format!("row-{i}")).h(row_h);
+                let mut r = ResultRow::new(ul, item.title.clone())
+                    .lead(kind_mark(&item, ul))
+                    .detail(&item.subtitle)
+                    .hits(&item.hits)
+                    .selected(i == selected)
+                    .slides(true)
+                    .height(row_h)
+                    .face()
+                    .key(format!("row-{i}"));
                 if bp.narrow() {
                     r = r.px(10.0).gap(6.0);
                 }
-                r.cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        s.apply_bar_choice(&pick);
-                        s.bar.after_choose(s.autoplay, &s.look);
-                        tx.blur();
-                        tx.instant();
-                    })
-                    .child(kind_mark(&item, ul, i))
-                    .child(ui_bar::result_words(ul, hit_text(&item, ul, i == selected), &item.subtitle, i == selected))
+                r.on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    s.apply_bar_choice(&pick);
+                    s.bar.after_choose(s.autoplay, &s.look);
+                    tx.blur();
+                    tx.instant();
+                })
             }
             None => row().key(format!("row-{i}")).w_full().h(0.0).clip_rounded(0.0),
         });
@@ -494,29 +481,24 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // Never instruct browser visitors to press ⌘T (reserved by their browser), and show no
     // typing hint on the static export where the live canvas is absent.
     let foot_hint = if b.interactive {
-        if bp.narrow() { "esc close" } else { "type to filter · esc close" }
+        if bp.phone() { "esc close" } else { "type to filter · esc close" }
     } else if s.autoplay {
-        if bp.narrow() { "tap to type" } else { "click or / to type" }
+        if bp.phone() { "tap to type" } else { "click or / to type" }
     } else {
         ""
     };
-    let foot = row().key("bar-foot").w_full().h(foot_h).px(if bp.narrow() { 10.0 } else { 14.0 }).gap(if bp.narrow() { 8.0 } else { 12.0 }).center_y().fill(look.wash(0.025)).a11y_hidden()
-        .child(text("↑↓ move").font(TextStyle::new(12.0, 400.0)).color(look.muted))
-        .child(text("↵ open").font(TextStyle::new(12.0, 400.0)).color(look.muted))
+    let foot = ui_bar::foot(ul).key("bar-foot").h(foot_h).px(if bp.narrow() { 10.0 } else { 14.0 }).gap(if bp.narrow() { 8.0 } else { 12.0 }).a11y_hidden()
+        .child(ui_bar::hint(ul, "↑↓", "Move"))
+        .child(ui_bar::hint(ul, "↵", "Open"))
         .child(spacer())
         .child(text(foot_hint).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().min_w(0.0));
 
-    col().key("bar").w(width).fill(look.surface).radius(look.t.radius.bar).clip_rounded(look.t.radius.bar)
-        .border(look.t.borders.bar.width, look.bar_edge)
-        .shadow(look.t.shadows.bar.y * open.min(1.0), look.t.shadows.bar.blur, look.bar_shadow)
+    // Part of the page, not a dialog over it.
+    CommandBar::new(ul).width(width).head(input).list(rows).foot(foot).view().role("group")
         .opacity(open.min(1.0))
         .scale(0.97 + 0.03 * open)
         .offset(0.0, -10.0 * (1.0 - open))
         .instant_changes()
-        .child(input)
-        .child(el().key("bar-line").w_full().h(1.0).fill(look.line).a11y_hidden())
-        .child(rows)
-        .child(foot)
 }
 
 /// A minimal geometric site mark drawn in Air tokens (no generic capital-letter squares).

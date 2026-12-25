@@ -61,7 +61,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, BAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -110,12 +110,12 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
             short.push((m.name, of));
             continue;
         }
-        let kind = ["Variant", "Size"].into_iter().find(|k| m.signature.contains(&format!(": {k})")));
+        let kind = ["Variant", "Size", "Glass"].into_iter().find(|k| m.signature.contains(&format!(": {k})")));
         let (choices, default) = if let Some(kind) = kind {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("Item = El", ("buttons", "none")), (": El)", ("an element", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("Item = El", ("buttons", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
@@ -146,7 +146,9 @@ pub fn options(item: &'static str) -> &'static [Opt] {
 
 /// The choices of an enum.
 fn choices(item: &str) -> Vec<&'static str> {
-    block(BUTTON, &format!("pub enum {item} {{")).lines().map(str::trim).filter(|l| !l.starts_with(['/', '#'])).filter_map(|l| l.strip_suffix(',')).collect()
+    let opening = format!("pub enum {item} {{");
+    let src = if BAR.contains(&opening) { BAR } else { BUTTON };
+    block(src, &opening).lines().map(str::trim).filter(|l| !l.starts_with(['/', '#'])).filter_map(|l| l.strip_suffix(',')).collect()
 }
 
 /// Uncached computation of `code` (used to populate the cache and verify cache equivalence).
@@ -166,7 +168,8 @@ pub fn code(name: &'static str) -> &'static str {
 /// Uncached computation of `pieces` (used to populate the cache and verify cache equivalence).
 pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
-        let opening = format!("pub fn {name}(");
+        // At the start of a line: a method of the same name is inside an `impl`.
+        let opening = format!("\npub fn {name}(");
         let src = [BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no function {name}"));
         let file = if std::ptr::eq(src, BAR) { "bar" } else { "sidebar" };
         let mut doc: Vec<&str> = src[..src.find(&opening).expect("found above")].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();

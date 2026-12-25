@@ -930,15 +930,19 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
 fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardRow) -> El {
     let on = s.bar.sel == i;
     let ink = palette(l).ink;
-    let mut out = ui_bar::result_row(RADIUS).h(ROW_H).key(format!("agent-row-{i}")).role("button").hover_fill(l.ink.alpha(0.05)).cursor(rune::Cursor::Pointer);
-    out = match r {
+    // A row of the bar's list, as a button: smaller, and in the card's own ink.
+    let line = |title: &str, detail: &str, mark: El| {
+        let row = ui_bar::ResultRow::new(l, title).detail(detail).lead(mark).selected(on).ink(ink).height(ROW_H).face();
+        row.radius(ui_bar::row_radius(RADIUS)).key(format!("agent-row-{i}")).role("button").hover_fill(l.ink.alpha(0.05))
+    };
+    let mut out = match r {
         CardRow::Answer(id, yes) => {
             let Some(q) = s.agent_rows.desk.on(fid).filter(|q| q.id == id) else { return el() };
             let label = if yes { q.yes.clone() } else { q.no.clone() };
             // Until a press counts, they look it.
             let armed = q.armed(s.agent_rows.now_ms);
             let glyph = if yes { &icons::CHECK } else { &icons::CLOSE };
-            let r = out.label(label.clone()).opacity(if armed { 1.0 } else { 0.45 }).child(ui_bar::result_lead(icon(glyph, 14.0).color(ui_bar::icon_ink(l)))).child(ui_bar::result_title(l, label, on, ink).grow(1.0));
+            let r = line(&label, "", icon(glyph, 14.0).color(ui_bar::icon_ink(l))).label(label).opacity(if armed { 1.0 } else { 0.45 });
             if yes { r } else {
                 r.on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
                     agent_rows::buttons_in_view(s, fid, on);
@@ -954,14 +958,13 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
                 (_, Some(v)) => did(s, fid, v, phase),
             };
             let title = if matches!(phase, Phase::Asks(_)) { "Look at the page first".to_string() } else { t.label() };
-            out.label(format!("{title}, {detail}")).child(ui_bar::result_lead(crate::view::favicon(s, l, id, 16.0))).child(ui_bar::result_words(l, ui_bar::result_title(l, title, on, ink), &detail, on))
+            line(&title, &detail, crate::view::favicon(s, l, id, 16.0)).label(format!("{title}, {detail}"))
         }
     };
     if let Some(n) = number(&rows(s), i) {
         out = out.child(ui_bar::row_number(l, n, false));
     }
-    out = out.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx));
-    if on { out.fill(ui_bar::selected_wash(l)).child(ui_bar::marker(l, l.accent, ROW_H)) } else { out }
+    out.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx))
 }
 
 /// Keys in the card's field, and in its window outside the field.

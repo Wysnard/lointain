@@ -34,7 +34,7 @@ fn every_breakpoint_builds_the_same_tree() {
 #[test]
 fn the_page_has_a_hero_three_features_and_a_footer() {
     let rt = page(1200.0);
-    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-rows", "bar-input", "tab-0", "tab-1", "tab-2"] {
+    for key in ["hero", "hero-h", "bar", "fast", "appearance", "download", "window", "pins", "bar-list", "bar-input", "tab-0", "tab-1", "tab-2"] {
         assert!(rt.presented(key).is_some(), "{key} is on the page");
     }
 }

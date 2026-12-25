@@ -1,0 +1,10 @@
+[
+  {"file":"crates/docs/src/live_bar.rs","find":"self.sel.unwrap_or(first).min(rows.len() - 1)","replace":"self.sel.unwrap_or(first)","why":"a selection past the end is not brought back"},
+  {"file":"crates/docs/src/live_bar.rs","find":"(true, false) => (at + 1) % n,","replace":"(true, false) => at + 1,","why":"down does not wrap"},
+  {"file":"crates/docs/src/live_bar.rs","find":"(false, false) => (at + n - 1) % n,","replace":"(false, false) => at.saturating_sub(1),","why":"up stops at the top"},
+  {"file":"crates/docs/src/live_bar.rs","find":"(true, true) => line % n,","replace":"(true, true) => at + 1,","why":"down walks the line of buttons"},
+  {"file":"crates/docs/src/live_bar.rs","find":"(rows.len() > 0 && !self.agent).then(","replace":"(rows.len() > 0).then(","why":"a row keeps the selection while Return is the agent's"},
+  {"file":"crates/docs/src/live_bar.rs","find":"                if self.scope.is_some() {\n                    return self.leave();\n                }\n","replace":"","why":"Escape does not leave a scope"},
+  {"file":"crates/docs/src/live_bar.rs","find":"                self.write(\"\");\n                self.said = None;","replace":"                self.said = None;","why":"Escape leaves the words"},
+  {"file":"crates/docs/src/live_bar.rs","find":"let first = if first == rows.len() { 0 } else { first };","replace":"let first = first + 1;","why":"the second row starts selected"}
+]

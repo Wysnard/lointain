@@ -180,15 +180,10 @@ fn result_row() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Result row", "result-row", &[SELECTED, DANGER, BAR_W]), AROUND];
     story("Lists/Result row", "Rust async book", GROUPS, |s, l| {
         let (selected, danger) = (s.on(&SELECTED), s.on(&DANGER));
-        let tone = danger.then(|| l.danger_tone());
-        let tint = tone.map_or(bar::icon_ink(l), |t| t.ink);
+        let tint = if danger { l.danger_tone().ink } else { bar::icon_ink(l) };
         let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
-        let title = bar::result_title(l, title, selected, if danger && selected { tint } else { l.ink });
-        let mut r = bar::result_row(s.theme().radius.bar)
-            .child(bar::result_lead(icon(glyph, 16.0).color(tint)))
-            .child(bar::result_words(l, title, detail, selected));
-        r = if selected { bar::select_row(r, l, tone).child(bar::action_cue(l, verb, tone, true, None)) } else { r.child(bar::row_number(l, 3, false)) };
-        on(l.surface, s.knobs.get(&BAR_W), r)
+        let r = bar::ResultRow::new(l, title).lead(icon(glyph, 16.0).color(tint)).detail(detail).selected(selected).danger(danger).verb(verb).number(Some(3));
+        on(l.surface, s.knobs.get(&BAR_W), r.view())
     })
     .variant("Unselected", |_| {})
     .variant("Selected", set(&SELECTED, 1))
