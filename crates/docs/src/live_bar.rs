@@ -20,10 +20,10 @@ use crate::parts::Width;
 /// The most rows it lists.
 const ROWS: usize = 8;
 /// The most room for them: the rest scrolls.
-const ROOM: f32 = 306.0;
+const ROOM: f32 = 350.0;
 /// The room for the whole bar and what it says, so the page under it stays where it is as rows
 /// come and go.
-const HEIGHT: f32 = 492.0;
+const HEIGHT: f32 = 536.0;
 
 // ---- What it searches ---------------------------------------------------------------------------
 
@@ -285,7 +285,7 @@ impl LiveBar {
         let rows = self.rows();
         let Some(at) = at.or(self.selected(&rows)) else {
             let words = self.typed.text.trim();
-            self.said = (self.agent && !words.is_empty()).then(|| format!("Return: Ask your agent, “{words}”"));
+            self.said = (self.agent && !words.is_empty()).then(|| format!("⌥↵: Ask your agent, “{words}”"));
             return;
         };
         match &rows {
@@ -382,13 +382,15 @@ impl LiveBar {
         }
     }
 
-    pub fn shown(&self) -> Show {
+    /// Which of the page's buttons it is at, if any: the keys lead further.
+    pub fn shown(&self) -> Option<Show> {
         match &self.scope {
-            _ if self.agent => Show::Agent,
-            Some(BarScope::Command(CommandScope::ResetSettings)) => Show::Destructive,
-            Some(_) => Show::Scope,
-            None if self.typed.text.trim().is_empty() => Show::Empty,
-            None => Show::Results,
+            _ if self.agent => Some(Show::Agent),
+            Some(BarScope::Command(CommandScope::ResetSettings)) => Some(Show::Destructive),
+            Some(BarScope::Space(_)) => Some(Show::Scope),
+            Some(_) => None,
+            None if self.typed.text.trim().is_empty() => Some(Show::Empty),
+            None => Some(Show::Results),
         }
     }
 }
@@ -486,12 +488,12 @@ fn room_for(rows: &Rows, empty: bool, phone: bool) -> (f32, f32) {
             last = group;
         }
         y += h + gap;
-        if y - gap + pad <= ROOM {
-            whole = y - gap + pad;
+        if y <= ROOM {
+            whole = y;
         }
     }
     let height = y - gap + pad;
-    (height, if rows.len() == 0 { ROOM } else { whole })
+    (height, if rows.len() == 0 || height <= ROOM { ROOM } else { whole })
 }
 
 /// The bar, and under it what Return did.
@@ -715,9 +717,11 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         })]).key("live-ask"));
     }
     let said = b.said.as_deref().unwrap_or("The pages are made up. Return only says what it would do.");
-    col().w_full().h(HEIGHT).items_center()
+    // A press beside a row leaves the keys in the field.
+    let keep = |e: El| e.focusable(false).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));
+    keep(col()).w_full().h(HEIGHT).items_center()
         // In the page, not over it.
-        .child(card.view().role("group"))
+        .child(keep(card.view()).role("group"))
         .child(spacer())
         .child(text(said.to_string()).key("live-said").role("status").font(l.font(13.0, 400.0)).color(l.muted).wrap())
 }
@@ -762,7 +766,7 @@ mod tests {
         for (show, _) in SHOWS {
             let mut b = LiveBar::default();
             b.show(show);
-            assert_eq!(b.shown(), show);
+            assert_eq!(b.shown(), Some(show));
             // Return works at once: on the best match, or on the most recent tab, past the buttons.
             let rows = b.rows();
             assert_eq!(b.selected(&rows), (show != Show::Agent).then_some(rows.buttons()), "{show:?}");

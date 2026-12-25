@@ -430,9 +430,9 @@ pub fn badge(s: &Docs, l: &Look) -> Shown {
 pub fn result_row(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (words, detail, verb, glyph, code) = if p.danger {
-        ("Delete this space", "", "Run command", &icons::TRASH, ".lead(trash)")
+        ("Delete this space", "Its tabs go with it", "Run command", &icons::TRASH, ".lead(icon(&icons::TRASH, 16.0).color(l.danger_tone().ink))")
     } else {
-        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, ".lead(globe)")
+        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, ".lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l)))")
     };
     // Off by default here, on by default in a bar: Return needs a row to run.
     let selected = !p.on;
@@ -443,7 +443,7 @@ pub fn result_row(s: &Docs, l: &Look) -> Shown {
         live: r.view().on_press(press).key("play-live").max_w(560.0),
         code: chain(format!("ResultRow::new(l, {words:?})"), &[
             (true, code),
-            (!p.danger, &detail),
+            (true, &detail),
             (selected, ".selected(true)"),
             (p.danger, ".danger(true)"),
             (p.many, ".two_lines(true)"),
@@ -466,12 +466,12 @@ pub fn result_row(s: &Docs, l: &Look) -> Shown {
 pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
     let now = s.play.bar.shown();
     let shows = live_bar::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
-        let b = Button::new(l, words).small().variant(if show == now { Variant::Secondary } else { Variant::Quiet });
+        let b = Button::new(l, words).small().variant(if Some(show) == now { Variant::Secondary } else { Variant::Quiet });
         let b = b.press(move |s: &mut Docs, tx: &mut Tx| {
             s.play.bar.show(show);
             tx.focus("live-bar", false);
         });
-        r.child(b.key(format!("show-{show:?}").to_lowercase()).checked(show == now))
+        r.child(b.key(format!("show-{show:?}").to_lowercase()).checked(Some(show) == now))
     });
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     parts::frame(l, "live", vec![parts::stage(w, live_bar::view(&s.play.bar, l, w), 0.0), shows]).role("group").label("A command bar to type in")

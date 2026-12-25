@@ -69,6 +69,7 @@ pub const ALL: &[Page] = &[
             "Select the first row as soon as there is one, so typing and Return is all it takes.",
             "Say what the keys do in the foot, for the row that is selected, and nothing else.",
             "Escape always leads out: one scope back, then closed.",
+            "While ⌘ or ⌥ is held, say what Return does then: give the selected row its `verb` and `chord`, make the numbers `lit`, or light the agent’s line and fade the list. The field hears the keys go down with `on_physical_input`.",
         ],
         live: Some(play::command_bar),
         pieces: &[

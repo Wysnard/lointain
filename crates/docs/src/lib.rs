@@ -62,6 +62,9 @@ pub struct Docs {
     query: TextEdit,
     filter_space: TextEdit,
     confirm: TextEdit,
+    page_name: TextEdit,
+    pick: usize,
+    opened: Option<usize>,
 }
 
 impl Default for Docs {
@@ -93,6 +96,9 @@ impl Default for Docs {
             query: TextEdit::new("rust"),
             filter_space: TextEdit::new(""),
             confirm: TextEdit::new(""),
+            page_name: TextEdit::new(""),
+            pick: 0,
+            opened: None,
         }
     }
 }
@@ -337,7 +343,7 @@ fn still_bars(html: &str) -> String {
     const FIELD: &str = r#"<div class="FIELD" aria-hidden="true"></div></div>"#;
     let svgs = icon_svgs();
     // The fields of the page, from the top: the live one, then the examples'. (Words, typed.)
-    let mut fields = [("Search, open a tab, or run a command", false), ("rust", true), ("Find a page", false), ("Return resets", false)].into_iter();
+    let mut fields = [("Search, open a tab, or run a command", false), ("rust", true), ("Up, down, then Return", false), ("Find a page", false), ("Return resets", false)].into_iter();
     let (mut out, mut rest) = (String::with_capacity(html.len() + 4096), html);
     let tail = FIELD.split("FIELD").nth(1).expect("the text has a gap");
     while let Some(at) = rest.find(tail) {
@@ -361,7 +367,7 @@ fn still_bars(html: &str) -> String {
             None => out.push_str(&rest[..slot]),
         }
         out.push_str(&rest[slot..opening]);
-        let (size, faint) = (if typed || words.starts_with("Search") { 19 } else { 15 }, if typed { "" } else { ";opacity:.75" });
+        let (size, faint) = (if typed || ["Search", "Up,"].iter().any(|w| words.starts_with(w)) { 19 } else { 15 }, if typed { "" } else { ";opacity:.75" });
         out.push_str(&format!(r#"<p style="margin:0;width:100%;font:450 {size}px/58px var(--rune-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis{faint}">{words}</p></div>"#));
         rest = &rest[at + tail.len()..];
     }

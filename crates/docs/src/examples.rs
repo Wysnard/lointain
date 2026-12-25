@@ -14,7 +14,7 @@ use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::sidebar::{self, RowFill, TitleInk};
 use lointain_ui::{Look, bar, color, icons};
-use rune::{El, TextEdit, Tx, col, icon, row, spacer, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
 
 use crate::Docs as State;
 
@@ -810,6 +810,40 @@ examples! {
             .child(spacer())
             .child(bar::hint(l, "esc", "Close"));
         CommandBar::new(l).head(head).list(list).foot(foot).view()
+    }
+
+    /// What the keys do
+    /// The bar only draws. You keep the text and the selected row, and say what each key does: here
+    /// the arrows move, Return and a press open, and Escape starts again. Name the selected row to
+    /// screen readers with `active_descendant`, and scroll to it when it moves.
+    fn command_bar_keys(l, s) {
+        const PAGES: [&str; 3] = ["Hacker News", "Rust async book", "Tide"];
+        let field = bar::field(l, &s.page_name, "Pages", "Up, down, then Return", false, None)
+            .key("pages")
+            .active_descendant(format!("page-{}", s.pick))
+            .on_edit(|s: &mut State| &mut s.page_name)
+            .on_input_key(|s: &mut State, key: &KeyEvent, tx: &mut Tx| {
+                match key.key {
+                    Key::Down => s.pick = (s.pick + 1) % PAGES.len(),
+                    Key::Up => s.pick = (s.pick + PAGES.len() - 1) % PAGES.len(),
+                    Key::Enter => s.opened = Some(s.pick),
+                    Key::Escape => (s.pick, s.opened) = (0, None),
+                    _ => return false,
+                }
+                tx.scroll_into_view(format!("page-{}", s.pick));
+                true
+            });
+        let mut head = bar::head().child(bar::lead(l, &icons::SEARCH, None)).child(bar::field_slot(field, None));
+        if let Some(i) = s.opened {
+            head = head.child(bar::count(l, format!("Opened {}", PAGES[i])));
+        }
+        let rows = PAGES.iter().enumerate().map(|(i, title)| {
+            let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+            ResultRow::new(l, *title).lead(globe).selected(i == s.pick).verb("Open").view()
+                .key(format!("page-{i}"))
+                .on_press(move |s: &mut State, _: &mut Tx| (s.pick, s.opened) = (i, Some(i)))
+        });
+        CommandBar::new(l).head(head).list(rows.fold(bar::list(false), |list, row| list.child(row))).view()
     }
 
     /// Groups

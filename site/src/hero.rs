@@ -481,9 +481,9 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // Never instruct browser visitors to press ⌘T (reserved by their browser), and show no
     // typing hint on the static export where the live canvas is absent.
     let foot_hint = if b.interactive {
-        if bp.narrow() { "esc close" } else { "type to filter · esc close" }
+        if bp.phone() { "esc close" } else { "type to filter · esc close" }
     } else if s.autoplay {
-        if bp.narrow() { "tap to type" } else { "click or / to type" }
+        if bp.phone() { "tap to type" } else { "click or / to type" }
     } else {
         ""
     };
