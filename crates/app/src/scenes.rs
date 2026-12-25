@@ -1428,6 +1428,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (reply, _) = std::sync::mpsc::channel();
         demo_on(s, fid, "Mill Street Hall");
         crate::agent_rows::hold(s, fid, "Press “Confirm booking” on millstreethall.example?", 0.0, reply, Default::default());
+        let id = s.agent_rows.desk.on(fid).map(|q| q.id).unwrap_or_default();
+        s.agent_rows.desk.explain(fid, id, "£280");
     }),
     ("agent-pill-answered", |s| {
         demo_agent_answers(s);
