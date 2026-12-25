@@ -1,0 +1,119 @@
+# The board: the paths a person takes through Lointain, as a page anyone can open.
+# `scripts/board.py` draws it (page: design/board.html); `.github/workflows/deploy-board.yml`
+# publishes it. The pictures come from the code, so a changed view needs nothing here; only a
+# new, renamed or removed step does.
+#
+# The first row of a journey is its main path. A row with `from` is a side path: it starts under
+# the step it names. The board numbers the steps (5.1, 5A.1, …), and those numbers are the links
+# people share: add a step at the end of its row, or old links move on by one.
+#   name    what the step is called
+#   scene   the headless scene that shows it (SCENES in crates/app/src/scenes.rs)
+#   mark    the element to ring, by its key in the render tree (`--tree`), so steps that differ
+#           in one small place can be told apart from afar
+#   note    what the person does or sees, in a sentence or two
+# An unknown scene, mark or `from` stops the build.
+
+[[journey]]
+number = 5
+name = "Spaces"
+
+[[journey.row]]
+name = "Make, arrange and switch Spaces"
+
+[[journey.row.step]]
+name = "New Space"
+scene = "space-create-inline"
+mark = "space-title"
+note = "The + at the foot of the sidebar starts a new Space. Its name is typed in place, with a colour already picked."
+
+[[journey.row.step]]
+name = "Rename"
+scene = "space-rename-inline"
+mark = "space-title"
+note = "A double-click on the Space's name edits it where it stands."
+
+[[journey.row.step]]
+name = "Space menu"
+scene = "space-context-dot"
+mark = "tab-menu"
+note = "A right-click on a Space's dot offers everything to do with it: rename, change colour, let go or delete."
+
+[[journey.row.step]]
+name = "Reorder"
+scene = "space-reorder-drag"
+mark = "spaces"
+note = "Dragging a dot moves its Space. The others make room, and a label says which one is held."
+
+[[journey.row.step]]
+name = "More Spaces than fit"
+scene = "spaces-overflow-10"
+mark = "spaces"
+note = "With many Spaces, the dots scroll between two arrows. The count beside the name opens the full list."
+
+[[journey.row.step]]
+name = "Switch by swipe"
+scene = "space-swipe"
+mark = "sidebar"
+note = "Two fingers sideways on the sidebar slide the next Space in, and the window's colour blends into it."
+
+[[journey.row]]
+name = "Spaces from the command bar"
+from = "New Space"
+
+[[journey.row.step]]
+name = "Search first, then Spaces"
+scene = "bar-space-query"
+mark = "bar"
+note = "Typing a Space's name finds it. Searching the web for the same words stays first."
+
+[[journey.row.step]]
+name = "Space selected"
+scene = "bar-space-selected"
+mark = "result-1"
+note = "With the Space selected, Return switches to it and the arrow opens its options."
+
+[[journey.row.step]]
+name = "Space actions"
+scene = "bar-space-scope"
+mark = "bar"
+note = "The options: switch, keep or move the current page there, rename or let go, then the Space's own tabs and links."
+
+[[journey.row]]
+name = "Let go, delete and forget"
+from = "Space selected"
+
+[[journey.row.step]]
+name = "Let go of a Space"
+scene = "let-go-space-confirm"
+mark = "confirm-dialog"
+note = "Letting go puts a whole Space away. The question says what leaves the sidebar and where to find it again."
+
+[[journey.row.step]]
+name = "Let go, with Undo"
+scene = "let-go-space-toast"
+mark = "notice"
+note = "The Space is gone from the sidebar, and one click on Undo brings it back."
+
+[[journey.row.step]]
+name = "The shelf"
+scene = "shelf"
+mark = "bar"
+note = "Everything let go waits here: tabs, folders and whole Spaces, ready to restore."
+
+[[journey.row.step]]
+name = "Delete for good"
+scene = "shelf-delete-confirm"
+mark = "confirm-dialog"
+note = "Deleting from the shelf cannot be undone, so it asks first and says exactly what goes."
+
+[[journey.row.step]]
+name = "Reset a Space's logins"
+scene = "sign-out-confirm"
+mark = "confirm-dialog"
+note = "Signs one Space out of its sites. The question separates what happens now, at the next start, and not at all."
+
+[[journey.row.step]]
+name = "Forget unused logins"
+scene = "forget-jars-confirm"
+mark = "confirm-dialog"
+note = "Logins that no Space uses any more can be deleted too."
