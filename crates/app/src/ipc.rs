@@ -293,7 +293,10 @@ struct PendingReq {
 }
 
 static IPC_PENDING: AtomicBool = AtomicBool::new(false);
-static HAS_ACTIVE_OPS: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    /// The UI thread's, as the ops are (one per thread, so parallel tests keep their own).
+    static HAS_ACTIVE_OPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 static INBOX: Mutex<VecDeque<PendingReq>> = Mutex::new(VecDeque::new());
 static SERVER_SOCKET: Mutex<Option<PathBuf>> = Mutex::new(None);
 static NEXT_CDP_ID: AtomicU64 = AtomicU64::new(1);
@@ -592,7 +595,7 @@ pub fn serving_a_run() -> bool {
 fn push_op(op: ActiveOp) {
     let tag = SERVING.with(|r| r.borrow().clone());
     OPS.with(|o| o.borrow_mut().push((tag, op)));
-    HAS_ACTIVE_OPS.store(true, Ordering::Release);
+    HAS_ACTIVE_OPS.set(true);
 }
 
 /// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
@@ -620,7 +623,7 @@ fn drop_lapsed_ops(s: &State) {
 
 fn sync_active_flag() {
     let any = OPS.with(|o| !o.borrow().is_empty());
-    HAS_ACTIVE_OPS.store(any, Ordering::Release);
+    HAS_ACTIVE_OPS.set(any);
 }
 
 /// Takes every op in flight through `step`, which pushes onto the list the ops still waiting
@@ -640,7 +643,7 @@ fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
 /// Called from `poll_inner`. Zero work when idle (2 atomic loads).
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let has_inbox = IPC_PENDING.load(Ordering::Acquire);
-    let has_ops = HAS_ACTIVE_OPS.load(Ordering::Acquire);
+    let has_ops = HAS_ACTIVE_OPS.get();
     if !has_inbox && !has_ops {
         return false;
     }
@@ -663,7 +666,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             CALLER.with(|c| *c.borrow_mut() = None);
         }
     }
-    if HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+    if HAS_ACTIVE_OPS.get() {
         tick_ops(s, tx);
     }
     changed
@@ -671,7 +674,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
 
 /// Called from `State::on_engine` when `Event::CdpResult` arrives.
 pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
-    if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+    if !HAS_ACTIVE_OPS.get() {
         return;
     }
     drop_lapsed_ops(s);
@@ -780,7 +783,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
 
 /// Called from `State::on_engine` when `Event::Loading` arrives.
 pub fn on_loading(s: &State, tab: u64, loading: bool) {
-    if !HAS_ACTIVE_OPS.load(Ordering::Acquire) {
+    if !HAS_ACTIVE_OPS.get() {
         return;
     }
     drop_lapsed_ops(s);

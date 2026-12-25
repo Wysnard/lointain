@@ -127,6 +127,17 @@ pub fn minimized(s: &State) -> bool {
     here(s).is_some_and(|(.., shape)| shape == Shape::Line)
 }
 
+/// The pill in one line, for the live checks.
+pub fn describe(s: &State) -> String {
+    match here(s) {
+        None => "none".into(),
+        Some((fid, phase, shape)) => {
+            let asks = s.agent_rows.desk.on(fid).map(|q| q.text.clone()).unwrap_or_default();
+            format!("shape={shape:?} phase={phase:?} window={:?} shown={} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached)
+        }
+    }
+}
+
 /// The open card is on screen.
 pub fn card_open(s: &State) -> bool {
     s.bar.open && s.bar.mode == BarMode::Agent

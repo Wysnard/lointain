@@ -51,7 +51,7 @@ fn what_lointain_saw_has_no_quotes_and_what_the_agent_said_has_them() {
 
 #[test]
 fn the_clock_names_the_time_and_when_it_next_changes() {
-    for (ms, shown) in [(0, "0 s"), (59_999, "59 s"), (60_000, "1 min 0 s"), (65_400, "1 min 5 s"), (599_999, "9 min 59 s"), (600_000, "10 min"), (3_599_999, "59 min"), (3_900_000, "1 h 5 min")] {
+    for (ms, shown) in [(0, "0 s"), (59_999, "59 s"), (60_000, "1 min"), (119_999, "1 min"), (600_000, "10 min"), (3_599_999, "59 min"), (3_900_000, "1 h 5 min")] {
         assert_eq!(elapsed(ms), shown, "{ms}");
     }
     // Every change of the shown time is where `elapsed_changes_in` said, and nowhere between.

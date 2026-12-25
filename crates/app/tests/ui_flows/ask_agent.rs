@@ -1,17 +1,23 @@
-//! Handing a task to the person's own agent from the bar (`agent_task.rs`): ⌥↵ and the line that
-//! offers it, the folder while it runs, each ending's words and buttons, the answer in full, and
-//! the pages that save nothing. No process is started here (no `starter`): what its program would
-//! say is told to the app (`agent_task::tell`). The process itself: `whole_app/agent_proc.rs`;
-//! the words: `lointain_core::agent_task`.
+//! Handing a task to the person's own agent from the bar, and the pill it shows as
+//! (`agent_task.rs`, `agent_pill.rs`): ⌥↵ and the line that offers it, the pill while it works,
+//! out of the way, asking and over, the card with the keys, what is added while it works, and each
+//! ending. No process is started here (no `starter`): what its program would say is told to the
+//! app (`agent_task::tell`). The process itself: `whole_app/agent_proc.rs`; when the pill grows:
+//! `lointain_core::agent_pill`; the presses that wait for a yes: `engine_replay/agent_pages.rs`.
 
+use std::cell::RefCell;
+use std::sync::mpsc;
+
+use lointain::agent_pill::{CardRow, card_open, rows};
 use lointain::agent_proc::Msg;
-use lointain::agent_rows::Act;
 use lointain::state::State;
+use lointain_core::agent_row::Verb;
 use lointain_core::agent_task::Outcome;
-use lointain_core::{FolderId, Section};
+use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
+use lointain_core::{FolderId, Section, TabId};
 use rune::{Key, Mods, Runtime};
 
-use crate::common::{STANDARD, click_point, has_key, press, rect_of, run_scene, send_key, texts_in};
+use crate::common::{STANDARD, click_point, cmd, has_key, press, rect_of, run_scene, send_key, texts_in, type_text};
 
 const TASK: &str = "Find the last Sunday ferry to Morrowmere and tell me when it leaves";
 
@@ -31,155 +37,77 @@ fn option() -> Mods {
     Mods { alt: true, ..Default::default() }
 }
 
+/// ⌥↵ where the person is.
+fn option_return(rt: &mut Runtime<State>) {
+    send_key(rt, Key::Enter, option());
+    frames(rt, 5);
+}
+
 /// The folders that have a task, with whether each runs.
 fn tasks(s: &State) -> Vec<(FolderId, bool)> {
     s.b.spaces.iter().flat_map(|sp| &sp.folders).filter(|f| f.task.is_some()).map(|f| (f.id, f.agent_running())).collect()
 }
 
-/// A run handed over from the bar with the words of the demo, a second into it.
+/// A task handed over from the bar, a second into it.
 fn running() -> (Runtime<State>, FolderId) {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
-    // Older folder-backed tasks must still work when restored.
-    rt.update(|s, tx| {
-        s.close_bar(tx);
-        lointain::agent_task::ask(s, TASK, tx.clock()).unwrap();
-    });
-    frames(&mut rt, 100);
+    option_return(&mut rt);
+    frames(&mut rt, 95);
     let fid = tasks(&rt.state)[0].0;
     (rt, fid)
 }
 
+/// What its program said, and past the wait of the buttons that come up for it.
 fn say(rt: &mut Runtime<State>, fid: FolderId, msg: Msg) {
     lointain::agent_task::tell(&mut rt.state, fid, msg);
-    // Past the wait of the buttons that take the old ones' places.
     frames(rt, 120);
 }
 
+fn question(rt: &mut Runtime<State>, fid: FolderId, words: &str) -> mpsc::Receiver<IpcResponse> {
+    let (reply, rx) = mpsc::channel();
+    let reply = RefCell::new(Some(reply));
+    // Five seconds, as an agent may say: a task's question has the person's time, not its own.
+    rt.update(|s, tx| lointain::agent_rows::ask(s, fid, words, Some("Yes, book it"), Some("Not now"), 5, tx.clock(), reply.take().unwrap(), Default::default()));
+    frames(rt, 3);
+    rx
+}
+
+fn answer_of(rx: &mpsc::Receiver<IpcResponse>) -> Option<String> {
+    rx.try_recv().ok().map(|r| r.data.map(|d| format!("{}: {}", d["answer"].as_str().unwrap_or("?"), d["label"].as_str().unwrap_or("?"))).or(r.error).unwrap_or_default())
+}
+
+/// A step the agent takes with its tools.
+fn as_agent(rt: &mut Runtime<State>, token: &str, cmd: FolderCmd) -> IpcResponse {
+    let out = RefCell::new(None);
+    rt.update(|s, tx| *out.borrow_mut() = lointain::ipc::answer_now(s, tx, IpcRequest::AsAgent { token: RunToken::from(token), req: Box::new(IpcRequest::Folder { cmd: cmd.clone() }) }).0);
+    frames(rt, 2);
+    out.into_inner().expect("answered at once")
+}
+
+/// The run's token, drawn again where a test can read it.
+fn token(rt: &mut Runtime<State>, fid: FolderId) -> String {
+    let t = rt.state.runs.start(fid, &[42; 32]);
+    let space = rt.state.b.folder_space(fid).unwrap();
+    rt.state.runs.bind_space(fid, space);
+    t
+}
+
+// ---- Asking -------------------------------------------------------------------------------------
+
 #[test]
-fn option_return_opens_a_native_agent_tab_and_follows_up_in_split() {
+fn option_return_starts_a_task_and_leaves_the_person_on_their_page() {
     let mut rt = run_scene("ask-bar", STANDARD, |_| {});
     let (tab, tabs) = (rt.state.b.current().active, rt.state.b.tabs.len());
-    assert!(has_key(&rt, "bar-ask"), "the offer is on screen");
     assert_eq!(texts_in(&rt, "bar-ask"), ["Ask your agent", "⌥↵"]);
-    send_key(&mut rt, Key::Enter, option());
-    frames(&mut rt, 5);
+    option_return(&mut rt);
     assert!(!rt.state.bar.open);
-    let chat = rt.state.b.current().active.unwrap();
-    assert!(rt.state.is_native_tab(chat));
-    assert_eq!(rt.state.b.tabs.len(), tabs + 1);
+    assert_eq!((rt.state.b.current().active, rt.state.b.tabs.len()), (tab, tabs), "no tab of its own");
     let [(fid, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
     assert_eq!(rt.state.tasks.handed, [(fid, TASK.to_string())]);
-    assert_eq!(texts_in(&rt, &format!("folder-say-{}", fid.0)), ["Starting…"]);
+    assert_eq!(texts_in(&rt, "agent-line"), ["Starting…"]);
     assert!(rt.state.runs.owns(fid), "the run has its token");
-    assert!(!has_key(&rt, &format!("folder-{}", fid.0)));
-    rt.update(|s,tx| {
-        s.sidebar = false;
-        tx.animated();
-    });
-    let (reply,rx) = std::sync::mpsc::channel();
-    rt.update(|s,tx| lointain::agent_rows::ask(s,fid,"Continue?",None,None,60,tx.clock(),reply,Default::default()));
-    frames(&mut rt,120);
-    click(&mut rt, &format!("folder-yes-{}",fid.0));
-    assert!(rx.try_recv().is_ok());
-    let page = tab.unwrap();
-    // The conversation is a tab like any other: the person splits it, no button of its own does.
-    assert!(!texts_in(&rt, &format!("conversation-{}", chat.0)).iter().any(|t| t.contains("Claude") || t == "Split view" || t == "Show tab"));
-    rt.update(|s,tx| {
-        s.split_with(page, lointain_core::Side::Right);
-        tx.animated();
-    });
-    frames(&mut rt, 5);
-    assert!(rt.state.b.current().split_of(chat).is_some());
-    lointain::agent_rows::note(&mut rt.state, fid, page, lointain_core::agent_row::Verb::Read, 1.0);
-    assert!(lointain::agent_task::working(&rt.state, page));
-    let next = rt.state.b.current().ordered().find(|&id| id != chat && id != page && rt.state.b.tab(id).unwrap().open).unwrap();
-    rt.update(|s,tx| {
-        lointain::agent_rows::note(s,fid,next,lointain_core::agent_row::Verb::Read,tx.clock());
-        tx.animated();
-    });
-    frames(&mut rt,5);
-    assert_eq!(rt.state.b.current().split_of(chat).unwrap().partner(chat),Some(page), "an agent changing pages leaves the split alone");
-    assert!(rt.state.b.tab(page).is_some());
-    frames(&mut rt, 5);
-    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
-    assert!(!lointain::agent_task::working(&rt.state, page));
-    assert_eq!(texts_in(&rt, &format!("chat-answer-{}",fid.0)), ["The last ferry leaves at 17:45."]);
-    rt.update(|s, tx| {
-        s.tasks.chats.get_mut(&fid).unwrap().draft = rune::TextEdit::new("And Monday?");
-        tx.animated();
-    });
-    frames(&mut rt, 5);
-    click(&mut rt, &format!("send-{}",fid.0));
-    let prompt = &rt.state.tasks.handed.last().unwrap().1;
-    assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
-    assert_eq!(rt.state.tasks.chats[&fid].tab, chat);
-    let saved = lointain_core::session::save(&rt.state.b);
-    let restored = lointain_core::session::restore(&saved).unwrap();
-    let tasks = lointain::agent_task::restored(&restored);
-    let recovered = tasks.chats.values().next().unwrap();
-    assert_eq!(recovered.turns[0].0, TASK);
-    assert_eq!(restored.tab(recovered.tab).unwrap().url, "lointain://agent");
-    rt.state.close(chat);
-    frames(&mut rt, 5);
-    assert!(!rt.state.runs.owns(fid));
-    assert!(rt.state.b.tab(page).is_some());
-    rt.state.reopen();
-    frames(&mut rt, 5);
-    assert_eq!(rt.state.tasks.chats[&fid].turns[0].0,TASK);
-    assert_eq!(rt.state.b.current().active, Some(rt.state.tasks.chats[&fid].tab));
-    assert!(!rt.state.runs.owns(fid));
-}
-
-#[test]
-fn an_answer_survives_navigation_and_archiving_its_space() {
-    let mut rt = run_scene("agent-chat", STANDARD, |_| {});
-    let chat = rt.state.b.current().active.unwrap();
-    let space = rt.state.b.active_space;
-    assert!(rt.state.handed_back_commands().is_empty());
-    assert!(rt.state.b.waiting_folder().is_none());
-    rt.state.navigate_active("https://ferry.example/");
-    assert_eq!(rt.state.b.tab(chat).unwrap().url, "lointain://agent");
-    assert_ne!(rt.state.b.current().active, Some(chat));
-    rt.state.archive_space(space);
-    frames(&mut rt, 5);
-    let archive = rt.state.b.archived.last().unwrap().id;
-    rt.state.restore_archived_space(archive);
-    frames(&mut rt, 5);
-    let (&fid,c) = rt.state.tasks.chats.iter().find(|(_,c)| c.space == rt.state.b.active_space).unwrap();
-    let tab = c.tab;
-    rt.update(|s,tx| {
-        s.select(tab);
-        s.tasks.chats.get_mut(&fid).unwrap().draft = rune::TextEdit::new("What about Monday?");
-        lointain::agent_task::follow(s,fid,tx);
-    });
-    assert!(rt.state.tasks.handed.last().unwrap().1.contains("17:45"));
-}
-
-#[test]
-fn space_tools_list_existing_pages_and_open_loose_tabs_without_stealing_focus() {
-    use lointain_core::cli::{IpcRequest, FolderCmd, RunToken};
-    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
-    let page = rt.state.b.current().active.unwrap();
-    send_key(&mut rt, Key::Enter, option());
-    frames(&mut rt, 5);
-    let chat = rt.state.b.current().active.unwrap();
-    let fid = tasks(&rt.state)[0].0;
-    let token = rt.state.runs.start(fid, &[42;32]);
-    rt.state.runs.bind_conversation(fid, rt.state.b.active_space, chat);
-    rt.update(|s,tx| {
-        let mut call = |cmd| {
-            let req = IpcRequest::AsAgent { token: RunToken::from(token.as_str()), req: Box::new(IpcRequest::Folder {cmd}) };
-            lointain::ipc::answer_now(s,tx,req).0.unwrap().data.unwrap()
-        };
-        let list = call(FolderCmd::Tabs);
-        let tabs = list["tabs"].as_array().unwrap();
-        assert!(tabs.iter().any(|t| t["id"] == page.0));
-        assert!(!tabs.iter().any(|t| t["id"] == chat.0));
-        let opened = call(FolderCmd::Open { url:"https://ferry.example/".into() });
-        let id = lointain_core::TabId(opened["id"].as_u64().unwrap());
-        assert!(s.b.current().tabs.contains(&id));
-        assert_eq!(s.b.current().active, Some(chat));
-    });
+    // One place says how it goes: the folder has its name, its clock and its tabs.
+    assert!(has_key(&rt, &format!("folder-{}", fid.0)) && !has_key(&rt, &format!("folder-run-{}", fid.0)));
 }
 
 #[test]
@@ -227,146 +155,57 @@ fn nothing_is_offered_or_done_without_words_in_a_scope_in_private_or_switched_of
 }
 
 #[test]
-fn a_fourth_task_is_not_started_and_keeps_its_words_in_the_bar() {
-    let mut rt = run_scene("ask-bar", STANDARD, |s| {
-        for n in 0..3 {
-            lointain::agent_task::ask(s, &format!("task {n}"), 0.0).unwrap();
-        }
-    });
-    send_key(&mut rt, Key::Enter, option());
-    frames(&mut rt, 5);
-    assert!(rt.state.bar.open);
-    assert_eq!(rt.state.bar.query.text, TASK);
-    assert_eq!(tasks(&rt.state).len(), 3);
-    assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("already busy")));
-}
+fn asking_again_adds_to_the_task_or_comes_next_and_another_space_has_its_own() {
+    let mut rt = run_scene("ask-bar-busy", STANDARD, |_| {});
+    let fid = tasks(&rt.state)[0].0;
+    assert_eq!(texts_in(&rt, "bar-ask"), ["Add to what it is doing", "only ones with parking", "⌥↵"]);
+    option_return(&mut rt);
+    assert_eq!(tasks(&rt.state), [(fid, true)], "no second run in this Space");
+    assert_eq!(rt.state.b.task_mut(fid).unwrap().added, ["only ones with parking"]);
 
-#[test]
-fn stop_ends_the_run_at_once_and_one_press_runs_it_again() {
-    let (mut rt, fid) = running();
-    click(&mut rt, &format!("folder-act-stop-{}", fid.0));
-    assert_eq!(tasks(&rt.state), [(fid, false)]);
-    assert!(!rt.state.runs.owns(fid), "its token reaches nothing");
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["You stopped this."]);
-    // The new buttons stand where Stop was: a second press right away does nothing.
-    click(&mut rt, &format!("folder-act-again-{}", fid.0));
-    assert_eq!(tasks(&rt.state), [(fid, false)]);
-    frames(&mut rt, 120);
-    click(&mut rt, &format!("folder-act-again-{}", fid.0));
+    // ⌥⇧↵: once this one is over, and its answer is still said.
+    rt.update(|s, tx| {
+        s.open_bar(lointain::state::BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("then the trains");
+    });
+    frames(&mut rt, 3);
+    send_key(&mut rt, Key::Enter, Mods { alt: true, shift: true, ..Default::default() });
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open);
     assert_eq!(tasks(&rt.state), [(fid, true)]);
-    assert_eq!(rt.state.tasks.handed.len(), 2);
-    assert_eq!(rt.state.tasks.handed[1], (fid, TASK.to_string()));
-    assert!(rt.state.b.task_mut(fid).unwrap().outcome.is_none(), "the old ending is gone");
-}
+    say(&mut rt, fid, Msg::Over(Err((Outcome::Offline, None))));
+    assert_eq!(tasks(&rt.state), [(fid, false)], "what failed is seen first");
+    click(&mut rt, "agent-put-away");
+    let [(_, false), (next, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
+    assert_eq!(rt.state.b.task_mut(next).unwrap().words, "then the trains");
 
-#[test]
-fn each_ending_says_what_happened_and_the_one_thing_to_do() {
-    for (outcome, fix) in [
-        (Outcome::NotInstalled, Some(Act::Install)),
-        (Outcome::NotSignedIn, Some(Act::SignIn)),
-        (Outcome::PlanLimit, None),
-        (Outcome::Offline, None),
-        (Outcome::Unlocked, None),
-        (Outcome::Crashed, None),
-    ] {
-        let (mut rt, fid) = running();
-        say(&mut rt, fid, Msg::Over(Err((outcome, None))));
-        assert_eq!(tasks(&rt.state), [(fid, false)], "{outcome:?}");
-        assert!(!rt.state.runs.owns(fid), "{outcome:?}");
-        assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [outcome.line()], "{outcome:?}");
-        // Where the one thing to do is just the button, no line says it again.
-        let next: Vec<&str> = (outcome.next() != "Run this again.").then_some(outcome.next()).into_iter().collect();
-        assert_eq!(texts_in(&rt, &format!("folder-next-{}", fid.0)), next, "{outcome:?}");
-        let folder = rt.state.b.current().folder(fid).unwrap().clone();
-        let want: Vec<Act> = fix.into_iter().chain([Act::Again]).collect();
-        assert_eq!(lointain::agent_rows::actions(&rt.state, &folder), want, "{outcome:?}");
-        assert!(has_key(&rt, &format!("folder-keep-{}", fid.0)) && has_key(&rt, &format!("folder-let-go-{}", fid.0)));
-    }
-}
-
-#[test]
-fn signing_in_hands_over_to_claude_code_s_own_login_and_keeps_the_task() {
-    let (mut rt, fid) = running();
-    say(&mut rt, fid, Msg::Over(Err((Outcome::NotSignedIn, None))));
-    click(&mut rt, &format!("folder-act-signin-{}", fid.0));
-    let script = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
-    let text = std::fs::read_to_string(&script).unwrap();
-    assert!(text.contains(" auth login\n"), "{text}");
-    let _ = std::fs::remove_dir_all(script.parent().unwrap());
-    assert_eq!(rt.state.b.task_mut(fid).unwrap().words, TASK, "the task is kept");
-    assert!(has_key(&rt, &format!("folder-act-again-{}", fid.0)));
-}
-
-#[test]
-fn an_answer_is_short_on_the_row_and_whole_in_one_press_and_copies() {
-    let (mut rt, fid) = running();
-    let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
-    say(&mut rt, fid, Msg::Over(Ok(answer.into())));
-    // The notice says the answer and reads it whole from anywhere.
-    let toast = rt.state.visible_toast().cloned().unwrap();
-    assert_eq!(toast.message, "Your agent: “The last ferry leaves at 17:45.”");
-    rt.update(|s, tx| s.run_toast_action(&toast.action.unwrap(), tx));
-    frames(&mut rt, 5);
-    assert!(rt.state.confirm.is_some(), "Read opens it");
-    press(&mut rt, Key::Escape);
-    frames(&mut rt, 5);
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Your agent: “The last ferry leaves at 17:45.”"]);
-    click(&mut rt, &format!("folder-act-read-{}", fid.0));
-    assert_eq!(texts_in(&rt, "answer-task"), [TASK]);
-    assert_eq!(texts_in(&rt, "answer-text"), ["The last ferry leaves at 17:45. Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
-    click(&mut rt, "answer-copy");
-    assert!(rt.state.visible_toast().is_some_and(|t| t.message == "Answer copied"));
-    let copied = lointain::agent_task::answer_text(rt.state.b.task_mut(fid).unwrap());
-    assert_eq!(copied, "The last ferry leaves at 17:45. Sailings:\n- 09:10\n- 17:45", "what Copy takes");
-    assert!(rt.state.confirm.is_some(), "still open to read");
-    press(&mut rt, Key::Escape);
-    frames(&mut rt, 5);
-    assert!(rt.state.confirm.is_none());
-
-    // Kept, the folder is the person's and the answer stays with it.
-    rt.state.convert_folder(fid, Section::Kept);
-    frames(&mut rt, 120);
-    let f = rt.state.b.current().folder(fid).unwrap().clone();
-    assert!(f.owner.is_none());
-    assert_eq!(lointain::agent_rows::actions(&rt.state, &f), [Act::Read]);
-    click(&mut rt, &format!("folder-act-read-{}", fid.0));
-    assert!(rt.state.confirm.is_some());
-}
-
-#[test]
-fn a_notice_whose_row_goes_out_of_sight_stays_until_the_row_is_back() {
-    let (mut rt, fid) = running();
-    say(&mut rt, fid, Msg::Over(Ok("It leaves at 17:45.".into())));
-    let said = "Your agent: “It leaves at 17:45.”";
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
-    // The sidebar goes away while the notice is up: ten seconds on it is still there.
-    rt.state.sidebar = false;
-    rt.state.sidebar_shown = 0.0;
-    frames(&mut rt, 600);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some(said));
-    rt.state.sidebar = true;
-    rt.state.sidebar_shown = 1.0;
-    frames(&mut rt, 10);
-    assert!(rt.state.visible_toast().is_none(), "the row says it now");
-}
-
-#[test]
-fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
-    let (mut rt, fid) = running();
-    rt.update(|s, _| {
-        let sid = s.b.folder_space(fid).unwrap();
-        let _ = s.b.hand_back_folder(sid, fid);
-        let _ = s.b.set_folder_result(sid, fid, "I could not do it: the site needs a login.");
-        lointain::agent_task::handed_back(s, fid, None, true);
-        s.runs.end(fid);
-        lointain::agent_task::announce(s, fid);
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.update(|s, tx| {
+        s.switch_space(work);
+        tx.animated();
     });
-    frames(&mut rt, 120);
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), [Outcome::Failed.line()]);
-    assert_eq!(texts_in(&rt, &format!("folder-detail-{}", fid.0)), ["Your agent: “I could not do it: the site needs a login.”"]);
-    let f = rt.state.b.current().folder(fid).unwrap().clone();
-    assert_eq!(lointain::agent_rows::actions(&rt.state, &f), [Act::Again, Act::Copy]);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent could not finish: “I could not do it: the site needs a login.”"));
+    frames(&mut rt, 5);
+    assert!(!has_key(&rt, "agent-pill"), "each Space's agent is said in its Space");
+    rt.update(|s, tx| assert!(lointain::agent_task::ask(s, "Another", tx.clock()).is_some()));
+    frames(&mut rt, 5);
+    assert!(has_key(&rt, "agent-pill") && tasks(&rt.state).iter().filter(|t| t.1).count() == 2);
+}
+
+#[test]
+fn an_answer_makes_way_for_the_next_task_and_is_said_by_a_notice() {
+    let (mut rt, fid) = running();
+    let space = rt.state.b.active_space;
+    rt.state.pills.next.entry(space).or_default().push_back("then the trains".into());
+    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
+    assert_eq!(tasks(&rt.state).iter().filter(|t| t.1).count(), 1);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent: “The last ferry leaves at 17:45.”"));
+    // Stop takes what waits with it, and says so.
+    rt.state.pills.next.entry(space).or_default().push_back("and the bus".into());
+    let now = rt.state.pills.of(space).unwrap();
+    lointain::agent_task::stop(&mut rt.state, now);
+    frames(&mut rt, 30);
+    assert!(tasks(&rt.state).iter().all(|t| !t.1) && rt.state.pills.next.is_empty());
+    assert!(!has_key(&rt, "agent-pill"), "they stopped it: nothing to say");
 }
 
 #[test]
@@ -382,14 +221,317 @@ fn a_task_too_long_is_not_sent_cut_and_the_bar_keeps_it() {
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("That is too long for your agent: keep a task under 2000 characters."));
 }
 
+// ---- The pill -----------------------------------------------------------------------------------
+
 #[test]
-fn the_keys_reach_stop_and_read_the_answer() {
+fn minimized_it_leaves_the_page_and_a_question_brings_it_back() {
+    let (mut rt, fid) = running();
+    assert!(has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
+    click(&mut rt, "agent-put-away");
+    assert!(!has_key(&rt, "agent-pill") && has_key(&rt, "agent-minimized"));
+    // Progress is not a reason to come back.
+    lointain::agent_rows::say(&mut rt.state, fid, "comparing the times");
+    frames(&mut rt, 90);
+    assert!(!has_key(&rt, "agent-pill"));
+    assert_eq!(texts_in(&rt, "agent-line"), ["“comparing the times”"]);
+    // The top strip says it with the sidebar away.
+    rt.state.sidebar = false;
+    rt.state.sidebar_shown = 0.0;
+    frames(&mut rt, 5);
+    assert!(has_key(&rt, "agent-minimized") && !has_key(&rt, "agent-pill"));
+
+    let rx = question(&mut rt, fid, "Book the 17:45?");
+    assert_eq!(texts_in(&rt, "agent-question"), ["“Book the 17:45?”"]);
+    assert!(!rt.state.bar.open, "it does not take the keys");
+    // A press already on its way answers nothing.
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx), None);
+    frames(&mut rt, 100);
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
+    assert!(has_key(&rt, "agent-minimized") && !has_key(&rt, "agent-pill"), "and out of the way again");
+}
+
+#[test]
+fn a_question_put_off_waits_as_long_as_the_person_needs() {
+    let (mut rt, fid) = running();
+    let rx = question(&mut rt, fid, "Book the 17:45?");
+    click(&mut rt, "agent-put-away");
+    assert_eq!(texts_in(&rt, "agent-line"), ["Needs you"]);
+    for _ in 0..240 {
+        rt.frame(60.0);
+    }
+    assert_eq!(answer_of(&rx), None, "four hours on, neither answered nor given up");
+    assert_eq!(tasks(&rt.state), [(fid, true)], "waiting is not working");
+    click(&mut rt, "agent-minimized");
+    assert!(card_open(&rt.state));
+    let [CardRow::Answer(_, true), CardRow::Answer(_, false)] = rows(&rt.state)[..] else { panic!("{:?}", rows(&rt.state)) };
+    // Nothing is selected: Return alone answers nothing, however often.
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 100);
+    press(&mut rt, Key::Enter);
+    assert_eq!(answer_of(&rx), None);
+    send_key(&mut rt, cmd('2').key.clone(), cmd('2').mods);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx).as_deref(), Some("no: Not now"));
+    assert!(!rt.state.bar.open);
+}
+
+#[test]
+fn a_notice_stands_clear_of_the_pill() {
+    let rt = run_scene("agent-pill-notice", STANDARD, |_| {});
+    let (pill, notice) = (rect_of(&rt, "agent-pill").unwrap(), rect_of(&rt, "notice").unwrap());
+    assert!(notice[1] + notice[3] <= pill[1], "{notice:?} over {pill:?}");
+}
+
+#[test]
+fn the_pill_and_the_card_fit_the_smallest_window_on_either_side() {
+    for right in [false, true] {
+        for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {
+            let rt = run_scene(scene, (720.0, 480.0), |s| if right { s.config.sidebar.side = "right".into() });
+            let key = if scene.contains("card") { "agent-card" } else { "agent-pill" };
+            let (r, page) = (rect_of(&rt, key).unwrap(), rt.state.slot.unwrap());
+            assert!(r[0] >= page[0] && r[0] + r[2] <= page[0] + page[2] + 0.5, "{scene} right={right}: {r:?} in {page:?}");
+            assert!(r[1] >= 0.0 && r[1] + r[3] <= page[1] + page[3] + 0.5, "{scene} right={right}: {r:?} in {page:?}");
+        }
+    }
+}
+
+// ---- The card -----------------------------------------------------------------------------------
+
+#[test]
+fn the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft() {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    option_return(&mut rt);
+    assert!(card_open(&rt.state) && !has_key(&rt, "agent-pill"), "one or the other");
+    let list = rows(&rt.state);
+    assert_eq!(list.len(), 5, "the person's tab and its own four");
+    assert_eq!(texts_in(&rt, "agent-row-0"), ["Team day, plan", "Your tab · “budget is £300”", "⌘1"]);
+    type_text(&mut rt, "with a kitch");
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open && has_key(&rt, "agent-pill"));
+    option_return(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "with a kitch");
+    // ⌥↵ again puts it out of the way, still kept.
+    option_return(&mut rt);
+    assert!(!rt.state.bar.open && has_key(&rt, "agent-minimized"));
+    option_return(&mut rt);
+    let CardRow::Tab(third) = list[2] else { panic!() };
+    send_key(&mut rt, cmd('3').key.clone(), cmd('3').mods);
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.b.current().active, Some(third));
+    assert!(!rt.state.bar.open);
+}
+
+#[test]
+fn what_is_added_reaches_the_agent_once_and_before_it_can_finish() {
+    let (mut rt, fid) = running();
+    let t = token(&mut rt, fid);
+    option_return(&mut rt);
+    type_text(&mut rt, "only before noon");
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(texts_in(&rt, "agent-added"), ["You added: “only before noon”"]);
+    assert_eq!(rt.state.bar.query.text, "");
+    let heard = as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap();
+    assert_eq!(heard["added"], serde_json::json!(["only before noon"]));
+    assert!(as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap()["added"].is_null(), "once");
+
+    // Said while it was finishing: it hears that first, and the run goes on.
+    rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, "and cheap")));
+    let done = || FolderCmd::DoneWith { result: "17:45.".into() };
+    let refused = as_agent(&mut rt, &t, done());
+    assert!(!refused.ok && refused.data.unwrap()["added"] == serde_json::json!(["and cheap"]));
+    assert_eq!(tasks(&rt.state), [(fid, true)]);
+    assert!(as_agent(&mut rt, &t, done()).ok);
+    assert_eq!(tasks(&rt.state), [(fid, false)]);
+}
+
+#[test]
+fn words_an_agent_never_heard_are_asked_as_the_next_turn() {
+    let (mut rt, fid) = running();
+    rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, "and on Monday?")));
+    // Its turn ended by itself, with no tool that could have told it.
+    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
+    assert_eq!(tasks(&rt.state), [(fid, true)], "it goes on in the same folder");
+    let prompt = &rt.state.tasks.handed.last().unwrap().1;
+    assert!(prompt.contains("17:45") && prompt.ends_with("Current request: and on Monday?"), "{prompt}");
+    // One that failed is run again with all that was asked.
+    say(&mut rt, fid, Msg::Over(Err((Outcome::Crashed, None))));
+    rt.update(|s, tx| assert!(lointain::agent_task::run_again(s, fid, tx.clock())));
+    assert!(rt.state.tasks.handed.last().unwrap().1.contains("17:45"), "with what was said before");
+}
+
+#[test]
+fn a_question_takes_an_answer_in_words() {
+    let (mut rt, fid) = running();
+    let rx = question(&mut rt, fid, "Book the 17:45?");
+    option_return(&mut rt);
+    type_text(&mut rt, "the 15:00 instead");
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx).as_deref(), Some("words: the 15:00 instead"));
+    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)]);
+}
+
+// ---- Tabs ---------------------------------------------------------------------------------------
+
+#[test]
+fn its_tabs_are_in_its_folder_and_the_person_s_own_wear_its_mark_while_it_uses_them() {
+    let (mut rt, fid) = running();
+    let mine = rt.state.b.current().active.unwrap();
+    let t = token(&mut rt, fid);
+    let list = as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap();
+    assert!(list["tabs"].as_array().unwrap().iter().any(|x| x["id"] == mine.0), "it may use the pages open here");
+    let id = TabId(as_agent(&mut rt, &t, FolderCmd::Open { url: "https://ferry.example/".into() }).data.unwrap()["id"].as_u64().unwrap());
+    assert_eq!(rt.state.b.current().folder(fid).unwrap().tabs, [id]);
+    assert_eq!(rt.state.b.current().active, Some(mine), "the person keeps their tab");
+
+    let mark = |rt: &Runtime<State>, id: TabId| has_key(rt, &format!("tab-agent-{}", id.0));
+    let other = rt.state.b.current().tabs.iter().copied().find(|t| *t != mine).unwrap();
+    rt.update(|s, tx| {
+        lointain::agent_rows::note(s, fid, other, Verb::Read, tx.clock());
+        tx.animated();
+    });
+    frames(&mut rt, 5);
+    assert!(mark(&rt, other) && !mark(&rt, id), "where it is now");
+    assert!(rt.state.b.current().tabs.contains(&other), "and it stays where it was");
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    assert!(!mark(&rt, other));
+    assert!(!rt.state.b.current().folder(fid).unwrap().open, "over, its folder closes");
+}
+
+// ---- Endings ------------------------------------------------------------------------------------
+
+#[test]
+fn the_answer_comes_back_in_one_line_and_opens_whole_with_a_follow_up() {
+    let (mut rt, fid) = running();
+    click(&mut rt, "agent-put-away");
+    let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
+    say(&mut rt, fid, Msg::Over(Ok(answer.into())));
+    assert_eq!(texts_in(&rt, "agent-line"), ["The last ferry leaves at 17:45."]);
+    assert!(rt.state.visible_toast().is_none(), "said once");
+    option_return(&mut rt);
+    assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
+    assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
+    send_key(&mut rt, cmd('c').key.clone(), cmd('c').mods);
+    frames(&mut rt, 3);
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message == "Answer copied") && card_open(&rt.state));
+    assert_eq!(lointain::agent_task::answer_text(rt.state.b.task_mut(fid).unwrap()), "The last ferry leaves at 17:45. Sailings:\n- 09:10\n- 17:45", "what Copy takes");
+    type_text(&mut rt, "And Monday?");
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)], "the same folder goes on");
+    let prompt = &rt.state.tasks.handed.last().unwrap().1;
+    assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
+
+    // Read and closed, it is gone from the page; its folder still has it, and brings it back.
+    say(&mut rt, fid, Msg::Over(Ok("At 18:10.".into())));
+    option_return(&mut rt);
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
+    rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
+    frames(&mut rt, 5);
+    assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
+    send_key(&mut rt, Key::Text("d".into()), Mods { ctrl: true, ..Default::default() });
+    frames(&mut rt, 5);
+    assert!(rt.state.b.current().folder(fid).is_some_and(|f| f.section == Section::Kept && f.task.is_some()), "⌃D keeps it with its answer");
+}
+
+#[test]
+fn an_answer_from_another_space_is_a_notice_that_goes_there() {
+    let (mut rt, fid) = running();
+    let home = rt.state.b.active_space;
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.update(|s, tx| {
+        s.switch_space(work);
+        tx.animated();
+    });
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    let toast = rt.state.visible_toast().cloned().unwrap();
+    assert_eq!(toast.message, "Your agent: “At 17:45.” (Personal)");
+    frames(&mut rt, 900);
+    assert!(rt.state.visible_toast().is_some(), "it stays until it is seen");
+    rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.b.active_space, home);
+    assert!(card_open(&rt.state) && rt.state.visible_toast().is_none());
+}
+
+#[test]
+fn each_ending_says_what_happened_and_the_one_thing_to_do() {
+    for (outcome, fix) in [
+        (Outcome::NotInstalled, Some("agent-install")),
+        (Outcome::NotSignedIn, Some("agent-signin")),
+        (Outcome::PlanLimit, None),
+        (Outcome::Offline, None),
+        (Outcome::Unlocked, None),
+        (Outcome::Crashed, None),
+    ] {
+        let (mut rt, fid) = running();
+        click(&mut rt, "agent-put-away");
+        say(&mut rt, fid, Msg::Over(Err((outcome, None))));
+        assert_eq!(tasks(&rt.state), [(fid, false)], "{outcome:?}");
+        assert!(!rt.state.runs.owns(fid), "{outcome:?}");
+        assert_eq!(texts_in(&rt, "agent-failed"), [outcome.line()], "{outcome:?}: minimized or not");
+        assert!(["agent-install", "agent-signin"].into_iter().all(|k| has_key(&rt, k) == (Some(k) == fix)), "{outcome:?}");
+        click(&mut rt, "agent-again");
+        assert_eq!(tasks(&rt.state), [(fid, true)], "{outcome:?}");
+        assert_eq!(rt.state.tasks.handed.last().unwrap(), &(fid, TASK.to_string()), "{outcome:?}");
+    }
+}
+
+#[test]
+fn stop_ends_the_run_at_once_and_its_folder_runs_it_again() {
+    let (mut rt, fid) = running();
+    option_return(&mut rt);
+    click(&mut rt, "agent-stop");
+    assert_eq!(tasks(&rt.state), [(fid, false)]);
+    assert!(!rt.state.runs.owns(fid) && !rt.state.bar.open, "its token reaches nothing");
+    assert!(!has_key(&rt, "agent-pill"));
+    let space = rt.state.b.active_space;
+    rt.state.b.set_folder_open(space, fid, true).unwrap();
+    frames(&mut rt, 120);
+    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["You stopped this."]);
+    click(&mut rt, &format!("folder-act-again-{}", fid.0));
+    assert_eq!(tasks(&rt.state), [(fid, true)]);
+    assert!(has_key(&rt, "agent-pill"));
+}
+
+#[test]
+fn signing_in_hands_over_to_claude_code_s_own_login_and_keeps_the_task() {
+    let (mut rt, fid) = running();
+    say(&mut rt, fid, Msg::Over(Err((Outcome::NotSignedIn, None))));
+    click(&mut rt, "agent-signin");
+    let script = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
+    let text = std::fs::read_to_string(&script).unwrap();
+    assert!(text.contains(" auth login\n"), "{text}");
+    let _ = std::fs::remove_dir_all(script.parent().unwrap());
+    assert_eq!(rt.state.b.task_mut(fid).unwrap().words, TASK, "the task is kept");
+    assert!(has_key(&rt, "agent-again"), "for once they are signed in");
+}
+
+#[test]
+fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
+    let (mut rt, fid) = running();
+    let t = token(&mut rt, fid);
+    assert!(as_agent(&mut rt, &t, FolderCmd::StopWith { result: "I could not do it: the site needs a login.".into() }).ok);
+    frames(&mut rt, 120);
+    assert_eq!(texts_in(&rt, "agent-failed"), [Outcome::Failed.line()]);
+    assert!(texts_in(&rt, "agent-pill").contains(&"“I could not do it: the site needs a login.”".to_string()));
+    assert!(has_key(&rt, "agent-again"));
+}
+
+#[test]
+fn the_keys_in_the_sidebar_reach_a_finished_task_s_buttons() {
     let mut rt = run_scene("ask-keys", STANDARD, |_| {});
     frames(&mut rt, 120);
     let fid = tasks(&rt.state)[0].0;
     press(&mut rt, Key::Enter);
-    frames(&mut rt, 120);
-    assert_eq!(tasks(&rt.state), [(fid, false)], "Return on Stop stops");
+    frames(&mut rt, 5);
+    assert_eq!(tasks(&rt.state), [(fid, true)], "Return on Run again runs it");
 }
 
 #[test]
@@ -403,20 +545,8 @@ fn letting_the_folder_go_while_it_runs_ends_it_as_stopped() {
 }
 
 #[test]
-fn a_task_works_for_at_most_its_limit_not_counting_a_question() {
+fn a_task_works_for_at_most_its_limit() {
     let (mut rt, fid) = running();
-    let (reply, _rx) = std::sync::mpsc::channel();
-    let at = rt.state.agent_rows.now_ms as f64 / 1000.0;
-    lointain::agent_rows::ask(&mut rt.state, fid, "Send it?", None, None, 24 * 3600, at, reply, Default::default());
-    // Twenty minutes pass with the question waiting.
-    for _ in 0..240 {
-        rt.frame(5.0);
-    }
-    assert_eq!(tasks(&rt.state), [(fid, true)]);
-    let at = rt.state.agent_rows.now_ms as f64 / 1000.0;
-    let id = rt.state.agent_rows.desk.on(fid).unwrap().id;
-    rt.state.agent_rows.desk.see(fid, true, 0);
-    assert!(lointain::agent_rows::answer(&mut rt.state, fid, id, true, at));
     for _ in 0..200 {
         rt.frame(5.0);
     }

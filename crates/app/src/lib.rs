@@ -1063,6 +1063,8 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
     }
 }
 
+// ---- Placing the notices: the agent's pill and the toast -------------------------------------------
+
 /// The agent's pill: over the page's foot, or nowhere.
 fn place_agent(s: &mut State, tx: &mut Tx) {
     let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
@@ -1849,6 +1851,7 @@ mod overlay_window_tests {
             Overlay::NavHistory => {
                 hidden().macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true))
             }
+            Overlay::Agent => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(agent_pill::RADIUS).shadow(true)),
         }
     }
 
@@ -1867,7 +1870,7 @@ mod overlay_window_tests {
             assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
             assert_eq!(options.min_size, Some(if o == Overlay::Quick { (360.0, 320.0) } else { (0.0, 0.0) }), "{o:?}");
             let panel = format!("{options:?}").contains("nonactivating_panel: true");
-            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory), "{o:?}");
+            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent), "{o:?}");
             // Every field, the macOS ones (panel, corner radius, shadow) included.
             assert_eq!(format!("{options:?}"), format!("{expected:?}"), "{o:?}: overlay options");
         }

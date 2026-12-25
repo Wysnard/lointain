@@ -452,8 +452,12 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     if let Some(ind) = audio_ind {
         r = r.child(audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     }
+    // The agent is on this page: its mark, in the close button's place until that is wanted.
+    let agent_here = crate::agent_task::working(s, id) && !hovered && !focused && !chosen;
     if let Some(keys) = crate::tab_numbers::of(s, id) {
         r = r.child(ui_sidebar::tab_number(l, &keys));
+    } else if agent_here {
+        r = r.child(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, lointain_core::claude_code::NAME, 12.0)));
     } else if show_close {
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
         let close_lbl = "Close tab";

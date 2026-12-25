@@ -32,6 +32,9 @@
 #  17. a task handed to an agent as ⌥↵ does (a stand-in for Claude Code, no model): its pages
 #      save nothing by a link, a script, a popup or a new tab, the person's own tab still saves,
 #      a left page saves once looked at, and Stop leaves no process
+#  18. the same task's pill: over the page without the keys, gone once minimized, back for a
+#      question; the presses that look go through, the ones that book, pay or delete wait for a
+#      yes; what is added while it works reaches it
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -461,9 +464,33 @@ run_17() {
   if [ "$(wc -l <"$pids" 2>/dev/null | tr -d ' ')" = 2 ] && [ $left = 0 ]; then ok "nothing it started is left"; else bad "processes left or never started: $(cat "$pids" 2>/dev/null)"; fi
 }
 
+run_18() {
+  echo "run 18: the agent's pill, the presses that wait for a yes, and what is added (a stand-in agent)"
+  rm -rf "$home"; mkdir -p "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local site="http://127.0.0.1:$port/task" said="$home/agent.log"
+  LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$out/shots" \
+    launch 27 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #next; click #trash; read; finish Booked.,5.5:pill?,5.6:shot=pill,6:pill-away,6.4:pill?,6.6:add=only with parking,10:pill?,10.2:shot=asks,10.4:answers-seen,12.4:reply=yes,14.5:pill?,14.6:answers-seen,16.6:reply=no,18.5:pill?,18.6:answers-seen,20.6:reply=no,23:pill?,23.2:shot=done,23.5:tasks?" "$site/index.html"
+  kill $srv 2>/dev/null
+  local pills; pills=$(grep -F '[poke] pill ' "$log")
+  nth() { sed -n "$1p" <<<"$pills"; }
+  if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true'; then ok "it is over the page while it works"; else bad "no pill: $(nth 1)"; fi
+  if nth 2 | grep -q 'shape=Line .*window=None'; then ok "minimized, nothing is over the page"; else bad "minimized: $(nth 2)"; fi
+  if nth 3 | grep -q 'shape=Grown .*window=Some.*Press “Confirm booking” on 127.0.0.1?'; then ok "it grows back for a press that books"; else bad "not held: $(nth 3)"; fi
+  if nth 4 | grep -q 'Press “Continue”'; then ok "a form that takes a card is held whatever its button says"; else bad "not held: $(nth 4)"; fi
+  if nth 5 | grep -q 'Press “Delete my account”'; then ok "a button that is only an icon is held by its name"; else bad "not held: $(nth 5)"; fi
+  if nth 6 | grep -q 'shape=Pill phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 6)"; fi
+  if grep -qF 'pressed: basket search read-more confirm' "$said" && ! grep -qE 'pressed:[a-z -]*(next|trash)' "$said"; then ok "what looks was pressed, a yes was, a no was not"; else bad "pressed: $(grep -o 'pressed:[a-z -]*' "$said" | tail -1)"; fi
+  if [ "$(grep -c 'just added to your task: .*only with parking' "$said")" = 1 ]; then ok "what was added reached the agent, once"; else bad "added words: $(grep -c 'only with parking' "$said")"; fi
+}
+
 # Longest first, so the slow runs do not start last.
-order="17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
+# LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
+order=${LOINTAIN_CHECK_ONLY:-$order}
 rm -rf "$out"; mkdir -p "$out"
 pids=()
 # On exit (a kill, a timeout): stop each run first, so it cannot make its next launch, then its
@@ -487,7 +514,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "17 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "18 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -497,13 +524,13 @@ for n in $order; do
 done
 wait ${pids[@]+"${pids[@]}"}
 runs=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
+for n in $(tr " " "\n" <<<"$order" | sort -n); do
   cat "$out/$n.out"
   if [ -f "$out/$n.done" ]; then runs=$((runs + $(cat "$out/$n.done")))
   else echo "  FAIL  run $n ended before its last check"; fi
 done
 fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
-for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
+for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (17 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (18 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
