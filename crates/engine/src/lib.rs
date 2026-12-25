@@ -6,6 +6,8 @@
 //! queue the app drains each frame.
 
 #![allow(unsafe_code)]
+// Off macOS the crate is compiled only for the headless tests: what drives AppKit is left out.
+#![cfg_attr(not(target_os = "macos"), allow(unused, dead_code))]
 
 #[cfg(target_os = "macos")]
 pub mod mac;
@@ -130,13 +132,20 @@ pub(crate) fn person_acted(key: TabKey) {
     }
 }
 
+fn ns_number(ns: &Option<NsWindow>) -> Option<isize> {
+    #[cfg(target_os = "macos")]
+    return ns.as_ref().map(|ns| ns.windowNumber());
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// A click or a key press in the window numbered `n`: the person's (or a test's), never an
 /// agent's, whose clicks do not pass through AppKit.
 pub(crate) fn person_acted_in(n: isize) {
     if LEFT_TABS.lock().unwrap().values().all(|&acted| acted) {
         return;
     }
-    let key = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.iter().find(|(_, w)| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)).map(|(&k, _)| k)));
+    let key = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.iter().find(|(_, w)| w.visible && ns_number(&w.ns) == Some(n)).map(|(&k, _)| k)));
     if let Some(key) = key {
         person_acted(key);
     }
@@ -793,6 +802,14 @@ pub fn boot() -> library_loader::LibraryLoader {
     loader
 }
 
+/// Lointain runs on macOS only: elsewhere the binary builds for the headless tests, which use its
+/// CLI and never start Chromium.
+#[cfg(not(target_os = "macos"))]
+pub fn boot() {
+    eprintln!("Lointain runs on macOS only");
+    std::process::exit(1);
+}
+
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
@@ -1287,12 +1304,29 @@ pub fn ready() -> bool {
 
 // ---- Tabs: page windows & the parent window -----------------------------------------------------
 
+/// An AppKit window. Lointain runs on macOS only; this crate also compiles on Linux, where CI runs
+/// the headless tests (`.github/workflows/test.yml`): there no such window ever exists.
+#[cfg(target_os = "macos")]
+pub(crate) type NsWindow = objc2::rc::Retained<objc2_app_kit::NSWindow>;
+#[cfg(not(target_os = "macos"))]
+#[derive(Clone)]
+pub(crate) enum NsWindow {}
+
+/// What CEF hands its handlers of the system's own cursor and key event, typed per system.
+#[cfg(target_os = "macos")]
+pub(crate) type OsCursor = *mut u8;
+#[cfg(not(target_os = "macos"))]
+pub(crate) type OsCursor = std::ffi::c_ulong;
+#[cfg(target_os = "macos")]
+pub(crate) type OsKeyEvent<'a> = *mut u8;
+#[cfg(not(target_os = "macos"))]
+pub(crate) type OsKeyEvent<'a> = Option<&'a mut sys::XEvent>;
+
 struct TabWin {
     view: BrowserView,
     #[allow(dead_code)]
     window: Window,
-    #[cfg(target_os = "macos")]
-    ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
+    ns: Option<NsWindow>,
     visible: bool,
     #[allow(dead_code)]
     cdp_reg: Option<Registration>,
@@ -1309,7 +1343,7 @@ thread_local! {
     /// The private session's request context: an in-memory profile (no cache path), made with
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
-    static PARENT: RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>> = const { RefCell::new(None) };
+    static PARENT: RefCell<Option<NsWindow>> = const { RefCell::new(None) };
     /// Cached `windowNumber` of `PARENT`, kept in a `Cell` so swizzled AppKit hooks
     /// (`guarded_enable` / `guarded_invalidate`) can identify the parent window without borrowing
     /// `PARENT` or `TABS`.
@@ -1330,6 +1364,7 @@ pub fn set_corner_radius(r: f64) {
             h.close_browser(1);
         }
     });
+    #[cfg(target_os = "macos")]
     TABS.with(|t| {
         let fs_key = fullscreen_tab();
         for (&k, tab) in t.borrow().iter() {
@@ -1340,7 +1375,13 @@ pub fn set_corner_radius(r: f64) {
     });
 }
 
-fn parent() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+#[cfg(not(target_os = "macos"))]
+fn parent() -> Option<NsWindow> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn parent() -> Option<NsWindow> {
     // Fast path: already cached (or currently mutably borrowed re-entrantly -> None).
     match PARENT.with(|p| p.try_borrow().ok().map(|p| p.clone())) {
         Some(Some(win)) => return Some(win),
@@ -1467,7 +1508,7 @@ pub(crate) fn emit_peek(sig: PeekSignal) {
     emit(Event::Peek(sig));
 }
 
-pub(crate) fn parent_window() -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(crate) fn parent_window() -> Option<NsWindow> {
     #[cfg(target_os = "macos")]
     return parent();
     #[cfg(not(target_os = "macos"))]
@@ -1686,6 +1727,8 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         }
         ns
     };
+    #[cfg(not(target_os = "macos"))]
+    let ns = None;
     // An extension's shadow tab lives in the anchor's profile: only a page in that jar takes
     // it over.
     if let Jar::Space(n) = jar
@@ -1792,7 +1835,7 @@ pub fn flush_pending() -> bool {
 
 /// The page windows on screen: the shown tab, and its partner in a split.
 #[cfg(target_os = "macos")]
-pub(crate) fn pages_on_screen() -> Vec<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(crate) fn pages_on_screen() -> Vec<NsWindow> {
     // `try_borrow`: AppKit can call back in (a cursor set, a crossing) while a tab is being made.
     TABS.with(|t| t.try_borrow().map(|t| t.values().filter(|w| w.visible).filter_map(|w| w.ns.clone()).collect()).unwrap_or_default())
 }
@@ -1879,7 +1922,7 @@ pub(crate) fn is_tab_window(window_number: isize) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn page_window_by_number(window_number: isize) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(crate) fn page_window_by_number(window_number: isize) -> Option<NsWindow> {
     TABS.with(|t| {
         t.try_borrow().ok().and_then(|t| {
             t.iter().find_map(|(&k, w)| {
@@ -2242,7 +2285,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
         for ns in &hiding_windows {
             mac::flush_page_modifiers_on_window(ns);
         }
-        let mut frame_syncs: Vec<(objc2::rc::Retained<objc2_app_kit::NSWindow>, [f64; 4])> = Vec::new();
+        let mut frame_syncs: Vec<(NsWindow, [f64; 4])> = Vec::new();
         TABS.with(|t| {
             for (k, tab) in t.borrow_mut().iter_mut() {
                 // Ephemeral preview tabs are owned by `show_preview` (either the in-app Link
@@ -2346,8 +2389,7 @@ struct Pop {
     window: Window,
     #[allow(dead_code)]
     view: BrowserView,
-    #[cfg(target_os = "macos")]
-    ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
+    ns: Option<NsWindow>,
     tab: TabKey,
     size: (i32, i32),
     tile: Option<PopoverTile>,
@@ -2357,8 +2399,7 @@ struct Pop {
 
 struct AnchorWin {
     browser: Browser,
-    #[cfg(target_os = "macos")]
-    ns: Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>,
+    ns: Option<NsWindow>,
 }
 
 thread_local! {
@@ -2842,6 +2883,7 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
     let mut ctx = ctx.or_else(request_context_get_global_context);
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
+        #[cfg(target_os = "macos")]
         hidden: 1,
         runtime_style: RuntimeStyle::CHROME,
         ..Default::default()
@@ -2864,7 +2906,7 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
 }
 
 #[cfg(target_os = "macos")]
-fn anchor_resolve_ns(a: &mut AnchorWin) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+fn anchor_resolve_ns(a: &mut AnchorWin) -> Option<NsWindow> {
     if a.ns.is_none() {
         a.ns = a.browser.host().and_then(|h| mac::window_of_view(h.window_handle()));
     }
@@ -3006,6 +3048,8 @@ pub fn open_popover(tab: TabKey, url: &str) -> bool {
         }
         ns
     };
+    #[cfg(not(target_os = "macos"))]
+    let ns = None;
     if debug() {
         eprintln!("[popover] open {url} over tab {tab} target={target:?}");
     }
@@ -3088,7 +3132,7 @@ pub(crate) fn mouse_down_in(n: isize) {
         if zoom_popover_open() {
             let on_page = TABS.with(|t| {
                 t.try_borrow()
-                    .map(|t| t.values().any(|w| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)))
+                    .map(|t| t.values().any(|w| w.visible && ns_number(&w.ns) == Some(n)))
                     .unwrap_or(false)
             });
             if on_page {
@@ -3098,7 +3142,7 @@ pub(crate) fn mouse_down_in(n: isize) {
         if nav_history_open() && nav_history_window_number() != Some(n) {
             let on_page = TABS.with(|t| {
                 t.try_borrow()
-                    .map(|t| t.values().any(|w| w.visible && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == n)))
+                    .map(|t| t.values().any(|w| w.visible && ns_number(&w.ns) == Some(n)))
                     .unwrap_or(false)
             });
             if on_page {
@@ -3346,6 +3390,7 @@ pub fn set_page_alpha(a: f64) {
             h.close_browser(1);
         }
     });
+    #[cfg(target_os = "macos")]
     TABS.with(|t| {
         for tab in t.borrow().values() {
             if tab.visible
@@ -4176,8 +4221,8 @@ pub fn page_rect(key: TabKey) -> Option<[f64; 4]> {
     #[cfg(target_os = "macos")]
     return TABS.with(|t| {
         let t = t.borrow();
-        let ns: objc2::rc::Retained<objc2_app_kit::NSWindow> = t.get(&key)?.ns.clone()?;
-        let p: objc2::rc::Retained<objc2_app_kit::NSWindow> = parent()?;
+        let ns: NsWindow = t.get(&key)?.ns.clone()?;
+        let p: NsWindow = parent()?;
         mac::rect_in_parent(&p, &ns)
     });
     #[cfg(not(target_os = "macos"))]

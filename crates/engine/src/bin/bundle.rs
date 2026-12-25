@@ -1,8 +1,14 @@
 //! Builds `Lointain.app`: the main binary, the CEF framework and the helper apps.
 //! Usage: lointain-bundle <target dir (target/debug or target/release)> <output dir>
+#[cfg(target_os = "macos")]
 use cef::build_util::mac::{BundleInfo, bundle};
+#[cfg(target_os = "macos")]
 use std::path::PathBuf;
 
+#[cfg(not(target_os = "macos"))]
+fn main() {}
+
+#[cfg(target_os = "macos")]
 fn main() {
     let mut a = std::env::args().skip(1);
     let target = PathBuf::from(a.next().expect("target dir"));

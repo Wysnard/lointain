@@ -1,5 +1,8 @@
 //! Lointain: Rune draws the browser; Chromium draws the page.
 
+// Off macOS the app is compiled only for the headless tests (CI): what needs a Mac is left out.
+#![cfg_attr(not(target_os = "macos"), allow(unused))]
+
 pub mod agent_proc;
 pub mod agent_rows;
 pub mod agent_task;

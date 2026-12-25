@@ -1692,7 +1692,7 @@ mod tests {
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             ("pages.scheme", "dark"),
             ("private.look", "theme"),
-            ("downloads.folder", "~/Desktop"),
+            ("downloads.folder", "~/."), // a folder every machine has
             ("downloads.sidebar", "false"),
             ("downloads.preview_pdfs", "false"),
             ("mods.enabled", "false"),
@@ -1743,7 +1743,7 @@ mod tests {
         assert_eq!(loaded.config.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
         assert_eq!(loaded.config.pages.scheme, "dark");
         assert_eq!(loaded.config.private.look, "theme");
-        assert_eq!(loaded.config.downloads.folder, "~/Desktop");
+        assert_eq!(loaded.config.downloads.folder, "~/.");
         assert!(!loaded.config.downloads.sidebar);
         assert!(!loaded.config.downloads.preview_pdfs);
         assert!(!loaded.config.mods.enabled);

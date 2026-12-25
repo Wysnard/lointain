@@ -186,8 +186,12 @@ fn quitting_has_ended_the_processes_by_the_time_it_returns_and_the_token_is_nowh
     let ran = start(&format!("pids {}; child; grandchild; hang", pids.0.display()));
     assert_eq!(ran.msgs.recv_timeout(Duration::from_secs(30)), Ok(Msg::Locked));
     pids.wait_for(2);
-    let out = std::process::Command::new("/bin/ps").args(["-axwwE", "-o", "command="]).output().unwrap();
-    assert!(!String::from_utf8_lossy(&out.stdout).contains(TOKEN), "on a command line or in an environment");
+    // Only macOS's `ps` lists environments (`-E`).
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/bin/ps").args(["-axwwE", "-o", "command="]).output().unwrap();
+        assert!(!String::from_utf8_lossy(&out.stdout).contains(TOKEN), "on a command line or in an environment");
+    }
     ran.handle.kill_now();
     assert_eq!(pids.alive(), Vec::<i32>::new());
 }
@@ -209,6 +213,8 @@ fn claude_installed_by_a_node_version_manager_is_found_newest_first() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+// Leftovers are found by the mark in their environment, which only macOS's `ps` lists (`-E`).
+#[cfg(target_os = "macos")]
 #[test]
 fn what_a_dead_lointain_left_running_is_ended_at_the_next_start() {
     let tmp = std::env::temp_dir().join(format!("lointain-sweep-{}", std::process::id()));

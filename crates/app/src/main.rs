@@ -1,6 +1,8 @@
 //! Lointain's entry point. Order matters: Chromium's helpers exit inside `engine::boot`/`start`,
 //! and the app class must exist before Rune touches `NSApp`.
 
+#![cfg_attr(not(target_os = "macos"), allow(unused))]
+
 use lointain::state::State;
 use lointain::{files, mods};
 use lointain_core::{Browser, session};
@@ -41,10 +43,12 @@ fn main() {
     let _lib = engine::boot();
     // `--check-trace FILE`: the Chromium side of a replay test. No UI, no window, no focus.
     let args: Vec<String> = std::env::args().collect();
+    #[cfg(target_os = "macos")]
     if let Some(i) = args.iter().position(|a| a == "--check-trace") {
         std::process::exit(check_trace(args.get(i + 1).map(String::as_str)));
     }
     // `--bench URL [SECS] [UI_LOAD_MS]`: the perf bench (scripts/perf-audit.sh). No focus taken.
+    #[cfg(target_os = "macos")]
     if let Some(i) = args.iter().position(|a| a == "--bench") {
         let Some(url) = args.get(i + 1) else {
             eprintln!("usage: lointain --bench URL [SECS] [UI_LOAD_MS]");
@@ -102,6 +106,7 @@ fn main() {
         };
         std::process::exit(code);
     }
+    #[cfg(target_os = "macos")]
     if let Some(i) = args.iter().position(|a| a == "--record-trace") {
         std::process::exit(record_trace(args.get(i + 1).map(String::as_str), args.get(i + 2).map(String::as_str)));
     }
@@ -348,6 +353,7 @@ fn main() {
 
 /// Plays a recorded trace into real Chromium (hidden, unable to take focus) and says whether
 /// Chromium still answers as recorded. Exit 0 when it does, 1 when not, 2 on a bad call.
+#[cfg(target_os = "macos")]
 fn check_trace(path: Option<&str>) -> i32 {
     let Some(path) = path else {
         eprintln!("usage: lointain --check-trace FILE");
@@ -406,6 +412,7 @@ fn check_trace(path: Option<&str>) -> i32 {
 
 /// A fresh profile for one hidden run, at its real path (Chromium refuses a cache path through
 /// a symlink, and /var is one).
+#[cfg(target_os = "macos")]
 fn scratch_profile() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("lointain-check-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
@@ -416,6 +423,7 @@ fn scratch_profile() -> std::path::PathBuf {
 /// ignored) to hidden Chromium and writes what it answered to OUT, which must not exist yet.
 /// SCRIPT's `#` header lines are kept. Exit 0 when written; 1, and nothing written, when a load
 /// failed or did not end or the run took focus; 2 on a bad call.
+#[cfg(target_os = "macos")]
 fn record_trace(script: Option<&str>, out: Option<&str>) -> i32 {
     let (Some(script), Some(out)) = (script, out) else {
         eprintln!("usage: lointain --record-trace SCRIPT OUT");
