@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Wysnard/lointain/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* **agent:** follow up directly on answers and collapse to pill ([#158](https://github.com/Wysnard/lointain/issues/158)) ([8531ef8](https://github.com/Wysnard/lointain/commit/8531ef8bdccefa29e5189a94232e9c328f6eb627))
+
 ## [0.3.0](https://github.com/Wysnard/lointain/compare/v0.2.2...v0.3.0) (2026-12-25)
 
 
