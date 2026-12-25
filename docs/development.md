@@ -35,7 +35,7 @@ The replaced profile is kept beside it as `<folder>.backup-<date>`. Logins carry
 | `scripts/perf-audit.sh` | Scrolls a video page in hidden Chromium against `verify/perf-budget.tsv` |
 | `scripts/perf-live.sh [secs]` | Same scroll audit through the real app (~15 s, takes focus) |
 | `scripts/snapshots.sh [dir]` | Renders every headless UI scene to PNG (no Chromium) |
-| `scripts/install-hooks.sh` | Installs git hooks (replay tests + perf gate on commit) |
+| `scripts/install-hooks.sh` | Installs git hooks (replay tests + perf gate on commit, [conventional commit](https://www.conventionalcommits.org) subjects) |
 
 ```sh
 # Core model, ranking, config, session, mods, UI flows

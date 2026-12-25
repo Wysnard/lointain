@@ -27,7 +27,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  statuses: write # the `test` status `main` requires, on the commits made here (test.yml)
+  statuses: write # the `test` and `pr-title` statuses, on the commits made here (test.yml, pr-title.yml)
 
 concurrency:
   group: release-${{ github.ref }}
@@ -75,8 +75,10 @@ jobs:
             echo "Release PR #${pr_number} changes more than the version: ${other}" >&2
             exit 1
           fi
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${head}" --silent \
-            -f state=success -f context=test -f description="Version bump only: tests not run"
+          for context in test pr-title; do
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${head}" --silent \
+              -f state=success -f context="$context" -f description="Version bump only: not run"
+          done
           for attempt in 1 2 3 4 5; do
             if gh pr merge "$pr_number" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$head"; then
               echo "merged=true" >> "$GITHUB_OUTPUT"
@@ -239,8 +241,10 @@ jobs:
             sha=$(git rev-parse HEAD)
             branch="cask-v${VERSION}"
             git push --force origin "HEAD:refs/heads/${branch}"
-            gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" --silent \
-              -f state=success -f context=test -f description="Homebrew Cask only: tests not run"
+            for context in test pr-title; do
+              gh api "repos/${GITHUB_REPOSITORY}/statuses/${sha}" --silent \
+                -f state=success -f context="$context" -f description="Homebrew Cask only: not run"
+            done
             git push origin main
             git push origin --delete "$branch"
           fi

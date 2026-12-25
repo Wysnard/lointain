@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Refuses a commit whose subject is not a conventional commit (scripts/check-commit-message.sh says
+# which are). Installed by scripts/install-hooks.sh. Skip once with `git commit --no-verify`, which
+# skips the pre-commit tests too.
+set -euo pipefail
+file=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+exec "$(git rev-parse --show-toplevel)/scripts/check-commit-message.sh" --file "$file"

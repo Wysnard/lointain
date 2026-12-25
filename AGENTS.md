@@ -68,6 +68,10 @@ T3 runs `scripts/worktree-setup.sh` in each new worktree (safe to run again, and
 
 `scripts/worktree-gc.sh` reports the build output that piles up in worktrees (`verify-copies`, `compare-base-*`, run outputs, and the whole `target/` of a worktree whose branch is in `main`, merged or squashed), and deletes it with `--yes`. It never touches source, git state or a worktree itself, and skips any worktree where a process is working. Give worktree paths to limit it to those. When a thread settles, T3 runs `scripts/worktree-gc.sh --settle` in its worktree (a project script, run on settle): the run outputs go and `target/debug` goes back to a fresh clone of the seed, so a resumed thread rebuilds only the workspace's crates; nothing happens while cargo or another process works there, and the main checkout keeps its `target/debug`.
 
+## Commit messages and pull request titles
+
+Both are conventional commits: `type(scope): description`, the scope optional, `!` before the colon for a breaking change (it makes the next version 1.0.0: only when the owner asks). Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. The title of a pull request matters most: squashed, it is the commit on `main`, from which release-please picks the version and writes the changelog, and a merged `feat`, `fix`, `perf` or `revert` (or any breaking change) ships a release by itself. So use those only for what a person using Lointain would notice, and write the description for them. The rule is `scripts/check-commit-message.sh`, run by the `commit-msg` hook and by the `pr-title` check on GitHub.
+
 ## Design source of truth: the code, its docs and the board
 
 - **Components: `crates/ui`, documented in `crates/docs`** (https://lointain-components.pages.dev, published from `main`; `scripts/docs.sh --web` builds it here with no focus taken). Before building any UI, look for the component there and use it. A view never draws its own button, field, menu, dialog, notice or badge; when a component lacks something, add an option to it.
