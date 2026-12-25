@@ -330,7 +330,7 @@ impl LiveBar {
                 self.run(None);
             }
             Key::Enter => {
-                self.opens = Opens::of(m);
+                (self.opens, self.agent) = (Opens::of(m), false);
                 self.run(None);
             }
             Key::Left | Key::Right if plain && self.typed.text.is_empty() && self.selected(&rows).is_some_and(|s| s < rows.buttons()) => {
@@ -395,16 +395,14 @@ impl LiveBar {
     }
 }
 
-/// What Return does with a row.
+/// The Space on screen is `it`.
+fn here(it: &Item) -> bool {
+    matches!(it.target, Target::Space(id) if world(|w| id == w.browser.active_space))
+}
+
+/// What Return does with a row. Every made-up tab is open.
 fn verb(it: &Item) -> &'static str {
-    match (it.kind, &it.target) {
-        (Kind::Tab, _) => "Switch",
-        (Kind::Open | Kind::History, _) => "Open",
-        (Kind::Search, _) => "Search",
-        (Kind::Space, Target::Space(id)) if world(|w| *id == w.browser.active_space) => "Show actions",
-        (Kind::Space, _) => "Switch to Space",
-        (Kind::Command | Kind::Here, _) => "Run command",
-    }
+    it.verb(true, here(it))
 }
 
 fn destroys(it: &Item) -> bool {
@@ -603,7 +601,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 let cue = if on { b.opens.cue(it) } else { None };
                 let act = cue.map_or_else(|| verb(it), |c| c.1);
                 if on {
-                    does = if it.kind == Kind::Here { "Run" } else { act };
+                    does = if act == "Run command" { "Run" } else { act };
                     keys_held = cue.map(|c| c.0);
                 }
                 if it.kind == Kind::Here {
@@ -626,7 +624,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                     _ => icon(glyph_of(it), 16.0).color(ink),
                 };
                 // A phone has room for the title.
-                let detail = if matches!(it.subtitle.as_str(), "Command" | "Space") || phone && it.kind != Kind::Search { "" } else { &it.subtitle };
+                let detail = if phone && it.kind != Kind::Search { "" } else { it.detail(on, here(it)) };
                 let options = (on && more).then(|| {
                     bar::options_cue(l, if it.kind == Kind::Space { "Space options" } else { "Command options" }).key("live-options").on_press(|s: &mut Docs, _: &mut Tx| {
                         let b = bar_of(s);
@@ -716,7 +714,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
             bar_of(s).run(None);
         })]).key("live-ask"));
     }
-    let said = b.said.as_deref().unwrap_or("The pages are made up. Return only says what it would do.");
+    let said = b.said.as_deref().unwrap_or("Click the bar and type. The pages are made up: Return only says what it would do.");
     // A press beside a row leaves the keys in the field.
     let keep = |e: El| e.focusable(false).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));
     keep(col()).w_full().h(HEIGHT).items_center()

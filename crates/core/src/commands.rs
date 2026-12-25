@@ -443,6 +443,34 @@ impl Kind {
     }
 }
 
+impl Item {
+    /// What Return does with it, as its row says it. `open`: its tab has a page now; `here`: it is
+    /// the Space on screen.
+    pub fn verb(&self, open: bool, here: bool) -> &'static str {
+        match (self.kind, &self.target) {
+            (Kind::Tab, _) if open => "Switch",
+            (Kind::Tab | Kind::Open | Kind::History, _) => "Open",
+            (Kind::Search, _) => "Search",
+            (Kind::Command, Target::Action(Action::Shelf)) => "Open",
+            (Kind::Command, Target::Action(Action::ArchiveSpace)) => "Review",
+            (Kind::Command, Target::Action(Action::RenameSpace)) => "Rename",
+            (Kind::Command | Kind::Here, _) => "Run command",
+            (Kind::Space, _) if here => "Show actions",
+            (Kind::Space, _) => "Switch to Space",
+        }
+    }
+
+    /// What its row says beside the title: not what the heading over it or its verb say already.
+    pub fn detail(&self, selected: bool, here: bool) -> &str {
+        match (self.kind, self.subtitle.as_str()) {
+            (Kind::Command, "Command") => "",
+            (Kind::Space, "Space") => if here { "Current" } else { "" },
+            (Kind::Open, "Open") if selected => "",
+            (_, words) => words,
+        }
+    }
+}
+
 /// Rows of the same kind side by side, so the bar can show them under one heading. The kinds
 /// keep the order of their best row and the rows keep their order inside a kind. With
 /// `top_hit`, the first row stays apart as the top hit and only the rest are grouped, so what

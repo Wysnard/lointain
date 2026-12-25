@@ -600,11 +600,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         "Apply"
     } else {
         match items.get(sel) {
-            Some(i) if i.kind == Kind::Tab => match i.target {
-                Target::Tab(id) if s.b.tab(id).is_some_and(|t| t.open) => "Switch",
-                _ => "Open",
-            },
-            Some(i) if i.kind == Kind::Search => "Search",
             Some(i) if matches!(&i.target, Target::Mod(m) if m.starts_with("ext:")) => {
                 let is_open = match &i.target {
                     Target::Mod(m) => crate::extensions::id_for_command(s, m)
@@ -614,17 +609,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 };
                 if is_open { "Switch" } else { "Open" }
             }
-            Some(i) if i.kind == Kind::Command => match i.target {
-                Target::Action(Action::Shelf) => "Open",
-                Target::Action(Action::ArchiveSpace) => "Review",
-                Target::Action(Action::RenameSpace) => "Rename",
-                _ => "Run",
-            },
-            Some(i) if i.kind == Kind::Here => "Run",
-            Some(i) if i.kind == Kind::Space => match i.target {
-                Target::Space(id) if id == s.b.active_space => "Show actions",
-                _ => "Switch to Space",
-            },
             Some(i)
                 if i.kind == Kind::Open
                     && s.config.downloads.preview_pdfs
@@ -632,7 +616,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             {
                 "Preview"
             }
-            _ => "Open",
+            // The foot has less room for it.
+            Some(i) => match i.verb(
+                matches!(i.target, Target::Tab(id) if s.b.tab(id).is_some_and(|t| t.open)),
+                matches!(i.target, Target::Space(id) if id == s.b.active_space),
+            ) {
+                "Run command" => "Run",
+                verb => verb,
+            },
+            None => "Open",
         }
     };
     let command_sel = scoped.is_none() && items.get(sel).is_some_and(|i| matches!(i.kind, Kind::Command | Kind::Here));
@@ -1092,35 +1084,19 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             && let Some(scope) = crate::appearance::subtitle_for(m)
         {
             scope
-        } else if item.kind == Kind::Command && item.subtitle == "Command" {
-            // The section heading already says it.
-            ""
-        } else if item.kind == Kind::Space && item.subtitle == "Space" {
-            if current_space { "Current" } else { "" }
-        } else if suggestion {
-            // The group heading ("DuckDuckGo suggestions") already names the provider.
-            ""
-        } else if item.kind == Kind::Open && (destination.is_some() || (selected && item.subtitle == "Open")) {
-            // The selected row's right-hand contextual action verb already says "Open".
+        } else if suggestion || (item.kind == Kind::Open && destination.is_some()) {
+            // The group heading ("DuckDuckGo suggestions") already names the provider, and the
+            // destination says what opens.
             ""
         } else {
-            item.subtitle.as_str()
+            item.detail(selected, current_space)
         };
-        let tab_verb = if tab_open { "Switch" } else { "Open" };
         let action = held_verb.or(destination).unwrap_or(match item.kind {
             Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
-            Kind::Tab => tab_verb,
             Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
-            Kind::Open => "Open",
-            Kind::Search => "Search",
-            Kind::History => "Open",
             Kind::Command if hint_row || matches!(&item.target, Target::Mod(m) if crate::settings::is_bar_error_row(m)) => "Keep typing",
             Kind::Command if appearance_row => "Apply",
-            Kind::Command if matches!(item.target, Target::Action(Action::Shelf)) => "Open",
-            Kind::Command if matches!(item.target, Target::Action(Action::ArchiveSpace)) => "Review",
-            Kind::Command if matches!(item.target, Target::Action(Action::RenameSpace)) => "Rename",
-            Kind::Command | Kind::Here => "Run command",
-            Kind::Space => if current_space { "Show actions" } else { "Switch to Space" },
+            _ => item.verb(tab_open, current_space),
         });
         let it = item.clone();
         // Right opens this command or space's follow-up; clicking the cap does the same.

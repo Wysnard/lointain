@@ -20,8 +20,8 @@ test = false
 [dependencies]
 lointain-core = { workspace = true }
 lointain-ui = { workspace = true }
-# As the site has it: the pinned rev, without what a page has no use for. `icons` draws the icons, without the rest of `svg`.
-rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["accessibility", "embedded-fonts", "icons", "text-edit"] }
+# As the site has it: the pinned rev, without what a page has no use for. `uber-shaders`: without it, text and icons are not drawn while they fade or move. `icons` draws the icons, without the rest of `svg`.
+rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["accessibility", "embedded-fonts", "icons", "text-edit", "uber-shaders"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["tooling", "metal-backend", "png"] }
