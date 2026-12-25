@@ -11,6 +11,7 @@ pub mod answer;
 pub mod appearance;
 pub mod audio;
 pub mod bar;
+pub mod bar_modifiers;
 pub mod bar_numbers;
 pub mod bookmark_import;
 pub mod cli;

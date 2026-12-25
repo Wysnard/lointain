@@ -92,6 +92,8 @@ pub struct Bar {
     pub scrolled: f32,
     /// The rows wearing ⌘1 to ⌘9, as last drawn (`bar_numbers.rs`).
     pub drawn: crate::bar_numbers::Drawn,
+    /// The modifier keys down, which change its hints (`bar_modifiers.rs`).
+    pub held: crate::bar_modifiers::Held,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -560,6 +562,7 @@ impl State {
                 sent_card_rect: None,
                 scrolled: 0.0,
                 drawn: Default::default(),
+                held: Default::default(),
             },
             hovered: None,
             hovered_folder: None,

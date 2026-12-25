@@ -10,6 +10,7 @@ use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Shadow, Span, Spring, Transition, Tx, col, el, icon, memo, rich, row, text, text_input};
 
+use crate::bar_modifiers::{self as modifiers, Held};
 use crate::icons;
 use crate::look::{Edges, Look, ModeTone};
 use crate::state::{BarMode, State};
@@ -338,8 +339,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         (items, vec![], comp)
     };
     let count = if scoped.is_some() { followups.len() } else { items.len() };
+    // With ⌥ held Return is the agent's: no row has the selection, the line under them does.
+    let held = s.bar.held;
+    let to_agent = modifiers::to_agent(s);
+    let for_agent = to_agent || modifiers::wants_task(s);
     // `count` when nothing is selected.
-    let sel = if scoped.is_some() { s.bar.sel.min(count.saturating_sub(1)) } else { s.picked(&items).unwrap_or(count) };
+    let sel = if for_agent { count } else if scoped.is_some() { s.bar.sel.min(count.saturating_sub(1)) } else { s.picked(&items).unwrap_or(count) };
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
@@ -351,6 +356,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
+        None if for_agent => "Type a task for your agent",
         None => match (s.bar.mode, s.b.in_private()) {
             (BarMode::Edit, _) => "Enter an address",
             (BarMode::SplitWith, _) => "Which tab goes beside this one?",
@@ -394,6 +400,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             tx.instant();
         })
         .on_input_key(field_key)
+        .on_physical_input(modifiers::on_input)
+        .on_focus_lost(modifiers::on_focus_lost)
         .on_key_up(|s: &mut State, ev: &KeyEvent, _| {
             if ev.key == Key::Backspace {
                 s.bar.pop_swallow_repeat = false;
@@ -402,6 +410,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         });
     if let Some(ak) = active_row_key {
         field = field.active_descendant(ak.into_owned());
+    } else if to_agent {
+        field = field.active_descendant("bar-ask");
     }
 
     let input_slot = if let Some(comp) = &completion {
@@ -432,7 +442,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(sc) = scoped {
         head = head.child(scope_chip(s, &l, look_key, sc, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
     } else {
-        head = head.child(leading_glyph(s, &l, vmode, items.get(sel), tone)).child(input_slot);
+        let glyph = if for_agent { icons::agent_el(&l, lointain_core::claude_code::NAME, 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), tone) };
+        head = head.child(glyph).child(input_slot);
     }
 
     let can_scope_mode = matches!(s.bar.mode, BarMode::NewTab | BarMode::Edit | BarMode::NewSplit);
@@ -507,8 +518,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         })
         .unwrap_or(110.0);
     let bottom = s.slot.map(|r| r[1] + r[3]).unwrap_or(800.0);
-    let asks = crate::agent_task::words_in_bar(s).is_some();
-    let ask_h = if asks { ASK_H } else { 0.0 };
+    let asks = crate::agent_task::words_in_bar(s);
+    let ask_h = if asks.is_some() { ASK_H } else { 0.0 };
     let room = (bottom - top - 58.0 - 1.0 - 1.0 - FOOTER_H - ask_h - 6.0).max(ROW * 2.0 + 12.0);
     let row_h = if scoped.is_some() { ROW } else { RESULT_ROW };
     let sep = bar_line(&l);
@@ -530,6 +541,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let tops = row_tops(s, &items, &followups, &dup_tabs, list_py, list_gap, row_h, here_h);
     let in_view = rows_in_view(&tops, row_h, s.bar.scrolled, room);
     let numbers = crate::bar_numbers::draw(s, &items, &followups, in_view);
+    let numbered = numbers.iter().enumerate().any(|(i, n)| n.is_some() && i != sel);
+    // What Return does with the selected row and the keys held, where ↵ alone does something else.
+    let verb_with = |held: Held| match (items.get(sel), followups.get(sel)) {
+        (Some(it), _) => modifiers::verb(s, held, &it.target),
+        (_, Some(f)) => modifiers::followup_verb(s, held, &f.target),
+        _ => None,
+    };
+    let held_verb = verb_with(held);
     if scoped.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last_group: Option<&'static str> = None;
@@ -562,7 +581,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 extra_h += 22.0;
                 last_group = Some(g);
             }
-            list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone, numbers[i]));
+            list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone, numbers[i], held, held_verb.filter(|_| i == sel)));
         }
         if followups.is_empty() {
             let msg = if matches!(scoped, Some(BarScope::Command(CommandScope::Shelf))) {
@@ -596,7 +615,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 selected_destination = destination;
             }
             if top_hit && i == 0 {
-                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i]));
+                list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i], held, held_verb.filter(|_| i == sel)));
                 continue;
             }
             let label: Cow<'static, str> = if is_dup {
@@ -638,12 +657,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 }
                 continue;
             }
-            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i]));
+            list = list.child(result_row(s, &l, look_key, item, i, i == sel, can_tab && i == sel, bar_w, destination, numbers[i], held, held_verb.filter(|_| i == sel)));
         }
         if items.is_empty() {
             list = list.child(row().key("empty-results").h(ROW).px(12.0).center_y().child(text("Type to search the web, your tabs and commands").font(l.body()).color(l.muted)));
         }
     }
+
+    let list = if for_agent { list.opacity(0.45) } else { list };
 
     let content_h = (count as f32) * (row_h + list_gap) + extra_h;
     let list_scrolls = content_h > room;
@@ -726,6 +747,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let can_delete = followups.get(sel).is_some_and(|f| matches!(f.target, FollowupTarget::Restore(_)));
     let show_unscoped_alt = scoped.is_none() && sel < count && !splitting && !appearance_sel && !command_sel && !space_sel;
     let show_unscoped_private = show_unscoped_alt && !s.b.in_private();
+    let new_tab_differs = verb_with(Held::Command) == Some("New tab");
+    let private_differs = verb_with(Held::ShiftCommand) == Some("Private");
     let foot_sep = if l.dark { l.line } else { l.ink.alpha(0.055) };
     let foot = memo(
         "bar-foot",
@@ -740,7 +763,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             can_delete,
             show_unscoped_alt,
             show_unscoped_private,
-            tab_verb.as_deref(),
+            (tab_verb.as_deref(), held, for_agent),
+            (held_verb, numbered, new_tab_differs, private_differs),
         ),
         || {
             let mut f = row()
@@ -750,6 +774,35 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .gap(16.0)
                 .center_y()
                 .fill(if l.dark { l.ink.alpha(0.035) } else { l.ink.alpha(0.025) });
+            // Keys held: only what they do.
+            let esc = || {
+                if scoped.is_some() && !s.bar.from_space_header { hint(&l, "⌫ / esc", "Back") } else { hint(&l, "esc", "Close") }
+            };
+            let held_foot = if for_agent {
+                Some(f.clone().child(hint(&l, "⌥↵", "Ask your agent")))
+            } else {
+                held.return_keys().map(|keys| {
+                    let mut f = f.clone();
+                    if sel < count {
+                        f = f.child(hint(&l, keys, held_verb.unwrap_or(enter_verb)));
+                    }
+                    if held == Held::Command {
+                        if numbered {
+                            f = f.child(hint(&l, "⌘1–9", "Run a row"));
+                        }
+                        if private_differs {
+                            f = f.child(hint(&l, "⇧⌘↵", "Private"));
+                        }
+                        if can_delete {
+                            f = f.child(hint(&l, "⌘⌫", "Delete"));
+                        }
+                    }
+                    f
+                })
+            };
+            if let Some(f) = held_foot {
+                return f.child(el().grow(1.0)).child(esc()).border_sides([1.0, 0.0, 0.0, 0.0], foot_sep);
+            }
             if count > 1 {
                 f = f.child(hint(&l, "↑↓", if list_scrolls { "Scroll" } else { "Move" }));
             }
@@ -763,10 +816,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if can_delete {
                     f = f.child(hint(&l, "⌘⌫", "Delete"));
                 }
-                f = f.child(el().grow(1.0)).child(if s.bar.from_space_header { hint(&l, "esc", "Close") } else { hint(&l, "⌫ / esc", "Back") });
+                f = f.child(el().grow(1.0)).child(esc());
             } else {
                 if show_unscoped_alt {
-                    if !matches!(selected_destination, Some("Open new tab" | "Switch to tab")) {
+                    if new_tab_differs && selected_destination != Some("Open new tab") {
                         f = f.child(hint(&l, "⌘↵", "New tab"));
                     }
                     if show_unscoped_private {
@@ -776,7 +829,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 if let Some(verb) = tab_verb.as_deref() {
                     f = f.child(hint(&l, "→", verb));
                 }
-                f = f.child(el().grow(1.0)).child(hint(&l, "esc", "Close"));
+                f = f.child(el().grow(1.0)).child(esc());
             }
             f.border_sides([1.0, 0.0, 0.0, 0.0], foot_sep)
         },
@@ -806,7 +859,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(head.key("bar-head"))
         .child(el().key("bar-sep").w_full().h(1.0).fill(sep));
     let content = content.child(list.key("bar-list"));
-    let content = if asks { content.child(ask_strip(&l, look_key)) } else { content };
+    let content = match asks {
+        Some(words) => content.child(ask_strip(&l, look_key, to_agent.then_some(words))),
+        None => content,
+    };
     let content = content.child(foot);
     let rim = if l.dark { l.ink.alpha(0.06) } else { Color::WHITE.alpha(if blur { 0.60 } else { 0.45 }) };
     let mut glass_layer = col()
@@ -874,9 +930,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 const ASK_H: f32 = 42.0;
 
 /// The line under the results that hands what is typed to the person's agent: a button, with
-/// its key. Not a row of the list, so it never takes the selection or a number.
-fn ask_strip(l: &Look, look_key: u64) -> El {
-    memo("bar-ask", look_key, || {
+/// its key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held:
+/// `sends` is then the words it would hand over.
+fn ask_strip(l: &Look, look_key: u64, sends: Option<&str>) -> El {
+    memo("bar-ask", (look_key, sends), || {
+        let title = text("Ask your agent").font(l.font(13.5, 580.0)).color(l.ink).min_w(0.0).truncate();
         let button = row()
             .key("bar-ask")
             .role("button")
@@ -894,8 +952,12 @@ fn ask_strip(l: &Look, look_key: u64) -> El {
             .cursor(Cursor::Pointer)
             .on_press(|s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, tx))
             .child(ui_bar::result_lead(icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)))
-            .child(text("Ask your agent").font(l.font(13.5, 580.0)).color(l.ink).grow(1.0).min_w(0.0).truncate())
+            .child(match sends {
+                Some(words) => ui_bar::result_words(l, title.shrink_by(0.0), words, true),
+                None => title.grow(1.0),
+            })
             .child(ui_bar::key_cap(l, "⌥↵"));
+        let button = if sends.is_some() { button.fill(selected_wash(l)).child(marker(l, l.accent, ASK_H - 9.0)) } else { button };
         row().w_full().h(ASK_H).px(8.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], bar_line(l)).child(button)
     })
 }
@@ -1189,7 +1251,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
 }
 
 #[allow(clippy::too_many_arguments)]
-fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>, number: Option<usize>) -> El {
+fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: usize, selected: bool, can_tab: bool, bar_w: f32, destination: Option<&'static str>, number: Option<usize>, held: Held, held_verb: Option<&'static str>) -> El {
     let danger = matches!(&item.target, Target::Action(Action::DeleteSpace | Action::EndPrivate | Action::SignOutSpace | Action::ForgetUnusedLogins));
     let danger_tone = danger.then(|| l.danger_tone());
     let tint = if let Some(dt) = danger_tone {
@@ -1253,10 +1315,14 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let current_space = matches!(&item.target, Target::Space(id) if *id == s.b.active_space);
     let keys = s.item_keys(item);
     let show_verb = !(can_tab && bar_w < 500.0);
+    // Only what this row draws of the keys held, so the others are not rebuilt.
+    let chord = held.return_keys().filter(|_| selected);
+    let lit = held == Held::Command && number.is_some();
     let row_version = (
         look_key,
         i,
         (selected, can_tab, show_verb, splitting, current, current_space, tab_open, s.config.downloads.preview_pdfs, destination, number),
+        (chord, held_verb, lit),
         keys.as_str(),
         item.kind as u8,
         item.title.as_str(),
@@ -1288,7 +1354,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             item.subtitle.as_str()
         };
         let tab_verb = if tab_open { "Switch" } else { "Open" };
-        let action = destination.unwrap_or(match item.kind {
+        let action = held_verb.or(destination).unwrap_or(match item.kind {
             Kind::Tab | Kind::Open | Kind::Search | Kind::History if splitting => "Open beside",
             Kind::Tab => tab_verb,
             Kind::Open if s.config.downloads.preview_pdfs && matches!(&item.target, Target::Open(u) if lointain_core::url::is_pdf_url(u)) => "Preview",
@@ -1347,7 +1413,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
             r = r.shortcut_hint(format!("⌘{n}"));
             // The selected row says ↵ there instead.
             if !selected {
-                r = r.child(ui_bar::row_number(l, n));
+                r = r.child(ui_bar::row_number(l, n, lit));
             }
         }
         if selected {
@@ -1378,7 +1444,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
                 if can_tab {
                     r = r.child(el().w(1.0).h(12.0).fill(bar_line(l)).shrink_by(0.0));
                 }
-                r = r.child(memo("row-action", (action, danger, show_verb, look_key), || ui_bar::action_cue(l, action, danger_tone, show_verb)));
+                r = r.child(memo("row-action", (action, danger, show_verb, look_key, chord), || ui_bar::action_cue(l, action, danger_tone, show_verb, chord)));
             }
         }
         r
@@ -1386,7 +1452,7 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
 }
 
 #[allow(clippy::too_many_arguments)]
-fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>, number: Option<usize>) -> El {
+fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usize, selected: bool, scope_tone: Option<ModeTone>, number: Option<usize>, held: Held, held_verb: Option<&'static str>) -> El {
     let danger_tone = item.danger.then(|| l.danger_tone());
     let tone = if item.danger {
         danger_tone
@@ -1508,10 +1574,14 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
     };
     let current = matches!(&item.target, FollowupTarget::Mod(m) if crate::appearance::is_active(s, m))
         || item.action_label == "Current";
+    // Only what this row draws of the keys held, so the others are not rebuilt.
+    let chord = held.return_keys().filter(|_| selected);
+    let lit = held == Held::Command && number.is_some();
     let row_version = (
         look_key,
         i,
         (selected, item.danger, current, item.kind as u8, number),
+        (chord, held_verb, lit),
         tone.map(tone_key),
         item.title.as_str(),
         item.subtitle.as_str(),
@@ -1571,25 +1641,26 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             r = r.child(text(badge).font(l.font(11.0, 500.0)).color(l.muted));
         }
         if selected {
+            let action = held_verb.unwrap_or(item.action_label);
             let action_ink = if let Some(dt) = danger_tone { dt.ink } else { l.muted };
             r = r
                 .fill(tone.map_or_else(|| selected_wash(l), |t| t.row_fill))
                 .child(marker(l, tone.map_or(l.accent, |t| t.ink), ROW));
             if !current {
-                r = r.child(memo("row-action", (item.action_label, item.danger, look_key), || {
+                r = r.child(memo("row-action", (action, item.danger, look_key, chord), || {
                     row()
                         .shrink_by(0.0)
                         .gap(8.0)
                         .center_y()
-                        .child(text(item.action_label).font(l.font(12.0, if item.danger { 600.0 } else { 450.0 })).color(action_ink))
-                        .child(return_cap(l, item.danger))
+                        .child(text(action).font(l.font(12.0, if item.danger { 600.0 } else { 450.0 })).color(action_ink))
+                        .child(return_cap(l, item.danger, chord))
                 }));
             }
         }
         if let Some(n) = number {
             r = r.shortcut_hint(format!("⌘{n}"));
             if !selected {
-                r = r.child(ui_bar::row_number(l, n));
+                r = r.child(ui_bar::row_number(l, n, lit));
             }
         }
         if let FollowupTarget::Restore(id) = item.target {

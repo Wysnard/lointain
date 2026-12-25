@@ -1359,6 +1359,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ask-bar", |s| {
         demo_ask_bar(s);
     }),
+    // The same with ⌥ held: the agent's line has the selection. And ⌘ held over a search.
+    ("ask-bar-option", |s| {
+        demo_ask_bar(s);
+        s.bar.held = crate::bar_modifiers::Held::Option;
+    }),
+    ("bar-command-held", |s| {
+        demo_ask_bar(s);
+        s.bar.query = rune::TextEdit::new("rune");
+        s.bar.last_len = 4;
+        s.bar.held = crate::bar_modifiers::Held::Command;
+    }),
     ("ask-bar-private", |s| {
         demo_private(s);
         demo_ask_bar(s);

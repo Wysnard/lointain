@@ -650,7 +650,7 @@ examples! {
     /// Return
     /// In red, when Return destroys something.
     fn key_cap_return(l, _) {
-        row().gap(8.0).child(bar::return_cap(l, false)).child(bar::return_cap(l, true))
+        row().gap(8.0).child(bar::return_cap(l, false, None)).child(bar::return_cap(l, true, None))
     }
 
     /// Tab row
@@ -713,7 +713,7 @@ examples! {
         let r = bar::result_row(14.0)
             .child(bar::result_lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))))
             .child(bar::result_words(l, title, "rust-lang.github.io", true));
-        bar::select_row(r, l, None).child(bar::action_cue(l, "Switch", None, true)).max_w(560.0)
+        bar::select_row(r, l, None).child(bar::action_cue(l, "Switch", None, true, None)).max_w(560.0)
     }
 
     /// At rest
@@ -723,8 +723,19 @@ examples! {
         bar::result_row(14.0)
             .child(bar::result_lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))))
             .child(bar::result_words(l, title, "rust-lang.github.io", false))
-            .child(bar::row_number(l, 3))
+            .child(bar::row_number(l, 3, false))
             .max_w(560.0)
+    }
+
+    /// While ⌘ is held
+    /// The selected row says what ⌘↵ does, and the numbers of the others light up.
+    fn result_row_held(l, _) {
+        let line = |title: &str, selected| bar::result_row(14.0)
+            .child(bar::result_lead(icon(&icons::SEARCH, 16.0).color(bar::icon_ink(l))))
+            .child(bar::result_words(l, bar::result_title(l, title, selected, l.ink), "", selected));
+        col().gap(2.0).max_w(560.0)
+            .child(bar::select_row(line("rust async", true), l, None).child(bar::action_cue(l, "New tab", None, true, Some("⌘↵"))))
+            .child(line("rust async book", false).child(bar::row_number(l, 2, true)))
     }
 
     /// Destructive
@@ -734,6 +745,6 @@ examples! {
         let r = bar::result_row(14.0)
             .child(bar::result_lead(icon(&icons::TRASH, 16.0).color(red.ink)))
             .child(bar::result_words(l, bar::result_title(l, "Delete Space", true, red.ink), "", true));
-        bar::select_row(r, l, Some(red)).child(bar::action_cue(l, "Run command", Some(red), true)).max_w(560.0)
+        bar::select_row(r, l, Some(red)).child(bar::action_cue(l, "Run command", Some(red), true, None)).max_w(560.0)
     }
 }

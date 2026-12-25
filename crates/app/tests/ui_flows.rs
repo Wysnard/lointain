@@ -13,6 +13,8 @@ mod archived_spaces;
 mod ask_agent;
 #[path = "ui_flows/audio_tabs.rs"]
 mod audio_tabs;
+#[path = "ui_flows/bar_modifiers.rs"]
+mod bar_modifiers;
 #[path = "ui_flows/bar_numbers.rs"]
 mod bar_numbers;
 #[path = "ui_flows/bookmark_import.rs"]
