@@ -1525,6 +1525,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("site-agent", |s| {
         let fid = demo_welcome_run(s);
         crate::agent_rows::say(s, fid, "comparing the Sunday trains");
+        // The site draws its own page over the window's: the agent is where that leaves it seen.
+        demo_put_away(s);
     }),
     ("ask-keys", |s| {
         demo_failed(s, Outcome::Offline, None);
@@ -3855,9 +3857,13 @@ fn demo_card(s: &mut State) {
 
 fn demo_welcome_task(s: &mut State) {
     let fid = demo_welcome_run(s);
-    crate::agent_rows::say(s, fid, "Comparing the Sunday timetables");
-    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
+    for (id, said) in s.b.current().folder(fid).map(|f| f.tabs.clone()).unwrap_or_default().into_iter().zip(["bus 180 until 23:10", "last train at 22:32"]) {
+        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);
+        crate::agent_rows::say(s, fid, said);
+    }
+    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.".into())));
     demo_task_over(s);
+    demo_card(s);
 }
 
 /// The other previews' Space with a task at work beside its article.

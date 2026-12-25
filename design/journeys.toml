@@ -292,28 +292,52 @@ mark = "bar"
 note = "The selection leaves the list for the agent's line, so it is clear where Return will send the words."
 
 [[journey.row.step]]
-name = "Follow the Agent tab"
-scene = "agent-chat-working"
-mark = "page"
-note = "Watch recent steps and stop the run here."
+name = "Keep browsing"
+scene = "agent-pill"
+mark = "agent-pill"
+note = "A pill says what the agent is doing. Its tabs are in a folder of their own, and the person stays on their page."
 
 [[journey.row.step]]
-name = "It asks first"
-scene = "agent-chat-question"
-mark = "page"
-note = "It can stop to ask. The question is quoted as the agent's own words, and nothing goes on until it is answered."
+name = "Out of the way"
+scene = "agent-pill-minimized"
+mark = "agent-minimized"
+note = "Minimized, it is a line in the sidebar and nothing is over the page. It does not come back for progress."
+
+[[journey.row.step]]
+name = "It needs a yes"
+scene = "agent-pill-asks"
+mark = "agent-pill"
+note = "It grows back before a risky step, without taking the keys. Put off, it waits as “Needs you”."
+
+[[journey.row.step]]
+name = "Look in, add something"
+scene = "agent-card"
+mark = "agent-card"
+note = "⌥↵ opens it: what it found in each tab, and a field to add to the task while it works."
+
+[[journey.row.step]]
+name = "Ask for something else"
+scene = "ask-bar-busy"
+mark = "bar"
+note = "One agent a Space: new words join its task, or come next."
 
 [[journey.row.step]]
 name = "It answers"
-scene = "agent-chat"
-mark = "page"
-note = "Read the full answer, copy it or ask a follow-up here. The pages stay open in the Space."
+scene = "agent-pill-answered"
+mark = "agent-pill"
+note = "The answer comes back in one line, and its folder closes."
 
 [[journey.row.step]]
 name = "The whole answer"
-scene = "ask-answer"
-mark = "confirm-dialog"
-note = "A long answer opens over the page, with what was asked."
+scene = "agent-card-answered"
+mark = "agent-card"
+note = "The rest of the answer, its tabs, a follow-up, and what to do with the folder: keep it or let it go."
+
+[[journey.row.step]]
+name = "It could not run"
+scene = "agent-pill-signed-out"
+mark = "agent-pill"
+note = "Why, and the one thing to do. The request is kept."
 
 [[journey]]
 number = 3

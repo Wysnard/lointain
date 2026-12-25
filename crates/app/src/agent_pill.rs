@@ -566,13 +566,14 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     cx.reduced_motion(reduced_motion);
     let l = crate::view::look(s);
     cx.focus_ring(2.0, 1.0, l.accent);
-    let root = col().w_full().h_full().justify_end().items_center();
+    let root = el().w_full().h_full();
     let card_w = s.slot.map_or(crate::WINDOW.0, |r| r[2]);
     let Some((.., shape)) = over_the_page(s) else { return root };
-    match floating(s, &l, width(shape, card_w), false, reduced_motion) {
-        Some(p) => root.child(p),
-        None => root,
-    }
+    let Some(p) = floating(s, &l, width(shape, card_w), false, reduced_motion) else { return root };
+    // Laid out in all the room it may have, not in the window's: the window follows its size, so
+    // a longer line must not be cut to fit the last one.
+    let ((win_w, win_h), room, tall) = (cx.window_size(), width(shape, card_w), 480.0);
+    root.child(col().absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center().child(p))
 }
 
 /// The same inside the main window, for headless runs.
@@ -644,8 +645,12 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
             if let Some(r) = &run {
                 b = b.child(words(l, step(s, fid, r), 18.0, 600.0).key("agent-now").max_lines(2));
             }
-            for w in task.added.iter().rev().take(2).rev() {
+            if let Some(w) = task.added.last() {
                 b = b.child(quiet(l, format!("You added: “{w}”"), 13.0).key("agent-added").max_lines(1));
+            }
+            if let Some(next) = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty()) {
+                let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
+                b = b.child(quiet(l, format!("Next: “{}”{more}", next[0]), 13.0).key("agent-next").max_lines(1));
             }
             b
         }
@@ -811,4 +816,30 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tx.instant();
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pill's window follows the pill: whatever size the window has, the pill is laid out at
+    /// its own, so a longer line is not cut to fit the last one, and the size settles at once.
+    #[test]
+    fn the_pill_finds_its_own_size_in_any_window() {
+        use rune::{Env, Runtime};
+        let mut sizes = vec![];
+        for window in [(120.0, PILL_H), (300.0, PILL_H), (PILL_W, 220.0)] {
+            let mut s = State::demo();
+            let fid = agent_task::ask(&mut s, "Find a hall", 0.0).unwrap();
+            agent_rows::say(&mut s, fid, "comparing the prices of four halls for 40 people in March");
+            s.bar_inline = false;
+            let mut rt = Runtime::new(s, overlay_view, window, Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.1);
+            let line = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-line")).unwrap();
+            assert!(line.rect[2] > 300.0, "{window:?}: the line is whole, {:?}", line.rect);
+            sizes.push(rt.state.pills.measured.unwrap());
+        }
+        assert!(sizes.windows(2).all(|w| w[0] == w[1]), "{sizes:?}");
+    }
 }

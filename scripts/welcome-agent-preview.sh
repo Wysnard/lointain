@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The welcome's preview of a task, `crates/app/assets/welcome/Agent.jpg`: the window of the
 # `welcome-agent-preview` scene, at the size of the other previews. Run it after the sidebar or
-# the Agent tab changes.
+# the agent's pill changes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build -q -p lointain --features tooling
