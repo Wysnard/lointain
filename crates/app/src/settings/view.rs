@@ -1,4 +1,4 @@
-pub(super) use lointain_ui::inputs::{active_accent, muted_fg, quiet_line, segmented, toggle_switch};
+pub(super) use lointain_ui::inputs::{Segmented, Switch, active_accent, muted_fg, quiet_line};
 use lointain_ui::button::{Button, IconButton};
 
 use super::*;
@@ -806,53 +806,26 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         };
         let effective_level = if solid_private || reduced_transparency { "none" } else { s.config.transparency.as_str() };
         let opts: Vec<(&'static str, String)> = TRANSPARENCY.iter().map(|&(v, _)| (v, cap_title(v))).collect();
-        let seg = segmented(
-            l,
-            r,
-            "settings-glass",
-            &opts,
-            effective_level,
-            disabled,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-glass").options(opts.clone()).current(effective_level).stretch(compact || narrow).disabled(disabled).pick(|s: &mut State, val, tx| {
                 set_transparency(s, val);
                 tx.animated();
-            },
-        );
+            });
         rows.push(appearance_row(l, "Window transparency", note, seg, compact || narrow));
     }
 
     if matches_query(query, "page colour color scheme light dark mode system websites macos appearance") {
-        let seg = segmented(
-            l,
-            r,
-            "settings-scheme",
-            &[("light", "Light".into()), ("system", "System".into()), ("dark", "Dark".into())],
-            &s.config.pages.scheme,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-scheme").options([("light", "Light"), ("system", "System"), ("dark", "Dark")]).current(&s.config.pages.scheme).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_page_scheme(s, val);
                 tx.animated();
-            },
-        );
+            });
         rows.push(appearance_row(l, "Page colour scheme", None, seg, compact || narrow));
     }
 
     if matches_query(query, "private browsing look night theme dark incognito appearance") {
-        let seg = segmented(
-            l,
-            r,
-            "settings-private",
-            &[("night", "Night".into()), ("theme", "Air".into())],
-            &s.config.private.look,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-private").options([("night", "Night"), ("theme", "Air")]).current(&s.config.private.look).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_private_look(s, val);
                 tx.animated();
-            },
-        );
+            });
         rows.push(appearance_row(l, "Private browsing look", None, seg, compact || narrow));
     }
 
@@ -861,10 +834,10 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             l,
             "Show labels on icon pickers",
             None,
-            toggle_switch(l, "settings-toggle-icon-labels", "Show labels on icon pickers", s.config.icon_labels, |s, tx| {
+            Switch::new(l, "Show labels on icon pickers").on(s.config.icon_labels).press(|s: &mut State, tx| {
                 toggle_icon_labels(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-icon-labels"),
             false,
         ));
     }
@@ -1444,19 +1417,10 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             lointain_core::config::Suggest::Off => "off",
             lointain_core::config::Suggest::Url(_) => "custom",
         };
-        let sug_seg = segmented(
-            l,
-            r,
-            "settings-search-suggest-mode",
-            &[("auto", "Auto".into()), ("off", "Off".into())],
-            sug_mode,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let sug_seg = Segmented::new(l, "settings-search-suggest-mode").options([("auto", "Auto"), ("off", "Off")]).current(sug_mode).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_search_suggest_mode(s, val);
                 tx.animated();
-            },
-        );
+            });
         let sug_err = field_has_err(s, &FeedbackField::SearchSuggest);
         let current_sug_url = match &s.config.search.suggest {
             lointain_core::config::Suggest::Url(u) => u.as_str(),
@@ -1539,10 +1503,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         startup_rows.push(compact_toggle_row(
             l,
             "Restore previous session",
-            toggle_switch(l, "settings-toggle-restore", "Restore previous session", s.config.restore_session, |s, tx| {
+            Switch::new(l, "Restore previous session").on(s.config.restore_session).press(|s: &mut State, tx| {
                 toggle_restore_session(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-restore"),
         ));
     }
 
@@ -1550,10 +1514,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         startup_rows.push(compact_toggle_row(
             l,
             "Ask your agent (⌥↵, runs Claude Code)",
-            toggle_switch(l, "settings-toggle-ask-agent", "Ask your agent from the command bar", s.config.agents.ask, |s, tx| {
+            Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
                 toggle_ask_agent(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-ask-agent"),
         ));
     }
 
@@ -1561,10 +1525,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         startup_rows.push(compact_toggle_row(
             l,
             "Show sidebar on launch",
-            toggle_switch(l, "settings-toggle-sidebar-visible", "Show sidebar on launch", s.config.sidebar.visible, |s, tx| {
+            Switch::new(l, "Show sidebar on launch").on(s.config.sidebar.visible).press(|s: &mut State, tx| {
                 toggle_sidebar_visible(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-sidebar-visible"),
         ));
     }
 
@@ -1648,19 +1612,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 
     if matches_query(query, "sidebar side position left right edge layout general") {
-        let side_seg = segmented(
-            l,
-            r,
-            "settings-sidebar-side",
-            &[("left", "Left".into()), ("right", "Right".into())],
-            &s.config.sidebar.side,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let side_seg = Segmented::new(l, "settings-sidebar-side").options([("left", "Left"), ("right", "Right")]).current(&s.config.sidebar.side).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_side(s, val);
                 tx.animated();
-            },
-        );
+            });
         startup_rows.push(setting_row(
             s,
             l,
@@ -1677,10 +1632,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             l,
             "Swipe between spaces",
             "Swipe sideways with two fingers on the sidebar to move to the next or previous space.",
-            toggle_switch(l, "settings-toggle-swipe-spaces", "Swipe between spaces", s.config.sidebar.swipe_spaces, |s, tx| {
+            Switch::new(l, "Swipe between spaces").on(s.config.sidebar.swipe_spaces).press(|s: &mut State, tx| {
                 toggle_swipe_spaces(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-swipe-spaces"),
             false,
         ));
     }
@@ -1740,7 +1695,6 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 
 /// 2b. Tabs: sleeping tabs & awake working-set limit
 fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
     let mut rows: Vec<El> = vec![];
     if matches_query(query, "tabs sleep tabs after sleeping asleep wake unload suspend memory idle never minutes hours general") {
         let minutes = s.config.tabs.sleep_after;
@@ -1749,21 +1703,12 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             .zip(lointain_core::settings::SLEEP_AFTER_CHOICES)
             .map(|(key, (_, label))| (*key, (*label).to_string()))
             .collect();
-        let sleep_seg = segmented(
-            l,
-            r,
-            "settings-sleep-after",
-            &options,
-            &minutes.to_string(),
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let sleep_seg = Segmented::new(l, "settings-sleep-after").options(options.clone()).current(&minutes.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 if let Ok(minutes) = val.parse::<u32>() {
                     set_sleep_after(s, minutes);
                 }
                 tx.animated();
-            },
-        );
+            });
         let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
             s,
             l,
@@ -1791,21 +1736,12 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
             .zip(lointain_core::settings::MAX_AWAKE_CHOICES)
             .map(|(key, (_, label))| (*key, (*label).to_string()))
             .collect();
-        let awake_seg = segmented(
-            l,
-            r,
-            "settings-max-awake",
-            &options,
-            &count.to_string(),
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let awake_seg = Segmented::new(l, "settings-max-awake").options(options.clone()).current(&count.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 if let Ok(count) = val.parse::<u32>() {
                     set_max_awake(s, count);
                 }
                 tx.animated();
-            },
-        );
+            });
         let mut block = col().w_full().min_w(0.0).gap(8.0).child(setting_row(
             s,
             l,
@@ -1852,7 +1788,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
         .zip(lointain_core::settings::KEEP_DAYS_CHOICES)
         .map(|(key, (_, label))| (*key, (*label).to_string()))
         .collect();
-    let seg = segmented(l, s.theme.radius.control, "settings-keep-days", &options, &days.to_string(), false, compact || narrow, |s: &mut State, val, tx| {
+    let seg = Segmented::new(l, "settings-keep-days").options(options.clone()).current(&days.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
             set_keep_days(s, days);
         }
@@ -1889,7 +1825,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
         .zip(lointain_core::settings::KEEP_HISTORY_CHOICES)
         .map(|(key, (_, label))| (*key, (*label).to_string()))
         .collect();
-    let seg = segmented(l, s.theme.radius.control, "settings-keep-history", &options, &days.to_string(), false, compact || narrow, |s: &mut State, val, tx| {
+    let seg = Segmented::new(l, "settings-keep-history").options(options.clone()).current(&days.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
             set_keep_history(s, days);
         }
@@ -1990,10 +1926,10 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
         dl_rows.push(compact_toggle_row(
             l,
             "Show downloads in sidebar",
-            toggle_switch(l, "settings-toggle-downloads-sidebar", "Show downloads in sidebar", s.config.downloads.sidebar, |s, tx| {
+            Switch::new(l, "Show downloads in sidebar").on(s.config.downloads.sidebar).press(|s: &mut State, tx| {
                 toggle_downloads_sidebar(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-downloads-sidebar"),
         ));
     }
 
@@ -2003,10 +1939,10 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
             l,
             "Open saved PDFs in Lointain",
             "PDFs you download or open from your Mac show in a tab. PDFs on websites always show in a tab.",
-            toggle_switch(l, "settings-toggle-preview-pdfs", "Open saved PDFs in Lointain", s.config.downloads.preview_pdfs, |s, tx| {
+            Switch::new(l, "Open saved PDFs in Lointain").on(s.config.downloads.preview_pdfs).press(|s: &mut State, tx| {
                 toggle_preview_pdfs(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-preview-pdfs"),
             false,
         ));
     }
@@ -2152,24 +2088,15 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
     let r = s.theme.radius.control;
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
         let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
-        let prov_seg = segmented(
-            l,
-            r,
-            "settings-ai-provider",
-            &[
-                ("none", "None".into()),
-                ("openrouter", "OpenRouter".into()),
-                ("chatgpt", "ChatGPT".into()),
-                ("ollama", "Ollama".into()),
-            ],
-            current_provider,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let prov_seg = Segmented::new(l, "settings-ai-provider").options([
+                ("none", "None"),
+                ("openrouter", "OpenRouter"),
+                ("chatgpt", "ChatGPT"),
+                ("ollama", "Ollama"),
+            ]).current(current_provider).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_ai_provider(s, val);
                 tx.animated();
-            },
-        );
+            });
         let ep_err = field_has_err(s, &FeedbackField::AiEndpoint);
         let ai_dirty = s.settings.ai_model.text.trim() != s.config.ai.model
             || s.settings.ai_endpoint.text.trim() != s.config.ai.endpoint;
@@ -2740,27 +2667,18 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             l,
             "Show the extension dock in the sidebar",
             "Keep installed extensions in a scrolling dock above the Spaces bar.",
-            toggle_switch(l, "settings-toggle-sidebar-ext", "Show the extension dock in the sidebar", s.config.sidebar.extensions, |s, tx| {
+            Switch::new(l, "Show the extension dock in the sidebar").on(s.config.sidebar.extensions).press(|s: &mut State, tx| {
                 toggle_sidebar_extensions(s);
                 tx.animated();
-            }),
+            }).key("settings-toggle-sidebar-ext"),
             false,
         ));
     }
     if matches_query(query, "sidebar extension open tab page popover popup bitwarden") {
-        let seg = segmented(
-            l,
-            r,
-            "settings-extension-open",
-            &[("popover", "Popup over page".into()), ("tab", "Full tab".into())],
-            &s.config.sidebar.extension_open,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-extension-open").options([("popover", "Popup over page"), ("tab", "Full tab")]).current(&s.config.sidebar.extension_open).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_extension_open(s, val);
                 tx.animated();
-            },
-        );
+            });
         toolbar_rows.push(setting_row(
             s,
             l,
@@ -2771,19 +2689,10 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         ));
     }
     if matches_query(query, "sidebar extension popup corner left right placement position") {
-        let seg = segmented(
-            l,
-            r,
-            "settings-popup-side",
-            &[("right", "Top right".into()), ("left", "Top left".into())],
-            &s.config.sidebar.popup,
-            false,
-            compact || narrow,
-            |s: &mut State, val, tx| {
+        let seg = Segmented::new(l, "settings-popup-side").options([("right", "Top right"), ("left", "Top left")]).current(&s.config.sidebar.popup).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_sidebar_popup(s, val);
                 tx.animated();
-            },
-        );
+            });
         toolbar_rows.push(setting_row(
             s,
             l,
@@ -2840,10 +2749,10 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                             .wrap(),
                     ),
             )
-            .child(toggle_switch(l, "settings-toggle-mods", "Enable Luau mods", s.config.mods.enabled, |s, tx| {
+            .child(Switch::new(l, "Enable Luau mods").on(s.config.mods.enabled).press(|s: &mut State, tx| {
                 toggle_mods_enabled(s);
                 tx.animated();
-            }));
+            }).key("settings-toggle-mods"));
 
         let mut card = col()
             .key("settings-card-luau-mods")

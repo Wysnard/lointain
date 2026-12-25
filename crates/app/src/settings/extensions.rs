@@ -11,7 +11,7 @@
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
 use lointain_ui::button::{Button, IconButton};
-use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, toggle_switch};
+use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -62,7 +62,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         .shrink_by(0.0)
         .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.ink } else { muted_fg(l) }))
         .child(
-            toggle_switch(l, "settings-ext-devmode", "Developer mode", dev, move |s: &mut State, tx| {
+            Switch::new(l, "Developer mode").on(dev).press(move |s: &mut State, tx| {
                 if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
                     s.notify("Developer mode is set by your organization");
                 } else {
@@ -70,7 +70,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
                     s.ext_request(ExtOp::SetDeveloperMode(on), None);
                 }
                 tx.animated();
-            })
+            }).key("settings-ext-devmode")
             .opacity(if snap.is_none() || dev_locked { 0.5 } else { 1.0 }),
         );
     let keys_btn = Button::new(l, "Keyboard shortcuts").small().icon(&icons::KEYBOARD).press(|s: &mut State, tx| {
@@ -299,7 +299,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         let tid = id.clone();
         let label = if enabled { format!("Turn off {}", i.name) } else { format!("Turn on {}", i.name) };
         ctrls.push(
-            toggle_switch(l, format!("settings-ext-toggle-{}", i.id), label, enabled, move |s: &mut State, tx| {
+            Switch::new(l, label).on(enabled).press(move |s: &mut State, tx| {
                 let Some(it) = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&tid)) else { return };
                 if !it.can_toggle() {
                     s.notify(if it.blocklisted() { "Chromium keeps this extension off" } else { "Your organization manages this extension" });
@@ -308,7 +308,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
                 let on = !it.enabled();
                 s.ext_request(ExtOp::SetEnabled { id: tid.clone(), on }, None);
                 tx.animated();
-            })
+            }).key(format!("settings-ext-toggle-{}", i.id))
             .opacity(if can && !busy { 1.0 } else { 0.5 }),
         );
     }
@@ -414,10 +414,10 @@ fn switch_row(l: &Look, title: &str, note: &str, key: String, on: bool, f: impl 
                 .child(text(title.to_string()).font(l.font(12.5, 540.0)).color(l.ink).wrap())
                 .child(text(note.to_string()).font(l.font(11.5, 430.0)).color(muted_fg(l)).wrap()),
         )
-        .child(toggle_switch(l, key, label, on, move |s, tx| {
+        .child(Switch::new(l, label).on(on).press(move |s: &mut State, tx| {
             f(s);
             tx.animated();
-        }))
+        }).key(key))
 }
 
 /// Chromium's three choices for where it runs, then the sites: the ones it asked for (each
@@ -480,12 +480,12 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                     .center_y()
                     .child(icon(&icons::GLOBE, 13.0).color(muted_fg(l)))
                     .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
-                    .child(toggle_switch(l, format!("settings-ext-site-{}-{n}", i.id), format!("Allow on {}", site_label(&site)), granted, move |s: &mut State, tx| {
+                    .child(Switch::new(l, format!("Allow on {}", site_label(&site))).on(granted).press(move |s: &mut State, tx| {
                         let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&id)).is_some_and(|i| i.hosts.iter().any(|h| h.site == pattern && h.granted));
                         let op = if now { ExtOp::RevokeSite { id: id.clone(), site: pattern.clone() } } else { ExtOp::AllowSite { id: id.clone(), site: pattern.clone() } };
                         s.ext_request(op, None);
                         tx.animated();
-                    })),
+                    }).key(format!("settings-ext-site-{}-{n}", i.id))),
             );
         }
         if i.has_all_hosts {
