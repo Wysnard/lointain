@@ -125,7 +125,15 @@ pub enum FolderCmd {
     Say { words: String },
     /// Agent run: one question on the folder's row, answered when the person presses a button, or
     /// with an error when the run ends, the wait runs out or Lointain quits.
-    Ask { question: String, yes: Option<String>, no: Option<String>, wait_secs: u64 },
+    Ask {
+        question: String,
+        /// What the person decides on: when, how much, what cannot be undone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        details: Option<String>,
+        yes: Option<String>,
+        no: Option<String>,
+        wait_secs: u64,
+    },
     /// `done` with one sentence that stays on the row until the person answers.
     DoneWith { result: String },
     /// `stop` with one sentence.
@@ -672,7 +680,7 @@ fn parse_ask(args: &[String]) -> Result<FolderCmd, String> {
         }
         i += 2;
     }
-    Ok(FolderCmd::Ask { question: question.ok_or(ASK_USAGE)?, yes, no, wait_secs })
+    Ok(FolderCmd::Ask { question: question.ok_or(ASK_USAGE)?, details: None, yes, no, wait_secs })
 }
 
 /// A folder's id on the shelf, as `folders shelf` prints it (`12` or `#12`).
@@ -1241,11 +1249,13 @@ pub struct IpcResponse {
 }
 
 impl IpcRequest {
-    /// How long this request may wait for its answer beyond the usual: `folders ask` waits for a
-    /// person, and ends early when the caller goes away.
+    /// How long this request may wait for its answer beyond the usual: `folders ask`, and an
+    /// agent's press that pays or sends, wait for a person, and ends early when the caller goes away.
     pub fn waits_for_a_person(&self) -> Option<std::time::Duration> {
         match self {
             IpcRequest::AsAgent { req, .. } => req.waits_for_a_person(),
+            // Lointain may hold it until the person says yes; any other is answered at once.
+            IpcRequest::Click { .. } | IpcRequest::Type { submit: true, .. } => Some(std::time::Duration::from_secs(crate::agent_row::MAX_WAIT_SECS)),
             IpcRequest::Folder { cmd: FolderCmd::Ask { wait_secs, .. } } => Some(std::time::Duration::from_secs((*wait_secs).min(crate::agent_row::MAX_WAIT_SECS))),
             _ => None,
         }
@@ -1623,13 +1633,15 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
   };
   const href = named.tagName === 'A' ? named.getAttribute('href') || '' : '';
   const card = '[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card-number" i],input[name*="card_number" i],input[name*="cvc" i],input[name*="cvv" i]';
-  const get = !!form && form.hasAttribute('action') && form.method === 'get';
+  const quest = (n) => !!n && (n.type === 'search' || n.getAttribute('role') === 'searchbox' || !!n.closest('[role=search],search') || /^(q|query|search|s)$/i.test(n.name || ''));
   return {
     ok: true,
     words: says(button),
     link: !SUBMIT && /^(https?:|\/|\.|\?|[\w-]+[\/.])/i.test(href),
     card: (SUBMIT || sends) && !!form && [...form.querySelectorAll(card)].some((n) => n.type !== 'hidden'),
-    search: !!form && (form.getAttribute('role') === 'search' || !!form.closest('[role=search],search') || !!form.querySelector('input[type=search]') || get),
+    // Its own button or field, not one that shares a form with a search.
+    search: SUBMIT ? quest(el) : !!named.closest('[role=search],search') || (sends && !!form && [...form.elements].filter((n) => n.matches('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).every(quest) && [...form.elements].some(quest)),
+    message: SUBMIT && !button && !quest(el) && (el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('role') === 'textbox' || el.tagName === 'INPUT'),
   };"#;
 
 const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false, error: 'that element is disabled: a click does nothing' };

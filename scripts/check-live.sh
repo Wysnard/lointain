@@ -472,7 +472,7 @@ run_18() {
   srv=$!; disown $srv
   local site="http://127.0.0.1:$port/task" said="$home/agent.log"
   LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$out/shots" \
-    launch 27 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #next; click #trash; read; finish Booked.,5.5:pill?,5.6:shot=pill,6:pill-away,6.4:pill?,6.6:add=only with parking,10:pill?,10.2:shot=asks,10.4:answers-seen,12.4:reply=yes,14.5:pill?,14.6:answers-seen,16.6:reply=no,18.5:pill?,18.6:answers-seen,20.6:reply=no,23:pill?,23.2:shot=done,23.5:tasks?" "$site/index.html"
+    launch 33 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #next; click #trash; click #hash; enter #chat hi; read; finish Booked.,5.5:pill?,5.6:shot=pill,6:pill-away,6.4:pill?,6.6:add=only with parking,10:pill?,10.2:shot=asks,10.4:answers-seen,12.2:reply=yes,14:pill?,14.1:answers-seen,15.9:reply=no,17.5:pill?,17.6:answers-seen,19.4:reply=no,21:pill?,21.1:answers-seen,22.9:reply=no,24.5:pill?,24.6:answers-seen,26.4:reply=no,29:pill?,29.2:shot=done" "$site/index.html"
   kill $srv 2>/dev/null
   local pills; pills=$(grep -F '[poke] pill ' "$log")
   nth() { sed -n "$1p" <<<"$pills"; }
@@ -481,8 +481,10 @@ run_18() {
   if nth 3 | grep -q 'shape=Grown .*window=Some.*Press “Confirm booking” on 127.0.0.1?'; then ok "it grows back for a press that books"; else bad "not held: $(nth 3)"; fi
   if nth 4 | grep -q 'Press “Continue”'; then ok "a form that takes a card is held whatever its button says"; else bad "not held: $(nth 4)"; fi
   if nth 5 | grep -q 'Press “Delete my account”'; then ok "a button that is only an icon is held by its name"; else bad "not held: $(nth 5)"; fi
-  if nth 6 | grep -q 'shape=Pill phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 6)"; fi
-  if grep -qF 'pressed: basket search read-more confirm' "$said" && ! grep -qE 'pressed:[a-z -]*(next|trash)' "$said"; then ok "what looks was pressed, a yes was, a no was not"; else bad "pressed: $(grep -o 'pressed:[a-z -]*' "$said" | tail -1)"; fi
+  if nth 6 | grep -q 'Press “Pay now”'; then ok "a form that goes nowhere is no search"; else bad "not held: $(nth 6)"; fi
+  if nth 7 | grep -q 'Send this message'; then ok "Return in a message box is held"; else bad "not held: $(nth 7)"; fi
+  if nth 8 | grep -q 'shape=Pill phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 8)"; fi
+  if grep -qF 'pressed: basket search read-more confirm' "$said" && ! grep -qE 'pressed:[a-z -]*(next|trash|hash|sent)' "$said"; then ok "what looks was pressed, a yes was, a no was not"; else bad "pressed: $(grep -o 'pressed:[a-z -]*' "$said" | tail -1)"; fi
   if [ "$(grep -c 'just added to your task: .*only with parking' "$said")" = 1 ]; then ok "what was added reached the agent, once"; else bad "added words: $(grep -c 'only with parking' "$said")"; fi
 }
 

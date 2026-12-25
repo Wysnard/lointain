@@ -213,6 +213,8 @@ pub struct Question {
     pub deadline_ms: u64,
     /// Lointain asks, about a press it holds: its own words, drawn unquoted.
     pub ours: bool,
+    /// What the agent says there is to decide on.
+    pub details: Option<String>,
 }
 
 /// How a question ended. Each open question gets exactly one.
@@ -277,8 +279,16 @@ impl Desk {
         self.issued += 1;
         let (yes, no) = (answer_label(yes, "Yes"), answer_label(no, "No"));
         let deadline_ms = now_ms.saturating_add(wait_ms.min(MAX_WAIT_SECS * 1000));
-        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms, ours: false });
+        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms, ours: false, details: None });
         Ok(self.issued)
+    }
+
+    /// Says under question `id` what there is to decide on.
+    pub fn explain(&mut self, fid: FolderId, id: u64, details: &str) {
+        let details = agent_text(details, MAX_RESULT);
+        if let Some(q) = self.open.get_mut(&fid).filter(|q| q.id == id && !details.is_empty()) {
+            q.details = Some(details);
+        }
     }
 
     /// Lointain's own question on the run over `fid`, about a press it holds. `None` while the
@@ -289,10 +299,10 @@ impl Desk {
         Some(id)
     }
 
-    /// The person typed an answer to question `id` instead of pressing one. Typing is not a stray
-    /// press: it needs no guard.
+    /// The person typed an answer to question `id` instead of pressing one. The same guard: words
+    /// on their way when it came up were meant for something else.
     pub fn say(&mut self, fid: FolderId, id: u64, now_ms: u64) -> Option<Ending> {
-        self.open.get(&fid).filter(|q| q.id == id && now_ms < q.deadline_ms)?;
+        self.open.get(&fid).filter(|q| q.id == id && q.armed(now_ms) && now_ms < q.deadline_ms)?;
         self.open.remove(&fid);
         Some(Ending::Said)
     }

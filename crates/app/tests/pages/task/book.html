@@ -11,10 +11,15 @@
 <form id="booking"><input id="name" value="Sam"><button id="confirm"><span id="inner">Confirm booking</span></button></form>
 <form id="card"><input autocomplete="cc-number"><button id="next">Continue</button></form>
 <button id="trash" aria-label="Delete my account"><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
+<form action="#"><input value="1"><button id="hash">Pay now</button></form>
+<textarea id="chat"></textarea>
 <p id="log">pressed:</p>
 <script>
   for (const b of document.querySelectorAll('button,a')) b.addEventListener('click', (e) => {
     e.preventDefault();
     document.getElementById('log').textContent += ' ' + b.id;
+  });
+  document.getElementById('chat').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('log').textContent += ' sent';
   });
 </script>

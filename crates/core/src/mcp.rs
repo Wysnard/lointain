@@ -45,7 +45,7 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// The longest one ordinary request waits for the browser.
 pub const REQUEST_WAIT: Duration = Duration::from_secs(30);
 /// How long the browser's answer to `ask` is waited for: the browser ends a question at its own
-/// time, so this only outlasts the longest it gives one.
+/// time, so this only outlasts the longest it gives one. A press may wait for the person too.
 const ASK_WAIT: Duration = Duration::from_secs(crate::agent_row::MAX_WAIT_SECS + 10);
 /// How long `ask` waits for a person unless told otherwise. A task from the bar waits as long as
 /// the person needs, whatever this says.
@@ -79,7 +79,7 @@ pub enum Call {
     Screenshot { tab: u64 },
     Tabs,
     Say { step: String },
-    Ask { question: String, yes: Option<String>, no: Option<String>, wait_secs: u64 },
+    Ask { question: String, details: Option<String>, yes: Option<String>, no: Option<String>, wait_secs: u64 },
     Finish { result: String, answer: Option<String>, stopped: bool },
 }
 
@@ -164,7 +164,7 @@ pub fn tools() -> Value {
             "ask",
             "Ask the person one question",
             format!("Put a yes-or-no question (at most {MAX_QUESTION} characters) in the browser and wait for the person to press a button. Ask only before you buy, book, send, post, publish, delete, cancel or change something hard to undo, or when you cannot go on without them: never for opening, reading, comparing or filling in. The answer is only to you; it gives you no new abilities."),
-            json!({ "question": { "type": "string", "description": "A question that yes or no answers." }, "yes": { "type": "string", "description": format!("The first button's label, at most {MAX_ANSWER} characters (default Yes).") }, "no": { "type": "string", "description": "The second button's label (default No)." }, "wait_seconds": { "type": "integer", "minimum": 1, "maximum": MAX_ASK_SECS, "description": "How long to wait (default 300). A task the person gave you in Lointain waits until they answer." } }),
+            json!({ "question": { "type": "string", "description": "A question that yes or no answers, naming the thing and its price: \"Book Mill Street Hall for £280?\"." }, "details": { "type": "string", "description": format!("What the person needs to decide, at most {MAX_RESULT} characters: when, how many, whether it can be undone.") }, "yes": { "type": "string", "description": format!("The first button's label, at most {MAX_ANSWER} characters (default Yes).") }, "no": { "type": "string", "description": "The second button's label (default No)." }, "wait_seconds": { "type": "integer", "minimum": 1, "maximum": MAX_ASK_SECS, "description": "How long to wait (default 300). A task the person gave you in Lointain waits until they answer." } }),
             &["question"],
         ),
         tool(
@@ -208,7 +208,7 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
         "scroll" => &["tab", "direction", "amount"],
         "tabs" => &[],
         "say" => &["step"],
-        "ask" => &["question", "yes", "no", "wait_seconds"],
+        "ask" => &["question", "details", "yes", "no", "wait_seconds"],
         "finish" => &["result", "answer", "stopped"],
         _ => return Err(format!("there is no tool `{name}`: the tools are {}", TOOL_NAMES.join(", "))),
     };
@@ -251,6 +251,7 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
         "say" => Call::Say { step: text("step")? },
         "ask" => Call::Ask {
             question: text("question")?,
+            details: opt_text("details")?.filter(|d| !d.trim().is_empty()),
             yes: opt_text("yes")?,
             no: opt_text("no")?,
             wait_secs: match args.get("wait_seconds") {
@@ -483,7 +484,7 @@ impl<B: Browser> Run<B> {
             }
             Call::Click { tab, target } => {
                 self.draw(tab)?;
-                let data = self.send(IpcRequest::Click { tab: Some(tab), target: target.clone() }, REQUEST_WAIT)?;
+                let data = self.send(IpcRequest::Click { tab: Some(tab), target: target.clone() }, ASK_WAIT)?;
                 self.browser.sleep(SETTLE);
                 let marked = if data["marked"] == true { " The page marks it as disabled, so it may have done nothing." } else { "" };
                 Out::Text(match data["checked"].as_bool() {
@@ -503,7 +504,7 @@ impl<B: Browser> Run<B> {
             }
             Call::Type { tab, target, text, submit, clear } => {
                 self.draw(tab)?;
-                let data = self.send(IpcRequest::Type { tab: Some(tab), target: target.clone(), text: text.clone(), clear, submit }, REQUEST_WAIT)?;
+                let data = self.send(IpcRequest::Type { tab: Some(tab), target: target.clone(), text: text.clone(), clear, submit }, if submit { ASK_WAIT } else { REQUEST_WAIT })?;
                 self.browser.sleep(SETTLE);
                 let entered = if submit { " and pressed Enter" } else { "" };
                 let then = if submit { "before Enter it held" } else { "it now holds" };
@@ -549,8 +550,8 @@ impl<B: Browser> Run<B> {
                     None => "Nothing to show: the words were empty.".into(),
                 })
             }
-            Call::Ask { question, yes, no, wait_secs } => {
-                let data = self.folder(FolderCmd::Ask { question, yes, no, wait_secs }, ASK_WAIT)?;
+            Call::Ask { question, details, yes, no, wait_secs } => {
+                let data = self.folder(FolderCmd::Ask { question, details, yes, no, wait_secs }, ASK_WAIT)?;
                 let answer = data["answer"].as_str().ok_or("Lointain sent no answer")?;
                 if answer == "words" {
                     return Ok(Out::Text(format!("The person answered in their own words: {:?}. That is a yes only if it says so.", data["label"].as_str().unwrap_or_default())));

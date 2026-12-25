@@ -1426,7 +1426,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("agent-pill-held", |s| {
         let fid = demo_agent(s);
         let (reply, _) = std::sync::mpsc::channel();
-        crate::agent_rows::hold(s, fid, "Press “Confirm booking” on millstreethall.example?", 0.0, reply);
+        demo_on(s, fid, "Mill Street Hall");
+        crate::agent_rows::hold(s, fid, "Press “Confirm booking” on millstreethall.example?", 0.0, reply, Default::default());
     }),
     ("agent-pill-answered", |s| {
         demo_agent_answers(s);
@@ -3786,6 +3787,7 @@ fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
             t.title = title.into();
             t.loading = false;
         }
+        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, -20.0);
     }
     fid
 }
@@ -3830,10 +3832,18 @@ fn demo_agent(s: &mut State) -> lointain_core::FolderId {
     fid
 }
 
+/// The agent of `fid` goes back to its page titled `title`.
+fn demo_on(s: &mut State, fid: lointain_core::FolderId, title: &str) {
+    let tab = s.b.current().folder(fid).and_then(|f| f.tabs.iter().copied().find(|&t| s.b.tab(t).is_some_and(|t| t.title == title))).expect("one of its tabs");
+    crate::agent_rows::note(s, fid, tab, lointain_core::agent_row::Verb::Click, 0.0);
+}
+
 fn demo_agent_asks(s: &mut State) {
     let fid = demo_agent(s);
+    demo_on(s, fid, "Mill Street Hall");
     let (reply, _) = std::sync::mpsc::channel();
-    crate::agent_rows::ask(s, fid, "Book Mill Street Hall for Saturday 14 March, £280?", Some("Yes, book it"), Some("Not now"), 3600, 0.0, reply, Default::default());
+    crate::agent_rows::ask(s, fid, "Book Mill Street Hall for £280?", Some("Yes, book it"), Some("Not now"), 3600, 0.0, reply, Default::default());
+    crate::agent_rows::explain(s, fid, "Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.");
 }
 
 fn demo_agent_answers(s: &mut State) {
@@ -3853,6 +3863,7 @@ fn demo_card(s: &mut State) {
     s.bar.mode = state::BarMode::Agent;
     s.bar.query = rune::TextEdit::new("");
     s.bar.sel = usize::MAX;
+    crate::agent_pill::scene_card(s);
 }
 
 fn demo_welcome_task(s: &mut State) {

@@ -867,7 +867,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(el().key("bar-sep").w_full().h(1.0).fill(sep));
     let content = content.child(list.key("bar-list"));
     let content = match asks {
-        Some(words) => content.child(ask_strip(&l, look_key, to_agent.then_some(words), busy)),
+        Some(words) => {
+            // Busy, the line says what the words would join.
+            let task = crate::agent_task::busy_in(s, s.b.active_space).and_then(|f| s.b.current().folder(f)).and_then(|f| f.task.as_ref()).map(|t| t.words.as_str());
+            content.child(ask_strip(&l, look_key, to_agent, if busy { task } else { to_agent.then_some(words) }, busy))
+        }
         None => content,
     };
     let content = content.child(foot);
@@ -936,14 +940,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// The height of the line that offers the person's agent.
 const ASK_H: f32 = 42.0;
 
-/// The line under the results that hands what is typed to the person's agent: a button, with
-/// its key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held:
-/// `sends` is then the words it would hand over.
-fn ask_strip(l: &Look, look_key: u64, sends: Option<&str>, busy: bool) -> El {
-    memo("bar-ask-strip", (look_key, sends, busy), || {
+/// The line under the results that hands what is typed to the person's agent: a button, with its
+/// key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held.
+/// `about`: the words it would hand over, or, with the agent at work (`busy`, two lines), the task
+/// they would join.
+fn ask_strip(l: &Look, look_key: u64, held: bool, about: Option<&str>, busy: bool) -> El {
+    memo("bar-ask-strip", (look_key, held, about, busy), || {
         let line = |key: &'static str, name: &'static str, detail: Option<&str>, keys: &'static str, next: bool| {
             let title = text(name).font(l.font(13.5, 580.0)).color(l.ink).min_w(0.0).truncate();
-            let lit = sends.is_some() && !next;
+            let lit = held && !next;
             let lead = if next { icon(&icons::HISTORY, 15.0).color(ui_bar::icon_ink(l)) } else { icons::agent_el(l, lointain_core::claude_code::NAME, 16.0) };
             let button = row()
                 .key(key)
@@ -972,10 +977,10 @@ fn ask_strip(l: &Look, look_key: u64, sends: Option<&str>, busy: bool) -> El {
         let strip = col().w_full().px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], bar_line(l));
         if busy {
             strip.h(2.0 * ASK_H - 8.0)
-                .child(line("bar-ask", "Add to what it is doing", sends, "⌥↵", false))
+                .child(line("bar-ask", "Add to what it is doing", about, "⌥↵", false))
                 .child(line("bar-ask-next", "Do it next", Some("Starts when this task is done"), "⌥⇧↵", true))
         } else {
-            strip.h(ASK_H).child(line("bar-ask", "Ask your agent", sends, "⌥↵", false))
+            strip.h(ASK_H).child(line("bar-ask", "Ask your agent", about, "⌥↵", false))
         }
     })
 }

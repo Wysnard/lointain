@@ -490,12 +490,30 @@ enum ActiveOp {
     /// Waiting for a tab load to finish (`Loading { loading: false }`).
     GotoWait { tab: u64, saw_loading: bool, started: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// An agent is about to press something: the page is asked what it is.
-    Weigh { cdp_id: u64, fid: lointain_core::FolderId, req: Box<IpcRequest>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    /// `yes`: what the person said yes to, when it is asked again before the press they allowed.
+    Weigh { cdp_id: u64, fid: lointain_core::FolderId, req: Box<IpcRequest>, yes: Option<Held>, caller: Arc<AtomicBool>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// The press waits for the person's yes (`agent_rows::hold`). It has no time of its own: the
     /// question has.
-    Held { answer: mpsc::Receiver<IpcResponse>, req: Box<IpcRequest>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+    Held { answer: mpsc::Receiver<IpcResponse>, fid: lointain_core::FolderId, what: Held, asked: Asked, req: Box<IpcRequest>, caller: Arc<AtomicBool>, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
     /// Waiting for a condition (`WaitSpec`).
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check: Instant, deadline: Instant, reply: mpsc::Sender<IpcResponse> },
+}
+
+/// The press the person was asked about: a yes is to this button of this page and to no other.
+#[derive(Clone, PartialEq)]
+struct Held {
+    target: lointain_core::agent_risk::Target,
+    url: String,
+}
+
+/// The question a held press waits on. When the press goes (its tab closed, its run or its agent
+/// gone) so does the question: nothing would come of a yes.
+struct Asked(Arc<AtomicBool>);
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
 }
 
 /// How a `Runtime.evaluate` answer becomes a response.
@@ -680,8 +698,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     drop_lapsed_ops(s);
     step_ops(|op, next_ops| {
         match op {
-            ActiveOp::Weigh { cdp_id, fid, req, reply, .. } if cdp_id == id => {
-                next_ops.push(weighed(s, fid, req, resolved_target(ok, result), reply));
+            ActiveOp::Weigh { cdp_id, fid, req, yes, caller, reply, .. } if cdp_id == id => {
+                next_ops.push(weighed(s, fid, req, resolved_target(ok, result), yes, caller, reply));
             }
             ActiveOp::CdpEval { cdp_id, kind, reply, .. } if cdp_id == id => {
                 let resp = decode_eval_response(ok, result, kind);
@@ -805,29 +823,53 @@ pub fn on_loading(s: &State, tab: u64, loading: bool) {
     });
 }
 
+/// Asks the page what an agent's press would do.
+fn weigh_op(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, yes: Option<Held>, caller: Arc<AtomicBool>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+    let (tab, target, submit) = match &*req {
+        IpcRequest::Click { tab: Some(t), target } => (*t, target, false),
+        IpcRequest::Type { tab: Some(t), target, .. } => (*t, target, true),
+        other => unreachable!("only a click or a typing is weighed: {other:?}"),
+    };
+    let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &lointain_core::cli::weigh_target_js(target, submit));
+    ActiveOp::Weigh { cdp_id, fid, req, yes, caller, deadline: Instant::now() + Duration::from_secs(15), reply }
+}
+
 /// What the page says an agent's press is: made at once when it only looks, held for the person's
-/// yes when it pays, sends or deletes. A page that cannot say is let the press answer for itself.
-fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
-    let target: lointain_core::agent_risk::Target = said.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    if !lointain_core::agent_risk::risky(&target) || crate::agent_task::take_grant(s, fid) {
-        return press_op(s, *req, reply);
-    }
-    let on = match &*req {
-        IpcRequest::Click { tab: Some(t), .. } | IpcRequest::Type { tab: Some(t), .. } => s.b.tab(TabId(*t)).and_then(|t| url::host(&t.url)),
+/// yes when it pays, sends or deletes. After a yes the page is asked again, and the press is made
+/// only if it is still the one they were shown. A page that cannot say what is there is let the
+/// press answer for itself: it finds no element either.
+fn weighed(s: &mut State, fid: lointain_core::FolderId, req: Box<IpcRequest>, said: Result<serde_json::Value, String>, yes: Option<Held>, caller: Arc<AtomicBool>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+    use lointain_core::agent_risk;
+    let target: agent_risk::Target = said.ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    let tab = match &*req {
+        IpcRequest::Click { tab, .. } | IpcRequest::Type { tab, .. } => *tab,
         _ => None,
     };
-    let host = lointain_core::agent_row::agent_text(&on.unwrap_or_else(|| "this page".into()), 32);
-    let words = lointain_core::agent_row::agent_text(&target.words, 40);
-    let question = match words.is_empty() {
-        true => format!("Send the form on {host}?"),
-        false => format!("Press “{words}” on {host}?"),
+    let url = tab.and_then(|t| s.b.tab(TabId(t))).map(|t| t.url.clone()).unwrap_or_default();
+    let host = url::host(&url).unwrap_or_default();
+    let what = Held { target, url };
+    let Some(risk) = agent_risk::risk(&what.target) else { return press_op(s, *req, reply) };
+    if yes.as_ref() == Some(&what) || (yes.is_none() && crate::agent_task::take_grant(s, fid, risk, &host)) {
+        return press_op(s, *req, reply);
+    }
+    let on = if host.is_empty() { "this page".to_string() } else { lointain_core::agent_row::agent_text(&host, 32) };
+    let words = lointain_core::agent_row::agent_text(&what.target.words, 40);
+    let mut question = match (what.target.message, words.is_empty()) {
+        (true, _) => format!("Send this message on {on}?"),
+        (_, true) => format!("Send the form on {on}?"),
+        (_, false) => format!("Press “{words}” on {on}?"),
     };
+    // What they said yes to is not there any more.
+    if yes.is_some() {
+        question = format!("It changed. {question}");
+    }
     let (tell, answer) = mpsc::channel();
     let clock = s.agent_rows.now_ms as f64 / 1000.0;
-    if !crate::agent_rows::hold(s, fid, &question, clock, tell.clone()) {
+    let asked = Asked(Arc::default());
+    if !crate::agent_rows::hold(s, fid, &question, clock, tell.clone(), asked.0.clone()) {
         let _ = tell.send(IpcResponse::err("a question of yours is still open: wait for its answer first"));
     }
-    ActiveOp::Held { answer, req, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply }
+    ActiveOp::Held { answer, fid, what, asked, req, caller, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5), reply }
 }
 
 /// Starts a click or a typing that was looked at first.
@@ -861,12 +903,14 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         match op {
-            // Nothing to look for between frames: the press that answers it wakes the app.
-            ActiveOp::Held { answer, req, deadline, reply } => match answer.try_recv() {
-                Err(mpsc::TryRecvError::Empty) => next_ops.push(ActiveOp::Held { answer, req, deadline, reply }),
+            // The agent stopped waiting: a press now would be one it does not know of.
+            ActiveOp::Held { ref caller, .. } if caller.load(Ordering::Acquire) => {}
+            // Nothing to look for between frames: what ends the wait wakes the app.
+            ActiveOp::Held { answer, fid, what, asked, req, caller, deadline, reply } => match answer.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => next_ops.push(ActiveOp::Held { answer, fid, what, asked, req, caller, deadline, reply }),
                 Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
                     wake_soon = true;
-                    next_ops.push(press_op(s, *req, reply));
+                    next_ops.push(weigh_op(s, fid, req, Some(what), caller, reply));
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
                     let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
@@ -933,9 +977,12 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 crate::agent_rows::note(s, fid, tab, verb, tx.clock());
             }
             match *req {
-                IpcRequest::Folder { cmd: FolderCmd::Ask { question, yes, no, wait_secs } } => {
+                IpcRequest::Folder { cmd: FolderCmd::Ask { question, details, yes, no, wait_secs } } => {
                     let gone = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                     crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);
+                    if let Some(d) = details {
+                        crate::agent_rows::explain(s, fid, &d);
+                    }
                     true
                 }
                 IpcRequest::Folder { cmd } => {
@@ -973,14 +1020,12 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 // A press of a task's agent is looked at first.
                 page @ (IpcRequest::Click { .. } | IpcRequest::Type { submit: true, .. }) if crate::agent_rows::is_task(s, fid) => {
                     let _serving = Serving::start(token.0, tab);
-                    let (target, submit) = match &page {
-                        IpcRequest::Type { target, .. } => (target.clone(), true),
-                        IpcRequest::Click { target, .. } => (target.clone(), false),
-                        _ => unreachable!("matched above"),
-                    };
-                    let Some(tid) = target_engine_tab(s, tab.map(|t| t.0), &reply) else { return false };
-                    let cdp_id = send_eval_cdp(s.engine.as_mut(), tid, &lointain_core::cli::weigh_target_js(&target, submit));
-                    push_op(ActiveOp::Weigh { cdp_id, fid, req: Box::new(page), deadline: Instant::now() + Duration::from_secs(15), reply });
+                    if target_engine_tab(s, tab.map(|t| t.0), &reply).is_none() {
+                        return false;
+                    }
+                    let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
+                    let op = weigh_op(s, fid, Box::new(page), None, caller, reply);
+                    push_op(op);
                     false
                 }
                 page => {
@@ -1122,6 +1167,19 @@ pub fn answer_now(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (Option<IpcRes
 
 /// Dispatches `req` as the socket would, for tests, and returns where its answer will come.
 pub fn answer_later(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (mpsc::Receiver<IpcResponse>, bool) {
+    CALLER.with(|c| *c.borrow_mut() = None);
+    dispatch_for_test(s, tx, req)
+}
+
+/// The same for a caller that can go away: `gone` says so, as its closed connection does.
+pub fn answer_later_for(s: &mut State, tx: &mut Tx, req: IpcRequest, gone: Arc<AtomicBool>) -> mpsc::Receiver<IpcResponse> {
+    CALLER.with(|c| *c.borrow_mut() = Some(gone));
+    let (rx, _) = dispatch_for_test(s, tx, req);
+    CALLER.with(|c| *c.borrow_mut() = None);
+    rx
+}
+
+fn dispatch_for_test(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (mpsc::Receiver<IpcResponse>, bool) {
     let (reply, rx) = mpsc::channel();
     let changed = dispatch_request(s, tx, req, reply);
     (rx, changed)

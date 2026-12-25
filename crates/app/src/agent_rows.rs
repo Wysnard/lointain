@@ -324,6 +324,14 @@ pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: 
     }
 }
 
+/// What the agent says there is to decide on, under the question it has just asked.
+pub fn explain(s: &mut State, fid: FolderId, details: &str) {
+    let details = s.runs.scrub(details);
+    if let Some(id) = s.agent_rows.desk.on(fid).filter(|q| !q.ours && q.details.is_none()).map(|q| q.id) {
+        s.agent_rows.desk.explain(fid, id, &details);
+    }
+}
+
 /// Whether the run over `fid` is a task from the bar, which its pill speaks for.
 pub fn is_task(s: &State, fid: FolderId) -> bool {
     s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).and_then(|sp| sp.folder(fid)).is_some_and(|f| f.task.is_some())
@@ -331,11 +339,11 @@ pub fn is_task(s: &State, fid: FolderId) -> bool {
 
 /// Lointain's own question on the run over `fid`, about a press it holds; its answer goes to
 /// `reply`. False while the agent has a question of its own open.
-pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mpsc::Sender<IpcResponse>) -> bool {
+pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
     settle(s);
     let Some(id) = s.agent_rows.desk.hold(fid, question, "Yes, press it", "Not now", ms(clock)) else { return false };
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
-    s.agent_rows.waiting.insert(id, Waiting { reply, gone: Default::default() });
+    s.agent_rows.waiting.insert(id, Waiting { reply, gone });
     s.agent_rows.asked_in.insert(id, fid);
     true
 }
@@ -346,13 +354,11 @@ pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mps
 pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> bool {
     settle(s);
     let label = s.agent_rows.desk.on(fid).map(|q| if yes { q.yes.clone() } else { q.no.clone() });
-    // A yes to a question about paying, sending or deleting covers the press it leads to.
-    let covers = yes && s.agent_rows.desk.on(fid).is_some_and(|q| !q.ours && lointain_core::agent_risk::asks_about_one(&q.text, &q.yes));
+    // A yes to a question that asks to pay, send or delete covers the press it is about.
+    let covers = s.agent_rows.desk.on(fid).filter(|q| yes && !q.ours).and_then(|q| lointain_core::agent_risk::asked_for(&q.text, &q.yes));
     let Some(ending) = s.agent_rows.desk.answer(fid, id, yes, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
-    if covers {
-        crate::agent_task::grant(s, fid, ms(clock));
-    }
+    crate::agent_task::grant(s, fid, covers, ms(clock));
     if let Some(label) = &label {
         s.agent_rows.answered.insert(fid, (label.clone(), ms(clock)));
     }
@@ -584,8 +590,8 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
             continue;
         }
         // A task's question is its pill's in its Space, and from another the dot of that Space
-        // says it, as long as there are dots.
-        if is_task(s, fid) && (row_reachable(s, fid) || sidebar_showing(s)) {
+        // says it, as long as there are dots; private browsing gets the notice, as dots there are few.
+        if is_task(s, fid) && (row_reachable(s, fid) || (sidebar_showing(s) && !s.b.in_private())) {
             continue;
         }
         // One notice at a time: the next question has its turn when this one's is gone.

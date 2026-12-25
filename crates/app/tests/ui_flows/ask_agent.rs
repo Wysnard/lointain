@@ -158,7 +158,7 @@ fn nothing_is_offered_or_done_without_words_in_a_scope_in_private_or_switched_of
 fn asking_again_adds_to_the_task_or_comes_next_and_another_space_has_its_own() {
     let mut rt = run_scene("ask-bar-busy", STANDARD, |_| {});
     let fid = tasks(&rt.state)[0].0;
-    assert_eq!(texts_in(&rt, "bar-ask"), ["Add to what it is doing", "only ones with parking", "⌥↵"]);
+    assert_eq!(texts_in(&rt, "bar-ask"), ["Add to what it is doing", "Find a hall for 40 people in March", "⌥↵"], "what they would join");
     option_return(&mut rt);
     assert_eq!(tasks(&rt.state), [(fid, true)], "no second run in this Space");
     assert_eq!(rt.state.b.task_mut(fid).unwrap().added, ["only ones with parking"]);
@@ -233,7 +233,7 @@ fn minimized_it_leaves_the_page_and_a_question_brings_it_back() {
     lointain::agent_rows::say(&mut rt.state, fid, "comparing the times");
     frames(&mut rt, 90);
     assert!(!has_key(&rt, "agent-pill"));
-    assert_eq!(texts_in(&rt, "agent-line"), ["“comparing the times”"]);
+    assert_eq!(texts_in(&rt, "agent-line"), ["“Comparing the times”"]);
     // The top strip says it with the sidebar away.
     rt.state.sidebar = false;
     rt.state.sidebar_shown = 0.0;
@@ -271,7 +271,13 @@ fn a_question_put_off_waits_as_long_as_the_person_needs() {
     frames(&mut rt, 100);
     press(&mut rt, Key::Enter);
     assert_eq!(answer_of(&rx), None);
-    send_key(&mut rt, cmd('2').key.clone(), cmd('2').mods);
+    // Nor does a digit: ⌘1 is a tab's.
+    send_key(&mut rt, cmd('1').key.clone(), cmd('1').mods);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx), None);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("no: Not now"));
     assert!(!rt.state.bar.open);
@@ -334,6 +340,10 @@ fn what_is_added_reaches_the_agent_once_and_before_it_can_finish() {
     frames(&mut rt, 5);
     assert_eq!(texts_in(&rt, "agent-added"), ["You added: “only before noon”"]);
     assert_eq!(rt.state.bar.query.text, "");
+    // The keys are still in the field: the next words go there too.
+    type_text(&mut rt, "near the pier");
+    assert_eq!(rt.state.bar.query.text, "near the pier");
+    rt.state.bar.query = rune::TextEdit::new("");
     let heard = as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap();
     assert_eq!(heard["added"], serde_json::json!(["only before noon"]));
     assert!(as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap()["added"].is_null(), "once");
@@ -368,11 +378,112 @@ fn a_question_takes_an_answer_in_words() {
     let (mut rt, fid) = running();
     let rx = question(&mut rt, fid, "Book the 17:45?");
     option_return(&mut rt);
+    frames(&mut rt, 100);
     type_text(&mut rt, "the 15:00 instead");
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("words: the 15:00 instead"));
     assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)]);
+}
+
+/// The card open on a working task, then a question.
+fn question_on_the_card(before: impl FnOnce(&mut Runtime<State>)) -> (Runtime<State>, FolderId, mpsc::Receiver<IpcResponse>) {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    let fid = tasks(&rt.state)[0].0;
+    option_return(&mut rt);
+    before(&mut rt);
+    let rx = question(&mut rt, fid, "Book the hall for £280?");
+    (rt, fid, rx)
+}
+
+#[test]
+fn what_was_meant_for_something_else_never_answers_a_question() {
+    // A tab was chosen, and the question took its place under the hand.
+    let (mut rt, _, rx) = question_on_the_card(|rt| press(rt, Key::Down));
+    frames(&mut rt, 120);
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx), None, "nothing stays chosen");
+    // An addition being typed as it came up stays an addition, however late it is sent.
+    let (mut rt, fid, rx) = question_on_the_card(|rt| type_text(rt, "only with a kitchen"));
+    frames(&mut rt, 120);
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx), None);
+    assert_eq!(rt.state.b.task_mut(fid).unwrap().added, ["only with a kitchen"]);
+    assert!(card_open(&rt.state) && rt.state.visible_toast().is_some_and(|t| t.message.contains("still waits")));
+    // So do words from the bar.
+    press(&mut rt, Key::Escape);
+    rt.update(|s, tx| {
+        s.open_bar(lointain::state::BarMode::NewTab, tx);
+        s.bar.query = rune::TextEdit::new("also check parking");
+    });
+    frames(&mut rt, 3);
+    option_return(&mut rt);
+    assert_eq!(answer_of(&rx), None);
+    assert_eq!(rt.state.b.task_mut(fid).unwrap().added, ["only with a kitchen", "also check parking"]);
+    // A row chosen after words were typed is the choice.
+    option_return(&mut rt);
+    frames(&mut rt, 120);
+    type_text(&mut rt, "hm");
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
+}
+
+#[test]
+fn an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space() {
+    let (mut rt, fid) = running();
+    option_return(&mut rt);
+    lointain::agent_task::tell(&mut rt.state, fid, Msg::Over(Ok("At 17:45.".into())));
+    frames(&mut rt, 1);
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open && has_key(&rt, "agent-pill"), "Escape was for the card, not for an answer nobody has read");
+    // The same for a press on the pill's corner.
+    click(&mut rt, "agent-put-away");
+    assert!(has_key(&rt, "agent-pill"));
+    frames(&mut rt, 120);
+    click(&mut rt, "agent-put-away");
+    assert!(!has_key(&rt, "agent-pill"));
+
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    let home = rt.state.b.active_space;
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    option_return(&mut rt);
+    type_text(&mut rt, "with a kitchen");
+    for space in [work, home] {
+        rt.update(|s, tx| {
+            s.switch_space(space);
+            tx.animated();
+        });
+        frames(&mut rt, 5);
+        assert!(!card_open(&rt.state));
+    }
+    option_return(&mut rt);
+    assert_eq!(rt.state.bar.query.text, "with a kitchen");
+}
+
+#[test]
+fn nothing_that_waits_is_lost_when_it_cannot_start() {
+    let (mut rt, fid) = running();
+    let space = rt.state.b.active_space;
+    rt.state.pills.next.entry(space).or_default().push_back("then the trains".into());
+    rt.state.config.agents.ask = false;
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    assert_eq!(rt.state.pills.next[&space], ["then the trains"], "switched off, it waits");
+    rt.state.config.agents.ask = true;
+    frames(&mut rt, 5);
+    assert_eq!(tasks(&rt.state).iter().filter(|t| t.1).count(), 1);
+
+    // Long additions the agent never heard are the next turn whole, not cut to one request's length.
+    let (mut rt, fid) = running();
+    let (one, two) = ("a".repeat(1_500), "b".repeat(1_500));
+    rt.update(|s, _| assert!(lointain::agent_task::add(s, fid, &one) && lointain::agent_task::add(s, fid, &two)));
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    let prompt = &rt.state.tasks.handed.last().unwrap().1;
+    assert!(prompt.contains(&one) && prompt.contains(&two));
 }
 
 // ---- Tabs ---------------------------------------------------------------------------------------
@@ -491,6 +602,7 @@ fn stop_ends_the_run_at_once_and_its_folder_runs_it_again() {
     assert_eq!(tasks(&rt.state), [(fid, false)]);
     assert!(!rt.state.runs.owns(fid) && !rt.state.bar.open, "its token reaches nothing");
     assert!(!has_key(&rt, "agent-pill"));
+    assert!(rt.state.visible_toast().is_some_and(|t| t.message.starts_with("Stopped. Its tabs are in “Find the last")));
     let space = rt.state.b.active_space;
     rt.state.b.set_folder_open(space, fid, true).unwrap();
     frames(&mut rt, 120);

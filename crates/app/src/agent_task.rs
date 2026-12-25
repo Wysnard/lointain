@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lointain_core::agent_task::{self as task, MAX_FULL_ANSWER, MAX_NEXT, MAX_TASK, Outcome, Task, WORK_LIMIT_MS};
+use lointain_core::agent_risk::Risk;
 use lointain_core::agent_row::YOUR_AGENT;
 use lointain_core::claude_code::{self, NAME};
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
@@ -54,8 +55,8 @@ struct Live {
     finished_ms: Option<u64>,
     /// How many of the task's added words the agent has been told.
     told: usize,
-    /// Until when the yes the agent was just given covers one press like the one it asked about.
-    granted_ms: Option<u64>,
+    /// The step the person last said yes to, on which site, and until when that covers the press.
+    granted: Option<(Risk, String, u64)>,
 }
 
 #[derive(Default)]
@@ -138,7 +139,9 @@ pub fn ask_from_bar(s: &mut State, next: bool, tx: &mut Tx) {
     let done = match busy_in(s, space) {
         Some(_) if next => queue(s, space, &words),
         Some(fid) => add(s, fid, &words) && {
-            s.notify("Added to what your agent is doing");
+            // Words said here are never an answer: its question still waits.
+            let asks = s.agent_rows.desk.on(fid).is_some();
+            s.notify(if asks { "Added. Your agent still waits for your answer" } else { "Added to what your agent is doing" });
             true
         },
         None => ask(s, &words, tx.clock()).is_some(),
@@ -166,7 +169,7 @@ fn queue(s: &mut State, space: SpaceId, words: &str) -> bool {
 /// Starts what waits in a Space whose agent is free. A task that could not run holds it back until
 /// the person has closed that.
 pub fn start_next(s: &mut State, clock: f64) -> bool {
-    if s.pills.next.is_empty() {
+    if s.pills.next.is_empty() || !s.config.agents.ask {
         return false;
     }
     let free: Vec<SpaceId> = s.pills.next.keys().copied().filter(|&sp| busy_in(s, sp).is_none() && !crate::agent_pill::holds_next(s, sp)).collect();
@@ -182,7 +185,12 @@ pub fn start_next(s: &mut State, clock: f64) -> bool {
         };
         // The answer it takes the pill from is said by a notice instead.
         let before = s.pills.of(sp);
-        if ask_in(s, sp, &words, clock).is_some() {
+        let started = ask_in(s, sp, &words, clock);
+        if started.is_none() {
+            // Nothing they said goes without a word.
+            s.warn(format!("Your agent could not start “{}”", lointain_core::agent_row::agent_text(&words, TOAST_CHARS)));
+        }
+        if started.is_some() {
             any = true;
             if let Some(fid) = before.filter(|_| crate::agent_pill::unread(s, sp, before)) {
                 announce(s, fid);
@@ -198,11 +206,6 @@ pub fn add(s: &mut State, fid: FolderId, words: &str) -> bool {
     if task::too_long(words) {
         refuse_long(s);
         return false;
-    }
-    // A question that waits is what the words answer.
-    if let Some(id) = s.agent_rows.desk.on(fid).filter(|q| !q.ours).map(|q| q.id) {
-        let clock = s.agent_rows.now_ms as f64 / 1000.0;
-        return crate::agent_rows::answer_words(s, fid, id, words, clock);
     }
     let words = task::clean_task(words);
     if words.is_empty() || !running(s, fid) {
@@ -225,18 +228,19 @@ pub fn take_added(s: &mut State, fid: FolderId) -> Vec<String> {
     new
 }
 
-/// The person said yes to the agent's own question about a step like the ones Lointain holds: the
-/// press it leads to is not asked about again.
-pub fn grant(s: &mut State, fid: FolderId, now_ms: u64) {
+/// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
+/// the site the agent is on, so they are asked once. Any other answer ends an older yes.
+pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, now_ms: u64) {
+    let host = s.runs.log(fid).and_then(|l| l.last).and_then(|(_, tab, _)| s.b.tab(tab)).and_then(|t| lointain_core::url::host(&t.url));
     if let Some(l) = s.tasks.live.get_mut(&fid) {
-        l.granted_ms = Some(now_ms + GRANT_MS);
+        l.granted = step.zip(host).map(|(step, host)| (step, host, now_ms + GRANT_MS));
     }
 }
 
-/// Whether a yes covers the press of `fid`'s agent now; it covers one.
-pub fn take_grant(s: &mut State, fid: FolderId) -> bool {
+/// Whether a yes covers a press of `fid`'s agent that does `step` on `host` now. It covers one.
+pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str) -> bool {
     let now = s.agent_rows.now_ms;
-    s.tasks.live.get_mut(&fid).and_then(|l| l.granted_ms.take()).is_some_and(|until| now < until)
+    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|(was, on, until)| was == step && on == host && now < until)
 }
 
 fn refuse_long(s: &mut State) {
@@ -334,7 +338,7 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
             }
         })
     });
-    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, granted_ms: None });
+    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, granted: None });
     s.dirty = true;
 }
 
@@ -350,8 +354,14 @@ fn end_process(s: &mut State, fid: FolderId) {
 /// itself either.
 pub fn stop(s: &mut State, fid: FolderId) {
     let waiting = s.b.folder_space(fid).and_then(|sp| s.pills.next.remove(&sp)).map_or(0, |q| q.len());
-    if waiting > 0 {
-        s.notify(format!("Stopped, with the {} that waited", if waiting == 1 { "request".to_string() } else { format!("{waiting} requests") }));
+    if running(s, fid) {
+        let name = folder(s, fid).map(|f| f.name.clone()).unwrap_or_default();
+        let with = match waiting {
+            0 => String::new(),
+            1 => ", with the request that waited".to_string(),
+            n => format!(", with the {n} requests that waited"),
+        };
+        s.notify(format!("Stopped{with}. Its tabs are in “{name}”"));
     }
     end(s, fid, Outcome::Stopped, None);
 }
@@ -433,7 +443,7 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     crate::agent_rows::vacate(s, fid);
     s.dirty = true;
     let clock = s.agent_rows.now_ms as f64 / 1000.0;
-    if late.is_empty() || !follow(s, fid, &late.join(". "), clock) {
+    if !late.split_first().is_some_and(|(first, rest)| follow_with(s, fid, first, rest, clock)) {
         announce(s, fid);
     }
 }
@@ -757,6 +767,10 @@ pub fn working(s: &State, id: TabId) -> bool {
 /// Asks the finished task over `fid` something more: a new turn, in its folder. False when it is
 /// not free to be asked.
 pub fn follow(s: &mut State, fid: FolderId, words: &str, clock: f64) -> bool {
+    follow_with(s, fid, words, &[], clock)
+}
+
+fn follow_with(s: &mut State, fid: FolderId, words: &str, added: &[String], clock: f64) -> bool {
     let words = task::clean_task(words);
     let Some(space) = s.b.folder_space(fid) else { return false };
     if words.is_empty() || !s.config.agents.ask || s.b.space(space).is_none_or(|x| x.private) || running(s, fid) {
@@ -774,6 +788,9 @@ pub fn follow(s: &mut State, fid: FolderId, words: &str, clock: f64) -> bool {
     if s.b.follow_task(fid, &words).is_none() {
         return false;
     }
+    let Some(t) = s.b.task_mut(fid) else { return false };
+    t.added = added.to_vec();
+    let words = t.request();
     start(s, fid, &secret, words, clock);
     true
 }

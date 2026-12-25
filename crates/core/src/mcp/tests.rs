@@ -407,3 +407,27 @@ fn an_answer_in_the_person_s_own_words_is_not_told_as_a_yes() {
     let Out::Text(said) = r.run(parse_call("ask", &json!({ "question": "Book the 17:45?" })).unwrap()) else { panic!() };
     assert!(said.contains("own words: \"the 15:00 instead\"") && !said.contains("answered yes"), "{said}");
 }
+
+#[test]
+fn a_press_is_waited_for_as_long_as_the_person_may_take() {
+    struct Waits(Vec<(String, Duration)>);
+    impl Browser for Waits {
+        fn send(&mut self, req: IpcRequest, wait: Duration) -> Result<IpcResponse, String> {
+            // The browser's own end of the connection waits as long.
+            let theirs = req.waits_for_a_person();
+            let IpcRequest::AsAgent { req: inner, .. } = &req else { panic!() };
+            if matches!(&**inner, IpcRequest::Click { .. } | IpcRequest::Type { .. }) {
+                self.0.push((format!("{inner:?}").chars().take(5).collect(), wait.min(theirs.unwrap_or(REQUEST_WAIT))));
+            }
+            page(&req)
+        }
+        fn sleep(&mut self, _: Duration) {}
+    }
+    let mut r = Run { token: TOKEN.into(), browser: Waits(vec![]), refused_download: false, added: vec![] };
+    let typed = |submit: bool| json!({ "tab": 7, "target": "@e1", "text": "", "submit": submit });
+    r.run(parse_call("click", &json!({ "tab": 7, "target": "@e1" })).unwrap());
+    r.run(parse_call("type", &typed(true)).unwrap());
+    r.run(parse_call("type", &typed(false)).unwrap());
+    let day = Duration::from_secs(crate::agent_row::MAX_WAIT_SECS);
+    assert_eq!(r.browser.0.iter().map(|(_, w)| *w >= day).collect::<Vec<_>>(), [true, true, false], "{:?}", r.browser.0);
+}

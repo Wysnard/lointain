@@ -188,7 +188,18 @@ fn a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it() {
     assert!(q.ours && q.text == "Press “Confirm booking” on hall.example?", "{q:?}");
     assert!(!t.pressed() && rx.try_recv().is_err());
     t.answer(true);
+    assert!(!t.pressed(), "the page is asked again first");
+    t.page_says(button("Confirm booking"));
     assert!(t.pressed(), "their yes makes it");
+
+    // It changed while the question waited: the yes was to something else.
+    let mut t = task();
+    let _rx = t.press();
+    t.page_says(button("Pay £28"));
+    t.answer(true);
+    t.page_says(button("Pay £280"));
+    let q = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("asked again");
+    assert!(!t.pressed() && q.text == "It changed. Press “Pay £280” on hall.example?", "{}", q.text);
 
     let mut t = task();
     let rx = t.press();
@@ -205,6 +216,37 @@ fn a_press_that_books_waits_for_the_person_s_yes_and_a_no_never_makes_it() {
     lointain::agent_task::stop(&mut t.rt.state, t.fid);
     settle(&mut t.rt);
     assert!(!t.pressed() && t.rt.state.agent_rows.desk.is_empty());
+}
+
+#[test]
+fn a_held_press_goes_with_its_agent_and_with_its_tab_and_so_does_its_question() {
+    // The agent stopped waiting for its answer (its connection closed): a yes would press behind
+    // its back.
+    let mut t = task();
+    let gone = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let req = IpcRequest::AsAgent { token: t.token.clone(), req: Box::new(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() }) };
+    let _rx = {
+        let out = RefCell::new(None);
+        t.rt.update(|s, tx| *out.borrow_mut() = Some(ipc::answer_later_for(s, tx, req, gone.clone())));
+        out.into_inner().unwrap()
+    };
+    t.page_says(button("Confirm booking"));
+    assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some());
+    gone.store(true, std::sync::atomic::Ordering::Release);
+    settle(&mut t.rt);
+    assert!(t.rt.state.agent_rows.desk.is_empty(), "nothing is left to say yes to");
+    assert!(!t.pressed());
+
+    let mut t = task();
+    let rx = t.press();
+    t.page_says(button("Pay £280"));
+    let tab = TabId(t.tab);
+    t.rt.update(|s, _| s.close(tab));
+    settle(&mut t.rt);
+    // The next thing it asks for is where the closed tab is noticed.
+    as_run(&mut t.rt, &t.token.clone(), FolderCmd::Tabs);
+    settle(&mut t.rt);
+    assert!(!rx.try_recv().unwrap().ok && t.rt.state.agent_rows.desk.is_empty());
 }
 
 #[test]
@@ -237,6 +279,20 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     let _rx = t.press();
     t.page_says(button("Pay now"));
     assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some(), "the next one is another matter");
+
+    // Nor another kind of step, nor the same one on another site.
+    let mut t = task();
+    ask_and_yes(&mut t, "Send the message to Anna?");
+    let _rx = t.press();
+    t.page_says(button("Delete account"));
+    assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some());
+    let mut t = task();
+    ask_and_yes(&mut t, "Book Mill Street Hall for £280?");
+    let tab = TabId(t.tab);
+    t.rt.update(|s, _| s.b.tab_mut(tab).unwrap().url = "https://elsewhere.example/".into());
+    let _rx = t.press();
+    t.page_says(button("Confirm booking"));
+    assert!(!t.pressed());
 
     // A yes to something else covers nothing.
     let mut t = task();

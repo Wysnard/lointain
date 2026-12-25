@@ -249,7 +249,17 @@ fn a_held_press_is_lointain_s_question_and_words_answer_any() {
     let theirs = d.ask(g, "Which one?", None, None, 0, 1_000).unwrap();
     assert!(!d.on(g).unwrap().ours);
     assert_eq!(d.say(g, theirs + 1, 5), None, "an old question");
-    assert_eq!(d.say(g, theirs, 5), Some(Ending::Said));
+    assert_eq!(d.say(g, theirs, 5), None, "not before it could be read");
+    d.see(g, true, 0);
+    d.explain(g, theirs, "10:00 to 17:00");
+    assert_eq!(d.on(g).unwrap().details.as_deref(), Some("10:00 to 17:00"));
+    assert_eq!(d.say(g, theirs, ANSWER_GUARD_MS), None, "past its time");
+    let theirs = d.ask(g, "Which one?", None, None, 0, 10_000).err().map_or(0, |_| theirs);
+    d.sweep(2_000, |_| true, |_| false);
+    assert!(d.on(g).is_none() && theirs > 0);
+    let theirs = d.ask(g, "Which one?", None, None, 3_000, 10_000).unwrap();
+    d.see(g, true, 3_000);
+    assert_eq!(d.say(g, theirs, 3_000 + ANSWER_GUARD_MS), Some(Ending::Said));
     assert!(d.on(g).is_none());
     assert_eq!(d.say(f, id, MAX_WAIT_SECS * 1000), None, "past its time");
 }

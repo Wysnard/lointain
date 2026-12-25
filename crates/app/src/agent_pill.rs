@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use lointain_core::agent_pill::{Phase, Pill, Shape};
-use lointain_core::agent_row::Verb;
+use lointain_core::agent_row::{ANSWER_GUARD_MS, Verb};
 use lointain_core::agent_run::Visit;
 use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::NAME;
@@ -48,6 +48,8 @@ struct Kept {
     draft: String,
     /// The pages the run used, kept once it is over.
     pages: Vec<Visit>,
+    /// Since when its ending has been in front of the person: closed before that, it was not read.
+    over_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -63,6 +65,10 @@ pub struct Pills {
     measured: Option<[f32; 2]>,
     /// Whose ⌥↵ is, as the engine was last told.
     pub key: AgentKey,
+    /// The Space the open card is about, and what it was at when its rows were last chosen from.
+    card: Option<(SpaceId, Phase)>,
+    /// The question that was in sight when what is on the card's field was typed.
+    answers: Option<u64>,
     /// What was last drawn over the page: a change of size is measured again.
     drawn: Option<(FolderId, Shape)>,
 }
@@ -70,7 +76,7 @@ pub struct Pills {
 impl Pills {
     /// Space `space`'s agent is the run over `fid` from now on.
     pub fn begin(&mut self, space: SpaceId, fid: FolderId) {
-        self.by_space.insert(space, Kept { fid, pill: Pill::default(), draft: String::new(), pages: vec![] });
+        self.by_space.insert(space, Kept { fid, pill: Pill::default(), draft: String::new(), pages: vec![], over_ms: None });
     }
 
     /// The task Space `space`'s pill is about.
@@ -190,21 +196,29 @@ pub fn open(s: &mut State, tx: &mut Tx) {
     let draft = s.pills.by_space.get(&s.b.active_space).map(|k| k.draft.clone()).unwrap_or_default();
     s.bar.query = TextEdit::new(&draft);
     s.bar.query.set_selection(draft.len(), draft.len());
-    // Nothing is selected: a Return that was meant for the page answers nothing.
+    // Nothing is selected: a Return that was meant for the page answers nothing. Nor does a draft
+    // from before: it is still what they were adding.
     s.bar.sel = usize::MAX;
+    s.pills.answers = None;
+    s.pills.card = here(s).map(|(_, p, _)| (s.b.active_space, p));
+}
+
+/// The ending has been in front of the person long enough to be closed on purpose.
+fn read(s: &State, space: SpaceId) -> bool {
+    let now = s.agent_rows.now_ms;
+    s.pills.by_space.get(&space).is_some_and(|k| k.over_ms.is_some_and(|at| now >= at + ANSWER_GUARD_MS))
 }
 
 /// The card is closing, or another mode of the bar takes its place: what was typed is kept, and an
 /// ending that was read has done its work.
 pub fn closing(s: &mut State) {
-    if !card_open(s) {
-        return;
-    }
+    // By the Space it was opened in: the person may be in another by now.
+    let Some((space, _)) = s.pills.card.take_if(|_| s.bar.open && s.bar.mode == BarMode::Agent) else { return };
     let draft = s.bar.query.text.clone();
-    let phase = here(s).map(|(_, p, _)| p);
-    if let Some(k) = s.pills.by_space.get_mut(&s.b.active_space) {
+    let ending = s.pills.of(space).and_then(|fid| phase(s, fid)).filter(|p| p.over() && read(s, space));
+    if let Some(k) = s.pills.by_space.get_mut(&space) {
         k.draft = draft;
-        if let Some(p) = phase.filter(|p| p.over()) {
+        if let Some(p) = ending {
             k.pill.put_away(p);
         }
     }
@@ -219,8 +233,14 @@ pub fn put_away(s: &mut State, tx: &mut Tx) {
     tx.animated();
 }
 
+/// For scenes: the card's window is open, as ⌥↵ leaves it.
+pub(crate) fn scene_card(s: &mut State) {
+    s.pills.card = here(s).map(|(_, p, _)| (s.b.active_space, p));
+}
+
 pub(crate) fn put_away_now(s: &mut State) {
-    if let Some((_, phase, _)) = here(s)
+    // An ending that came up under a press meant for something else stays.
+    if let Some((_, phase, _)) = here(s).filter(|(_, p, _)| !p.over() || read(s, s.b.active_space))
         && let Some(k) = s.pills.by_space.get_mut(&s.b.active_space)
     {
         k.pill.put_away(phase);
@@ -244,6 +264,7 @@ pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) -> bool {
         && let Some(k) = s.pills.of_folder(fid)
     {
         k.pill = Pill::default();
+        k.over_ms = Some(0);
     }
     open(s, tx);
     card_open(s)
@@ -257,7 +278,8 @@ pub enum CardRow {
     Tab(TabId),
 }
 
-/// The card's rows, top to bottom: ⌘1 is the first.
+/// The card's rows, top to bottom. ⌘1 is the first tab: an answer has no number, so a key pressed
+/// to go somewhere never answers a question that has just come up.
 pub fn rows(s: &State) -> Vec<CardRow> {
     let Some((fid, phase, _)) = here(s) else { return vec![] };
     let pages: Vec<TabId> = pages(s, fid).iter().map(|v| v.tab).collect();
@@ -294,8 +316,13 @@ fn run_row(s: &mut State, r: CardRow, tx: &mut Tx) {
     tx.animated();
 }
 
-/// The words typed on the card: they join the task while it works, answer its question, or ask it
-/// something more once it is over.
+/// The number that goes to row `i`.
+fn number(list: &[CardRow], i: usize) -> Option<usize> {
+    matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())
+}
+
+/// The words typed on the card: they join the task while it works, answer its question when they
+/// were typed for it, or ask it something more once it is over.
 fn send(s: &mut State, tx: &mut Tx) {
     let words = s.bar.query.text.trim().to_string();
     let Some((fid, phase, _)) = here(s) else { return };
@@ -304,12 +331,20 @@ fn send(s: &mut State, tx: &mut Tx) {
     }
     let sent = match phase {
         Phase::Works => agent_task::add(s, fid, &words),
-        Phase::Asks(id) => agent_rows::answer_words(s, fid, id, &words, tx.clock()),
+        Phase::Asks(id) if s.pills.answers == Some(id) => agent_rows::answer_words(s, fid, id, &words, tx.clock()),
+        // Typed before the question came up.
+        Phase::Asks(_) => agent_task::add(s, fid, &words) && {
+            s.notify("Added. Your agent still waits for your answer");
+            true
+        },
         Phase::Answered | Phase::Failed => agent_task::follow(s, fid, &words, tx.clock()),
     };
     if sent {
+        let stays = phase == Phase::Works || (matches!(phase, Phase::Asks(_)) && here(s).map(|h| h.1) == Some(phase));
         s.bar.query = TextEdit::new("");
-        if phase != Phase::Works {
+        // The keys stay in the field: one more thing to add is typed right after.
+        s.bar.query.focused = true;
+        if !stays {
             s.close_bar(tx);
         }
     }
@@ -337,6 +372,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         return false;
     }
     let mut changed = false;
+    let now = s.agent_rows.now_ms.max(agent_rows::ms(clock));
     // A pill never outlives its folder, nor follows it to another Space.
     let gone: Vec<SpaceId> = s.pills.by_space.iter().filter(|(sp, k)| s.b.folder_space(k.fid) != Some(**sp) || phase(s, k.fid).is_none()).map(|(sp, _)| *sp).collect();
     for sp in gone {
@@ -345,6 +381,23 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     if card_open(s) && here(s).is_none() {
         s.close_bar(tx);
+        changed = true;
+    }
+    // An ending counts as in front of the person from when it is on screen.
+    let over = here(s).filter(|(_, p, shape)| p.over() && (shape.over_the_page() || card_open(s))).map(|_| s.b.active_space);
+    for (sp, k) in &mut s.pills.by_space {
+        k.over_ms = (over == Some(*sp)).then(|| k.over_ms.unwrap_or(now));
+    }
+    if over.is_some() {
+        s.agent_rows.now_ms = now;
+    }
+    // What the card's rows are changed under the person's hand: nothing stays chosen.
+    if let Some((space, was)) = s.pills.card
+        && let Some(is) = here(s).map(|h| h.1).filter(|is| *is != was)
+    {
+        s.pills.card = Some((space, is));
+        s.pills.answers = None;
+        s.bar.sel = usize::MAX;
         changed = true;
     }
     changed |= agent_task::start_next(s, clock);
@@ -363,6 +416,8 @@ fn sync_key(s: &mut State) {
     let key = match here(s) {
         None => AgentKey::Page,
         Some((_, Phase::Works, _)) => AgentKey::PageFirst,
+        // Until it can have been seen, the key is still for the page.
+        Some((fid, Phase::Asks(_), Shape::Grown)) if s.agent_rows.desk.on(fid).is_none_or(|q| !q.armed(s.agent_rows.now_ms)) => AgentKey::PageFirst,
         Some(_) => AgentKey::Ours,
     };
     if key != s.pills.key {
@@ -393,10 +448,15 @@ fn width(shape: Shape, card_w: f32) -> f32 {
 /// without the name the mark stands for.
 fn step(s: &State, fid: FolderId, run: &Running) -> String {
     if run.said && let Some(said) = s.runs.log(fid).and_then(|l| l.said.as_ref()) {
-        return format!("“{said}”");
+        return format!("“{}”", capital(said));
     }
     let line = run.line.strip_prefix("Your agent is ").or_else(|| run.line.strip_prefix("Your agent ")).unwrap_or(&run.line);
-    let mut c = line.chars();
+    capital(line)
+}
+
+/// `words` as a sentence starts.
+fn capital(words: &str) -> String {
+    let mut c = words.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
@@ -419,11 +479,12 @@ fn did(s: &State, fid: FolderId, v: &Visit, phase: Phase) -> String {
 }
 
 /// The question as it is put: the agent's words quoted, Lointain's own plain.
-fn asked(s: &State, fid: FolderId) -> Option<(String, &'static str)> {
+fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
     let q = s.agent_rows.desk.on(fid)?;
-    Some(match q.ours {
-        true => (q.text.clone(), "Your agent wants to press it. Nothing is pressed until you say so."),
-        false => (format!("“{}”", q.text), "Your answer goes to your agent only."),
+    Some(match (q.ours, &q.details) {
+        (true, _) => (q.text.clone(), "Your agent wants to press it. Nothing is pressed until you say so.".into()),
+        (false, Some(d)) => (format!("“{}”", q.text), format!("“{d}”")),
+        (false, None) => (format!("“{}”", q.text), "Your answer goes to your agent only.".into()),
     })
 }
 
@@ -439,7 +500,7 @@ fn palette(l: &Look) -> notice::Colors {
 
 fn minimize(l: &Look, over: bool) -> El {
     let (glyph, name) = if over { (&icons::CLOSE, "Close") } else { (&icons::MINUS, "Minimize") };
-    IconButton::new(l, glyph, name).small().press(put_away).key("agent-put-away")
+    IconButton::new(l, glyph, name).press(put_away).key("agent-put-away")
 }
 
 fn words(l: &Look, said: impl Into<String>, size: f32, weight: f32) -> El {
@@ -521,7 +582,9 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
             r = r.child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
         }
         let name = if phase.over() { "Read" } else { "Open" };
-        r.child(Button::new(l, name).small().keys(s.keymap.hint("agent.open")).press(open).key("agent-open")).child(minimize(l, phase.over()))
+        // In a narrow page the words need the room more than the key.
+        let keys = if max_w < 440.0 { String::new() } else { s.keymap.hint("agent.open") };
+        r.child(Button::new(l, name).small().keys(keys).press(open).key("agent-open")).child(minimize(l, phase.over()))
     } else {
         let inner = match asked(s, fid) {
             Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid).pt(8.0)),
@@ -646,7 +709,8 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
                 b = b.child(words(l, step(s, fid, r), 18.0, 600.0).key("agent-now").max_lines(2));
             }
             if let Some(w) = task.added.last() {
-                b = b.child(quiet(l, format!("You added: “{w}”"), 13.0).key("agent-added").max_lines(1));
+                let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
+                b = b.child(quiet(l, format!("You added: “{w}”{more}"), 13.0).key("agent-added").max_lines(2));
             }
             if let Some(next) = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty()) {
                 let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
@@ -689,7 +753,15 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
         Phase::Failed => "Or ask something else",
     };
     let field = text_input(&s.bar.query, l.font(14.0, 450.0)).key(crate::bar::INPUT).label(placeholder).placeholder(placeholder, pal.muted).color(pal.ink).caret(l.accent, l.accent.alpha(0.3))
-        .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|_: &mut State, tx| tx.instant()).on_input_key(on_key);
+        .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
+            // What is typed now is the choice, and is for the question that can be read, if any.
+            s.bar.sel = usize::MAX;
+            s.pills.answers = here(s).and_then(|(fid, p, _)| match p {
+                Phase::Asks(id) if s.agent_rows.desk.on(fid).is_some_and(|q| q.armed(s.agent_rows.now_ms)) => Some(id),
+                _ => None,
+            });
+            tx.instant();
+        }).on_input_key(on_key);
     c = c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field));
 
     let narrow = w < 520.0;
@@ -697,12 +769,17 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
     let mut f = foot(l);
     match phase {
         Phase::Works => {
-            if !list.is_empty() {
+            if !list.is_empty() && !narrow {
                 f = f.child(act(&if list.len() == 1 { "⌘1".to_string() } else { format!("⌘1–{}", list.len()) }, "Go to a tab"));
             }
             f = f.child(Button::new(l, "Stop").small().quiet().keys("⌘.").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx)).key("agent-stop"));
         }
-        Phase::Asks(_) => f = f.child(act("↑↓", "Choose")).child(act("↵", "Answer")),
+        Phase::Asks(_) => {
+            f = f.child(act("↑↓", "Choose"));
+            if s.bar.sel < list.len() || !s.bar.query.text.trim().is_empty() {
+                f = f.child(act("↵", "Answer"));
+            }
+        }
         Phase::Answered => {
             f = f.child(Button::new(l, "Copy").small().quiet().keys("⌘C").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy"));
             // A folder already kept is the person's: there is nothing to file.
@@ -714,7 +791,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
         Phase::Failed => {}
     }
     f = f.child(spacer());
-    if !narrow && !phase.over() {
+    if !phase.over() {
         f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
     }
     c = c.child(f.child(act("esc", "Close")));
@@ -761,7 +838,10 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
             out.label(format!("{title}, {detail}")).child(ui_bar::result_lead(crate::view::favicon(s, l, id, 16.0))).child(ui_bar::result_words(l, ui_bar::result_title(l, title, on, ink), &detail, on))
         }
     };
-    out = out.child(ui_bar::row_number(l, i + 1, false)).on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx));
+    if let Some(n) = number(&rows(s), i) {
+        out = out.child(ui_bar::row_number(l, n, false));
+    }
+    out = out.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx));
     if on { out.fill(ui_bar::selected_wash(l)).child(ui_bar::marker(l, l.accent, ROW_H)) } else { out }
 }
 
@@ -782,20 +862,20 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         // A held Return answers nothing.
         Key::Enter if tx.key_repeat() => {}
-        Key::Enter if !empty => send(s, tx),
-        Key::Enter => {
-            if let Some(r) = list.get(s.bar.sel).copied() {
-                run_row(s, r, tx);
-            }
-        }
+        // A row chosen after the words were typed is the choice.
+        Key::Enter => match list.get(s.bar.sel).copied() {
+            Some(r) => run_row(s, r, tx),
+            None if !empty => send(s, tx),
+            None => {}
+        },
         Key::Down if n > 0 => s.bar.sel = if s.bar.sel >= n { 0 } else { (s.bar.sel + 1) % n },
         Key::Up if n > 0 => s.bar.sel = if s.bar.sel >= n { n - 1 } else { (s.bar.sel + n - 1) % n },
         _ if ev.is_command('.') && !phase.over() => press(s, fid, Act::Stop, tx),
         _ if ev.is_command('c') && phase == Phase::Answered && { let (a, b) = s.bar.query.range(); a == b } => press(s, fid, Act::Copy, tx),
         _ => {
-            if let Some(i) = (1..=n).find(|i| char::from_digit(*i as u32, 10).is_some_and(|d| ev.is_command(d))) {
+            if let Some(i) = (0..n).find(|i| number(&list, *i).and_then(|n| char::from_digit(n as u32, 10)).is_some_and(|d| ev.is_command(d))) {
                 if !tx.key_repeat() {
-                    run_row(s, list[i - 1], tx);
+                    run_row(s, list[i], tx);
                 }
                 return true;
             }
