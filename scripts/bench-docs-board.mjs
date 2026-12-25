@@ -287,6 +287,33 @@ async function benchBoard(browser, boardDir) {
 
     const failedTileReqs = Math.max(failedTile404Reqs, failedTileHtmlReqs);
 
+    // Responsive header/nav clearance sweep across 320..1440px (especially 561..790px tablets)
+    // plus phone Show-all persistence across viewport rotation.
+    const respCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const respPage = await respCtx.newPage();
+    await respPage.goto(url + '/', { waitUntil: 'load' });
+    await respPage.waitForTimeout(300);
+    const phoneInitialHash = await respPage.evaluate(() => location.hash);
+    await respPage.click('#all');
+    await respPage.waitForTimeout(200);
+    await respPage.setViewportSize({ width: 844, height: 390 });
+    await respPage.waitForTimeout(150);
+    await respPage.setViewportSize({ width: 390, height: 844 });
+    await respPage.waitForTimeout(150);
+    const phoneShowAllSurvived = await respPage.evaluate(() => location.hash === '' && document.querySelector('footer')?.hidden === true);
+    let maxHeaderOverlapPx = -999;
+    for (const w of [320, 390, 568, 640, 700, 768, 820, 1440]) {
+      await respPage.setViewportSize({ width: w, height: 900 });
+      await respPage.waitForTimeout(50);
+      const ov = await respPage.evaluate(() => {
+        const h = document.querySelector('header').getBoundingClientRect();
+        const n = document.querySelector('nav[aria-label="Zoom"]').getBoundingClientRect();
+        return Math.round(h.right - n.left);
+      });
+      if (ov > maxHeaderOverlapPx) maxHeaderOverlapPx = ov;
+    }
+    await respCtx.close();
+
     return {
       cold: {
         wall_ms: Math.round(wallLoadMs),
@@ -308,6 +335,12 @@ async function benchBoard(browser, boardDir) {
         hash_unchanged_after_esc: finderAfterEsc.hash === '#5.1',
         focus_returned_to_opener: finderAfterEsc.activeId === 'find-btn',
       },
+      responsive: {
+        max_header_overlap_px: maxHeaderOverlapPx,
+        phone_initial_hash: phoneInitialHash,
+        phone_show_all_survived_rotate: phoneShowAllSurvived,
+      },
+      has_404_page: fs.existsSync(path.join(boardDir, '404.html')) && fs.existsSync(path.join(boardDir, 'assets', '404.html')),
       failed_tile_requests: failedTileReqs,
       recovered_natural_w: recoveredNaturalW,
       after_escape_hash: afterEscHash,
@@ -375,6 +408,11 @@ async function benchDocs(browser, docsDir) {
     const staticCount = staticReqs.size;
     await staticPage.goto(url + '/icons.html', { waitUntil: 'load' });
     const staticIconsSvgCount = await staticPage.evaluate(() => document.querySelectorAll('svg').length);
+    await staticPage.goto(url + '/dropdown.html', { waitUntil: 'load' });
+    const staticDropdownCheck = await staticPage.evaluate(() => ({
+      svg_count: document.querySelectorAll('svg').length,
+      dead_show_all: document.body.innerText.includes('Show all '),
+    }));
     await staticCtx.close();
 
     // 2) Live WebGPU/WASM mode (with GPU if available in headless Chromium)
@@ -488,11 +526,34 @@ async function benchDocs(browser, docsDir) {
       reloaded: window.__bootId !== prevBoot,
     }), bootBeforeJump);
 
+    // Mobile touch Jump button check: at 390x844 scrolled down button.html, click #dj-trigger -> jump to switch.html
+    await livePage.setViewportSize({ width: 390, height: 844 });
+    await livePage.evaluate(() => window.scrollTo(0, 1200));
+    await livePage.waitForTimeout(100);
+    const bootBeforeBtnJump = await livePage.evaluate(() => window.__bootId);
+    await livePage.click('#dj-trigger');
+    await livePage.waitForTimeout(80);
+    await livePage.fill('#dj-input', 'switch');
+    await livePage.click('#dj-list .dj-row');
+    await livePage.waitForFunction(() => location.pathname.endsWith('/switch.html'), null, { timeout: 5000 });
+    const touchJumpCheck = await livePage.evaluate(prevBoot => ({
+      path: location.pathname,
+      reloaded: window.__bootId !== prevBoot,
+    }), bootBeforeBtnJump);
+
+    // Check _headers never sets immutable/long cache on unhashed snippets, app.js, or app_bg.wasm
+    const headersText = fs.existsSync(path.join(docsDir, '_headers')) ? fs.readFileSync(path.join(docsDir, '_headers'), 'utf8') : '';
+    const unsafeCacheRules = ['/snippets/', '/app.js', '/app_bg.wasm'].filter(p => headersText.includes(p));
+
     await liveCtx.close();
     return {
+      headers_safe: unsafeCacheRules.length === 0,
+      unsafe_cache_rules: unsafeCacheRules,
       static_fallback: {
         ...staticMetrics,
         icons_svg_count: staticIconsSvgCount,
+        dropdown_svg_count: staticDropdownCheck.svg_count,
+        dropdown_dead_show_all: staticDropdownCheck.dead_show_all,
         requests: staticCount,
         bytes: staticBytes,
         errors: staticErrors,
@@ -522,6 +583,7 @@ async function benchDocs(browser, docsDir) {
           ...hashBack,
         },
         jump_shortcut: jumpCheck,
+        touch_jump: touchJumpCheck,
         errors: liveErrors,
       },
     };

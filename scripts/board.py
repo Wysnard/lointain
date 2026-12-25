@@ -326,6 +326,10 @@ def main():
 
     rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     (SITE / "index.html").write_text(page(board, trees, wanted, rows, asset_prefix, ext, rev))
+    # Ship explicit 404 pages so Cloudflare Pages returns HTTP 404 (not 200 index.html) for missing assets.
+    not_found = "<!DOCTYPE html><meta charset=\"utf-8\"><title>Not found</title><p>Not found. <a href=\"/\">Reload the board</a>.</p>\n"
+    (SITE / "404.html").write_text(not_found)
+    (SITE / "assets" / "404.html").write_text(not_found)
     write_headers(SITE)
     print(SITE / "index.html")
     if "--open" in sys.argv[1:]:

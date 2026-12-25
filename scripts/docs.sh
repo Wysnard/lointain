@@ -38,8 +38,9 @@ esac
 cargo build -q -p lointain-docs
 # Export all 20 component HTML pages in parallel inside a single process (the first is also index.html).
 target/debug/lointain-docs --html-all "$out" crates/docs/index.html
-# Cloudflare Pages cache headers: long immutable cache for fonts and content-hashed snippets;
-# short revalidate for unhashed entry points and HTML pages.
+# Cloudflare Pages cache headers: long immutable cache ONLY for static font files and
+# content-hashed spell dictionaries. Unhashed app.js, app_bg.wasm, snippets/*, and *.html use
+# Cloudflare's default revalidation so a later deploy never pairs stale cached JS with new WASM.
 cat > "$out/_headers" <<'HDR'
 /first/*
   Cache-Control: public, max-age=31536000, immutable
@@ -47,23 +48,8 @@ cat > "$out/_headers" <<'HDR'
 /Inter-*.ttf
   Cache-Control: public, max-age=31536000, immutable
 
-/snippets/*
-  Cache-Control: public, max-age=31536000, immutable
-
 /spell.*.wasm
   Cache-Control: public, max-age=31536000, immutable
-
-/app.js
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/app_bg.wasm
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
-
-/*.html
-  Cache-Control: public, max-age=60, stale-while-revalidate=3600
-
-/
-  Cache-Control: public, max-age=60, stale-while-revalidate=3600
 HDR
 python3 -I - "$out" <<'PY'
 import gzip, pathlib, sys

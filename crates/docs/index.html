@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
     <title>__TITLE__ · Lointain components</title>
-    <script>try{if(localStorage.getItem("look")==="night")document.documentElement.classList.add("night")}catch{}</script>
+    <script>try{if(localStorage.getItem("look")==="night"&&"gpu"in navigator){const c=document.documentElement.classList;c.add("night","night-boot")}}catch{}</script>
     <link rel="preload" href="first/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="first/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <style>
@@ -21,7 +21,13 @@
       html { scroll-padding-top: 80px; }
       body { margin: 0; background: #fff; }
       html.night, html.night body { background: #1A1724; color: #f2f2f0; color-scheme: dark; --jump-bg: #232030; --jump-ink: #f2f2f0; --jump-muted: #b0afa9; --jump-edge: #ffffff26; }
-      html.night [data-rune-static] { filter: invert(0.91) hue-rotate(180deg); }
+      html.night-boot [data-rune-static] { opacity: 0; }
+      #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--jump-bg); color: var(--jump-ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--jump-edge), 0 6px 20px #0000001a; cursor: pointer; }
+      #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--jump-muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--jump-edge); }
+      #dj-trigger:focus-visible { outline: 2px solid #6d4fe0; outline-offset: 2px; }
+      @media (hover: hover) { #dj-trigger:hover { background: var(--jump-bg); box-shadow: 0 0 0 1px var(--jump-muted), 0 8px 24px #00000024; } }
+      @media (pointer: coarse), (max-width: 900px) { #dj-trigger { min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 14px; } }
+      @media (hover: none), (pointer: coarse), (max-width: 560px) { #dj-trigger kbd, .dj-keys { display: none; } }
       #docs-jump { position: fixed; inset: 0; z-index: 40; display: grid; place-items: start center; padding-top: min(14vh, 110px); background: #00000038; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); font: 14px/1.45 var(--rune-sans); }
       #docs-jump[hidden] { display: none; }
       .dj-card { width: min(460px, calc(100vw - 24px)); background: var(--jump-bg); color: var(--jump-ink); border-radius: 14px; box-shadow: 0 0 0 1px var(--jump-edge), 0 18px 48px #00000038; overflow: hidden; display: flex; flex-direction: column; }
@@ -35,12 +41,12 @@
       .dj-row span { font-size: 12px; color: var(--jump-muted); }
       .dj-empty { padding: 18px 12px; text-align: center; color: var(--jump-muted); font-size: 13px; }
       #dj-foot { padding: 7px 14px; border-top: 1px solid var(--jump-edge); font-size: 12px; color: var(--jump-muted); display: flex; justify-content: space-between; align-items: center; }
-      @media (hover: none), (pointer: coarse), (max-width: 560px) { .dj-keys { display: none; } }
     </style>
     <!-- rune:css -->
   </head>
   <body>
     <!-- rune:body -->
+    <button id="dj-trigger" type="button" aria-label="Jump to component">Jump<kbd>/</kbd></button>
     <div id="docs-jump" hidden role="dialog" aria-modal="true" aria-label="Jump to component">
       <div class="dj-card">
         <div class="dj-bar">
@@ -54,21 +60,32 @@
     <script type="module">
       // The page is already here as HTML. Check for a real hardware WebGPU adapter immediately
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
-      // download nothing more.
+      // download nothing more and reveal the static Air fallback with true colours.
+      const clearNightBoot = (dropNight = false) => {
+        document.documentElement.classList.remove("night-boot");
+        if (dropNight) document.documentElement.classList.remove("night");
+      };
       const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
       if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
-        import("./app.js").then(rune => rune.default()).catch(console.error);
+        import("./app.js").then(rune => rune.default()).catch(err => { clearNightBoot(true); console.error(err); });
+      } else {
+        clearNightBoot(true);
       }
 
       // Keep html.night synced whenever Private Night is toggled in live mode.
       const syncNight = () => {
-        try { document.documentElement.classList.toggle("night", localStorage.getItem("look") === "night"); } catch {}
+        try {
+          if (document.querySelector("canvas")) {
+            document.documentElement.classList.toggle("night", localStorage.getItem("look") === "night");
+          }
+        } catch {}
       };
       addEventListener("storage", syncNight);
 
-      // Quick-jump overlay (`/` or Cmd/Ctrl+K) works at any scroll depth, any viewport width
-      // (including phones), and in both live WebGPU and static fallback modes.
+      // Quick-jump overlay (`/` or Cmd/Ctrl+K or the floating Jump button) works at any scroll
+      // depth, any viewport width (including phones), and in both live WebGPU and static modes.
       (() => {
+        const trigger = document.getElementById("dj-trigger");
         const modal = document.getElementById("docs-jump");
         const input = document.getElementById("dj-input");
         const closeBtn = document.getElementById("dj-close");
@@ -160,7 +177,10 @@
           modal.hidden = true;
           input.setAttribute("aria-expanded", "false");
           setInert(false);
-          if (restore && opener?.isConnected) opener.focus({ preventScroll: true });
+          if (restore) {
+            const target = (opener && opener.isConnected && opener !== document.body) ? opener : trigger;
+            target?.focus({ preventScroll: true });
+          }
           opener = null;
         }
         function pick(idx) {
@@ -171,6 +191,7 @@
           if (liveLink) liveLink.click();
           else location.href = hit.href;
         }
+        trigger?.addEventListener("click", open);
         closeBtn?.addEventListener("click", () => close(true));
         modal.addEventListener("click", e => { if (e.target === modal) close(true); });
         input.addEventListener("input", () => { sel = 0; render(); syncSel(false); });
@@ -252,7 +273,7 @@
         event.stopPropagation();
       }, { capture: true });
       addEventListener("scroll", scheduleFollow, { passive: true });
-      addEventListener("runepresent", () => { attachA11yObserver(); scheduleFollow(); }, true);
+      addEventListener("runepresent", () => { clearNightBoot(false); attachA11yObserver(); scheduleFollow(); }, true);
     </script>
   </body>
 </html>

@@ -225,26 +225,53 @@ fn icon_svgs() -> std::collections::HashMap<String, String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn svg_at(svg_20: &str, px: u32) -> String {
+    if px == 20 {
+        svg_20.to_string()
+    } else {
+        svg_20.replace(r#"width="20" height="20""#, &format!(r#"width="{px}" height="{px}""#))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn inject_static_icons(html: &str) -> String {
     let svgs = icon_svgs();
     let mut out = String::with_capacity(html.len() + 8192);
     let mut rest = html;
-    let needle = "aria-label=\"Copy icons::";
+    let needle = "aria-label=\"";
     while let Some(pos) = rest.find(needle) {
         let after_needle = pos + needle.len();
-        let Some(end_name) = rest[after_needle..].find('"') else {
+        let Some(end_label) = rest[after_needle..].find('"') else {
             out.push_str(rest);
             return out;
         };
-        let name = &rest[after_needle..after_needle + end_name];
-        let after_attr = after_needle + end_name + 1;
-        if let Some(svg) = svgs.get(name)
+        let label = &rest[after_needle..after_needle + end_label];
+        let after_attr = after_needle + end_label + 1;
+        let icon_spec: Option<(&str, u32)> = if let Some(name) = label.strip_prefix("Copy icons::") {
+            Some((name, 20))
+        } else if label.contains(": ") && !label.starts_with("Copy ") {
+            // Dropdown triggers export as `aria-label="<Label>: <Selected>"` with a trailing empty icon div.
+            Some(("CHEVRONS_UP_DOWN", 14))
+        } else {
+            match label {
+                "Reload" => Some(("RELOAD", 16)),
+                "Back" => Some(("BACK", 16)),
+                "Settings" => Some(("SETTINGS", 16)),
+                "Save name" => Some(("CHECK", 16)),
+                "Find in page" => Some(("SEARCH", 16)),
+                "Clear search" => Some(("CLOSE", 14)),
+                "Delete" => Some(("TRASH", 16)),
+                _ => None,
+            }
+        };
+        if let Some((name, px)) = icon_spec
+            && let Some(svg) = svgs.get(name)
             && let Some(empty_div) = rest[after_attr..].find("></div>")
-            && empty_div < 80
+            && empty_div < 140
         {
             let insert_at = after_attr + empty_div + 1;
             out.push_str(&rest[..insert_at]);
-            out.push_str(svg);
+            out.push_str(&svg_at(svg, px));
             rest = &rest[insert_at..];
             continue;
         }
@@ -292,9 +319,7 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                             tpl.to_string_lossy().into_owned(),
                         ])
                         .run();
-                    if p.slug == "icons"
-                        && let Ok(raw) = std::fs::read_to_string(&dest)
-                    {
+                    if let Ok(raw) = std::fs::read_to_string(&dest) {
                         let _ = std::fs::write(&dest, inject_static_icons(&raw));
                     }
                 }

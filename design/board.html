@@ -14,7 +14,8 @@
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
 #view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
 #view.held { cursor: grabbing; }
-#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; }
+#world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; visibility: hidden; }
+#world.ready { visibility: visible; }
 /* Names keep their size on screen via GPU transform scaling (zero text layout reflow while zooming). */
 h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; transform-origin: 0 0; }
 h1 { font-size: 21px; font-weight: 680; letter-spacing: -.02em; transform: scale(var(--s-h1)); }
@@ -42,7 +43,8 @@ footer div { flex: 1; min-width: 0; }
 footer p { color: var(--muted); font-size: 13px; }
 #tile-err { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
 #tile-err[hidden] { display: none; }
-#retry-tile { height: 28px; min-width: 0; padding: 0 8px; font-size: 12.5px; font-weight: 550; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+#retry-tile, #reload-board { height: 28px; min-width: 0; padding: 0 8px; font-size: 12.5px; font-weight: 550; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+#reload-board[hidden] { display: none; }
 nav { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--edge), 0 6px 24px #0000001a; }
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; min-width: 34px; height: 34px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
 button:active { background: var(--edge); }
@@ -66,12 +68,18 @@ button:disabled { opacity: .3; cursor: default; background: none; }
   #paths a, nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   header { min-height: 52px; padding: 4px 10px 4px 12px; }
   header a { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
-  #retry-tile { min-height: 44px; padding: 0 12px; }
+  #retry-tile, #reload-board { min-height: 44px; padding: 0 12px; }
+}
+@media (max-width: 840px) {
+  header small { display: none; }
+}
+@media (max-width: 640px) {
+  header b span { display: none; }
 }
 @media (pointer: coarse) {
   #paths a, nav button, footer button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   header a { min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; }
-  #retry-tile { min-height: 44px; padding: 0 12px; }
+  #retry-tile, #reload-board { min-height: 44px; padding: 0 12px; }
 }
 @media (max-width: 560px) {
   header { padding: 4px 8px 4px 10px; gap: 6px; }
@@ -117,7 +125,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 <header><b>Lointain<span> user paths</span></b><small>{{COUNT}} steps · drawn from the code at {{REV}}</small><a href="https://lointain-components.pages.dev/">Components</a></header>
 <nav id="paths" aria-label="Paths"><div class="paths-track">{{PATHS}}</div></nav>
 <nav aria-label="Zoom">{{FIND_BTN}}<button id="out" aria-label="Zoom out">−</button><button id="all">Show all</button><button id="in" aria-label="Zoom in">+</button></nav>
-<footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p><span id="tile-err" hidden>The sharp picture did not load. <button id="retry-tile" type="button">Try again</button></span></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
+<footer hidden aria-live="polite"><div><b id="name"></b><p id="note"></p><span id="tile-err" hidden>The sharp picture did not load. <button id="retry-tile" type="button">Try again</button> <button id="reload-board" type="button" hidden>Reload the board</button></span></div><button id="prev" aria-label="Previous step">←</button><button id="next" aria-label="Next step">→</button><button id="copy">Copy link</button></footer>
 {{FINDER_HTML}}
 <script>
 {{MATH}}
@@ -125,7 +133,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const view = $('view'), world = $('world'), foot = document.querySelector('footer'), pathNav = $('paths'), pathTrack = pathNav.querySelector('.paths-track') || pathNav;
-const tileErr = $('tile-err'), retryTileBtn = $('retry-tile');
+const tileErr = $('tile-err'), retryTileBtn = $('retry-tile'), reloadBoardBtn = $('reload-board');
 const steps = [...document.querySelectorAll('.step')], paths = [...document.querySelectorAll('#paths a')];
 const SIZE = [{{W}}, {{H}}];
 const WORLD_SIZE = { w: SIZE[0], h: SIZE[1] };
@@ -142,6 +150,7 @@ const stepMeta = steps.map((el, index) => ({
   failed: 0,
   retries: 0,
   retryTimer: 0,
+  manualTried: false,
 }));
 const stepById = new Map(stepMeta.map(m => [m.el.id, m]));
 let cam = { x: 0, y: 0, k: .1 }, now = null, run = 0, free = false, minZoom = MIN_ZOOM;
@@ -157,13 +166,15 @@ function syncTileError() {
   const showErr = Boolean(meta && meta.tier < 2 && meta.failed >= 2 && meta.retries >= MAX_RETRIES && !meta.inflight && !meta.retryTimer);
   const changed = tileErr.hidden === showErr;
   tileErr.hidden = !showErr;
+  if (reloadBoardBtn) reloadBoardBtn.hidden = !(showErr && meta?.manualTried);
   if (changed && !foot.hidden) measureInsets();
 }
 
-function resetStepFailure(m) {
+function resetStepFailure(m, keepManual = false) {
   if (m.retryTimer) { clearTimeout(m.retryTimer); m.retryTimer = 0; }
   m.failed = 0;
   m.retries = 0;
+  if (!keepManual) m.manualTried = false;
 }
 
 function measureInsets() {
@@ -243,10 +254,15 @@ if (retryTileBtn) {
   retryTileBtn.onclick = () => {
     const meta = now ? stepById.get(now.id) : null;
     if (!meta) return;
-    resetStepFailure(meta);
+    meta.manualTried = true;
+    resetStepFailure(meta, true);
+    meta.retries = MAX_RETRIES;
     syncTileError();
     upgradeStep(meta, 3);
   };
+}
+if (reloadBoardBtn) {
+  reloadBoardBtn.onclick = () => location.reload();
 }
 
 function flushUpgrades() {
@@ -271,6 +287,7 @@ function scheduleUpgrades(immediate = false) {
 /** Paints the current camera state with zero DOM layout reads or text reflow. */
 function draw(immediateUpgrade = false) {
   world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.k})`;
+  if (!world.classList.contains('ready')) world.classList.add('ready');
   if (shouldUpdateScaleVar(lastK, cam.k)) {
     const s = labelScales(cam.k);
     root.style.setProperty('--k', cam.k);
@@ -283,7 +300,7 @@ function draw(immediateUpgrade = false) {
       view.classList.toggle('near', near);
       lastNear = near;
     }
-    const far = cam.k * TILE_W < 96;
+    const far = cam.k * TILE_W < 36;
     if (far !== lastFar) {
       view.classList.toggle('far', far);
       lastFar = far;
@@ -327,13 +344,12 @@ function show([x, y, w, h], most, glide = true) {
   });
 }
 
-/** Follows the address: `#5A.2` is that step, `#5` that path, anything else the whole board (or step 1.1 on initial phone open). */
-function follow(glide = true, explicitOverview = false) {
+/** Follows the address: `#5A.2` is that step, `#5` that path, empty hash always the whole board. */
+function follow(glide = true) {
   const id = decodeURIComponent(location.hash.slice(1)), path = document.getElementById('j' + id);
-  const phoneStart = !id && !explicitOverview && innerWidth <= 640 ? stepMeta[0] : null;
-  const meta = stepById.get('s' + id) || phoneStart || null;
+  const meta = stepById.get('s' + id) || null;
   now = meta ? meta.el : null;
-  const activePath = phoneStart ? '1' : String(parseInt(id));
+  const activePath = String(parseInt(id));
   paths.forEach(a => {
     const on = a.hash.slice(1) === activePath;
     a.classList.toggle('on', on);
@@ -364,10 +380,10 @@ function follow(glide = true, explicitOverview = false) {
   if (i + 1 < stepMeta.length) upgradeStep(stepMeta[i + 1], 3);
   show([meta.x, meta.y - 60, TILE_W, TILE_H + 60], 1.25, glide);
 }
-function go(to, explicitOverview = false) {
+function go(to) {
   const hash = to ? to.hash : '';
   if (hash !== location.hash) history.pushState(null, '', hash || location.pathname + location.search);
-  follow(true, explicitOverview);
+  follow();
 }
 const beside = d => { const s = steps[steps.indexOf(now) + d]; if (s) go(s); };
 
@@ -440,7 +456,7 @@ addEventListener('keydown', e => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const path = paths.find(a => a.hash === '#' + e.key);
   if (path) return go(path);
-  if (e.key === 'Escape' || e.key === '0') go(null, true);
+  if (e.key === 'Escape' || e.key === '0') go(null);
   else if (e.key === 'ArrowRight') now ? beside(1) : go(steps[0]);
   else if (e.key === 'ArrowLeft') { if (now) beside(-1); }
   else if (e.key === '+' || e.key === '=') zoom(1.4);
@@ -448,7 +464,7 @@ addEventListener('keydown', e => {
 });
 $('in').onclick = () => zoom(1.4);
 $('out').onclick = () => zoom(1 / 1.4);
-$('all').onclick = () => go(null, true);
+$('all').onclick = () => go(null);
 $('prev').onclick = () => beside(-1);
 $('next').onclick = () => beside(1);
 $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copy the address above'; });
@@ -460,6 +476,11 @@ view.addEventListener('scroll', () => { view.scrollLeft = view.scrollTop = 0; })
 steps.forEach(s => s.addEventListener('focus', () => { if (s.matches(':focus-visible') && s !== now && now) go(s); }));
 measureInsets();
 syncPathFade();
+// On narrow phone cold opens with no hash, land on readable #1.1 via replaceState so empty hash
+// always means "Show all" across rotate/Back and Copy link copies #1.1.
+if (!location.hash && innerWidth <= 640 && stepMeta.length) {
+  history.replaceState(null, '', '#' + stepMeta[0].el.id.slice(1));
+}
 follow(false);
 if (typeof initBoardFinder === 'function') initBoardFinder({ steps, go, focusReturn: () => view.focus?.() });
 </script>

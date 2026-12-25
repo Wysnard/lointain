@@ -130,21 +130,22 @@ pub fn stage(w: Width, live: El, min_h: f32) -> El {
 
 /// Code with its Copy button. More than a few lines show their start, until asked for all.
 pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    let static_export = crate::web::is_static_export();
     let lines = code.lines().count();
-    let (long, all) = (lines > SHORT + 1, s.code.contains(name));
+    let (long, all) = (lines > SHORT + 1, static_export || s.code.contains(name));
     let shown = if long && !all { code.lines().take(SHORT).collect::<Vec<_>>().join("\n") } else { code.clone() };
     let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
     let words = rich(shown.clone(), painted_cached(l, &shown)).font(font).color(l.ink).selectable(true);
     let mut top = row().w_full().min_w(0.0).gap(12.0).items_start()
         .child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words));
-    if !crate::web::is_static_export() {
+    if !static_export {
         let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
             tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
         });
         top = top.child(copy.key(format!("{name}-copy")).mt(-4.0).mr(-6.0));
     }
     let mut block = col().w_full().min_w(0.0).px(18.0).py(16.0).gap(8.0).items_start().child(top);
-    if long {
+    if long && !static_export {
         let more = Button::new(l, if all { "Show less".to_string() } else { format!("Show all {lines} lines") }).small().quiet().press(move |s: &mut Docs, _: &mut Tx| {
             if !s.code.remove(name) {
                 s.code.insert(name);
