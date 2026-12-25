@@ -27,7 +27,9 @@ SITE = OUT / "site"
 TILE = (1320, 860)  # WINDOW in crates/app/src/lib.rs: the size every scene is drawn at
 GAP = 200  # between two steps, room for the arrow
 ROW_NAME, STEP_NAME = 190, 130  # above a row's pictures: the row's name, then each step's
-ROW_GAP, JOURNEY_GAP = 150, 400
+ROW_GAP, JOURNEY_GAP = 150, 700
+TITLE = 760  # above a journey: its name, large enough to read with the whole board in view
+COLUMNS, COLUMN_GAP = 3, 1300  # the journeys, down one column and then the next
 SMALL = 880  # px wide: what the page shows until someone zooms in
 AT_ONCE = 4  # scenes drawn side by side
 
@@ -38,17 +40,26 @@ def fail(msg: str):
 
 def lay_out(doc: dict, scenes: set[str]) -> dict:
     """Places every step on the canvas: a row per path, a side path under the step it leaves."""
-    steps, names, lines, y, width = [], [], [], 0, 0
+    steps, names, lines, journeys, left, y, width, height = [], [], [], [], 0, 0, 0, 0
+    tall = lambda j: TITLE + len(j["row"]) * (ROW_NAME + STEP_NAME + TILE[1] + ROW_GAP) + JOURNEY_GAP
+    # A column is full at the height that takes the journeys, in their order, in COLUMNS columns.
+    full = max(tall(j) for j in doc["journey"])
+    while columns(map(tall, doc["journey"]), full) > COLUMNS:
+        full += 100
     for j in doc["journey"]:
+        if y and y + tall(j) > full:
+            left, y = width + COLUMN_GAP, 0
+        top_of, first = y, len(steps)
         placed: dict[str, dict] = {}
+        y += TITLE
         for r, row in enumerate(j["row"]):
             code = f"{j['number']}{chr(64 + r) if r else ''}"
-            x0, parent = 0, None
+            x0, parent = left, None
             if "from" in row:
                 parent = placed.get(row["from"]) or fail(f"\"{row['name']}\" leaves from \"{row['from']}\", which is no earlier step")
                 x0 = parent["x"]
                 lines.append(f"M{x0 + 40} {parent['y'] + TILE[1] + 20}V{y - 10}")
-            title = f"{code} · {row['name']}" if r else f"{code} · {j['name']}: {row['name'][0].lower()}{row['name'][1:]}"
+            title = f"{code} · {row['name']}"
             names.append({"text": title, "x": x0, "y": y})
             top = y + ROW_NAME + STEP_NAME
             for i, step in enumerate(row["step"]):
@@ -62,8 +73,20 @@ def lay_out(doc: dict, scenes: set[str]) -> dict:
                 placed[step["name"]] = s
                 width = max(width, s["x"] + TILE[0])
             y = top + TILE[1] + ROW_GAP
-        y += JOURNEY_GAP - ROW_GAP
-    return {"steps": steps, "names": names, "lines": lines, "size": [width, y - JOURNEY_GAP]}
+        y -= ROW_GAP
+        right = max(s["x"] for s in steps[first:]) + TILE[0]
+        journeys.append({"number": j["number"], "name": j["name"], "x": left, "y": top_of, "w": right - left, "h": y - top_of})
+        height = max(height, y)
+        y += JOURNEY_GAP
+    return {"steps": steps, "names": names, "lines": lines, "journeys": journeys, "size": [width, height]}
+
+
+def columns(heights, full: int) -> int:
+    """How many columns no taller than `full` it takes to stack `heights` in order."""
+    n, y = 1, 0
+    for h in heights:
+        n, y = (n + 1, h) if y and y + h > full else (n, y + h)
+    return n
 
 
 def find(node, key: str):
@@ -92,6 +115,7 @@ def draw(scene: str) -> dict:
 def page(board: dict, trees: dict[str, dict], rev: str) -> str:
     esc = html.escape
     parts = [f'<svg width="{board["size"][0]}" height="{board["size"][1]}" aria-hidden="true"><path d="{"".join(board["lines"])}"/></svg>']
+    parts += [f'<h1 id="j{j["number"]}" data-box="{j["x"]},{j["y"]},{j["w"]},{j["h"]}" style="left:{j["x"]}px;top:{j["y"]}px">{j["number"]} {esc(j["name"])}</h1>' for j in board["journeys"]]
     parts += [f'<h2 style="left:{n["x"]}px;top:{n["y"]}px">{esc(n["text"])}</h2>' for n in board["names"]]
     for s in board["steps"]:
         ring = ""
@@ -104,7 +128,8 @@ def page(board: dict, trees: dict[str, dict], rev: str) -> str:
             f'<span>{s["id"]} {esc(s["name"])}</span>'
             f'<img src="{s["scene"]}-small.png" data-full="{s["scene"]}.png" width="{TILE[0]}" height="{TILE[1]}" alt="{esc(s["note"])}" draggable="false">{ring}</a>')
     out = (ROOT / "design" / "board.html").read_text()
-    for name, value in {"WORLD": "\n".join(parts), "W": str(board["size"][0]), "H": str(board["size"][1]), "COUNT": str(len(board["steps"])), "REV": esc(rev)}.items():
+    paths = "".join(f'<a href="#{j["number"]}">{j["number"]} {esc(j["name"])}</a>' for j in board["journeys"])
+    for name, value in {"PATHS": paths, "WORLD": "\n".join(parts), "W": str(board["size"][0]), "H": str(board["size"][1]), "COUNT": str(len(board["steps"])), "REV": esc(rev)}.items():
         out = out.replace(f"{{{{{name}}}}}", value)
     return out
 

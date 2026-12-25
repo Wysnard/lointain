@@ -11,7 +11,531 @@
 #   mark    the element to ring, by its key in the render tree (`--tree`), so steps that differ
 #           in one small place can be told apart from afar
 #   note    what the person does or sees, in a sentence or two
+# Where a path has several side paths, the one that leaves furthest to the right comes first, so
+# no line crosses another row.
 # An unknown scene, mark or `from` stops the build.
+
+[[journey]]
+number = 1
+name = "First run"
+
+[[journey.row]]
+name = "Set up in three steps"
+
+[[journey.row.step]]
+name = "Welcome"
+scene = "welcome"
+mark = "welcome-demo-choices"
+note = "The first page lets people try the browser before they set anything up. Each feature plays in the picture beside it."
+
+[[journey.row.step]]
+name = "Meet the agent"
+scene = "welcome-agent"
+mark = "welcome-demo-agent"
+note = "It says plainly what an agent may do: work in the Space with its accounts, read and act on pages, and send what it reads elsewhere."
+
+[[journey.row.step]]
+name = "Make it yours"
+scene = "welcome-look"
+mark = "welcome-article"
+note = "One page of choices: the search engine, a colour for the first Space, and what to bring from another browser."
+
+[[journey.row.step]]
+name = "Pick a search engine"
+scene = "welcome-look-menu"
+mark = "welcome-search-menu"
+note = "Six engines to choose from. It can be changed later in Settings."
+
+[[journey.row.step]]
+name = "Pick a colour"
+scene = "welcome-look-blue"
+mark = "welcome-swatches"
+note = "The picture takes the colour at once, so people see what a Space's colour does."
+
+[[journey.row.step]]
+name = "Ready"
+scene = "welcome-ready"
+mark = "welcome-article"
+note = "A summary of what was chosen, and an offer to make Lointain the default browser. Start browsing ends the setup."
+
+[[journey.row.step]]
+name = "The first tab"
+scene = "bar-empty-first-run"
+mark = "bar"
+note = "The command bar opens with nothing in it yet: type to search the web, tabs and commands."
+
+[[journey.row]]
+name = "Bring bookmarks later"
+from = "Make it yours"
+
+[[journey.row.step]]
+name = "Import from Settings"
+scene = "settings-general-import"
+mark = "settings-open-import"
+note = "Anyone who skipped the import finds it in Settings, under General."
+
+[[journey.row.step]]
+name = "Choose the browser"
+scene = "settings-general-import-menu"
+mark = "settings-import-source-menu"
+note = "The list says which browsers are ready and which were not found on this Mac."
+
+[[journey.row.step]]
+name = "Choose the folders"
+scene = "settings-general-import-preview"
+mark = "settings-import-folders"
+note = "Each folder shows how many links it holds. All of them are ticked to start with."
+
+[[journey.row.step]]
+name = "Kept in the Space"
+scene = "settings-general-import-done"
+mark = "settings-import-done-list"
+note = "The folders are in the sidebar as kept links. No page was opened."
+
+[[journey]]
+number = 2
+name = "Browse a page"
+
+[[journey.row]]
+name = "Go somewhere and look around"
+
+[[journey.row.step]]
+name = "An empty tab"
+scene = "start"
+mark = "start-content"
+note = "The start screen names the Space and leads to the command bar."
+
+[[journey.row.step]]
+name = "Open the command bar"
+scene = "bar-empty"
+mark = "bar"
+note = "Before anything is typed it offers what can be done with this tab, then the pages used last."
+
+[[journey.row.step]]
+name = "Type an address"
+scene = "bar-complete"
+mark = "bar"
+note = "A known address completes itself. Return opens it."
+
+[[journey.row.step]]
+name = "Search the web"
+scene = "bar-suggest"
+mark = "bar"
+note = "Any other words search the web, with suggestions from the search engine."
+
+[[journey.row.step]]
+name = "Go back"
+scene = "nav-history-back"
+mark = "nav-history-popover"
+note = "A click goes back one page. Resting on the arrow lists the pages before this one."
+
+[[journey.row.step]]
+name = "The page's menu"
+scene = "page-menu"
+mark = "page-menu"
+note = "A right-click on the page: back, reload, copy the link, find, zoom."
+
+[[journey.row]]
+name = "Find and zoom"
+from = "The page's menu"
+
+[[journey.row.step]]
+name = "Find in the page"
+scene = "find"
+mark = "find"
+note = "⌘F opens a small field over the page, with the number of matches and arrows between them."
+
+[[journey.row.step]]
+name = "No matches"
+scene = "focused-find-no-matches"
+mark = "find"
+note = "It says so in words and in red, and the arrows rest."
+
+[[journey.row.step]]
+name = "Zoom"
+scene = "zoom-air"
+mark = "zoom-popover"
+note = "A page that is not at its usual size shows it in the address, with a way to reset it."
+
+[[journey.row]]
+name = "Follow a link"
+from = "Go back"
+
+[[journey.row.step]]
+name = "Where a link leads"
+scene = "link-status"
+mark = "link-status-pill"
+note = "Pointing at a link shows its address in the corner of the page."
+
+[[journey.row.step]]
+name = "The link's menu"
+scene = "page-menu-link"
+mark = "page-menu"
+note = "Open it in a new tab, look at it without leaving, copy it or download it."
+
+[[journey.row.step]]
+name = "Preview"
+scene = "link-preview"
+mark = "link-preview-card"
+note = "A ⇧-click opens the page over this one. Open in tab keeps it."
+
+[[journey.row.step]]
+name = "From another app"
+scene = "quick-preview-window"
+mark = "link-preview-header"
+note = "A link clicked in another app opens in a light window of its own, and becomes a tab only if asked."
+
+[[journey.row]]
+name = "Download a file"
+from = "Search the web"
+
+[[journey.row.step]]
+name = "In the sidebar"
+scene = "downloads"
+mark = "downloads"
+note = "Downloads show at the foot of the sidebar with their progress, and offer Show in Finder or Retry."
+
+[[journey.row.step]]
+name = "One failed"
+scene = "toast-light-error"
+mark = "notice"
+note = "A notice names the file and offers to try again."
+
+[[journey.row.step]]
+name = "All downloads"
+scene = "downloads-drawer"
+mark = "downloads-sidebar"
+note = "The whole list takes the sidebar's place, with a search and the days."
+
+[[journey.row.step]]
+name = "Read a PDF"
+scene = "pdf-tab"
+mark = "address"
+note = "A PDF opens in a tab like any page."
+
+[[journey.row]]
+name = "What a site may do"
+from = "Type an address"
+
+[[journey.row.step]]
+name = "Site information"
+scene = "site-info"
+mark = "site-info"
+note = "The lock opens it: is the connection safe, and what may this site use?"
+
+[[journey.row.step]]
+name = "Change a permission"
+scene = "site-info-select"
+mark = "site-perm-menu"
+note = "Ask, allow or block, for one site at a time."
+
+[[journey.row.step]]
+name = "Site data"
+scene = "site-info-data"
+mark = "site-info"
+note = "What the site stored in this Space, and a button that clears it."
+
+[[journey.row.step]]
+name = "Not secure"
+scene = "site-info-insecure"
+mark = "site-info"
+note = "It warns against typing passwords or payment details, and blocks the site's permissions."
+
+[[journey.row.step]]
+name = "Signed in elsewhere"
+scene = "sign-in-hint"
+mark = "notice"
+note = "On a sign-in page, it says when another Space may be signed in already, and offers to open it there."
+
+[[journey.row]]
+name = "When a page fails"
+from = "Open the command bar"
+
+[[journey.row.step]]
+name = "Offline"
+scene = "recovery-offline"
+mark = "recovery-content-5"
+note = "It says what is wrong in plain words, with one button to try again."
+
+[[journey.row.step]]
+name = "Did not load"
+scene = "recovery-unavailable"
+mark = "recovery-content-5"
+note = "The address may be wrong, or the site may be down."
+
+[[journey.row.step]]
+name = "Details"
+scene = "recovery-details"
+mark = "recovery-content-5"
+note = "Chromium's own error code, only for those who ask."
+
+[[journey.row.step]]
+name = "Stopped working"
+scene = "recovery-crashed"
+mark = "recovery-content-5"
+note = "A crashed page takes only its own tab with it. Reload brings it back."
+
+[[journey.row]]
+name = "Ask your agent"
+from = "An empty tab"
+
+[[journey.row.step]]
+name = "Hand it a task"
+scene = "ask-bar"
+mark = "bar"
+note = "⌥↵ gives what was typed to the person's own Claude Code instead of the search engine."
+
+[[journey.row.step]]
+name = "It works in a folder"
+scene = "ask-running"
+mark = "sidebar"
+note = "Its pages open in a folder of their own, with what it is doing, how long it has taken, and Stop."
+
+[[journey.row.step]]
+name = "It asks first"
+scene = "ask-asking"
+mark = "sidebar"
+note = "It can stop to ask. The question is quoted as the agent's own words, and nothing goes on until it is answered."
+
+[[journey.row.step]]
+name = "It answers"
+scene = "ask-answered"
+mark = "sidebar"
+note = "The answer stands in the sidebar. Keep the pages, or let them go."
+
+[[journey.row.step]]
+name = "The whole answer"
+scene = "ask-answer"
+mark = "confirm-dialog"
+note = "A long answer opens over the page, with what was asked."
+
+[[journey]]
+number = 3
+name = "Work with tabs"
+
+[[journey.row]]
+name = "Open, find, arrange and close"
+
+[[journey.row.step]]
+name = "Find a tab"
+scene = "bar-tab-search"
+mark = "bar"
+note = "Typing finds open tabs and kept links in every Space, and says which Space each is in."
+
+[[journey.row.step]]
+name = "Already open"
+scene = "bar-duplicate"
+mark = "bar"
+note = "Typing the address of a page that is open offers to switch to it."
+
+[[journey.row.step]]
+name = "Flip between tabs"
+scene = "switcher"
+mark = "switcher-panel"
+note = "Holding ⌃Tab shows the last tabs as pictures. Letting go of Control switches."
+
+[[journey.row.step]]
+name = "Reorder"
+scene = "drag-reorder"
+mark = "sidebar"
+note = "A line marks where the dragged tab will land."
+
+[[journey.row.step]]
+name = "The tab's menu"
+scene = "tab-menu"
+mark = "tab-menu"
+note = "Everything one tab can do: pin, keep, move, split, mute, close."
+
+[[journey.row.step]]
+name = "Closed, with Undo"
+scene = "confirm-tab-closed"
+mark = "notice"
+note = "Closing asks nothing. Undo brings the tab back, and what was typed in it."
+
+[[journey.row]]
+name = "Several at once"
+from = "The tab's menu"
+
+[[journey.row.step]]
+name = "Select"
+scene = "selection-air"
+mark = "selection-tray"
+note = "⌘-click or ⇧-click picks tabs. A bar at the foot counts them and offers what to do."
+
+[[journey.row.step]]
+name = "Their menu"
+scene = "selection-menu"
+mark = "tab-menu"
+note = "Put them in a new folder, move them to a Space, or close them."
+
+[[journey.row.step]]
+name = "Drag them together"
+scene = "selection-drag-folder"
+mark = "sidebar"
+note = "They move as one, here into a folder."
+
+[[journey.row.step]]
+name = "Closed together"
+scene = "confirm-bulk-closed"
+mark = "notice"
+note = "One Undo brings them all back."
+
+[[journey.row]]
+name = "Pin"
+from = "Reorder"
+
+[[journey.row.step]]
+name = "Drag to pin"
+scene = "drag-pin"
+mark = "pins"
+note = "A tab dropped at the top becomes a tile that stays there."
+
+[[journey.row.step]]
+name = "The first pin"
+scene = "drag-pin-empty"
+mark = "pin-zone"
+note = "With nothing pinned yet, a place opens for it while the tab is dragged."
+
+[[journey.row.step]]
+name = "A pin's menu"
+scene = "tab-menu-pinned"
+mark = "tab-menu"
+note = "The same menu, with a way back to the page it was pinned at."
+
+[[journey.row]]
+name = "Asleep and playing"
+from = "Flip between tabs"
+
+[[journey.row.step]]
+name = "Asleep"
+scene = "sleeping-tabs"
+mark = "sidebar"
+note = "Tabs left alone for a while let their memory go, and fade. A click wakes them."
+
+[[journey.row.step]]
+name = "What was there"
+scene = "sleeping-tabs-preview"
+mark = "hover-preview"
+note = "Pointing at a sleeping tab still shows its last picture, and when it was seen."
+
+[[journey.row.step]]
+name = "Put to sleep"
+scene = "sleeping-tabs-menu"
+mark = "tab-menu"
+note = "A tab can be put to sleep by hand, or told to stay awake."
+
+[[journey.row.step]]
+name = "Playing sound"
+scene = "audio-tabs"
+mark = "sidebar"
+note = "A speaker marks the tab that plays. A click on it mutes."
+
+[[journey.row.step]]
+name = "Mute"
+scene = "audio-menu"
+mark = "tab-menu"
+note = "Mute one tab, or the site everywhere."
+
+[[journey.row]]
+name = "More room, fewer hands"
+from = "Already open"
+
+[[journey.row.step]]
+name = "Hide the sidebar"
+scene = "no-sidebar"
+mark = "collapsed-strip"
+note = "The page takes the window. A thin strip keeps the address."
+
+[[journey.row.step]]
+name = "Peek"
+scene = "peek-air"
+mark = "sidebar-peek"
+note = "Moving the pointer to the edge slides the sidebar over the page, and away again."
+
+[[journey.row.step]]
+name = "From the keyboard"
+scene = "sidebar-keys"
+mark = "sidebar"
+note = "⌥⌘S moves the keys into the sidebar. The foot lists what each key does."
+
+[[journey.row.step]]
+name = "A look at a tab"
+scene = "hover-preview"
+mark = "hover-preview"
+note = "Resting on a row shows the page without opening it."
+
+[[journey]]
+number = 4
+name = "Split view"
+
+[[journey.row]]
+name = "Read two pages side by side"
+
+[[journey.row.step]]
+name = "Drag a tab out"
+scene = "drag-out-of-sidebar"
+mark = "sidebar"
+note = "A tab dragged out of the sidebar can go beside the page on screen."
+
+[[journey.row.step]]
+name = "Pick a side"
+scene = "split-drop"
+mark = "drop-zone"
+note = "The half it will take shows where it lands and says so."
+
+[[journey.row.step]]
+name = "Side by side"
+scene = "split-group"
+mark = "page"
+note = "Two pages at once. They share one row in the sidebar, and the outlined one has the keys."
+
+[[journey.row.step]]
+name = "Change the layout"
+scene = "split-controls"
+mark = "split-controls"
+note = "A small bar between them: side by side, stacked, swapped or apart again."
+
+[[journey.row]]
+name = "Change what is beside"
+from = "Side by side"
+
+[[journey.row.step]]
+name = "Replace one"
+scene = "split-drop-replace"
+mark = "drop-zone"
+note = "Dropping a third tab on a half replaces the page there. It says which one goes."
+
+[[journey.row.step]]
+name = "Swap"
+scene = "split-drop-swap"
+mark = "drop-zone"
+note = "Dragging one half onto the other trades their places."
+
+[[journey.row]]
+name = "One over the other"
+from = "Pick a side"
+
+[[journey.row.step]]
+name = "Drop on top"
+scene = "split-drop-top"
+mark = "drop-zone"
+note = "Near the top or bottom edge, the two are stacked instead."
+
+[[journey.row.step]]
+name = "Stacked"
+scene = "split-controls-stacked"
+mark = "split-controls"
+note = "Better for wide pages, or a narrow window."
+
+[[journey.row]]
+name = "From the command bar"
+from = "Drag a tab out"
+
+[[journey.row.step]]
+name = "Choose what goes beside"
+scene = "split-bar"
+mark = "bar"
+note = "The same without the mouse: ask for a split, then pick the tab."
 
 [[journey]]
 number = 5
@@ -117,3 +641,278 @@ name = "Forget unused logins"
 scene = "forget-jars-confirm"
 mark = "confirm-dialog"
 note = "Logins that no Space uses any more can be deleted too."
+
+[[journey]]
+number = 6
+name = "Keep and find again"
+
+[[journey.row]]
+name = "Keep a page and put it in order"
+
+[[journey.row.step]]
+name = "Kept links"
+scene = "markers-air"
+mark = "sidebar"
+note = "Kept links stay at the top of the Space, open or not. The faded ones have no page running."
+
+[[journey.row.step]]
+name = "Wandered off"
+scene = "markers-tab-menu"
+mark = "tab-menu"
+note = "A kept link that was browsed away from can go back to its page, or keep the new one."
+
+[[journey.row.step]]
+name = "Name a folder"
+scene = "markers-inline-editor"
+mark = "sidebar"
+note = "A new folder is named where it stands."
+
+[[journey.row.step]]
+name = "Fill it"
+scene = "empty-folder-drag"
+mark = "sidebar"
+note = "An empty folder says what it is for. Tabs are dragged in."
+
+[[journey.row.step]]
+name = "The folder's menu"
+scene = "folders-current-menu"
+mark = "tab-menu"
+note = "Keep it, rename it, colour it, duplicate it, or let the whole folder go."
+
+[[journey.row.step]]
+name = "Its colour"
+scene = "folders-colour-menu"
+mark = "tab-menu"
+note = "The Spaces' colours, or any other."
+
+[[journey.row]]
+name = "Find it from the command bar"
+from = "Name a folder"
+
+[[journey.row.step]]
+name = "Find a kept link"
+scene = "bar-tab-search-kept"
+mark = "bar"
+note = "Kept links are found by name, whether their page is open or not."
+
+[[journey.row.step]]
+name = "Inside one folder"
+scene = "folders-bar-scope"
+mark = "bar"
+note = "The bar can stay within a folder: its tabs first, then what can be done with it."
+
+[[journey.row]]
+name = "Find it in the history"
+from = "Kept links"
+
+[[journey.row.step]]
+name = "History"
+scene = "history"
+mark = "history-root"
+note = "Every page visited, day by day, with the time."
+
+[[journey.row.step]]
+name = "By website"
+scene = "history-by-site"
+mark = "history-root"
+note = "The same pages, grouped by where they are."
+
+[[journey.row.step]]
+name = "Between two dates"
+scene = "history-custom-range"
+mark = "history-range-bar"
+note = "For the page seen some time last week."
+
+[[journey.row.step]]
+name = "Pick several"
+scene = "history-select"
+mark = "history-root"
+note = "Ticked pages can be kept or removed together."
+
+[[journey.row.step]]
+name = "Keep from the history"
+scene = "history-keep-modal"
+mark = "history-dialog"
+note = "It asks which Space, or makes a new one."
+
+[[journey.row.step]]
+name = "Drag it to keep"
+scene = "history-drag-kept"
+mark = "sidebar"
+note = "Or drag a page straight into the sidebar."
+
+[[journey.row.step]]
+name = "Clear"
+scene = "history-clear"
+mark = "history-dialog"
+note = "It says how many pages go, and that kept links stay."
+
+[[journey]]
+number = 7
+name = "Private browsing"
+
+[[journey.row]]
+name = "Browse without leaving a trace here"
+
+[[journey.row.step]]
+name = "A private Space"
+scene = "private-start"
+mark = "private-article"
+note = "The whole window turns dark, so it is never mistaken for the others. It says what stays private and what does not."
+
+[[journey.row.step]]
+name = "Who can still see"
+scene = "private-start-expanded"
+mark = "private-extra"
+note = "One click tells the limits: sites and the network can still see you."
+
+[[journey.row.step]]
+name = "Private tabs"
+scene = "private"
+mark = "sidebar"
+note = "The Space's header counts them, beside the button that ends it all."
+
+[[journey.row.step]]
+name = "The command bar"
+scene = "private-bar"
+mark = "bar"
+note = "It finds private tabs only, and asks no engine for suggestions."
+
+[[journey.row.step]]
+name = "Downloads stay"
+scene = "downloads-private-done"
+mark = "notice"
+note = "A file saved in private is on the Mac for good, and the browser says so by showing where."
+
+[[journey.row.step]]
+name = "Ended"
+scene = "private-ended"
+mark = "notice"
+note = "Everything closes at once, and a notice says how many pages went."
+
+[[journey.row]]
+name = "In a light look"
+from = "Private tabs"
+
+[[journey.row.step]]
+name = "Private, in Air"
+scene = "private-theme"
+mark = "sidebar"
+note = "Settings can turn the dark off. The mask and the colour still mark it as private."
+
+[[journey]]
+number = 8
+name = "Settings"
+
+[[journey.row]]
+name = "Change how it looks and works"
+
+[[journey.row.step]]
+name = "Appearance"
+scene = "settings"
+mark = "settings-content"
+note = "The Space's colour, how much of the desktop shows through, and the look of private browsing, with a live picture."
+
+[[journey.row.step]]
+name = "General"
+scene = "settings-search"
+mark = "settings-content"
+note = "The search engine, bookmarks, what opens at the start, downloads and history."
+
+[[journey.row.step]]
+name = "Shortcuts"
+scene = "settings-shortcuts"
+mark = "settings-content"
+note = "Every command and its keys. Edit records new ones."
+
+[[journey.row.step]]
+name = "Search the settings"
+scene = "settings-history"
+mark = "settings-search-box"
+note = "Typing shows only the settings that match, from every page."
+
+[[journey.row.step]]
+name = "Logins per Space"
+scene = "settings-logins"
+mark = "settings-content"
+note = "Each Space keeps its own logins. Reset signs one of them out everywhere."
+
+[[journey.row]]
+name = "Without leaving the page"
+from = "Search the settings"
+
+[[journey.row.step]]
+name = "Quick colours"
+scene = "appearance"
+mark = "appearance"
+note = "The palette at the foot of the sidebar changes the colour and the transparency on the spot."
+
+[[journey.row.step]]
+name = "From the command bar"
+scene = "bar-settings"
+mark = "bar"
+note = "Every setting is in the bar too, with its value now."
+
+[[journey.row.step]]
+name = "Change one"
+scene = "bar-setting-edit"
+mark = "bar"
+note = "Its choices are listed, with the current one marked."
+
+[[journey.row.step]]
+name = "Type a colour"
+scene = "bar-colour"
+mark = "bar"
+note = "The window shows the colour before it is applied."
+
+[[journey.row.step]]
+name = "Shortcuts, by name"
+scene = "bar-shortcuts"
+mark = "bar"
+note = "Find a command, press Return, and press its new keys."
+
+[[journey.row.step]]
+name = "A mistake in a file"
+scene = "keys-typo"
+mark = "notice"
+note = "The settings are plain files as well. A mistake is named, and the last good settings stay."
+
+[[journey.row]]
+name = "Extensions"
+from = "Shortcuts"
+
+[[journey.row.step]]
+name = "Extensions"
+scene = "settings-extensions"
+mark = "settings-content"
+note = "What is installed, and how extensions open."
+
+[[journey.row.step]]
+name = "What one may read"
+scene = "settings-extensions-details"
+mark = "settings-content"
+note = "Its access, site by site: on click, on some sites, or on all."
+
+[[journey.row.step]]
+name = "Its shortcuts"
+scene = "settings-extensions-shortcuts"
+mark = "settings-content"
+note = "Keys for an extension, in Lointain or in every app."
+
+[[journey.row.step]]
+name = "Remove"
+scene = "settings-extensions-remove"
+mark = "settings-content"
+note = "Chromium asks for the last word in a dialog of its own."
+
+[[journey.row.step]]
+name = "In the sidebar"
+scene = "extensions"
+mark = "extensions"
+note = "The dock over the Spaces has a button for each one."
+
+[[journey.row.step]]
+name = "Its popup"
+scene = "ext-manager-popup"
+mark = "ext-popup-panel"
+note = "It opens over the page, in the corner chosen in Settings."
