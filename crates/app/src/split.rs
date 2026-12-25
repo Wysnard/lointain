@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use lointain_core::{Axis, Side, Split, TabId};
-use lointain_engine::Command;
+
 use rune::{Color, Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -181,7 +181,7 @@ impl State {
             self.close_site_info();
             self.ensure_engine_tab(base);
             self.ensure_engine_tab(other);
-            self.engine.send(Command::FocusPage(other.0));
+            self.focus_tab_surface(other);
             self.dirty = true;
         }
     }
@@ -210,7 +210,7 @@ impl State {
                     self.swap_split();
                 }
                 if let Some(a) = self.b.current().active {
-                    self.engine.send(Command::FocusPage(a.0));
+                    self.focus_tab_surface(a);
                 }
                 return;
             }
@@ -219,7 +219,7 @@ impl State {
             if self.b.replace_in_split(keep, id).is_ok() {
                 self.close_site_info();
                 self.ensure_engine_tab(id);
-                self.engine.send(Command::FocusPage(id.0));
+                self.focus_tab_surface(id);
                 self.dirty = true;
             }
             return;
@@ -280,7 +280,7 @@ impl State {
                 self.interrupt_drag(crate::drag::DragInterrupt::SplitEnded);
                 // The page with the keys stays, full size; its partner waits in the sidebar.
                 if let Some(t) = self.b.current().active {
-                    self.engine.send(Command::FocusPage(t.0));
+                    self.focus_tab_surface(t);
                 }
                 self.dirty = true;
             }
@@ -567,7 +567,9 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     }
     if let Some(id) = tab {
         if s.is_native_tab(id) {
-            let native = if s.is_settings_tab(id) {
+            let native = if s.b.tab(id).is_some_and(|t| t.url == "lointain://agent") {
+                crate::answer::conversation(s, l, id)
+            } else if s.is_settings_tab(id) {
                 crate::settings::view(s, l, reduced_transparency, width_hint)
             } else {
                 crate::history::view(s, l, width_hint, height_hint)

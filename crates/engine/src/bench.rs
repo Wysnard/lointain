@@ -259,6 +259,15 @@ pub fn press_in_key_window(mac: u16, ch: char, mods: u32, repeats: u32) {
     }
 }
 
+/// Modifiers going down or up over `key`'s page (`mods` as in [`send_key`], 0 for none), then a
+/// letter with them if there is one, through the app class as from a real keyboard. Live checks only.
+pub fn hold_modifiers(key: TabKey, mods: u32, letter: Option<(u16, char)>) {
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
+        mac::post_modifiers(&ns, mods, letter);
+    }
+}
+
 thread_local! {
     static PENDING_KEY: std::cell::RefCell<std::collections::VecDeque<(TabKey, u16, char, u32, u32)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
@@ -273,8 +282,8 @@ extern "C" fn send_pending_key(_: *mut c_void) {
             h.close_browser(1);
         }
     });
-    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
-    if let Some(ns) = ns {
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
         ns.makeKeyWindow();
         mac::post_key(&ns, code, ch, mods, repeats);
     }
@@ -472,8 +481,8 @@ pub fn click_page(key: TabKey) {
             h.close_browser(1);
         }
     });
-    let ns = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone()));
-    if let Some(ns) = ns {
+    #[cfg(target_os = "macos")]
+    if let Some(ns) = TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.clone())) {
         let f = ns.frame();
         mac::post_click(&ns, objc2_foundation::NSPoint::new(f.size.width / 2.0, f.size.height / 2.0));
     }

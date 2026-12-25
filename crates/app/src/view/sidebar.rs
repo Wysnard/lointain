@@ -29,6 +29,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // it, and a keyed box is an accessibility group: `role("none")` keeps it out of the tree, so
     // its buttons stay the sidebar's own, as before the memo.
     let look_key = l.fingerprint();
+    crate::tab_numbers::draw(s);
     let on_right = sidebar_on_right(s);
     let back_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Back);
     let fwd_exp = s.nav_history.is_expanded_for(active, crate::nav_history::NavDirection::Forward);
@@ -1232,7 +1233,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
 fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
     let creating_reg = s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).map(|f| f.id).collect();
+    let reg_folders: Vec<FolderId> = sp.folders_in(Section::Regular).filter(|f| !s.tasks.chats.contains_key(&f.id)).map(|f| f.id).collect();
     if reg_folders.is_empty() && !creating_reg {
         return None;
     }
@@ -1291,13 +1292,14 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             }
             None => icon_c,
         };
+        use lointain_core::agent_row::called_within;
         let label = match &f.owner {
             Some(o) if o.done => match crate::agent_rows::unanswered(f) {
                 Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
-                Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, o.agent),
-                None => format!("{}, handed back by {}: keep it or let it go", f.name, o.agent),
+                Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, called_within(&o.agent)),
+                None => format!("{}, handed back by {}: keep it or let it go", f.name, called_within(&o.agent)),
             },
-            Some(o) => format!("{}, {} is working in it", f.name, o.agent),
+            Some(o) => format!("{}, {} is working in it", f.name, called_within(&o.agent)),
             None => f.name.clone(),
         };
         let ink = if l.dark {

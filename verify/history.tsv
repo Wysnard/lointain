@@ -5676,6 +5676,184 @@ ts	id	event	commit	hash	note	result
 2026-12-23T19:13:59Z	agent-ask-never-hangs	run	7531cf69	ee5a5df06dd4f60f	exit 0, 6 s	holds
 2026-12-23T19:14:05Z	agent-ask-never-hangs	sync	7531cf69	ee5a5df06dd4f60f	Read the judge fixes to the covered files; reran the check	holds
 2026-12-23T19:14:05Z	waived-crates-core-src-claude-code-tests-rs	waive	7531cf69		test code: it is the check for claude_code.rs	waived
+2026-12-25T14:27:40Z	waived-crates-app-tests-ui-flows-ask-agent-rs	waive	8580b730		Test harness asserting launch and task-run-tabs behavior, no production transitions.	waived
+2026-12-25T14:35:21Z	agent-run-tokens	amend	8580b730	f41f40d4ea582420	was {"property":"An agent run reaches only its own folder and the tabs the run opened in it (a tab the person drags in stays theirs), and only with its token (from --token or LOINTAIN_RUN_TOKEN): a wrong, altered, handed-back, stopped or let-go token, another run's folder or tab, the person's folders and tabs, and any person's command all get refused (the token refusal never says whether a folder or tab exists); page steps in flight end with the run and no run's tag outlives its request; a tab the agent's page opens out of the person's view joins its folder; archiving, restoring, and Undo never bring back a run with no token; a running agent's tabs never sleep; folder commands never reach the private space from outside it; tokens are 256 OS-random bits, never saved, never shown in what the run itself says, asks, offers as an answer or hands back with, and print as <token> in Debug","covers":"crates/core/src/agent_run.rs,crates/app/src/ipc.rs,crates/app/src/state/events.rs,crates/core/src/cli.rs,crates/core/src/model/archive.rs,crates/app/src/sleep.rs,crates/app/src/agent_rows.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib agent_run && sh verify/cargo-test.sh -q -p lointain-core --lib cli:: && sh verify/cargo-test.sh -q -p lointain-core --test cli_parse && sh verify/cargo-test.sh -q -p lointain --test whole_app -- cli_ipc:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: sleeping_tabs::working_set","level":"sampled"} evidence: Owner explicitly chose direct use of existing Space tabs. See crates/core/src/agent_run.rs and crates/app/tests/ui_flows/ask_agent.rs.	unchecked
+2026-12-25T14:36:00Z	theme-tokens	run	8580b730	afc5dc7f79be45b4	exit 0, 10.2 s	holds
+2026-12-25T14:36:10Z	theme-tokens	sync	8580b730	afc5dc7f79be45b4	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered theme-tokens check.	holds
+2026-12-25T14:36:11Z	downloads-text	run	8580b730	216004ee838bce67	exit 0, 10.8 s	holds
+2026-12-25T14:36:21Z	downloads-text	sync	8580b730	216004ee838bce67	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered downloads-text check.	holds
+2026-12-25T14:36:21Z	seam-open-page	run	8580b730	f47adcdecbdf2e7d	exit 0, 0.3 s	holds
+2026-12-25T14:36:22Z	seam-open-page	sync	8580b730	f47adcdecbdf2e7d	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-open-page check.	holds
+2026-12-25T14:36:22Z	seam-find	run	8580b730	9d16f8b0e97e28b8	exit 0, 0.3 s	holds
+2026-12-25T14:36:22Z	seam-find	sync	8580b730	9d16f8b0e97e28b8	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-find check.	holds
+2026-12-25T14:36:22Z	seam-flows	run	8580b730	86cce6a59438f3a7	exit 0, 0.3 s	holds
+2026-12-25T14:36:23Z	seam-flows	sync	8580b730	86cce6a59438f3a7	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-flows check.	holds
+2026-12-25T14:36:23Z	seam-app-side	run	8580b730	e09d4bfbf267152d	exit 0, 0.3 s	holds
+2026-12-25T14:36:23Z	seam-app-side	sync	8580b730	e09d4bfbf267152d	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-app-side check.	holds
+2026-12-25T14:36:23Z	seam-host	run	8580b730	c0a515cf6a6359a7	exit 0, 0.3 s	holds
+2026-12-25T14:36:24Z	seam-host	sync	8580b730	c0a515cf6a6359a7	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-host check.	holds
+2026-12-25T14:36:24Z	seam-events	run	8580b730	fa1d99b6fdecb0f6	exit 0, 0.3 s	holds
+2026-12-25T14:36:24Z	seam-events	sync	8580b730	fa1d99b6fdecb0f6	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-events check.	holds
+2026-12-25T14:36:24Z	seam-sweep	run	8580b730	d456b63323b0acf7	exit 0, 4.7 s	holds
+2026-12-25T14:36:29Z	seam-sweep	sync	8580b730	d456b63323b0acf7	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-sweep check.	holds
+2026-12-25T14:36:29Z	seam-events-sweep	run	8580b730	677070a03daeebd0	exit 0, 5.1 s	holds
+2026-12-25T14:36:34Z	seam-events-sweep	sync	8580b730	677070a03daeebd0	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered seam-events-sweep check.	holds
+2026-12-25T14:36:34Z	ui-idle-no-work	run	8580b730	95abcd3d88bcc889	exit 101, 0.8 s	broken
+2026-12-25T14:36:35Z	session-titled	run	8580b730	4a9433e3b0290aba	exit 0, 0.2 s	holds
+2026-12-25T14:36:36Z	session-titled	sync	8580b730	4a9433e3b0290aba	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered session-titled check.	holds
+2026-12-25T14:36:36Z	split-session	run	8580b730	4a9433e3b0290aba	exit 0, 0.2 s	holds
+2026-12-25T14:36:36Z	split-session	sync	8580b730	4a9433e3b0290aba	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered split-session check.	holds
+2026-12-25T14:36:36Z	split-layout	run	8580b730	037e26d1c5d4be0a	exit 0, 0.3 s	holds
+2026-12-25T14:36:37Z	split-layout	sync	8580b730	037e26d1c5d4be0a	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered split-layout check.	holds
+2026-12-25T14:36:37Z	split-flows	run	8580b730	b6fd2a98c034996e	exit 0, 0.3 s	holds
+2026-12-25T14:36:37Z	split-flows	sync	8580b730	b6fd2a98c034996e	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered split-flows check.	holds
+2026-12-25T14:36:37Z	drag-flows	run	8580b730	381b1608e48a404f	exit 0, 1 s	holds
+2026-12-25T14:36:38Z	drag-flows	sync	8580b730	381b1608e48a404f	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered drag-flows check.	holds
+2026-12-25T14:36:39Z	private-model	run	8580b730	f140e4f4b825a566	exit 0, 0.2 s	holds
+2026-12-25T14:36:39Z	private-model	sync	8580b730	f140e4f4b825a566	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered private-model check.	holds
+2026-12-25T14:36:39Z	private-no-leak	run	8580b730	32156601dd3b28f4	exit 0, 6.6 s	holds
+2026-12-25T14:36:46Z	private-no-leak	sync	8580b730	32156601dd3b28f4	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered private-no-leak check.	holds
+2026-12-25T14:36:46Z	private-flow	run	8580b730	56f06f5f0ad88e5b	exit 0, 0.4 s	holds
+2026-12-25T14:36:46Z	private-flow	sync	8580b730	56f06f5f0ad88e5b	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered private-flow check.	holds
+2026-12-25T14:36:46Z	appearance-controls	run	8580b730	b5f4348809eb256c	exit 0, 1.4 s	holds
+2026-12-25T14:36:48Z	appearance-controls	sync	8580b730	b5f4348809eb256c	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered appearance-controls check.	holds
+2026-12-25T14:36:48Z	bar-scope	run	8580b730	42256d2f75efae3d	exit 0, 0.9 s	holds
+2026-12-25T14:36:49Z	bar-scope	sync	8580b730	42256d2f75efae3d	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered bar-scope check.	holds
+2026-12-25T14:36:49Z	settings-config-edit	run	8580b730	7d51373b91861c70	exit 0, 1 s	holds
+2026-12-25T14:36:50Z	settings-config-edit	sync	8580b730	7d51373b91861c70	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered settings-config-edit check.	holds
+2026-12-25T14:36:50Z	pdf-preview	run	8580b730	0217e141ddfdb786	exit 0, 0.8 s	holds
+2026-12-25T14:36:51Z	pdf-preview	sync	8580b730	0217e141ddfdb786	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered pdf-preview check.	holds
+2026-12-25T14:36:51Z	minimal-icons	run	8580b730	3c39cc5296ea6da3	exit 0, 0.3 s	holds
+2026-12-25T14:36:51Z	minimal-icons	sync	8580b730	3c39cc5296ea6da3	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered minimal-icons check.	holds
+2026-12-25T14:36:51Z	toast-notifications	run	8580b730	6db118855cf516fa	exit 101, 1.5 s	broken
+2026-12-25T14:36:53Z	settings-parity	run	8580b730	aab38b32dd9a4dbe	exit 0, 0.9 s	holds
+2026-12-25T14:36:54Z	settings-parity	sync	8580b730	aab38b32dd9a4dbe	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered settings-parity check.	holds
+2026-12-25T14:36:54Z	tab-row-memo	run	8580b730	48b8da290711ff13	exit 0, 0.3 s	holds
+2026-12-25T14:36:54Z	tab-row-memo	sync	8580b730	48b8da290711ff13	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered tab-row-memo check.	holds
+2026-12-25T14:36:55Z	extensions-dock	run	8580b730	ca78c30b178081ee	exit 0, 1.2 s	holds
+2026-12-25T14:36:56Z	extensions-dock	sync	8580b730	ca78c30b178081ee	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered extensions-dock check.	holds
+2026-12-25T14:36:56Z	ext-settings-sole-manager	run	8580b730	3c76eedb90d7c637	exit 0, 0.4 s	holds
+2026-12-25T14:36:56Z	ext-settings-sole-manager	sync	8580b730	3c76eedb90d7c637	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered ext-settings-sole-manager check.	holds
+2026-12-25T14:36:57Z	jar-move-hint	run	8580b730	b3d3bd4a0a17a51a	exit 0, 35.3 s	holds
+2026-12-25T14:37:32Z	jar-move-hint	sync	8580b730	b3d3bd4a0a17a51a	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered jar-move-hint check.	holds
+2026-12-25T14:37:32Z	folder-whole-steps	run	8580b730	399ca388443f9401	exit 0, 7.7 s	holds
+2026-12-25T14:37:40Z	folder-whole-steps	sync	8580b730	399ca388443f9401	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered folder-whole-steps check.	holds
+2026-12-25T14:37:40Z	folder-app-flows	run	8580b730	3aed72dbe75787d8	exit 0, 4.1 s	holds
+2026-12-25T14:37:44Z	folder-app-flows	sync	8580b730	3aed72dbe75787d8	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered folder-app-flows check.	holds
+2026-12-25T14:37:44Z	agent-run-tokens	run	8580b730	7b8f425466fdb1c9	exit 0, 6.5 s	holds
+2026-12-25T14:37:51Z	agent-run-tokens	sync	8580b730	7b8f425466fdb1c9	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered agent-run-tokens check.	holds
+2026-12-25T14:37:51Z	cmd-t-bar-overlay-and-battle-invariants	run	8580b730	47ffd37f32265c48	exit 0, 7.3 s	holds
+2026-12-25T14:37:58Z	cmd-t-bar-overlay-and-battle-invariants	sync	8580b730	47ffd37f32265c48	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered cmd-t-bar-overlay-and-battle-invariants check.	holds
+2026-12-25T14:37:58Z	browser-break-scenarios	run	8580b730	6abccdd3943afd31	exit 0, 1 s	holds
+2026-12-25T14:37:59Z	browser-break-scenarios	sync	8580b730	6abccdd3943afd31	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered browser-break-scenarios check.	holds
+2026-12-25T14:37:59Z	cli-space-name-cap	run	8580b730	4bbe4518e6d6e6cf	exit 0, 0.3 s	holds
+2026-12-25T14:38:00Z	cli-space-name-cap	sync	8580b730	4bbe4518e6d6e6cf	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered cli-space-name-cap check.	holds
+2026-12-25T14:38:00Z	agent-ask-never-hangs	run	8580b730	ae9ae9fca564a497	exit 0, 6.2 s	holds
+2026-12-25T14:38:06Z	agent-ask-never-hangs	sync	8580b730	ae9ae9fca564a497	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered agent-ask-never-hangs check.	holds
+2026-12-25T14:38:06Z	mcp-run-token	run	8580b730	ab3d63e15a89bc94	exit 0, 0.2 s	holds
+2026-12-25T14:38:06Z	mcp-run-token	sync	8580b730	ab3d63e15a89bc94	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered mcp-run-token check.	holds
+2026-12-25T14:38:07Z	mcp-no-token-out	run	8580b730	ab3d63e15a89bc94	exit 0, 0.2 s	holds
+2026-12-25T14:38:07Z	mcp-no-token-out	sync	8580b730	ab3d63e15a89bc94	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered mcp-no-token-out check.	holds
+2026-12-25T14:38:07Z	mcp-bounded	run	8580b730	ab3d63e15a89bc94	exit 0, 0.2 s	holds
+2026-12-25T14:38:07Z	mcp-bounded	sync	8580b730	ab3d63e15a89bc94	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered mcp-bounded check.	holds
+2026-12-25T14:38:07Z	claude-lock	run	8580b730	892dfbba22eb66b8	exit 0, 0.2 s	holds
+2026-12-25T14:38:08Z	claude-lock	sync	8580b730	892dfbba22eb66b8	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered claude-lock check.	holds
+2026-12-25T14:38:08Z	task-words	run	8580b730	d5ec2322569fded3	exit 0, 0.2 s	holds
+2026-12-25T14:38:08Z	task-words	sync	8580b730	d5ec2322569fded3	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered task-words check.	holds
+2026-12-25T14:38:08Z	task-run-tabs	run	8580b730	75b6de965b3cb400	exit 0, 2.4 s	holds
+2026-12-25T14:38:10Z	task-run-tabs	sync	8580b730	75b6de965b3cb400	Reviewed native Agent tab, session, routing and UI changes against baseline 8580b730 and ran the registered task-run-tabs check.	holds
+2026-12-25T14:38:23Z	ui-idle-no-work	run	8580b730	95abcd3d88bcc889	exit 101, 2.7 s	broken
+2026-12-25T14:38:25Z	toast-notifications	run	8580b730	6db118855cf516fa	exit 101, 1.6 s	broken
+2026-12-25T14:38:27Z	seam-sweep	run	8580b730	8ecebc00f1ed9ae4	exit 0, 5.4 s	holds
+2026-12-25T14:38:33Z	seam-sweep	sync	8580b730	8ecebc00f1ed9ae4	Reviewed native Agent rendering, sidebar focus, notices and welcome copy. Reran after finishing the UI changes.	holds
+2026-12-25T14:38:33Z	minimal-icons	run	8580b730	5013d71a28dace78	exit 0, 0.4 s	holds
+2026-12-25T14:38:33Z	minimal-icons	sync	8580b730	5013d71a28dace78	Reviewed native Agent rendering, sidebar focus, notices and welcome copy. Reran after finishing the UI changes.	holds
+2026-12-25T14:38:41Z	ui-idle-no-work	run	8580b730	95abcd3d88bcc889	exit 0, 1.6 s	holds
+2026-12-25T14:38:43Z	ui-idle-no-work	sync	8580b730	95abcd3d88bcc889	Reviewed native tab focus and redraws. Isolated timing tests with RUST_TEST_THREADS=1 to avoid interference from other perf tests.	holds
+2026-12-25T14:38:43Z	toast-notifications	run	8580b730	6db118855cf516fa	exit 0, 2.3 s	holds
+2026-12-25T14:38:45Z	toast-notifications	sync	8580b730	6db118855cf516fa	Reviewed native tab focus and redraws. Isolated timing tests with RUST_TEST_THREADS=1 to avoid interference from other perf tests.	holds
+2026-12-25T14:39:21Z	seam-sweep	run	8580b730	102019622c3fd77c	exit 0, 10.7 s	holds
+2026-12-25T14:39:32Z	seam-sweep	sync	8580b730	102019622c3fd77c	Reviewed native attach and checked conversation state setup with engine replay and UI flows.	holds
+2026-12-25T14:39:32Z	task-run-tabs	run	8580b730	1d552453a94ec2ab	exit 0, 0.3 s	holds
+2026-12-25T14:39:32Z	task-run-tabs	sync	8580b730	1d552453a94ec2ab	Reviewed native attach and checked conversation state setup with engine replay and UI flows.	holds
+2026-12-25T14:42:30Z	model-invariants	run	8580b730	10d82f76575bc656	exit 0, 16.6 s	holds
+2026-12-25T14:42:47Z	model-invariants	sync	8580b730	10d82f76575bc656	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:42:47Z	seam-open-page	run	8580b730	de92978283fed9cb	exit 0, 8.9 s	holds
+2026-12-25T14:42:56Z	seam-open-page	sync	8580b730	de92978283fed9cb	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:42:57Z	seam-flows	run	8580b730	891b47e9bbf9cfcf	exit 0, 1.6 s	holds
+2026-12-25T14:42:58Z	seam-flows	sync	8580b730	891b47e9bbf9cfcf	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:42:59Z	seam-events	run	8580b730	184e845b65039f69	exit 0, 0.9 s	holds
+2026-12-25T14:43:00Z	seam-events	sync	8580b730	184e845b65039f69	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:00Z	seam-sweep	run	8580b730	ef334d757251bc28	exit 0, 6.2 s	holds
+2026-12-25T14:43:07Z	seam-sweep	sync	8580b730	ef334d757251bc28	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:07Z	session-titled	run	8580b730	61155d291f5682d9	exit 0, 0.3 s	holds
+2026-12-25T14:43:07Z	session-titled	sync	8580b730	61155d291f5682d9	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:07Z	split-invariants	run	8580b730	10d82f76575bc656	exit 0, 0.4 s	holds
+2026-12-25T14:43:08Z	split-invariants	sync	8580b730	10d82f76575bc656	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:08Z	split-session	run	8580b730	61155d291f5682d9	exit 0, 0.2 s	holds
+2026-12-25T14:43:08Z	split-session	sync	8580b730	61155d291f5682d9	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:08Z	private-model	run	8580b730	b90c40081ab50c3c	exit 0, 0.3 s	holds
+2026-12-25T14:43:09Z	private-model	sync	8580b730	b90c40081ab50c3c	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:09Z	private-no-leak	run	8580b730	142b557e647dcadf	exit 0, 14.8 s	holds
+2026-12-25T14:43:24Z	private-no-leak	sync	8580b730	142b557e647dcadf	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:24Z	private-flow	run	8580b730	269dfd16dcc1fc79	exit 0, 5.9 s	holds
+2026-12-25T14:43:30Z	private-flow	sync	8580b730	269dfd16dcc1fc79	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:30Z	folder-whole-steps	run	8580b730	fae90c85de5a36ce	exit 0, 0.4 s	holds
+2026-12-25T14:43:30Z	folder-whole-steps	sync	8580b730	fae90c85de5a36ce	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:31Z	folder-app-flows	run	8580b730	18cc76a1dbe2a9e3	exit 0, 4.5 s	holds
+2026-12-25T14:43:35Z	folder-app-flows	sync	8580b730	18cc76a1dbe2a9e3	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:35Z	agent-run-tokens	run	8580b730	b298a053160639f6	exit 0, 6.1 s	holds
+2026-12-25T14:43:42Z	agent-run-tokens	sync	8580b730	b298a053160639f6	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:42Z	task-words	run	8580b730	65abcb8b5d49e20a	exit 0, 0.4 s	holds
+2026-12-25T14:43:43Z	task-words	sync	8580b730	65abcb8b5d49e20a	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:43Z	task-run-tabs	run	8580b730	fd51ebef6dcf87ef	exit 0, 0.4 s	holds
+2026-12-25T14:43:43Z	task-run-tabs	sync	8580b730	fd51ebef6dcf87ef	Reviewed native conversation archive remapping, sleep exclusion, navigation and folder command filtering against the existing rules.	holds
+2026-12-25T14:43:50Z	seam-sweep	run	8580b730	4c7c4f9fe4ac8495	exit 0, 7.8 s	holds
+2026-12-25T14:43:58Z	seam-sweep	sync	8580b730	4c7c4f9fe4ac8495	Reviewed pinned running status, the native Stop control and the updated board scenes. Rechecked the entire UI and replay suites.	holds
+2026-12-25T14:58:41Z	seam-flows	run	10fa0805	a2c11c3a3f54cb74	exit 0, 0.3 s	holds
+2026-12-25T14:58:42Z	seam-flows	sync	10fa0805	a2c11c3a3f54cb74	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:42Z	seam-app-side	run	10fa0805	d0799304d98a3747	exit 0, 0.3 s	holds
+2026-12-25T14:58:42Z	seam-app-side	sync	10fa0805	d0799304d98a3747	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:42Z	seam-sweep	run	10fa0805	7136d5c1703e4c47	exit 0, 4.9 s	holds
+2026-12-25T14:58:47Z	seam-sweep	sync	10fa0805	7136d5c1703e4c47	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:48Z	drag-flows	run	10fa0805	f76db7d86a0a5ad2	exit 0, 0.8 s	holds
+2026-12-25T14:58:48Z	drag-flows	sync	10fa0805	f76db7d86a0a5ad2	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:48Z	private-no-leak	run	10fa0805	5bf53174c21195b1	exit 0, 7.9 s	holds
+2026-12-25T14:58:56Z	private-no-leak	sync	10fa0805	5bf53174c21195b1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:57Z	bar-scope	run	10fa0805	b1b98ddcbb11f1e7	exit 0, 0.8 s	holds
+2026-12-25T14:58:57Z	bar-scope	sync	10fa0805	b1b98ddcbb11f1e7	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:58Z	settings-config-edit	run	10fa0805	2ac872c993ced3f9	exit 0, 0.9 s	holds
+2026-12-25T14:58:59Z	settings-config-edit	sync	10fa0805	2ac872c993ced3f9	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:59Z	minimal-icons	run	10fa0805	978b1a562ddea354	exit 0, 0.3 s	holds
+2026-12-25T14:58:59Z	minimal-icons	sync	10fa0805	978b1a562ddea354	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:58:59Z	toast-notifications	run	10fa0805	5bfc8faf6f830412	exit 0, 2.5 s	holds
+2026-12-25T14:59:02Z	toast-notifications	sync	10fa0805	5bfc8faf6f830412	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:02Z	settings-parity	run	10fa0805	e31a03fe5fb9d27a	exit 0, 0.9 s	holds
+2026-12-25T14:59:03Z	settings-parity	sync	10fa0805	e31a03fe5fb9d27a	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:03Z	tab-row-memo	run	10fa0805	6728cc7b5e14b824	exit 0, 0.3 s	holds
+2026-12-25T14:59:03Z	tab-row-memo	sync	10fa0805	6728cc7b5e14b824	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:03Z	extensions-dock	run	10fa0805	b29fba73224d8564	exit 0, 1.1 s	holds
+2026-12-25T14:59:04Z	extensions-dock	sync	10fa0805	b29fba73224d8564	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:04Z	folder-app-flows	run	10fa0805	99ed4852f603e4cd	exit 0, 0.9 s	holds
+2026-12-25T14:59:05Z	folder-app-flows	sync	10fa0805	99ed4852f603e4cd	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:06Z	agent-run-tokens	run	10fa0805	f252fd2c1d9841f1	exit 0, 6.2 s	holds
+2026-12-25T14:59:12Z	agent-run-tokens	sync	10fa0805	f252fd2c1d9841f1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:12Z	cmd-t-bar-overlay-and-battle-invariants	run	10fa0805	61728eebafe3864b	exit 0, 2.1 s	holds
+2026-12-25T14:59:14Z	cmd-t-bar-overlay-and-battle-invariants	sync	10fa0805	61728eebafe3864b	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:14Z	cli-space-name-cap	run	10fa0805	f47584da62e242d8	exit 0, 0.3 s	holds
+2026-12-25T14:59:15Z	cli-space-name-cap	sync	10fa0805	f47584da62e242d8	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:15Z	agent-question-ends	run	10fa0805	b8ef7db48bccaaec	exit 0, 0.6 s	holds
+2026-12-25T14:59:15Z	agent-question-ends	sync	10fa0805	b8ef7db48bccaaec	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:15Z	agent-ask-never-hangs	run	10fa0805	0fd5243c299fb1e1	exit 0, 6.8 s	holds
+2026-12-25T14:59:22Z	agent-ask-never-hangs	sync	10fa0805	0fd5243c299fb1e1	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:22Z	claude-lock	run	10fa0805	04d4d0373bd22a66	exit 0, 0.2 s	holds
+2026-12-25T14:59:23Z	claude-lock	sync	10fa0805	04d4d0373bd22a66	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:23Z	task-words	run	10fa0805	81879f74bffde6fa	exit 0, 0.2 s	holds
+2026-12-25T14:59:23Z	task-words	sync	10fa0805	81879f74bffde6fa	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:23Z	task-process	run	10fa0805	01543b980a057f5f	exit 0, 4.7 s	holds
+2026-12-25T14:59:28Z	task-process	sync	10fa0805	01543b980a057f5f	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
+2026-12-25T14:59:28Z	task-run-tabs	run	10fa0805	8473bec8bf59334c	exit 0, 0.3 s	holds
+2026-12-25T14:59:28Z	task-run-tabs	sync	10fa0805	8473bec8bf59334c	Read the diff: agent wording and provider icons replaced names, the Agent tab lost its Split view button, and the steps it recorded for that button. No rule of this row changed.	holds
 2026-12-25T15:51:38Z	board-camera-lod	add	1bcb5b60	f3b25ddac9d222cd	Board zoom clamping, focal-point zoom, pan, fitRect, labelScales, visibleSteps culling, and monotonic LOD tiers hold exhaustively over 601 states and 2528 transitions with zero scale churn during pan	unchecked
 2026-12-25T15:51:38Z	board-finder-rank	add	1bcb5b60	bfbdfb96622d0366	Board quick-jump filterSteps ranks exact ID > ID prefix > journey > sub-path row > title > note, enforces multi-term matching and limit caps, reports truthful total counts, and never mutates input	unchecked
 2026-12-25T15:51:38Z	docs-routing-cache	add	1bcb5b60	ff9c4e39315d6e02	Component docs URL slug parsing, in-app SPA navigation with push_url and popstate sync (preserving same-page hash state), sidebar quick-jump matching, and OnceLock source caches match uncached parsing	unchecked
@@ -5774,3 +5952,5 @@ ts	id	event	commit	hash	note	result
 2026-12-25T17:08:25Z	cmd-t-bar-overlay-and-battle-invariants	sync	2176bc20	d2fd39dc106b56cd	Pre-existing main property untouched by docs/faster-docs-user-paths; verified passing on HEAD	holds
 2026-12-25T17:08:25Z	browser-break-scenarios	run	2176bc20	62ef7ece7bd9bc07	exit 0, 1 s	holds
 2026-12-25T17:08:26Z	browser-break-scenarios	sync	2176bc20	62ef7ece7bd9bc07	Pre-existing main property untouched by docs/faster-docs-user-paths; verified passing on HEAD	holds
+2026-12-25T17:14:02Z	docs-routing-cache	run	a32318ed	c3d8bd0065d6f3f0	exit 0, 0.6 s	holds
+2026-12-25T17:14:19Z	docs-routing-cache	sync	a32318ed	c3d8bd0065d6f3f0	Merged origin/main update to crates/docs/src/pages.rs; all 12 cargo test -p lointain-docs tests pass	holds

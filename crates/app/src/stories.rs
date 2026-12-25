@@ -187,7 +187,7 @@ fn result_row() -> Story<Shown> {
         let mut r = bar::result_row(s.theme().radius.bar)
             .child(bar::result_lead(icon(glyph, 16.0).color(tint)))
             .child(bar::result_words(l, title, detail, selected));
-        r = if selected { bar::select_row(r, l, tone).child(bar::action_cue(l, verb, tone, true)) } else { r.child(bar::row_number(l, 3)) };
+        r = if selected { bar::select_row(r, l, tone).child(bar::action_cue(l, verb, tone, true, None)) } else { r.child(bar::row_number(l, 3, false)) };
         on(l.surface, s.knobs.get(&BAR_W), r)
     })
     .variant("Unselected", |_| {})
@@ -202,7 +202,7 @@ fn result_row() -> Story<Shown> {
 fn key_caps() -> Story<Shown> {
     const GROUPS: &[Group] = &[AROUND];
     story("Labels/Key cap", "", GROUPS, |_, l| {
-        let caps = row().gap(8.0).center_y().child(bar::key_cap(l, "esc")).child(bar::key_cap(l, "⌘T")).child(bar::return_cap(l, false)).child(bar::return_cap(l, true));
+        let caps = row().gap(8.0).center_y().child(bar::key_cap(l, "esc")).child(bar::key_cap(l, "⌘T")).child(bar::return_cap(l, false, None)).child(bar::return_cap(l, true, None));
         on(l.surface, 240.0, col().gap(18.0).child(caps).child(bar::hint(l, "⌥↵", "Ask your agent")).child(sidebar::key_hint(l, "↑↓", "Move")))
     })
 }

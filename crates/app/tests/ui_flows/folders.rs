@@ -493,8 +493,8 @@ fn the_bar_shows_what_a_handed_back_run_found_on_its_keep_row() {
     });
     press(&mut rt, Key::Command('t'), true);
     let rows: Vec<(String, String)> = rt.state.results().into_iter().take(2).map(|it| (it.title, it.subtitle)).collect();
-    assert_eq!(rows[0], ("Keep “Flights”".to_string(), "claude: “Two fares under 90 euros.”".to_string()));
-    assert_eq!(rows[1], ("Let go of “Flights”".to_string(), "From claude · 2 tabs".to_string()));
+    assert_eq!(rows[0], ("Keep “Flights”".to_string(), "Your agent: “Two fares under 90 euros.”".to_string()));
+    assert_eq!(rows[1], ("Let go of “Flights”".to_string(), "From your agent · 2 tabs".to_string()));
 }
 
 /// After a hand-back, the careful answer is the easy one (review r2 F1, F2): an empty ⌘T leads
@@ -513,7 +513,7 @@ fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     });
     press(&mut rt, Key::Command('t'), true);
     let first = rt.state.results().into_iter().next().map(|it| (it.title, it.subtitle));
-    assert_eq!(first, Some(("Keep “Flights”".to_string(), "From claude · 2 tabs".to_string())));
+    assert_eq!(first, Some(("Keep “Flights”".to_string(), "From your agent · 2 tabs".to_string())));
     // "keep" + Enter keeps its old meaning; on into the folder's name it keeps the folder.
     type_str(&mut rt, "keep");
     press(&mut rt, Key::Enter, false);
@@ -960,7 +960,9 @@ fn the_page_first_keys_are_left_to_lointains_own_text_fields() {
     press(&mut rt, Key::Left, false);
     three(&mut rt);
     assert!(rt.state.bar.open);
-    assert_eq!(rt.state.bar.query.text, "oe", "⌃D deleted the next letter, the others nothing");
+    // ⌃D is macOS's own editing key: Rune leaves it alone elsewhere.
+    let left = if cfg!(target_os = "macos") { "oe" } else { "one" };
+    assert_eq!(rt.state.bar.query.text, left, "⌃D deleted the next letter, the others nothing");
     press(&mut rt, Key::Escape, false);
     // Find in page.
     press(&mut rt, Key::Command('f'), true);

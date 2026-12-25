@@ -1,9 +1,13 @@
 name: Test
 
-# The whole test suite, on GitHub's Mac rather than the owner's. A ruleset on `main` requires the
-# job `test` before a pull request merges (admins may bypass), so renaming the job blocks every
-# merge until the ruleset is changed too. A push to `main` runs it as well: it checks what went in
-# without a pull request, and fills the caches pull requests start from.
+# The whole test suite, headless, on GitHub's Linux machines: its Macs are often all taken, and a
+# job that finds none in 15 minutes fails (2026-12-25: five of 25 runs). The code only a Mac
+# compiles (`cfg(target_os = "macos")`, most of it AppKit in crates/engine) is not checked here:
+# test-mac.yml runs the same suite on a Mac after each merge.
+#
+# A ruleset on `main` requires the job `test` before a pull request merges (admins may bypass), so
+# renaming the job blocks every merge until the ruleset is changed too. A push to `main` runs it as
+# well: it checks what went in without a pull request, and fills the caches pull requests start from.
 #
 # Commits release.yml makes by itself (the release PR, the Homebrew Cask) start no workflow, since
 # GitHub ignores what its own token does. release.yml records the `test` status on those.
@@ -23,47 +27,56 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26 # macos-15 got no runner twice (2026-12-23)
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      CEF_PATH: /home/runner/cef-cache # in place of the Mac folder in .cargo/config.toml
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      # Rune draws through Vulkan here (Mesa's software driver), and libcef.so needs the rest to load.
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev \
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxcomposite1 libxdamage1 \
+            libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2
+
       - name: Install Rust toolchain
         run: rustup show
 
+      # Only `main` saves: a pull request's cache helps no other, and 1 GB each pushed main's own
+      # out of the 10 GB GitHub keeps.
       - uses: Swatinem/rust-cache@v2
         with:
-          cache-on-failure: true # a failed test should not cost the next run a full build (17 min)
+          cache-on-failure: true # a failed test should not cost the next run a full build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Prepare CEF cache directory
-        run: mkdir -p /Users/Shared/lointain/cef-cache
+        run: mkdir -p "$CEF_PATH"
 
       - name: Cache CEF binaries
+        id: cef
         uses: actions/cache@v6
         with:
-          path: /Users/Shared/lointain/cef-cache
-          key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+          path: ${{ env.CEF_PATH }}
+          key: ${{ runner.os }}-x64-cef-test-${{ hashFiles('Cargo.lock') }}
 
-      # Every target `cargo test --workspace` would run, read from cargo so a new test binary joins
-      # by itself, except perf_gate: its budgets are wall-clock times, which a shared runner misses
-      # at random. The pre-commit hook runs it.
       - name: Test
-        env:
-          # rank_perf_200_tabs_2000_history: 650 us on the owner's Mac, 788 measured here. Loose
-          # enough for a busy runner, still tight enough to catch ranking getting several times slower.
-          LOINTAIN_PERF_RANK_US: "2500"
-        run: |
-          targets=$(cargo metadata --no-deps --format-version 1 | jq -r '
-            [.packages[].targets[] | select(.test and .name != "perf_gate")
-              | if .kind == ["test"] then "--test " + .name
-                elif .kind == ["bin"] then "--bin " + .name
-                else "--lib" end] | unique | join(" ")')
-          echo "cargo test --workspace --locked --no-fail-fast $targets"
-          # shellcheck disable=SC2086 # one word per flag
-          cargo test --workspace --locked --no-fail-fast $targets
+        run: scripts/ci-test.sh
 
-      # The component stories are only in `tooling` builds, which nothing above compiles.
-      - name: Component stories
-        run: cargo test -p lointain --locked --features tooling --lib stories
+      # Before the cache is saved: libcef.so comes with 2.3 GB of debug symbols, and its archive
+      # stays beside it. The times are kept, or CEF's build script would run again.
+      - name: Trim CEF for the cache
+        if: steps.cef.outputs.cache-hit != 'true'
+        run: |
+          rm -f "$CEF_PATH"/*/*.tar.bz2
+          for lib in "$CEF_PATH"/*/*/libcef.so; do
+            dir=$(dirname "$lib")
+            touch -r "$dir" "$CEF_PATH/dir-time"
+            strip --strip-debug --preserve-dates "$lib"
+            touch -r "$CEF_PATH/dir-time" "$dir"
+          done

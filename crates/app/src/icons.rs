@@ -6,11 +6,13 @@
 
 use std::sync::OnceLock;
 
+use lointain_core::agent_row::Provider;
 use lointain_core::commands::Action;
 use lointain_core::import::BrowserKind;
 use rune::{El, Icon, Pixels, el};
 
 use crate::ai::AiProvider;
+use crate::look::Look;
 
 // The glyphs (and `for_kind`) live in `lointain_ui::icons`, shared with the site.
 pub use lointain_ui::icons::*;
@@ -68,10 +70,22 @@ brand_png!(px_github, "../assets/icons/github.png");
 brand_png!(px_openrouter, "../assets/icons/openrouter.png");
 brand_png!(px_openai, "../assets/icons/openai.png");
 brand_png!(px_ollama, "../assets/icons/ollama.png");
+brand_png!(px_claude, "../assets/icons/claude.png");
 
 /// Renders an official full-colour brand icon at `size` pt with rounded corners.
 pub fn brand_el(px: &'static Pixels, size: f32, radius: f32) -> El {
     el().size(size, size).radius(radius).pixels(px)
+}
+
+/// An agent's own mark at `size` pt, by the name it runs under; the spark for one Lointain does not
+/// know. The mark stands in for the name, which only a screen reader says.
+pub fn agent_el(l: &Look, name: &str, size: f32) -> El {
+    let px = match lointain_core::agent_row::provider(name) {
+        Some(Provider::Claude) => px_claude(),
+        Some(Provider::Codex) => px_openai(),
+        None => return rune::icon(&SPARK, size).color(l.command_tone().ink).shrink_by(0.0).label(format!("Agent: {name}")),
+    };
+    brand_el(px, size, size * 0.2).shrink_by(0.0).label(format!("Agent: {name}"))
 }
 
 /// Official full-colour browser icon for migration and default-browser steps.

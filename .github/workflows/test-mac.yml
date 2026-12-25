@@ -1,0 +1,59 @@
+name: Test on a Mac
+
+# The suite of test.yml on a Mac, after each merge: what only a Mac compiles and runs. No pull
+# request waits for it, because GitHub's Macs are often all taken. When it says "not acquired by
+# Runner", no Mac was free and nothing was tested: run it again. Before merging a change to Mac-only
+# code, start it by hand on the branch: `gh workflow run test-mac.yml --ref <branch>`.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "site/**"
+      - "defaults/**"
+      - "scripts/ci-test.sh"
+      - ".cargo/config.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/test-mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest commit holds what the ones before it brought, so it takes their place.
+concurrency:
+  group: test-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-mac:
+    runs-on: macos-26 # macos-15 got no runner twice (2026-12-23)
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true # a failed test should not cost the next run a full build (17 min)
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Prepare CEF cache directory
+        run: mkdir -p /Users/Shared/lointain/cef-cache
+
+      # deploy-board.yml reads this cache too.
+      - name: Cache CEF binaries
+        uses: actions/cache@v6
+        with:
+          path: /Users/Shared/lointain/cef-cache
+          key: ${{ runner.os }}-arm64-cef-test-${{ hashFiles('Cargo.lock') }}
+
+      - name: Test
+        run: scripts/ci-test.sh

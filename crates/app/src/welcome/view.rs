@@ -368,7 +368,11 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .focus_selected(active)
             .label(demo.title())
             .on_press(move |s: &mut State, tx: &mut rune::Tx| select_demo(s, demo, tx))
-            .child(icon(glyph, 20.0).color(color("#171717")))
+            .child(match demo {
+                // Its mark says which agent this is about: the words do not name it.
+                DemoView::Agent => crate::icons::agent_el(l, lointain_core::claude_code::NAME, 20.0),
+                _ => icon(glyph, 20.0).color(color("#171717")),
+            })
             .child(text(demo.title()).font(choice_font).color(color("#171717")).grow(1.0).min_w(0.0).truncate());
 
         if demo == DemoView::Agent {

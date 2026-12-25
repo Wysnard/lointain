@@ -1204,7 +1204,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .min_w(0.0)
                 .h(46.0)
                 .px(12.0)
-                .gap(8.0)
+                .gap(10.0)
                 .center_y()
                 .radius(r)
                 .cursor(Cursor::Pointer)
@@ -1219,6 +1219,10 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     select_search_preset(s, name, url);
                     tx.animated();
+                })
+                .child(match icons::site_pixels(name) {
+                    Some(px) => icons::brand_el(px, 20.0, 5.0).shrink_by(0.0),
+                    None => icon(&icons::SEARCH, 18.0).color(muted_fg(l)).shrink_by(0.0),
                 })
                 .child(
                     col()
@@ -1392,14 +1396,14 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
     }
 
     if matches_query(query, "ask your agent claude code command bar option return task general") {
-        startup_rows.push(compact_toggle_row(
+        startup_rows.push(row().w_full().min_w(0.0).gap(8.0).center_y().child(crate::icons::agent_el(l, lointain_core::claude_code::NAME, 16.0)).child(compact_toggle_row(
             l,
-            "Ask your agent (⌥↵, runs Claude Code)",
+            "Ask your agent (⌥↵)",
             Switch::new(l, "Ask your agent from the command bar").on(s.config.agents.ask).press(|s: &mut State, tx| {
                 toggle_ask_agent(s);
                 tx.animated();
             }).key("settings-toggle-ask-agent"),
-        ));
+        ).grow(1.0)));
     }
 
     if matches_query(query, "sidebar visible show hide launch default general") {

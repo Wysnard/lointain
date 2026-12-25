@@ -273,7 +273,7 @@ pub fn can_sleep(s: &State, id: TabId) -> bool {
 
 /// The tab is in a folder whose agent run is still going: the agent may be driving its page.
 fn agent_drives(s: &State, id: TabId) -> bool {
-    s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running())
+    crate::agent_task::run_of(s, id).is_some() || s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running())
 }
 
 /// The tabs "Sleep other tabs" would take: every tab of the current space that can sleep.
@@ -582,7 +582,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 if !s.created.contains(&id) || s.b.is_private(id) || view.contains(&Some(id)) {
                     continue;
                 }
-                if s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running()) {
+                if s.tasks.claim(id).is_some_and(|fid| s.runs.owns(fid))
+                    || s.b.tab(id).and_then(|t| s.b.space(t.space)).and_then(|sp| sp.folder_of(id)).is_some_and(|f| f.agent_running()) {
                     continue;
                 }
                 let ready_at = since + grace;

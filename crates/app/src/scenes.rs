@@ -8,6 +8,13 @@ use super::*;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Demo & command bar ---------------------------------------------------------------------
     ("demo", |_| {}),
+    // ⌘ held over the page: the tabs' numbers.
+    ("sidebar-command-held", |s| s.tab_numbers.show_now()),
+    ("sidebar-command-held-split", |s| {
+        let tabs: Vec<_> = s.b.current().ordered().collect();
+        s.b.split(tabs[3], tabs[1], lointain_core::Side::Right).unwrap();
+        s.tab_numbers.show_now();
+    }),
     ("bar", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -90,6 +97,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.open = true;
         s.bar_inline = true;
         s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("pages.scheme")));
+        s.bar.query = rune::TextEdit::new("");
+    }),
+    // The same scope for the search engine: the presets, each with its own icon.
+    ("bar-setting-search", |s| {
+        s.bar.open = true;
+        s.bar_inline = true;
+        s.bar.scope = Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::SettingEdit("search.name")));
         s.bar.query = rune::TextEdit::new("");
     }),
     // Native 12: Settings → General showing the Import bookmarks entry card.
@@ -1359,6 +1373,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ask-bar", |s| {
         demo_ask_bar(s);
     }),
+    // The same with ⌥ held: the agent's line has the selection. And ⌘ held over a search.
+    ("ask-bar-option", |s| {
+        demo_ask_bar(s);
+        s.bar.held = crate::bar_modifiers::Held::Option;
+    }),
+    ("bar-command-held", |s| {
+        demo_ask_bar(s);
+        s.bar.query = rune::TextEdit::new("rune");
+        s.bar.last_len = 4;
+        s.bar.held = crate::bar_modifiers::Held::Command;
+    }),
     ("ask-bar-private", |s| {
         demo_private(s);
         demo_ask_bar(s);
@@ -1374,6 +1399,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let fid = demo_task_at_work(s);
         let (reply, _) = std::sync::mpsc::channel();
         crate::agent_rows::ask(s, fid, "Send the booking form for Sunday?", Some("Yes, send it"), Some("Not now"), 3600, 0.0, reply, Default::default());
+    }),
+    ("agent-chat-working", |s| {
+        let fid = demo_task(s);
+        let page = s.b.new_tab(s.b.active_space, "https://ferries.example/sunday").ok();
+        if let Some(t) = page.and_then(|id| s.b.tab_mut(id)) {
+            t.title = "Sunday ferries".into();
+            t.loading = false;
+        }
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);
+        if let Some(id) = page {
+            crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);
+        }
+        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
+    }),
+    ("agent-chat-question", |s| {
+        let fid = demo_task(s);
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        let (reply, _) = std::sync::mpsc::channel();
+        crate::agent_rows::ask(s, fid, "Check the return ferry too?", Some("Yes"), Some("No"), 3600, 0.0, reply, Default::default());
+    }),
+    ("agent-chat", |s| {
+        let fid = demo_task(s);
+        crate::agent_task::attach(s, fid, DEMO_TASK);
+        crate::agent_rows::say(s, fid, "Checking the Sunday timetable");
+        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last Sunday ferry leaves at 17:45.\n\nBoard at Pier 2 by 17:30. The crossing takes 35 minutes.".into())));
     }),
     ("ask-answered", |s| {
         let fid = demo_task_at_work(s);
@@ -1418,8 +1469,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_task::stop(s, fid);
         demo_task_over(s);
     }),
-    // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its sidebar
-    // over the page of the other previews (`scripts/welcome-agent-preview.sh`).
+    // The source of the welcome's preview of a task (`assets/welcome/Agent.jpg`): its
+    // conversation, in the Space of the other previews (`scripts/welcome-agent-preview.sh`).
     ("welcome-agent-preview", |s| {
         demo_welcome_task(s);
     }),
@@ -2818,6 +2869,18 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let work = s.b.spaces[1].id;
         s.open_space_menu_at(work, [42.0, 982.0, 28.0, 28.0], format!("space-{}", work.0), false);
     }),
+    // Right-click the private Space's dot, inside it: one way out, on the key that lets a Space go.
+    ("space-context-private-dot", |s| {
+        demo_private(s);
+        s.bar_inline = true;
+        let sp = s.b.active_space;
+        s.open_space_menu_at(sp, [106.0, 982.0, 28.0, 28.0], format!("space-{}", sp.0), false);
+    }),
+    // ⇧⌘W in private browsing: ending it is asked like letting any Space go.
+    ("confirm-end-private", |s| {
+        demo_private(s);
+        s.confirm = Some(confirm::SpaceConfirm::EndPrivate { return_focus: None });
+    }),
     // Persistent Appearance picker opened for background Space Work without switching off Personal.
     ("space-context-bg-colour", |s| {
         s.bar_inline = true;
@@ -3677,6 +3740,8 @@ fn demo_task_at_work(s: &mut State) -> lointain_core::FolderId {
 
 fn demo_welcome_task(s: &mut State) {
     let fid = demo_welcome_run(s);
+    crate::agent_task::attach(s, fid, "When does the last train back from Bolzano leave on Sunday?");
+    crate::agent_rows::say(s, fid, "Comparing the Sunday timetables");
     crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok("The last train back leaves Bolzano at 22:32 on Sunday.".into())));
     demo_task_over(s);
 }

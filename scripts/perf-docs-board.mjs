@@ -26,10 +26,13 @@ const check = (cond, msg) => {
 };
 
 const b = data.board;
+const journeysToml = fs.readFileSync(path.join(root, 'design/journeys.toml'), 'utf8');
+const expectedPaths = (journeysToml.match(/^\[\[journey\]\]$/gm) || []).length;
+const expectedSteps = (journeysToml.match(/^\[\[journey\.row\.step\]\]$/gm) || []).length;
 check(b != null, 'board benchmark missing');
 if (b) {
-  check(b.cold.step_count === 127, `board step_count=${b.cold.step_count} (expected 127)`);
-  check(b.cold.path_count === 8, `board path_count=${b.cold.path_count} (expected 8)`);
+  check(b.cold.step_count === expectedSteps, `board step_count=${b.cold.step_count} (expected ${expectedSteps})`);
+  check(b.cold.path_count === expectedPaths, `board path_count=${b.cold.path_count} (expected ${expectedPaths})`);
   check(b.cold.requests <= 5, `board cold requests=${b.cold.requests} (budget <= 5; baseline 128)`);
   check(b.cold.bytes <= 500_000, `board cold bytes=${b.cold.bytes} (budget <= 500,000; baseline 11,056,864)`);
   check(b.step_check.img_complete && b.step_check.img_natural_w === 2640, `board zoomed step not full-res 2640w (got ${b.step_check.img_natural_w})`);

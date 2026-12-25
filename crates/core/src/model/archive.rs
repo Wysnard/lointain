@@ -236,7 +236,13 @@ impl Browser {
         let folders = sp
             .folders_in(Section::Kept)
             .chain(sp.folders_in(Section::Regular))
-            .map(|f| self.snapshot_archived_folder(f))
+            .map(|f| {
+                let mut saved = self.snapshot_archived_folder(f);
+                if let Some(task) = &mut saved.task {
+                    task.archived_position = task.conversation.take().and_then(|tab| sp.ordered().position(|id| id == tab));
+                }
+                saved
+            })
             .collect();
         let archived_space = ArchivedSpace {
             id: aid,
@@ -404,6 +410,12 @@ impl Browser {
             order.push(tid);
         }
 
+        for f in &mut restored_folders {
+            if let Some(task) = &mut f.task {
+                task.conversation = task.archived_position.take().and_then(|i| order.get(i).copied())
+                    .filter(|&id| self.tab(id).is_some_and(|t| t.url == "lointain://agent"));
+            }
+        }
         let active_candidate = arch
             .active
             .and_then(|i| order.get(i).copied())

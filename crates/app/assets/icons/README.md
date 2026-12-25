@@ -18,4 +18,5 @@ These 128×128 PNG icons are embedded for nominative identification of third-par
 | `github.png` | GitHub | GitHub, Inc. | `https://github.com/apple-touch-icon.png` |
 | `openrouter.png` | OpenRouter | OpenRouter, Inc. | `https://www.google.com/s2/favicons?domain=openrouter.ai&sz=128` |
 | `openai.png` | ChatGPT / OpenAI | OpenAI, Inc. | `https://www.google.com/s2/favicons?domain=chatgpt.com&sz=128` |
+| `claude.png` | Claude | Anthropic PBC | Local macOS `Ollama.app/Contents/Resources/claude.svg` (2026-12-25) |
 | `ollama.png` | Ollama | Ollama | `https://www.google.com/s2/favicons?domain=ollama.com&sz=128` |

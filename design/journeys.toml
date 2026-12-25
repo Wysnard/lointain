@@ -283,25 +283,31 @@ from = "An empty tab"
 name = "Hand it a task"
 scene = "ask-bar"
 mark = "bar"
-note = "⌥↵ gives what was typed to the person's own Claude Code instead of the search engine."
+note = "⌥↵ gives what was typed to the person's own agent instead of the search engine."
 
 [[journey.row.step]]
-name = "It works in a folder"
-scene = "ask-running"
-mark = "sidebar"
-note = "Its pages open in a folder of their own, with what it is doing, how long it has taken, and Stop."
+name = "Hold ⌥"
+scene = "ask-bar-option"
+mark = "bar"
+note = "The selection leaves the list for the agent's line, so it is clear where Return will send the words."
+
+[[journey.row.step]]
+name = "Follow the Agent tab"
+scene = "agent-chat-working"
+mark = "page"
+note = "Watch recent steps and stop the run here."
 
 [[journey.row.step]]
 name = "It asks first"
-scene = "ask-asking"
-mark = "sidebar"
+scene = "agent-chat-question"
+mark = "page"
 note = "It can stop to ask. The question is quoted as the agent's own words, and nothing goes on until it is answered."
 
 [[journey.row.step]]
 name = "It answers"
-scene = "ask-answered"
-mark = "sidebar"
-note = "The answer stands in the sidebar. Keep the pages, or let them go."
+scene = "agent-chat"
+mark = "page"
+note = "Read the full answer, copy it or ask a follow-up here. The pages stay open in the Space."
 
 [[journey.row.step]]
 name = "The whole answer"
@@ -783,6 +789,12 @@ name = "Downloads stay"
 scene = "downloads-private-done"
 mark = "notice"
 note = "A file saved in private is on the Mac for good, and the browser says so by showing where."
+
+[[journey.row.step]]
+name = "Asked once"
+scene = "confirm-end-private"
+mark = "confirm-dialog"
+note = "⇧⌘W, or a right click on the mask, lets this Space go like any other. It asks first, because nothing comes back."
 
 [[journey.row.step]]
 name = "Ended"

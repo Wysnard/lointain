@@ -89,9 +89,9 @@ pub struct Ask {
     pub armed: bool,
 }
 
-/// The agent's name as the rows write it.
-fn name(f: &Folder) -> String {
-    f.owner.as_ref().map(|o| agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).unwrap_or_default()
+/// What the rows call the agent: never by its name when its mark is drawn.
+pub fn name(f: &Folder) -> String {
+    f.owner.as_ref().map(|o| agent_row::called(&agent_row::agent_text(&o.agent, lointain_core::model::MAX_AGENT_NAME)).to_string()).unwrap_or_default()
 }
 
 /// A tab's host, `""` for a page with none.
@@ -119,7 +119,7 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
             let newest = own.last().and_then(|&t| host(s, t));
             // A task from the bar that has opened nothing yet is not idle: say what it is at.
             match f.task.is_some() && own.is_empty() && loading.is_none() {
-                true if !crate::agent_task::started(s, f.id) => (format!("Starting {agent}…"), false),
+                true if !crate::agent_task::started(s, f.id) => ("Starting…".into(), false),
                 true => (format!("{agent} is thinking"), false),
                 false => (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false),
             }
@@ -193,7 +193,7 @@ impl Act {
             Act::Stop => "Stop",
             Act::Read => "Read answer",
             Act::Copy => "Copy answer",
-            Act::SignIn => "Sign in with Claude Code",
+            Act::SignIn => "Sign in",
             Act::Install => "How to install it",
             Act::Again => "Run again",
         }
@@ -267,6 +267,20 @@ pub(crate) fn settle_buttons(s: &mut State) {
 pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
     if let Some(log) = s.runs.log_mut(fid) {
         log.last = Some((verb, tab, ms(clock)));
+        if let Some(t) = s.b.tab(tab) {
+            let action = match verb {
+                Verb::Open => "Opening", Verb::Read => "Reading", Verb::Click => "Clicking",
+                Verb::Type => "Typing", Verb::Scroll => "Scrolling", Verb::Wait => "Waiting",
+            };
+            record(s, fid, format!("{action}  ·  {}", t.label()));
+        }
+    }
+}
+
+fn record(s: &mut State, fid: FolderId, line: String) {
+    if let Some(c) = s.tasks.chats.get_mut(&fid) && c.steps.last() != Some(&line) {
+        if c.steps.len() >= 40 { c.steps.remove(0); }
+        c.steps.push(line.chars().take(180).collect());
     }
 }
 
@@ -277,6 +291,7 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
         log.said = said.clone();
+        if let Some(line) = &said { record(s, fid, format!("“{line}”")); }
     }
     said
 }
@@ -399,7 +414,7 @@ pub fn buttons_in_view(s: &mut State, fid: FolderId, on: bool) {
 
 /// The person can see the answers to the question on `fid`.
 fn can_answer_see(s: &State, fid: FolderId) -> bool {
-    sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.buttons.contains(&fid)
+    row_reachable(s, fid) && s.agent_rows.buttons.contains(&fid)
 }
 
 /// Starts each question's wait when its buttons are on screen, and says whether any came to life.
@@ -442,11 +457,13 @@ fn sidebar_showing(s: &State) -> bool {
 
 /// The sidebar shows the Space folder `fid` is in: its row is at most a scroll away.
 pub fn row_reachable(s: &State, fid: FolderId) -> bool {
+    if let Some(c) = s.tasks.chats.get(&fid) { return crate::sleep::in_view(s).contains(&Some(c.tab)); }
     sidebar_showing(s) && s.b.current().folder(fid).is_some()
 }
 
 /// The person can see folder `fid`'s row now.
 fn in_view(s: &State, fid: FolderId) -> bool {
+    if s.tasks.chats.contains_key(&fid) { return row_reachable(s, fid); }
     sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.seen.contains(&fid)
 }
 
@@ -554,6 +571,10 @@ pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) {
     }
     if space != s.b.active_space {
         s.switch_space(space);
+    }
+    if let Some(c) = s.tasks.chats.get(&fid) {
+        s.select(c.tab);
+        return;
     }
     if s.sidebar_keys.is_on() {
         crate::sidebar_keys::leave(s, tx);

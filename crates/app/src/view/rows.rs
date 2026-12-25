@@ -63,7 +63,8 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
     let selected = s.is_tab_selected(id);
     let preserved = s.b.current().is_preserved(id);
-    let show_close = t.open && (hovered || focused || chosen) && dragging.is_none();
+    let number = crate::tab_numbers::of(s, id);
+    let show_close = number.is_none() && t.open && (hovered || focused || chosen) && dragging.is_none();
     // A pair that is not on screen can be asleep, each half on its own.
     let asleep = !active && s.is_asleep(id);
     let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
@@ -152,6 +153,9 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
         }
         fav
     };
+    let lead = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
+        icons::agent_el(l, lointain_core::claude_code::NAME, 14.0)
+    } else { lead };
     // Both pages are on screen: both titles read clearly, the one with the keys in semibold.
     let half_font = if active { l.font(12.0, 600.0) } else { l.font(12.0, 450.0) };
     let half_ink = if failed {
@@ -166,6 +170,9 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
         crate::split::tray_ink(l)
     };
     r = r.child(lead).child(text(t.label()).font(half_font).color(half_ink).truncate().grow(1.0));
+    if let Some(keys) = &number {
+        r = r.child(ui_sidebar::tab_number(l, keys));
+    }
     if show_close {
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
         let close_lbl = "Close tab";
@@ -252,7 +259,8 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.hover_preview.needs_anchor(id)) << 18)
         | (u32::from(s.hover_preview.highlights(id)) << 19)
         | (u32::from(s.failed.contains(&id)) << 20)
-        | (u32::from(s.sidebar_keys.on_tab(id)) << 21);
+        | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
+        | (u32::from(crate::agent_task::working(s, id)) << 22);
     let version = (
         look_key,
         s.theme.layout.row_height.to_bits(),
@@ -265,6 +273,7 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         t.saved_title.as_deref(),
         s.icon(id).map(|px| px.signature()),
         (ext, audio_code, audio_lbl),
+        crate::tab_numbers::of(s, id),
     );
     rune::memo(tab_cell_key(id.0), version, || tab_row(s, l, id, active, is_first, nested))
 }
@@ -436,6 +445,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
             TitleInk::Rest
         },
     );
+    let fav = if crate::agent_task::working(s, id) || t.url == "lointain://agent" {
+        crate::icons::agent_el(l, lointain_core::claude_code::NAME, 15.0)
+    } else { fav };
     r = r.child(mark_el).child(ui_sidebar::tab_body(fav, t.label(), ui_sidebar::title_font(l, active), ink));
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));
@@ -445,7 +457,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     if let Some(ind) = audio_ind {
         r = r.child(audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     }
-    if show_close {
+    if let Some(keys) = crate::tab_numbers::of(s, id) {
+        r = r.child(ui_sidebar::tab_number(l, &keys));
+    } else if show_close {
         let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
         let close_lbl = "Close tab";
         r = r.child(

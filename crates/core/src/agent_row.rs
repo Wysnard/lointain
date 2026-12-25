@@ -86,7 +86,37 @@ pub fn agent_text(raw: &str, max: usize) -> String {
     out
 }
 
-/// The agent's words as a row shows them, after its name: `claude: “checking dates”`.
+/// The makers of agents whose mark Lointain draws in place of their name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    Claude,
+    Codex,
+}
+
+/// Whose agent runs under `name`; `None` for a name Lointain has no mark for.
+pub fn provider(name: &str) -> Option<Provider> {
+    match name.trim().to_lowercase().as_str() {
+        "claude" | "claude code" | "claude-code" => Some(Provider::Claude),
+        "codex" | "codex cli" | "openai codex" => Some(Provider::Codex),
+        _ => None,
+    }
+}
+
+/// What Lointain's sentences call the agent that runs under `name`. One with a mark is never named:
+/// its mark says which it is. Any other keeps the name it gave.
+pub fn called(name: &str) -> &str {
+    if provider(name).is_some() { YOUR_AGENT } else { name }
+}
+
+/// [`called`] in the middle of a sentence.
+pub fn called_within(name: &str) -> &str {
+    if provider(name).is_some() { "your agent" } else { name }
+}
+
+/// The agent in Lointain's own sentences.
+pub const YOUR_AGENT: &str = "Your agent";
+
+/// The agent's words as a row shows them, after what it is called: `Your agent: “checking dates”`.
 pub fn quoted(agent: &str, verb: &str, words: &str) -> String {
     format!("{agent}{verb}: “{words}”")
 }

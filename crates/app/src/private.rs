@@ -287,6 +287,7 @@ pub fn title(s: &State, l: &Look) -> El {
     let m = mark(l);
     row()
         .key("private-title")
+        .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_header_menu(p, String::new(), tx))
         .w_full()
         .h(34.0)
         .pl(10.0)

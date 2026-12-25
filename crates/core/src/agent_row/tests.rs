@@ -39,6 +39,9 @@ fn what_lointain_saw_has_no_quotes_and_what_the_agent_said_has_them() {
     assert_eq!(observed("claude", None, Some((Verb::Click, "a.it", 15_000)), 1, Some("a.it")), "claude has a.it open", "an old command is not what it is doing");
     assert_eq!(observed("claude", None, None, 0, None), "claude has no tabs yet");
     assert_eq!(observed("claude", None, None, 3, Some("a.it")), "claude has 3 tabs open");
+    for (name, first, within) in [("claude", YOUR_AGENT, "your agent"), ("Claude Code", YOUR_AGENT, "your agent"), ("codex", YOUR_AGENT, "your agent"), ("research bot", "research bot", "research bot")] {
+        assert_eq!((called(name), called_within(name)), (first, within), "a mark takes a known name's place, any other name stays");
+    }
     assert_eq!(quoted("claude", "", "done"), "claude: “done”");
     assert_eq!(quoted("claude", " asks", "ok?"), "claude asks: “ok?”");
     assert_eq!(handed_back("claude", 0), "claude handed back no tabs");

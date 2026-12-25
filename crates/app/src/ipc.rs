@@ -56,6 +56,7 @@ fn current_uid() -> u32 {
 }
 
 /// The user id on the other end of a Unix-socket connection, from the kernel.
+#[cfg(target_os = "macos")]
 fn peer_uid(stream: &UnixStream) -> Option<u32> {
     use std::os::fd::AsRawFd;
     #[allow(unsafe_code)]
@@ -67,6 +68,18 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
         let rc = unsafe { getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
         (rc == 0).then_some(uid)
     }
+}
+
+/// The same on Linux, where the headless tests run in CI and `getpeereid` does not exist.
+#[cfg(target_os = "linux")]
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: u32::MAX };
+    let mut len = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `cred` and `len` live through the call, and `len` is the size of `cred`.
+    #[allow(unsafe_code)]
+    let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
+    (rc == 0).then_some(cred.uid)
 }
 
 /// 32 bytes from the OS's random source, for an agent run's token.
@@ -841,6 +854,9 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             if let Some(verb) = verb_of(&req)
                 && let Some(tab) = tab
             {
+                if s.tasks.chats.contains_key(&fid) {
+                    crate::agent_task::block(s, tab, fid);
+                }
                 crate::agent_rows::note(s, fid, tab, verb, tx.clock());
             }
             match *req {
@@ -1373,12 +1389,15 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             if !lointain_core::agent_run::may_visit(&resolved) {
                 return (IpcResponse::err(lointain_core::agent_run::AGENT_ADDRESSES), false);
             }
-            let held = s.b.space(sid).and_then(|x| x.folder(fid)).map_or(0, |f| f.tabs.len());
+            let held = s.runs.tabs_of(fid).count();
             if held >= lointain_core::agent_run::MAX_RUN_TABS {
                 return (IpcResponse::err(format!("a run holds at most {} tabs: hand the folder back first", lointain_core::agent_run::MAX_RUN_TABS)), false);
             }
             match s.b.new_tab_in_folder(sid, fid, &resolved) {
                 Ok(id) => {
+                    if s.tasks.chats.contains_key(&fid) {
+                        s.b.place_tab(id, sid, false, 0).expect("new tab in this Space");
+                    }
                     s.runs.opened(fid, id);
                     // Before its page is made: a first load that is a download is refused too.
                     crate::agent_task::block(s, id, fid);
@@ -1393,10 +1412,11 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
         }
         FolderCmd::Tabs => {
             let info = folder_info(s, fid);
-            let tabs: Vec<serde_json::Value> = info
-                .iter()
-                .flat_map(|f| f.tabs.iter())
-                .filter_map(|&t| {
+            let ids: Vec<_> = s.b.space(sid).into_iter().flat_map(|sp| sp.ordered())
+                .filter(|&id| s.runs.accessible(fid, id, &s.b)).collect();
+            let tabs: Vec<serde_json::Value> = ids.into_iter()
+                .filter_map(|id| {
+                    let t = id.0;
                     let mut tab = serde_json::to_value(tab_info(s, TabId(t))?).ok()?;
                     // Said once, to the run that works there (`lointain mcp` passes it on).
                     if crate::agent_task::take_refused(s, TabId(t)) {
@@ -1430,7 +1450,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             if s.b.task_mut(fid).is_some_and(|t| t.sentence.is_some()) {
                 crate::agent_task::announce(s, fid);
             } else if let Some(f) = &info {
-                let agent = f.agent.clone().unwrap_or_else(|| "The agent".into());
+                let agent = f.agent.as_deref().map_or("The agent", lointain_core::agent_row::called);
                 let verb = if stopped { "stopped" } else { "handed back" };
                 s.notify(format!("{agent} {verb} “{}”: Keep or Let go on its row, or in ⌘T", f.name));
             }
