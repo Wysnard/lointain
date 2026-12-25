@@ -773,17 +773,17 @@ mod tests {
 
     #[test]
     fn every_button_reads_on_a_dialog_in_air_and_private_night() {
-        use lointain_ui::button::{Strength, colors};
+        use lointain_ui::button::{Variant, colors};
         let air = lointain_core::theme::Theme::default_theme();
         for (label, theme) in [("air", &air), ("private night", &crate::private::night(&air))] {
             let l = Look::new(theme, theme.space_color(0));
             let card = blend(palette(l.dark).bg, l.page);
-            for strength in [Strength::Primary, Strength::Secondary, Strength::Quiet] {
+            for variant in [Variant::Primary, Variant::Secondary, Variant::Quiet] {
                 for danger in [false, true] {
-                    let c = colors(&l, strength, danger);
+                    let c = colors(&l, variant, danger);
                     for (state, fill) in [("at rest", c.fill), ("pointed at", c.hover)] {
                         let ratio = wcag_contrast(c.ink, blend(fill, card));
-                        assert!(ratio >= 4.5, "{label}, {strength:?}, danger {danger}, {state}: {ratio:.2}");
+                        assert!(ratio >= 4.5, "{label}, {variant:?}, danger {danger}, {state}: {ratio:.2}");
                     }
                 }
             }

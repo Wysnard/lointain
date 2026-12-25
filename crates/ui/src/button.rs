@@ -1,6 +1,7 @@
-//! The buttons: every text button in Lointain ([`Button`]), in three sizes and three strengths, each
-//! also in the destructive tone, and every button that is only an icon ([`IconButton`]), in two sizes. A caller says what the button means and what it does; its size, corners,
-//! colours and type are decided here and nowhere else.
+//! The buttons: every text button in Lointain ([`Button`]), in three sizes and three
+//! variants, each also in the destructive tone, and every button that is only an icon
+//! ([`IconButton`]), in two sizes. A caller says what the button means and what it does; its size,
+//! corners, colours and type are decided here and nowhere else.
 //!
 //! ```ignore
 //! Button::new(l, "Cancel").press(|s: &mut State, tx| s.cancel(tx)).key("cancel")
@@ -67,9 +68,9 @@ impl Size {
     }
 }
 
-/// How much a button asks to be pressed.
+/// How much a button stands out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Strength {
+pub enum Variant {
     /// What the person most likely came to do: solid. One to a dialog or card.
     Primary,
     /// Any other action: a soft fill.
@@ -87,21 +88,21 @@ pub struct Colors {
     pub ink: Color,
 }
 
-/// The colours of a button of this strength, `danger` for one that destroys something.
-pub fn colors(l: &Look, strength: Strength, danger: bool) -> Colors {
+/// The colours of a button of this variant, `danger` for one that destroys something.
+pub fn colors(l: &Look, variant: Variant, danger: bool) -> Colors {
     let red = if danger { danger_ink(l) } else { l.ink };
-    match strength {
-        Strength::Primary if danger => {
+    match variant {
+        Variant::Primary if danger => {
             let (fill, hover) = if l.dark { ("#C5342B", "#B02B23") } else { ("#A6372A", "#8F2E22") };
             Colors { fill: color(fill), hover: color(hover), ink: Color::WHITE }
         }
-        Strength::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: on_fill(l.accent) },
-        Strength::Secondary => {
+        Variant::Primary => Colors { fill: l.accent, hover: mix_oklab(l.accent, l.surface, 0.12), ink: on_fill(l.accent) },
+        Variant::Secondary => {
             // Red words need a fainter wash behind them on dark.
             let (rest, hover) = if !l.dark { (0.06, 0.11) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
             Colors { fill: red.alpha(rest), hover: red.alpha(hover), ink: red }
         }
-        Strength::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },
+        Variant::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },
     }
 }
 
@@ -130,7 +131,7 @@ pub struct Button<'a> {
     l: &'a Look,
     words: String,
     size: Size,
-    strength: Strength,
+    variant: Variant,
     danger: bool,
     disabled: bool,
     selected: bool,
@@ -142,10 +143,10 @@ pub struct Button<'a> {
 impl<'a> Button<'a> {
     /// A medium, secondary button that says `words`.
     pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
-        Button { l, words: words.into(), size: Size::Medium, strength: Strength::Secondary, danger: false, disabled: false, selected: false, lead: None, trail: None, keys: String::new() }
+        Button { l, words: words.into(), size: Size::Medium, variant: Variant::Secondary, danger: false, disabled: false, selected: false, lead: None, trail: None, keys: String::new() }
     }
 
-    /// How big it is.
+    /// Its height, and the size of its text.
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
@@ -161,15 +162,15 @@ impl<'a> Button<'a> {
         self.size(Size::Large)
     }
 
-    /// How much it asks to be pressed.
-    pub fn strength(mut self, strength: Strength) -> Self {
-        self.strength = strength;
+    /// How much it stands out.
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
         self
     }
 
     /// What the person most likely came to do.
     pub fn primary(self) -> Self {
-        self.strength(Strength::Primary)
+        self.variant(Variant::Primary)
     }
 
     /// Primary while `on` (a Save with something to save), secondary otherwise.
@@ -179,22 +180,22 @@ impl<'a> Button<'a> {
 
     /// No fill until it is pointed at.
     pub fn quiet(self) -> Self {
-        self.strength(Strength::Quiet)
+        self.variant(Variant::Quiet)
     }
 
-    /// It destroys something, or leads to what does.
+    /// Red, for an action that destroys something or leads to one.
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
     }
 
-    /// Faded, and deaf to the pointer and the keys.
+    /// Faded, and can't be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// The keys of the list around it are on it.
+    /// Outlined, when the arrow keys have moved to it in a list.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
@@ -206,13 +207,13 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// An icon after the words: where the button leads.
+    /// An icon after the words, for where the button leads.
     pub fn trailing_icon(mut self, glyph: &'static Icon) -> Self {
         self.trail = Some(glyph);
         self
     }
 
-    /// The shortcut that does the same, after the words (none when empty).
+    /// The keyboard shortcut that does the same, shown after the words.
     pub fn keys(mut self, keys: impl Into<String>) -> Self {
         self.keys = keys.into();
         self
@@ -221,7 +222,7 @@ impl<'a> Button<'a> {
     /// Only what is seen: no role, no focus, no press.
     pub fn face(self) -> El {
         let Button { l, size, .. } = self;
-        let c = colors(l, self.strength, self.danger);
+        let c = colors(l, self.variant, self.danger);
         let glyph = |g: &'static Icon| icon(g, size.icon()).color(c.ink).shrink_by(0.0);
         let mut b = row()
             .h(size.height())
@@ -250,7 +251,7 @@ impl<'a> Button<'a> {
     /// The button, which runs `f`: a click, Return or Space. Its words are its label; a caller
     /// with more to say to a screen reader sets `.label` after.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let (hover, disabled, words) = (colors(self.l, self.strength, self.danger).hover, self.disabled, self.words.clone());
+        let (hover, disabled, words) = (colors(self.l, self.variant, self.danger).hover, self.disabled, self.words.clone());
         let b = self.face().role("button").label(words).focusable(!disabled).aria_disabled(disabled);
         if disabled { b } else { b.press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
     }
@@ -265,7 +266,7 @@ pub struct IconButton<'a> {
     glyph: &'static Icon,
     label: String,
     small: bool,
-    strength: Strength,
+    variant: Variant,
     danger: bool,
     disabled: bool,
     open: bool,
@@ -278,39 +279,39 @@ impl<'a> IconButton<'a> {
 
     /// A quiet button showing `glyph`; `label` is its name for a screen reader.
     pub fn new(l: &'a Look, glyph: &'static Icon, label: impl Into<String>) -> Self {
-        IconButton { l, glyph, label: label.into(), small: false, strength: Strength::Quiet, danger: false, disabled: false, open: false }
+        IconButton { l, glyph, label: label.into(), small: false, variant: Variant::Quiet, danger: false, disabled: false, open: false }
     }
 
-    /// Inside something small of its own: a field, a chip, a row being renamed.
+    /// The smaller size, for inside a field or a chip.
     pub fn small(mut self) -> Self {
         self.small = true;
         self
     }
 
-    /// How much it asks to be pressed.
-    pub fn strength(mut self, strength: Strength) -> Self {
-        self.strength = strength;
+    /// How much it stands out.
+    pub fn variant(mut self, variant: Variant) -> Self {
+        self.variant = variant;
         self
     }
 
     /// A soft fill at rest: the one thing to press where it stands.
     pub fn secondary(self) -> Self {
-        self.strength(Strength::Secondary)
+        self.variant(Variant::Secondary)
     }
 
-    /// Turns red when pointed at: it removes something.
+    /// Turns red when pointed at, for an action that removes something.
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
     }
 
-    /// Faded, and deaf to the pointer and the keys.
+    /// Faded, and can't be pressed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    /// What it opens is open.
+    /// Stays filled while the thing it opens is open.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
         self
@@ -319,10 +320,10 @@ impl<'a> IconButton<'a> {
     /// The button, which runs `f`: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let l = self.l;
-        let c = colors(l, self.strength, self.danger);
+        let c = colors(l, self.variant, self.danger);
         // Red only once pointed at, so a list of them is not a column of red.
-        let (rest, lit) = match self.strength {
-            Strength::Primary => (c.ink, c.ink),
+        let (rest, lit) = match self.variant {
+            Variant::Primary => (c.ink, c.ink),
             _ if self.open => (l.ink, c.ink),
             _ => (if l.dark { l.ink.alpha(0.82) } else { crate::sidebar::icon_ink(l) }, c.ink),
         };
@@ -353,7 +354,7 @@ mod tests {
         for accent in ["#171717", "#B8A6FF", "#FF5500", "#FFFF00", "#0000FF", "#777777"] {
             let mut t = Theme::default_theme();
             t.colors.accent = accent.into();
-            let c = colors(&Look::new(&t, "#C8C8C8"), Strength::Primary, false);
+            let c = colors(&Look::new(&t, "#C8C8C8"), Variant::Primary, false);
             assert!(wcag_contrast(c.ink, c.fill) >= 4.5, "{accent}: {:.2}", wcag_contrast(c.ink, c.fill));
         }
     }

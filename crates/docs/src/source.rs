@@ -4,12 +4,23 @@ const BUTTON: &str = include_str!("../../ui/src/button.rs");
 const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
-/// One public method of a component.
+/// One thing a component can be told, as a row of its table.
 pub struct Opt {
     pub name: &'static str,
-    /// What it takes, in words.
-    pub takes: String,
+    /// What it can be, in words.
+    pub choices: String,
+    /// What it is when nothing is said.
+    pub default: String,
+    /// What it does, and the shorter ways to say it.
     pub about: String,
+}
+
+/// A public method as it is written.
+struct Method {
+    name: &'static str,
+    signature: &'static str,
+    body: &'static str,
+    doc: String,
 }
 
 /// What follows `opening`, up to the brace that closes it.
@@ -39,47 +50,68 @@ fn file(item: &str) -> &'static str {
     if INPUTS.contains(&format!("pub struct {item}<")) { INPUTS } else { BUTTON }
 }
 
-/// Every public method of `item`, in order, with its doc comment.
-pub fn options(item: &str) -> Vec<Opt> {
-    let (mut all, mut doc) = (Vec::new(), String::new());
-    for line in block(file(item), &format!("impl<'a> {item}<'a> {{")).lines() {
+fn methods(item: &str) -> Vec<Method> {
+    let src = block(file(item), &format!("impl<'a> {item}<'a> {{"));
+    let (mut all, mut doc, mut at) = (Vec::new(), String::new(), 0);
+    for line in src.lines() {
         if let Some(d) = line.strip_prefix("    /// ") {
-            if !doc.is_empty() {
-                doc.push(' ');
-            }
-            doc.push_str(d);
-        } else if let Some(sig) = line.strip_prefix("    pub fn ") {
-            let (name, rest) = sig.split_at(sig.find(['(', '<']).expect("a method takes arguments"));
-            all.push(Opt { name, takes: takes(rest), about: plain(&std::mem::take(&mut doc)) });
-        } else if !line.trim_start().starts_with("//") {
+            doc = if doc.is_empty() { d.into() } else { format!("{doc} {d}") };
+        } else if let Some(signature) = line.strip_prefix("    pub fn ") {
+            let name = &signature[..signature.find(['(', '<']).expect("a method takes arguments")];
+            all.push(Method { name, signature, body: block(&src[at..], " {\n"), doc: plain(&std::mem::take(&mut doc)) });
+        } else {
             doc.clear();
         }
+        at += line.len() + 1;
     }
     all
 }
 
-/// A method's arguments after `self`, said plainly.
-fn takes(sig: &str) -> String {
-    let mut words = Vec::new();
-    for (ty, said) in [("&'a Look", "the look"), ("&'static Icon", "an icon"), ("IntoIterator<", "the options"), ("label: impl Into<String>", "text"), ("words: impl Into<String>", "text"), ("keys: impl Into<String>", "text"), ("key: impl Into<String>", "a key"), ("AsRef<str>", "a value"), (": bool", "true or false"), (": Size", "Size"), (": Strength", "Strength"), ("Fn(", "what to run")] {
-        if sig.contains(ty) {
-            words.push(said);
-        }
-    }
-    words.join(", ")
+/// The method that ends the chain: it takes what to run.
+pub fn last(item: &str) -> &'static str {
+    methods(item).iter().rev().find(|m| m.signature.contains("Fn(")).expect("a component runs something").name
 }
 
-/// Every choice of an enum with its doc comment.
-pub fn choices(item: &str) -> Vec<(&'static str, String)> {
-    let (mut all, mut doc) = (Vec::new(), String::new());
-    for line in block(BUTTON, &format!("pub enum {item} {{")).lines().map(str::trim) {
-        if let Some(d) = line.strip_prefix("/// ") {
-            doc = if doc.is_empty() { d.into() } else { format!("{doc} {d}") };
-        } else if let Some(name) = line.strip_suffix(',').filter(|_| !line.starts_with('#')) {
-            all.push((name, plain(&std::mem::take(&mut doc))));
+/// Everything `item` can be told. A method that only calls another one, such as `primary`, is a
+/// shorter way to say it and is named in the other's row.
+pub fn options(item: &str) -> Vec<Opt> {
+    let all = methods(item);
+    let new = all.iter().find(|m| m.name == "new").expect("a component starts with `new`").body;
+    let mut short: Vec<(&str, &str)> = Vec::new();
+    let mut rows: Vec<Opt> = Vec::new();
+    for m in all.iter().filter(|m| m.name != "new" && !m.signature.contains("-> El")) {
+        let calls = m.body.split("self.").nth(1).and_then(|c| c.split_once('(')).map(|c| c.0).and_then(|c| all.iter().find(|o| o.name == c));
+        if let Some(of) = calls {
+            // `primary_if` says `primary`, which says `variant`.
+            let of = short.iter().find(|s| s.0 == of.name).map_or(of.name, |s| s.1);
+            short.push((m.name, of));
+            continue;
+        }
+        let kind = ["Variant", "Size"].into_iter().find(|k| m.signature.contains(&format!(": {k})")));
+        let (choices, default) = if let Some(kind) = kind {
+            let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
+            (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
+        } else {
+            let (choices, default) = [("Icon", ("an icon", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+                .into_iter()
+                .find(|(ty, _)| m.signature.contains(ty))
+                .map_or(("on, off", "off"), |x| x.1);
+            (choices.into(), default.into())
+        };
+        rows.push(Opt { name: m.name, choices, default, about: m.doc.clone() });
+    }
+    for row in &mut rows {
+        let ways: Vec<String> = short.iter().filter(|s| s.1 == row.name).map(|s| format!("`{}`", s.0)).collect();
+        if !ways.is_empty() {
+            row.about = format!("{} Shorter: {}.", row.about, ways.join(", "));
         }
     }
-    all
+    rows
+}
+
+/// The choices of an enum.
+fn choices(item: &str) -> Vec<&'static str> {
+    block(BUTTON, &format!("pub enum {item} {{")).lines().map(str::trim).filter(|l| !l.starts_with(['/', '#'])).filter_map(|l| l.strip_suffix(',')).collect()
 }
 
 /// The code of an example: the body of its function.

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
-use lointain_ui::button::{Button, IconButton, Strength};
+use lointain_ui::button::{Button, IconButton, Variant};
 use rune::{Color, El, TextEdit, col, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
@@ -979,7 +979,7 @@ pub(crate) fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> 
     let name = e.name.clone();
     let label = if pinned { format!("Unpin {name} from dock") } else { format!("Pin {name} to dock") };
     IconButton::new(l, &icons::PIN, label)
-        .strength(if pinned { Strength::Primary } else { Strength::Secondary })
+        .variant(if pinned { Variant::Primary } else { Variant::Secondary })
         .press(move |s: &mut State, tx: &mut rune::Tx| {
             toggle_pin(s, &id);
             tx.animated();

@@ -6,7 +6,7 @@
 //! the same button is in a dialog, in Settings and in the bar. A development tool: only in `tooling` builds.
 
 use lointain_core::theme::{self, Theme};
-use lointain_ui::button::{Button, IconButton, Size, Strength};
+use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::sidebar::{RowFill, TitleInk};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::{Look, bar, icons, sidebar};
@@ -217,16 +217,16 @@ fn switch() -> Story<Shown> {
 
 fn button() -> Story<Shown> {
     const SIZE: Knob = Knob::choice("Size", &["Small", "Medium", "Large"], 1);
-    const STRENGTH: Knob = Knob::choice("Strength", &["Primary", "Secondary", "Quiet"], 1);
+    const VARIANT: Knob = Knob::choice("Variant", &["Primary", "Secondary", "Quiet"], 1);
     const DANGER: Knob = Knob::choice("Destructive", YES_NO, 0);
     const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
     const ICON: Knob = Knob::choice("Icon", YES_NO, 0);
     const KEYS: Knob = Knob::choice("Shortcut", YES_NO, 0);
-    const GROUPS: &[Group] = &[Group::new("Button", "button", &[SIZE, STRENGTH, DANGER, ICON, KEYS, SELECTED, OFF]), AROUND];
+    const GROUPS: &[Group] = &[Group::new("Button", "button", &[SIZE, VARIANT, DANGER, ICON, KEYS, SELECTED, OFF]), AROUND];
     story("Actions/Button", "Save", GROUPS, |s, l| {
         let mut b = Button::new(l, s.title)
             .size([Size::Small, Size::Medium, Size::Large][s.pick(&SIZE)])
-            .strength([Strength::Primary, Strength::Secondary, Strength::Quiet][s.pick(&STRENGTH)])
+            .variant([Variant::Primary, Variant::Secondary, Variant::Quiet][s.pick(&VARIANT)])
             .selected(s.on(&SELECTED))
             .disabled(s.on(&OFF));
         if s.on(&DANGER) {
@@ -240,12 +240,12 @@ fn button() -> Story<Shown> {
         }
         on(l.surface, 220.0, row().center().child(b.press(|_: &mut Shown, _| {}).key("button")))
     })
-    .variant("Primary", set(&STRENGTH, 0))
+    .variant("Primary", set(&VARIANT, 0))
     .variant("Secondary", |_| {})
-    .variant("Quiet", set(&STRENGTH, 2))
+    .variant("Quiet", set(&VARIANT, 2))
     .variant("Destructive", |s| {
         s.title = "Delete";
-        s.knobs.set(&STRENGTH, 0.0);
+        s.knobs.set(&VARIANT, 0.0);
         s.knobs.set(&DANGER, 1.0);
     })
     .variant("Leads to destructive", |s| {
@@ -259,26 +259,26 @@ fn button() -> Story<Shown> {
         s.knobs.set(&SELECTED, 1.0);
     })
     .variant("Disabled", |s| {
-        s.knobs.set(&STRENGTH, 0.0);
+        s.knobs.set(&VARIANT, 0.0);
         s.knobs.set(&OFF, 1.0);
     })
     .variant("Private", |s| {
         s.knobs.set(&LOOK, 1.0);
-        s.knobs.set(&STRENGTH, 0.0);
+        s.knobs.set(&VARIANT, 0.0);
     })
 }
 
 fn icon_button() -> Story<Shown> {
     const SIZE: Knob = Knob::choice("Size", &["Small", "Normal"], 1);
-    const STRENGTH: Knob = Knob::choice("Strength", &["Primary", "Secondary", "Quiet"], 2);
+    const VARIANT: Knob = Knob::choice("Variant", &["Primary", "Secondary", "Quiet"], 2);
     const OPEN: Knob = Knob::choice("Open", YES_NO, 0);
     const DANGER: Knob = Knob::choice("Destructive", YES_NO, 0);
     const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
-    const GROUPS: &[Group] = &[Group::new("Icon button", "icon-button", &[SIZE, STRENGTH, OPEN, DANGER, OFF]), AROUND];
+    const GROUPS: &[Group] = &[Group::new("Icon button", "icon-button", &[SIZE, VARIANT, OPEN, DANGER, OFF]), AROUND];
     story("Actions/Icon button", "", GROUPS, |s, l| {
-        let strength = [Strength::Primary, Strength::Secondary, Strength::Quiet][s.pick(&STRENGTH)];
+        let variant = [Variant::Primary, Variant::Secondary, Variant::Quiet][s.pick(&VARIANT)];
         let one = |glyph: &'static Icon, label: &'static str| {
-            let mut b = IconButton::new(l, glyph, label).strength(strength).open(s.on(&OPEN)).disabled(s.on(&OFF));
+            let mut b = IconButton::new(l, glyph, label).variant(variant).open(s.on(&OPEN)).disabled(s.on(&OFF));
             if s.pick(&SIZE) == 0 {
                 b = b.small();
             }
@@ -295,15 +295,15 @@ fn icon_button() -> Story<Shown> {
         on(l.surface, 160.0, all.center())
     })
     .variant("Quiet", |_| {})
-    .variant("Secondary", set(&STRENGTH, 1))
-    .variant("Primary", set(&STRENGTH, 0))
+    .variant("Secondary", set(&VARIANT, 1))
+    .variant("Primary", set(&VARIANT, 0))
     .variant("Small", set(&SIZE, 0))
     .variant("Open", set(&OPEN, 1))
     .variant("Destructive", set(&DANGER, 1))
     .variant("Disabled", set(&OFF, 1))
     .variant("Private", |s| {
         s.knobs.set(&LOOK, 1.0);
-        s.knobs.set(&STRENGTH, 1.0);
+        s.knobs.set(&VARIANT, 1.0);
     })
 }
 

@@ -54,7 +54,7 @@ impl<'a> Switch<'a> {
         self
     }
 
-    /// Faded, and deaf to the pointer and the keys.
+    /// Faded, and can't be changed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -104,25 +104,25 @@ impl<'a> Segmented<'a> {
         Segmented { l, key: key.into(), options: Vec::new(), current: String::new(), stretch: false, disabled: false }
     }
 
-    /// Each option: the value it stands for, then the word shown.
+    /// The options, each a value and the word shown for it.
     pub fn options<T: Into<String>>(mut self, options: impl IntoIterator<Item = (&'static str, T)>) -> Self {
         self.options = options.into_iter().map(|(v, w)| (v, w.into())).collect();
         self
     }
 
-    /// The value of the option that is picked.
+    /// The value of the picked option.
     pub fn current(mut self, value: impl AsRef<str>) -> Self {
         self.current = value.as_ref().to_string();
         self
     }
 
-    /// As wide as the room it is given, shared out between the options.
+    /// Fills the width it is given.
     pub fn stretch(mut self, stretch: bool) -> Self {
         self.stretch = stretch;
         self
     }
 
-    /// Faded, and deaf to the pointer and the keys.
+    /// Faded, and can't be changed.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self

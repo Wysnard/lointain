@@ -2,11 +2,10 @@
 //! block of code, and a table.
 
 use lointain_ui::button::Button;
-use lointain_ui::inputs::Segmented;
 use lointain_ui::{Look, mix_oklab};
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
 
-use crate::Docs;
+use crate::{Docs, source};
 
 /// Widths at which the page changes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -90,53 +89,82 @@ fn painted(l: &Look, code: &str) -> Vec<Span> {
     spans
 }
 
-/// A block of code with its Copy button.
-pub fn code_block(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+/// How much of a long example shows before "Show all".
+const SHORT: usize = 5;
+
+fn rule(l: &Look) -> El {
+    el().w_full().h(1.0).fill(l.wash(0.10)).a11y_hidden()
+}
+
+/// A thin outline around an example, and nothing behind it: the page's own colour is inside too.
+pub fn frame(l: &Look, name: &str, parts: Vec<El>) -> El {
+    let mut f = col().key(format!("{name}-frame")).w_full().min_w(0.0).radius(12.0).clip_rounded(12.0).border(1.0, l.wash(0.12));
+    for (i, part) in parts.into_iter().enumerate() {
+        if i > 0 {
+            f = f.child(rule(l));
+        }
+        f = f.child(part);
+    }
+    f
+}
+
+/// The component in the middle, with room around it.
+pub fn stage(w: Width, live: El, min_h: f32) -> El {
+    let pad = if w == Width::Phone { 16.0 } else { 32.0 };
+    row().w_full().min_h(min_h).px(pad).py(28.0).center().child(live)
+}
+
+/// Code with its Copy button. More than a few lines show their start, until asked for all.
+pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    let lines = code.lines().count();
+    let (long, all) = (lines > SHORT + 1, s.code.contains(name));
+    let shown = if long && !all { code.lines().take(SHORT).collect::<Vec<_>>().join("\n") } else { code.clone() };
     let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
-    let words = rich(code.clone(), painted(l, &code)).font(font).color(l.ink).selectable(true);
+    let words = rich(shown.clone(), painted(l, &shown)).font(font).color(l.ink).selectable(true);
     let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
         tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
     });
-    let block = row().w_full().min_w(0.0).padding(16.0).pr(8.0).gap(12.0).items_start().radius(10.0).fill(l.wash(0.055));
-    block.child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words)).child(copy.key(format!("{name}-copy")).mt(-6.0))
-}
-
-/// A preview straight on the page, or its code.
-pub fn example(s: &Docs, l: &Look, name: &'static str, label: &str, live: El, code: String) -> El {
-    let showing = s.code.contains(name);
-    let pick = move |s: &mut Docs, which: &'static str, _: &mut Tx| {
-        if which == "code" {
-            s.code.insert(name);
-        } else {
-            s.code.remove(name);
-        }
-    };
-    let tabs = Segmented::new(l, name).options([("preview", "Preview"), ("code", "Code")]).current(if showing { "code" } else { "preview" }).pick(pick);
-    let shown = if showing { code_block(s, l, name, code) } else { row().w_full().child(live) };
-    col().key(format!("{name}-example")).role("group").label(label.to_string()).w_full().gap(20.0).pt(16.0).pb(8.0).items_start().child(tabs).child(shown)
-}
-
-/// Rows of a name, what it takes and what it does.
-pub fn table(l: &Look, id: &str, w: Width, head: [&str; 3], rows: Vec<[String; 3]>) -> El {
-    let small = l.font(13.5, 400.0).lh(21.0);
-    let line = |key: String, cells: [El; 3], role: &'static str| {
-        let [a, b, c] = cells;
-        let r = if w == Width::Phone {
-            col().gap(3.0).child(row().gap(10.0).items_baseline().child(a).child(b)).child(c.w_full())
-        } else {
-            row().gap(16.0).items_start().child(a.w(118.0).shrink_by(0.0)).child(b.w(118.0).shrink_by(0.0)).child(c.w(0.0).grow(1.0).min_w(0.0))
-        };
-        col().key(key).role(role).w_full().child(r.w_full().py(9.0)).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
-    };
-    let mut t = col().key(id.to_string()).role("table").label("Options").w_full().mt(12.0);
-    if w != Width::Phone {
-        let cell = |t: &str| text(t.to_string()).font(small).color(l.muted).role("columnheader");
-        t = t.child(line(format!("{id}-head"), head.map(cell), "row"));
+    let top = row().w_full().min_w(0.0).gap(12.0).items_start()
+        .child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words))
+        .child(copy.key(format!("{name}-copy")).mt(-4.0).mr(-6.0));
+    let mut block = col().w_full().min_w(0.0).px(18.0).py(16.0).gap(8.0).items_start().child(top);
+    if long {
+        let more = Button::new(l, if all { "Show less".to_string() } else { format!("Show all {lines} lines") }).small().quiet().press(move |s: &mut Docs, _: &mut Tx| {
+            if !s.code.remove(name) {
+                s.code.insert(name);
+            }
+        });
+        block = block.child(more.key(format!("{name}-more")).ml(-10.0));
     }
-    for [name, takes, about] in rows {
-        let key = format!("{id}-{name}");
-        let cells = [text(name).font(TextStyle::new(13.0, 400.0).lh(21.0).mono()).color(l.ink).role("rowheader"), text(takes).font(small).color(l.muted).wrap().role("cell"), prose(l, &about, 13.5, l.ink).role("cell")];
-        t = t.child(line(key, cells, "row"));
+    block
+}
+
+/// The live component with the code that makes it, in one frame.
+pub fn example(s: &Docs, l: &Look, w: Width, name: &'static str, label: &str, live: El, source: String) -> El {
+    frame(l, name, vec![stage(w, live, 136.0), code(s, l, name, source)]).role("group").label(label.to_string())
+}
+
+/// What a component can be told, a row each.
+pub fn options(l: &Look, w: Width, rows: Vec<source::Opt>) -> El {
+    let small = l.font(13.5, 400.0).lh(21.0);
+    let line = |key: String, [name, choices, default, about]: [El; 4]| {
+        let r = if w == Width::Phone {
+            let kinds = row().gap(6.0).child(choices).child(text("· default").font(small).color(l.muted)).child(default);
+            col().gap(3.0).child(name).child(about.w_full()).child(kinds)
+        } else {
+            let fixed = |e: El, w: f32| e.w(w).shrink_by(0.0);
+            row().gap(16.0).items_start().child(fixed(name, 108.0)).child(fixed(choices, 150.0)).child(fixed(default, 82.0)).child(about.w(0.0).grow(1.0).min_w(0.0))
+        };
+        col().key(key).role("row").w_full().child(r.w_full().py(10.0)).child(rule(l))
+    };
+    let mut t = col().key("options-table").role("table").label("Options").w_full().mt(12.0);
+    if w != Width::Phone {
+        t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(small).color(l.muted).role("columnheader"))));
+    }
+    for o in rows {
+        let cell = |t: String| text(t).font(small).color(l.muted).wrap().role("cell");
+        let name = text(o.name).font(TextStyle::new(13.0, 400.0).lh(21.0).mono()).color(l.ink).role("rowheader");
+        t = t.child(line(format!("option-{}", o.name), [name, cell(o.choices), cell(o.default), prose(l, &o.about, 13.5, l.ink).role("cell")]));
     }
     t
 }

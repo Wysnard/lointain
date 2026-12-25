@@ -1,7 +1,7 @@
-//! The component at the top of its page, with a control for each thing it can be, and the code that
-//! makes it as it is now.
+//! "Try it": the component with a control for each thing it can be, and the code that makes it as it
+//! is now.
 
-use lointain_ui::button::{Button, IconButton, Size, Strength};
+use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::{Look, icons};
 use rune::{El, Tx, col, row, text};
@@ -24,7 +24,7 @@ pub type View = fn(&Docs, &Look) -> Shown;
 #[derive(Default)]
 pub struct Play {
     /// The page's own choice when not picked: `None`.
-    strength: Option<Strength>,
+    variant: Option<Variant>,
     size: Size,
     danger: bool,
     disabled: bool,
@@ -56,18 +56,18 @@ fn flip(l: &Look, name: &'static str, on: bool, f: fn(&mut Play)) -> El {
     named(l, name, control.key(format!("play-{}", name.to_lowercase())))
 }
 
-fn strength(l: &Look, now: Strength) -> El {
+fn variant(l: &Look, now: Variant) -> El {
     let now = match now {
-        Strength::Primary => "primary",
-        Strength::Secondary => "secondary",
-        Strength::Quiet => "quiet",
+        Variant::Primary => "primary",
+        Variant::Secondary => "secondary",
+        Variant::Quiet => "quiet",
     };
     let options = [("primary", "Primary"), ("secondary", "Secondary"), ("quiet", "Quiet")];
-    named(l, "Strength", Segmented::new(l, "play-strength").options(options).current(now).pick(|s: &mut Docs, v, _| {
-        s.play.strength = Some(match v {
-            "primary" => Strength::Primary,
-            "quiet" => Strength::Quiet,
-            _ => Strength::Secondary,
+    named(l, "Variant", Segmented::new(l, "play-variant").options(options).current(now).pick(|s: &mut Docs, v, _| {
+        s.play.variant = Some(match v {
+            "primary" => Variant::Primary,
+            "quiet" => Variant::Quiet,
+            _ => Variant::Secondary,
         })
     }))
 }
@@ -90,9 +90,9 @@ fn press(s: &mut Docs, _: &mut Tx) {
 
 pub fn button(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let now = p.strength.unwrap_or(Strength::Primary);
+    let now = p.variant.unwrap_or(Variant::Primary);
     let (words, glyph, glyph_code) = if p.danger { ("Delete", &icons::TRASH, ".icon(&icons::TRASH)") } else { ("Copy link", &icons::COPY, ".icon(&icons::COPY)") };
-    let mut b = Button::new(l, words).size(p.size).strength(now).disabled(p.disabled);
+    let mut b = Button::new(l, words).size(p.size).variant(now).disabled(p.disabled);
     if p.danger {
         b = b.danger();
     }
@@ -119,15 +119,15 @@ pub fn button(s: &Docs, l: &Look) -> Shown {
         code: chain(format!("Button::new(l, {words:?})"), &[
             (p.size == Size::Small, ".small()"),
             (p.size == Size::Large, ".large()"),
-            (now == Strength::Primary, ".primary()"),
-            (now == Strength::Quiet, ".quiet()"),
+            (now == Variant::Primary, ".primary()"),
+            (now == Variant::Quiet, ".quiet()"),
             (p.danger, ".danger()"),
             (p.icon, glyph_code),
             (p.keys, ".keys(\"⇧⌘C\")"),
             (p.disabled, ".disabled(true)"),
             (true, ".press(run)"),
         ]),
-        choices: vec![named(l, "Size", sizes), strength(l, now)],
+        choices: vec![named(l, "Size", sizes), variant(l, now)],
         switches: vec![
             flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
             flip(l, "Icon", p.icon, |p| p.icon = !p.icon),
@@ -139,9 +139,9 @@ pub fn button(s: &Docs, l: &Look) -> Shown {
 
 pub fn icon_button(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let now = p.strength.unwrap_or(Strength::Quiet);
+    let now = p.variant.unwrap_or(Variant::Quiet);
     let (glyph, first) = if p.danger { (&icons::TRASH, "IconButton::new(l, &icons::TRASH, \"Delete\")") } else { (&icons::RELOAD, "IconButton::new(l, &icons::RELOAD, \"Reload\")") };
-    let mut b = IconButton::new(l, glyph, if p.danger { "Delete" } else { "Reload" }).strength(now).open(p.open).disabled(p.disabled);
+    let mut b = IconButton::new(l, glyph, if p.danger { "Delete" } else { "Reload" }).variant(now).open(p.open).disabled(p.disabled);
     if p.small {
         b = b.small();
     }
@@ -152,14 +152,14 @@ pub fn icon_button(s: &Docs, l: &Look) -> Shown {
         live: counted(l, b.press(press).key("play-live"), p.presses),
         code: chain(first.into(), &[
             (p.small, ".small()"),
-            (now == Strength::Primary, ".strength(Strength::Primary)"),
-            (now == Strength::Secondary, ".secondary()"),
+            (now == Variant::Primary, ".variant(Variant::Primary)"),
+            (now == Variant::Secondary, ".secondary()"),
             (p.danger, ".danger()"),
             (p.open, ".open(true)"),
             (p.disabled, ".disabled(true)"),
             (true, ".press(run)"),
         ]),
-        choices: vec![strength(l, now)],
+        choices: vec![variant(l, now)],
         switches: vec![
             flip(l, "Small", p.small, |p| p.small = !p.small),
             flip(l, "Open", p.open, |p| p.open = !p.open),
@@ -202,10 +202,9 @@ pub fn segmented(s: &Docs, l: &Look) -> Shown {
     }
 }
 
-/// The example at the top of a page, over its controls.
+/// The component, its controls and its code, in one frame.
 pub fn view(s: &Docs, l: &Look, w: Width, page: &crate::pages::Page) -> El {
     let Shown { live, code, choices, switches } = (page.play)(s, l);
-    let live = row().w_full().min_h(64.0).center_y().child(live);
     let mut controls = if w == Width::Phone { col().gap(4.0) } else { row().gap(40.0).items_start() };
     if !choices.is_empty() {
         controls = controls.child(choices.into_iter().fold(col().gap(4.0), |c, e| c.child(e)));
@@ -219,6 +218,6 @@ pub fn view(s: &Docs, l: &Look, w: Width, page: &crate::pages::Page) -> El {
         }
         pairs = pairs.child(both);
     }
-    let controls = controls.child(pairs).key("play-controls").role("group").label("Change it");
-    col().w_full().gap(8.0).child(parts::example(s, l, NAME, page.title, live, code)).child(controls)
+    let controls = controls.child(pairs).key("play-controls").role("group").label("Change it").w_full().px(18.0).py(14.0);
+    parts::frame(l, NAME, vec![parts::stage(w, live, 150.0), controls, parts::code(s, l, NAME, code)]).role("group").label("Try it")
 }
