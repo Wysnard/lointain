@@ -1,4 +1,4 @@
-use lointain_ui::button::Button;
+use lointain_ui::button::{Button, IconButton};
 
 use super::*;
 
@@ -171,21 +171,10 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
     };
     if !s.settings.search.text.is_empty() {
         search_box = search_box.child(
-            row()
-                .key("settings-search-clear")
-                .size(24.0, 24.0)
-                .center()
-                .radius(6.0)
-                .role("button")
-                .focusable(true)
-                .label("Clear search")
-                .cursor(Cursor::Pointer)
-                .hover_fill(l.wash(0.10))
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.settings.search = TextEdit::new("");
-                    tx.animated();
-                })
-                .child(icon(&icons::CLOSE, 11.0).color(muted_fg(l))),
+            IconButton::new(l, &icons::CLOSE, "Clear search").small().press(|s: &mut State, tx: &mut rune::Tx| {
+                s.settings.search = TextEdit::new("");
+                tx.animated();
+            }).key("settings-search-clear"),
         );
     }
 
@@ -479,21 +468,10 @@ fn content_pane(
             .child(text(fb.msg.clone()).font(l.small()).color(fg).wrap().grow(1.0).min_w(0.0));
         if fb.is_err {
             banner = banner.child(
-                row()
-                    .key("settings-feedback-dismiss")
-                    .role("button")
-                    .focusable(true)
-                    .label("Dismiss error")
-                    .size(24.0, 24.0)
-                    .center()
-                    .radius(6.0)
-                    .cursor(Cursor::Pointer)
-                    .hover_fill(l.wash(0.10))
-                    .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                        s.settings.feedback = None;
-                        tx.animated();
-                    })
-                    .child(icon(&icons::CLOSE, 11.0).color(fg)),
+                IconButton::new(l, &icons::CLOSE, "Dismiss error").small().press(|s: &mut State, tx: &mut rune::Tx| {
+                    s.settings.feedback = None;
+                    tx.animated();
+                }).key("settings-feedback-dismiss"),
             );
         }
         inner = inner.child(banner);
@@ -1629,21 +1607,10 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.ink));
             if s.config.spaces.len() > 1 {
                 chip = chip.child(
-                    row()
-                        .key(format!("settings-space-rm-{i}"))
-                        .size(22.0, 22.0)
-                        .center()
-                        .radius(11.0)
-                        .role("button")
-                        .focusable(true)
-                        .label(format!("Remove {name}"))
-                        .cursor(Cursor::Pointer)
-                        .hover_fill(l.wash(0.10))
-                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                            remove_default_space(s, i);
-                            tx.animated();
-                        })
-                        .child(icon(&icons::CLOSE, 10.0).color(muted_fg(l))),
+                    IconButton::new(l, &icons::CLOSE, format!("Remove {name}")).small().press(move |s: &mut State, tx: &mut rune::Tx| {
+                        remove_default_space(s, i);
+                        tx.animated();
+                    }).key(format!("settings-space-rm-{i}")),
                 );
             }
             chips = chips.child(chip);

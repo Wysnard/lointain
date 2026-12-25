@@ -12,6 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
 use lointain_engine::{self as engine, Download, DownloadState};
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, El, Transition, col, el, icon, row, spacer, text};
 
 use crate::icons;
@@ -879,28 +880,14 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(pal.bar));
 
     let path = i.path.clone();
-    let close = row()
-        .key(format!("download-dismiss-{id}"))
-        .size(22.0, 22.0)
-        .mr(-3.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(if going { "Cancel download" } else { "Dismiss" })
-        .focusable(true)
-        .press_on_return()
-        .tab_always(true)
-        .hover_fill(pal.wash)
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            dismiss(s, id);
-            if reduced_motion {
-                tx.instant();
-            } else {
-                tx.animated();
-            }
-        })
-        .child(icon(if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, 13.0).color(pal.soft));
+    let close = IconButton::new(l, if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, if going { "Cancel download" } else { "Dismiss" }).small().press(move |s: &mut State, tx: &mut rune::Tx| {
+        dismiss(s, id);
+        if reduced_motion {
+            tx.instant();
+        } else {
+            tx.animated();
+        }
+    }).key(format!("download-dismiss-{id}")).mr(-3.0).tab_always(true);
 
     let name_line = row()
         .key(format!("download-name-{id}"))

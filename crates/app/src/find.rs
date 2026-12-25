@@ -9,7 +9,8 @@
 //! `find`/`find-next` steps and the find line of `dump`.
 
 use lointain_engine::Command;
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
+use lointain_ui::button::IconButton;
+use rune::{Color, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
 use crate::look::{Edges, Look, color, contact_shadow};
@@ -239,35 +240,8 @@ fn nav_button(
     enabled: bool,
     on_press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let fg = if enabled {
-        if l.dark { l.ink.alpha(0.84) } else { l.ink.alpha(0.76) }
-    } else if l.dark {
-        l.muted.alpha(0.32)
-    } else {
-        l.ink.alpha(0.32)
-    };
-    let mut glyph_el = icon(glyph, 15.0).color(fg);
-    if enabled && !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
-    }
-    let btn = row()
-        .key(key)
-        .size(29.0, 29.0)
-        .center()
-        .radius(7.0)
-        .role("button")
-        .label(label)
-        .disabled(!enabled)
-        .shrink_by(0.0)
-        .child(glyph_el);
-    if enabled {
-        btn.hover_group()
-            .hover_fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.067) })
-            .cursor(Cursor::Pointer)
-            .on_press(on_press)
-    } else {
-        btn.cursor(Cursor::Default)
-    }
+    // A click must not take the keys from the field.
+    IconButton::new(l, glyph, label).disabled(!enabled).press(on_press).key(key).focusable(false)
 }
 
 /// The pill, placed at the page card's top right.
@@ -499,7 +473,7 @@ mod tests {
             rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}")).disabled
         };
 
-        // Empty state: no count element, compact 29x29 buttons exist with accessible roles & labels;
+        // Empty state: no count element, icon buttons exist with accessible roles & labels;
         // prev/next are disabled, close is enabled.
         assert!(rt.presented("find-count").is_none(), "empty query omits counter");
         let els = rt.elements();
@@ -507,8 +481,8 @@ mod tests {
             let e = els.iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing {key}"));
             assert_eq!(e.role, "button");
             assert_eq!(e.label.as_deref(), Some(label));
-            assert_eq!(e.rect[2], 29.0);
-            assert_eq!(e.rect[3], 29.0);
+            assert_eq!(e.rect[2], IconButton::SIDE);
+            assert_eq!(e.rect[3], IconButton::SIDE);
         }
         assert!(btn_disabled(&rt, "find-prev"), "prev disabled when empty");
         assert!(btn_disabled(&rt, "find-next"), "next disabled when empty");

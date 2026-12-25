@@ -2,7 +2,7 @@ use lointain_core::TabId;
 use lointain_core::history::{
     ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
 };
-use lointain_ui::button::{Button, Size};
+use lointain_ui::button::{Button, IconButton, Size};
 use rune::{
     Color, Cursor, El, GrowthSpec, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Transition, Tx, col, el,
     icon, row, spacer, text, text_input,
@@ -265,23 +265,11 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
     };
     if !s.history_ui.search.text.is_empty() {
         search_box = search_box.child(
-            row()
-                .key("history-search-clear")
-                .size(22.0, 22.0)
-                .center()
-                .radius(6.0)
-                .role("button")
-                .label("Clear search")
-                .focusable(true)
-                .press_on_return()
-                .cursor(Cursor::Pointer)
-                .hover_fill(l.wash(0.10))
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.history_ui.search = TextEdit::new("");
-                    s.history_ui.on_filter_changed();
-                    tx.animated();
-                })
-                .child(icon(&icons::CLOSE, 11.0).color(muted_ink(l))),
+            IconButton::new(l, &icons::CLOSE, "Clear search").small().press(|s: &mut State, tx: &mut rune::Tx| {
+                s.history_ui.search = TextEdit::new("");
+                s.history_ui.on_filter_changed();
+                tx.animated();
+            }).key("history-search-clear"),
         );
     }
 
@@ -964,30 +952,11 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     // 5. Direct remove `×` action (hidden at rest, revealed on hover/focus/context-target like prototype).
     let show_remove = hovered || targeted || focused;
-    let remove_btn = row()
-        .key(format!("history-remove-{key}"))
-        .role("button")
-        .label("Remove from history")
-        .focusable(true)
-        .press_on_return()
-        .size(26.0, 26.0)
-        .center()
-        .radius(6.0)
-        .hover_group()
-        .hover_fill(danger_hover_bg(l))
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .opacity(if show_remove { 1.0 } else { 0.0 })
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            ensure_history_active(s);
-            s.remove_history_urls(vec![url_remove.clone()]);
-            tx.animated();
-        })
-        .child(
-            icon(&icons::CLOSE, 13.0)
-                .color(muted_ink(l))
-                .group_color(danger_hover_ink(l)),
-        );
+    let remove_btn = IconButton::new(l, &icons::CLOSE, "Remove from history").danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+        ensure_history_active(s);
+        s.remove_history_urls(vec![url_remove.clone()]);
+        tx.animated();
+    }).key(format!("history-remove-{key}")).opacity(if show_remove { 1.0 } else { 0.0 });
     r = r.child(remove_btn);
 
     if dragging_this {
@@ -1045,7 +1014,6 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -> El {
     let sel_count = s.history_ui.selected.len();
     let all_selected = s.history_ui.all_picked();
-    let act_h = if short { 28.0 } else { 32.0 };
 
     let select_all_btn = Button::new(l, if all_selected { "Deselect all" } else { "Select all" }).size(if short { Size::Small } else { Size::Medium }).quiet().press(move |s: &mut State, tx: &mut rune::Tx| {
         if all_selected {
@@ -1061,27 +1029,13 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         .shrink_by(0.0);
 
     let make_actions = || {
-        let remove_btn = row()
-            .key("history-bulk-remove")
-            .role("button")
-            .label("Remove selected")
-            .focusable(true)
-            .press_on_return()
-            .size(act_h, act_h)
-            .center()
-            .radius(7.0)
-            .hover_group()
-            .hover_fill(danger_hover_bg(l))
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                let urls: Vec<String> = s.history_ui.selected.keys().cloned().collect();
-                if !urls.is_empty() {
-                    s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
-                    tx.animated();
-                }
-            })
-            .child(icon(&icons::TRASH, 15.0).color(muted_ink(l)).group_color(danger_hover_ink(l)));
+        let remove_btn = IconButton::new(l, &icons::TRASH, "Remove selected").danger().press(|s: &mut State, tx: &mut rune::Tx| {
+            let urls: Vec<String> = s.history_ui.selected.keys().cloned().collect();
+            if !urls.is_empty() {
+                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
+                tx.animated();
+            }
+        }).key("history-bulk-remove");
         let mut keep_btn = Button::new(l, "Keep in Space").size(if short { Size::Small } else { Size::Medium }).primary().press(|s: &mut State, tx: &mut rune::Tx| {
             // The oldest first: each is kept after the one before it.
             let entries: Vec<(String, String)> = s.history_ui.picked().into_iter().rev().collect();

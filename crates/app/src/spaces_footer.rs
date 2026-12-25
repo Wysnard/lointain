@@ -12,6 +12,7 @@
 use std::time::Duration;
 
 use lointain_core::{Browser, SpaceId};
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, El, GesturePhase, HelpLook, Shadow, Side, Transition, Tx, WheelEvent, el, icon, row, spacer, text};
 
 use crate::drag::{self, DragItem, Spot};
@@ -871,27 +872,10 @@ fn footer_icon_button(
     dock_above: bool,
     f: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let rest = if l.dark { l.ink.alpha(0.82) } else { crate::view::sidebar_icon(l) };
-    let mut glyph_el = icon(glyph, 16.0).color(rest);
-    if !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
-    }
-    let mut b = row()
-        .key(key)
-        .size(width, 28.0)
-        .center()
-        .radius(7.0)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .press_on_return()
-        .shrink_by(0.0)
-        .hover_group()
-        .hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) })
-        .cursor(if dragging { Cursor::Grabbing } else { Cursor::Pointer })
-        .on_press(f)
-        .child(glyph_el);
-    if !dragging {
+    let mut b = IconButton::new(l, glyph, label).press(f).key(key).w(width);
+    if dragging {
+        b = b.cursor(Cursor::Grabbing);
+    } else {
         b = hint(b, label, None, dock_above);
     }
     b

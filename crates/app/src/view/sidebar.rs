@@ -1,5 +1,6 @@
 use lointain_core::url;
 use lointain_core::{FolderId, Section, TabId};
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, spacer, text, text_input};
 
 use crate::drag::{self, DragItem, Spot};
@@ -808,29 +809,9 @@ fn space_title(s: &State, l: &Look) -> El {
                     _ => false,
                 }
             });
-        let confirm_bg = if l.dark { l.wash(0.10) } else { l.ink.alpha(0.065) };
-        let mut save = row()
-            .key("space-create-save")
-            .role("button")
-            .label("Create space")
-            .size(21.0, 21.0)
-            .center()
-            .radius(5.0)
-            .fill(confirm_bg)
-            .shrink_by(0.0)
-            .child(icon(&icons::CHECK, 12.0).color(l.ink));
-        if empty {
-            save = save.disabled(true).opacity(0.35);
-        } else {
-            save = save
-                .focusable(true)
-                .press_on_return()
-                .hover_fill(if l.dark { l.wash(0.16) } else { sidebar_hover(l) })
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.commit_new_space(tx);
-                });
-        }
+        let save = IconButton::new(l, &icons::CHECK, "Create space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
+            s.commit_new_space(tx);
+        }).key("space-create-save");
         let mut bar = row()
             .w_full()
             .h(28.0)
@@ -901,29 +882,9 @@ fn space_title(s: &State, l: &Look) -> El {
                     _ => false,
                 }
             });
-        let confirm_bg = if l.dark { l.wash(0.10) } else { l.ink.alpha(0.065) };
-        let mut save = row()
-            .key("space-rename-save")
-            .role("button")
-            .label("Save Space name")
-            .size(21.0, 21.0)
-            .center()
-            .radius(5.0)
-            .fill(confirm_bg)
-            .shrink_by(0.0)
-            .child(icon(&icons::CHECK, 12.0).color(l.ink));
-        if empty {
-            save = save.disabled(true).opacity(0.35);
-        } else {
-            save = save
-                .focusable(true)
-                .press_on_return()
-                .hover_fill(if l.dark { l.wash(0.16) } else { sidebar_hover(l) })
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.commit_space_rename(tx);
-                });
-        }
+        let save = IconButton::new(l, &icons::CHECK, "Save Space name").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
+            s.commit_space_rename(tx);
+        }).key("space-rename-save");
         let mut bar = row()
             .w_full()
             .h(28.0)
@@ -1086,22 +1047,9 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
             }
             _ => false,
         });
-    let confirm_bg = if l.dark { l.wash(0.10) } else { l.ink.alpha(0.065) };
-    let confirm = row()
-        .key("folder-editor-save")
-        .role("button")
-        .label("Save folder")
-        .size(23.0, 23.0)
-        .center()
-        .radius(6.0)
-        .fill(confirm_bg)
-        .hover_fill(if l.dark { l.wash(0.16) } else { sidebar_hover(l) })
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.commit_folder_editor(tx);
-        })
-        .child(icon(&icons::CHECK, 13.0).color(l.ink));
+    let confirm = IconButton::new(l, &icons::CHECK, "Save folder").small().secondary().press(|s: &mut State, tx: &mut rune::Tx| {
+        s.commit_folder_editor(tx);
+    }).key("folder-editor-save");
     let bar = row()
         .key("folder-editor")
         .w_full()

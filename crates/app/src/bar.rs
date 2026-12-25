@@ -31,7 +31,7 @@ const SECTION: f32 = 24.0;
 const FOOTER_H: f32 = 36.0;
 
 // The bar's tokens, key caps and result row are shared with the site (`lointain_ui::bar`).
-use lointain_ui::button::Button;
+use lointain_ui::button::{Button, IconButton};
 use lointain_ui::bar::{self as ui_bar, RESULT_ROW, icon_ink as bar_icon_color, line as bar_line, marker, meta as bar_meta_color, selected_wash};
 pub use lointain_ui::bar::{hint, key_cap, return_cap};
 
@@ -447,21 +447,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }));
         }
         head = head.child(memo("scope-back", look_key, || {
-            row()
-                .role("button")
-                .label("Back")
-                .shrink_by(0.0)
-                .size(28.0, 24.0)
-                .center()
-                .radius(6.0)
-                .fill(l.ink.alpha(0.06))
-                .hover_fill(l.ink.alpha(0.11))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.pop_bar_scope();
-                    tx.instant();
-                })
-                .child(icon(&icons::BACKSPACE, 14.0).color(l.muted))
+            IconButton::new(&l, &icons::BACKSPACE, "Back").secondary().press(|s: &mut State, tx: &mut rune::Tx| {
+                s.pop_bar_scope();
+                tx.instant();
+            })
         }));
     } else if !s.bar.query.text.trim().is_empty() && count > 0 {
         head = head.child(memo("bar-count", (count, look_key), || {
@@ -1605,29 +1594,15 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
             }
         }
         if let FollowupTarget::Restore(id) = item.target {
-            let dt = l.danger_tone();
             let which = match id {
                 ShelfId::Space(a) => format!("space-{}", a.0),
                 ShelfId::Folder(a) => format!("folder-{}", a.0),
                 ShelfId::Tab(n) => format!("tab-{n}"),
             };
             r = r.child(
-                row()
-                    .key(format!("shelf-delete-{which}"))
-                    .role("button")
-                    .label(format!("Delete {} permanently", item.title))
-                    .shrink_by(0.0)
-                    .size(28.0, 28.0)
-                    .center()
-                    .radius(6.0)
-                    .hover_group()
-                    .hover_fill(dt.fill)
-                    .cursor(Cursor::Pointer)
-                    .help("Delete permanently…")
-                    .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                        ask_delete(s, id, tx);
-                    })
-                    .child(icon(&icons::TRASH, 15.0).color(l.muted).group_color(dt.ink)),
+                IconButton::new(l, &icons::TRASH, format!("Delete {} permanently", item.title)).danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+                    ask_delete(s, id, tx);
+                }).key(format!("shelf-delete-{which}")).help("Delete permanently…"),
             );
         }
         r

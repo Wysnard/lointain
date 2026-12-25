@@ -6,7 +6,7 @@
 //! the same button is in a dialog, in Settings and in the bar. A development tool: only in `tooling` builds.
 
 use lointain_core::theme::{self, Theme};
-use lointain_ui::button::{Button, Size, Strength};
+use lointain_ui::button::{Button, IconButton, Size, Strength};
 use lointain_ui::sidebar::{RowFill, TitleInk};
 use lointain_ui::{Look, bar, icons, sidebar};
 use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, Tx, col, el, icon, row, text};
@@ -25,6 +25,7 @@ fn playground() -> Playground<()> {
     Playground::<()>::new()
         .story(glyphs())
         .story(button())
+        .story(icon_button())
         .story(switch())
         .story(segmented())
         .story(tab_row())
@@ -267,6 +268,45 @@ fn button() -> Story<Shown> {
     })
 }
 
+fn icon_button() -> Story<Shown> {
+    const SIZE: Knob = Knob::choice("Size", &["Small", "Normal"], 1);
+    const STRENGTH: Knob = Knob::choice("Strength", &["Primary", "Secondary", "Quiet"], 2);
+    const OPEN: Knob = Knob::choice("Open", YES_NO, 0);
+    const DANGER: Knob = Knob::choice("Destructive", YES_NO, 0);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Icon button", "icon-button", &[SIZE, STRENGTH, OPEN, DANGER, OFF]), AROUND];
+    story("Actions/Icon button", "", GROUPS, |s, l| {
+        let strength = [Strength::Primary, Strength::Secondary, Strength::Quiet][s.pick(&STRENGTH)];
+        let one = |glyph: &'static Icon, label: &'static str| {
+            let mut b = IconButton::new(l, glyph, label).strength(strength).open(s.on(&OPEN)).disabled(s.on(&OFF));
+            if s.pick(&SIZE) == 0 {
+                b = b.small();
+            }
+            if s.on(&DANGER) {
+                b = b.danger();
+            }
+            b.press(|_: &mut Shown, _| {})
+        };
+        let all = if s.on(&DANGER) {
+            row().child(one(&icons::TRASH, "Delete"))
+        } else {
+            row().gap(6.0).child(one(&icons::BACK, "Back")).child(one(&icons::RELOAD, "Reload")).child(one(&icons::SETTINGS, "Settings")).child(one(&icons::CLOSE, "Close"))
+        };
+        on(l.surface, 160.0, all.center())
+    })
+    .variant("Quiet", |_| {})
+    .variant("Secondary", set(&STRENGTH, 1))
+    .variant("Primary", set(&STRENGTH, 0))
+    .variant("Small", set(&SIZE, 0))
+    .variant("Open", set(&OPEN, 1))
+    .variant("Destructive", set(&DANGER, 1))
+    .variant("Disabled", set(&OFF, 1))
+    .variant("Private", |s| {
+        s.knobs.set(&LOOK, 1.0);
+        s.knobs.set(&STRENGTH, 1.0);
+    })
+}
+
 fn segmented() -> Story<Shown> {
     const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
     const GROUPS: &[Group] = &[Group::new("Segmented control", "segmented", &[OFF]), AROUND];
@@ -328,6 +368,7 @@ mod tests {
         "Labels/Key cap",
         "Inputs/Switch",
         "Actions/Button",
+        "Actions/Icon button",
         "Inputs/Segmented control",
         "Foundations/Icons",
     ];

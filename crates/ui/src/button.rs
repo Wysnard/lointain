@@ -1,5 +1,5 @@
-//! The button: every text button in Lointain, in three sizes and three strengths, each also in the
-//! destructive tone. A caller says what the button means and what it does; its size, corners,
+//! The buttons: every text button in Lointain ([`Button`]), in three sizes and three strengths, each
+//! also in the destructive tone, and every button that is only an icon ([`IconButton`]), in two sizes. A caller says what the button means and what it does; its size, corners,
 //! colours and type are decided here and nowhere else.
 //!
 //! ```ignore
@@ -145,24 +145,29 @@ impl<'a> Button<'a> {
         Button { l, words: words.into(), size: Size::Medium, strength: Strength::Secondary, danger: false, disabled: false, selected: false, lead: None, trail: None, keys: String::new() }
     }
 
+    /// How big it is.
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
     }
 
+    /// The small size.
     pub fn small(self) -> Self {
         self.size(Size::Small)
     }
 
+    /// The large size.
     pub fn large(self) -> Self {
         self.size(Size::Large)
     }
 
+    /// How much it asks to be pressed.
     pub fn strength(mut self, strength: Strength) -> Self {
         self.strength = strength;
         self
     }
 
+    /// What the person most likely came to do.
     pub fn primary(self) -> Self {
         self.strength(Strength::Primary)
     }
@@ -172,6 +177,7 @@ impl<'a> Button<'a> {
         if on { self.primary() } else { self }
     }
 
+    /// No fill until it is pointed at.
     pub fn quiet(self) -> Self {
         self.strength(Strength::Quiet)
     }
@@ -247,6 +253,93 @@ impl<'a> Button<'a> {
         let (hover, disabled, words) = (colors(self.l, self.strength, self.danger).hover, self.disabled, self.words.clone());
         let b = self.face().role("button").label(words).focusable(!disabled).aria_disabled(disabled);
         if disabled { b } else { b.press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
+    }
+}
+
+// ---- Icon buttons -------------------------------------------------------------------------------
+
+/// A button that is only an icon, named for a screen reader. Quiet unless told otherwise: the icon
+/// darkens and a soft square appears when it is pointed at.
+pub struct IconButton<'a> {
+    l: &'a Look,
+    glyph: &'static Icon,
+    label: String,
+    small: bool,
+    strength: Strength,
+    danger: bool,
+    disabled: bool,
+    open: bool,
+}
+
+impl<'a> IconButton<'a> {
+    /// The side of the square, and of the small one.
+    pub const SIDE: f32 = Size::Small.height();
+    pub const SMALL: f32 = 22.0;
+
+    /// A quiet button showing `glyph`; `label` is its name for a screen reader.
+    pub fn new(l: &'a Look, glyph: &'static Icon, label: impl Into<String>) -> Self {
+        IconButton { l, glyph, label: label.into(), small: false, strength: Strength::Quiet, danger: false, disabled: false, open: false }
+    }
+
+    /// Inside something small of its own: a field, a chip, a row being renamed.
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
+    /// How much it asks to be pressed.
+    pub fn strength(mut self, strength: Strength) -> Self {
+        self.strength = strength;
+        self
+    }
+
+    /// A soft fill at rest: the one thing to press where it stands.
+    pub fn secondary(self) -> Self {
+        self.strength(Strength::Secondary)
+    }
+
+    /// Turns red when pointed at: it removes something.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Faded, and deaf to the pointer and the keys.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// What it opens is open.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// The button, which runs `f`: a click, Return or Space.
+    pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let l = self.l;
+        let c = colors(l, self.strength, self.danger);
+        // Red only once pointed at, so a list of them is not a column of red.
+        let (rest, lit) = match self.strength {
+            Strength::Primary => (c.ink, c.ink),
+            _ if self.open => (l.ink, c.ink),
+            _ => (if l.dark { l.ink.alpha(0.82) } else { crate::sidebar::icon_ink(l) }, c.ink),
+        };
+        let (side, size) = if self.small { (Self::SMALL, 12.0) } else { (Self::SIDE, 16.0) };
+        let control = l.t.radius.control;
+        let b = row()
+            .size(side, side)
+            .center()
+            .shrink_by(0.0)
+            .radius(if self.small { (control - 3.0).max(0.0) } else { Size::Small.radius(control) })
+            .fill(if self.open { c.hover } else { c.fill })
+            .role("button")
+            .label(self.label)
+            .focusable(!self.disabled)
+            .aria_disabled(self.disabled)
+            .child(icon(self.glyph, size).color(rest).group_color(if self.disabled { rest } else { lit }));
+        if self.disabled { b.opacity(0.40) } else { b.hover_group().press_on_return().hover_fill(c.hover).cursor(Cursor::Pointer).on_press(f) }
     }
 }
 

@@ -15,8 +15,8 @@ use std::time::Duration;
 use lointain_core::TabId;
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::button::Button;
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, icon, row, spacer, text};
+use lointain_ui::button::{Button, IconButton};
+use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, row, spacer, text};
 
 use crate::icons;
 use crate::look::{Edges, Look, color};
@@ -408,29 +408,9 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
     let z = s.zoom_of(pop.tab);
     let at_default = z.percent == 100;
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
-    let hover_bg = if l.dark { l.wash(0.10) } else { color("#171717").alpha(0.055) };
     let pct_text = format!("{}%", z.percent);
 
-    let mut less_btn = row()
-        .key("zoom-out")
-        .role("button")
-        .label("Zoom out")
-        .aria_disabled(!z.can_out)
-        .focusable(z.can_out)
-        .press_on_return()
-        .size(30.0, 28.0)
-        .radius(6.0)
-        .center()
-        .shrink_by(0.0)
-        .child(icon(&icons::MINUS, 15.0).color(l.ink));
-    if z.can_out {
-        less_btn = less_btn
-            .hover_fill(hover_bg)
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(-1, false, tx));
-    } else {
-        less_btn = less_btn.opacity(0.35);
-    }
+    let less_btn = IconButton::new(l, &icons::MINUS, "Zoom out").disabled(!z.can_out).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(-1, false, tx)).key("zoom-out");
 
     let pct = row()
         .key("zoom-percent")
@@ -447,50 +427,17 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
                 .color(l.ink),
         );
 
-    let mut more_btn = row()
-        .key("zoom-in")
-        .role("button")
-        .label("Zoom in")
-        .aria_disabled(!z.can_in)
-        .focusable(z.can_in)
-        .press_on_return()
-        .size(30.0, 28.0)
-        .radius(6.0)
-        .center()
-        .shrink_by(0.0)
-        .child(icon(&icons::PLUS, 15.0).color(l.ink));
-    if z.can_in {
-        more_btn = more_btn
-            .hover_fill(hover_bg)
-            .cursor(Cursor::Pointer)
-            .on_press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(1, false, tx));
-    } else {
-        more_btn = more_btn.opacity(0.35);
-    }
+    let more_btn = IconButton::new(l, &icons::PLUS, "Zoom in").disabled(!z.can_in).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(1, false, tx)).key("zoom-in");
 
     let reset_btn = Button::new(l, "Reset").small().disabled(at_default).press(|s: &mut State, tx: &mut rune::Tx| s.step_zoom(0, false, tx)).key("zoom-reset");
 
-    let close_btn = row()
-        .key("zoom-close")
-        .role("button")
-        .label("Close")
-        .focusable(true)
-        .press_on_return()
-        .size(24.0, 28.0)
-        .ml(5.0)
-        .radius(6.0)
-        .center()
-        .shrink_by(0.0)
-        .hover_fill(hover_bg)
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            let show_badge = s.zoom_of_active_differs();
-            s.close_zoom_popover_with_tx(tx);
-            if show_badge && tx.focus_visible() {
-                tx.focus("zoom-badge", true);
-            }
-        })
-        .child(icon(&icons::CLOSE, 13.0).color(l.muted));
+    let close_btn = IconButton::new(l, &icons::CLOSE, "Close").press(|s: &mut State, tx: &mut rune::Tx| {
+        let show_badge = s.zoom_of_active_differs();
+        s.close_zoom_popover_with_tx(tx);
+        if show_badge && tx.focus_visible() {
+            tx.focus("zoom-badge", true);
+        }
+    }).key("zoom-close").ml(5.0);
 
     let inner = row()
         .key("zoom-controls")

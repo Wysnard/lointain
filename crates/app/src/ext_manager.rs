@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 
 use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
-use lointain_ui::button::Button;
-use rune::{Color, Cursor, El, TextEdit, col, el, icon, row, spacer, text};
+use lointain_ui::button::{Button, IconButton, Strength};
+use rune::{Color, El, TextEdit, col, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
 use crate::icons;
@@ -977,37 +977,15 @@ fn muted_fg(l: &Look) -> Color {
 pub(crate) fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
     let id = e.id.clone();
     let name = e.name.clone();
-    let pin_fg = if pinned {
-        if l.dark { color("#14111E") } else { Color::WHITE }
-    } else {
-        l.ink
-    };
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .focusable(true)
-        .checked(pinned)
-        .label(if pinned {
-            format!("Unpin {name} from dock")
-        } else {
-            format!("Pin {name} to dock")
-        })
-        .size(30.0, 30.0)
-        .center()
-        .radius(7.0)
-        .cursor(Cursor::Pointer)
-        .shrink_by(0.0)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+    let label = if pinned { format!("Unpin {name} from dock") } else { format!("Pin {name} to dock") };
+    IconButton::new(l, &icons::PIN, label)
+        .strength(if pinned { Strength::Primary } else { Strength::Secondary })
+        .press(move |s: &mut State, tx: &mut rune::Tx| {
             toggle_pin(s, &id);
             tx.animated();
         })
-        .child(icon(&icons::PIN, 14.5).color(pin_fg));
-    b = if pinned {
-        b.fill(l.accent).hover_fill(l.accent.alpha(0.86))
-    } else {
-        b.fill(l.wash(0.06)).hover_fill(l.wash(0.11))
-    };
-    b
+        .key(key)
+        .checked(pinned)
 }
 
 // ---- Headless / Native Popup Presentation Panel -------------------------------------------------
@@ -1042,21 +1020,10 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
         .child(extension_tile(s, ext, l, 24.0))
         .child(text(ext.name.clone()).font(l.font(13.5, 620.0)).color(l.ink).truncate().grow(1.0))
         .child(
-            row()
-                .key("ext-popup-close")
-                .role("button")
-                .focusable(true)
-                .label(format!("Close {} popup", ext.name))
-                .size(26.0, 26.0)
-                .center()
-                .radius(6.0)
-                .hover_fill(l.wash(0.09))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    s.popover = None;
-                    tx.animated();
-                })
-                .child(icon(&icons::CLOSE, 13.5).color(muted_fg(l))),
+            IconButton::new(l, &icons::CLOSE, format!("Close {} popup", ext.name)).press(|s: &mut State, tx: &mut rune::Tx| {
+                s.popover = None;
+                tx.animated();
+            }).key("ext-popup-close"),
         );
 
     let mut footer = row().w_full().mt(10.0).gap(8.0).center_y();

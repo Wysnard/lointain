@@ -14,6 +14,7 @@
 use lointain_core::link_preview::display_host;
 use lointain_core::{SpaceId, TabId};
 use lointain_engine::TabKey;
+use lointain_ui::button::IconButton;
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -272,20 +273,7 @@ fn preview_header(
 
     let divider = el().w(1.0).h(18.0).fill(p.divider).mx(2.0).shrink_by(0.0);
 
-    let close_btn = el()
-        .key("link-preview-close")
-        .role("button")
-        .label("Close preview")
-        .focusable(true)
-        .press_on_return()
-        .size(28.0, 28.0)
-        .center()
-        .radius(6.0)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.btn_hover)
-        .shrink_by(0.0)
-        .on_press(on_close)
-        .child(icon(&icons::CLOSE, 14.0).color(p.muted));
+    let close_btn = IconButton::new(l, &icons::CLOSE, "Close preview").press(on_close).key("link-preview-close");
 
     col()
         .w_full()
