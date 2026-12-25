@@ -376,6 +376,13 @@ fn still_bars(html: &str) -> String {
     out
 }
 
+/// `↵` at the end of a key cap as a drawing, for the same reason as `draw_return_as_icon`.
+#[cfg(not(target_arch = "wasm32"))]
+fn return_keys(html: &str) -> String {
+    let svg = svg_at(&icon_svgs()["RETURN"], 12).replace("<svg ", r#"<svg style="vertical-align:-2px" "#);
+    html.replace("↵</p>", &format!("{svg}</p>"))
+}
+
 /// The Return key's sign, in the empty cap at the end of a selected row.
 #[cfg(not(target_arch = "wasm32"))]
 fn return_signs(html: &str) -> String {
@@ -435,7 +442,7 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        let mut html = inject_static_icons(p.slug, &raw);
+                        let mut html = return_keys(&inject_static_icons(p.slug, &raw));
                         if p.slug == "command-bar" {
                             html = still_bars(&html);
                         }
@@ -459,8 +466,11 @@ fn export_all_html(out_dir: &str, template_path: &str) {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 pub fn start() {
     #[cfg(target_arch = "wasm32")]
-    if let Err(error) = app().try_run() {
-        log_error(&error.to_string());
+    {
+        lointain_ui::bar::draw_return_as_icon();
+        if let Err(error) = app().try_run() {
+            log_error(&error.to_string());
+        }
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

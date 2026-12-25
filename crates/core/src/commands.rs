@@ -471,6 +471,75 @@ impl Item {
     }
 }
 
+/// Drops the commands that have nothing to act on: no tab on screen, or one that never left its
+/// address; private tabs never sleep.
+pub fn drop_idle(items: &mut Vec<Item>, b: &Browser) {
+    let active = b.current().active;
+    let away = active.and_then(|id| b.tab(id)).is_some_and(|t| t.is_away());
+    items.retain(|it| match &it.target {
+        Target::Action(Action::KeepTab) => active.is_some(),
+        Target::Action(Action::ReturnToOriginal | Action::UpdateSavedUrl) => away,
+        Target::Action(Action::SleepOthers) => !b.in_private(),
+        _ => true,
+    });
+}
+
+/// What the bar says of private browsing for `query`: reached by its own command, never as a Space
+/// named "Private", and ended only when there is something to end and the words ask for it.
+pub fn settle_private(items: &mut Vec<Item>, b: &Browser, query: &str) {
+    const END: Target = Target::Action(Action::EndPrivate);
+    let Some(p) = b.private_space() else {
+        items.retain(|it| it.target != END);
+        return;
+    };
+    items.retain(|it| it.target != Target::Space(p));
+    // Ending closes every private page at once: never as the top hit for "priv".
+    let q = query.to_lowercase();
+    let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
+    // Inside, a longer query that matches the command ("private", "incognito") offers it too,
+    // below everything else.
+    let inside_match = b.in_private() && q.trim().chars().count() >= 5;
+    items.retain(|it| it.target != END || asks_to_end || inside_match);
+    if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == END) {
+        let end = items.remove(i);
+        items.push(end);
+    }
+    if b.in_private() {
+        // Inside, "Private browsing" would only step back out.
+        items.retain(|it| it.target != Target::Action(Action::NewPrivate));
+    } else if let Some(p) = b.space(p) {
+        let n = p.pinned.len() + p.tabs.len();
+        for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::NewPrivate)) {
+            it.title = "Back to private browsing".into();
+            it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
+        }
+    }
+}
+
+/// Puts the address offered in the field first, so Return opens what the field shows: its tab when
+/// one is open, on the same side of private browsing, else the address.
+pub fn lead_with_completion(items: &mut Vec<Item>, b: &Browser, comp: &Completion) {
+    let same = |t: &str| url::display_str(t).trim_end_matches('/').eq_ignore_ascii_case(&comp.host);
+    let private = b.private_space();
+    let inside = private.is_some_and(|p| p == b.active_space);
+    let open_tab = b
+        .tabs
+        .values()
+        .filter(|t| (Some(t.space) == private) == inside && same(&t.url))
+        .max_by_key(|t| (t.space == b.active_space, t.last_active));
+    let first = match open_tab {
+        Some(t) => match items.iter().position(|it| it.target == Target::Tab(t.id)) {
+            Some(i) => items.remove(i),
+            None => Item { kind: Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(t.id), score: i64::MAX, hits: vec![] },
+        },
+        None => {
+            items.retain(|it| !matches!(&it.target, Target::Open(u) if same(u)));
+            Item { kind: Kind::Open, title: comp.host.clone(), subtitle: "Open".into(), target: Target::Open(comp.url.clone()), score: i64::MAX, hits: vec![] }
+        }
+    };
+    items.insert(0, first);
+}
+
 /// Rows of the same kind side by side, so the bar can show them under one heading. The kinds
 /// keep the order of their best row and the rows keep their order inside a kind. With
 /// `top_hit`, the first row stays apart as the top hit and only the rest are grouped, so what

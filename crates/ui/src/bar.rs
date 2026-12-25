@@ -2,6 +2,8 @@
 //! How it looks only. The caller says what matches, what a row and a key do, and keeps the text
 //! typed (the browser's `bar.rs`, the site's hero, the component docs).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, Span, SystemMaterial, TextEdit, col, el, icon, rich, row, text, text_input};
 
 use crate::{Edges, Look, ModeTone, icons};
@@ -91,10 +93,23 @@ fn cap(bg: Color, border: Color, child: El) -> El {
     row().h(20.0).px(5.5).center_y().radius(5.0).fill(bg).border(1.0, border).child(child)
 }
 
+static RETURN_ICON: AtomicBool = AtomicBool::new(false);
+
+/// From now on `↵` is drawn as an icon in key caps. For a web page that has icons: the letters it
+/// starts with have every key's sign but this one, and it would fetch all of Inter for it (890 KB).
+pub fn draw_return_as_icon() {
+    RETURN_ICON.store(true, Ordering::Relaxed);
+}
+
 /// A small tactile key cap ("esc", "⌘T", "↵").
 pub fn key_cap(l: &Look, keys: &str) -> El {
     let (bg, border, ink) = cap_colors(l);
-    cap(bg, border, text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink))
+    let words = |keys: &str| text(keys.to_string()).font(l.font(11.0, 500.0)).color(ink);
+    match keys.strip_suffix('↵').filter(|_| RETURN_ICON.load(Ordering::Relaxed)) {
+        None => cap(bg, border, words(keys)),
+        Some("") => cap(bg, border, icon(&icons::RETURN, 12.0).color(ink)),
+        Some(held) => cap(bg, border, row().center_y().gap(1.0).child(words(held)).child(icon(&icons::RETURN, 12.0).color(ink))),
+    }
 }
 
 /// The Return cap at the end of the selected row, in the danger tone when Enter destroys something.

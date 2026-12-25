@@ -476,7 +476,7 @@ pub fn command_bar(s: &Docs, l: &Look, w: Width) -> El {
     });
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_bar::view(&s.play.bar, l, w), 0.0), shows]).role("group").label("A command bar to type in");
-    let limits = "In the browser the page shows through the card, blurred; here the card is solid. ⌘1 to ⌘9 belong to the browser you read this in, and Tab leaves the bar: click it to come back. Emoji and Chinese, Japanese or Korean text draw as boxes.";
+    let limits = "In the browser the page shows through the card, blurred; here the card is solid. ⌘1 to ⌘9 belong to the browser you read this in. Tab walks the rows; Escape on an empty bar leaves it. Emoji and Chinese, Japanese or Korean text draw as boxes.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

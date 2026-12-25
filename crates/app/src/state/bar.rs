@@ -724,17 +724,10 @@ impl State {
         // Hide toast commands when no toast (or no toast action) is active, and title the action
         // row after the live toast (e.g. "Retry report.pdf", "Undo: Moved to Work").
         let active_toast = self.visible_toast().cloned();
-        let active_tab_id = self.b.current().active;
-        let active_tab = active_tab_id.and_then(|id| self.b.tab(id));
-        let active_away = active_tab.is_some_and(|t| t.is_away());
+        commands::drop_idle(&mut items, &self.b);
         items.retain(|it| match &it.target {
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
-            Target::Action(Action::KeepTab) => active_tab_id.is_some(),
-            Target::Action(Action::ReturnToOriginal) => active_away,
-            Target::Action(Action::UpdateSavedUrl) => active_away,
-            // Private tabs never sleep, so the private space does not offer it.
-            Target::Action(Action::SleepOthers) => !self.b.in_private(),
             _ => true,
         });
         if let Some(t) = &active_toast
@@ -781,39 +774,7 @@ impl State {
                 i += 1;
             }
         }
-        // The private space is reached by its own command (Private browsing, ⇧⌘N), not as a
-        // space named "Private" beside it.
-        if let Some(p) = self.b.private_space() {
-            items.retain(|it| it.target != Target::Space(p));
-        }
-        let open = self.b.private_space().is_some();
-        if open {
-            // Ending closes every private page at once: offered only when the words ask for it,
-            // never as the top hit for "priv".
-            let q = self.bar.query.text.to_lowercase();
-            let asks_to_end = ["end", "close", "stop", "leave", "exit", "forget"].iter().any(|w| q.split_whitespace().any(|t| t.len() >= 2 && w.starts_with(t)));
-            // Inside, a longer query that matches the command ("private", "incognito") offers it
-            // too, below everything else.
-            let inside_match = self.b.in_private() && q.trim().chars().count() >= 5;
-            items.retain(|it| it.target != Target::Action(Action::EndPrivate) || asks_to_end || inside_match);
-            if inside_match && !asks_to_end && let Some(i) = items.iter().position(|it| it.target == Target::Action(Action::EndPrivate)) {
-                let end = items.remove(i);
-                items.push(end);
-            }
-        } else {
-            // With no private space there is nothing to end.
-            items.retain(|it| it.target != Target::Action(Action::EndPrivate));
-        }
-        if self.b.in_private() {
-            // Inside, "Private browsing" would only step back out.
-            items.retain(|it| it.target != Target::Action(Action::NewPrivate));
-        } else if let Some(p) = self.b.private_space().and_then(|p| self.b.space(p)) {
-            let n = p.pinned.len() + p.tabs.len();
-            for it in items.iter_mut().filter(|it| it.target == Target::Action(Action::NewPrivate)) {
-                it.title = "Back to private browsing".into();
-                it.subtitle = it.subtitle.replacen("Command", &format!("{n} private tab{}", if n == 1 { "" } else { "s" }), 1);
-            }
-        }
+        commands::settle_private(&mut items, &self.b, &self.bar.query.text);
         self.lead_with_waiting_folders(&mut items);
         let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
@@ -829,31 +790,8 @@ impl State {
                 commands::insert_suggestions(&mut items, &self.bar.suggestions, &self.config.search.url, &self.config.search.name);
             }
             if let Some(comp) = self.inline_completion() {
-                let same = |t: &str| url::display_str(t).trim_end_matches('/').eq_ignore_ascii_case(&comp.host);
-                let private = self.b.private_space();
-                let inside = private.is_some_and(|p| p == self.b.active_space);
-                let open_tab = self
-                    .b
-                    .tabs
-                    .values()
-                    .filter(|t| (Some(t.space) == private) == inside && same(&t.url))
-                    .max_by_key(|t| (t.space == self.b.active_space, t.last_active))
-                    .map(|t| t.id);
-                let row0 = match open_tab {
-                    Some(id) => match items.iter().position(|it| it.target == Target::Tab(id)) {
-                        Some(idx) => items.remove(idx),
-                        None => {
-                            let t = self.b.tab(id).expect("listed tab exists");
-                            Item { kind: commands::Kind::Tab, title: t.label(), subtitle: url::display(&t.url), target: Target::Tab(id), score: i64::MAX, hits: vec![] }
-                        }
-                    },
-                    None => {
-                        items.retain(|it| !matches!(&it.target, Target::Open(u) if same(u)));
-                        Item { kind: commands::Kind::Open, title: comp.host.clone(), subtitle: "Open".into(), target: Target::Open(comp.url.clone()), score: i64::MAX, hits: vec![] }
-                    }
-                };
+                commands::lead_with_completion(&mut items, &self.b, &comp);
                 completion = Some(comp);
-                items.insert(0, row0);
                 items.truncate(9);
             }
         }

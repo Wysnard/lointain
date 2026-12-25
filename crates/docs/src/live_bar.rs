@@ -1,8 +1,9 @@
 //! The command bar to type in, on its own page: `lointain_ui::bar` drawn over made-up tabs and
 //! history. What matches, the scopes and their words are the browser's own rules
 //! (`lointain_core`), so it answers as the browser does. Return only says what it would have done.
-//! Not here: the scopes that need the real browser (the shelf, extensions, colours), ⌘1 to ⌘9, which
-//! belong to the browser this page is in, and Tab, which leaves the bar as it leaves any field of a page.
+//! Not here: the scopes that need the real browser (the shelf, extensions, colours), and ⌘1 to ⌘9,
+//! which belong to the browser this page is in. Tab walks the rows, so Escape on an empty bar gives
+//! the keys back to the page: nobody is held here.
 
 use lointain_core::commands::{self, Action, HistoryEntry, Item, Kind, Sources, Target};
 use lointain_core::config::Config;
@@ -64,8 +65,9 @@ impl World {
         World { browser, history, config: Config::default(), keys: Keymap::default() }
     }
 
-    /// Ranks `query` as the browser does, a heading's rows side by side.
-    fn found(&self, query: &str) -> Vec<Item> {
+    /// Ranks `query` as the browser does, a heading's rows side by side. `offered`: the address
+    /// the field completes it to.
+    fn found(&self, query: &str, offered: Option<&commands::Completion>) -> Vec<Item> {
         if query.trim().is_empty() {
             let sp = self.browser.current();
             let mut items = commands::here_actions(&self.browser, true);
@@ -84,6 +86,13 @@ impl World {
             search_name: &search.name,
             preview_pdfs: false,
         });
+        // No notice is up here, so nothing answers one.
+        items.retain(|it| !matches!(it.target, Target::Action(Action::DismissToast | Action::ToastAction)));
+        commands::drop_idle(&mut items, &self.browser);
+        commands::settle_private(&mut items, &self.browser, query);
+        if let Some(c) = offered {
+            commands::lead_with_completion(&mut items, &self.browser, c);
+        }
         items.truncate(ROWS);
         commands::group_by_kind(items, true)
     }
@@ -218,7 +227,7 @@ impl LiveBar {
     /// The rows that fit, and how many there are.
     fn found(&self) -> (Rows, usize) {
         let mut rows = world(|w| match &self.scope {
-            None => Rows::Found(w.found(&self.typed.text)),
+            None => Rows::Found(w.found(&self.typed.text, self.offered().as_ref())),
             Some(sc) => Rows::Scoped(w.rows_of(sc, &self.typed.text, &self.carried).unwrap_or_default()),
         });
         let all = rows.len();
@@ -239,7 +248,12 @@ impl LiveBar {
 
     /// The rest of an address, faint after what is typed.
     fn completion(&self) -> Option<commands::Completion> {
-        if self.scope.is_some() || self.deleted || self.agent || self.sel.is_some_and(|s| s > 0) {
+        if self.agent || self.sel.is_some_and(|s| s > 0) { None } else { self.offered() }
+    }
+
+    /// The visited address that starts with what is typed.
+    fn offered(&self) -> Option<commands::Completion> {
+        if self.scope.is_some() || self.deleted {
             return None;
         }
         world(|w| commands::inline_completion(&self.typed.text, &w.history, 9))
@@ -251,6 +265,11 @@ impl LiveBar {
         self.typed.focused = focused;
         self.len = words.len();
         (self.sel, self.deleted, self.agent, self.asking) = (None, false, false, false);
+    }
+
+    /// Nothing for Escape to clear.
+    fn is_empty(&self) -> bool {
+        self.scope.is_none() && self.typed.text.is_empty() && self.said.is_none() && !self.agent
     }
 
     /// The next letter replaces the words.
@@ -288,17 +307,18 @@ impl LiveBar {
         world(|w| w.rows_of(&to.0, "", "").is_some()).then_some(to)
     }
 
-    fn step(&mut self, down: bool) {
+    /// One row down or up. Tab does the same, and walks the line of buttons one by one.
+    fn step(&mut self, down: bool, tab: bool) {
         let rows = self.rows();
         let (n, line) = (rows.len(), rows.buttons());
         (self.agent, self.asking) = (false, false);
         let Some(at) = self.selected(&rows) else { return };
         // The buttons are one line: the arrows step over it.
-        self.sel = Some(match (down, at < line) {
+        self.sel = Some(match (down, at < line && !tab) {
             (true, true) => line % n,
             (false, true) => n - 1,
             (true, false) => (at + 1) % n,
-            (false, false) if at == line && line > 0 => 0,
+            (false, false) if at == line && line > 0 && !tab => 0,
             (false, false) => (at + n - 1) % n,
         });
     }
@@ -344,7 +364,8 @@ impl LiveBar {
         let plain = !m.cmd && !m.alt && !m.ctrl && !m.shift;
         let rows = self.rows();
         match &ev.key {
-            Key::Down | Key::Up if plain => self.step(ev.key == Key::Down),
+            Key::Down | Key::Up if plain => self.step(ev.key == Key::Down, false),
+            Key::Tab if !m.cmd && !m.alt && !m.ctrl => self.step(!m.shift, true),
             Key::Enter if m.alt && self.scope.is_none() => {
                 self.agent = true;
                 self.run(None);
@@ -405,7 +426,7 @@ impl LiveBar {
             Show::Agent => {
                 self.write("find a hut near Tre Cime");
                 self.select_words();
-                self.agent = true;
+                (self.agent, self.asking) = (true, true);
             }
         }
     }
@@ -467,6 +488,10 @@ fn bar_of(s: &mut Docs) -> &mut LiveBar {
 
 fn field_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let b = bar_of(s);
+    if ev.key == Key::Escape && b.is_empty() {
+        tx.blur();
+        return true;
+    }
     let took = b.key(ev);
     if took {
         if let Some(i) = b.selected(&b.rows()) {
@@ -759,7 +784,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         }
     }
     let foot = foot.child(el().grow(1.0));
-    let nothing = !scoped && b.typed.text.is_empty() && b.said.is_none() && !b.agent;
+    let nothing = b.is_empty();
     let foot = if phone || nothing { foot } else { foot.child(bar::hint(l, "esc", if scoped { "Back" } else { "Clear" })) };
 
     let mut card = CommandBar::new(l).head(head).list(list).foot(foot);
@@ -843,6 +868,19 @@ mod tests {
         }
         assert!(all.len() > 300, "{} states", all.len());
         all
+    }
+
+    #[test]
+    fn return_opens_the_address_the_field_offers() {
+        let mut b = LiveBar::default();
+        b.typed = TextEdit::new("git");
+        b.changed();
+        assert_eq!(b.completion().map(|c| c.host).as_deref(), Some("github.com"));
+        assert_eq!(after(&b, 4).said.as_deref(), Some("Would open “github.com”"));
+        b.typed = TextEdit::new("e");
+        b.changed();
+        let Rows::Found(found) = b.rows() else { panic!("no scope") };
+        assert!(found.iter().all(|it| it.target != Target::Action(Action::EndPrivate)), "nothing private to end");
     }
 
     #[test]
