@@ -33,6 +33,7 @@ fn playground() -> Playground<()> {
         .story(dropdown())
         .story(field())
         .story(tab_row())
+        .story(folder())
         .story(result_row())
         .story(tile())
         .story(key_caps())
@@ -140,6 +141,67 @@ fn tab_row() -> Story<Shown> {
     .variant("Long title", |s| s.title = "Asynchronous Programming in Rust, the whole book on one page")
     .variant("Private", |s| {
         s.knobs.set(&LOOK, 1.0);
+        s.knobs.set(&KEYS_ON, 1.0);
+    })
+}
+
+fn folder() -> Story<Shown> {
+    const HEADER: Knob = Knob::choice("State", &["At rest", "Pointed at", "Menu open"], 0);
+    const OPEN: Knob = Knob::choice("Open", YES_NO, 0);
+    const TABS: Knob = Knob::new("Tabs", 0.0, 5.0, 3.0).step(1.0);
+    const N: [&str; 7] = theme::SPACE_NAMES;
+    const OWN: Knob = Knob::choice("Own colour", &["None", N[0], N[1], N[2], N[3], N[4], N[5], N[6]], 0).about("A folder with none takes the sidebar's own ink.");
+    const GROUPS: &[Group] = &[Group::new("Folder", "folder", &[OPEN, TABS, HEADER, OWN, KEYS_ON, WIDTH]), AROUND];
+    const PAGES: [&str; 5] = ["Mushroom risotto", "Focaccia, slowly", "Seasonal vegetables in June", "Knife skills", "Sourdough starter"];
+    story("Lists/Folder", "Recipes", GROUPS, |s, l| {
+        let t = s.theme();
+        let (open, state) = (s.on(&OPEN), s.pick(&HEADER));
+        let pages = &PAGES[..s.pick(&TABS)];
+        let own = s.pick(&OWN).checked_sub(1).map(|hue| lointain_ui::color(t.space_color(hue)));
+        let shell = || sidebar::tab_row(t.layout.row_height, t.radius.control);
+
+        let fill = if state == 2 { RowFill::Highlighted } else { RowFill::Rest };
+        let mut header = sidebar::tab_row_fill(shell(), l, fill).child(sidebar::folder_chevron(l, open)).child(sidebar::folder_body(l, s.title, own, state > 0));
+        if state > 0 {
+            header = header.child(sidebar::folder_more(l));
+        } else if !open {
+            header = header.child(sidebar::folder_count(l, pages.len()));
+        }
+        if s.on(&KEYS_ON) {
+            header = sidebar::keys_on(header, l, false);
+        }
+        let fold = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&OPEN, if open { 0.0 } else { 1.0 });
+        let header = header.key("folder").role("button").label(s.title).expanded(open).on_press(fold);
+
+        let page = |title: &&str| {
+            let body = sidebar::tab_body(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), *title, sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Rest));
+            sidebar::tab_cell(sidebar::tab_row_fill(shell(), l, RowFill::Rest).child(sidebar::mark_spacer()).child(body), false, true)
+        };
+        let block = col().w_full().child(sidebar::tab_cell(header, false, false));
+        let block = match (open, pages.is_empty()) {
+            (false, _) => block,
+            (true, true) => block.child(sidebar::folder_empty(l, false)),
+            (true, false) => block.child(col().w_full().children(pages.iter().map(page).collect::<Vec<_>>()).child(sidebar::folder_guide(l, own))),
+        };
+        on(l.frame, s.knobs.get(&WIDTH), block)
+    })
+    .variant("Closed", |_| {})
+    .variant("Open", set(&OPEN, 1))
+    .variant("Empty", |s| {
+        s.knobs.set(&OPEN, 1.0);
+        s.knobs.set(&TABS, 0.0);
+    })
+    .variant("Own colour", |s| {
+        s.knobs.set(&OPEN, 1.0);
+        s.knobs.set(&OWN, 3.0);
+    })
+    .variant("Pointed at", set(&HEADER, 1))
+    .variant("Menu open", set(&HEADER, 2))
+    .variant("Has the keys", set(&KEYS_ON, 1))
+    .variant("Long name", |s| s.title = "Recipes to try once the kitchen is finished")
+    .variant("Private", |s| {
+        s.knobs.set(&LOOK, 1.0);
+        s.knobs.set(&OPEN, 1.0);
         s.knobs.set(&KEYS_ON, 1.0);
     })
 }
@@ -403,6 +465,7 @@ mod tests {
 
     const STORIES: &[&str] = &[
         "Lists/Tab row",
+        "Lists/Folder",
         "Lists/Tile",
         "Lists/Result row",
         "Labels/Key cap",
@@ -439,5 +502,11 @@ mod tests {
         rt.click("switch");
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.playground_state::<Shown>().unwrap().knobs.values.get("On"), Some(&1.0), "pressing the switch moves its control");
+        rt.open_playground("Lists/Folder", None);
+        rt.frame(1.0 / 60.0);
+        let closed = rt.playground_element("component").unwrap().rect[3];
+        rt.click("folder");
+        rt.frame(1.0 / 60.0);
+        assert!(rt.playground_element("component").unwrap().rect[3] > closed, "pressing the folder shows its tabs");
     }
 }
