@@ -34,6 +34,31 @@
         canvas.style.transform = `translateY(${scrollY}px)`;
         dispatchEvent(new Event("scroll"));
       }
+      // In a page Rune forgets which option of a menu has the focus as soon as the mouse moves. The
+      // options are real buttons laid over the drawing, so the browser's own focus moves on those.
+      const all = role => [...document.querySelectorAll(`[data-rune-a11y] [role=${role}]`)];
+      let from = null;
+      new MutationObserver(() => {
+        const options = all("option");
+        if (options.length && from === null) {
+          from = all("combobox").findIndex(e => e.getAttribute("aria-expanded") === "true");
+          (options.find(e => e.getAttribute("aria-selected") === "true" || e.getAttribute("aria-checked") === "true") ?? options[0]).focus({ preventScroll: true });
+        } else if (!options.length && from !== null) {
+          all("combobox")[from]?.focus({ preventScroll: true });
+          from = null;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+      addEventListener("keydown", event => {
+        const at = document.activeElement, options = all("option"), i = options.indexOf(at);
+        if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey) return;
+        const to = { ArrowDown: i + 1, ArrowUp: Math.max(i - 1, 0), Home: 0, End: options.length - 1 }[event.key];
+        if (options.length && to !== undefined) options[Math.min(to, options.length - 1)].focus({ preventScroll: true });
+        else if (options.length && ["Tab", "Escape"].includes(event.key)) document.querySelector("canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+        else if (at?.getAttribute("role") === "combobox" && ["ArrowDown", "ArrowUp"].includes(event.key)) at.click();
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }, { capture: true });
       addEventListener("scroll", () => setTimeout(follow, 100), { passive: true });
       addEventListener("runepresent", () => setTimeout(follow, 100), true);
     </script>

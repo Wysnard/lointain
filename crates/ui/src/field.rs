@@ -1,0 +1,173 @@
+//! The text field: one line a person types into, in the same two sizes as the buttons beside it.
+
+use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, icon, row, text_input};
+
+use crate::Look;
+use crate::button::{Size, danger_ink};
+use crate::inputs::{active_accent, muted_fg};
+
+type Run<S> = Box<dyn Fn(&mut S, &mut Tx)>;
+type OnKey<S> = Box<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
+
+/// The box a field and a dropdown share: a faint fill and a hairline, at a button's height.
+pub(crate) fn frame(l: &Look, size: Size) -> El {
+    row()
+        .h(size.height())
+        .px(size.pad() - 2.0)
+        .gap(7.0)
+        .center_y()
+        .radius(size.radius(l.t.radius.control))
+        .fill(l.wash(0.04))
+        .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
+}
+
+/// One line of text to type into. The caller keeps what is typed (a `TextEdit`) and gives the
+/// field its width.
+pub struct Field<'a, S> {
+    l: &'a Look,
+    key: String,
+    label: String,
+    value: &'a TextEdit,
+    placeholder: String,
+    size: Size,
+    lead: Option<&'static Icon>,
+    mono: bool,
+    error: bool,
+    disabled: bool,
+    autofocus: bool,
+    enter: Option<Run<S>>,
+    change: Option<Run<S>>,
+    keys: Option<OnKey<S>>,
+}
+
+impl<'a, S: 'static> Field<'a, S> {
+    /// A medium field showing `value`. `key` names it on the page and `label` is its name for a
+    /// screen reader.
+    pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>, value: &'a TextEdit) -> Self {
+        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
+    }
+
+    /// An example or a hint, shown while the field is empty.
+    pub fn placeholder(mut self, words: impl Into<String>) -> Self {
+        self.placeholder = words.into();
+        self
+    }
+
+    /// Its height, and the size of its text: the same as a button's.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The small size.
+    pub fn small(self) -> Self {
+        self.size(Size::Small)
+    }
+
+    /// An icon before the text.
+    pub fn icon(mut self, glyph: &'static Icon) -> Self {
+        self.lead = Some(glyph);
+        self
+    }
+
+    /// Letters of one width, for codes and colours.
+    pub fn mono(mut self, mono: bool) -> Self {
+        self.mono = mono;
+        self
+    }
+
+    /// Red outline, when what was typed can't be used. Say why in words beside it.
+    pub fn error(mut self, error: bool) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// Faded, and can't be typed in.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Takes the keys when it appears.
+    pub fn autofocus(mut self, autofocus: bool) -> Self {
+        self.autofocus = autofocus;
+        self
+    }
+
+    /// Runs when Return is pressed.
+    pub fn on_enter(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.enter = Some(Box::new(f));
+        self
+    }
+
+    /// Runs after each change to the text.
+    pub fn on_change(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.change = Some(Box::new(f));
+        self
+    }
+
+    /// Sees each key before the field does. Return `true` to keep it from the field.
+    pub fn on_key(mut self, f: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static) -> Self {
+        self.keys = Some(Box::new(f));
+        self
+    }
+
+    /// The field. `f` says where the caller keeps the text. A `.child` added to it stands after the
+    /// text, such as a small icon button that clears it.
+    pub fn edit(self, f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static) -> El {
+        let Field { l, size, .. } = self;
+        let mut style = l.font(size.text(), 450.0);
+        if self.mono {
+            style = style.family(Family::SystemMono);
+        }
+        let mut input = text_input(self.value, style)
+            .key(self.key.clone())
+            .single_line()
+            .label(self.label)
+            .placeholder(self.placeholder, muted_fg(l))
+            .color(l.ink)
+            .caret(l.accent, l.accent.alpha(0.3))
+            .grow(1.0)
+            .min_w(0.0)
+            .h(size.height() - 4.0)
+            .align_y(Align::Center);
+        let mut b = frame(l, size).min_w(0.0);
+        if self.disabled {
+            input = input.read_only(true).focusable(false).aria_disabled(true);
+        } else {
+            input = input.on_edit(f);
+            if self.autofocus {
+                input = input.autofocus();
+            }
+            if let Some(change) = self.change {
+                input = input.on_input_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
+            }
+            let (enter, keys) = (self.enter, self.keys);
+            if enter.is_some() || keys.is_some() {
+                input = input.on_input_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
+                        return true;
+                    }
+                    match &enter {
+                        Some(enter) if ev.key == Key::Enter => {
+                            enter(s, tx);
+                            true
+                        }
+                        _ => false,
+                    }
+                });
+            }
+        }
+        let edge = if self.error { danger_ink(l) } else { active_accent(l) };
+        if self.error {
+            b = b.border(1.0, edge.alpha(0.55));
+        }
+        // The box lights, not the line of text inside it, and never for a button after the text.
+        b = b.focus_within_ring(1.5, -1.0, edge.alpha(0.8));
+        if let Some(g) = self.lead {
+            b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
+        }
+        b = b.child(input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT));
+        if self.disabled { b.opacity(0.5) } else { b }
+    }
+}

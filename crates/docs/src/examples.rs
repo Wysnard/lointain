@@ -4,9 +4,11 @@
 //! pairs in "When to use it".
 
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::dropdown::{Choice, Dropdown};
+use lointain_ui::field::Field;
 use lointain_ui::inputs::{Segmented, Switch};
-use lointain_ui::{Look, icons};
-use rune::{El, Tx, col, row, text};
+use lointain_ui::{Look, color, icons};
+use rune::{El, TextEdit, Tx, col, row, text};
 
 use crate::Docs as State;
 
@@ -68,6 +70,23 @@ examples! {
             .options([("left", "Left"), ("right", "Right")])
             .current(s.side)
             .pick(|s: &mut State, side, _| s.side = side)
+    }
+
+    /// Dropdown
+    fn plain_dropdown(l, s) {
+        Dropdown::new(l, "plain-space", "Space")
+            .options([("personal", "Personal"), ("work", "Work"), ("trips", "Italy trip")])
+            .current(&s.space)
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |s: &mut State, space, _| s.space = space.into())
+    }
+
+    /// Text field
+    fn plain_field(l, s) {
+        Field::new(l, "plain-name", "Space name", &s.first)
+            .placeholder("Italy trip")
+            .edit(|s: &mut State| &mut s.first)
+            .w(240.0)
     }
 
     /// Primary
@@ -269,5 +288,133 @@ examples! {
             .options([("on", "On"), ("off", "Off")])
             .current(if s.swipe { "on" } else { "off" })
             .pick(|s: &mut State, v, _| s.swipe = v == "on")
+    }
+
+    /// Dots and notes
+    /// A `Choice` can carry a dot of colour, and a quiet word at the end of its row.
+    fn dropdown_choices(l, s) {
+        Dropdown::new(l, "browser", "Import from")
+            .options([
+                Choice::new("safari", "Safari").dot(color("#0A84FF")).note("Ready"),
+                Choice::new("chrome", "Chrome").dot(color("#34A853")).note("Ready"),
+                Choice::new("firefox", "Firefox").dot(color("#FF7139")).note("Not found"),
+            ])
+            .current(&s.browser)
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |s: &mut State, browser, _| s.browser = browser.into())
+    }
+
+    /// Nothing picked
+    /// Until something is picked, it says what to choose.
+    fn dropdown_placeholder(l, s) {
+        Dropdown::new(l, "none", "Space")
+            .options([("personal", "Personal"), ("work", "Work")])
+            .placeholder("Choose a Space")
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |_: &mut State, _, _| {})
+    }
+
+    /// Size
+    /// The same sizes as a button, so the two line up in a row.
+    fn dropdown_size(l, s) {
+        row().gap(8.0).center_y()
+            .child(Dropdown::new(l, "small", "Space").options([("work", "Work")]).current("work").small().open(&s.menu)
+                .pick(|s: &mut State| &mut s.menu, |_: &mut State, _, _| {}))
+            .child(Dropdown::new(l, "medium", "Space").options([("work", "Work")]).current("work").open(&s.menu)
+                .pick(|s: &mut State| &mut s.menu, |_: &mut State, _, _| {}))
+            .child(Button::new(l, "Import").primary().press(save))
+    }
+
+    /// Disabled
+    /// It can't be opened or focused.
+    fn dropdown_disabled(l, s) {
+        Dropdown::new(l, "off", "Space")
+            .options([("work", "Work")])
+            .current("work")
+            .disabled(true)
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |_: &mut State, _, _| {})
+    }
+
+    /// A list that grows
+    fn do_a_list_that_grows(l, s) {
+        Dropdown::new(l, "space", "Space")
+            .options([("personal", "Personal"), ("work", "Work"), ("home", "Home"), ("reading", "Reading"), ("trips", "Italy trip")])
+            .current(&s.space)
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |s: &mut State, space, _| s.space = space.into())
+    }
+
+    /// Two options hidden
+    fn dont_hide_two_options(l, s) {
+        Dropdown::new(l, "side", "Sidebar")
+            .options([("left", "Left"), ("right", "Right")])
+            .current(s.side)
+            .open(&s.menu)
+            .pick(|s: &mut State| &mut s.menu, |s: &mut State, side, _| s.side = if side == "left" { "left" } else { "right" })
+    }
+
+    /// With a button
+    /// Return does the same as the button beside it. The two have the same height.
+    fn field_button(l, s) {
+        row().gap(8.0).center_y()
+            .child(Field::new(l, "name", "Space name", &s.name)
+                .placeholder("Italy trip")
+                .on_enter(save)
+                .edit(|s: &mut State| &mut s.name)
+                .w(220.0))
+            .child(Button::new(l, "Add").press(save))
+    }
+
+    /// Search
+    /// An icon says what the field is for. A small icon button after the text clears it.
+    fn field_search(l, s) {
+        let field = Field::new(l, "find", "Search history", &s.find)
+            .placeholder("Search history")
+            .icon(&icons::SEARCH)
+            .edit(|s: &mut State| &mut s.find)
+            .w(260.0);
+        if s.find.text.is_empty() {
+            return field;
+        }
+        field.child(IconButton::new(l, &icons::CLOSE, "Clear search").small().press(|s: &mut State, _| s.find = TextEdit::new("")))
+    }
+
+    /// Something is wrong
+    /// The outline turns red. Always say what is wrong in words too.
+    fn field_error(l, s) {
+        col().gap(6.0)
+            .child(Field::new(l, "hex", "Colour", &s.hex).mono(true).error(s.hex.text.len() != 7).edit(|s: &mut State| &mut s.hex).w(160.0))
+            .child(text("Use six letters or digits, like #A1B2C3").font(l.font(12.0, 450.0)).color(l.muted))
+    }
+
+    /// Size
+    /// Medium is the default. Use small in toolbars.
+    fn field_size(l, s) {
+        row().gap(8.0).center_y()
+            .child(Field::new(l, "name-small", "Name", &s.city).placeholder("Small").small().edit(|s: &mut State| &mut s.city).w(150.0))
+            .child(Field::new(l, "name-medium", "Name", &s.street).placeholder("Medium").edit(|s: &mut State| &mut s.street).w(150.0))
+    }
+
+    /// Disabled
+    /// It can't be typed in or focused.
+    fn field_disabled(l, s) {
+        Field::new(l, "name-off", "Space name", &s.fixed)
+            .placeholder("Italy trip")
+            .disabled(true)
+            .edit(|s: &mut State| &mut s.fixed)
+            .w(240.0)
+    }
+
+    /// A label that stays
+    fn do_label_the_field(l, s) {
+        col().gap(6.0)
+            .child(text("Home page").font(l.font(13.0, 550.0)).color(l.ink))
+            .child(Field::new(l, "home", "Home page", &s.home).placeholder("https://example.com").edit(|s: &mut State| &mut s.home).w(220.0))
+    }
+
+    /// Only a placeholder
+    fn dont_only_a_placeholder(l, s) {
+        Field::new(l, "home-bare", "Home page", &s.bare).placeholder("Home page").edit(|s: &mut State| &mut s.bare).w(220.0)
     }
 }

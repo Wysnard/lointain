@@ -1,5 +1,6 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
+use lointain_ui::dropdown::MENUS;
 use lointain_ui::Look;
 use lointain_ui::inputs::Segmented;
 use rune::{Cx, El, Tx, col, el, row, spacer, text};
@@ -34,7 +35,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
         }
         b
     };
-    col().key("page").w_full().fill(l.surface).items_center().child(top(s, l, w, framed)).child(framed(body.pb(96.0)))
+    col().key("page").overlay_target(MENUS).w_full().fill(l.surface).items_center().child(top(s, l, w, framed)).child(framed(body.pb(96.0)))
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {

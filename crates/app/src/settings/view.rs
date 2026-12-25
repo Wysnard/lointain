@@ -1,4 +1,5 @@
 pub(super) use lointain_ui::inputs::{Segmented, Switch, active_accent, muted_fg, quiet_line};
+use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton};
 
 use super::*;
@@ -99,45 +100,27 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         .fill(badge_bg)
         .child(icon(&icons::SETTINGS, 14.5).color(badge_fg));
 
-    let mut search_box = row()
-        .key("settings-search-box")
-        .h(30.0)
-        .px(9.0)
-        .gap(6.0)
-        .center_y()
-        .radius(s.theme.radius.control)
-        .fill(if l.dark { l.wash(0.06) } else { l.wash(0.075) })
-        .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.09) })
-        .child(icon(&icons::SEARCH, 14.0).color(muted_fg(l)))
-        .child(
-            text_input(&s.settings.search, l.font(12.0, 450.0))
-                .key("settings-search")
-                .autofocus()
-                .single_line()
-                .label("Search settings")
-                .placeholder(if narrow { "Search…" } else { "Search settings…" }, muted_fg(l))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.3))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(26.0)
-                .align_y(rune::Align::Center)
-                .on_edit(|s: &mut State| &mut s.settings.search)
-                .on_input_change(|s: &mut State, tx| {
-                    ensure_settings_active(s);
-                    s.settings.recording_key = None;
-                    s.settings.pending_conflict = None;
-                    tx.instant();
-                })
-                .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.key == Key::Escape && !s.settings.search.text.is_empty() {
-                        s.settings.search = TextEdit::new("");
-                        tx.animated();
-                        return true;
-                    }
-                    false
-                }),
-        );
+    let mut search_box = Field::new(l, "settings-search", "Search settings", &s.settings.search)
+        .placeholder(if narrow { "Search…" } else { "Search settings…" })
+        .small()
+        .icon(&icons::SEARCH)
+        .autofocus(true)
+        .on_change(|s: &mut State, tx| {
+            ensure_settings_active(s);
+            s.settings.recording_key = None;
+            s.settings.pending_conflict = None;
+            tx.instant();
+        })
+        .on_key(|s: &mut State, ev, tx| {
+            let clears = ev.key == Key::Escape && !s.settings.search.text.is_empty();
+            if clears {
+                s.settings.search = TextEdit::new("");
+                tx.animated();
+            }
+            clears
+        })
+        .edit(|s: &mut State| &mut s.settings.search)
+        .key("settings-search-box");
     search_box = if narrow {
         search_box.grow(1.0).min_w(0.0)
     } else if compact {
@@ -726,36 +709,15 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 .gap(8.0)
                 .center_y()
                 .child(
-                    row()
-                        .w(if narrow { 98.0 } else { 114.0 })
-                        .h(32.0)
-                        .px(10.0)
-                        .center_y()
-                        .radius(r)
-                        .fill(l.wash(0.045))
-                        .border(1.0, if hex_err.is_some() { err_border(l) } else { card_border(l) })
-                        .child(
-                            text_input(&s.settings.custom_hex, l.body())
-                                .key("settings-hex-input")
-                                .single_line()
-                                .label("Custom space hex colour")
-                                .placeholder(&hex_placeholder, muted_fg(l))
-                                .color(l.ink)
-                                .caret(l.accent, l.accent.alpha(0.3))
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .h(28.0)
-                                .align_y(rune::Align::Center)
-                                .on_edit(|s: &mut State| &mut s.settings.custom_hex)
-                                .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                    if ev.key == Key::Enter {
-                                        apply_custom_hex(s);
-                                        tx.animated();
-                                        return true;
-                                    }
-                                    false
-                                }),
-                        ),
+                    Field::new(l, "settings-hex-input", "Custom space hex colour", &s.settings.custom_hex)
+                        .placeholder(&hex_placeholder)
+                        .error(hex_err.is_some())
+                        .on_enter(|s: &mut State, tx| {
+                            apply_custom_hex(s);
+                            tx.animated();
+                        })
+                        .edit(|s: &mut State| &mut s.settings.custom_hex)
+                        .w(if narrow { 98.0 } else { 114.0 }),
                 )
                 .child(Button::new(l, "Apply").primary_if(hex_dirty).press(|s: &mut State, tx| {
                     apply_custom_hex(s);
@@ -1294,71 +1256,25 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
         let search_err = name_err.or(url_err);
         let search_dirty = s.settings.search_name.text.trim() != s.config.search.name
             || s.settings.search_url.text.trim() != s.config.search.url;
-        let name_border = if name_err.is_some() { err_border(l) } else { card_border(l) };
-        let url_border = if url_err.is_some() { err_border(l) } else { card_border(l) };
 
-        let name_box = row()
-            .w(if compact { 120.0 } else { 156.0 })
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, name_border)
-            .child(
-                text_input(&s.settings.search_name, l.body())
-                    .key("settings-search-name")
-                    .single_line()
-                    .label("Search engine name")
-                    .placeholder("Engine name", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.search_name)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_custom_search(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
-        let url_box = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, url_border)
-            .child(
-                text_input(&s.settings.search_url, l.body())
-                    .key("settings-search-url")
-                    .single_line()
-                    .label("Search URL template")
-                    .placeholder("https://example.com/?q={}", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.search_url)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_custom_search(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
+        let name_box = Field::new(l, "settings-search-name", "Search engine name", &s.settings.search_name)
+            .placeholder("Engine name")
+            .error(name_err.is_some())
+            .on_enter(|s: &mut State, tx| {
+                apply_custom_search(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.search_name)
+            .w(if compact { 120.0 } else { 156.0 });
+        let url_box = Field::new(l, "settings-search-url", "Search URL template", &s.settings.search_url)
+            .placeholder("https://example.com/?q={}")
+            .error(url_err.is_some())
+            .on_enter(|s: &mut State, tx| {
+                apply_custom_search(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.search_url)
+            .grow(1.0);
         let save_btn = Button::new(l, "Save").primary().press(|s: &mut State, tx| {
             apply_custom_search(s);
             tx.animated();
@@ -1427,37 +1343,15 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             _ => "",
         };
         let sug_dirty = s.settings.search_suggest.text.trim() != current_sug_url;
-        let sug_input = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, if sug_err.is_some() { err_border(l) } else { card_border(l) })
-            .child(
-                text_input(&s.settings.search_suggest, l.small())
-                    .key("settings-search-suggest-url")
-                    .single_line()
-                    .label("Custom suggest URL template")
-                    .placeholder("Custom suggest URL with {} (optional)", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.search_suggest)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_custom_search_suggest(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
+        let sug_input = Field::new(l, "settings-search-suggest-url", "Custom suggest URL template", &s.settings.search_suggest)
+            .placeholder("Custom suggest URL with {} (optional)")
+            .error(sug_err.is_some())
+            .on_enter(|s: &mut State, tx| {
+                apply_custom_search_suggest(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.search_suggest)
+            .grow(1.0);
         let sug_save = Button::new(l, "Save").primary_if(sug_dirty).press(|s: &mut State, tx| {
             apply_custom_search_suggest(s);
             tx.animated();
@@ -1497,7 +1391,6 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
 
 /// 2. Startup & Sidebar (matches 6.1.png top rows + preserves Sidebar side & Home page URL)
 fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
     let mut startup_rows: Vec<El> = vec![];
     if matches_query(query, "restore previous session bring back startup tabs spaces reopen general") {
         startup_rows.push(compact_toggle_row(
@@ -1562,37 +1455,15 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             .gap(8.0)
             .center_y()
             .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(34.0)
-                    .px(10.0)
-                    .center_y()
-                    .radius(r)
-                    .fill(l.wash(0.04))
-                    .border(1.0, if sp_err.is_some() { err_border(l) } else { card_border(l) })
-                    .child(
-                        text_input(&s.settings.new_space_name, l.body())
-                            .key("settings-new-space-input")
-                            .single_line()
-                            .label("Add space name")
-                            .placeholder("Add space name…", muted_fg(l))
-                            .color(l.ink)
-                            .caret(l.accent, l.accent.alpha(0.3))
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .h(28.0)
-                            .align_y(rune::Align::Center)
-                            .on_edit(|s: &mut State| &mut s.settings.new_space_name)
-                            .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                                if ev.key == Key::Enter {
-                                    add_default_space(s);
-                                    tx.animated();
-                                    return true;
-                                }
-                                false
-                            }),
-                    ),
+                Field::new(l, "settings-new-space-input", "Add space name", &s.settings.new_space_name)
+                    .placeholder("Add space name…")
+                    .error(sp_err.is_some())
+                    .on_enter(|s: &mut State, tx| {
+                        add_default_space(s);
+                        tx.animated();
+                    })
+                    .edit(|s: &mut State| &mut s.settings.new_space_name)
+                    .grow(1.0),
             )
             .child(Button::new(l, "Add").press(|s: &mut State, tx| {
                 add_default_space(s);
@@ -1642,37 +1513,14 @@ fn startup_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 
     if matches_query(query, "home page homepage start url new tab general") {
         let home_dirty = s.settings.home_url.text.trim() != s.config.home;
-        let home_input = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, card_border(l))
-            .child(
-                text_input(&s.settings.home_url, l.small())
-                    .key("settings-home-url")
-                    .single_line()
-                    .label("Home page URL")
-                    .placeholder("Leave empty for command bar only", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.home_url)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_home_url(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
+        let home_input = Field::new(l, "settings-home-url", "Home page URL", &s.settings.home_url)
+            .placeholder("Leave empty for command bar only")
+            .on_enter(|s: &mut State, tx| {
+                apply_home_url(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.home_url)
+            .grow(1.0);
         let home_save = Button::new(l, "Save").primary_if(home_dirty).press(|s: &mut State, tx| {
             apply_home_url(s);
             tx.animated();
@@ -1853,42 +1701,19 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
 
 /// 3. Downloads
 fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    let r = s.theme.radius.control;
     let mut dl_rows: Vec<El> = vec![];
     if matches_query(query, "downloads folder path save location home folder dialog finder general") {
         let dl_err = field_has_err(s, &FeedbackField::Downloads);
         let dl_dirty = s.settings.downloads_folder.text.trim() != s.config.downloads.folder;
-        let input_box = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, if dl_err.is_some() { err_border(l) } else { card_border(l) })
-            .child(
-                text_input(&s.settings.downloads_folder, l.body())
-                    .key("settings-downloads-folder")
-                    .single_line()
-                    .label("Download folder")
-                    .placeholder("~/Downloads", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.downloads_folder)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_downloads_folder(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
+        let input_box = Field::new(l, "settings-downloads-folder", "Download folder", &s.settings.downloads_folder)
+            .placeholder("~/Downloads")
+            .error(dl_err.is_some())
+            .on_enter(|s: &mut State, tx| {
+                apply_downloads_folder(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.downloads_folder)
+            .grow(1.0);
         let mut btns = row()
             .gap(8.0)
             .center_y()
@@ -2085,7 +1910,6 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
     if !lointain_core::settings::SettingSection::Ai.offered() {
         return;
     }
-    let r = s.theme.radius.control;
     if matches_query(query, "ai assistant provider model endpoint openrouter chatgpt ollama llm general") {
         let current_provider = if s.config.ai.provider.is_empty() { "none" } else { s.config.ai.provider.as_str() };
         let prov_seg = Segmented::new(l, "settings-ai-provider").options([
@@ -2100,68 +1924,23 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
         let ep_err = field_has_err(s, &FeedbackField::AiEndpoint);
         let ai_dirty = s.settings.ai_model.text.trim() != s.config.ai.model
             || s.settings.ai_endpoint.text.trim() != s.config.ai.endpoint;
-        let model_box = row()
-            .w(if compact { 120.0 } else { 170.0 })
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, card_border(l))
-            .child(
-                text_input(&s.settings.ai_model, l.small())
-                    .key("settings-ai-model")
-                    .single_line()
-                    .label("AI model")
-                    .placeholder("e.g. gpt-4o or llama3.2", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.ai_model)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_ai_details(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
-        let endpoint_box = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(34.0)
-            .px(10.0)
-            .center_y()
-            .radius(r)
-            .fill(l.wash(0.04))
-            .border(1.0, if ep_err.is_some() { err_border(l) } else { card_border(l) })
-            .child(
-                text_input(&s.settings.ai_endpoint, l.small())
-                    .key("settings-ai-endpoint")
-                    .single_line()
-                    .label("AI endpoint URL")
-                    .placeholder("http://127.0.0.1:11434 (optional)", muted_fg(l))
-                    .color(l.ink)
-                    .caret(l.accent, l.accent.alpha(0.3))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(28.0)
-                    .align_y(rune::Align::Center)
-                    .on_edit(|s: &mut State| &mut s.settings.ai_endpoint)
-                    .on_input_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                        if ev.key == Key::Enter {
-                            apply_ai_details(s);
-                            tx.animated();
-                            return true;
-                        }
-                        false
-                    }),
-            );
+        let model_box = Field::new(l, "settings-ai-model", "AI model", &s.settings.ai_model)
+            .placeholder("e.g. gpt-4o or llama3.2")
+            .on_enter(|s: &mut State, tx| {
+                apply_ai_details(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.ai_model)
+            .w(if compact { 120.0 } else { 170.0 });
+        let endpoint_box = Field::new(l, "settings-ai-endpoint", "AI endpoint URL", &s.settings.ai_endpoint)
+            .placeholder("http://127.0.0.1:11434 (optional)")
+            .error(ep_err.is_some())
+            .on_enter(|s: &mut State, tx| {
+                apply_ai_details(s);
+                tx.animated();
+            })
+            .edit(|s: &mut State| &mut s.settings.ai_endpoint)
+            .grow(1.0);
         let ai_save = Button::new(l, "Save").primary_if(ai_dirty).press(|s: &mut State, tx| {
             apply_ai_details(s);
             tx.animated();

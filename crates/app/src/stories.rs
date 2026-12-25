@@ -7,10 +7,12 @@
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
+use lointain_ui::dropdown::{Choice, Dropdown, MENUS, OpenMenu};
+use lointain_ui::field::Field;
 use lointain_ui::sidebar::{RowFill, TitleInk};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::{Look, bar, icons, sidebar};
-use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, Tx, col, el, icon, row, text};
+use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, TextEdit, Tx, col, el, icon, row, text};
 use rune_knobs::{Group, Knob, Knobs, Style};
 
 
@@ -28,6 +30,8 @@ fn playground() -> Playground<()> {
         .story(icon_button())
         .story(switch())
         .story(segmented())
+        .story(dropdown())
+        .story(field())
         .story(tab_row())
         .story(result_row())
         .story(tile())
@@ -46,6 +50,8 @@ struct Shown {
     knobs: Knobs,
     title: &'static str,
     picked: &'static str,
+    menu: OpenMenu,
+    typed: TextEdit,
 }
 
 impl Shown {
@@ -320,6 +326,45 @@ fn segmented() -> Story<Shown> {
     .variant("Disabled", set(&OFF, 1))
 }
 
+fn dropdown() -> Story<Shown> {
+    const SIZE: Knob = Knob::choice("Size", &["Small", "Medium"], 1);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Dropdown", "dropdown", &[SIZE, OFF]), AROUND];
+    const SPACES: [(&str, &str, &str); 3] = [("personal", "Personal", "#C8C8C8"), ("work", "Work", "#F2B8C6"), ("trips", "Italy trip", "#9BD0A8")];
+    story("Inputs/Dropdown", "", GROUPS, |s, l| {
+        let size = if s.pick(&SIZE) == 0 { Size::Small } else { Size::Medium };
+        let live = Dropdown::new(l, "space", "Space")
+            .options(SPACES.map(|(v, w, c)| Choice::new(v, w).dot(lointain_ui::color(c))))
+            .current(if s.picked.is_empty() { "personal" } else { s.picked })
+            .size(size)
+            .disabled(s.on(&OFF))
+            .open(&s.menu)
+            .pick(|s: &mut Shown| &mut s.menu, |s: &mut Shown, v, _| s.picked = SPACES.iter().find(|x| x.0 == v).map_or("", |x| x.0));
+        on(l.page, 300.0, row().center().child(live)).overlay_target(MENUS)
+    })
+    .variant("Small", set(&SIZE, 0))
+    .variant("Disabled", set(&OFF, 1))
+}
+
+fn field() -> Story<Shown> {
+    const SIZE: Knob = Knob::choice("Size", &["Small", "Medium"], 1);
+    const ICON: Knob = Knob::choice("Icon", YES_NO, 0);
+    const ERROR: Knob = Knob::choice("Error", YES_NO, 0);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Text field", "field", &[SIZE, ICON, ERROR, OFF]), AROUND];
+    story("Inputs/Text field", "", GROUPS, |s, l| {
+        let size = if s.pick(&SIZE) == 0 { Size::Small } else { Size::Medium };
+        let mut f = Field::new(l, "field", "Space name", &s.typed).placeholder("Italy trip").size(size).error(s.on(&ERROR)).disabled(s.on(&OFF));
+        if s.on(&ICON) {
+            f = f.icon(&icons::SEARCH);
+        }
+        on(l.page, 300.0, row().center().child(f.edit(|s: &mut Shown| &mut s.typed).w(220.0)))
+    })
+    .variant("With an icon", set(&ICON, 1))
+    .variant("Error", set(&ERROR, 1))
+    .variant("Disabled", set(&OFF, 1))
+}
+
 // ---- Foundations --------------------------------------------------------------------------------
 
 fn glyphs() -> Story<Shown> {
@@ -370,6 +415,8 @@ mod tests {
         "Actions/Button",
         "Actions/Icon button",
         "Inputs/Segmented control",
+        "Inputs/Dropdown",
+        "Inputs/Text field",
         "Foundations/Icons",
     ];
 

@@ -78,7 +78,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // carries the material stands in for it instead of tinting it.
     let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
-    let mut root = row().w_full().h_full();
+    let mut root = row().w_full().h_full().overlay_target(lointain_ui::dropdown::MENUS);
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand

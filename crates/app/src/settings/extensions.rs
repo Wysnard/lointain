@@ -10,6 +10,7 @@
 
 use lointain_core::ext_manage::{ExtCommand, ExtInfo, ExtOp, HostAccess, keybinding_glyphs, site_label, site_pattern};
 
+use lointain_ui::field::Field;
 use lointain_ui::button::{Button, IconButton};
 use super::view::{active_accent, card_border, display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
 use super::*;
@@ -497,7 +498,6 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
 
 /// "Add a site": the page on screen in one click, or any site typed.
 fn add_site(s: &State, l: &Look, i: &ExtInfo) -> El {
-    let r = s.theme.radius.control;
     let mut line = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
     if let Some(host) = crate::ext_manager::active_web_url(s).as_deref().and_then(crate::ext_manager::web_host)
         && let Some(site) = site_pattern(&host)
@@ -510,37 +510,15 @@ fn add_site(s: &State, l: &Look, i: &ExtInfo) -> El {
         }).key("settings-ext-site-current"));
     }
     let id = i.id.clone();
-    let field = row()
+    let field = Field::new(l, "settings-ext-site-input", "Add a site", &s.ext_manager.site_input)
+        .placeholder("Add a site, like example.com")
+        .on_enter(move |s: &mut State, tx| {
+            add_typed_site(s, &id);
+            tx.animated();
+        })
+        .edit(|s: &mut State| &mut s.ext_manager.site_input)
         .grow(1.0)
-        .min_w(160.0)
-        .h(30.0)
-        .px(10.0)
-        .center_y()
-        .radius(r)
-        .fill(l.wash(0.04))
-        .border(1.0, card_border(l))
-        .child(
-            text_input(&s.ext_manager.site_input, l.small())
-                .key("settings-ext-site-input")
-                .single_line()
-                .label("Add a site")
-                .placeholder("Add a site, like example.com", muted_fg(l))
-                .color(l.ink)
-                .caret(l.accent, l.accent.alpha(0.3))
-                .grow(1.0)
-                .min_w(0.0)
-                .h(26.0)
-                .align_y(rune::Align::Center)
-                .on_edit(|s: &mut State| &mut s.ext_manager.site_input)
-                .on_input_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.key == Key::Enter {
-                        add_typed_site(s, &id);
-                        tx.animated();
-                        return true;
-                    }
-                    false
-                }),
-        );
+        .min_w(160.0);
     let id = i.id.clone();
     line.child(field).child(Button::new(l, "Add").press(move |s: &mut State, tx| {
         add_typed_site(s, &id);

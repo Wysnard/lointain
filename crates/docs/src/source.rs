@@ -2,6 +2,8 @@
 
 const BUTTON: &str = include_str!("../../ui/src/button.rs");
 const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
+const FIELD: &str = include_str!("../../ui/src/field.rs");
+const DROPDOWN: &str = include_str!("../../ui/src/dropdown.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
@@ -47,11 +49,15 @@ fn plain(doc: &str) -> String {
 
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
-    if INPUTS.contains(&format!("pub struct {item}<")) { INPUTS } else { BUTTON }
+    let opening = format!("pub struct {item}<");
+    [BUTTON, INPUTS, FIELD, DROPDOWN].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
-    let src = block(file(item), &format!("impl<'a> {item}<'a> {{"));
+    let file = file(item);
+    // A component that holds what to run says so: `impl<'a, S: 'static> Field<'a, S> {`.
+    let head = file.lines().find(|l| l.starts_with("impl<'a") && l.contains(&format!(" {item}<'a"))).expect("a component has methods");
+    let src = block(file, head);
     let (mut all, mut doc, mut at) = (Vec::new(), String::new(), 0);
     for line in src.lines() {
         if let Some(d) = line.strip_prefix("    /// ") {
@@ -92,11 +98,13 @@ pub fn options(item: &str) -> Vec<Opt> {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Icon", ("an icon", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
-            (choices.into(), default.into())
+            // Words the component starts with, such as "Choose…".
+            let words = new.split(&format!(" {}: \"", m.name)).nth(1).and_then(|w| w.split('"').next());
+            (choices.into(), words.map_or(default.into(), |w| format!("“{w}”")))
         };
         rows.push(Opt { name: m.name, choices, default, about: m.doc.clone() });
     }

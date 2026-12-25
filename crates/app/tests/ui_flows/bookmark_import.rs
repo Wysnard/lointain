@@ -16,6 +16,8 @@ use lointain_core::import::{BrowserKind, ImportBundle, ImportedBookmark, apply_i
 use lointain_engine::seam::{Command as EngineCmd, Replay};
 use rune::{Env, Runtime};
 
+use crate::common::{has_key, press, settled_scene};
+
 fn temp_fixture_dir(tag: &str) -> PathBuf {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -289,4 +291,30 @@ fn onboarding_apply_import_remains_intact() {
     assert_eq!(b.current().pinned.len(), 1);
     assert_eq!(pages.len(), 1, "and a page for history");
     let _ = EngineCmd::ClosePopover;
+}
+
+/// How a dropdown opens, moves and closes is the component's own test (`crates/docs`); here, that
+/// the page's two are wired up, and that Escape closes the menu before it leaves the page.
+#[test]
+fn the_two_dropdowns_choose_the_browser_and_the_space() {
+    let mut rt = settled_scene("settings-general-import-preview", (1280.0, 860.0));
+    let step = |rt: &mut Runtime<State>, key: &str| {
+        rt.click(key);
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+    };
+    step(&mut rt, "settings-import-dest");
+    let other = rt.state.b.spaces.iter().filter(|sp| !sp.private).last().unwrap().id;
+    step(&mut rt, &format!("settings-import-dest-{}", other.0));
+    assert_eq!(rt.state.bookmark_import.dest_space, Some(other));
+    assert!(!has_key(&rt, "settings-import-dest-menu"));
+
+    step(&mut rt, "settings-import-source");
+    assert!(has_key(&rt, "settings-import-source-menu"));
+    press(&mut rt, rune::Key::Escape);
+    rt.frame(1.0 / 60.0);
+    assert!(!has_key(&rt, "settings-import-source-menu"), "the first Escape closes the menu");
+    assert!(rt.state.bookmark_import.active, "and stays on the page");
+    press(&mut rt, rune::Key::Escape);
+    assert!(!rt.state.bookmark_import.active, "the second one leaves it");
 }
