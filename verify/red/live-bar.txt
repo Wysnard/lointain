@@ -1,17 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-docs live_bar
-# defect: crates/docs/src/live_bar.rs:277 edit: down does not wrap
+# defect: crates/docs/src/live_bar.rs:300 edit: down does not wrap
 # exit: 101
-# digest: 4677444b8ce2f03e
-FAIL  live-bar. a planted defect made the check fail at crates/docs/src/live_bar.rs:277: edit: down does not wrap (exit 101)
-running 1 test
+# digest: c2e6eea8ba982989
+FAIL  live-bar. a planted defect made the check fail at crates/docs/src/live_bar.rs:300: edit: down does not wrap (exit 101)
+running 2 tests
+. 1/2
 live_bar::tests::the_live_bar_always_points_at_a_row_and_escape_empties_it --- FAILED
 
 failures:
 
 ---- live_bar::tests::the_live_bar_always_points_at_a_row_and_escape_empties_it stdout ----
 
-thread 'live_bar::tests::the_live_bar_always_points_at_a_row_and_escape_empties_it' (16596078) panicked at crates/docs/src/live_bar.rs:798:17:
+thread 'live_bar::tests::the_live_bar_always_points_at_a_row_and_escape_empties_it' (16849483) panicked at crates/docs/src/live_bar.rs:868:17:
 assertion `left == right` failed: ("rust", "None", "", None, false, false, None): up, down
   left: Some(3)
  right: Some(0)
@@ -21,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     live_bar::tests::the_live_bar_always_points_at_a_row_and_escape_empties_it
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.03s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.04s
 
 error: test failed, to rerun pass `-p lointain-docs --lib`

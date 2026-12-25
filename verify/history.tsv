@@ -6250,3 +6250,34 @@ ts	id	event	commit	hash	note	result
 2026-12-25T20:03:23Z	live-bar	run	08899e33	42865980f1d84671	exit 0, 0.2 s	holds
 2026-12-25T20:04:06Z	live-bar	mutate	08899e33	42865980f1d84671	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/live-bar.txt	killed 7 of 8
 2026-12-25T20:04:06Z	live-bar	sync	08899e33	42865980f1d84671	The bar gained ⌘ keys, a list that ends at a whole row and focus kept on a press; the check now also holds where the selection starts	holds
+2026-12-25T20:40:40Z	live-bar	run	788c8928	5d43cf4916af686a	exit 0, 0.2 s	holds
+2026-12-25T20:40:40Z	seam-app-side	run	788c8928	be6e2c4cecb93d33	exit 0, 2.3 s	holds
+2026-12-25T20:40:43Z	seam-sweep	run	788c8928	ee8cda8b7e81aa0b	exit 0, 6.5 s	holds
+2026-12-25T20:40:49Z	bar-scope	run	788c8928	3da00329defab9b0	exit 0, 4.9 s	holds
+2026-12-25T20:40:54Z	site-rest-and-colours	run	788c8928	f45dd1f45d66bb10	exit 0, 3.9 s	holds
+2026-12-25T20:40:58Z	cmd-t-bar-overlay-and-battle-invariants	run	788c8928	c742d1c58760e1b2	exit 0, 1.7 s	holds
+2026-12-25T20:41:00Z	docs-routing-cache	run	788c8928	e16cee7197cdf657	exit 0, 0.4 s	holds
+2026-12-25T20:41:00Z	agent-words-kept	run	788c8928	5506027b855acf60	exit 0, 5.6 s	holds
+2026-12-25T20:56:13Z	live-bar	mutate	7d9395b5	f9f513b8e21c1da6	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/live-bar.txt	killed 7 of 8
+2026-12-25T20:56:13Z	live-bar	run	7d9395b5	f9f513b8e21c1da6	exit 0, 0.2 s	holds
+2026-12-25T20:56:13Z	live-bar	sync	7d9395b5	f9f513b8e21c1da6	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:14Z	rank-prefix	run	7d9395b5	ccd562bcf391223e	exit 0, 0.4 s	holds
+2026-12-25T20:56:14Z	rank-prefix	sync	7d9395b5	ccd562bcf391223e	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:14Z	score-early-reject	run	7d9395b5	ccd562bcf391223e	exit 0, 0.2 s	holds
+2026-12-25T20:56:14Z	score-early-reject	sync	7d9395b5	ccd562bcf391223e	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:14Z	rank-equivalence	run	7d9395b5	b60db2ffb1856719	exit 0, 0.4 s	holds
+2026-12-25T20:56:15Z	rank-equivalence	sync	7d9395b5	b60db2ffb1856719	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:15Z	seam-app-side	run	7d9395b5	be6e2c4cecb93d33	exit 0, 0.3 s	holds
+2026-12-25T20:56:15Z	seam-app-side	sync	7d9395b5	be6e2c4cecb93d33	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:15Z	seam-sweep	run	7d9395b5	ee8cda8b7e81aa0b	exit 0, 6.4 s	holds
+2026-12-25T20:56:22Z	seam-sweep	sync	7d9395b5	ee8cda8b7e81aa0b	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:22Z	bar-scope	run	7d9395b5	3da00329defab9b0	exit 0, 0.8 s	holds
+2026-12-25T20:56:23Z	bar-scope	sync	7d9395b5	3da00329defab9b0	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:23Z	site-rest-and-colours	run	7d9395b5	f45dd1f45d66bb10	exit 0, 0.4 s	holds
+2026-12-25T20:56:23Z	site-rest-and-colours	sync	7d9395b5	f45dd1f45d66bb10	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:23Z	cmd-t-bar-overlay-and-battle-invariants	run	7d9395b5	c742d1c58760e1b2	exit 0, 1.7 s	holds
+2026-12-25T20:56:25Z	cmd-t-bar-overlay-and-battle-invariants	sync	7d9395b5	c742d1c58760e1b2	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:25Z	docs-routing-cache	run	7d9395b5	00fcbc4879cf552a	exit 0, 0.4 s	holds
+2026-12-25T20:56:26Z	docs-routing-cache	sync	7d9395b5	00fcbc4879cf552a	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds
+2026-12-25T20:56:26Z	agent-words-kept	run	7d9395b5	5506027b855acf60	exit 0, 5.4 s	holds
+2026-12-25T20:56:31Z	agent-words-kept	sync	7d9395b5	5506027b855acf60	The bar's drawing moved to crates/ui and Item::verb and Item::detail to core; what this row states did not change: 399 of 399 scenes identical, every flow passes	holds

@@ -8,7 +8,7 @@ invalid   0. The edit left code that does not parse, so it was not run.
 score     7 of 8 caught of the defects that ran, 87.5%.
 
 survivors. Each is a defect the check did not notice.
-  crates/docs/src/live_bar.rs:219  edit: a selection past the end is not brought back
+  crates/docs/src/live_bar.rs:237  edit: a selection past the end is not brought back
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -18,11 +18,11 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  survived  crates/docs/src/live_bar.rs:219  edit: a selection past the end is not brought back
-  killed    crates/docs/src/live_bar.rs:277  edit: down does not wrap. exit 101
-  killed    crates/docs/src/live_bar.rs:279  edit: up stops at the top. exit 101
-  killed    crates/docs/src/live_bar.rs:275  edit: down walks the line of buttons. exit 101
-  killed    crates/docs/src/live_bar.rs:219  edit: a row keeps the selection while Return is the agent's. exit 101
-  killed    crates/docs/src/live_bar.rs:355  edit: Escape does not leave a scope. exit 101
-  killed    crates/docs/src/live_bar.rs:358  edit: Escape leaves the words. exit 101
-  killed    crates/docs/src/live_bar.rs:218  edit: the second row starts selected. exit 101
+  survived  crates/docs/src/live_bar.rs:237  edit: a selection past the end is not brought back
+  killed    crates/docs/src/live_bar.rs:300  edit: down does not wrap. exit 101
+  killed    crates/docs/src/live_bar.rs:302  edit: up stops at the top. exit 101
+  killed    crates/docs/src/live_bar.rs:298  edit: down walks the line of buttons. exit 101
+  killed    crates/docs/src/live_bar.rs:237  edit: a row keeps the selection while Return is the agent's. exit 101
+  killed    crates/docs/src/live_bar.rs:379  edit: Escape does not leave a scope. exit 101
+  killed    crates/docs/src/live_bar.rs:382  edit: Escape leaves the words. exit 101
+  killed    crates/docs/src/live_bar.rs:236  edit: the second row starts selected. exit 101
