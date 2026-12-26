@@ -13,6 +13,7 @@ use crate::state::{BarMode, State};
 
 pub(crate) mod agent_row;
 mod pins;
+pub(crate) mod row_motion;
 mod rows;
 mod sidebar;
 
