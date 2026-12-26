@@ -45,9 +45,19 @@ const ROW_H: f32 = 38.0;
 pub const LINE_H: f32 = 38.0;
 
 /// How the pill grows into the card and back.
-const GROW: rune::Spring = rune::Spring::new(0.24, 0.0);
+const GROW_SPRING: f32 = 0.24;
+pub const GROW: rune::Spring = rune::Spring::new(GROW_SPRING, 0.0);
 /// How long its window stays as large as what it shrinks from, in seconds: until `GROW` is over.
 const GROW_SECS: f64 = 0.30;
+
+impl Growing {
+    /// How large the box is at `clock` on its way to `to`, as Rune draws `GROW`.
+    fn size(&self, to: [f32; 2], clock: f64) -> [f32; 2] {
+        let t = (clock - (self.until - GROW_SECS)).max(0.0) as f32 * std::f32::consts::TAU / GROW_SPRING;
+        let left = (1.0 + t) * (-t).exp();
+        [0, 1].map(|i| to[i] + (self.start[i] - to[i]) * left)
+    }
+}
 
 /// What stands for the agent over the page: the pill, the grown pill, or the card with the keys.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -216,17 +226,43 @@ pub fn unread(s: &State, space: SpaceId) -> Option<FolderId> {
     (phase(s, k.fid) == Some(Phase::Answered) && k.pill.shape(Phase::Answered) != Shape::Hidden).then_some(k.fid)
 }
 
-/// The room a notice leaves under it for the pill.
+/// The room a notice leaves under it for the pill, or for the card. It is that of the box as it is
+/// laid out now, on `GROW` like the box, so the notice rides its upper edge up and down.
 pub fn clearance(s: &State) -> f32 {
+    let Some((fid, face)) = on_screen(s) else { return 0.0 };
+    let tall = match (takes_over(s, fid, face), s.pills.face) {
+        (Some(was), _) => start_of(s, was)[1],
+        (None, Some((f, is, size))) if (f, is) == (fid, face) => size[1],
+        _ => s.pills.measured.map_or(PILL_H, |m| m[1]),
+    };
+    over(s, tall)
+}
+
+/// [`clearance`] at `clock`, for the notice's own window, which has no spring: it is moved on every
+/// frame of the box's. Two frames ahead of a box that grows, since it is drawn in another window.
+pub fn clearance_at(s: &State, clock: f64) -> f32 {
+    let Some((g, (.., to))) = s.pills.from.zip(s.pills.face).filter(|_| on_screen(s).is_some_and(|(fid, face)| takes_over(s, fid, face).is_none())) else {
+        return clearance(s);
+    };
+    let ahead = if to[1] > g.start[1] { 2.0 / 60.0 } else { 0.0 };
+    over(s, g.size(to, clock + ahead)[1])
+}
+
+/// The box between two faces: something beside it has to follow.
+pub fn growing(s: &State) -> bool {
+    s.pills.from.is_some()
+}
+
+fn on_screen(s: &State) -> Option<(FolderId, Face)> {
     if card_open(s) {
-        let card = s.bar.card_rect.map_or(0.0, |r| r[3]);
-        // In a window the card fills, a notice is at its top edge rather than behind it.
-        return (card + GAP).min(s.slot.map_or(f32::MAX, |r| r[3] - 2.0 * crate::toast::BOTTOM_INSET - crate::toast::PILL_MIN_H)).max(0.0);
+        return here(s).map(|(fid, ..)| (fid, Face::Card));
     }
-    match over_the_page(s) {
-        Some(_) => s.pills.measured.map_or(PILL_H, |m| m[1]) + GAP,
-        None => 0.0,
-    }
+    over_the_page(s).map(|(fid, _, shape)| (fid, Face::Over(shape)))
+}
+
+/// Over a box `tall`. In a window the box fills, a notice is at its top edge rather than behind it.
+fn over(s: &State, tall: f32) -> f32 {
+    (tall + GAP).min(s.slot.map_or(f32::MAX, |r| r[3] - 2.0 * crate::toast::BOTTOM_INSET - crate::toast::PILL_MIN_H)).max(0.0)
 }
 
 // ---- What the person does with it ---------------------------------------------------------------
@@ -539,10 +575,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= agent_task::start_next(s, clock);
     if let Some((g, (.., to))) = s.pills.from.as_mut().zip(s.pills.face) {
-        // Where `GROW` is by now, as Rune draws it: the next face starts from there.
-        let t = (clock - (g.until - GROW_SECS)).max(0.0) as f32 * std::f32::consts::TAU / 0.24;
-        let left = (1.0 + t) * (-t).exp();
-        g.at = [0, 1].map(|i| to[i] + (g.start[i] - to[i]) * left);
+        // The next face starts from there.
+        g.at = g.size(to, clock);
     }
     if s.pills.from.is_some_and(|g| clock >= g.until) {
         s.pills.from = None;
@@ -991,7 +1025,7 @@ pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let p = floating(s, &l, width(shape, w), true, cx.system_reduced_motion())?;
     let up = rise(s, PILL_H + crate::toast::BOTTOM_INSET + s.theme.layout.gutter, cx.system_reduced_motion());
     let place = || col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center();
-    let layer = el().key("agent-layer").transition(up).w_full().h_full().child(place().child(p));
+    let layer = el().key("agent-layer").transition(up).w_full().h_full().child(place().transition(Transition::none()).child(p));
     Some(match resting(s, fid, shape, cx.system_reduced_motion()) {
         Some(rest) => layer.child(place().key("agent-rest-layer").transition(Transition::none()).child(rest)),
         None => layer,
@@ -1302,5 +1336,55 @@ mod tests {
             sizes.push(rt.state.pills.measured.unwrap());
         }
         assert!(sizes.windows(2).all(|w| w[0] == w[1]), "{sizes:?}");
+    }
+
+    /// The pill's own window, with a run at work in it.
+    fn own_window(reduced_motion: bool, before: impl FnOnce(&mut State)) -> rune::Runtime<State> {
+        let mut s = State::demo();
+        (crate::scenes::SCENES.iter().find(|(n, _)| *n == "agent-pill").unwrap().1)(&mut s);
+        before(&mut s);
+        let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        rt.set_system_reduced_motion(reduced_motion);
+        rt.frame(0.0);
+        rt
+    }
+
+    fn drawn(rt: &rune::Runtime<State>) -> [f32; 4] {
+        let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("the pill");
+        assert!(e.opacity > 0.99, "it fades: {}", e.opacity);
+        e.rect
+    }
+
+    /// Live, the notice's window is moved by `clearance_at` while the box shrinks in the pill's:
+    /// it is never over the box, nor far from it.
+    #[test]
+    fn the_notices_window_rides_on_the_box_that_shrinks_in_the_pills() {
+        let mut rt = own_window(false, |s| {
+            let fid = s.pills.of(s.b.active_space).unwrap();
+            s.pills.face = Some((fid, Face::Card, [640.0, 317.0]));
+        });
+        let mut tall = vec![];
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+            let clock = std::cell::Cell::new(0.0);
+            rt.update(|s, tx| {
+                clock.set(tx.clock());
+                poll(s, tx.clock(), tx);
+                tx.live_only();
+            });
+            let (box_h, room) = (drawn(&rt)[3], clearance_at(&rt.state, clock.get()));
+            assert!(room >= box_h && room < box_h + 60.0, "the notice is {room} up, the box {box_h} tall: {tall:?}");
+            tall.push(box_h);
+        }
+        assert!(tall[0] > 200.0 && tall[29] < PILL_H + 1.0, "it shrinks: {tall:?}");
+    }
+
+    #[test]
+    fn under_reduce_motion_the_pills_own_window_shows_it_in_place() {
+        let mut rt = own_window(true, |_| ());
+        rt.frame(1.0 / 60.0);
+        let first = drawn(&rt);
+        rt.frame(0.5);
+        assert_eq!(first, drawn(&rt));
     }
 }

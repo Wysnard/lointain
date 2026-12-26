@@ -520,3 +520,109 @@ fn a_notice_over_the_agents_pill_comes_out_from_behind_it() {
     assert!(down.iter().all(|f| f.1 > 0.99 || f.0 >= pill[1]), "it fades in sight: {down:?}");
     assert!(down.iter().filter(|f| f.0 < pill[1] && f.0 > pill[1] - 5.0).count() <= 1, "its last points linger: {down:?}");
 }
+
+/// Judge's round 3, F1: the notice and the agent's box are one stack, whichever way the box goes.
+#[test]
+fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
+    // `late`: the notice comes up while the box is on its way.
+    for late in [false, true] {
+        let (mut rt, _) = working();
+        let say = |rt: &mut rune::Runtime<State>| {
+            rt.update(|s, tx| {
+                s.notify_success("Link copied");
+                tx.animated();
+            });
+        };
+        if !late {
+            say(&mut rt);
+            seen(&mut rt, "", 40);
+        }
+        for grows in [true, false] {
+            if grows { option_return(&mut rt) } else { press(&mut rt, Key::Escape) }
+            for n in 0..40 {
+                if late && n == 2 {
+                    say(&mut rt);
+                }
+                rt.frame(1.0 / 60.0);
+                let els = rt.elements();
+                let at = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
+                let Some(held) = at("agent-held") else { continue };
+                let (Some(notice), Some(cut)) = (at("notice"), at("notices")) else { continue };
+                // What shows of it ends where it does, or where it is cut.
+                let bottom = (notice[1] + notice[3]).min(cut[1] + cut[3]);
+                assert!(bottom <= held[1] + 1.0, "late {late}, grows {grows}, frame {n}: {notice:?} cut at {} over {held:?}", cut[1] + cut[3]);
+            }
+            if late {
+                rt.update(|s, tx| {
+                    s.dismiss_toast();
+                    tx.animated();
+                });
+                seen(&mut rt, "", 40);
+            }
+        }
+    }
+}
+
+/// Judge's round 3, F3. In the windows they have live: `agent_pill::tests`, `toast::tests`.
+#[test]
+fn under_reduce_motion_the_agents_box_and_a_notice_are_just_there() {
+    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
+    let settled = |rt: &mut rune::Runtime<State>, key: &str| {
+        // One frame to be laid out, one to take its own size.
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let now = boxes(rt, key, 1);
+        assert_eq!(now, boxes(rt, key, 20)[19..], "{key} is still on its way");
+        assert!(!now.is_empty(), "{key} is there");
+    };
+    option_return(&mut rt);
+    settled(&mut rt, "agent-pill");
+    option_return(&mut rt);
+    settled(&mut rt, "agent-card");
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    settled(&mut rt, "notice");
+    press(&mut rt, Key::Escape);
+    settled(&mut rt, "agent-pill");
+    settled(&mut rt, "notice");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(held(&rt, "notice").is_empty());
+
+}
+
+/// Judge's round 3, F2: back in the agent's Space, its pill is there as it is in its own window.
+#[test]
+fn the_pill_is_whole_when_its_space_comes_back() {
+    let (mut rt, pill) = working();
+    let here = rt.state.b.active_space;
+    let next = rt.state.b.spaces.iter().map(|s| s.id).find(|&i| i != here).unwrap();
+    for to in [next, here] {
+        rt.update(|s, tx| {
+            s.switch_space(to);
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(boxes(&mut rt, "agent-pill", 1), [pill]);
+}
+
+/// Judge's round 3, F5.
+#[test]
+fn the_sidebars_foot_stays_as_a_drag_starts() {
+    let mut rt = at_rest();
+    let tab = rt.state.b.current().active.unwrap();
+    let was = held(&rt, "spaces-zone");
+    rt.update(|s, tx| {
+        s.drag = Some(lointain::drag::Drag { item: lointain::drag::DragItem::Tab(tab), tab, over: None, last: None, at: Some([100.0, 300.0]), grab: [0.0, 0.0] });
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    let now = held(&rt, "spaces-zone");
+    assert!(!was.is_empty() && was.iter().all(|e| now.contains(e)), "it moved or faded");
+}

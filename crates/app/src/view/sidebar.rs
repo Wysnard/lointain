@@ -492,16 +492,13 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // shifting layout, while non-eligible areas return None so drops there go nowhere.
     // While the sidebar has the keys, its foot lists them.
     let spaces_el = if s.sidebar_keys.is_on() { crate::sidebar_keys::legend(s, l) } else { spaces_bar(s, l, reduced_motion, has_ext_dock) };
-    let dots = if s.drag.is_some() {
-        drag::item_target(
-            s,
-            el().key("spaces-zone").w_full().mt(-2.0).pt(2.0).mb(-6.0).pb(6.0).child(spaces_el),
-            |_, _| true,
-            |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
-        )
-    } else {
-        spaces_el
-    };
+    // In the same box with or without a drag, so that it stays where it is as one starts.
+    let dots = drag::item_target(
+        s,
+        el().key("spaces-zone").w_full().mt(-2.0).pt(2.0).mb(-6.0).pb(6.0).child(spaces_el),
+        |_, _| true,
+        |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
+    );
     // The agent of this Space, out of the way.
     c = c.under(crate::agent_pill::line(s, l).map(|line| drag::nowhere(s, line)));
     let mut c = c

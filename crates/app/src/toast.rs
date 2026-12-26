@@ -204,7 +204,8 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
             }
         });
     // What is in it is there with it: left alone, Rune fades each of its parts in.
-    Some(p.instant_entrances())
+    // It rides on the agent's box (`agent_pill::clearance`), on the same spring.
+    Some(p.instant_entrances().frame_motion(crate::agent_pill::GROW))
 }
 
 /// Inline bottom-center toast layer for headless snapshots and tests (`s.bar_inline`).

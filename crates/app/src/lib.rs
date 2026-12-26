@@ -142,7 +142,7 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
         }
         // Always there, so that a notice leaving is still cut where it came from.
         let (_, win_h) = cx.window_size();
-        let mut notices = rune::el().key("notices").absolute(0.0, 0.0).w_full().h((win_h - toast::edge(s).unwrap_or(0.0)).max(0.0)).frame_motion(rune::Anim::INSTANT);
+        let mut notices = rune::el().key("notices").absolute(0.0, 0.0).w_full().h((win_h - toast::edge(s).unwrap_or(0.0)).max(0.0)).frame_motion(agent_pill::GROW);
         if toast::edge(s).is_some() {
             notices = notices.clip_rounded(0.0);
         }
@@ -1096,7 +1096,10 @@ fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let mut card = card_rect(s, laid);
-        card[3] -= agent_pill::clearance(s);
+        card[3] -= agent_pill::clearance_at(s, clock);
+        if agent_pill::growing(s) {
+            tx.wake_after(Duration::ZERO);
+        }
         Some(toast::overlay_rect(card, s.toast_measured_size, toast::cap(s)))
     } else {
         None
