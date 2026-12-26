@@ -13,9 +13,9 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/extensions.rs:694  edit: the dock ignores the Spaces footer's overflow arrow. exit 101
-  killed    crates/app/src/extensions.rs:706  edit: a step moves two icons. exit 101
-  killed    crates/app/src/extensions.rs:721  edit: a popup whose button was out of view already closes on a step. exit 101
-  killed    crates/app/src/extensions.rs:737  edit: revealing an icon scrolls further than it must. exit 101
-  killed    crates/app/src/extensions.rs:807  edit: a swipe's momentum goes on scrolling the dock. exit 101
-  killed    crates/app/src/extensions.rs:757  edit: opening a popup does not scroll to its button. exit 101
+  killed    crates/app/src/extensions.rs:687  edit: the dock ignores the Spaces footer's overflow arrow. exit 101
+  killed    crates/app/src/extensions.rs:791  edit: the chevrons go the wrong way. exit 101
+  killed    crates/app/src/extensions.rs:704  edit: a popup whose button was out of view already closes on a step. exit 101
+  killed    crates/app/src/extensions.rs:717  edit: revealing an icon scrolls further than it must. exit 101
+  killed    crates/app/src/extensions.rs:775  edit: a popup points at a button an arrow took away. exit 101
+  killed    crates/app/src/extensions.rs:738  edit: opening a popup does not scroll to its button. exit 101

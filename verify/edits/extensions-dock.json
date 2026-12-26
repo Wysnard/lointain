@@ -7,27 +7,27 @@
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "(w.offset as isize + dir).clamp(0, max)",
-  "replace": "(w.offset as isize + 2 * dir).clamp(0, max)",
-  "why": "a step moves two icons"
+  "find": "on_dock_move(s, Move::Page(dir), still, tx);",
+  "replace": "on_dock_move(s, Move::Page(-dir), still, tx);",
+  "why": "the chevrons go the wrong way"
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "is_some_and(|i| w.range().contains(&i) && !after.contains(&i))",
-  "replace": "is_some_and(|i| !after.contains(&i))",
+  "find": "is_some_and(|i| before.range().contains(&i) && !after.range().contains(&i))",
+  "replace": "is_some_and(|i| !after.range().contains(&i))",
   "why": "a popup whose button was out of view already closes on a step"
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "set_dock_offset(s, if i < w.offset { i } else { i + 1 - w.visible })",
-  "replace": "set_dock_offset(s, i)",
+  "find": "s.ext_dock.scroll.reveal(w.list(), i);",
+  "replace": "s.ext_dock.scroll.show(w.list(), i);",
   "why": "revealing an icon scrolls further than it must"
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "    if ev.precise && ev.momentum {\n        return true;\n    }\n",
-  "replace": "",
-  "why": "a swipe's momentum goes on scrolling the dock"
+  "find": "    let used = s.ext_dock.scroll.go(w.list(), what, still, tx);\n    dock_moved(s, w);",
+  "replace": "    let used = s.ext_dock.scroll.go(w.list(), what, still, tx);",
+  "why": "a popup points at a button an arrow took away"
  },
  {
   "file": "crates/app/src/extensions.rs",

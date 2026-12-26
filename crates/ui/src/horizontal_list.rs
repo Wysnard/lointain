@@ -293,7 +293,8 @@ pub fn window(fit: Fit, scroll: &ListScroll, keep: Option<usize>, items: Vec<El>
     let strip = row().key("strip").pin(Some(RING - scroll.at(fit)), Some(0.0), None, None).h_full().center_y().gap(fit.gap).children(items.collect::<Vec<_>>());
     // At rest the edge is hard: nothing is cut there, and a focus ring shows whole.
     let soft = if scroll.moving { FADE } else { 0.0 };
-    el().w(fit.width() + RING * 2.0).h(fit.side).mx(-RING).shrink_by(0.0).clip_fade_x_edges(soft, soft).child(strip)
+    // Over the arrows, whose hover would cover the room for the ring.
+    el().w(fit.width() + RING * 2.0).h(fit.side).mx(-RING).shrink_by(0.0).clip_fade_x_edges(soft, soft).paint_order(1).child(strip)
 }
 
 type Around<'a> = Box<dyn Fn(isize, El) -> El + 'a>;
@@ -529,5 +530,6 @@ mod tests {
         assert_eq!(n(Fit::with_arrows(5, 124.0, SIDE, 4.0)), (2, true));
         assert_eq!(n(Fit::with_arrows(5, 10.0, SIDE, 4.0)), (1, true), "always one");
         assert_eq!(Fit::new(9, 3, SIDE, 4.0).width(), 92.0);
+        assert_eq!((n(Fit::new(5, 0, SIDE, 4.0)), n(Fit::new(0, 3, SIDE, 4.0))), ((1, true), (0, false)), "one shows whatever is asked, unless there is none");
     }
 }

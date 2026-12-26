@@ -692,13 +692,6 @@ pub fn dock_window(s: &State) -> DockWindow {
     DockWindow { total, fit, visible, offset, scroll, lead }
 }
 
-/// Moves the dock by `dir` icons, clamped to the ends. True when it moved.
-pub fn step_dock(s: &mut State, dir: isize) -> bool {
-    let w = dock_window(s);
-    s.ext_dock.scroll.step(w.list(), dir);
-    dock_moved(s, w)
-}
-
 /// After the dock was at `before`: true when it shows other buttons now. An open popup whose button
 /// was in the window and left it closes with it, so it never points at a button that is gone; a
 /// popup whose button was already out of view stays (nothing it pointed at moved).
@@ -1663,12 +1656,14 @@ mod tests {
         let mut st = State::demo();
         st.extensions = fake(12);
         let ids: Vec<String> = st.extensions.iter().map(|e| e.id.clone()).collect();
+        let notch = Move::Wheel(rune::WheelEvent::new(0.0, -10.0).notch(true));
         st.popover = Some(ids[11].clone());
-        assert!(step_dock(&mut st, 1));
+        assert!(on_dock_move(&mut st, notch, false, &mut rune::Tx::default()));
+        assert_eq!(st.ext_dock.scroll.first, 1);
         assert_eq!(st.popover.as_deref(), Some(ids[11].as_str()), "out of view before and after: kept");
         st.ext_dock.scroll.first = 0;
         st.popover = Some(ids[0].clone());
-        assert!(step_dock(&mut st, 1));
+        assert!(on_dock_move(&mut st, notch, false, &mut rune::Tx::default()));
         assert_eq!(st.popover, None, "left the view: closed");
     }
 

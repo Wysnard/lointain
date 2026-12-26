@@ -1,0 +1,17 @@
+[
+ {"file":"crates/ui/src/horizontal_list.rs","find":"self.step(fit, dir * fit.visible as isize)","replace":"self.step(fit, dir * (fit.visible as isize + 1))","why":"an arrow passes over an item"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"self.step(fit, dir * fit.visible as isize)","replace":"self.step(fit, dir)","why":"an arrow moves one item"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"self.first = first.min(fit.last_first());","replace":"self.first = first;","why":"the row goes past its end"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"first < fit.last_first() }","replace":"first <= fit.last_first() }","why":"Next stays lit at the end"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"{ i + 1 - fit.visible }","replace":"{ i }","why":"reveal moves further than it needs, or past the end"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"(was + on).clamp(0.0, fit.last_first() as f32 * fit.pitch())","replace":"(was + on).max(0.0)","why":"a swipe runs past the last item"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"(at / fit.pitch()).round() as usize","replace":"(at / fit.pitch()).floor() as usize","why":"the first item is not the nearest one"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"let on = -if","replace":"let on = if","why":"a swipe goes the other way"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"self.rest_at = self.moving.then_some(due);","replace":"self.rest_at = (self.moving && !held).then_some(due);","why":"fingers that never report lifting leave the row between two items"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"let due = tx.clock() + if held { HELD_REST } else { REST };","replace":"let due = tx.clock();","why":"the row settles under the fingers"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"        let off = self.pull != 0.0;\n        self.settle();","replace":"        let off = self.pull != 0.0;\n        self.rest_at = None;","why":"the row never comes to rest on whole items"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"        if !fit.overflows() {\n            self.settle();\n            return false;\n        }","replace":"","why":"a list with everything in view keeps the wheel from the page"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"visible: visible.max(1).min(total)","replace":"visible: visible.min(total)","why":"with no room, no item shows and none can be reached"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"Fit::within(total, width - 2.0 * ARROW, side, gap)","replace":"Fit::within(total, width, side, gap)","why":"the arrows have no room of their own"},
+ {"file":"crates/ui/src/horizontal_list.rs","find":"if ev.notch || self.wheel.abs() >= WHEEL_STEP {","replace":"if self.wheel.abs() >= WHEEL_STEP {","why":"a short notch of the wheel does nothing"}
+]

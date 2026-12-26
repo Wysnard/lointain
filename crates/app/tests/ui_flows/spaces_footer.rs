@@ -904,3 +904,89 @@ fn active_space_dot_wears_a_separated_selection_ring() {
         }
     }
 }
+
+/// Wherever a swipe has the row, between two dots too: a click, a drop and a reorder act on the dot
+/// under the pointer.
+#[test]
+fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
+    let centre = |rt: &Runtime<State>, id: SpaceId| {
+        let r = rect_of(rt, &format!("space-{}", id.0)).unwrap();
+        (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+    };
+    for dx in [-6.0_f32, -13.0, -15.0, -28.0, -47.0, -97.0, -160.0, -400.0] {
+        let swiped = || {
+            let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
+            let ids: Vec<SpaceId> = rt.state.b.spaces.iter().map(|s| s.id).collect();
+            let (x, y) = centre(&rt, ids[1]);
+            rt.wheel_event(WheelEvent::new(dx, 0.0).at(x, y).precise(true).phase(GesturePhase::Began));
+            rt.frame(1.0 / 60.0);
+            (rt, ids)
+        };
+        for slot in 0..4 {
+            let ctx = format!("swiped {dx}, dot {slot}");
+            // A click.
+            let (mut rt, _) = swiped();
+            let id = visible_space_ids(&rt)[slot];
+            let (x, y) = centre(&rt, id);
+            rt.pointer_move(x, y);
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(rt.state.b.active_space, id, "{ctx}: a click");
+            // A tab lifted right after the swipe, and dropped on a dot.
+            let (mut rt, ids) = swiped();
+            let tab = rt.state.b.current().tabs[0];
+            lift_key(&mut rt, &format!("tab-{}", tab.0));
+            let id = visible_space_ids(&rt)[slot];
+            if id != ids[0] {
+                let (x, y) = centre(&rt, id);
+                rt.pointer_move(x, y);
+                rt.frame(1.0 / 60.0);
+                assert_eq!(rt.state.drag.unwrap().over, Some(Spot::Space(id)), "{ctx}: a drop's target");
+                rt.frame(1.0);
+                rt.frame(1.0);
+                assert_eq!(centre(&rt, id), (x, y), "{ctx}: the row stands still while a dot is aimed at");
+                rt.pointer_up(x, y);
+                rt.frame(1.0 / 60.0);
+                assert_eq!(rt.state.b.tab(tab).unwrap().space, id, "{ctx}: a drop");
+            }
+            // A dot moved one place to the left.
+            let (mut rt, ids) = swiped();
+            let id = visible_space_ids(&rt)[slot];
+            let at = ids.iter().position(|i| *i == id).unwrap();
+            if slot > 0 {
+                let (x, y) = centre(&rt, id);
+                rt.pointer_move(x, y);
+                rt.pointer_down(x, y);
+                rt.pointer_move(x - DOT_SIZE, y);
+                rt.frame(1.0 / 60.0);
+                let r = rt.state.spaces_footer.reorder.expect("lifted");
+                assert_eq!((r.id, r.target_index), (id, at - 1), "{ctx}: a dot dragged by one place");
+                let lifted = centre(&rt, id).0;
+                // The first place is as far left as a dot goes.
+                if slot > 1 {
+                    assert!((lifted - (x - DOT_SIZE)).abs() < 0.6, "{ctx}: the dot stays under the pointer: {lifted}, not {}", x - DOT_SIZE);
+                }
+                rt.pointer_up(x - DOT_SIZE, y);
+                rt.frame(1.0 / 60.0);
+                assert_eq!(rt.state.b.normal_space_order()[at - 1], id, "{ctx}: a reorder");
+            }
+        }
+    }
+}
+
+/// A narrower sidebar holds fewer dots: the Space on screen is still one of them.
+#[test]
+fn the_active_dot_stays_in_view_when_the_sidebar_narrows() {
+    let mut s = make_spaces_state(10, 252.0, "left");
+    let last_in_view = s.b.spaces[3].id;
+    s.b.switch_space(last_in_view).unwrap();
+    spaces_footer::reveal_active(&mut s);
+    let mut rt = runtime_for(s, (1280.0, 1024.0));
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0);
+    for width in [208.0, 160.0, 252.0] {
+        rt.update(|s, _| s.theme.layout.sidebar_width = width);
+        settle(&mut rt);
+        assert!(visible_space_ids(&rt).contains(&last_in_view), "sidebar {width}");
+    }
+}
