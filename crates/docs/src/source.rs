@@ -19,7 +19,7 @@ const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
 const AGENT_PILL: &str = include_str!("../../ui/src/agent_pill.rs");
-const EXAMPLES:&str = include_str!("examples.rs");
+const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
 #[derive(Clone, Debug, PartialEq, Eq)]

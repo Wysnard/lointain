@@ -3,6 +3,7 @@
 //! what to know. A page shows the ones its prefix starts (`pages.rs`); `do_…` and `dont_…` are the
 //! pairs in "When to use it".
 
+use lointain_core::agent_pill::Phase;
 use lointain_ui::agent_pill::{self, AgentPill, Says};
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
@@ -1345,21 +1346,16 @@ examples! {
         let minimize = agent_pill::put_away(l, false, cancel);
         let yes = Button::new(l, "Book it").press(save);
         let no = Button::new(l, "Not now").press(cancel);
-        let see = Button::new(l, "See the page").quiet().press(open);
         let both = [("Book it", yes), ("Not now", no)];
-        let answers = agent_pill::answers("both".into(), width, both, Some(see));
-        let body = agent_pill::body()
-            .pb(16.0)
-            .gap(4.0)
-            .child(agent_pill::question(l, "“Book Larch Hut for €148?”"))
-            .child(agent_pill::note(l, "“One night for two, with dinner.”", 13.0))
-            .child(answers.pt(8.0));
+        let answers = agent_pill::answers("both".into(), width, both, None);
+        let (said, about) = ("“Book Larch Hut for €148?”", "“One night for two, with dinner.”");
+        let asks = agent_pill::asks(l, said, about, Some(answers));
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
             .max_w(width)
             .child(agent_pill::head(l, mark, asked, None, [minimize]))
-            .child(body);
+            .child(agent_pill::grown(width, asks, [agent_pill::asks_foot(l, "⌥↵")]).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), false)
     }
 
@@ -1367,23 +1363,21 @@ examples! {
     /// A sentence first, then the rest of it. It stays until it is closed, and one press makes it
     /// a single line again.
     fn agent_pill_answer(l, _) {
+        let width = 440.0;
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::collapse(l, cancel);
         let close = agent_pill::put_away(l, true, cancel);
+        let sentence = agent_pill::sentence(l, "Larch Hut is booked for two.");
         let rest = "- €148 with dinner, paid when you arrive\n- Check in before 18:00";
-        let body = agent_pill::body()
-            .pb(16.0)
-            .gap(6.0)
-            .child(agent_pill::sentence(l, "Larch Hut is booked for two."))
-            .child(agent_pill::rest(l, rest));
+        let answer = agent_pill::answer(l, sentence, Some(rest), None);
         let more = agent_pill::follow_up(l, "", "⌥↵").on_press(open);
+        let foot = agent_pill::foot(l).child(agent_pill::copy(l, "", save));
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
-            .max_w(440.0)
+            .max_w(width)
             .child(agent_pill::head(l, mark, asked, None, [smaller, close]))
-            .child(body)
-            .child(more);
+            .child(agent_pill::grown(width, answer, [more, foot]).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), false)
     }
 
@@ -1391,32 +1385,28 @@ examples! {
     /// Its card, once the person opens it: what the agent is at, the pages it used, and a line to
     /// type in. The foot says what the keys do.
     fn agent_pill_card(l, s) {
+        let width = 440.0;
         let mark = agent_pill::spark(l, 18.0);
         let minimize = agent_pill::put_away(l, false, cancel);
-        let page = |title, said, on| {
+        let page = |title, said, n| {
             let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            agent_pill::choice(l, title, said, lead, on).label(title).on_press(open)
+            let row = agent_pill::choice(l, title, said, lead, n == 1, Some(n));
+            row.label(title).on_press(open)
         };
-        let field = agent_pill::field(l, &s.task, "Add or change something")
+        let pages = vec![page("Lake Hut", "“full on 12 July”", 1), page("Stone Hut", "“no dinner, €96”", 2)];
+        let field = agent_pill::field(l, &s.task, agent_pill::prompt(Phase::Works))
             .key("task")
             .on_edit(|s: &mut State| &mut s.task);
-        let foot = agent_pill::foot(l)
-            .child(Button::new(l, "Stop").small().quiet().press(cancel))
-            .child(spacer())
-            .child(bar::hint(l, "esc", "Back"));
-        let asked = "Find a hut near the lakes for two";
+        let stop = agent_pill::stop(l, cancel);
+        let foot = agent_pill::card_foot(l, Phase::Works, width, 2, Some(stop), None, Some("⌥↵"));
         let now = agent_pill::sentence(l, "“Comparing three huts”");
-        let pages = col().w_full().px(8.0).pb(6.0)
-            .child(page("Lake Hut", "“full on 12 July”", true))
-            .child(page("Stone Hut", "“no dinner, €96”", false));
+        let asked = "Find a hut near the lakes for two";
+        let say = Some(agent_pill::say(l, field));
         let inside = col()
             .w_full()
-            .max_w(440.0)
+            .max_w(width)
             .child(agent_pill::head(l, mark, asked, Some("1 min"), [minimize]))
-            .child(agent_pill::body().pb(8.0).child(now))
-            .child(pages)
-            .child(agent_pill::say(l, field))
-            .child(foot);
+            .child(agent_pill::card(width, 300.0, [now], pages, say, foot).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 

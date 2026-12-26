@@ -88,5 +88,11 @@
   "find": "Phase::Asks(_) => self.answer(Answer::Words),",
   "replace": "Phase::Asks(_) => self.answer(Answer::Yes),",
   "why": "any words count as a yes"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "matches!(rows[*i], Row::Page(_)) && char::from_digit",
+  "replace": "char::from_digit",
+  "why": "⌘0 answers a question"
  }
 ]

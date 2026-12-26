@@ -439,7 +439,8 @@ fn still_card(html: &str) -> String {
         html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
     });
     let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
-    let words = r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">Add or change something</p>"#;
+    let words = lointain_ui::agent_pill::prompt(lointain_core::agent_pill::Phase::Works);
+    let words = format!(r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">{words}</p>"#);
     format!("{}{words}{}", &html[..at], &html[at..])
 }
 

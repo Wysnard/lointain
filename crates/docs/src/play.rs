@@ -812,7 +812,7 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
     });
     let shows = shows.key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_pill::view(v, l, w), 0.0), col().w_full().px(18.0).py(14.0).gap(12.0).child(turn).child(shows)]).role("group").label("An agent’s pill to use");
-    let limits = "Answer its question, minimize it, or press the line to open its card and type. ⌥↵ opens the card and puts it away; on the card the arrows choose, Return runs and Escape goes back. In the browser the agent moves on by itself, wears its own mark instead of the spark, and a new question takes no press for a second and a half, so nobody answers what they have not read.";
+    let limits = "Answer its question, minimize it, or press the line to open its card and type. After a press in it, ⌥↵ opens the card and puts it away; on the card the arrows choose, Return runs and Escape goes back. ⌘1 to ⌘9 may belong to the browser you read this in. In the browser the agent moves on by itself, wears its own mark instead of the spark, and a new question takes no press for a second and a half, so nobody answers what they have not read.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

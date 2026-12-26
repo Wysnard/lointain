@@ -20,10 +20,10 @@ use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentPill, GROW_SPRING, HEAD_H, MIN_H as PILL_H, Says};
+use lointain_ui::agent_pill::{self as ui_pill, AgentPill, CARD_W, GROWN_W, GROW_SPRING, HEAD_H, MIN_H as PILL_H, PILL_W, Says};
 use lointain_ui::bar as ui_bar;
 use lointain_ui::button::{Button, IconButton};
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
 
 use crate::agent_rows::{self, Act, Running};
 use crate::agent_task;
@@ -35,10 +35,6 @@ pub use lointain_ui::agent_pill::{GROW, LINE_H, RADIUS};
 
 /// Between it and a notice over it.
 pub const GAP: f32 = 10.0;
-/// The widest the pill, and the grown card, get.
-const PILL_W: f32 = 660.0;
-const GROWN_W: f32 = 600.0;
-const CARD_W: f32 = 640.0;
 /// The tabs the card lists, which ⌘1 to ⌘9 go to.
 const MAX_ROWS: usize = 9;
 
@@ -917,34 +913,24 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
 /// The answer: its sentence, then the rest of it, at most `lines` of it where it cannot scroll.
 fn answer(l: &Look, f: &Folder, lines: Option<usize>, first: First) -> El {
     let sentence = ending(f).0;
-    let out = col().w_full().gap(6.0).child(first.of(ui_pill::sentence(l, sentence.clone()).key("agent-answer").selectable(true).max_lines(4)));
-    let Some(task) = f.task.as_deref().filter(|t| t.has_more()) else { return out };
-    let all = agent_task::answer_text(task);
-    let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
-    let rest = ui_pill::rest(l, rest).key("agent-answer-rest").selectable(true);
-    out.child(match lines {
-        Some(n) => rest.max_lines(n),
-        None => rest,
-    })
+    let all = f.task.as_deref().filter(|t| t.has_more()).map(agent_task::answer_text);
+    let rest = all.as_deref().map(|all| all.trim_start().strip_prefix(&sentence).map_or(all, str::trim_start));
+    ui_pill::answer(l, first.of(ui_pill::sentence(l, sentence.clone())), rest, lines)
 }
 
 fn copy(l: &Look, fid: FolderId, keys: &str) -> El {
-    Button::new(l, "Copy").small().quiet().keys(keys).press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)).key("agent-copy").into()
+    ui_pill::copy(l, keys, move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx))
 }
 
 /// Why it has no answer, and what to do about it.
 fn failure(s: &State, l: &Look, f: &Folder) -> El {
     let fid = f.id;
     let Some((task, outcome)) = f.task.as_deref().zip(agent_rows::unanswered(f)) else { return el() };
-    let mut out = col().w_full().gap(4.0).child(ui_pill::question(l, outcome.line()).key("agent-failed")).child(ui_pill::note(l,format!("{} Your request is kept.", outcome.next()), 13.5));
-    if let Some(d) = task.detail.as_ref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed)) {
-        out = out.child(ui_pill::note(l, format!("“{d}”"), 13.0).max_lines(3));
-    }
-    let mut buttons = row().w_full().pt(8.0).gap(8.0).center_y();
-    for (i, act) in agent_rows::fixes(s, f).into_iter().enumerate() {
-        buttons = buttons.child(Button::new(l, act.words()).primary_if(i == 0).press(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx)).key(format!("agent-{}", act.name())));
-    }
-    out.child(buttons)
+    let detail = task.detail.as_deref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed));
+    let buttons = agent_rows::fixes(s, f).into_iter().enumerate().map(|(i, act)| {
+        Button::new(l, act.words()).primary_if(i == 0).press(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx)).key(format!("agent-{}", act.name()))
+    });
+    ui_pill::failed(l, outcome.line(), outcome.next(), detail, buttons)
 }
 
 /// The face `face` is about to take the place of: not laid out yet, it is drawn at that one's size.
@@ -1066,22 +1052,22 @@ fn rise(s: &State, by: f32, reduced_motion: bool) -> Transition {
 fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32, first: First) -> El {
     let (fid, keys) = (f.id, s.keymap.hint("agent.open"));
     let inner = match asked(s, fid) {
-        Some((question, note)) => col().w_full().gap(4.0).child(ui_pill::question(l, question).key("agent-question")).child(ui_pill::note(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
+        Some((question, note)) => ui_pill::asks(l, question, note, Some(answers(s, l, fid, max_w))),
         None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 }), first),
         None => failure(s, l, f),
     };
-    let mut c = col().w(max_w).child(ui_pill::body().pb(16.0).child(inner));
+    let mut feet = vec![];
     if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
-        c = c.child(ui_pill::foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
+        feet.push(ui_pill::asks_foot(l, &keys));
     }
     if phase == Phase::Answered && !from_outside(f) {
         let draft = s.pills.drafts.get(&fid).map(String::as_str).unwrap_or("");
-        let input = ui_pill::follow_up(l, draft, &keys).key("agent-follow-up").on_press(open);
-        c = c.child(input).child(ui_pill::foot(l).child(copy(l, fid, "")));
-    } else if phase == Phase::Answered && ending(f).1 {
-        c = c.child(ui_pill::foot(l).child(copy(l, fid, "")));
+        feet.push(ui_pill::follow_up(l, draft, &keys).key("agent-follow-up").on_press(open));
     }
-    c
+    if phase == Phase::Answered && ending(f).1 {
+        feet.push(ui_pill::foot(l).child(copy(l, fid, "")));
+    }
+    ui_pill::grown(max_w, inner, feet)
 }
 
 /// The pill or the grown card, over the page.
@@ -1200,54 +1186,20 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     let run = agent_rows::running(s, f);
     let list = rows(s);
 
-    let mut body = ui_pill::body().pb(8.0).gap(4.0);
     // What the head, the field and the foot leave: more than that scrolls.
     let room = (page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 460.0);
-    body = match phase {
+    let said: Vec<El> = match phase {
         Phase::Works => {
-            let mut b = body;
-            if let Some(r) = &run {
-                b = b.child(first.of(ui_pill::sentence(l, step(s, fid, r)).key("agent-now").max_lines(2)));
-            }
-            if let Some((task, w)) = task.and_then(|t| Some((t, t.added.last()?))) {
-                let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
-                b = b.child(ui_pill::note(l, format!("You added: “{w}”{more}. {}", if agent_task::heard(s, fid) { "It has this" } else { "It hears this at its next step" }), 13.0).key("agent-added").max_lines(2));
-            }
-            if let Some(line) = next_line(s, l, "Next") {
-                b = b.child(line);
-            }
-            b
+            let now = run.as_ref().map(|r| first.of(ui_pill::sentence(l, step(s, fid, r)).key("agent-now").max_lines(2)));
+            let added = task.and_then(|t| ui_pill::added(l, &t.added, agent_task::heard(s, fid)));
+            now.into_iter().chain(added).chain(next_line(s, l, "Next")).collect()
         }
-        Phase::Asks(_) => match asked(s, fid) {
-            Some((question, note)) => body.child(ui_pill::question(l, question).key("agent-question")).child(ui_pill::note(l, note, 13.0)),
-            None => body,
-        },
-        Phase::Answered => {
-            let mut b = body.child(answer(l, f, None, first));
-            if let Some(line) = next_line(s, l, "Next, once you close this") {
-                b = b.child(line);
-            }
-            b
-        }
-        Phase::Failed => body.child(failure(s, l, f)),
+        Phase::Asks(_) => asked(s, fid).map(|(question, note)| ui_pill::asks(l, question, note, None)).into_iter().collect(),
+        Phase::Answered => [answer(l, f, None, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
+        Phase::Failed => vec![failure(s, l, f)],
     };
-
-    let mut c = col().w(w);
-    let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).child(body);
-    if !list.is_empty() {
-        let mut out = col().w_full().px(8.0).pb(6.0);
-        for (i, r) in list.iter().enumerate() {
-            out = out.child(card_row(s, l, fid, phase, i, *r));
-        }
-        inside = inside.child(out);
-    }
-    c = c.child(inside);
-    let placeholder = match phase {
-        Phase::Works => "Add or change something: it keeps working",
-        Phase::Asks(_) => "Or answer in your own words",
-        Phase::Answered => "Ask a follow-up",
-        Phase::Failed => "Or ask something else",
-    };
+    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, fid, phase, i, *r)).collect();
+    let placeholder = ui_pill::prompt(phase);
     let field = if live {
         ui_pill::field(l, &s.bar.query, placeholder).key(crate::bar::INPUT).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
                 // What is typed now is the choice.
@@ -1258,54 +1210,30 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     } else {
         text(placeholder).font(l.font(14.0, 450.0)).color(pal.muted).truncate().grow(1.0).min_w(0.0)
     };
-    c = if outside && live {
+    let say = if outside && live {
         // It takes no words, so there is no field: the card itself has the keys.
         let said = if matches!(phase, Phase::Asks(_)) { "Arrows choose an answer, Return gives it" } else { "Your agent takes no words here" };
-        c.child(el().key(crate::bar::INPUT).role("group").label(said).absolute(0.0, 0.0).size(1.0, 1.0).focusable(true).autofocus().on_key(on_key))
+        Some(el().key(crate::bar::INPUT).role("group").label(said).absolute(0.0, 0.0).size(1.0, 1.0).focusable(true).autofocus().on_key(on_key))
     } else if outside {
-        c
+        None
     } else {
-        c.child(ui_pill::say(l, field))
+        Some(ui_pill::say(l, field))
     };
 
-    let (narrow, task_folder) = (w < 520.0, f);
-    let act = |keys: &str, what: &'static str| ui_bar::hint(l, keys, what);
-    let mut f = ui_pill::foot(l);
-    match phase {
-        Phase::Works => {
-            if !list.is_empty() && !narrow {
-                f = f.child(act(&if list.len() == 1 { "⌘1".to_string() } else { format!("⌘1–{}", list.len()) }, "Go to a tab"));
-            }
-            f = f.child(Button::new(l, "Stop").small().quiet().keys("⌘.").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx)).key("agent-stop"));
-        }
-        Phase::Asks(_) => {
-            f = f.child(act("↑↓", "Choose"));
-            let typed = !s.bar.query.text.trim().is_empty();
-            if s.bar.sel < list.len() || typed {
-                let what = match list.get(s.bar.sel) {
-                    Some(CardRow::Tab(_)) => "Go there",
-                    None if s.pills.answers.is_none() => "Add",
-                    _ => "Answer",
-                };
-                f = f.child(act("↵", what));
-            }
-        }
-        Phase::Answered => {
-            if ending(task_folder).1 {
-                f = f.child(copy(l, fid, "⌘C"));
-            }
-        }
-        Phase::Failed => {
-            if let Some(first) = agent_rows::fixes(s, task_folder).first() {
-                f = f.child(act("↵", first.words()));
-            }
-        }
-    }
-    f = f.child(spacer());
-    if !phase.over() {
-        f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
-    }
-    Some(c.child(f.child(act("esc", if phase.over() { "Let go" } else if narrow { "Back" } else { "Back to your page" }))))
+    let button = match phase {
+        Phase::Works => Some(ui_pill::stop(l, move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx))),
+        Phase::Answered if ending(f).1 => Some(copy(l, fid, "⌘C")),
+        _ => None,
+    };
+    let enter = match (phase, list.get(s.bar.sel)) {
+        (Phase::Asks(_), Some(CardRow::Tab(_))) => Some("Go there"),
+        (Phase::Asks(_), Some(_)) => Some("Answer"),
+        (Phase::Asks(_), None) if !s.bar.query.text.trim().is_empty() => Some(if s.pills.answers.is_none() { "Add" } else { "Answer" }),
+        (Phase::Failed, _) => agent_rows::fixes(s, f).first().map(|act| act.words()),
+        _ => None,
+    };
+    let foot = ui_pill::card_foot(l, phase, w, list.len(), button, enter, Some(&s.keymap.hint("agent.open")));
+    Some(ui_pill::card(w, room, said, rows, say, foot))
 }
 
 /// The open card, in the bar's window.
@@ -1313,7 +1241,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
     let root = el().w_full().h_full();
     let Some((fid, phase, _)) = here(s) else { return root };
     let Some(f) = folder(s, fid) else { return root };
-    let area =page_area(s, win);
+    let area = page_area(s, win);
     let w = (area[2] - 2.0 * crate::toast::SIDE_MARGIN).clamp(260.0, CARD_W);
     let Some(rest) = card_rest(s, l, f, phase, w, area[3], First::Said) else { return root };
     let time = agent_rows::running(s, f).map(|r| r.time);
@@ -1331,8 +1259,8 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
 
 fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardRow) -> El {
     let on = s.bar.sel == i;
-    let line = |title: &str, detail: &str, mark: El| ui_pill::choice(l, title, detail, mark, on).key(format!("agent-row-{i}"));
-    let mut out = match r {
+    let line = |title: &str, detail: &str, mark: El| ui_pill::choice(l, title, detail, mark, on, number(&rows(s), i)).key(format!("agent-row-{i}"));
+    let out = match r {
         CardRow::Answer(id, yes) => {
             let Some(q) = s.agent_rows.desk.on(fid).filter(|q| q.id == id) else { return el() };
             let label = if yes { q.yes.clone() } else { q.no.clone() };
@@ -1358,9 +1286,6 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
             line(&title, &detail, crate::view::favicon(s, l, id, 16.0)).label(format!("{title}, {detail}"))
         }
     };
-    if let Some(n) = number(&rows(s), i) {
-        out = out.child(ui_bar::row_number(l, n, false));
-    }
     out.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx))
 }
 

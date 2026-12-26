@@ -3,7 +3,8 @@
 //! type, and shrinks to a line in the sidebar or the top strip when it is out of the way. Which
 //! shape it has is `lointain_core::agent_pill`; this is how each one is drawn.
 
-use rune::{Align, Cursor, El, Spring, TextEdit, Transition, Tx, col, icon, row, text, text_input};
+use lointain_core::agent_pill::Phase;
+use rune::{Align, Cursor, El, ScrollSpec, Spring, TextEdit, Transition, Tx, col, icon, row, spacer, text, text_input};
 
 use crate::button::{Button, IconButton};
 use crate::sidebar::{RowFill, tab_row_fill};
@@ -17,6 +18,10 @@ pub const MIN_H: f32 = 42.0;
 pub const HEAD_H: f32 = 40.0;
 /// How tall it is as a line at the sidebar's foot.
 pub const LINE_H: f32 = 38.0;
+/// The widest the pill, the box it grows into and the card get.
+pub const PILL_W: f32 = 660.0;
+pub const GROWN_W: f32 = 600.0;
+pub const CARD_W: f32 = 640.0;
 /// How long it takes to grow and shrink, as a spring's response.
 pub const GROW_SPRING: f32 = 0.24;
 /// How it grows into the box or the card, and back.
@@ -41,7 +46,7 @@ pub struct AgentPill<'a> {
 impl<'a> AgentPill<'a> {
     /// The agent's mark, and what it is doing or the answer it gave.
     pub fn new(l: &'a Look, mark: El, words: impl Into<String>) -> Self {
-        AgentPill { l, mark, words: words.into(), time: None, keys: "", buttons: Vec::new(), width: 660.0 }
+        AgentPill { l, mark, words: words.into(), time: None, keys: "", buttons: Vec::new(), width: PILL_W }
     }
 
     /// How long it has worked. Leave it out once it is over.
@@ -82,7 +87,7 @@ impl<'a> AgentPill<'a> {
         r.children(self.buttons)
     }
 
-    /// The pill.
+    /// The pill in its box. One that grows takes `face` instead.
     pub fn view(self) -> El {
         let l = self.l;
         shell(l, self.face()).role("status").label("Your agent")
@@ -199,6 +204,53 @@ pub fn answers(key: String, width: f32, [yes, no]: [(&str, El); 2], see: Option<
     r.child(see)
 }
 
+/// The question, what there is to know about it, and its `answers` where they are buttons.
+pub fn asks(l: &Look, said: impl Into<String>, about: impl Into<String>, answers: Option<El>) -> El {
+    col().w_full().gap(4.0).child(question(l, said).key("agent-question")).child(note(l, about, 13.0)).children(answers.map(|a| a.pt(8.0)))
+}
+
+/// The answer: its `sentence`, then the rest of it, at most `lines` of it where it cannot scroll.
+pub fn answer(l: &Look, sentence: El, more: Option<&str>, lines: Option<usize>) -> El {
+    let more = more.map(|m| {
+        let m = rest(l, m).key("agent-answer-rest").selectable(true);
+        match lines {
+            Some(n) => m.max_lines(n),
+            None => m,
+        }
+    });
+    col().w_full().gap(6.0).child(sentence.key("agent-answer").selectable(true).max_lines(4)).children(more)
+}
+
+/// Why there is no answer, what to do about it, what the agent said last, and the buttons that
+/// mend it.
+pub fn failed(l: &Look, why: &str, next: &str, detail: Option<&str>, buttons: impl IntoIterator<Item = El>) -> El {
+    col().w_full().gap(4.0)
+        .child(question(l, why).key("agent-failed"))
+        .child(note(l, format!("{next} Your request is kept."), 13.5))
+        .children(detail.map(|d| note(l, format!("“{d}”"), 13.0).max_lines(3)))
+        .child(row().w_full().pt(8.0).gap(8.0).center_y().children(buttons))
+}
+
+/// The box under its head: what is `inside`, then the lines at its foot.
+pub fn grown(width: f32, inside: El, feet: impl IntoIterator<Item = El>) -> El {
+    col().w(width).child(body().pb(16.0).child(inside)).children(feet)
+}
+
+/// The foot of a question: the shortcut that opens the card to answer it.
+pub fn asks_foot(l: &Look, keys: &str) -> El {
+    foot(l).child(bar::hint(l, keys, "Answer with the keyboard"))
+}
+
+/// Copies the answer.
+pub fn copy<S: 'static>(l: &Look, keys: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    Button::new(l, "Copy").small().quiet().keys(keys).press(f).key("agent-copy")
+}
+
+/// Stops the agent.
+pub fn stop<S: 'static>(l: &Look, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    Button::new(l, "Stop").small().quiet().keys("⌘.").press(f).key("agent-stop")
+}
+
 /// The line under an answer that opens the card to ask more. `draft` is what was typed there and
 /// not sent.
 pub fn follow_up(l: &Look, draft: &str, keys: &str) -> El {
@@ -207,6 +259,52 @@ pub fn follow_up(l: &Look, draft: &str, keys: &str) -> El {
     let r = say(l, text(words.to_string()).font(l.font(14.0, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0));
     let r = r.role("button").label("Ask a follow-up").cursor(Cursor::Pointer).hover_fill(l.ink.alpha(0.04));
     if keys.is_empty() { r } else { r.child(shortcut(l, keys)) }
+}
+
+/// The card under its head, over what it may scroll in (`room`): what it says, the rows to choose
+/// from, the line to type in and the foot.
+pub fn card(width: f32, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>, foot: El) -> El {
+    let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).child(body().pb(8.0).gap(4.0).children(said));
+    if !rows.is_empty() {
+        inside = inside.child(col().w_full().px(8.0).pb(6.0).children(rows));
+    }
+    col().w(width).child(inside).children(say).child(foot)
+}
+
+/// What was added to the task while the agent works, and whether it has taken that in.
+pub fn added(l: &Look, words: &[String], heard: bool) -> Option<El> {
+    let last = words.last()?;
+    let more = if words.len() > 1 { format!(" and {} more", words.len() - 1) } else { String::new() };
+    let heard = if heard { "It has this" } else { "It hears this at its next step" };
+    Some(note(l, format!("You added: “{last}”{more}. {heard}"), 13.0).key("agent-added").max_lines(2))
+}
+
+/// What typing on the card does, for its empty field.
+pub fn prompt(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Works => "Add or change something: it keeps working",
+        Phase::Asks(_) => "Or answer in your own words",
+        Phase::Answered => "Ask a follow-up",
+        Phase::Failed => "Or ask something else",
+    }
+}
+
+/// The foot of a card `width` wide: how to go to one of its `tabs`, its `button`, what Return does
+/// now, and the ways out. `keys` puts it away, and is left out where there is no room.
+pub fn card_foot(l: &Look, phase: Phase, width: f32, tabs: usize, button: Option<El>, enter: Option<&'static str>, keys: Option<&str>) -> El {
+    let narrow = width < 520.0;
+    let mut f = foot(l);
+    if phase == Phase::Works && tabs > 0 && !narrow {
+        f = f.child(bar::hint(l, &if tabs == 1 { "⌘1".to_string() } else { format!("⌘1–{tabs}") }, "Go to a tab"));
+    }
+    if matches!(phase, Phase::Asks(_)) {
+        f = f.child(bar::hint(l, "↑↓", "Choose"));
+    }
+    f = f.children(button).children(enter.map(|what| bar::hint(l, "↵", what))).child(spacer());
+    if let Some(keys) = keys.filter(|_| !phase.over()) {
+        f = f.child(bar::hint(l, keys, if phase == Phase::Works { "Minimize" } else { "Later" }));
+    }
+    f.child(bar::hint(l, "esc", if phase.over() { "Let go" } else if narrow { "Back" } else { "Back to your page" }))
 }
 
 /// The card's own line to type in, around its `field`.
@@ -223,10 +321,11 @@ pub fn field(l: &Look, typed: &TextEdit, placeholder: &'static str) -> El {
         .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(Align::Center)
 }
 
-/// One thing to choose on the card: an answer, or a page the agent used.
-pub fn choice(l: &Look, title: &str, detail: &str, mark: El, selected: bool) -> El {
+/// One thing to choose on the card: an answer, or a page the agent used, with the `number` that
+/// goes to it while ⌘ is held.
+pub fn choice(l: &Look, title: &str, detail: &str, mark: El, selected: bool, number: Option<usize>) -> El {
     let r = bar::ResultRow::new(l, title).detail(detail).lead(mark).selected(selected).ink(colors(l).ink).height(38.0).face();
-    r.radius(bar::row_radius(RADIUS)).role("button").hover_fill(l.ink.alpha(0.05))
+    r.radius(bar::row_radius(RADIUS)).role("button").hover_fill(l.ink.alpha(0.05)).children(number.map(|n| bar::row_number(l, n, false)))
 }
 
 /// The last line: what the keys do, and the smaller buttons.

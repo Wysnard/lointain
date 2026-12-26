@@ -12,7 +12,7 @@ use lointain_ui::agent_pill::{self, AgentPill, Says};
 use lointain_ui::button::Button;
 use lointain_ui::sidebar::{self, RowFill, TitleInk};
 use lointain_ui::{Look, bar, icons};
-use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Transition, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, row, spacer, text};
 
 use crate::Docs;
 use crate::parts::Width;
@@ -430,7 +430,11 @@ impl LivePill {
             },
             Key::Down if n > 0 => self.sel = Some(self.sel.map_or(0, |i| (i + 1) % n)),
             Key::Up if n > 0 => self.sel = Some(self.sel.map_or(n - 1, |i| (i + n - 1) % n)),
-            _ => return false,
+            _ if ev.is_command('.') && self.here().is_some_and(|(p, _)| !p.over()) => self.stop(),
+            _ => match (0..n).find(|i| matches!(rows[*i], Row::Page(_)) && char::from_digit(number(&rows, *i) as u32, 10).is_some_and(|d| ev.is_command(d))) {
+                Some(i) => self.run_row(rows[i]),
+                None => return false,
+            },
         }
         true
     }
@@ -465,6 +469,11 @@ fn on_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return v.card;
     }
     let was = v.card;
+    let (from, to) = v.typed.range();
+    if was && ev.is_command('c') && from == to && matches!(v.here(), Some((Phase::Answered, _))) {
+        copy(s, tx);
+        return true;
+    }
     if !v.key(ev) {
         return false;
     }
@@ -493,13 +502,22 @@ fn end_buttons(v: &LivePill, l: &Look, phase: Phase) -> Vec<El> {
     all
 }
 
+/// Copies the answer, as the browser does.
+fn copy(s: &mut Docs, tx: &mut Tx) {
+    let (sentence, rest) = pill(s).front().ending();
+    tx.copy_then(format!("{sentence}\n{rest}"), |_: &mut Docs, _, _| ());
+}
+
+/// The number that goes to row `i` while ⌘ is held: only the pages have one.
+fn number(rows: &[Row], i: usize) -> usize {
+    rows[..=i].iter().filter(|r| matches!(r, Row::Page(_))).count()
+}
+
 fn failure(l: &Look) -> El {
     let o = Outcome::NotSignedIn;
-    let fix = |words: &str| Button::new(l, words);
-    col().w_full().gap(4.0)
-        .child(agent_pill::question(l, o.line()))
-        .child(agent_pill::note(l, format!("{} Your request is kept.", o.next()), 13.5))
-        .child(row().w_full().pt(8.0).gap(8.0).center_y().child(fix("Sign in").primary().press(act(LivePill::again)).key("pill-sign-in")).child(fix("Run again").press(act(LivePill::again)).key("pill-again")))
+    let sign_in = Button::new(l, "Sign in").primary().press(act(LivePill::again)).key("pill-sign-in");
+    let again = Button::new(l, "Run again").press(act(LivePill::again)).key("pill-again");
+    agent_pill::failed(l, o.line(), o.next(), None, [sign_in, again])
 }
 
 /// The box with a question, an answer, or why there is none.
@@ -510,43 +528,37 @@ fn grown(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
             let one = |words: &str, a: Answer, key: &'static str| Button::new(l, words).press(act(move |v: &mut LivePill| v.answer(a))).key(key);
             let last = v.seen() - 1;
             let see = (v.page != Some(last)).then(|| Button::new(l, "See the page").quiet().press(act(move |v: &mut LivePill| v.page = Some(last))).key("pill-see"));
-            col().w_full().gap(4.0)
-                .child(agent_pill::question(l, format!("“{}”", sc.question)).key("pill-question"))
-                .child(agent_pill::note(l, format!("“{}”", sc.details), 13.0))
-                .child(agent_pill::answers(format!("pill-answers-{id}"), w, [(sc.yes, one(sc.yes, Answer::Yes, "pill-yes")), (sc.no, one(sc.no, Answer::No, "pill-no"))], see).pt(8.0))
+            let answers = agent_pill::answers(format!("pill-answers-{id}"), w, [(sc.yes, one(sc.yes, Answer::Yes, "pill-yes")), (sc.no, one(sc.no, Answer::No, "pill-no"))], see);
+            agent_pill::asks(l, format!("“{}”", sc.question), format!("“{}”", sc.details), Some(answers))
         }
         Phase::Answered => {
             let (sentence, rest) = r.ending();
-            col().w_full().gap(6.0).child(agent_pill::sentence(l, sentence).key("pill-answer")).child(agent_pill::rest(l, rest))
+            agent_pill::answer(l, agent_pill::sentence(l, sentence), Some(rest), None)
         }
         _ => failure(l),
     };
-    let c = col().w(w).child(agent_pill::head(l, agent_pill::spark(l, 18.0), sc.asked, None, end_buttons(v, l, phase))).child(agent_pill::body().pb(16.0).child(inner));
-    match phase {
-        Phase::Asks(_) => c.child(agent_pill::foot(l).child(bar::hint(l, OPEN, "Answer with the keyboard").key("pill-open").cursor(Cursor::Pointer).on_press(act(LivePill::open)))),
-        Phase::Answered => c.child(agent_pill::follow_up(l, &v.typed.text, OPEN).key("pill-follow-up").focusable(true).press_on_return().on_press(act(LivePill::open))),
-        _ => c,
-    }
+    let feet = match phase {
+        Phase::Asks(_) => vec![agent_pill::asks_foot(l, OPEN)],
+        Phase::Answered => vec![
+            agent_pill::follow_up(l, &v.typed.text, OPEN).key("pill-follow-up").focusable(true).press_on_return().on_press(act(LivePill::open)),
+            agent_pill::foot(l).child(agent_pill::copy(l, "", copy)),
+        ],
+        _ => vec![],
+    };
+    col().w(w).child(agent_pill::head(l, agent_pill::spark(l, 18.0), sc.asked, None, end_buttons(v, l, phase))).child(agent_pill::grown(w, inner, feet))
 }
 
 /// The card, with the keys on its field.
 fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let (r, sc, rows) = (v.front(), v.front().script(), v.rows());
-    let body = agent_pill::body().pb(8.0).gap(4.0);
-    let body = match phase {
-        Phase::Works => {
-            let b = body.child(agent_pill::sentence(l, r.doing()).key("pill-now").max_lines(2));
-            match r.added.last() {
-                Some(words) => b.child(agent_pill::note(l, format!("You added: “{words}”. {}", if r.heard { "It has this" } else { "It hears this at its next step" }), 13.0).key("pill-added").max_lines(2)),
-                None => b,
-            }
-        }
-        Phase::Asks(_) => body.child(agent_pill::question(l, format!("“{}”", sc.question)).key("pill-question")).child(agent_pill::note(l, format!("“{}”", sc.details), 13.0)),
+    let said: Vec<El> = match phase {
+        Phase::Works => [agent_pill::sentence(l, r.doing()).key("pill-now").max_lines(2)].into_iter().chain(agent_pill::added(l, &r.added, r.heard)).collect(),
+        Phase::Asks(_) => vec![agent_pill::asks(l, format!("“{}”", sc.question), format!("“{}”", sc.details), None)],
         Phase::Answered => {
             let (sentence, rest) = r.ending();
-            body.gap(6.0).child(agent_pill::sentence(l, sentence).key("pill-answer")).child(agent_pill::rest(l, rest))
+            vec![agent_pill::answer(l, agent_pill::sentence(l, sentence), Some(rest), None)]
         }
-        Phase::Failed => body.child(failure(l)),
+        Phase::Failed => vec![failure(l)],
     };
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
@@ -554,61 +566,52 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
             Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", page_icon(l)),
             Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, page_icon(l)),
         };
+        let number = matches!(row, Row::Page(_)).then(|| number(&rows, i));
         let row = *row;
-        agent_pill::choice(l, title, detail, mark, v.sel == Some(i)).key(format!("pill-row-{i}")).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
+        agent_pill::choice(l, title, detail, mark, v.sel == Some(i), number).key(format!("pill-row-{i}")).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
     });
-    let mut inside = col().key("pill-scroll").w_full().max_h(HEIGHT - 170.0).scroll(ScrollSpec::default()).child(body);
-    if !rows.is_empty() {
-        inside = inside.child(col().w_full().px(8.0).pb(6.0).children(list));
-    }
-    // A phone has room for a few words, and for the way out.
+    // A phone has room for a few words, and for one way out.
     let narrow = w < 380.0;
-    let placeholder = match phase {
-        Phase::Works if narrow => "Add something",
-        Phase::Works => "Add or change something: it keeps working",
-        Phase::Asks(_) => "Or answer in your own words",
-        Phase::Answered => "Ask a follow-up",
-        Phase::Failed => "Or ask something else",
-    };
+    let placeholder = if narrow && phase == Phase::Works { "Add something" } else { agent_pill::prompt(phase) };
     let field = agent_pill::field(l, &v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {
         // What is typed now is the choice.
         pill(s).sel = None;
         tx.instant();
     }).on_input_key(on_key);
-    let mut foot = agent_pill::foot(l);
-    foot = match phase {
-        Phase::Works => foot.child(Button::new(l, "Stop").small().quiet().press(act(LivePill::stop)).key("pill-stop")),
-        Phase::Asks(_) if !narrow => foot.child(bar::hint(l, "↑↓", "Choose")),
-        Phase::Failed if !narrow => foot.child(bar::hint(l, "↵", "Sign in")),
-        _ => foot,
+    let button = match phase {
+        Phase::Works => Some(agent_pill::stop(l, act(LivePill::stop))),
+        Phase::Answered => Some(agent_pill::copy(l, "⌘C", copy)),
+        _ => None,
     };
-    foot = foot.child(spacer());
-    if !phase.over() && !narrow {
-        foot = foot.child(bar::hint(l, OPEN, if phase == Phase::Works { "Minimize" } else { "Later" }));
-    }
-    let out = bar::hint(l, "esc", if phase.over() { "Let go" } else { "Back" }).key("pill-back").cursor(Cursor::Pointer).on_press(act(LivePill::dismiss));
-    let time = (phase == Phase::Works || matches!(phase, Phase::Asks(_))).then(|| r.time());
+    let enter = match (phase, v.sel.and_then(|i| rows.get(i))) {
+        (Phase::Asks(_), Some(Row::Page(_))) => Some("Go there"),
+        (Phase::Asks(_), Some(_)) => Some("Answer"),
+        (Phase::Asks(_), None) if !v.typed.text.trim().is_empty() => Some("Answer"),
+        (Phase::Failed, _) => Some("Sign in"),
+        _ => None,
+    };
+    let foot = agent_pill::card_foot(l, phase, w, rows.len(), button, enter, (!narrow).then_some(OPEN));
+    let time = (!phase.over()).then(|| r.time());
     col().w(w)
         .child(agent_pill::head(l, agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), end_buttons(v, l, phase)))
-        .child(inside)
-        .child(agent_pill::say(l, field))
-        .child(foot.child(out))
+        .child(agent_pill::card(w, HEIGHT - 170.0, said, list.collect(), Some(agent_pill::say(l, field)), foot))
 }
 
 /// The one box over the page: it grows and shrinks from one shape to the next.
 fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
     let (phase, shape) = v.here()?;
-    let w = room - 2.0 * MARGIN;
+    let w = |most: f32| (room - 2.0 * MARGIN).min(most);
     let (face, inside) = match shape {
-        _ if v.card => ("card", card(v, l, phase, w)),
-        Shape::Grown => ("grown", grown(v, l, phase, w)),
+        _ if v.card => ("card", card(v, l, phase, w(agent_pill::CARD_W))),
+        Shape::Grown => ("grown", grown(v, l, phase, w(agent_pill::GROWN_W))),
         Shape::Pill => {
             let r = v.front();
-            let time = (phase == Phase::Works).then(|| r.time());
+            // On a phone the words need the room of the shortcut, and of the time beside another agent.
+            let (w, narrow) = (w(agent_pill::PILL_W), room < 372.0);
+            let time = (phase == Phase::Works && !(narrow && v.has_another())).then(|| r.time());
             let line = if phase == Phase::Works { r.doing() } else { r.ending().0.to_string() };
             let open: fn(&mut LivePill) = if phase == Phase::Works { LivePill::open } else { |v| v.front_mut().pill.expand() };
-            // On a phone the words need the room the shortcut takes.
-            let keys = if w < 340.0 { "" } else { OPEN };
+            let keys = if narrow { "" } else { OPEN };
             ("line", AgentPill::new(l, agent_pill::spark(l, 17.0), line).time(time.as_deref()).keys(keys).buttons(end_buttons(v, l, phase)).width(w).face().key("pill-line").on_press(act(open)))
         }
         _ => return None,
@@ -618,7 +621,7 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
     let held = col().motion(agent_pill::GROW).clip_rounded(agent_pill::RADIUS).items_center().child_exit(Transition::none()).child(inside);
     let held = col().motion(agent_pill::GROW).instant_entrances().child(held);
     let role = if v.card { "group" } else { "status" };
-    Some(agent_pill::lifted(l, agent_pill::shell(l, held), v.card).key("pill-box").role(role).label("Your agent"))
+    Some(agent_pill::lifted(l, agent_pill::shell(l, held), v.card).key("pill-box").role(role).label("Your agent").on_press(|_: &mut Docs, tx: &mut Tx| tx.live_only()))
 }
 
 /// Where it is once it is out of the way.
@@ -685,6 +688,8 @@ pub fn view(v: &LivePill, l: &Look, w: Width) -> El {
         .on_layout(|s: &mut Docs, r: [f32; 4]| pill(s).room = Some(r[2]))
         .child(page)
         .child(col().absolute(0.0, 0.0).w_full().h_full().pb(MARGIN).justify_end().items_center().children(over_the_page(v, l, room)));
+    // Beside the card, a press goes back to the page.
+    let sheet = if v.card { sheet.on_press(act(LivePill::close)) } else { sheet };
     let mut inside = row().w_full().h(0.0).grow(1.0).min_h(0.0);
     if !small {
         inside = inside.child(side(v, l));
@@ -707,7 +712,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const ACTS: [(&str, fn(&mut LivePill)); 16] = [
+    const ACTS: [(&str, fn(&mut LivePill)); 20] = [
         ("next", LivePill::next),
         ("yes", |v| v.answer(Answer::Yes)),
         ("no", |v| v.answer(Answer::No)),
@@ -723,11 +728,19 @@ mod tests {
         ("up", |v| _ = press(v, Key::Up, false)),
         ("return", |v| _ = press(v, Key::Enter, false)),
         ("option return", |v| _ = press(v, Key::Enter, true)),
+        ("command 1", |v| _ = command(v, '1')),
+        ("command 0", |v| _ = command(v, '0')),
+        ("command dot", |v| _ = command(v, '.')),
+        ("press beside", LivePill::close),
         ("escape", |v| _ = press(v, Key::Escape, false)),
     ];
 
     fn press(v: &mut LivePill, key: Key, alt: bool) -> bool {
         v.key(&KeyEvent { key, mods: rune::Mods { alt, ..Default::default() } })
+    }
+
+    fn command(v: &mut LivePill, key: char) -> bool {
+        v.key(&KeyEvent { key: Key::Command(key), mods: rune::Mods { cmd: true, ..Default::default() } })
     }
 
     fn copy(v: &LivePill) -> LivePill {
@@ -788,6 +801,8 @@ mod tests {
                     "yes" | "no" => assert_eq!(state(&to), said, "{name} counts only on a question"),
                     "put away" if v.runs.len() == 1 => assert!(!to.card && to.here().is_none_or(|h| h.1 == Shape::Line), "{said}: it is off the page"),
                     "collapse" if v.here().is_some_and(|h| h.0 == Phase::Answered) => assert_eq!(to.here(), Some((Phase::Answered, Shape::Pill)), "{said}"),
+                    "command 0" => assert_eq!(state(&to), said, "no row has this number"),
+                    "command 1" if v.card && asked => assert_eq!((to.front().phase, to.page), (v.front().phase, Some(2)), "{said}: ⌘1 goes to the page, and never answers"),
                     "escape" | "option return" if v.card => assert!(!to.card, "{said}: {name} leads out"),
                     _ => {}
                 }

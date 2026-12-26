@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-docs live_pill
 mutate live-agent-pill
 files crates/docs/src/live_pill.rs
-planted 15 edits from the list you wrote.
-killed    15. The check failed on a planted defect.
+planted 16 edits from the list you wrote.
+killed    16. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     15 of 15 caught of the defects that ran, 100%.
+score     16 of 16 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -28,3 +28,4 @@ every defect
   killed    crates/docs/src/live_pill.rs:359  edit: Escape throws words away with the answer. exit 101
   killed    crates/docs/src/live_pill.rs:377  edit: what was added is heard at once. exit 101
   killed    crates/docs/src/live_pill.rs:379  edit: any words count as a yes. exit 101
+  killed    crates/docs/src/live_pill.rs:434  edit: ⌘0 answers a question. exit 101

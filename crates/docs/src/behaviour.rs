@@ -629,6 +629,12 @@ fn agent_pill() {
     click(&mut rt, "pill-minimized");
     press(&mut rt, Key::Escape);
     assert!(at(&rt, "pill-minimized").rect[3] > 0.0, "Escape goes back to where it was");
+    // A press on the page beside the card closes it, and one on the card does not.
+    click(&mut rt, "pill-minimized");
+    click(&mut rt, "pill-now");
+    assert!(rt.presented("pill-field").is_some());
+    click(&mut rt, "pill-page");
+    assert!(rt.elements().iter().all(|e| e.exiting || e.key.as_deref() != Some("pill-field")), "back to the page");
 
     // Whatever it shows, at any width, the box stays in its page and under its edge.
     for w in [390.0, 700.0, 1000.0, 1600.0] {
