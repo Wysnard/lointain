@@ -360,6 +360,19 @@ pub fn move_real_pointer_to(at: (f64, f64)) {
     }
 }
 
+/// Moves the real pointer to the top edge of the screen, `x` points from the browser window's left
+/// (live check only).
+pub fn move_real_pointer_to_top(x: f64) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent()
+        && let Some([_, top, ..]) = mac::frame_top_left(&p)
+    {
+        mac::post_real_move(&p, (x, -top));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = x;
+}
+
 /// Clicks a button of the newest visible untitled window that is neither the browser window nor a
 /// page (a Chromium dialog such as "Leave site?"), at `at` points from its top-left (live break
 /// checks). Returns the window's number, or `None` when no such window shows.
@@ -496,6 +509,12 @@ pub fn toggle_parent_fullscreen() {
     }
 }
 
+/// Shows macOS's full-screen strip again (live check only).
+pub fn give_strip_back() {
+    #[cfg(target_os = "macos")]
+    mac::full_screen_strip::show();
+}
+
 /// Snapshot of fullscreen and traffic-light state for live checks (`LOINTAIN_POKE=…:fs?`).
 pub fn fullscreen_diagnostics(key: Option<TabKey>) -> String {
     #[cfg(target_os = "macos")]
@@ -503,12 +522,13 @@ pub fn fullscreen_diagnostics(key: Option<TabKey>) -> String {
         let p = parent();
         let parent_fs = p.as_ref().is_some_and(|w| mac::is_full_screen(w));
         let lights = p.as_ref().map(|w| mac::traffic_lights_visible(w)).unwrap_or([false; 3]);
+        let strip = p.as_ref().map(|w| mac::full_screen_strip::describe(w)).unwrap_or_default();
         let parent_frame = p.as_ref().and_then(|w| mac::frame_top_left(w)).map(|r| r.map(f64::round));
         let page_frame = key.and_then(|k| {
             TABS.with(|t| t.borrow().get(&k).and_then(|w| w.ns.as_ref()).and_then(|ns| mac::frame_top_left(ns)))
         }).map(|r| r.map(f64::round));
         let html_fs = fullscreen_tab();
-        format!("parent_fs={parent_fs} html_fs={html_fs:?} lights={lights:?} page_frame={page_frame:?} parent_frame={parent_frame:?}")
+        format!("parent_fs={parent_fs} html_fs={html_fs:?} lights={lights:?} strip=({strip}) page_frame={page_frame:?} parent_frame={parent_frame:?}")
     }
     #[cfg(not(target_os = "macos"))]
     {

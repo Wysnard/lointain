@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": "DisplayTrigger::DidEnterFullScreen => self.hidden = true",
+  "replace": "DisplayTrigger::DidEnterFullScreen => self.hidden = false",
+  "why": "the strip is never hidden"
+ },
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": "DisplayTrigger::WillExitFullScreen | DisplayTrigger::DidExitFullScreen => self.hidden = false",
+  "replace": "DisplayTrigger::DidExitFullScreen => self.hidden = false",
+  "why": "the strip stays hidden while leaving"
+ },
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": " | DisplayTrigger::DidExitFullScreen => self.hidden = false",
+  "replace": " => self.hidden = false",
+  "why": "a leave macOS only reports at its end keeps the strip hidden"
+ },
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": "DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen | DisplayTrigger::DidExitFullScreen => self",
+  "replace": "DisplayTrigger::WillExitFullScreen | DisplayTrigger::DidExitFullScreen => self",
+  "why": "entering again keeps an old word"
+ },
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": "            _ => {}\n        }\n        self.hidden",
+  "replace": "            _ => self.hidden = false,\n        }\n        self.hidden",
+  "why": "any move of the window brings the strip back"
+ },
+ {
+  "file": "crates/engine/src/display_sync.rs",
+  "find": "Self { hidden: false }",
+  "replace": "Self { hidden: true }",
+  "why": "the strip is hidden from the start"
+ }
+]

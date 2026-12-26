@@ -132,6 +132,31 @@ fn icon_button() {
     pressed_every_way(&mut rt);
 }
 
+#[test]
+fn window_buttons() {
+    let mut rt = open("window-buttons");
+    // The examples further down draw them too, so they are found by where the page's own are.
+    let three = |rt: &Runtime<Docs>| {
+        let [x, y, w, h] = at(rt, "play-live").rect;
+        let mut own: Vec<_> = rt.elements().into_iter().filter(|e| e.role == "button" && e.rect[0] >= x && e.rect[0] < x + w && e.rect[1] >= y && e.rect[1] < y + h).collect();
+        own.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
+        own
+    };
+    let names: Vec<_> = three(&rt).into_iter().filter_map(|e| e.label).collect();
+    assert_eq!(names, ["Close window", "Minimize window", "Exit full screen"], "each says what it does");
+    for (i, presses) in [(0, 1), (1, 1), (2, 2)] {
+        let [x, y, w, h] = three(&rt)[i].rect;
+        rt.pointer_move(x + w / 2.0, y + h / 2.0);
+        rt.pointer_down(x + w / 2.0, y + h / 2.0);
+        rt.pointer_up(x + w / 2.0, y + h / 2.0);
+        rt.frame(1.0);
+        assert_eq!(rt.state.play.presses, presses, "{}: there is no minimizing in full screen", names[i]);
+    }
+    let large = three(&rt)[0].rect[2];
+    click(&mut rt, "play-small");
+    assert!(three(&rt)[0].rect[2] < large, "small is smaller");
+}
+
 // ---- Inputs -------------------------------------------------------------------------------------
 
 #[test]

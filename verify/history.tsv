@@ -6354,3 +6354,22 @@ ts	id	event	commit	hash	note	result
 2026-12-25T23:39:17Z	agent-words-kept	run	80b4cbc1	2f62cbebf0881235	exit 0, 5.5 s	holds
 2026-12-25T23:39:43Z	agent-pill-shape	sync	80b4cbc1	47273c352236b8b3	Added collapsed pill state for finished answers; exhaustive state-space test walks all 16 states and confirms endings stay over the page until closed.	holds
 2026-12-25T23:39:43Z	agent-words-kept	sync	80b4cbc1	2f62cbebf0881235	Replaced Open button with clickable pill and follow-up row and added collapse for finished answers; all ask_agent and agent_pages tests pass.	holds
+2026-12-26T06:34:04Z	waived-crates-ui-src-window-buttons-rs	waive	e3ea606c		drawing only: presses, names and sizes are checked by crates/docs behaviour::window_buttons and ui_flows full_screen	waived
+2026-12-26T06:34:04Z	waived-crates-ui-src-lib-rs	waive	e3ea606c		module list and colour helpers, no state	waived
+2026-12-26T06:34:04Z	waived-crates-engine-src-mac-full-screen-strip-rs	waive	e3ea606c		AppKit calls with no headless side; scripts/check-live-focus.sh run 9 checks them on a real window, and when they run is full-screen-strip	waived
+2026-12-26T06:34:04Z	full-screen-strip	add	e3ea606c	58a8d7a8914e3be6	macOS's full-screen strip is hidden only while the last word of entering or leaving full screen is that it was entered, so it is always back once full screen ends	unchecked
+2026-12-26T06:34:04Z	full-screen-strip	run	e3ea606c	58a8d7a8914e3be6	exit 0, 1.4 s	holds
+2026-12-26T06:34:17Z	waived-crates-docs-src-behaviour-rs	waive	e3ea606c		This file holds only tests of the shared components, so there is no product code in it to state a property of	waived
+2026-12-26T06:35:47Z	full-screen-strip	amend	994a6dd1	58a8d7a8914e3be6	was {"property":"macOS's full-screen strip is hidden only while the last word of entering or leaving full screen is that it was entered, so it is always back once full screen ends","covers":"crates/engine/src/display_sync.rs","command":"cargo test -q -p lointain-engine --lib the_strip_is_hidden_only","level":"exhaustive"} evidence: same promise, run through verify/cargo-test.sh so planted copies build warm	unchecked
+2026-12-26T06:35:47Z	full-screen-strip	run	994a6dd1	58a8d7a8914e3be6	exit 0, 0.4 s	holds
+2026-12-26T06:36:22Z	full-screen-strip	mutate	994a6dd1	58a8d7a8914e3be6	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/full-screen-strip.txt	killed 6 of 6
+2026-12-26T06:36:27Z	display-sync-resync	run	994a6dd1	58a8d7a8914e3be6	exit 0, 0.2 s	holds
+2026-12-26T06:36:27Z	docs-routing-cache	run	994a6dd1	4368bfe2a922209d	exit 0, 14.3 s	holds
+2026-12-26T06:36:42Z	display-sync-resync	sync	994a6dd1	58a8d7a8914e3be6	Read the diff: it adds StripGate and its test beside DisplaySyncState, and changes no line of DisplaySyncState or ResyncPlan	holds
+2026-12-26T06:36:42Z	docs-routing-cache	sync	994a6dd1	4368bfe2a922209d	Read the diff: one more scene, one more page entry and one more source file in the list; slugs, routes and caches are untouched	holds
+2026-12-26T06:36:50Z	leave-site-dialogs	run	994a6dd1	2b023b15a086f9e1	exit 0, 4.4 s	holds
+2026-12-26T06:36:50Z	private-jars	run	994a6dd1	f50c262742020c5a	exit 0, 11.2 s	holds
+2026-12-26T06:37:04Z	private-jars	sync	994a6dd1	f50c262742020c5a	Read the diff in crates/engine: strip hiding on the full-screen triggers, button size, live-check helpers; no line of dialogs, jars, handlers or the seam changed	holds
+2026-12-26T06:37:28Z	leave-site-dialogs	run	994a6dd1	2b023b15a086f9e1	exit 0, 0.3 s	holds
+2026-12-26T06:37:29Z	leave-site-dialogs	sync	994a6dd1	2b023b15a086f9e1	Read the diff in crates/engine/src/mac/mod.rs: one new mod line; the app class and the dialog handlers are untouched	holds
+2026-12-26T06:43:29Z	full-screen-strip	run	ba7b11ba	58a8d7a8914e3be6	exit 0, 0.2 s	holds

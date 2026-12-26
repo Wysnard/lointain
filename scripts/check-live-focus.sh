@@ -15,6 +15,9 @@
 #   7. ⌥⌘S pressed in a page that has the keyboard: the sidebar's row gets the letters and the page
 #      none, Escape gives the page its keys back, and so does a click in it
 #   8. ⌘2 pressed in the open bar runs its second row, not tab 2
+#   9. in macOS Full Screen, the pointer at the screen's top edge brings the menu bar and never the
+#      strip with macOS's own three buttons, and they are back in the window after it (moves the cursor
+#      and leaves it on the window; "seen" is the flag Lointain set, so look at the screen once too)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail
@@ -42,10 +45,11 @@ launch() { # seconds poke [url]
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.2
   done
-  bad "the plan did not reach its end: the checks below read a log cut short"
+  [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }
+fs_url="file://$PWD/crates/app/tests/pages/fullscreen.html"
 keys_url="file://$PWD/crates/app/tests/pages/keys.html"
 wiki="https://en.wikipedia.org/wiki/Arc_(web_browser)"
 
@@ -106,7 +110,6 @@ fi
 if want 5; then
 echo "run 5: HTML5 fullscreen + Escape keeps Lointain in macOS Full Screen and preserves all three traffic lights"
 rm -rf "$home"
-fs_url="file://$PWD/crates/app/tests/pages/fullscreen.html"
 LOINTAIN_EXTENSIONS="" launch 22 "1:front,3.5:toggle-fs,5.5:fs?,6:click-page,7.5:fs?,8:press=esc,9.5:fs?,10:click-page,11.5:fs?,12:press=esc,13.5:fs?,14:toggle-fs,16:fs?,16.5:click-page,18:fs?,18.5:press=esc,20:fs?" "$fs_url"
 if [ "$(grep -c '\[poke\] fs parent_fs=true html_fs=Some(3) ' "$log")" -eq 2 ]; then ok "HTML5 fullscreen entered twice while Lointain stayed in macOS Full Screen"
 else bad "HTML5 fullscreen enter in fullscreen parent (got $(grep -c '\[poke\] fs parent_fs=true html_fs=Some(3) ' "$log"))"; fi
@@ -152,6 +155,23 @@ LOINTAIN_EXTENSIONS="" launch 14 "1:front,2.5:open=$keys_url?m=plain,3.5:open=$k
 # Three tabs, 3 4 5, on the last: the recent rows are 4 then 3, and tab 2 is 4.
 actives=$(grep -o 'state space=.* active=Some([0-9]*)' "$log" | grep -o '[0-9]*)$' | tr '\n' ' ')
 if [ "$actives" = "3) 5) " ]; then ok "⌘2 ran the second row, not tab 2; ⌘3 then went to tab 3"; else bad "the tabs on screen after ⌘2 and ⌘3: $actives"; fi
+quit
+fi
+
+if want 9; then
+echo "run 9: in macOS Full Screen the top edge brings the menu bar, never macOS's strip with the three buttons"
+rm -rf "$home"
+edge() { echo "$1:point-at=700;300,$1.1:point-at=700;20,$1.2:point-top=700,$1.3:point-top=702,$1.5:point-top=704,$1.7:point-top=706"; }
+ENDS_ITSELF=1 LOINTAIN_EXTENSIONS="" launch 21 "1:front,1.5:fs?,2:toggle-fs,$(edge 4),5.5:fs?,6:strip-back,$(edge 7),8.5:fs?,9:point-at=700;300,9.5:click-ui=69;20,12:fs?,12.3:click-ui=69;20,14.8:fs?,15:click-ui=69;20,17.5:fs?,17.7:click-ui=23;20" "$fs_url"
+fs() { grep '\[poke\] fs parent_fs=' "$log" | sed -n "$1p"; }
+sees() { case "$(fs "$2")" in *"$3"*) ok "$1";; *) bad "$1: $(fs "$2")";; esac; }
+sees "macOS's own buttons are where Lointain draws its own" 1 'strip=(in window [Some([16.0, 13.0, 14.0, 14.0]), Some([39.0, 13.0, 14.0, 14.0]), Some([62.0, 13.0, 14.0, 14.0])])'
+sees "the strip comes down with nothing in it" 2 'strip=(down=true seen=false deaf=true'
+sees "and is seen once Lointain gives it back, so this check can tell" 3 'strip=(down=true seen=true'
+sees "a click on Lointain's green button leaves full screen, and macOS's buttons are back" 4 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
+sees "a click on macOS's own green button goes back in, with the strip hidden again" 5 'parent_fs=true html_fs=None lights=[true, true, true] strip=(down=false seen=false deaf=true'
+sees "and out again" 6 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
+if grep -qxF '[poke] plan-end' "$log"; then bad "a click on macOS's own red button closes the window"; else ok "a click on macOS's own red button closes the window"; fi
 quit
 fi
 

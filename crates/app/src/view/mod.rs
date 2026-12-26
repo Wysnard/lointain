@@ -4,6 +4,7 @@
 use lointain_core::url;
 use lointain_core::TabId;
 use lointain_ui::button::IconButton;
+use lointain_ui::window_buttons::{self, WindowButtons};
 use rune::{Color, Cursor, Cx, El, Tx, col, el, icon, row, spacer, text};
 
 use crate::drag;
@@ -68,7 +69,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
     if s.welcome.open {
         let (win_w, win_h) = cx.window_size();
-        return crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::dropdown::MENUS);
+        let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::dropdown::MENUS);
+        return page.children(window_buttons(s, &l, cx));
     }
     let g = s.theme.layout.gutter;
     let v = s.sidebar_shown.clamp(0.0, 1.0);
@@ -227,7 +229,23 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
         });
     }
-    root
+    root.children(window_buttons(s, &l, cx))
+}
+
+/// The window's three buttons in full screen, where macOS takes its own away (the engine hides the
+/// strip that would bring them back). On the way out they stay until macOS has its own in the
+/// window again, which is when there is an inset to keep clear of.
+fn window_buttons(s: &State, l: &Look, cx: &mut Cx<State>) -> Option<El> {
+    let shown = s.full_screen_scene || cx.is_full_screen() || (s.full_screen.get() && cx.titlebar_inset() <= 0.0);
+    s.full_screen.set(shown);
+    shown.then(|| {
+        let (x, y) = window_buttons::AT;
+        WindowButtons::new(l, |_: &mut State, tx| tx.close_window(), |_, tx| tx.set_full_screen(false))
+            .small(lointain_engine::small_window_buttons())
+            .view()
+            .key("window-buttons")
+            .absolute(x, y)
+    })
 }
 
 /// The click-through overlay window's view (live app only): renders just the lifted tab card over

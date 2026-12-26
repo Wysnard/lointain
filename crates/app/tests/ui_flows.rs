@@ -45,6 +45,8 @@ mod extensions_manager;
 mod find;
 #[path = "ui_flows/folders.rs"]
 mod folders;
+#[path = "ui_flows/full_screen.rs"]
+mod full_screen;
 #[path = "ui_flows/history.rs"]
 mod history;
 #[path = "ui_flows/hover_preview.rs"]

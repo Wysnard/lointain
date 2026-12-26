@@ -148,6 +148,23 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "window-buttons",
+        title: "Window buttons",
+        group: "Actions",
+        lead: "Close, minimize and full screen, for a window macOS shows no buttons on.",
+        plain: "plain_window_buttons",
+        import: "use lointain_ui::window_buttons::WindowButtons;",
+        item: "WindowButtons",
+        prefix: "window_buttons_",
+        when: &[
+            "Use them in full screen only. In a window, macOS draws its own.",
+            "Put them where macOS has them, so nothing moves on the way in or out.",
+            "Their colours are macOS’s, not the theme’s: they mean the same in every app.",
+        ],
+        play: Some(play::window_buttons),
+        ..NONE
+    },
+    Page {
         slug: "switch",
         title: "Switch",
         group: "Inputs",

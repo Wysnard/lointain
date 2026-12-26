@@ -968,6 +968,21 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
+    // The window in macOS full screen: its three buttons are Lointain's own.
+    ("full-screen", |s| s.full_screen_scene = true),
+    ("full-screen-no-sidebar", |s| {
+        s.full_screen_scene = true;
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+    }),
+    ("full-screen-right", |s| {
+        s.full_screen_scene = true;
+        s.config.sidebar.side = "right".into();
+    }),
+    ("full-screen-private", |s| {
+        s.b.open_private("Private");
+        s.full_screen_scene = true;
+    }),
     // ---- Settings & welcome ---------------------------------------------------------------------
     ("settings", |s| {
         demo_extensions(s);

@@ -41,6 +41,31 @@ pub enum DisplayTrigger {
     OcclusionChanged,
 }
 
+/// When macOS's full-screen strip (the title bar it slides down with the menu bar) is hidden, from
+/// the same events. It fails open: whatever is not surely full screen has the strip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StripGate {
+    hidden: bool,
+}
+
+impl StripGate {
+    pub const fn new() -> Self {
+        Self { hidden: false }
+    }
+
+    /// Whether the strip is to be hidden after `trigger`. Entering waits for macOS to be done, as an
+    /// entry that fails says nothing. Leaving gives the strip back at once: its buttons are the
+    /// window's own, and AppKit carries them back into it.
+    pub fn on_trigger(&mut self, trigger: DisplayTrigger) -> bool {
+        match trigger {
+            DisplayTrigger::DidEnterFullScreen => self.hidden = true,
+            DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen | DisplayTrigger::DidExitFullScreen => self.hidden = false,
+            _ => {}
+        }
+        self.hidden
+    }
+}
+
 /// Concrete resync actions the macOS engine should execute immediately for visible pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResyncPlan {
@@ -613,5 +638,22 @@ mod tests {
         let did = s.on_trigger(DisplayTrigger::DidEnterFullScreen, MONITOR_C_1X);
         assert!(!s.in_fullscreen_transition());
         assert_eq!(did, ResyncPlan::full());
+    }
+
+    /// Every order of six events AppKit could send: the strip is hidden only from "entered" until
+    /// the next word of entering or leaving, so it is always back once full screen ends.
+    #[test]
+    fn the_strip_is_hidden_only_while_surely_in_full_screen() {
+        use DisplayTrigger::*;
+        const ALL: [DisplayTrigger; 6] = [WillEnterFullScreen, DidEnterFullScreen, WillExitFullScreen, DidExitFullScreen, MovedOrResized, ActiveSpaceChanged];
+        for n in 0..ALL.len().pow(6) {
+            let events: Vec<_> = (0..6).map(|i| ALL[n / ALL.len().pow(i) % ALL.len()]).collect();
+            let mut gate = StripGate::new();
+            for (i, e) in events.iter().enumerate() {
+                let hidden = gate.on_trigger(*e);
+                let last = events[..=i].iter().rev().find(|e| !matches!(e, MovedOrResized | ActiveSpaceChanged));
+                assert_eq!(hidden, last == Some(&DidEnterFullScreen), "{:?}", &events[..=i]);
+            }
+        }
     }
 }

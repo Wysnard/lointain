@@ -288,6 +288,22 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             let t = s.b.current().active.map(|t| t.0);
             eprintln!("[poke] fs {}", engine::fullscreen_diagnostics(t));
         }
+        // Gives macOS's full-screen strip back, as if Lointain had not hidden it (the live check's
+        // proof that it can tell).
+        "strip-back" => engine::give_strip_back(),
+        // Moves the real cursor to "x;y", points from the browser window's top-left.
+        "point-at" => {
+            if let Some((x, y)) = arg.split_once(';').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+                engine::move_real_pointer_to((x, y));
+            }
+        }
+        // The real cursor to the screen's top edge, X points from the window's left: what brings the
+        // menu bar in full screen. On a Mac with a notch that is above the window.
+        "point-top" => {
+            if let Ok(x) = arg.parse() {
+                engine::move_real_pointer_to_top(x);
+            }
+        }
         "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
