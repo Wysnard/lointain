@@ -146,6 +146,6 @@ if ledger:
     sys.stdout.flush()
     subprocess.run([sys.executable, '-I', 'scripts/perf-report.py'])
 if fails:
-    print("What moves these numbers: main-thread time (the UI's poll and redraws, Chromium's pump). See AGENTS.md, Performance.")
+    print("What moves these numbers: main-thread time (the UI's poll and redraws, Chromium's pump). See crates/app/AGENTS.md, Performance.")
     sys.exit(1)
 PY

@@ -7,7 +7,7 @@
 //! a sign-in) stays the site's and Chromium's own. It runs when a main frame finishes loading
 //! (`on_load_end`), in whatever Space the tab is in, because it hangs on the page and not on a
 //! cookie jar. Always on: a script that becomes a choice needs a setting, a bar command and a CLI
-//! flag (AGENTS.md, Settings parity), wired when it does.
+//! flag (crates/core/AGENTS.md, Settings parity), wired when it does.
 //!
 //! **Add one:** a file in `site_scripts/` and a row in [`SITE_SCRIPTS`] (a name, the pages it is
 //! for, the file, a fixture). Its source is the body of a function that gets `watch(visit,

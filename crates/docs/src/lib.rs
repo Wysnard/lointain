@@ -605,8 +605,8 @@ mod tests {
             for (name, about) in source::pieces(p.pieces) {
                 assert!(!about.is_empty(), "{name} has no doc comment");
             }
-            // The rules of AGENTS.md: a preview on every page about a component, and one that really
-            // works on every page about a component put together from others.
+            // The rules of crates/docs/AGENTS.md: a preview on every page about a component, and one
+            // that really works on every page about a component put together from others.
             assert!(p.sections.is_some() || p.play.is_some() || p.live.is_some(), "{} has a preview to try: give its Page a `play`, or a `live`", p.slug);
             assert!(p.group != "Put together" || p.live.is_some(), "{} is put together from other components: give its Page a `live` one, with its states and keys", p.slug);
             assert!(p.sections.is_some() || !p.when.is_empty(), "{} says when to use it", p.slug);
@@ -667,8 +667,8 @@ mod tests {
         }
     }
 
-    /// AGENTS.md: a new shared component comes with its page, in the same change. The files are
-    /// read from the folder, so a new one joins by itself.
+    /// crates/ui/AGENTS.md: a new shared component comes with its page, in the same change. The
+    /// files are read from the folder, so a new one joins by itself.
     #[test]
     fn every_component_in_the_code_has_its_docs() {
         let mut files = Vec::new();
