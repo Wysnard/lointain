@@ -6695,3 +6695,24 @@ ts	id	event	commit	hash	note	result
 2026-12-26T10:27:24Z	horizontal-list	mutate	a6595de3	62c2f1fa6bff0cef	killed 23, survived 0, invalid 0. 23 planted. Report in verify/mutation/horizontal-list.txt	killed 23 of 23
 2026-12-26T10:28:42Z	space-dots-under-pointer	mutate	a6595de3	1de4502b1c6cee4f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/space-dots-under-pointer.txt	killed 15 of 15
 2026-12-26T10:29:46Z	extensions-dock	mutate	a6595de3	fcb5dc7387b7084a	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/extensions-dock.txt	killed 7 of 7
+2026-12-26T10:31:32Z	horizontal-list	run	24b592af	62c2f1fa6bff0cef	exit 0, 2.4 s	holds
+2026-12-26T10:31:35Z	horizontal-list	sync	24b592af	62c2f1fa6bff0cef	Rebased onto f289fd43 and read the diff: axis lock, keep_focus, the dock's band, many Spaces in the docs' sidebar	holds
+2026-12-26T10:31:35Z	space-dots-under-pointer	run	24b592af	1de4502b1c6cee4f	exit 0, 1.5 s	holds
+2026-12-26T10:31:37Z	space-dots-under-pointer	sync	24b592af	1de4502b1c6cee4f	Rebased onto f289fd43 and read the diff: axis lock, keep_focus, the dock's band, many Spaces in the docs' sidebar	holds
+2026-12-26T10:31:37Z	extensions-dock	run	24b592af	fcb5dc7387b7084a	exit 0, 1.4 s	holds
+2026-12-26T10:31:38Z	extensions-dock	sync	24b592af	fcb5dc7387b7084a	Rebased onto f289fd43 and read the diff: axis lock, keep_focus, the dock's band, many Spaces in the docs' sidebar	holds
+2026-12-26T10:31:38Z	live-side	run	24b592af	7f81bae9719b8589	exit 0, 0.5 s	holds
+2026-12-26T10:31:39Z	live-side	sync	24b592af	7f81bae9719b8589	Rebased onto f289fd43 and read the diff: axis lock, keep_focus, the dock's band, many Spaces in the docs' sidebar	holds
+2026-12-26T10:31:39Z	docs-routing-cache	run	24b592af	23effdeffff5c79d	exit 0, 0.8 s	holds
+2026-12-26T10:31:40Z	docs-routing-cache	sync	24b592af	23effdeffff5c79d	Rebased onto f289fd43 and read the diff: axis lock, keep_focus, the dock's band, many Spaces in the docs' sidebar	holds
+2026-12-26T10:31:46Z	seam-flows	run	24b592af	b579617d79b1cdf9	exit 0, 0.3 s	holds
+2026-12-26T10:31:46Z	seam-app-side	run	24b592af	9bc3d566339139c6	exit 0, 0.3 s	holds
+2026-12-26T10:31:47Z	seam-host	run	24b592af	bcf4c5cad9d5a03e	exit 0, 0.3 s	holds
+2026-12-26T10:31:47Z	seam-events	run	24b592af	ee11749bbc1190e6	exit 0, 0.3 s	holds
+2026-12-26T10:31:47Z	seam-sweep	run	24b592af	5c11b3cf1e0fcb73	exit 0, 7.7 s	holds
+2026-12-26T10:31:55Z	ui-idle-no-work	run	24b592af	3e18dc9d4d64bcb5	exit 0, 0.7 s	holds
+2026-12-26T10:31:56Z	site-rest-and-colours	run	24b592af	558628d9cf345390	exit 0, 71.6 s	holds
+2026-12-26T10:33:07Z	split-flows	run	24b592af	46c21405d6539f05	exit 0, 0.3 s	holds
+2026-12-26T10:33:08Z	drag-flows	run	24b592af	774a39acf7d563b4	exit 0, 0.6 s	holds
+2026-12-26T10:33:09Z	extensions-tiles	run	24b592af	b4a2f102c68498cc	exit 0, 1.1 s	holds
+2026-12-26T10:33:10Z	tab-row-memo	run	24b592af	9698402299401a6a	exit 0, 0.3 s	holds
