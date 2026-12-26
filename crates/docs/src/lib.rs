@@ -22,6 +22,7 @@ mod examples;
 mod foundations;
 pub mod jump;
 mod live_bar;
+mod live_pill;
 mod live_side;
 mod page;
 pub mod pages;
@@ -68,6 +69,7 @@ pub struct Docs {
     filter_space: TextEdit,
     confirm: TextEdit,
     page_name: TextEdit,
+    task: TextEdit,
     // And each colour picker its own colour.
     tint: Picked,
     tried: Picked,
@@ -109,6 +111,7 @@ impl Default for Docs {
             filter_space: TextEdit::new(""),
             confirm: TextEdit::new(""),
             page_name: TextEdit::new(""),
+            task: TextEdit::new(""),
             tint: Picked::new("#6E9AE8"),
             tried: Picked::new("#E2A15C"),
             kept: "#8CCB9B".into(),
@@ -194,6 +197,11 @@ impl Docs {
         self.play.side_bar.show(show);
     }
 
+    fn live_pill(&mut self, show: live_pill::Show) {
+        self.turn_to("agent-pill");
+        self.play.pill.show(show);
+    }
+
     fn look(&self) -> Look {
         look_for(self.night)
     }
@@ -211,6 +219,13 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("sidebar-many", |s| s.live_side(live_side::Show::Many)),
     ("sidebar-numbers", |s| s.live_side(live_side::Show::Numbers)),
     ("sidebar-keys", |s| s.live_side(live_side::Show::Keys)),
+    ("agent-pill", |s| s.turn_to("agent-pill")),
+    ("agent-pill-asks", |s| s.live_pill(live_pill::Show::Asks)),
+    ("agent-pill-answered", |s| s.live_pill(live_pill::Show::Answered)),
+    ("agent-pill-failed", |s| s.live_pill(live_pill::Show::Failed)),
+    ("agent-pill-card", |s| s.live_pill(live_pill::Show::Card)),
+    ("agent-pill-minimized", |s| s.live_pill(live_pill::Show::Minimized)),
+    ("agent-pill-two", |s| s.live_pill(live_pill::Show::Two)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
     ("window-buttons", |s| s.turn_to("window-buttons")),
@@ -310,13 +325,15 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
         let after_attr = after_needle + end_label + 1;
         let icon_spec: Option<(&str, u32)> = if let Some(name) = label.strip_prefix("Copy icons::") {
             Some((name, 20))
-        } else if label.contains(": ") && !label.starts_with("Copy ") {
+        } else if label.contains(": ") && !label.starts_with("Copy ") && !label.starts_with("Your agent") {
             // Dropdown triggers draw `CHEVRON_DOWN` at 12px (`crates/ui/src/dropdown.rs`).
             Some(("CHEVRON_DOWN", 12))
         } else if bar && let Some(name) = bar_icon(label) {
             Some((name, 16))
         } else {
             match label {
+                "Minimize" | "Collapse" => Some(("MINUS", 16)),
+                "Close and let its folder go" => Some(("CLOSE", 16)),
                 "Reload" => Some(("RELOAD", 16)),
                 "Back" => Some(("BACK", 16)),
                 "Settings" => Some(("SETTINGS", 16)),
@@ -413,6 +430,19 @@ fn still_bars(html: &str) -> String {
     out
 }
 
+/// The words in the empty field of the Agent pill page's card, which the HTML leaves out.
+#[cfg(not(target_arch = "wasm32"))]
+fn still_card(html: &str) -> String {
+    const EMPTY: &str = "\" aria-hidden=\"true\"></div></div>";
+    let at = html.match_indices(EMPTY).map(|(i, _)| i).find(|i| {
+        let class = html[..*i].rsplit("<div class=\"").next().unwrap_or_default();
+        html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
+    });
+    let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
+    let words = r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">Add or change something</p>"#;
+    format!("{}{words}{}", &html[..at], &html[at..])
+}
+
 /// The icons of the pages made of small pieces that have no name to a screen reader, from the top.
 #[cfg(not(target_arch = "wasm32"))]
 fn quiet_icons(slug: &str) -> Vec<&'static str> {
@@ -424,6 +454,15 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
             // Usage, then the folders.
             &["LOCK", "PLUS", GLOBE, GLOBE],
             &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"],
+        ]
+        .concat(),
+        "agent-pill" => [
+            // The live one: its tabs, the folder and the pill.
+            &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
+            // Usage, a question, an answer and its field, then the card.
+            &["SPARK", "SPARK", "SPARK", "RETURN", "SPARK", GLOBE, GLOBE, "RETURN"],
+            // Minimized, in the strip, and with several agents.
+            &["SPARK"; 6],
         ]
         .concat(),
         "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],
@@ -445,13 +484,15 @@ fn still_icons(slug: &str, html: &str) -> String {
         let rule = html.split(&format!(".{class}{{")).nth(1)?.split('}').next()?;
         let mut sides = rule.strip_prefix("flex-shrink:0;")?.split(';');
         let (w, h) = (sides.next()?.strip_prefix("width:")?, sides.next()?.strip_prefix("height:")?);
-        (w == h && sides.all(|s| s.starts_with("opacity:"))).then_some(())
+        (w == h && sides.all(|s| s.starts_with("opacity:") || s == "display:flex")).then_some(())
     };
     let (mut out, mut rest, mut left) = (String::with_capacity(html.len() + 8192), html, names.iter());
     while let Some(at) = rest.find("\"></div>") {
         let class = rest[..at].rsplit("<div class=\"").next().unwrap_or_default();
         out.push_str(&rest[..at + 2]);
-        if !class.contains(['"', '<', ' ']) && square(class).is_some() {
+        // What a phone leaves out has a second class, for the widths that have it.
+        let own = class.rsplit(' ').next().unwrap_or_default();
+        if !class.contains(['"', '<']) && square(own).is_some() {
             let name = left.next().unwrap_or_else(|| panic!("the {slug} page has more icons than `quiet_icons` names"));
             // Quiet, as the live ones are.
             out.push_str(&svgs[*name].replace(r#"width="20" height="20""#, r#"width="100%" height="100%" style="opacity:.72""#));
@@ -532,6 +573,9 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         let mut html = still_icons(p.slug, &return_keys(&inject_static_icons(p.slug, &raw)));
                         if p.slug == "command-bar" {
                             html = still_bars(&html);
+                        }
+                        if p.slug == "agent-pill" {
+                            html = still_card(&html);
                         }
                         if matches!(p.slug, "command-bar" | "result-row") {
                             html = return_signs(&html);

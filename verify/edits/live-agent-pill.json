@@ -1,0 +1,92 @@
+[
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "        if !matches!(r.phase, Some(Phase::Asks(_))) {\n            return;\n        }",
+  "replace": "",
+  "why": "an answer counts with no question open"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "(r.phase, r.answer, r.just) = (Some(Phase::Works), Some(how), true);\n        self.close();",
+  "replace": "(r.phase, r.answer, r.just) = (Some(Phase::Works), Some(how), true);",
+  "why": "the card stays open after an answer"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            self.front_mut().pill.put_away(phase);\n        }\n        self.close();\n        self.bring_the_other();",
+  "replace": "            self.front_mut().pill.put_away(phase);\n        }\n        self.bring_the_other();",
+  "why": "minimizing leaves the card open"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "        self.front_mut().pill.collapse(Phase::Answered);",
+  "replace": "",
+  "why": "collapse does nothing"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "self.runs.len() > 1 && self.front().phase == Some(Phase::Works)",
+  "replace": "self.runs.len() > 1",
+  "why": "the next agent is shown over a question"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "self.here().is_none() && self.runs.len() > 1",
+  "replace": "self.runs.len() > 9",
+  "why": "an agent at work stays behind one that is gone"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            Key::Escape => self.dismiss(),",
+  "replace": "            Key::Escape => {}",
+  "why": "Escape does nothing"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            if self.card { self.put_away() } else { self.open() }",
+  "replace": "            self.open()",
+  "why": "⌥↵ does not put the card away"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "        if self.here().is_some() {\n            self.front_mut().pill.expand();\n            (self.card, self.sel) = (true, None);\n        }",
+  "replace": "        (self.card, self.sel) = (true, None);",
+  "why": "a card opens about nothing"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            (None, _, _) => self.ask(),",
+  "replace": "            (None, _, _) => {}",
+  "why": "the run never asks, and never ends"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "                r.phase = Some(Phase::Answered);\n",
+  "replace": "",
+  "why": "the run never ends"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "(true, None);\n        }",
+  "replace": "(true, None);\n        }\n        self.sel = Some(7);",
+  "why": "a row that is not there is chosen"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "self.typed.text.trim().is_empty() && self.here().is_some_and(|(p, _)| p.over())",
+  "replace": "self.here().is_some_and(|(p, _)| p.over())",
+  "why": "Escape throws words away with the answer"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "                r.heard = false;",
+  "replace": "",
+  "why": "what was added is heard at once"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "Phase::Asks(_) => self.answer(Answer::Words),",
+  "replace": "Phase::Asks(_) => self.answer(Answer::Yes),",
+  "why": "any words count as a yes"
+ }
+]

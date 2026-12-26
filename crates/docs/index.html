@@ -19,7 +19,8 @@
       @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+21B5; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: #17171722; --rune-focus: #171717; --jump-bg: #fff; --jump-ink: #171717; --jump-muted: #575550; --jump-edge: #17171722; }
       html { scroll-padding-top: 80px; }
-      body { margin: 0; background: #fff; }
+      /* Its icons take this colour, so a Mac in dark mode does not draw them white on white. */
+      body { margin: 0; background: #fff; color: #171717; color-scheme: light; }
       html.night, html.night body { background: #1A1724; color: #f2f2f0; color-scheme: dark; --jump-bg: #232030; --jump-ink: #f2f2f0; --jump-muted: #b0afa9; --jump-edge: #ffffff26; }
       html.night-boot [data-rune-static] { opacity: 0; }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--jump-bg); color: var(--jump-ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--jump-edge), 0 6px 20px #0000001a; cursor: pointer; }

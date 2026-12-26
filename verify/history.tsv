@@ -6373,3 +6373,14 @@ ts	id	event	commit	hash	note	result
 2026-12-26T06:37:28Z	leave-site-dialogs	run	994a6dd1	2b023b15a086f9e1	exit 0, 0.3 s	holds
 2026-12-26T06:37:29Z	leave-site-dialogs	sync	994a6dd1	2b023b15a086f9e1	Read the diff in crates/engine/src/mac/mod.rs: one new mod line; the app class and the dialog handlers are untouched	holds
 2026-12-26T06:43:29Z	full-screen-strip	run	ba7b11ba	58a8d7a8914e3be6	exit 0, 0.2 s	holds
+2026-12-26T07:21:30Z	live-agent-pill	add	01658064	0552d9147a3e24fc	In the component docs' agent pill, in every state reached from its seven by any press or key: a run at work and an open question are in sight, whatever needs the person is in front, the card is open only over something, a chosen row is there, an answer counts only on a question, Escape and ⌥↵ lead out of the card, and Escape, a yes and the next step always reach an ending and then a new task	unchecked
+2026-12-26T07:21:30Z	live-agent-pill	run	01658064	0552d9147a3e24fc	exit 0, 6.3 s	holds
+2026-12-26T07:21:36Z	waived-crates-ui-src-agent-pill-rs	waive	01658064		How the agent's pill looks: sizes, colours, words and layout, no rule. scripts/compare-scenes.sh holds the browser's pictures, its shapes are agent-pill-shape, and its flows are in crates/app/tests/ui_flows	waived
+2026-12-26T07:22:39Z	live-agent-pill	mutate	01658064	0552d9147a3e24fc	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/live-agent-pill.txt	killed 14 of 15
+2026-12-26T07:24:15Z	live-agent-pill	mutate	01658064	52bd7484a01f6a23	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/live-agent-pill.txt	killed 15 of 15
+2026-12-26T07:24:25Z	live-agent-pill	run	01658064	52bd7484a01f6a23	exit 0, 3 s	holds
+2026-12-26T07:24:28Z	docs-routing-cache	run	01658064	eaca579aecb1ac14	exit 0, 3.2 s	holds
+2026-12-26T07:24:31Z	agent-words-kept	run	01658064	12d33a14c949cbff	exit 0, 13.9 s	holds
+2026-12-26T07:24:45Z	live-agent-pill	sync	01658064	52bd7484a01f6a23	next keeps the second agent; the walk now checks it is never left behind	holds
+2026-12-26T07:24:45Z	docs-routing-cache	sync	01658064	eaca579aecb1ac14	new page and scenes, and icons for its HTML; pieces also finds generic functions and any file named before ::, read by the same cached path	holds
+2026-12-26T07:24:45Z	agent-words-kept	sync	01658064	12d33a14c949cbff	agent_pill.rs draws through lointain_ui::agent_pill; typed_for, send, closing and drafts are unchanged	holds
