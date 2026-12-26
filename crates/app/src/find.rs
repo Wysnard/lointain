@@ -10,7 +10,7 @@
 
 use lointain_engine::Command;
 use lointain_ui::button::IconButton;
-use rune::{Color, El, Key, KeyEvent, Transition, Tx, el, icon, row, text, text_input};
+use rune::{Color, El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
 
 use crate::icons;
 use crate::look::{Edges, Look, color, contact_shadow};
@@ -245,7 +245,7 @@ fn nav_button(
 }
 
 /// The pill, placed at the page card's top right.
-pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool, reduced_motion: bool) -> El {
+pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool) -> El {
     let field = text_input(&s.bar.query, l.font(14.0, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
@@ -398,9 +398,6 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .child(glass_layer);
     if border.0 > 0.0 {
         pill = pill.outline(border.0, 0.0, border.1);
-    }
-    if s.theme.motion.bar > 0.0 && !reduced_motion {
-        pill = pill.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()));
     }
     el().w_full().h_full().on_press(|s: &mut State, tx: &mut rune::Tx| close(s, tx)).child(pill.absolute(left, top)) // sweep: allow, one of a pair with the modal's close above; a_click_outside_closes_find checks the pair
 }

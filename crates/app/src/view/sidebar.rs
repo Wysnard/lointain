@@ -505,8 +505,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let mut c = c
         .foot(dots)
         .over(crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion).map(|p| drag::nowhere(s, p)))
-        .over(crate::site_info::panel(s, l, win_h, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
-        .over(crate::zoom::panel(s, l, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
         .over(crate::spaces_footer::reorder_tooltip(s, l, reduced_motion))
         .view()

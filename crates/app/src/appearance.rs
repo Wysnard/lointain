@@ -918,11 +918,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
         .key("appearance")
         .pin(Some(10.0), None, Some(10.0), Some(48.0))
         .on_background_press(|_: &mut State| {})
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, 6.0).combined(Transition::opacity())
-        });
+        .transition(Transition::none());
 
     Some(card)
 }

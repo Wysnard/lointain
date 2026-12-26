@@ -607,7 +607,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let left_x = ((win_w - panel_w) * 0.5).max(0.0);
 
     // Full-window scrim: clicking outside the panel cancels the switcher cleanly.
+    // Opened with a key: there at once, whole, and gone at once.
     el().key("switcher-root")
+        .transition(rune::Transition::none())
+        .instant_entrances()
         .w(win_w)
         .h(win_h)
         .fill(l.scrim)

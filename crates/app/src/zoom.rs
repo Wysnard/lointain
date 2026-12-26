@@ -401,7 +401,7 @@ pub fn strip_badge(s: &State, l: &Look) -> Option<El> {
 
 /// Renders the compact `232pt` rounded Zoom popover anchored inside the `252pt` sidebar
 /// (`10pt` left/right inset, `6pt` below the `36pt` address pill).
-pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option<El> {
+pub fn panel(s: &State, l: &Look, peeking: bool) -> Option<El> {
     let pop = s.zoom_popover.as_ref()?;
     if s.b.current().active != Some(pop.tab) || s.is_native_tab(pop.tab) {
         return None;
@@ -466,11 +466,7 @@ pub fn panel(s: &State, l: &Look, reduced_motion: bool, peeking: bool) -> Option
             }
         })
         .on_background_press(|_: &mut State| {})
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, -4.0).combined(Transition::opacity())
-        });
+        .transition(Transition::none());
 
     Some(card)
 }

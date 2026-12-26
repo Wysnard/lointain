@@ -714,7 +714,7 @@ fn item_favicon(s: &State, tab: TabId, item: &NavItem) -> Option<Pixels> {
 /// Renders the `275pt` soft popover card with `BACK`/`FORWARD` caption and scrollable `46pt` rows.
 /// When `inline` is true, positions absolutely inside the main window; when false, fills the
 /// floating overlay window (which is already framed at `compute_panel_rect`).
-pub fn panel(s: &State, l: &Look, win_size: (f32, f32), reduced_motion: bool, inline: bool) -> Option<El> {
+pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<El> {
     let menu = s.nav_history.open.as_ref()?;
     if menu.loading || menu.items.is_empty() {
         return None;
@@ -831,13 +831,9 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), reduced_motion: bool, in
         .fill(bg)
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| on_popover_hover(s, inside, tx))
         .on_background_press(|_: &mut State| {})
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, -4.0).combined(Transition::opacity())
-        })
-        .child(caption)
-        .child(list);
+        .transition(Transition::none())
+        .child(caption.instant_entrances())
+        .child(list.instant_entrances());
 
     card = if inline {
         card.absolute(rect[0], rect[1])
@@ -863,8 +859,7 @@ pub fn overlay_view(s: &State, cx: &mut rune::Cx<State>) -> El {
     let mut root = el().w_full().h_full();
     if s.nav_history.is_visible() {
         let l = crate::view::look(s);
-        let reduced_motion = cx.system_reduced_motion();
-        if let Some(card) = panel(s, &l, s.nav_history.win_size.get(), reduced_motion, false) {
+        if let Some(card) = panel(s, &l, s.nav_history.win_size.get(), false) {
             root = root.child(card);
         }
     } else if let Some(rail) = crate::split::controls(s, &crate::view::look(s), false, cx.system_reduced_motion(), cx.system_reduced_transparency()) {

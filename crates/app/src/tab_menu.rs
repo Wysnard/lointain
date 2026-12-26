@@ -12,7 +12,7 @@ use lointain_core::{FolderId, Section as FolderSection, Side, SpaceId, TabId, Ta
 use lointain_engine::Command;
 use lointain_ui::menu::{self as kit, MenuItem};
 use lointain_ui::labels::Dot;
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Spring, Transition, Tx, el, row};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el, row};
 
 use crate::icons;
 use crate::look::Look;
@@ -1734,7 +1734,7 @@ pub(crate) fn glass_behind(s: &State, blur: bool) -> Option<fn(El) -> El> {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
-    let root = el().w_full().h_full().key("tab-menu-root");
+    let root = el().w_full().h_full().key("tab-menu-root").transition(Transition::none());
     let Some(menu) = &s.tab_menu else {
         return root;
     };
@@ -1767,7 +1767,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let (win_w, win_h) = cx.window_size();
     let reduced_transparency = cx.system_reduced_transparency();
-    let reduced_motion = cx.system_reduced_motion();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
 
     let w = if menu.target == MenuTarget::Selection {
@@ -1836,15 +1835,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         card = card.active_descendant(format!("tab-menu-item-{}", menu.sel));
     }
 
-    let dur = s.theme.motion.bar;
-    if dur > 0.0 && !reduced_motion {
-        let enter = Transition::scale(0.975).combined(Transition::opacity());
-        card = card
-            .transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(Spring::new((dur * 0.65).max(0.08), 0.0), Spring::new(0.08, 0.0));
-    } else {
-        card = card.transition(Transition::none());
-    }
+    // There at once where it was asked for, and gone at once.
+    card = card.instant_changes().transition(Transition::none());
 
     root.on_pointer_move_local(|s: &mut State, ev: PointerEvent, _| {
             if let Some(m) = &mut s.tab_menu {

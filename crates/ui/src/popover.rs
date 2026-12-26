@@ -35,6 +35,7 @@ impl<'a> Popover<'a> {
         } else {
             p.border(1.0, Color::BLACK.alpha(0.075)).shadow(8.0, 24.0, color("#141E30").alpha(0.13)).shadow(2.0, 5.0, Color::BLACK.alpha(0.06))
         };
-        if let Some(body) = self.body { p.child(body) } else { p }
+        // What it holds is there with it: left alone, Rune fades each part in.
+        if let Some(body) = self.body { p.child(body.instant_entrances()) } else { p }
     }
 }

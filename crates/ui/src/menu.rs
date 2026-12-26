@@ -200,7 +200,11 @@ pub fn heading(l: &Look, words: &str) -> El {
 pub fn card(l: &Look, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
     let c = colors(l, glass.is_some());
     let list = col().w_full().shrink().min_h(0.0).scroll(ScrollSpec::default()).child(col().w_full().children(rows));
-    let layer = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).clip_rounded(RADIUS).fill(c.fill).border(1.0, c.rim).child(list);
+    let layer = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).clip_rounded(RADIUS).fill(c.fill).border(1.0, c.rim).child(list)
+        // The rows are there with it, and another list takes their place at once: left alone,
+        // Rune fades each of them.
+        .instant_entrances()
+        .instant_changes();
     let layer = match glass {
         Some(behind) => behind(layer),
         None => layer,

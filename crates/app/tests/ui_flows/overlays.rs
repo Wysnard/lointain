@@ -7,10 +7,34 @@ use lointain_engine::Event;
 use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
 
+fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
+    use lointain_engine::PageContextMenu;
+    PageContextMenu {
+        req,
+        tab,
+        pos: [300.0, 200.0],
+        page_x: 300,
+        page_y: 200,
+        private: false,
+        can_back: false,
+        can_forward: false,
+        is_loading: false,
+        zoom_percent: 100,
+        zoom_can_in: true,
+        zoom_can_out: true,
+        page_url: "https://example.com".into(),
+        link_url: String::new(),
+        source_url: String::new(),
+        selection_text: String::new(),
+        is_editable: false,
+        has_image: false,
+        media_type: 0,
+        native_items: vec![],
+    }
+}
+
 #[test]
 fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
-    use lointain_engine::PageContextMenu;
-
     let kinds = ["bar", "find", "confirm", "switcher", "tab_menu", "page_menu"];
     for a in kinds {
         for b in kinds {
@@ -45,28 +69,7 @@ fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
                         right_click_key(rt, &format!("tab-{}", active_tab.0));
                     }
                     "page_menu" => {
-                        let ctx = PageContextMenu {
-                            req,
-                            tab: active_tab.0,
-                            pos: [300.0, 200.0],
-                            page_x: 300,
-                            page_y: 200,
-                            private: false,
-                            can_back: false,
-                            can_forward: false,
-                            is_loading: false,
-                            zoom_percent: 100,
-                            zoom_can_in: true,
-                            zoom_can_out: true,
-                            page_url: "https://example.com".into(),
-                            link_url: String::new(),
-                            source_url: String::new(),
-                            selection_text: String::new(),
-                            is_editable: false,
-                            has_image: false,
-                            media_type: 0,
-                            native_items: vec![],
-                        };
+                        let ctx = page_menu_at(req, active_tab.0);
                         let _ = rt.state.open_page_menu(ctx, &mut tx);
                     }
                     _ => unreachable!(),
@@ -335,4 +338,77 @@ fn the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_i
         assert!((b[1] + b[3] - pill[1] - pill[3]).abs() < 1.0 && (b[0] + b[2] / 2.0 - pill[0] - pill[2] / 2.0).abs() < 1.0, "about the middle of its lower edge: {b:?}");
     }
     assert!(boxes(&mut rt, "agent-card", 1).is_empty(), "and the card left nothing behind");
+}
+
+/// Every element of what `key` holds that shows: where it is and how solid.
+fn held(rt: &rune::Runtime<State>, key: &str) -> Vec<(String, [f32; 4], f32)> {
+    let els = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && e.path.split('/').any(|part| part == key));
+    els.map(|e| (e.path, e.rect.map(f32::round), (e.opacity * 100.0).round())).collect()
+}
+
+fn at_rest() -> rune::Runtime<State> {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+#[test]
+fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes_it() {
+    type Do = fn(&mut State, &mut Tx);
+    let all: [(&str, Do, Do); 8] = [
+        ("bar", |s, tx| s.open_bar(BarMode::NewTab, tx), |s, tx| s.close_bar(tx)),
+        ("find", |s, tx| lointain::find::open(s, tx), |s, tx| lointain::find::close(s, tx)),
+        ("switcher-panel", |s, tx| lointain::switcher::step(s, false, tx), |s, tx| lointain::switcher::cancel(s, tx)),
+        ("confirm-layer", |s, tx| _ = s.open_archive_space_popup(s.b.active_space, None, tx), |s, tx| _ = s.cancel_confirm(tx)),
+        (
+            "page-menu",
+            |s, tx| {
+                let tab = s.b.current().active.unwrap().0;
+                _ = s.open_page_menu(page_menu_at(1, tab), tx);
+            },
+            |s, tx| s.close_page_menu(tx),
+        ),
+        ("tab-menu", |_, _| (), |s, tx| s.close_tab_menu(tx, false)),
+        ("site-info", |s, tx| s.toggle_site_info(tx), |s, tx| s.toggle_site_info(tx)),
+        ("appearance", |s, _| s.appearance_open = true, |s, _| _ = s.close_appearance()),
+    ];
+    for (key, open, close) in all {
+        let mut rt = at_rest();
+        if key == "tab-menu" {
+            // A real right-click on the row, which says where the menu goes.
+            let r = rect_of(&rt, &format!("tab-{}", rt.state.b.current().active.unwrap().0)).unwrap();
+            let (x, y) = (r[0] + 40.0, r[1] + r[3] / 2.0);
+            rt.pointer_move(x, y);
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+        }
+        rt.update(|s, tx| {
+            open(s, tx);
+            tx.animated();
+        });
+        // The switcher waits a moment, for a quick ⌃Tab to show nothing.
+        let mut first = vec![];
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+            first = held(&rt, key);
+            if !first.is_empty() {
+                break;
+            }
+        }
+        assert!(!first.is_empty(), "{key} opens");
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        let rest = held(&rt, key);
+        let late: Vec<_> = first.iter().filter(|e| !rest.contains(e)).collect();
+        assert!(late.is_empty(), "{key} is still arriving after its first frame: {late:?}");
+        rt.update(|s, tx| {
+            close(s, tx);
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(held(&rt, key).is_empty(), "{key} stays after it closed");
+    }
 }
