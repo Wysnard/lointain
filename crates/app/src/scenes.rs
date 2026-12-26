@@ -1569,6 +1569,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let _ = s.b.select_tab(tab);
         s.open_folder_menu_at(transit, tab_menu::Section::Root, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
     }),
+    // Folders at rest, open and closed, with their own colours and pages that have icons.
+    ("folders-peek", demo_folder_peek),
     ("folders-colour-menu", |s| {
         let (_, transit) = demo_folders(s, true);
         s.open_folder_menu_at(transit, tab_menu::Section::FolderColour, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
@@ -3737,7 +3739,7 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
     let kf_open = s.b.create_folder(sp, "Huts", lointain_core::Section::Kept, &[h1, h2]).unwrap();
     let _ = s.b.close_page(h2);
 
-    // Collapsed kept folder ("Passes") with 2 members (shows count "2").
+    // Collapsed kept folder ("Passes") with 2 members (shows their icons).
     let m1 = make(s, "https://passogiau.it/", "Passo Giau");
     let m2 = make(s, "https://passofalzarego.it/", "Passo Falzarego");
     let kf_closed = s.b.create_folder(sp, "Passes", lointain_core::Section::Kept, &[m1, m2]).unwrap();
@@ -3952,6 +3954,46 @@ fn demo_question(s: &mut State, agent: lointain_core::FolderId) {
     // The command that would be waiting: nobody reads its answer in a scene.
     let (reply, _) = std::sync::mpsc::channel();
     crate::agent_rows::ask(s, agent, "Fill in the dates on rifugionuvolau.it?", Some("Yes, fill them in"), Some("Not now"), 3600, 0.0, reply, Default::default());
+}
+
+/// Two kept folders and two regular ones, one of each open, whose pages have icons of their own.
+fn demo_folder_peek(s: &mut State) {
+    use lointain_core::Section::{Kept, Regular};
+    demo_markers(s);
+    let sp = s.b.active_space;
+    for f in s.b.current().folders.iter().map(|f| f.id).collect::<Vec<_>>() {
+        let _ = s.b.remove_folder_and_tabs(sp, f);
+    }
+    let mut on = None;
+    for (name, section, hue, open, pages) in [
+        ("Reading", Kept, Some(3), false, &[("en.wikipedia.org", "Alpine club"), ("github.com", "Trail notes"), ("duckduckgo.com", "Hut history"), ("openrouter.ai", "Models"), ("brave.com", "Brave")][..]),
+        ("Maps", Kept, Some(2), true, &[("en.wikipedia.org", "Dolomites"), ("github.com", "Alta Via 1 maps")]),
+        ("Trains", Regular, Some(4), true, &[("www.google.com", "Bolzano to Cortina"), ("duckduckgo.com", "Bus timetables"), ("www.perplexity.ai", "Night trains")]),
+        ("Invoices and receipts from the huts", Regular, None, false, &[("github.com", "Billing"), ("kagi.com", "Receipts")]),
+    ] {
+        let ids: Vec<_> = pages
+            .iter()
+            .map(|(host, title)| {
+                let id = s.b.new_tab(sp, &format!("https://{host}/")).unwrap();
+                if let Some(t) = s.b.tab_mut(id) {
+                    t.title = (*title).into();
+                    t.loading = false;
+                }
+                s.secure.insert(id, true);
+                id
+            })
+            .collect();
+        let f = s.b.create_folder(sp, name, section, &ids).unwrap();
+        let _ = s.b.set_folder_color(sp, f, hue.map(lointain_core::SpaceColor::Palette));
+        let _ = s.b.set_folder_open(sp, f, open);
+        if name == "Trains" {
+            on = Some(ids[1]);
+        }
+    }
+    if let Some(id) = on {
+        let _ = s.b.select_tab(id);
+    }
+    s.hovered = None;
 }
 
 /// The Markers space plus an agent's Regular folder ("Hut availability", by claude) holding three

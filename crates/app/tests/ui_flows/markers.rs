@@ -319,15 +319,15 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
         s.b.select_tab(t1).unwrap();
     });
 
-    // Open folder hides count; click collapses and shows count "2".
-    assert!(rect_of(&rt, &format!("folder-count-{}", kf.0)).is_none());
+    // Open folder has no peek; click collapses it and shows the icons of its 2 tabs.
+    assert!(rect_of(&rt, &format!("folder-peek-{}", kf.0)).is_none());
     click_key(&mut rt, &format!("folder-{}", kf.0));
     assert!(!rt.state.b.current().folder(kf).unwrap().open);
-    // Move pointer off folder so hover `…` hides and collapsed count displays.
+    // Move pointer off folder so hover `…` hides and the collapsed peek displays.
     rt.pointer_move(700.0, 500.0);
     rt.frame(1.0 / 60.0);
-    let cnt = info_of(&rt, &format!("folder-count-{}", kf.0)).expect("collapsed count visible");
-    assert_eq!(cnt.text.as_deref(), Some("2"));
+    let cnt = info_of(&rt, &format!("folder-peek-{}", kf.0)).expect("collapsed peek visible");
+    assert_eq!(cnt.label.as_deref(), Some("2 tabs"));
 
     // Advance past double-click window, click to expand, then double-click to rename inline WITHOUT collapsing it!
     rt.frame(0.6);
@@ -591,7 +591,7 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
 }
 
 #[test]
-fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
+fn folder_lines_collapsed_peeks_and_reduced_motion() {
     for (label, private, reduced_motion) in [
         ("air-normal", false, false),
         ("air-reduced", false, true),
@@ -616,29 +616,25 @@ fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
         rt.set_system_reduced_motion(reduced_motion);
         rt.frame(1.0 / 60.0);
 
-        // Both kept and regular folders expanded: hierarchy guides visible, counts hidden.
+        // Both kept and regular folders expanded: a line hangs from each icon beside the tabs, peeks hidden.
         for (fid, child_id) in [(kf, kt), (rf, rt_tab)] {
             assert!(
-                info_of(&rt, &format!("folder-count-{}", fid.0)).is_none(),
-                "{label}: open folder {} must hide count",
+                info_of(&rt, &format!("folder-peek-{}", fid.0)).is_none(),
+                "{label}: open folder {} must hide its peek",
                 fid.0
             );
-            let guide = rect_of(&rt, &format!("folder-guide-{}", fid.0))
-                .unwrap_or_else(|| panic!("{label}: open folder {} missing hierarchy guide", fid.0));
+            let block = rect_of(&rt, &format!("folder-block-{}", fid.0)).expect("open folder");
             let child = rect_of(&rt, &format!("tab-{}", child_id.0))
                 .unwrap_or_else(|| panic!("{label}: missing nested child {}", child_id.0));
-            assert!((guide[2] - 1.0).abs() <= 0.2, "{label}: guide should be 1px wide, got {}", guide[2]);
-            assert!(guide[3] >= 20.0, "{label}: guide should span children vertically, got {}", guide[3]);
-            assert!(
-                guide[0] + guide[2] <= child[0] + 0.5,
-                "{label}: guide {:?} must sit cleanly to the left of nested child {:?}",
-                guide,
-                child
-            );
+            let within = |r: &[f32; 4]| r[1] >= block[1] && r[1] + r[3] <= block[1] + block[3] + 0.5;
+            let line: Vec<[f32; 4]> = rt.elements().into_iter().filter(|e| !e.exiting && e.key.as_deref() == Some("folder-line")).map(|e| e.rect).filter(within).collect();
+            assert_eq!(line.len(), 1, "{label}: one line for open folder {}", fid.0);
+            assert!(line[0][3] >= 20.0, "{label}: the line runs along the tabs: {line:?}");
+            assert!(line[0][0] + line[0][2] + 3.0 <= child[0], "{label}: line {line:?} must stand clear of the tab {child:?}");
         }
 
-        // Collapse both kept and regular folders: guides disappear, right-aligned counts appear.
-        for (fid, expected_count) in [(kf, "2"), (rf, "1")] {
+        // Collapse both kept and regular folders: right-aligned peeks appear.
+        for (fid, expected_count) in [(kf, "2 tabs"), (rf, "1 tab")] {
             click_key(&mut rt, &format!("folder-{}", fid.0));
             rt.pointer_move(700.0, 500.0);
             rt.frame(0.5);
@@ -647,19 +643,14 @@ fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
                 "{label}: folder {} should be collapsed",
                 fid.0
             );
-            assert!(
-                rect_of(&rt, &format!("folder-guide-{}", fid.0)).is_none(),
-                "{label}: collapsed folder {} must hide guide",
-                fid.0
-            );
             let row_r = rect_of(&rt, &format!("folder-{}", fid.0)).expect("folder row");
-            let cnt = info_of(&rt, &format!("folder-count-{}", fid.0))
-                .unwrap_or_else(|| panic!("{label}: collapsed folder {} must show count", fid.0));
-            assert_eq!(cnt.text.as_deref(), Some(expected_count));
+            let cnt = info_of(&rt, &format!("folder-peek-{}", fid.0))
+                .unwrap_or_else(|| panic!("{label}: collapsed folder {} must show its peek", fid.0));
+            assert_eq!(cnt.label.as_deref(), Some(expected_count));
             // Right-aligned near the trailing edge of the folder row.
             assert!(
-                cnt.rect[0] > row_r[0] + row_r[2] * 0.75,
-                "{label}: count {:?} should be right-aligned in row {:?}",
+                cnt.rect[0] > row_r[0] + row_r[2] * 0.7,
+                "{label}: peek {:?} should be right-aligned in row {:?}",
                 cnt.rect,
                 row_r
             );

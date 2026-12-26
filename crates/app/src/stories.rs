@@ -161,11 +161,13 @@ fn folder() -> Story<Shown> {
         let shell = || sidebar::tab_row(t.layout.row_height, t.radius.control);
 
         let fill = if state == 2 { RowFill::Highlighted } else { RowFill::Rest };
-        let mut header = sidebar::tab_row_fill(shell(), l, fill).child(sidebar::folder_chevron(l, open)).child(sidebar::folder_body(l, s.title, own, state > 0));
+        let mut header = sidebar::tab_row_fill(shell(), l, fill).child(sidebar::folder_body(l, s.title, own, open, state > 0));
         if state > 0 {
             header = header.child(sidebar::folder_more(l));
-        } else if !open {
-            header = header.child(sidebar::folder_count(l, pages.len()));
+        } else if !open && !pages.is_empty() {
+            let shown = pages.len().min(sidebar::PEEK_MAX);
+            let icons = pages[..shown].iter().map(|_| icon(&icons::GLOBE, sidebar::PEEK_ICON).color(sidebar::icon_ink(l))).collect();
+            header = header.child(sidebar::folder_peek(l, icons, pages.len() - shown));
         }
         if s.on(&KEYS_ON) {
             header = sidebar::keys_on(header, l, false);
@@ -181,7 +183,7 @@ fn folder() -> Story<Shown> {
         let block = match (open, pages.is_empty()) {
             (false, _) => block,
             (true, true) => block.child(sidebar::folder_empty(l, false)),
-            (true, false) => block.child(col().w_full().children(pages.iter().map(page).collect::<Vec<_>>()).child(sidebar::folder_guide(l, own))),
+            (true, false) => block.child(sidebar::folder_tabs(l, pages.iter().map(page).collect(), own)),
         };
         on(l.frame, s.knobs.get(&WIDTH), block)
     })

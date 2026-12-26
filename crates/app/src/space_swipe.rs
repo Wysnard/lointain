@@ -542,23 +542,26 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         Some(ui::tab_cell(r, first, nested))
     };
 
-    // A folder as `folder_block` draws it at rest: its header (a count when closed), and its
-    // tabs under it along the guide line when open.
+    // A folder as `folder_block` draws it at rest: its header (its first pages' icons when closed),
+    // and its tabs under it along the folder's line when open.
     let folder = |f: &Folder| -> El {
         let own = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
-        let mut header = ui::tab_row(row_h, radius).child(ui::folder_chevron(l, f.open)).child(ui::folder_body(l, f.name.clone(), own, false));
+        let mut header = ui::tab_row(row_h, radius).child(ui::folder_body(l, f.name.clone(), own, f.open, false));
         if let Some(o) = &f.owner {
             header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
-        } else if !f.open {
-            header = header.child(ui::folder_count(l, f.tabs.len()));
+        }
+        if !f.open && !f.tabs.is_empty() && f.owner.as_ref().is_none_or(|o| o.done) {
+            let shown = f.tabs.len().min(ui::PEEK_MAX - usize::from(f.owner.is_some()));
+            let pages = f.tabs.iter().take(shown).map(|&t| crate::view::favicon(s, l, t, ui::PEEK_ICON)).collect();
+            header = header.child(ui::folder_peek(l, pages, f.tabs.len() - shown));
         }
         let mut block = col().w_full().child(ui::tab_cell(header, false, false));
         if f.open {
             if f.tabs.is_empty() {
                 block = block.child(ui::folder_empty(l, false));
             } else {
-                let rows = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true));
-                block = block.child(col().w_full().children(rows).child(ui::folder_guide(l, own)));
+                let rows: Vec<El> = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true)).collect();
+                block = block.child(ui::folder_tabs(l, rows, own));
             }
         }
         block

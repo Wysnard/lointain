@@ -12,8 +12,8 @@ use crate::icons;
 use crate::look::Look;
 use crate::state::State;
 
-/// The column the lines start on: under the folder's name, where its tabs' icons are too.
-const INDENT: f32 = 52.0;
+/// The column the lines start on: under the folder's name.
+const INDENT: f32 = 36.0;
 
 /// What the header carries at its end: the time and the spark while a run goes, a check once it
 /// is handed back. A task that left no answer is not checked off: it has a mark of its own.

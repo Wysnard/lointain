@@ -97,7 +97,7 @@ pub const ALL: &[Page] = &[
         live: Some(play::sidebar),
         pieces: &[
             "toolbar", "address", "address_icon", "address_words", "site_button", "space_pane", "space_title", "space_name", "spaces_count", "name_box", "pins", "pin_cell",
-            "pin_close", "sidebar::list", "rule", "new_tab", "chord", "tab_cell", "page_icon", "kept_glyph", "keep_glyph", "folder_chevron", "folder_body", "folder_count", "folder_more", "folder_guide",
+            "pin_close", "sidebar::list", "rule", "new_tab", "chord", "tab_cell", "page_icon", "kept_glyph", "keep_glyph", "folder_tabs", "folder_body", "folder_peek", "folder_more",
             "folder_empty", "folder_box", "foot", "space_button", "space_dot", "space_ring", "space_asks", "foot_open", "keys_foot", "key_hint",
         ],
         ..NONE

@@ -263,10 +263,13 @@ pub const ROW_TOP_FIRST: f32 = 6.0;
 /// The room over and under every other row.
 pub const ROW_PAD_Y: f32 = 1.0;
 
+/// How far a folder's tab stands in, clear of the folder's line.
+pub const NESTED: f32 = 24.0;
+
 /// A row in its place in the list. `first` is the list's first; `nested` is in a folder.
 pub fn tab_cell(r: El, first: bool, nested: bool) -> El {
     let c = el().w_full().pt(if first { ROW_TOP_FIRST } else { ROW_PAD_Y }).pb(ROW_PAD_Y).child(r);
-    if nested { c.pl(16.0) } else { c }
+    if nested { c.pl(NESTED) } else { c }
 }
 
 /// The tab row's shell at `height` with corner `radius`: the leading mark slot, the body and any
@@ -473,24 +476,23 @@ pub fn chord(l: &Look, keys: &str) -> El {
 
 // ---- Folder -------------------------------------------------------------------------------------
 //
-// A folder's row is a `tab_row` with `folder_chevron`, `folder_body` and, when it is closed,
-// `folder_count`. Under an open one are its tabs, each a `tab_cell` that is nested, and
-// `folder_guide`.
+// A folder's row is a `tab_row` with `folder_body` and, when it is closed, `folder_peek`. Under an
+// open one is `folder_tabs`, with a nested `tab_cell` for each tab.
 
-/// Folds and unfolds.
-pub fn folder_chevron(l: &Look, open: bool) -> El {
-    row()
-        .size(21.0, 23.0)
-        .center()
-        .radius(6.0)
-        .hover_fill(button_hover(l))
-        .shrink_by(0.0)
-        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 13.0).color(glyph_ink(l)))
+/// The middle of the folder's icon, which the line under it hangs from.
+const LINE_X: f32 = 18.0;
+
+/// The tabs of an open folder, and the line that ties them to its icon, in the folder's `colour`
+/// when it has one.
+pub fn folder_tabs(l: &Look, rows: Vec<El>, colour: Option<Color>) -> El {
+    let c = colour.unwrap_or(l.ink.alpha(if l.dark { 0.20 } else { 0.15 }));
+    let line = el().key("folder-line").inert().w(2.0).radius(1.0).fill(c).pin(Some(LINE_X - 1.0), Some(1.0), None, Some(5.0));
+    col().w_full().child(line).children(rows)
 }
 
-/// The folder's icon and its name. `colour` is its own, pulled toward the ink so a pastel still
-/// reads; `lit` while it is pointed at or its menu is open.
-pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, lit: bool) -> El {
+/// The folder's icon, open or closed, and its name. `colour` is its own, pulled toward the ink so
+/// a pastel still reads; `lit` while it is pointed at or its menu is open.
+pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, open: bool, lit: bool) -> El {
     let rest = if l.dark { l.ink } else { ink(l) };
     let tint = colour.map_or(glyph_ink(l), |c| mix_oklab(c, rest, if l.dark { 0.10 } else { 0.22 }));
     let ink = match lit {
@@ -498,34 +500,42 @@ pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, lit
         false if l.dark => l.ink.alpha(0.86),
         false => rest,
     };
+    let glyph = if open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED };
+    // The icon and the name stand on the columns of New tab's plus and words.
     row()
         .grow(1.0)
         .min_w(0.0)
-        .gap(8.0)
+        .pl(5.0)
+        .gap(9.0)
         .center_y()
-        .child(icon(&icons::FOLDER, 15.0).color(tint).shrink_by(0.0))
+        .child(icon(glyph, 18.0).color(tint).shrink_by(0.0))
         .child(text(name.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0))
 }
 
-/// How many tabs a closed folder holds.
-pub fn folder_count(l: &Look, n: usize) -> El {
-    text(n.to_string()).font(l.font(11.5, 400.0).features("'tnum' 1")).color(l.muted).mr(6.0).shrink_by(0.0)
+/// How many page icons a closed folder shows at most.
+pub const PEEK_MAX: usize = 3;
+/// How large each of them is.
+pub const PEEK_ICON: f32 = 14.0;
+
+/// What a closed folder holds: the icons of its first tabs, `PEEK_ICON` large and `PEEK_MAX` at
+/// most, and how many `more` there are.
+pub fn folder_peek(l: &Look, pages: Vec<El>, more: usize) -> El {
+    let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, 0.14), l.ink.alpha(0.12)) } else { (l.surface, l.ink.alpha(0.09)) };
+    let chip = |(i, page): (usize, El)| {
+        let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
+        // Over the one before by its margin only, so no icon is cut.
+        if i > 0 { c.ml(-2.0) } else { c }
+    };
+    let r = row().center_y().shrink_by(0.0).mr(4.0).children(pages.into_iter().enumerate().map(chip).collect::<Vec<_>>());
+    match more {
+        0 => r,
+        n => r.child(text(format!("+{n}")).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted).ml(4.0).shrink_by(0.0)),
+    }
 }
 
 /// The button at a folder's end that opens its menu, while the row is lit.
 pub fn folder_more(l: &Look) -> El {
     row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted))
-}
-
-/// The line down the left of an open folder's tabs, in its own colour when it has one. A child of
-/// the column that holds them.
-pub fn folder_guide(l: &Look, colour: Option<Color>) -> El {
-    let c = match colour {
-        Some(c) => c.alpha(if l.dark { 0.55 } else { 0.85 }),
-        None if l.dark => Color::WHITE.alpha(0.12),
-        None => l.line,
-    };
-    el().inert().pin(Some(13.0), Some(3.0), None, Some(3.0)).w(1.0).fill(c)
 }
 
 /// What an open folder with no tabs says. `over`: a tab is held over it.
@@ -536,7 +546,7 @@ pub fn folder_empty(l: &Look, over: bool) -> El {
         (false, true) => l.muted.alpha(0.75),
         (false, false) => icon_ink(l).alpha(0.78),
     };
-    row().w_full().h(28.0).pl(32.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
+    row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
 }
 
 /// The box a folder's name is typed in, in its row's place: a text input and a button to save it.
@@ -544,14 +554,14 @@ pub fn folder_box(l: &Look, height: f32, radius: f32, border: Color) -> El {
     row()
         .w_full()
         .h(height)
-        .pl(10.0)
+        .pl(9.0)
         .pr(5.0)
-        .gap(8.0)
+        .gap(9.0)
         .center_y()
         .radius(radius)
         .fill(l.surface)
         .border(1.0, border)
-        .child(icon(&icons::FOLDER, 15.0).color(glyph_ink(l)).shrink_by(0.0))
+        .child(icon(&icons::FOLDER_CLOSED, 18.0).color(glyph_ink(l)).shrink_by(0.0))
 }
 
 // ---- Pinned tile --------------------------------------------------------------------------------
