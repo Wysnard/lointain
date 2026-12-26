@@ -1,5 +1,5 @@
-//! Extensions: a one-row dock of round buttons above the sidebar's Spaces footer (scrolls one icon
-//! at a time when they don't all fit), compact buttons in the collapsed top strip,
+//! Extensions: a one-row dock of round buttons above the sidebar's Spaces footer (a shared
+//! horizontal list: arrows and a swipe when they don't all fit), compact buttons in the collapsed top strip,
 //! and first-class commands in the command bar. Clicking an extension toggles an Arc-style floating
 //! popup window over the active page by default (`sidebar.extension_open = "popover"`), or opens
 //! its full extension page in a reused tab when `sidebar.extension_open = "tab"`.
@@ -12,6 +12,7 @@
 use std::path::Path;
 
 use lointain_core::commands::ModCommand;
+use lointain_ui::horizontal_list::{self, ArrowLook, Fit, ListScroll, Move};
 use sha2::{Digest, Sha256};
 
 use crate::state::State;
@@ -502,8 +503,8 @@ pub fn glyph(s: &State, l: &crate::look::Look, ext_id: &str, name: &str, size: f
 //
 // One row of round buttons directly above the Spaces footer (`scrolling-extension-dock.html`):
 // a hairline, a heading (puzzle, EXTENSIONS, chevrons only on overflow) and a track that shows as
-// many whole 28pt buttons as the sidebar's width holds. The track steps one icon at a time
-// (chevrons, wheel, trackpad), clamped at both ends; every eligible extension is reachable in its
+// many whole 28pt buttons as the sidebar's width holds: the shared horizontal list, with its
+// arrows up in the heading. A chevron shows the next full set and a swipe slides the row; every eligible extension is reachable in its
 // stable order, and there is no `+N`. The first button's centre sits on the first Space dot's.
 
 /// Diameter of a dock button (the same 28pt target as a Space dot).
@@ -516,17 +517,10 @@ pub const DOCK_GLYPH: f32 = 16.0;
 const DOCK_HEAD_H: f32 = 24.0;
 /// Hairline, 4pt, heading, 2pt, track: the dock's whole height (the sidebar's 10pt gap aside).
 pub const DOCK_HEIGHT: f32 = 1.0 + 4.0 + DOCK_HEAD_H + 2.0 + DOCK_BUTTON;
-/// Accumulated trackpad travel (points) per one-icon step.
-const TRACKPAD_STEP_PTS: f32 = 24.0;
-/// Accumulated fine mouse-wheel travel (points) per one-icon step.
-const WHEEL_STEP_PTS: f32 = 12.0;
-
-/// The dock's scroll state: the index of the first visible extension, wheel travel not yet
-/// spent on a step, and the active tab and popup the dock last followed (`follow_active`).
+/// The dock's state: where its row is scrolled, and the active tab and popup the dock last followed (`follow_active`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dock {
-    pub offset: usize,
-    pub wheel: f32,
+    pub scroll: ListScroll,
     followed: Option<(Option<lointain_core::TabId>, Option<String>)>,
     /// What the pointer has rested on for `READOUT_REST` seconds, and what keyboard focus (with
     /// its ring) is on, in the dock or the Spaces footer under it: the heading reads it out
@@ -662,19 +656,18 @@ pub struct DockWindow {
     pub visible: usize,
     /// First visible index, clamped to `0..=total - visible`.
     pub offset: usize,
+    /// Where the row stands, between two buttons while a swipe moves it.
+    pub scroll: ListScroll,
     /// Leading inset that puts the first button's centre on the first Space dot's.
     pub lead: f32,
 }
 
 impl DockWindow {
+    pub fn list(&self) -> Fit {
+        Fit::new(self.total, self.fit, DOCK_BUTTON, DOCK_GAP)
+    }
     pub fn overflowing(&self) -> bool {
-        self.total > self.fit
-    }
-    pub fn can_prev(&self) -> bool {
-        self.offset > 0
-    }
-    pub fn can_next(&self) -> bool {
-        self.offset + self.visible < self.total
+        self.list().overflows()
     }
     pub fn range(&self) -> std::ops::Range<usize> {
         self.offset..self.offset + self.visible
@@ -683,7 +676,7 @@ impl DockWindow {
 
 /// Whole buttons that fit `width` points: `n` buttons take `n * 28 + (n - 1) * 4`. At least one.
 pub fn dock_fit(width: f32) -> usize {
-    (((width + DOCK_GAP) / (DOCK_BUTTON + DOCK_GAP)).floor() as usize).max(1)
+    Fit::within(usize::MAX, width, DOCK_BUTTON, DOCK_GAP).visible
 }
 
 /// The window, from the sidebar width, the Spaces footer (its first dot's place) and the count.
@@ -694,31 +687,21 @@ pub fn dock_window(s: &State) -> DockWindow {
     let lead = footer.dot_inset();
     let fit = dock_fit((width - 20.0 - lead).max(0.0));
     let visible = total.min(fit);
-    let offset = s.ext_dock.offset.min(total - visible);
-    DockWindow { total, fit, visible, offset, lead }
+    let scroll = s.ext_dock.scroll;
+    let offset = scroll.range(Fit::new(total, fit, DOCK_BUTTON, DOCK_GAP)).start;
+    DockWindow { total, fit, visible, offset, scroll, lead }
 }
 
-/// Moves the dock one icon (`dir` is -1 or +1; larger values move further), clamped to the ends.
-/// True when it moved.
-pub fn step_dock(s: &mut State, dir: isize) -> bool {
-    let w = dock_window(s);
-    let max = (w.total - w.visible) as isize;
-    set_dock_offset(s, (w.offset as isize + dir).clamp(0, max) as usize)
-}
-
-/// Puts the dock's first visible icon at `next` (clamped). True when it moved. An open popup
-/// whose button was in the window and leaves it closes with it, so it never points at a button
-/// that is gone; a popup whose button was already out of view stays (nothing it pointed at moved).
-fn set_dock_offset(s: &mut State, next: usize) -> bool {
-    let w = dock_window(s);
-    let next = next.min(w.total - w.visible);
-    s.ext_dock.offset = next;
-    if next == w.offset {
+/// After the dock was at `before`: true when it shows other buttons now. An open popup whose button
+/// was in the window and left it closes with it, so it never points at a button that is gone; a
+/// popup whose button was already out of view stays (nothing it pointed at moved).
+fn dock_moved(s: &mut State, before: DockWindow) -> bool {
+    let after = dock_window(s);
+    if after.offset == before.offset {
         return false;
     }
-    let after = next..next + w.visible;
     let left_view = s.popover.as_deref().is_some_and(|id| {
-        dock_extensions(s).iter().position(|e| e.id == id).is_some_and(|i| w.range().contains(&i) && !after.contains(&i))
+        dock_extensions(s).iter().position(|e| e.id == id).is_some_and(|i| before.range().contains(&i) && !after.range().contains(&i))
     });
     if left_view {
         s.engine.send(lointain_engine::Command::ClosePopover);
@@ -731,10 +714,8 @@ fn set_dock_offset(s: &mut State, next: usize) -> bool {
 pub fn reveal(s: &mut State, id: &str) -> bool {
     let Some(i) = dock_extensions(s).iter().position(|e| e.id == id) else { return false };
     let w = dock_window(s);
-    if w.range().contains(&i) {
-        return false;
-    }
-    set_dock_offset(s, if i < w.offset { i } else { i + 1 - w.visible })
+    s.ext_dock.scroll.reveal(w.list(), i);
+    dock_moved(s, w)
 }
 
 /// Keeps the active extension in view: when the active tab or the open popup changes (from the
@@ -763,20 +744,10 @@ pub fn follow_active(s: &mut State) -> bool {
 /// Arrow keys between the dock's buttons (Left/Right, Home/End), as the mockup's strip does:
 /// focus moves to the neighbouring button, and the dock scrolls to keep it in view.
 fn on_dock_key(s: &mut State, ev: &rune::KeyEvent, reduced_motion: bool, tx: &mut rune::Tx) -> bool {
-    use rune::Key;
-    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
-        return false;
-    }
     let Some(focused) = tx.focused().and_then(|k| k.strip_prefix("ext-")).map(str::to_string) else { return false };
     let list: Vec<String> = dock_extensions(s).iter().map(|e| e.id.clone()).collect();
     let Some(i) = list.iter().position(|id| *id == focused) else { return false };
-    let next = match ev.key {
-        Key::Left => i.saturating_sub(1),
-        Key::Right => (i + 1).min(list.len() - 1),
-        Key::Home => 0,
-        Key::End => list.len() - 1,
-        _ => return false,
-    };
+    let Some(next) = horizontal_list::item_for_key(ev, i, list.len()) else { return false };
     if reveal(s, &list[next]) {
         if reduced_motion {
             tx.instant();
@@ -788,101 +759,31 @@ fn on_dock_key(s: &mut State, ev: &rune::KeyEvent, reduced_motion: bool, tx: &mu
     true
 }
 
-/// Wheel and trackpad over the track: either axis, one icon per step; inertia is swallowed so
-/// it never overshoots. With nothing to scroll the wheel passes through.
-pub fn on_dock_wheel(s: &mut State, ev: rune::WheelEvent, reduced_motion: bool, tx: &mut rune::Tx) -> bool {
-    use rune::GesturePhase;
-    if !dock_window(s).overflowing() {
-        s.ext_dock.wheel = 0.0;
-        return false;
+/// A chevron pressed, or a wheel or swipe over the row. With nothing to scroll the wheel passes on.
+pub(crate) fn on_dock_move(s: &mut State, what: Move, still: bool, tx: &mut rune::Tx) -> bool {
+    let w = dock_window(s);
+    let used = s.ext_dock.scroll.go(w.list(), what, still, tx);
+    if dock_moved(s, w) {
+        let button = |i: usize| format!("ext-{}", dock_extensions(s)[i].id);
+        let focused = tx.focused().and_then(|k| (0..w.total).find(|i| k == button(*i)));
+        horizontal_list::keep_focus(dock_window(s).range(), focused, button, tx);
     }
-    match ev.phase {
-        GesturePhase::Began => s.ext_dock.wheel = 0.0,
-        GesturePhase::Ended => {
-            s.ext_dock.wheel = 0.0;
-            return true;
-        }
-        GesturePhase::Moved => {}
-    }
-    if ev.precise && ev.momentum {
-        return true;
-    }
-    // Rune's convention: positive moves content right/down, so negative reveals later icons.
-    let raw = if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };
-    if raw == 0.0 {
-        return true;
-    }
-    let mut moved = false;
-    let step = if ev.precise { TRACKPAD_STEP_PTS } else { WHEEL_STEP_PTS };
-    if !ev.precise && (ev.notch || raw.abs() >= WHEEL_STEP_PTS) {
-        s.ext_dock.wheel = 0.0;
-        moved = step_dock(s, if raw < 0.0 { 1 } else { -1 });
-    } else {
-        // At most one icon per event, so a fast swipe walks the dock rather than jumping it; the
-        // travel past that step carries over, short of a whole step.
-        s.ext_dock.wheel += -raw;
-        if s.ext_dock.wheel.abs() >= step {
-            let dir = if s.ext_dock.wheel > 0.0 { 1 } else { -1 };
-            s.ext_dock.wheel = (s.ext_dock.wheel - dir as f32 * step) % step;
-            moved = step_dock(s, dir);
-            if !moved {
-                s.ext_dock.wheel = 0.0;
-            }
-        }
-    }
-    if moved {
-        if reduced_motion {
-            tx.instant();
-        } else {
-            tx.animated();
-        }
-    }
-    true
+    used
+}
+
+/// Settles the row after a swipe. One check while nothing is scrolling.
+pub fn rest(s: &mut State, clock: f64, tx: &mut rune::Tx) -> bool {
+    s.ext_dock.scroll.rest(clock, tx)
 }
 
 // ---- Dock view ----------------------------------------------------------------------------------
 
-fn dock_chevron(l: &crate::look::Look, key: &'static str, label: &'static str, glyph: &'static rune::Icon, dir: isize, enabled: bool, width: f32, reduced_motion: bool) -> rune::El {
-    use rune::{Cursor, icon, row};
-    let rest = if l.dark { l.ink.alpha(0.76) } else { crate::view::sidebar_icon(l) };
-    let color = if enabled { rest } else { l.muted.alpha(if l.dark { 0.28 } else { 0.26 }) };
-    let mut g = icon(glyph, 13.5).color(color);
-    if enabled && !l.dark {
-        g = g.group_color(l.ink);
-    }
-    // A chevron at its end stays focusable (announced unavailable, its press a no-op): dropping
-    // focus there would hand it to the other chevron, and the next Return would walk back. It is
-    // no Tab stop, though (`tab_index(-1)` skips Tab only and keeps a focus it already holds), so
-    // Tab from outside skips a dead control.
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .size(width, DOCK_HEAD_H)
-        .center()
-        .radius(6.0)
-        .shrink_by(0.0)
-        .focusable(true)
-        .tab_index(if enabled { 0 } else { -1 })
-        .press_on_return()
-        .aria_disabled(!enabled)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            if step_dock(s, dir) {
-                if reduced_motion {
-                    tx.instant();
-                } else {
-                    tx.animated();
-                }
-            }
-        })
-        .child(g);
-    if enabled {
-        b = b
-            .hover_group()
-            .hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) })
-            .cursor(Cursor::Pointer);
-    }
-    b
+fn dock_chevron(l: &crate::look::Look, dir: isize, ready: bool, width: f32, still: bool) -> rune::El {
+    let (key, label) = if dir < 0 { ("ext-dock-prev", "Previous extensions") } else { ("ext-dock-next", "Next extensions") };
+    let look = if ready { ArrowLook::Ready } else { ArrowLook::Spent };
+    horizontal_list::arrow(l, dir, label, look).key(key).size(width, DOCK_HEAD_H).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+        on_dock_move(s, Move::Page(dir), still, tx);
+    })
 }
 
 /// Width of the word EXTENSIONS in the heading's label style (73.7pt at the default 13pt type).
@@ -981,20 +882,11 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
             row()
                 .gap(4.0)
                 .shrink_by(0.0)
-                .child(dock_chevron(l, "ext-dock-prev", "Previous extensions", &crate::icons::CHEVRON_LEFT, -1, w.can_prev(), chev_w, reduced_motion))
-                .child(dock_chevron(l, "ext-dock-next", "Next extensions", &crate::icons::CHEVRON_RIGHT, 1, w.can_next(), chev_w, reduced_motion)),
+                .child(dock_chevron(l, -1, w.scroll.can(w.list(), -1), chev_w, reduced_motion))
+                .child(dock_chevron(l, 1, w.scroll.can(w.list(), 1), chev_w, reduced_motion)),
         );
     }
 
-    // Track: the visible buttons plus one hidden on each side, in a strip clipped to the visible
-    // ones, so a step slides the whole row by one button (the leaving one slides out under the
-    // edge, the arriving one in) rather than fading one out and another in on top of it.
-    let pitch = DOCK_BUTTON + DOCK_GAP;
-    let lo = w.offset.saturating_sub(1);
-    let hi = (w.offset + w.visible + 1).min(w.total);
-    // The window shows whole buttons and 3pt more each side for the focus ring; the next hidden
-    // button starts 4pt past the last whole one, so none of it shows.
-    const RING: f32 = 3.0;
     let in_view = |i: usize| w.range().contains(&i);
     let stop = s
         .ext_dock
@@ -1008,8 +900,8 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         let [_, a, b, _] = l.space.to_oklab();
         a.hypot(b) < 0.02
     };
-    let mut buttons: Vec<rune::El> = Vec::with_capacity(hi - lo);
-    for (i, e) in list.iter().enumerate().take(hi).skip(lo) {
+    let mut buttons: Vec<rune::El> = Vec::with_capacity(w.total);
+    for (i, e) in list.iter().enumerate() {
         let shown = in_view(i);
         let popup_open = s.popover.as_deref() == Some(e.id.as_str());
         let active = is_active(s, &e.id);
@@ -1032,10 +924,16 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         if e.popup {
             b = b.expanded(popup_open);
         }
-        if !shown {
-            // Hidden under the strip's edge, there only to slide in: nothing reaches it.
-            b = b.inert().a11y_hidden();
-        } else {
+        // Those sliding in or out of view too: what shows can be pressed.
+        b = b
+            .on_pressing_change(move |s: &mut State, down, tx: &mut Tx| {
+                on_dock_move(s, Move::Press(down), reduced_motion, tx);
+            })
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                open_from_dock(s, &id);
+                tx.animated();
+            });
+        if shown {
             b = b
                 .cursor(Cursor::Pointer)
                 .focusable(true)
@@ -1049,10 +947,6 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                     if focused {
                         s.ext_dock.focused = Some(focus_id.clone());
                     }
-                })
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    open_from_dock(s, &id);
-                    tx.animated();
                 });
             if let Some(tid) = open_tab {
                 // A middle click closes the open extension page, as on a tab row (its row in the
@@ -1088,28 +982,15 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         };
         buttons.push(b);
     }
-    let strip = row()
-        .key("ext-dock-strip")
-        .pin(Some(RING - (w.offset - lo) as f32 * pitch), Some(0.0), None, None)
-        .h(DOCK_BUTTON)
-        .gap(DOCK_GAP)
-        .children(buttons);
-    let window = el()
-        .key("ext-dock-window")
-        .w(w.visible as f32 * pitch - DOCK_GAP + RING * 2.0)
-        .h(DOCK_BUTTON)
-        .shrink_by(0.0)
-        .clip_x()
-        .child(strip);
+    let window = horizontal_list::window(w.list(), &w.scroll, None, buttons).key("ext-dock-window");
     let track = row()
         .key("ext-dock-track")
         .role("group")
         .label(format!("Extensions, {} of {} shown", w.visible, w.total))
         .w_full()
         .h(DOCK_BUTTON)
-        .pl(w.lead - RING)
+        .pl(w.lead)
         .center_y()
-        .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_wheel(s, ev, reduced_motion, tx))
         .on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_dock_key(s, ev, reduced_motion, tx))
         .child(window);
 
@@ -1120,6 +1001,8 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
             .w_full()
             .h(DOCK_HEIGHT)
             .shrink_by(0.0)
+            // Its heading too: a swipe a hair above the row would change the Space.
+            .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_move(s, Move::Wheel(ev), reduced_motion, tx))
             .child(hairline)
             .child(el().h(4.0))
             .child(head)
@@ -1545,10 +1428,10 @@ mod tests {
         }
     }
 
-    /// Chevrons, the wheel and the trackpad step one icon at a time, clamp at both ends, and
-    /// reach every extension in its stable order.
+    /// Chevrons, the wheel and the trackpad reach every extension in its stable order, and stop at
+    /// both ends.
     #[test]
-    fn every_extension_is_reachable_one_icon_at_a_time() {
+    fn every_extension_is_reachable() {
         use rune::{Env, GesturePhase, Runtime, WheelEvent};
         let mut st = State::demo();
         st.extensions = fake(12);
@@ -1567,17 +1450,15 @@ mod tests {
         assert_eq!(drawn(&rt), order[0..7]);
         // Previous is off at the start: pressing it moves nothing.
         press(&mut rt, "ext-dock-prev");
-        assert_eq!(rt.state.ext_dock.offset, 0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 0);
         let mut seen = drawn(&rt);
-        for step in 1..=5 {
-            press(&mut rt, "ext-dock-next");
-            assert_eq!(rt.state.ext_dock.offset, step);
-            assert_eq!(drawn(&rt), order[step..step + 7], "one icon per press, in order");
-            seen.extend(drawn(&rt));
-        }
+        press(&mut rt, "ext-dock-next");
+        assert_eq!(rt.state.ext_dock.scroll.first, 5, "the next full set, as far as there are icons");
+        assert_eq!(drawn(&rt), order[5..12]);
+        seen.extend(drawn(&rt));
         // Clamped at the end.
         press(&mut rt, "ext-dock-next");
-        assert_eq!(rt.state.ext_dock.offset, 5);
+        assert_eq!(rt.state.ext_dock.scroll.first, 5);
         seen.sort();
         seen.dedup();
         assert_eq!(seen.len(), 12, "every extension reachable");
@@ -1588,29 +1469,28 @@ mod tests {
         let notch = |dy: f32| WheelEvent::new(0.0, dy).notch(true).phase(GesturePhase::Moved).at(cx, cy);
         rt.wheel_event(notch(10.0));
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 4);
+        assert_eq!(rt.state.ext_dock.scroll.first, 4);
         for _ in 0..10 {
             rt.wheel_event(notch(10.0));
         }
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 0, "clamped at the start");
-        // Horizontal trackpad: 24pt of travel per icon, inertia swallowed.
+        assert_eq!(rt.state.ext_dock.scroll.first, 0, "clamped at the start");
+        // A swipe slides the row with the fingers, momentum too, and it rests on whole icons.
         let pad = |dx: f32, phase, momentum| WheelEvent::new(dx, 0.0).precise(true).momentum(momentum).phase(phase).at(cx, cy);
         rt.wheel_event(pad(-10.0, GesturePhase::Began, false));
         rt.wheel_event(pad(-20.0, GesturePhase::Moved, false));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 1, "30pt is one icon");
+        assert_eq!(rt.state.ext_dock.scroll.pull(), 30.0 - (DOCK_BUTTON + DOCK_GAP));
+        rt.wheel_event(pad(-500.0, GesturePhase::Moved, true));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 5, "clamped at the end");
+        // What the app's `poll` does, which this view alone has none of.
+        rt.update(|s, tx| assert!(rest(s, 100.0, tx)));
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 1, "30pt is one icon");
-        rt.wheel_event(pad(-200.0, GesturePhase::Moved, true));
+        assert_eq!(rt.state.ext_dock.scroll.pull(), 0.0, "and back from its give");
+        rt.update(|s, tx| assert!(rest(s, 200.0, tx)));
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 1, "momentum never overshoots");
-        rt.wheel_event(pad(-500.0, GesturePhase::Moved, false));
-        rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 2, "one large event is still one icon");
-        for _ in 0..10 {
-            rt.wheel_event(pad(-100.0, GesturePhase::Moved, false));
-        }
-        rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 5, "clamped at the end");
         assert_eq!(drawn(&rt), order[5..12]);
 
         // Fewer extensions later (one removed): the offset clamps, nothing blank.
@@ -1635,7 +1515,7 @@ mod tests {
         let tab = st.b.new_tab(sp, &format!("chrome-extension://{}/popup.html", ids[11])).unwrap();
         assert!(st.visible_ordered().contains(&tab), "out of view: a row");
         assert!(reveal(&mut st, &ids[11]));
-        assert_eq!(st.ext_dock.offset, 5, "the least scroll that shows it");
+        assert_eq!(st.ext_dock.scroll.first, 5, "the least scroll that shows it");
         assert!(st.visible_ordered().contains(&tab), "in view: still a row");
         st.ext_manager.pins_cleared = true;
         assert!(dock(&st, &crate::view::look(&st), false).is_none(), "cleared pins: no dock");
@@ -1674,14 +1554,14 @@ mod tests {
     #[test]
     fn the_dock_follows_the_open_extension_and_a_scrolled_away_tab_keeps_its_row() {
         let (mut rt, ids) = whole_app(12);
-        assert_eq!(rt.state.ext_dock.offset, 0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 0);
         // What the command bar's `ext:` row runs. No engine here: the popup falls back to a tab.
         let cmd = format!("ext:chrome-extension://{}/popup.html", ids[11]);
         rt.update(|s, _| assert!(run(s, &cmd)));
         rt.frame(1.0);
         let tab = rt.state.b.current().active.unwrap();
         assert_eq!(rt.state.b.tab(tab).and_then(|t| extension_id_of_url(&t.url)), Some(ids[11].as_str()));
-        assert_eq!(rt.state.ext_dock.offset, 5, "the dock scrolled to the 12th");
+        assert_eq!(rt.state.ext_dock.scroll.first, 5, "the dock scrolled to the 12th");
         assert!(shown_rect(&rt, &ids[11]).is_some(), "its button is drawn");
         assert!(is_active(&rt.state, &ids[11]), "and active");
         assert_eq!(rows(&rt, tab), 1, "its page has one row too");
@@ -1691,7 +1571,7 @@ mod tests {
         for _ in 0..5 {
             tap(&mut rt, "ext-dock-prev");
         }
-        assert_eq!(rt.state.ext_dock.offset, 0, "a manual scroll is not undone");
+        assert_eq!(rt.state.ext_dock.scroll.first, 0, "a manual scroll is not undone");
         assert!(shown_rect(&rt, &ids[11]).is_none());
         assert_eq!(rows(&rt, tab), 1, "the open extension page keeps one row");
         assert_eq!(rt.state.visible_ordered().iter().position(|t| *t == tab), slot, "same ⌘ number");
@@ -1702,11 +1582,11 @@ mod tests {
         let other = *rt.state.visible_ordered().iter().find(|t| **t != tab).unwrap();
         rt.update(|s, _| s.select(other));
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 0);
         rt.update(|s, _| s.nth_tab(n as u8 + 1));
         rt.frame(1.0);
         assert_eq!(rt.state.b.current().active, Some(tab));
-        assert_eq!(rt.state.ext_dock.offset, 5, "activating its tab reveals its button");
+        assert_eq!(rt.state.ext_dock.scroll.first, 5, "activating its tab reveals its button");
         assert_eq!(rows(&rt, tab), 1, "and its row stays, once");
         // ⌃Tab steps to its neighbours in the sidebar's order.
         let visible = rt.state.visible_ordered();
@@ -1719,11 +1599,29 @@ mod tests {
 
         // An open popup follows the same rule.
         rt.update(|s, _| {
-            s.ext_dock.offset = 5;
+            s.ext_dock.scroll.first = 5;
             s.popover = Some(s.extensions[0].id.clone());
         });
         rt.frame(1.0);
-        assert_eq!(rt.state.ext_dock.offset, 0, "a popup opened away from the dock brings its button in");
+        assert_eq!(rt.state.ext_dock.scroll.first, 0, "a popup opened away from the dock brings its button in");
+    }
+
+    /// A sideways swipe on the dock's heading, its row or the gap under it slides the row, and changes
+    /// no Space.
+    #[test]
+    fn a_swipe_anywhere_on_the_dock_slides_it() {
+        for at in ["heading", "row", "gap"] {
+            let (mut rt, _) = whole_app(12);
+            let space = rt.state.b.active_space;
+            let dock = rect_of(&rt, "/extensions").unwrap();
+            let y = dock[1] + match at { "heading" => 12.0, "row" => 40.0, _ => dock[3] + 5.0 };
+            for (dx, phase) in [(-60.0, rune::GesturePhase::Began), (-200.0, rune::GesturePhase::Moved), (0.0, rune::GesturePhase::Ended)] {
+                rt.wheel_event(rune::WheelEvent::new(dx, 0.0).precise(true).phase(phase).at(dock[0] + 90.0, y));
+                rt.frame(1.0 / 60.0);
+            }
+            rt.frame(1.0);
+            assert_eq!((rt.state.ext_dock.scroll.first, rt.state.b.active_space), (5, space), "{at}");
+        }
     }
 
     /// F2: Return on a focused chevron walks to its end and stays there, focus included.
@@ -1735,14 +1633,14 @@ mod tests {
         for _ in 0..8 {
             press(&mut rt, rune::Key::Enter);
         }
-        assert_eq!(rt.state.ext_dock.offset, 5, "clamped at the end, never walked back");
+        assert_eq!(rt.state.ext_dock.scroll.first, 5, "clamped at the end, never walked back");
         assert_eq!(rt.presented_focus_key(), Some("ext-dock-next"), "focus stays on the spent chevron");
         rt.update(|_, tx| tx.focus("ext-dock-prev", true));
         rt.frame(1.0);
         for _ in 0..8 {
             press(&mut rt, rune::Key::Enter);
         }
-        assert_eq!(rt.state.ext_dock.offset, 0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 0);
         assert_eq!(rt.presented_focus_key(), Some("ext-dock-prev"));
     }
 
@@ -1761,13 +1659,13 @@ mod tests {
             press(&mut rt, rune::Key::Right);
             assert_eq!(rt.presented_focus_key(), Some(key(i).as_str()));
         }
-        assert_eq!(rt.state.ext_dock.offset, 1, "the 8th came into view, one icon");
+        assert_eq!(rt.state.ext_dock.scroll.first, 1, "the 8th came into view, one icon");
         press(&mut rt, rune::Key::End);
         assert_eq!(rt.presented_focus_key(), Some(key(11).as_str()));
-        assert_eq!(rt.state.ext_dock.offset, 5);
+        assert_eq!(rt.state.ext_dock.scroll.first, 5);
         press(&mut rt, rune::Key::Home);
         assert_eq!(rt.presented_focus_key(), Some(key(0).as_str()));
-        assert_eq!(rt.state.ext_dock.offset, 0);
+        assert_eq!(rt.state.ext_dock.scroll.first, 0);
         let tabs = rt.state.b.tabs.len();
         press(&mut rt, rune::Key::Enter);
         assert_eq!(rt.state.b.tabs.len(), tabs + 1, "Return opened the focused extension");
@@ -1780,12 +1678,14 @@ mod tests {
         let mut st = State::demo();
         st.extensions = fake(12);
         let ids: Vec<String> = st.extensions.iter().map(|e| e.id.clone()).collect();
+        let notch = Move::Wheel(rune::WheelEvent::new(0.0, -10.0).notch(true));
         st.popover = Some(ids[11].clone());
-        assert!(step_dock(&mut st, 1));
+        assert!(on_dock_move(&mut st, notch, false, &mut rune::Tx::default()));
+        assert_eq!(st.ext_dock.scroll.first, 1);
         assert_eq!(st.popover.as_deref(), Some(ids[11].as_str()), "out of view before and after: kept");
-        st.ext_dock.offset = 0;
+        st.ext_dock.scroll.first = 0;
         st.popover = Some(ids[0].clone());
-        assert!(step_dock(&mut st, 1));
+        assert!(on_dock_move(&mut st, notch, false, &mut rune::Tx::default()));
         assert_eq!(st.popover, None, "left the view: closed");
     }
 
@@ -1983,7 +1883,7 @@ mod tests {
         rt.frame(1.0);
         press(&mut rt, rune::Key::Tab);
         assert_eq!(rt.presented_focus_key(), Some("ext-dock-next"), "Previous is spent at the start");
-        rt.update(|s, _| s.ext_dock.offset = 5);
+        rt.update(|s, _| s.ext_dock.scroll.first = 5);
         rt.frame(1.0);
         rt.update(|_, tx| tx.focus("ext-dock-manage", true));
         rt.frame(1.0);

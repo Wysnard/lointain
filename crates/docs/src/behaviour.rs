@@ -7,7 +7,7 @@ use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::button::Button;
 use lointain_ui::dialog::Dialog;
-use rune::{App, AppSpec, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, el};
+use rune::{App, AppSpec, ElementInfo, Env, GesturePhase, Key, KeyEvent, Mods, Runtime, WheelEvent, el};
 
 use crate::play::RUST;
 use crate::{Docs, app, live_bar, pages};
@@ -549,6 +549,47 @@ fn message() {
 }
 
 // ---- Lists --------------------------------------------------------------------------------------
+
+#[test]
+fn horizontal_list() {
+    let mut rt = open("horizontal-list");
+    let said = |rt: &Runtime<Docs>| at(rt, "play-said").text.unwrap_or_default();
+    let rest = |rt: &mut Runtime<Docs>| (0..90).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert_eq!(said(&rt), "1 to 5 of 14");
+    assert!(at(&rt, "play-list-prev").disabled && !at(&rt, "play-list-next").disabled);
+    assert!(at(&rt, "play-dot-5").inert && !at(&rt, "play-dot-4").inert, "nothing reaches what is out of view");
+    // An arrow shows the next full set, as far as there are items, by a click or by Return.
+    click(&mut rt, "play-list-next");
+    assert_eq!(said(&rt), "6 to 10 of 14");
+    press(&mut rt, Key::Enter);
+    assert_eq!(said(&rt), "10 to 14 of 14");
+    press(&mut rt, Key::Enter);
+    assert_eq!(said(&rt), "10 to 14 of 14", "spent, the arrow keeps the keys and does nothing");
+    assert!(at(&rt, "play-list-next").disabled);
+    click(&mut rt, "play-dot-12");
+    assert_eq!(rt.state.play.presses, 12, "a click lands on the item under it");
+    click(&mut rt, "play-list-prev");
+    click(&mut rt, "play-list-prev");
+    assert_eq!(said(&rt), "1 to 5 of 14");
+    // A swipe carries the row point for point, then it rests on whole items.
+    rest(&mut rt);
+    let [x, y, w, h] = at(&rt, "play-dot-2").rect;
+    let mut swipe = |dx: f32, phase| {
+        rt.wheel_event(WheelEvent::new(dx, 0.0).precise(true).phase(phase).at(x + w / 2.0, y + h / 2.0));
+        rt.frame(1.0 / 60.0);
+        at(&rt, "play-dot-2").rect[0]
+    };
+    assert_eq!(swipe(-20.0, GesturePhase::Began), x - 20.0);
+    assert_eq!(swipe(-13.0, GesturePhase::Moved), x - 33.0);
+    swipe(0.0, GesturePhase::Ended);
+    rest(&mut rt);
+    assert_eq!(at(&rt, "play-dot-2").rect[0], x - 28.0);
+    assert_eq!(said(&rt), "2 to 6 of 14");
+    // Few enough to fit: a plain row.
+    click(&mut rt, "play-few");
+    assert_eq!(said(&rt), "All in view");
+    assert!(!rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("play-list-next")), "no arrows");
+}
 
 #[test]
 fn result_row() {

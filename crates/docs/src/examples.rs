@@ -13,6 +13,7 @@ use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
+use lointain_ui::horizontal_list::{Fit, HorizontalList};
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
 use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
@@ -1073,6 +1074,53 @@ examples! {
             .child(sidebar::space_button(here))
             .child(sidebar::space_button(sidebar::space_dot(l, green, false, false)))
             .child(sidebar::space_button(asks))
+    }
+
+    /// Horizontal list
+    fn plain_horizontal_list(l, s) {
+        let dots = (0..10).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("dot-{i}")));
+        let fit = Fit::with_arrows(10, 160.0, 28.0, 0.0);
+        HorizontalList::new(l, "dots", "dots", fit, &s.dots)
+            .items(dots)
+            .on_move(move |s: &mut State, what, tx| s.dots.go(fit, what, false, tx))
+    }
+
+    /// Buttons, with room between them
+    /// `Fit` takes the width there is, an item’s width and the gap. The arrows only take room when there is more to see.
+    fn horizontal_list_buttons(l, s) {
+        let marks = [&icons::GLOBE, &icons::LOCK, &icons::TRASH, &icons::COPY, &icons::SEARCH, &icons::SETTINGS, &icons::PALETTE, &icons::PLUS];
+        let fit = Fit::with_arrows(marks.len(), 200.0, 28.0, 4.0);
+        HorizontalList::new(l, "marks", "tools", fit, &s.marks)
+            .items(marks.iter().enumerate().map(|(i, m)| IconButton::new(l, m, format!("Tool {}", i + 1)).press(open).key(format!("mark-{i}"))))
+            .on_move(move |s: &mut State, what, tx| s.marks.go(fit, what, false, tx))
+    }
+
+    /// Everything fits
+    /// No arrows, and the wheel goes on to the page.
+    fn horizontal_list_fits(l, s) {
+        let dots = (0..4).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("few-{i}")));
+        let fit = Fit::with_arrows(4, 160.0, 28.0, 4.0);
+        HorizontalList::new(l, "few", "dots", fit, &s.few)
+            .items(dots)
+            .on_move(move |s: &mut State, what, tx| s.few.go(fit, what, false, tx))
+    }
+
+    /// Known at a glance
+    fn do_known_at_a_glance(l, s) {
+        let dots = (0..8).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("known-{i}")));
+        let fit = Fit::with_arrows(8, 160.0, 28.0, 0.0);
+        HorizontalList::new(l, "known", "dots", fit, &s.known)
+            .items(dots)
+            .on_move(move |s: &mut State, what, tx| s.known.go(fit, what, false, tx))
+    }
+
+    /// A choice hidden
+    fn dont_hide_a_choice(l, s) {
+        let names = ["Left", "Right", "Hidden"];
+        let fit = Fit::with_arrows(3, 200.0, 72.0, 4.0).tall(28.0);
+        HorizontalList::new(l, "sides", "sides", fit, &s.sides)
+            .items(names.map(|n| Button::new(l, n).small().press(open).w(72.0).key(format!("side-{n}"))))
+            .on_move(move |s: &mut State, what, tx| s.sides.go(fit, what, false, tx))
     }
 
     /// Tab row

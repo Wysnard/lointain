@@ -1,0 +1,92 @@
+[
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": " + w.scroll.pull();",
+  "replace": ";",
+  "why": "a dot lifted mid-swipe is dragged from the wrong place"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "                                    s.spaces_footer.scroll.settle();\n",
+  "replace": "",
+  "why": "the row stays between two dots while one is dragged"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "        self.drag_scrolled = false;\n        self.scroll.settle();\n",
+  "replace": "        self.drag_scrolled = false;\n",
+  "why": "the row slides under a dragged tab"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "scroll.range(fit).start,\n            visible_count",
+  "replace": "self.scroll.range(fit).start,\n            visible_count",
+  "why": "the dots shown are not the dots aimed at after a change"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;",
+  "replace": "let offset_x = r.rail_x - sp_idx as f32 * stride;",
+  "why": "a lifted dot is not under the pointer once the row is scrolled"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "fit.pitch() - scroll.pull())",
+  "replace": "fit.pitch())",
+  "why": "the row is not drawn where the swipe has it"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "let was = (self.at(fit) + left, self.over);",
+  "replace": "let was = (self.at(fit), self.over);",
+  "why": "fingers landing on a sliding row make it jump"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "self.put(fit, self.at(fit) + left);",
+  "replace": "",
+  "why": "a press on a sliding row takes the dot from the wrong place"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "self.since = tx.clock();",
+  "replace": "self.since = tx.clock() + 1.0 / 60.0;",
+  "why": "the slide is thought to begin a frame late"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "if s.spaces_footer.is_reordering() && matches!(what, Move::Wheel(_)) {",
+  "replace": "if false {",
+  "why": "a wheel carries the row off under a dragged dot"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if scroll.moving { item } else { item.opacity(0.0).inert() }",
+  "replace": "if scroll.moving { item.inert() } else { item.opacity(0.0).inert() }",
+  "why": "a dot on its way out does not answer a click"
+ },
+ {
+  "file": "crates/app/src/view/sidebar.rs",
+  "find": "let on_foot = ev.y >= foot_top && !s.sidebar_keys.is_on();",
+  "replace": "let on_foot = false;",
+  "why": "a swipe a hair off the dots changes the Space"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "if s.spaces_footer.reveal_index(&s.b, s.theme.layout.sidebar_width, next) {",
+  "replace": "if false {",
+  "why": "the keys lead to a dot out of view"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if dir < 0 { *i < range.start } else { *i >= range.end }",
+  "replace": "if dir < 0 { *i >= range.end } else { *i < range.start }",
+  "why": "the mark points away from the current Space"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if let Some(i) = focused.filter(",
+  "replace": "if let Some(i) = focused.filter(|_| false).filter(",
+  "why": "a dot swiped away drops the keys"
+ }
+]

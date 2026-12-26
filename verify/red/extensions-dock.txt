@@ -1,18 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib extensions:: && sh verify/cargo-test.sh -q -p lointain --test engine_replay the_dock
-# defect: crates/app/src/extensions.rs:694 edit: the dock ignores the Spaces footer's overflow arrow
+# defect: crates/app/src/extensions.rs:687 edit: the dock ignores the Spaces footer's overflow arrow
 # exit: 101
-# digest: 1491ddd790000526
-FAIL  extensions-dock. a planted defect made the check fail at crates/app/src/extensions.rs:694: edit: the dock ignores the Spaces footer's overflow arrow (exit 101)
-running 25 tests
-............... 15/25
+# digest: 925984babc389f5b
+FAIL  extensions-dock. a planted defect made the check fail at crates/app/src/extensions.rs:687: edit: the dock ignores the Spaces footer's overflow arrow (exit 101)
+running 26 tests
+................ 16/26
 extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots --- FAILED
 .........
 failures:
 
 ---- extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots stdout ----
 
-thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' (4847336) panicked at crates/app/src/extensions.rs:1532:25:
+thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' (21963118) panicked at crates/app/src/extensions.rs:1415:25:
 sidebar=252 size=(1320.0, 860.0) count=1 spaces=9: first centre [10.0, 780.0, 28.0, 28.0] vs dot [34.0, 820.0, 28.0, 28.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots
 
-test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.15s
+test result: FAILED. 25 passed; 1 failed; 0 ignored; 0 measured; 214 filtered out; finished in 0.06s
 
 error: test failed, to rerun pass `-p lointain --lib`

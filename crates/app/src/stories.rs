@@ -10,6 +10,7 @@ use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown, MENUS, OpenMenu};
 use lointain_ui::field::Field;
+use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::sidebar::{RowFill, TitleInk};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::{Look, bar, icons, sidebar};
@@ -39,6 +40,7 @@ fn playground() -> Playground<()> {
         .story(folder())
         .story(result_row())
         .story(tile())
+        .story(horizontal_list())
         .story(key_caps())
 }
 
@@ -57,6 +59,7 @@ struct Shown {
     menu: OpenMenu,
     typed: TextEdit,
     colour: Picked,
+    list: ListScroll,
 }
 
 impl Shown {
@@ -108,6 +111,26 @@ const WIDTH: Knob = Knob::new("Width", 120.0, 360.0, 232.0).step(4.0);
 const FILL: Knob = Knob::choice("State", &["At rest", "Active", "Menu open", "Previewed"], 0);
 const KEYS_ON: Knob = Knob::choice("Has the keys", YES_NO, 0);
 const NO_PAGE: Knob = Knob::choice("Asleep", YES_NO, 0);
+
+fn horizontal_list() -> Story<Shown> {
+    const ITEMS: Knob = Knob::new("Items", 1.0, 30.0, 10.0).step(1.0);
+    const ROOM: Knob = Knob::new("Room", 80.0, 360.0, 160.0).step(4.0);
+    const GAP: Knob = Knob::new("Gap", 0.0, 12.0, 0.0).step(1.0);
+    const GROUPS: &[Group] = &[Group::new("Horizontal list", "horizontal-list", &[ITEMS, ROOM, GAP]), AROUND];
+    fn fit(s: &Shown) -> Fit {
+        Fit::with_arrows(s.pick(&ITEMS), s.knobs.get(&ROOM), sidebar::SPACE_SIDE, s.knobs.get(&GAP))
+    }
+    story("Lists/Horizontal list", "", GROUPS, |s, l| {
+        let dots = (0..s.pick(&ITEMS)).map(|i| sidebar::space_button(sidebar::space_dot(l, lointain_ui::color(l.t.space_color(i)), false, false)).key(format!("dot-{i}")));
+        let live = HorizontalList::new(l, "list", "dots", fit(s), &s.list).items(dots).on_move(|s: &mut Shown, what, tx| {
+            let fit = fit(s);
+            s.list.go(fit, what, false, tx)
+        });
+        on(l.frame, 360.0, row().center().child(live))
+    })
+    .variant("Everything fits", set(&ITEMS, 4))
+    .variant("Private Night", set(&LOOK, 1))
+}
 
 fn tab_row() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Tab row", "tab-row", &[FILL, KEYS_ON, NO_PAGE, WIDTH]), AROUND];

@@ -16,6 +16,7 @@ use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::color_picker::Picked;
 use lointain_ui::dropdown::OpenMenu;
+use lointain_ui::horizontal_list::ListScroll;
 use rune::{App, AppSpec, TextEdit, Tx};
 
 mod examples;
@@ -47,6 +48,11 @@ pub struct Docs {
     pub play: play::Play,
     pub filter: TextEdit,
     // What the examples set.
+    dots: ListScroll,
+    marks: ListScroll,
+    few: ListScroll,
+    known: ListScroll,
+    sides: ListScroll,
     swipe: bool,
     pdfs: bool,
     side: &'static str,
@@ -100,6 +106,11 @@ impl Default for Docs {
             space: "personal".into(),
             browser: "safari".into(),
             name: TextEdit::new(""),
+            dots: ListScroll::default(),
+            marks: ListScroll::default(),
+            few: ListScroll::default(),
+            known: ListScroll::default(),
+            sides: ListScroll::default(),
             first: TextEdit::new(""),
             city: TextEdit::new(""),
             street: TextEdit::new(""),
@@ -226,6 +237,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("sidebar", |s| s.turn_to("sidebar")),
     ("sidebar-empty", |s| s.live_side(live_side::Show::Empty)),
     ("sidebar-many", |s| s.live_side(live_side::Show::Many)),
+    ("sidebar-spaces", |s| s.live_side(live_side::Show::Spaces)),
     ("sidebar-numbers", |s| s.live_side(live_side::Show::Numbers)),
     ("sidebar-keys", |s| s.live_side(live_side::Show::Keys)),
     ("agent-pill", |s| s.turn_to("agent-pill")),
@@ -260,6 +272,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("key-cap", |s| s.turn_to("key-cap")),
     ("tab-row", |s| s.turn_to("tab-row")),
     ("tile", |s| s.turn_to("tile")),
+    ("horizontal-list", |s| s.turn_to("horizontal-list")),
     ("result-row", |s| s.turn_to("result-row")),
     ("colour", |s| s.turn_to("colour")),
     ("type", |s| s.turn_to("type")),
@@ -273,11 +286,20 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
 
+/// Settles the lists a swipe moved.
+fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
+    let mut moved = s.play.side_bar.dots.rest(clock, tx);
+    for list in [&mut s.play.list, &mut s.dots, &mut s.marks, &mut s.known, &mut s.sides] {
+        moved |= list.rest(clock, tx);
+    }
+    moved
+}
+
 pub fn app() -> App<Docs> {
     let title = pages::title_for(pages::at(&web::path()));
     // The fixed-width face Rune brings along, by name: a browser has no other for code.
     let families = ("Inter", if cfg!(target_arch = "wasm32") { "IBM Plex Mono" } else { "ui-monospace" });
-    App::new(AppSpec { scenes: SCENES, families, ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) })
+    App::new(AppSpec { scenes: SCENES, families, poll: Some(poll), ..AppSpec::new(title, (1200.0, 900.0), Docs::default, page::view) })
         .web_document()
         .on_url_change(|s, url, _| s.sync_url(url))
 }

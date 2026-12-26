@@ -456,7 +456,7 @@ fn keeps_open_during_sidebar_interactions_drag_space_overflow_and_overlays() {
     rt.frame(1.0 / 60.0);
     assert!(has_key(&rt, "spaces-next"));
     click_key(&mut rt, "spaces-next");
-    assert!(rt.state.spaces_footer.offset > 0);
+    assert!(rt.state.spaces_footer.scroll.first > 0);
     assert!(rt.state.peek.is_visible(), "Space overflow chevron click must keep peek open");
 }
 
