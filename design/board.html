@@ -21,7 +21,28 @@ h1, h2, .step span { position: absolute; white-space: nowrap; line-height: 1.2; 
 h1 { font-size: 21px; font-weight: 680; letter-spacing: -.02em; transform: scale(var(--s-h1)); }
 h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; transform: scale(var(--s-h2)); }
 svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-path { fill: none; stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+/* One colour per path, never purple: that is the ring's. A new path needs one here. */
+.p1 { --c: light-dark(#d1242f, #ff6b6b); }
+.p2 { --c: light-dark(#1f66d0, #5b9dff); }
+.p3 { --c: light-dark(#c2500a, #ff9447); }
+.p4 { --c: light-dark(#0b7d72, #2fc4b2); }
+.p5 { --c: light-dark(#c42a80, #ff74b8); }
+.p6 { --c: light-dark(#2a8038, #5cc46c); }
+.p7 { --c: light-dark(#4b5563, #a9b4c4); }
+.p8 { --c: light-dark(#8f6a00, #e0b63a); }
+.p9 { --c: light-dark(#007a9e, #45c3ea); }
+/* The lines keep their width on screen, up to the room there is between two rows. */
+path { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
+.main { stroke-width: clamp(9px, calc(4.5px / var(--k)), 60px); }
+.side { stroke-width: clamp(6px, calc(3px / var(--k)), 48px); }
+.way { marker-mid: var(--way); }
+.arrow { fill: var(--c); stroke: none; }
+.main.stop { stroke-width: clamp(30px, calc(11px / var(--k)), 150px); }
+.side.stop { stroke-width: clamp(24px, calc(8px / var(--k)), 115px); }
+.hole { stroke: var(--bg); }
+.main.hole { stroke-width: clamp(14px, calc(5.5px / var(--k)), 75px); }
+.side.hole { stroke-width: clamp(12px, calc(4px / var(--k)), 58px); }
+h1 b { font-weight: inherit; color: var(--c); }
 .step { position: absolute; width: 1320px; height: 860px; color: var(--muted); text-decoration: none; cursor: pointer; contain: layout style; }
 .step span { left: 0; bottom: calc(100% + 24px); font-size: 12.5px; font-weight: 500; transform-origin: 0 100%; transform: scale(var(--s-step)); }
 .shot { position: relative; width: 1320px; height: 860px; border-radius: 20px; overflow: hidden; box-shadow: 0 0 0 calc(1px / var(--k)) var(--edge); background-color: var(--slot); background-image: url("{{THUMBS}}"); background-size: {{SPRITE_W}}% {{SPRITE_H}}%; background-repeat: no-repeat; }
@@ -53,6 +74,7 @@ button:disabled { opacity: .3; cursor: default; background: none; }
 #paths { left: 12px; right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); flex-direction: column; align-items: stretch; padding: 6px; }
 .paths-track { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
 #paths a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
+#paths a::before { content: ""; display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--c); }
 #paths a.on { color: var(--ink); font-weight: 600; }
 #paths a:focus-visible { outline: 2px solid var(--ring); }
 @media (hover: hover) {

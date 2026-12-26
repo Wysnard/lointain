@@ -32,7 +32,7 @@ SITE = OUT / "site"
 SPRITE_SRC = ROOT / "scripts" / "board-sprite.swift"
 SPRITE_BIN = OUT / "board-sprite"
 TILE = (1320, 860)  # WINDOW in crates/app/src/lib.rs: the size every scene is drawn at
-GAP = 200  # between two steps, room for the arrow
+GAP = 200  # between two steps, room for a side path to come down
 ROW_NAME, STEP_NAME = 190, 130  # above a row's pictures: the row's name, then each step's
 ROW_GAP, JOURNEY_GAP = 150, 700
 TITLE = 760  # above a journey: its name, large enough to read with the whole board in view
@@ -44,6 +44,9 @@ SPRITE_QUALITY = 78
 CWEBP_METHOD = 2
 SPRITE_COLS = 12
 SPRITE_CELL = (320, 208)  # overview sprite cell (exact 1320:860 ratio rounded to even px)
+# A path is a line under its row, like one on a metro map: a stop at the start of each picture.
+RAIL, STOP = 70, 60  # the line, below the pictures; a stop, in from its picture's left edge
+BEND = 160  # how wide a side path turns, out of the row it leaves and into its own
 AT_ONCE = int(os.environ.get("BOARD_JOBS", min(os.cpu_count() or 4, 10)))
 
 
@@ -53,7 +56,7 @@ def fail(msg: str):
 
 def lay_out(doc: dict, scenes: set[str]) -> dict:
     """Places every step on the canvas: a row per path, a side path under the step it leaves."""
-    steps, names, lines, journeys, left, y, width, height = [], [], [], [], 0, 0, 0, 0
+    steps, names, journeys, left, y, width, height = [], [], [], 0, 0, 0, 0
     tall = lambda j: TITLE + len(j["row"]) * (ROW_NAME + STEP_NAME + TILE[1] + ROW_GAP) + JOURNEY_GAP
     # A column is full at the height that takes the journeys, in their order, in COLUMNS columns.
     full = max(tall(j) for j in doc["journey"])
@@ -64,6 +67,7 @@ def lay_out(doc: dict, scenes: set[str]) -> dict:
             left, y = width + COLUMN_GAP, 0
         top_of, first = y, len(steps)
         placed: dict[str, dict] = {}
+        lines: list[str] = []
         y += TITLE
         for r, row in enumerate(j["row"]):
             code = f"{j['number']}{chr(64 + r) if r else ''}"
@@ -71,7 +75,6 @@ def lay_out(doc: dict, scenes: set[str]) -> dict:
             if "from" in row:
                 parent = placed.get(row["from"]) or fail(f"\"{row['name']}\" leaves from \"{row['from']}\", which is no earlier step")
                 x0 = parent["x"]
-                lines.append(f"M{x0 + 40} {parent['y'] + TILE[1] + 20}V{y - 10}")
             title = f"{code} · {row['name']}"
             names.append({"text": title, "x": x0, "y": y})
             top = y + ROW_NAME + STEP_NAME
@@ -79,19 +82,39 @@ def lay_out(doc: dict, scenes: set[str]) -> dict:
                 if step["scene"] not in scenes:
                     fail(f"\"{step['name']}\" names the scene \"{step['scene']}\", which is not in SCENES")
                 s = {**step, "id": f"{code}.{i + 1}", "journey": f"{j['number']} {j['name']}", "row": row["name"], "x": x0 + i * (TILE[0] + GAP), "y": top}
-                if i:
-                    mid = top + TILE[1] // 2
-                    lines.append(f"M{s['x'] - GAP + 40} {mid}H{s['x'] - 40}m-28 -28l28 28l-28 28")
                 steps.append(s)
                 placed[step["name"]] = s
                 width = max(width, s["x"] + TILE[0])
             y = top + TILE[1] + ROW_GAP
+            # The main path is drawn last, over the side paths that leave it.
+            lines[:0] = rail(x0, top, len(row["step"]), parent)
         y -= ROW_GAP
         right = max(s["x"] for s in steps[first:]) + TILE[0]
-        journeys.append({"number": j["number"], "name": j["name"], "x": left, "y": top_of, "w": right - left, "h": y - top_of})
-        height = max(height, y)
+        journeys.append({"number": j["number"], "name": j["name"], "x": left, "y": top_of, "w": right - left, "h": y - top_of + 2 * RAIL, "lines": lines})
+        height = max(height, y + 2 * RAIL)
         y += JOURNEY_GAP
-    return {"steps": steps, "names": names, "lines": lines, "journeys": journeys, "size": [width, height]}
+    return {"steps": steps, "names": names, "journeys": journeys, "size": [width, height]}
+
+
+def rail(x0: int, top: int, count: int, parent: dict | None) -> list[str]:
+    """A row's line: the way down from the step it leaves, the line itself, then its stops."""
+    kind, y, first = "side" if parent else "main", top + TILE[1] + RAIL, x0 + STOP
+    step = TILE[0] + GAP
+    out = []
+    if parent:
+        # Down the gap left of the step, so it never runs behind a picture or a name. One arrow
+        # beside each row it passes: the rows are evenly spaced.
+        down, start = x0 - GAP // 2, parent["y"] + TILE[1] + RAIL
+        row = ROW_NAME + STEP_NAME + TILE[1] + ROW_GAP
+        arrows = "".join(f"V{at}" for at in range(start + row // 2, y - BEND, row))
+        out.append(f'<path class="{kind}" d="M{first} {start}Q{down} {start} {down} {start + BEND}V{y - BEND}Q{down} {y} {first} {y}"/>')
+        out.append(f'<path class="{kind} way" d="M{down} {start + BEND}{arrows}V{y - BEND}"/>')
+    if count > 1:
+        arrows = "".join(f"H{first + i * step + step // 2}" for i in range(count - 1))
+        out.append(f'<path class="{kind} way" d="M{first} {y}{arrows}H{first + (count - 1) * step}"/>')
+    # A dot is a line of no length with round ends. The hole is the same dot again, in the page's colour.
+    stops = "".join(f"M{first + i * step} {y}h0" for i in range(count))
+    return out + [f'<path class="{kind} stop" d="{stops}"/><path class="{kind} hole" d="{stops}"/>']
 
 
 def columns(heights, full: int) -> int:
@@ -211,8 +234,17 @@ def inline_module(path: pathlib.Path) -> str:
 def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asset_prefix: str, ext: str, rev: str) -> str:
     esc = html.escape
     index_of = {scene: i for i, scene in enumerate(wanted)}
-    parts = [f'<svg width="{board["size"][0]}" height="{board["size"][1]}" aria-hidden="true"><path d="{"".join(board["lines"])}"/></svg>']
-    parts += [f'<h1 id="j{j["number"]}" data-box="{j["x"]},{j["y"]},{j["w"]},{j["h"]}" style="left:{j["x"]}px;top:{j["y"]}px">{j["number"]} {esc(j["name"])}</h1>' for j in board["journeys"]]
+    out = (ROOT / "design" / "board.html").read_text()
+    lines = []
+    for j in board["journeys"]:
+        n = j["number"]
+        if f".p{n} {{ --c:" not in out:
+            fail(f"path {n} has no colour: add .p{n} beside the others in design/board.html")
+        # Each path has its own arrow: a marker takes its colour from where it is written, not where it is used.
+        arrow = f'<marker id="way{n}" viewBox="0 0 8 9" refX="4" refY="4.5" markerWidth="2.8" markerHeight="3.1" orient="auto"><path class="arrow" d="M0 0L8 4.5L0 9Z"/></marker>'
+        lines.append(f'<g class="p{n}" style="--way:url(#way{n})">{arrow}{"".join(j["lines"])}</g>')
+    parts = [f'<svg width="{board["size"][0]}" height="{board["size"][1]}" aria-hidden="true">{"".join(lines)}</svg>']
+    parts += [f'<h1 id="j{j["number"]}" data-box="{j["x"]},{j["y"]},{j["w"]},{j["h"]}" style="left:{j["x"]}px;top:{j["y"]}px"><b class="p{j["number"]}">{j["number"]}</b> {esc(j["name"])}</h1>' for j in board["journeys"]]
     parts += [f'<h2 style="left:{n["x"]}px;top:{n["y"]}px">{esc(n["text"])}</h2>' for n in board["names"]]
     for s in board["steps"]:
         ring = ""
@@ -235,8 +267,7 @@ def page(board: dict, trees: dict[str, dict], wanted: list[str], rows: int, asse
             f'<div class="shot" style="background-position:{bx:.4f}% {by:.4f}%">'
             f'<img width="{TILE[0]}" height="{TILE[1]}" alt="{esc(s["note"])}" decoding="async" draggable="false"></div>{ring}</a>'
         )
-    out = (ROOT / "design" / "board.html").read_text()
-    paths = "".join(f'<a href="#{j["number"]}">{j["number"]} {esc(j["name"])}</a>' for j in board["journeys"])
+    paths = "".join(f'<a class="p{j["number"]}" href="#{j["number"]}">{j["number"]} {esc(j["name"])}</a>' for j in board["journeys"])
     finder_js = inline_module(ROOT / "design" / "board-finder.js")
     has_finder = bool(finder_js) and os.environ.get("BOARD_FINDER", "1") != "0"
     find_btn = '<button id="find-btn" type="button" aria-label="Jump to step">Jump<kbd>/</kbd></button><span class="nav-sep" aria-hidden="true"></span>' if has_finder else ""
