@@ -1,8 +1,8 @@
 //! Horizontal Spaces footer at the bottom of the sidebar:
 //! - Shows fixed-size 28×28 Space dots unchanged when all Spaces fit.
-//! - When Spaces exceed the available sidebar width, renders a single-row scrollable dot strip
-//!   with subtle Previous/Next chevrons, horizontal & vertical wheel/trackpad scrolling,
-//!   accessible Space name tooltips, and fixed trailing New Space, Palette, and Settings buttons.
+//! - When Spaces exceed the available sidebar width, the dots are a shared `HorizontalList`
+//!   (`crates/ui/src/horizontal_list.rs`): an arrow shows the next set, a swipe slides the dots with
+//!   the fingers. The New Space, Palette, and Settings buttons stay at the trailing edge.
 //! - Reveals the active Space on switching, keyboard navigation, creating, or closing/removing a
 //!   Space, while preserving manual chevron/wheel scrolling until the next navigation.
 //! - Supports drag-over-arrow auto-scroll (~450 ms initial hold, 440 ms repeat) for dragged tabs,
@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use lointain_core::{Browser, SpaceId};
 use lointain_ui::button::IconButton;
-use rune::{Color, Cursor, El, GesturePhase, HelpLook, Shadow, Side, Transition, Tx, WheelEvent, el, icon, row, spacer, text};
+use lointain_ui::horizontal_list::{self, Fit, HorizontalList, ListScroll, Move};
+use rune::{Color, Cursor, El, HelpLook, Shadow, Side, Transition, Tx, el, row, spacer, text};
 
 use crate::drag::{self, DragItem, Spot};
 use crate::icons;
@@ -43,10 +44,6 @@ pub const FOOTER_HEIGHT: f32 = lointain_ui::sidebar::FOOT_H;
 pub const DRAG_ARROW_HOLD_SECS: f64 = 0.45;
 /// Repeat interval (seconds) while continuing to hold over an enabled chevron arrow during drag.
 pub const DRAG_ARROW_REPEAT_SECS: f64 = 0.44;
-/// Accumulated trackpad delta (points) per single Space dot step.
-const TRACKPAD_STEP_PTS: f32 = 24.0;
-/// Accumulated fine mouse-wheel delta (points) per single Space dot step.
-const WHEEL_STEP_PTS: f32 = 12.0;
 
 // ---- Footer state: drags, layout & window slice -------------------------------------------------
 
@@ -103,8 +100,8 @@ pub struct SpaceReorderDrag {
 /// Persistent UI state for the horizontal Spaces footer (`State::spaces_footer`).
 #[derive(Clone, Debug, Default)]
 pub struct SpacesFooterState {
-    /// Index in `Browser::spaces` of the first visible Space dot.
-    pub offset: usize,
+    /// Where the dots are scrolled; its `first` is an index in `Browser::spaces`.
+    pub scroll: ListScroll,
     /// Last active Space observed, used to auto-reveal when the active Space changes.
     pub last_active: Option<SpaceId>,
     /// Last total Space count observed, used to clamp/reveal when Spaces are opened or closed.
@@ -113,8 +110,6 @@ pub struct SpacesFooterState {
     pub last_visible: Option<usize>,
     /// Last sidebar width bits seen by `sync`, avoiding float math on idle frames.
     last_width: u32,
-    /// Sub-step wheel/trackpad delta accumulator.
-    pub wheel_accum: f32,
     /// Active drag-over-arrow hold state (`None` when idle — zero poll cost).
     pub drag_arrow: Option<DragArrowHold>,
     /// True when the active drag used arrow auto-scroll, so ending/cancelling reveals the active Space.
@@ -160,7 +155,7 @@ impl FooterLayout {
     pub fn for_sidebar(sidebar_width: f32) -> Self {
         let inner_w = (sidebar_width - 20.0).max(0.0);
         let compact = sidebar_width < 240.0;
-        let arrow_w = 24.0;
+        let arrow_w = horizontal_list::ARROW;
         let leading_outset = if compact { 10.0 } else { 0.0 };
         let trailing_btn_w = if compact { 22.0 } else { 24.0 };
         let trailing_gap = 0.0;
@@ -185,6 +180,15 @@ impl FooterLayout {
             fit_with_arrows,
         }
     }
+
+    /// `total` dots in this layout: all of them, or as many as fit between the arrows.
+    pub fn fit(&self, total: usize) -> Fit {
+        if total > self.fit_no_arrows {
+            Fit::new(total, self.fit_with_arrows, self.dot_size, self.dot_gap_overflow)
+        } else {
+            Fit::new(total, total, self.dot_size, self.dot_gap_fit)
+        }
+    }
 }
 
 /// Resolved visible window of Spaces for the current frame.
@@ -197,6 +201,8 @@ pub struct WindowSlice {
     pub can_prev: bool,
     pub can_next: bool,
     pub layout: FooterLayout,
+    /// Where the dots stand, between two of them while a swipe moves them.
+    pub scroll: ListScroll,
 }
 
 impl WindowSlice {
@@ -211,29 +217,19 @@ impl WindowSlice {
         self.offset.min(end)..end
     }
 
+    /// The dots as a list: how many there are, show, and how far apart.
+    pub fn fit(&self) -> Fit {
+        self.layout.fit(self.total)
+    }
+
     /// Horizontal center-to-center pitch between adjacent Space dots.
     pub fn stride(&self) -> f32 {
-        if self.overflowing {
-            self.layout.dot_size + self.layout.dot_gap_overflow
-        } else {
-            self.layout.dot_size + self.layout.dot_gap_fit
-        }
+        self.fit().pitch()
     }
 }
 
-/// Pure reveal calculation: minimally adjusts `offset` so `target_idx` is inside `offset..offset + visible`.
-pub fn reveal_offset(offset: usize, target_idx: usize, visible: usize, total: usize) -> usize {
-    if total == 0 || visible == 0 || total <= visible {
-        return 0;
-    }
-    let max_off = total - visible;
-    let mut off = offset.min(max_off);
-    if target_idx < off {
-        off = target_idx;
-    } else if target_idx >= off + visible {
-        off = target_idx + 1 - visible;
-    }
-    off.min(max_off)
+fn active_index(b: &Browser) -> usize {
+    b.spaces.iter().position(|sp| sp.id == b.active_space).unwrap_or(0)
 }
 
 impl SpacesFooterState {
@@ -242,32 +238,31 @@ impl SpacesFooterState {
     pub fn window(&self, b: &Browser, sidebar_width: f32) -> WindowSlice {
         let layout = FooterLayout::for_sidebar(sidebar_width);
         let total = b.spaces.len();
-        let overflowing = total > layout.fit_no_arrows;
-        let visible_count = if overflowing { layout.fit_with_arrows.min(total) } else { total };
-        let max_off = total.saturating_sub(visible_count);
-
+        let fit = layout.fit(total);
         let needs_reveal = self.last_active != Some(b.active_space)
             || self.last_count != Some(total)
-            || self.last_visible != Some(visible_count);
-
-        let offset = if !overflowing {
-            0
-        } else if needs_reveal {
-            let active_idx = b.spaces.iter().position(|sp| sp.id == b.active_space).unwrap_or(0);
-            reveal_offset(self.offset, active_idx, visible_count, total)
-        } else {
-            self.offset.min(max_off)
-        };
-
+            || self.last_visible != Some(fit.visible);
+        let mut scroll = self.scroll;
+        if needs_reveal {
+            scroll.reveal(fit, active_index(b));
+        }
         WindowSlice {
             total,
-            overflowing,
-            offset,
-            visible_count,
-            can_prev: overflowing && offset > 0,
-            can_next: overflowing && offset + visible_count < total,
+            overflowing: fit.overflows(),
+            offset: scroll.range(fit).start,
+            visible_count: fit.visible,
+            can_prev: scroll.can(fit, -1),
+            can_next: scroll.can(fit, 1),
             layout,
+            scroll,
         }
+    }
+
+    /// Remembers what the window was last worked out for, so it stays put until that changes.
+    fn seen(&mut self, b: &Browser, visible: usize) {
+        self.last_active = Some(b.active_space);
+        self.last_count = Some(b.spaces.len());
+        self.last_visible = Some(visible);
     }
 
     /// Commits cached tracking fields after an active-Space/count/width change.
@@ -278,75 +273,41 @@ impl SpacesFooterState {
             return false;
         }
         let w = self.window(b, sidebar_width);
-        let changed = self.offset != w.offset
-            || self.last_active != Some(b.active_space)
-            || self.last_count != Some(w.total)
-            || self.last_visible != Some(w.visible_count);
         self.last_width = w_bits;
-        if changed {
-            let moved = self.offset != w.offset;
-            self.offset = w.offset;
-            self.last_active = Some(b.active_space);
-            self.last_count = Some(w.total);
-            self.last_visible = Some(w.visible_count);
+        let moved = self.scroll.first != w.offset;
+        if moved || self.last_active != Some(b.active_space) || self.last_count != Some(w.total) || self.last_visible != Some(w.visible_count) {
+            self.scroll = w.scroll;
+            self.scroll.first = w.offset;
+            self.seen(b, w.visible_count);
             if !w.overflowing {
                 self.drag_arrow = None;
-                self.wheel_accum = 0.0;
             }
-            return moved;
         }
-        false
+        moved
     }
 
     /// Explicitly reveals `b.active_space` (called on Space switch, create, delete, private toggle,
     /// keyboard navigation, or drag cancel after arrow auto-scroll).
     pub fn reveal_active(&mut self, b: &Browser, sidebar_width: f32) -> bool {
-        let layout = FooterLayout::for_sidebar(sidebar_width);
-        let total = b.spaces.len();
-        let overflowing = total > layout.fit_no_arrows;
-        let visible_count = if overflowing { layout.fit_with_arrows.min(total) } else { total };
-        let active_idx = b.spaces.iter().position(|sp| sp.id == b.active_space).unwrap_or(0);
-        let next = if overflowing {
-            reveal_offset(self.offset, active_idx, visible_count, total)
-        } else {
-            0
-        };
-        let moved = self.offset != next;
-        self.offset = next;
-        self.last_active = Some(b.active_space);
-        self.last_count = Some(total);
-        self.last_visible = Some(visible_count);
-        self.wheel_accum = 0.0;
-        moved
+        let fit = FooterLayout::for_sidebar(sidebar_width).fit(b.spaces.len());
+        self.seen(b, fit.visible);
+        self.scroll.reveal(fit, active_index(b))
     }
 
     /// Manually steps the visible window by `delta` (`-1` or `+1`), pinning the new offset so it
     /// stays put across unrelated UI activity until Space navigation occurs.
     pub fn step(&mut self, b: &Browser, sidebar_width: f32, delta: isize) -> bool {
         let w = self.window(b, sidebar_width);
-        if !w.overflowing {
-            self.offset = 0;
-            self.last_active = Some(b.active_space);
-            self.last_count = Some(w.total);
-            self.last_visible = Some(w.visible_count);
-            return false;
-        }
-        let max_off = w.total.saturating_sub(w.visible_count);
-        let next = (w.offset as isize + delta).clamp(0, max_off as isize) as usize;
-        self.last_active = Some(b.active_space);
-        self.last_count = Some(w.total);
-        self.last_visible = Some(w.visible_count);
-        if next == self.offset && w.offset == next {
-            return false;
-        }
-        self.offset = next;
-        true
+        self.scroll = w.scroll;
+        self.seen(b, w.visible_count);
+        self.scroll.step(w.fit(), delta)
     }
 
     /// Resets transient drag-scroll state when a new drag begins.
     pub fn on_drag_start(&mut self) {
         self.drag_arrow = None;
         self.drag_scrolled = false;
+        self.scroll.settle();
     }
 
     /// Stops any pending drag-over-arrow auto-scroll timer immediately.
@@ -367,17 +328,9 @@ impl SpacesFooterState {
     /// Minimally adjusts `offset` so the Space at `target_idx` is visible in the footer window.
     pub fn reveal_index(&mut self, b: &Browser, sidebar_width: f32, target_idx: usize) -> bool {
         let w = self.window(b, sidebar_width);
-        let next = if w.overflowing {
-            reveal_offset(w.offset, target_idx, w.visible_count, w.total)
-        } else {
-            0
-        };
-        let moved = self.offset != next;
-        self.offset = next;
-        self.last_active = Some(b.active_space);
-        self.last_count = Some(w.total);
-        self.last_visible = Some(w.visible_count);
-        moved
+        self.scroll = w.scroll;
+        self.seen(b, w.visible_count);
+        self.scroll.reveal(w.fit(), target_idx)
     }
 }
 
@@ -414,85 +367,58 @@ pub fn can_step(s: &State, dir: i8) -> bool {
 pub fn step_manual(s: &mut State, dir: isize) -> bool {
     let moved = s.spaces_footer.step(&s.b, s.theme.layout.sidebar_width, dir);
     if moved {
-        s.space_dot_rects.clear();
-        if let Some(d) = &mut s.drag
-            && matches!(d.over, Some(Spot::Space(_)))
-        {
-            d.over = None;
-        }
+        dots_moved(s);
     }
     moved
 }
 
-/// Handles wheel/trackpad scrolling over the Spaces dot strip.
-pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx) -> bool {
+/// Forgets where the dots were, and a drop aimed at one of them.
+fn dots_moved(s: &mut State) {
+    s.space_dot_rects.clear();
+    if let Some(d) = &mut s.drag
+        && matches!(d.over, Some(Spot::Space(_)))
+    {
+        d.over = None;
+    }
+}
+
+/// An arrow pressed, or a wheel or swipe over the dots.
+pub(crate) fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bool {
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
-    if !w.overflowing {
-        s.spaces_footer.wheel_accum = 0.0;
+    s.spaces_footer.scroll = w.scroll;
+    s.spaces_footer.seen(&s.b, w.visible_count);
+    if s.spaces_footer.is_reordering() && matches!(what, Move::Wheel(_)) {
+        // The dot in hand decides where the row goes then, by its edges.
+        return true;
+    }
+    let used = s.spaces_footer.scroll.go(w.fit(), what, still, tx);
+    let shown = s.spaces_footer.scroll.range(w.fit());
+    if shown.start != w.offset {
+        dots_moved(s);
+        let dot = |i: usize| format!("space-{}", s.b.spaces[i].id.0);
+        let focused = tx.focused().and_then(|k| (0..w.total).find(|i| k == dot(*i)));
+        horizontal_list::keep_focus(shown, focused, dot, tx);
+    }
+    used
+}
+
+/// Left and Right, Home and End, from the dot that has the keys: to the next one, brought into view.
+fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    let Some(at) = tx.focused().and_then(|k| s.b.spaces.iter().position(|sp| k.strip_prefix("space-") == Some(&sp.id.0.to_string()))) else {
         return false;
+    };
+    let Some(next) = horizontal_list::item_for_key(ev, at, s.b.spaces.len()) else { return false };
+    if s.spaces_footer.reveal_index(&s.b, s.theme.layout.sidebar_width, next) {
+        dots_moved(s);
+        tx.animated();
     }
-    match ev.phase {
-        GesturePhase::Began => {
-            s.spaces_footer.wheel_accum = 0.0;
-        }
-        GesturePhase::Ended => {
-            s.spaces_footer.wheel_accum = 0.0;
-            return true;
-        }
-        GesturePhase::Moved => {}
-    }
-    if ev.precise && ev.momentum {
-        // Consume post-lift trackpad inertia so it never leaks to parent scrollviews or overshoots.
-        return true;
-    }
-    // Rune wheel convention: positive dx/dy moves content right/down; negative reveals later items.
-    let raw = if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };
-    if raw == 0.0 {
-        return true;
-    }
-    let mut moved = false;
-    if ev.precise {
-        s.spaces_footer.wheel_accum += -raw;
-        while s.spaces_footer.wheel_accum >= TRACKPAD_STEP_PTS {
-            s.spaces_footer.wheel_accum -= TRACKPAD_STEP_PTS;
-            if step_manual(s, 1) {
-                moved = true;
-            } else {
-                s.spaces_footer.wheel_accum = 0.0;
-                break;
-            }
-        }
-        while s.spaces_footer.wheel_accum <= -TRACKPAD_STEP_PTS {
-            s.spaces_footer.wheel_accum += TRACKPAD_STEP_PTS;
-            if step_manual(s, -1) {
-                moved = true;
-            } else {
-                s.spaces_footer.wheel_accum = 0.0;
-                break;
-            }
-        }
-    } else if ev.notch || raw.abs() >= WHEEL_STEP_PTS {
-        s.spaces_footer.wheel_accum = 0.0;
-        let dir = if raw < 0.0 { 1 } else { -1 };
-        moved = step_manual(s, dir);
-    } else {
-        s.spaces_footer.wheel_accum += -raw;
-        if s.spaces_footer.wheel_accum >= WHEEL_STEP_PTS {
-            s.spaces_footer.wheel_accum = 0.0;
-            moved = step_manual(s, 1);
-        } else if s.spaces_footer.wheel_accum <= -WHEEL_STEP_PTS {
-            s.spaces_footer.wheel_accum = 0.0;
-            moved = step_manual(s, -1);
-        }
-    }
-    if moved {
-        if reduced_motion {
-            tx.instant();
-        } else {
-            tx.animated();
-        }
-    }
+    tx.focus_when_shown(format!("space-{}", s.b.spaces[next].id.0), true);
     true
+}
+
+/// Settles the dots after a swipe. One check while nothing is scrolling.
+pub fn rest(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    s.spaces_footer.scroll.rest(clock, tx)
 }
 
 /// Advances the ~450 ms drag-over-arrow auto-scroll hold timer (440 ms repeats).
@@ -888,78 +814,22 @@ fn hint(b: El, label: &str, what: Option<crate::extensions::Hint>, dock_above: b
     }
 }
 
-fn chevron_button(
-    s: &State,
-    l: &Look,
-    key: &'static str,
-    label: &'static str,
-    glyph: &'static rune::Icon,
-    dir: i8,
-    enabled: bool,
-    width: f32,
-    reduced_motion: bool,
-    dock_above: bool,
-) -> El {
+/// What the footer adds to an arrow of the list: its tooltip, and what a drag held over it does.
+fn on_arrow(s: &State, dir: i8, enabled: bool, current: bool, dock_above: bool, mut btn: El) -> El {
     let dragging = s.drag.is_some();
-    let reordering = s.spaces_footer.is_reordering();
-    let any_drag = dragging || reordering;
-    let armed = (dragging && enabled && s.spaces_footer.drag_arrow.is_some_and(|h| h.dir == dir))
-        || (reordering && enabled && s.spaces_footer.reorder.is_some_and(|r| !r.invalid && r.edge_dir == dir));
-    let icon_color = if !enabled {
-        l.muted.alpha(if l.dark { 0.28 } else { 0.26 })
-    } else if armed {
-        l.ink
-    } else if l.dark {
-        l.ink.alpha(0.76)
-    } else {
-        crate::view::sidebar_icon(l)
-    };
-    let mut glyph_el = icon(glyph, 13.5).color(icon_color);
-    if enabled && !l.dark {
-        glyph_el = glyph_el.group_color(l.ink);
+    let any_drag = dragging || s.spaces_footer.is_reordering();
+    btn = btn.transition(Transition::none()).instant_changes();
+    if enabled && any_drag {
+        btn = btn.cursor(Cursor::Grabbing);
+    } else if enabled {
+        let name = match (dir < 0, current) {
+            (true, false) => "Previous Spaces",
+            (true, true) => "Previous Spaces, with the current one",
+            (false, false) => "Next Spaces",
+            (false, true) => "Next Spaces, with the current one",
+        };
+        btn = hint(btn, name, None, dock_above);
     }
-    let mut btn = row()
-        .key(key)
-        .transition(Transition::none())
-        .instant_changes()
-        .size(width, 28.0)
-        .center()
-        .radius(6.0)
-        .role("button")
-        .label(label)
-        .shrink_by(0.0)
-        .child(glyph_el);
-
-    if armed {
-        btn = btn.fill(if l.dark { l.wash(0.12) } else { l.ink.alpha(0.08) });
-    }
-    if enabled {
-        btn = btn
-            .focusable(true)
-            .press_on_return()
-            .hover_group()
-            .cursor(if any_drag { Cursor::Grabbing } else { Cursor::Pointer })
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                if step_manual(s, dir as isize) {
-                    if reduced_motion {
-                        tx.instant();
-                    } else {
-                        tx.animated();
-                    }
-                }
-            });
-        if !any_drag {
-            btn = hint(
-                btn.hover_fill(if l.dark { l.wash(0.08) } else { crate::view::sidebar_hover(l) }),
-                label,
-                None,
-                dock_above,
-            );
-        }
-    } else {
-        btn = btn.disabled(true);
-    }
-
     if dragging {
         // Accept every sidebar/history drag payload so holding over an enabled arrow auto-scrolls
         // after ~450 ms, while dropping on either an enabled or disabled arrow ALWAYS does nothing.
@@ -1037,7 +907,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
         | (u16::from(s.settings_active()) << 8)
         | (u16::from(s.spaces_footer.is_reordering()) << 9)
         | (u16::from(dock_above) << 10);
-    let version = (l.fingerprint(), theirs_key, s.b.active_space.0, s.theme.layout.sidebar_width.to_bits(), w.offset, flags, h.finish());
+    let version = (l.fingerprint(), theirs_key, s.b.active_space.0, s.theme.layout.sidebar_width.to_bits(), (w.offset, w.scroll.pull().to_bits(), w.scroll.moving()), flags, h.finish());
     rune::memo("spaces", version, || view_inner(s, l, reduced_motion, dock_above))
 }
 
@@ -1053,70 +923,23 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     let active_reorder = s.spaces_footer.reorder.filter(|r| r.active);
     let any_drag = dragging || active_reorder.is_some();
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
-    let range = w.range();
     let stride = w.stride();
     let total_spaces = s.b.spaces.len();
     let normal_count = s.b.normal_space_count();
 
-    let mut strip = row()
-        .key("spaces-strip")
-        .ml(if w.overflowing { -w.layout.leading_outset } else { 0.0 })
-        .gap(if w.overflowing { w.layout.dot_gap_overflow } else { w.layout.dot_gap_fit })
-        .center_y()
-        .shrink_by(0.0)
-        .on_wheel(move |s: &mut State, ev: WheelEvent, tx: &mut Tx| on_wheel(s, ev, reduced_motion, tx));
-
-    if w.overflowing {
-        strip = strip.child(chevron_button(
-            s,
-            l,
-            "spaces-prev",
-            "Previous spaces",
-            &icons::CHEVRON_LEFT,
-            -1,
-            w.can_prev,
-            w.layout.arrow_w,
-            reduced_motion,
-            dock_above,
-        ));
+    // Where each dot stands while one is being dragged: the lifted one keeps its own place in the
+    // row, so the pointer stays with it, and the others slide aside.
+    let mut preview: Vec<usize> = (0..total_spaces).collect();
+    if let Some(r) = active_reorder
+        && !r.invalid
+        && s.b.spaces.get(r.orig_index).is_some_and(|sp| sp.id == r.id && !sp.private)
+    {
+        let moved = preview.remove(r.orig_index);
+        preview.insert(r.target_index.min(normal_count.saturating_sub(1)), moved);
     }
 
-    // Build visible preview order and stable layout order when actively reordering a Space dot.
-    // Keeping the dragged dot mounted in its original relative slot lets Rune's `El::offset` slide
-    // neighboring dots smoothly aside and keeps pointer capture alive across overflow auto-scroll.
-    let (visible_layout, visible_preview): (Vec<usize>, Vec<usize>) = if let Some(r) = active_reorder {
-        let mut preview_all: Vec<usize> = (0..total_spaces).collect();
-        if !r.invalid
-            && r.orig_index < total_spaces
-            && s.b.spaces[r.orig_index].id == r.id
-            && !s.b.spaces[r.orig_index].private
-        {
-            let target = r.target_index.min(normal_count.saturating_sub(1));
-            let moved = preview_all.remove(r.orig_index);
-            preview_all.insert(target, moved);
-        }
-        let mut vis_prev: Vec<usize> = preview_all[range.clone()].to_vec();
-        if let Some(orig) = s.b.spaces.iter().position(|sp| sp.id == r.id)
-            && !vis_prev.contains(&orig)
-            && !vis_prev.is_empty()
-        {
-            if orig < range.start {
-                vis_prev[0] = orig;
-            } else {
-                let last = vis_prev.len() - 1;
-                vis_prev[last] = orig;
-            }
-        }
-        let mut vis_layout = vis_prev.clone();
-        vis_layout.sort_unstable();
-        (vis_layout, vis_prev)
-    } else {
-        let idxs: Vec<usize> = range.clone().collect();
-        (idxs.clone(), idxs)
-    };
-
-    for (layout_slot, &sp_idx) in visible_layout.iter().enumerate() {
-        let sp = &s.b.spaces[sp_idx];
+    let mut dots = Vec::with_capacity(total_spaces);
+    for (sp_idx, sp) in s.b.spaces.iter().enumerate() {
         let id: SpaceId = sp.id;
         let c = theirs.space_of(sp);
         let current = id == s.b.active_space;
@@ -1202,7 +1025,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
 
         if let Some(r) = active_reorder {
             if is_lifted {
-                let offset_x = r.rail_x - layout_slot as f32 * stride;
+                let offset_x = r.rail_x + (w.offset as f32 - sp_idx as f32) * stride;
                 let (surf, border, shadow_col) = if l.dark {
                     (color("#262235"), l.line, Color::BLACK.alpha(0.45))
                 } else {
@@ -1219,8 +1042,8 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                     dot = dot.opacity(0.62);
                 }
             } else {
-                let preview_slot = visible_preview.iter().position(|&idx| idx == sp_idx).unwrap_or(layout_slot);
-                let shift_x = (preview_slot as f32 - layout_slot as f32) * stride;
+                let slot = preview.iter().position(|&idx| idx == sp_idx).unwrap_or(sp_idx);
+                let shift_x = (slot as f32 - sp_idx as f32) * stride;
                 dot = dot.offset(shift_x, 0.0).offset_motion(slide_motion);
             }
         }
@@ -1251,11 +1074,13 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                 let Some(orig_index) = s.b.spaces.iter().position(|sp| sp.id == id && !sp.private) else {
                                     return;
                                 };
+                                // Hold a moving row first: the dot's place is worked out from it.
+                                on_move(s, Move::Press(true), reduced_motion, tx);
                                 let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
                                 let vis_idx = orig_index.saturating_sub(w.offset);
                                 let stride = w.stride();
                                 let grab_x = d.start_x.clamp(0.0, DOT_SIZE);
-                                let rail_left = (main_pt[0] - grab_x) - vis_idx as f32 * stride;
+                                let rail_left = (main_pt[0] - grab_x) - vis_idx as f32 * stride + w.scroll.pull();
                                 let sb_x = rail_left - 10.0 - w.dot_inset();
                                 s.spaces_footer.reorder = Some(SpaceReorderDrag {
                                     id,
@@ -1296,6 +1121,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                     if let Some(r) = &mut s.spaces_footer.reorder {
                                         r.active = true;
                                     }
+                                    s.spaces_footer.scroll.settle();
                                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
                                     s.hover_preview.dismiss_hard();
                                     s.dismiss_tab_menu_quiet();
@@ -1351,8 +1177,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             let halo_ring = if l.dark { c.alpha(0.78) } else { crate::look::mix_oklab(c, l.ink, 0.20).alpha(0.74) };
             dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
         } else if !any_drag {
+            // While the row slides under a still pointer, no dot is pointed at.
             dot = hint(
-                dot.hover_fill(ui_sidebar::space_hover(l)),
+                if w.scroll.moving() { dot } else { dot.hover_fill(ui_sidebar::space_hover(l)) },
                 tip,
                 Some(crate::extensions::Hint::Space(id)),
                 dock_above,
@@ -1376,23 +1203,31 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                 drag::nowhere(s, dot)
             };
         }
-        strip = strip.child(dot);
+        dots.push(dot);
     }
 
-    if w.overflowing {
-        strip = strip.child(chevron_button(
-            s,
-            l,
-            "spaces-next",
-            "Next spaces",
-            &icons::CHEVRON_RIGHT,
-            1,
-            w.can_next,
-            w.layout.arrow_w,
-            reduced_motion,
-            dock_above,
-        ));
-    }
+    let held = if dragging {
+        s.spaces_footer.drag_arrow.map(|h| h.dir)
+    } else {
+        active_reorder.filter(|r| !r.invalid).map(|r| r.edge_dir)
+    };
+    let here = s.b.spaces.iter().position(|sp| sp.id == s.b.active_space);
+    let here_ink = if s.b.in_private() { crate::private::mark(l) } else { ui_sidebar::ring_ink(l, l.space) };
+    let strip = HorizontalList::new(l, "spaces", "Spaces", w.fit(), &w.scroll)
+        .items(dots)
+        .keep(active_reorder.map(|r| r.orig_index))
+        .held(held.map(isize::from))
+        .here(here, here_ink)
+        // A drop aimed at a dot must find it where it is drawn, so the row does not slide then.
+        .still(any_drag)
+        .arrows(|dir, b| {
+            let (ready, current) = if dir < 0 { (w.can_prev, here < Some(w.offset)) } else { (w.can_next, here >= Some(w.range().end)) };
+            on_arrow(s, dir as i8, ready, current && here.is_some(), dock_above, b)
+        })
+        .on_move(move |s: &mut State, what, tx| on_move(s, what, reduced_motion, tx))
+        .key("spaces-strip")
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_key(s, ev, tx))
+        .ml(if w.overflowing { -w.layout.leading_outset } else { 0.0 });
 
     let mut plus = footer_icon_button(
         l,
@@ -1486,16 +1321,5 @@ mod tests {
                 + 2.0 * l.trailing_gap;
             assert!(used_fit <= l.inner_w + 0.01, "sidebar {w}: fit width {used_fit} > {}", l.inner_w);
         }
-    }
-
-    #[test]
-    fn reveal_offset_is_minimal_and_clamped() {
-        assert_eq!(reveal_offset(0, 0, 4, 10), 0);
-        assert_eq!(reveal_offset(0, 3, 4, 10), 0);
-        assert_eq!(reveal_offset(0, 4, 4, 10), 1);
-        assert_eq!(reveal_offset(0, 9, 4, 10), 6);
-        assert_eq!(reveal_offset(6, 5, 4, 10), 5);
-        assert_eq!(reveal_offset(6, 0, 4, 10), 0);
-        assert_eq!(reveal_offset(9, 2, 4, 4), 0);
     }
 }

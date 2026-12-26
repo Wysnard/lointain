@@ -629,7 +629,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // The dock stepped to its far end (12 extensions, 7 fit at 252pt).
     ("extensions-dock-end", |s| {
         many_extensions(s);
-        s.ext_dock.offset = usize::MAX;
+        s.ext_dock.scroll.first = usize::MAX;
     }),
     // A narrow 180pt sidebar with nine Spaces: both strips overflow, the dock's first button
     // still sits on the first Space dot.
@@ -640,7 +640,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             let n = s.b.spaces.len();
             s.b.new_space(&format!("Space {n}"));
         }
-        s.ext_dock.offset = 2;
+        s.ext_dock.scroll.first = 2;
     }),
     // Extension popups over the page on screen (headless: Lointain's own popup panel).
     ("ext-manager-popup", |s| {

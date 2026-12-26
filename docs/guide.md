@@ -19,7 +19,7 @@ Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, ke
 
 Every Space is its own Chromium profile with separate cookies, logins, site storage, saved passwords, autofill, and permissions. Stay signed into Work and Personal GitHub side by side.
 
-- **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom.
+- **Switch Spaces your way.** Swipe sideways with two fingers on the sidebar, press **⌥⌘← / ⌥⌘→**, or click the Space dots at the bottom. With more Spaces than fit there, the arrows beside the dots and a swipe over them show the others, and a small mark under an arrow says the Space you are in is that way.
 - **Reloads on move, asks if busy.** Moving a tab reloads it under the destination Space's logins, asking first if the page is in a call, playing media, downloading, or holding typed text. On a sign-in page, a quiet note offers **Open there** if another open Space holds cookies for that site.
 - **Tint, rename, let go, or reset.** Give each Space a pastel wash or any `#hex`, rename it inline, let go of finished projects, or reset a Space to sign out of every site in one step.
 

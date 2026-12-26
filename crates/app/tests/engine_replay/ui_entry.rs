@@ -601,8 +601,8 @@ fn a_tab_picked_from_the_bar() {
     played_to_the_end(&replay, "bar-tab");
 }
 
-/// More extensions than fit: the dock's Next chevron brings the hidden ones in, one at a time,
-/// and stepping the open popup's button out of view closes the popup (it would point at nothing).
+/// More extensions than fit: the dock's Next chevron brings the hidden ones in, and
+/// moving the open popup's button out of view closes the popup (it would point at nothing).
 #[test]
 fn the_dock_scrolls_to_hidden_extensions() {
     use lointain::extensions::Extension;
@@ -611,15 +611,20 @@ fn the_dock_scrolls_to_hidden_extensions() {
     let last = exts[11].id.clone();
     let url = format!("chrome-extension://{first}/popup.html");
     let (mut rt, replay) = after_open_page(&[Command::OpenPopover { tab: TAB, url }, Command::ClosePopover], move |s| s.extensions = exts);
-    assert!(rt.presented(&format!("ext-{last}")).is_none(), "the 12th starts out of view");
+    // Out of view, a button is only there to slide in: nothing reaches it.
+    let in_view = |rt: &Runtime<State>, id: &str| {
+        let key = format!("ext-{id}");
+        rt.elements().iter().any(|e| !e.exiting && !e.inert && e.key.as_deref() == Some(key.as_str()))
+    };
+    assert!(!in_view(&rt, &last), "the 12th starts out of view");
     assert!(rt.presented("ext-more").is_none(), "no +N tile");
     click_key(&mut rt, &format!("ext-{first}"));
     assert_eq!(rt.state.popover.as_deref(), Some(first.as_str()));
-    for _ in 0..5 {
-        click_key(&mut rt, "ext-dock-next");
-    }
-    assert!(rt.presented(&format!("ext-{last}")).is_some(), "the 12th is reachable");
-    assert!(rt.presented(&format!("ext-{first}")).is_none());
+    click_key(&mut rt, "ext-dock-next");
+    // Until the row has slid all the way.
+    (0..3).for_each(|_| settle(&mut rt));
+    assert!(in_view(&rt, &last), "the 12th is reachable");
+    assert!(!in_view(&rt, &first));
     assert_eq!(rt.state.popover, None, "the popup closed when its button left the dock");
     played_to_the_end(&replay, "ext-dock-scroll");
 }

@@ -1,0 +1,30 @@
+$ sh verify/cargo-test.sh -q -p lointain --test ui_flows spaces_footer::
+mutate space-dots-under-pointer
+files crates/app/src/spaces_footer.rs, crates/ui/src/horizontal_list.rs, crates/app/src/view/sidebar.rs
+planted 15 edits from the list you wrote.
+killed    15. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     15 of 15 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/spaces_footer.rs:1083  edit: a dot lifted mid-swipe is dragged from the wrong place. exit 101
+  killed    crates/app/src/spaces_footer.rs:1124  edit: the row stays between two dots while one is dragged. exit 101
+  killed    crates/app/src/spaces_footer.rs:309  edit: the row slides under a dragged tab. exit 101
+  killed    crates/app/src/spaces_footer.rs:252  edit: the dots shown are not the dots aimed at after a change. exit 101
+  killed    crates/app/src/spaces_footer.rs:1028  edit: a lifted dot is not under the pointer once the row is scrolled. exit 101
+  killed    crates/ui/src/horizontal_list.rs:464  edit: the row is not drawn where the swipe has it. exit 101
+  killed    crates/ui/src/horizontal_list.rs:284  edit: fingers landing on a sliding row make it jump. exit 101
+  killed    crates/ui/src/horizontal_list.rs:242  edit: a press on a sliding row takes the dot from the wrong place. exit 101
+  killed    crates/ui/src/horizontal_list.rs:368  edit: the slide is thought to begin a frame late. exit 101
+  killed    crates/app/src/spaces_footer.rs:390  edit: a wheel carries the row off under a dragged dot. exit 101
+  killed    crates/ui/src/horizontal_list.rs:462  edit: a dot on its way out does not answer a click. exit 101
+  killed    crates/app/src/view/sidebar.rs:517  edit: a swipe a hair off the dots changes the Space. exit 101
+  killed    crates/app/src/spaces_footer.rs:411  edit: the keys lead to a dot out of view. exit 101
+  killed    crates/ui/src/horizontal_list.rs:564  edit: the mark points away from the current Space. exit 101
+  killed    crates/ui/src/horizontal_list.rs:393  edit: a dot swiped away drops the keys. exit 101

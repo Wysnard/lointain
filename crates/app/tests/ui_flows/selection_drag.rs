@@ -273,7 +273,8 @@ fn overflowing_spaces_footer_auto_scrolls_during_multi_tab_drag() {
     lift_tab(&mut rt, ids[1]);
 
     // Last space is initially scrolled off-screen; hover Next chevron until it becomes visible.
-    assert!(rect_of(&rt, &format!("space-{}", last_space.0)).is_none());
+    let in_reach = |rt: &Runtime<State>| crate::common::info_of(rt, &format!("space-{}", last_space.0)).is_some_and(|e| !e.inert);
+    assert!(!in_reach(&rt));
     let next_r = rect_of(&rt, "spaces-next").expect("Next chevron");
     let (nx, ny) = (next_r[0] + next_r[2] * 0.5, next_r[1] + next_r[3] * 0.5);
     rt.pointer_move(nx, ny);
@@ -281,11 +282,12 @@ fn overflowing_spaces_footer_auto_scrolls_during_multi_tab_drag() {
     for _ in 0..5 {
         rt.frame(DRAG_ARROW_HOLD_SECS + 0.05);
         rt.frame(1.0 / 60.0);
-        if rect_of(&rt, &format!("space-{}", last_space.0)).is_some() {
+        if in_reach(&rt) {
             break;
         }
     }
-    let dst_r = rect_of(&rt, &format!("space-{}", last_space.0)).expect("hidden Space revealed by chevron hold");
+    assert!(in_reach(&rt), "hidden Space revealed by chevron hold");
+    let dst_r = rect_of(&rt, &format!("space-{}", last_space.0)).unwrap();
     let (dx, dy) = (dst_r[0] + dst_r[2] * 0.5, dst_r[1] + dst_r[3] * 0.5);
     rt.pointer_move(dx, dy);
     rt.frame(1.0 / 60.0);

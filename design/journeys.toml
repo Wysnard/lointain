@@ -689,7 +689,7 @@ note = "Dragging a dot moves its Space. The others make room, and a label says w
 name = "More Spaces than fit"
 scene = "spaces-overflow-10"
 mark = "spaces"
-note = "With many Spaces, the dots scroll between two arrows. The count beside the name opens the full list."
+note = "With many Spaces, an arrow at each end shows the next set of dots, and a swipe slides them. The count beside the name opens the full list."
 
 [[journey.row.step]]
 name = "Switch by swipe"
