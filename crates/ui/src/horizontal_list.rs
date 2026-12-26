@@ -2,9 +2,10 @@
 //! end while there are more. `Fit` is what there is room for, `ListScroll` where it stands (the
 //! caller keeps one), `HorizontalList` the whole row. An arrow moves a full set, a swipe carries the
 //! row along with the fingers, and it always comes to rest on whole items. With everything in view it
-//! is a plain row. The browser's Space dots and its extensions are drawn with it.
+//! is a plain row. While the current item is out of view, a dot on an arrow says which way it is, and
+//! `item_for_key` walks the items by the keys. The browser's Space dots and its extensions are drawn with it.
 
-use rune::{Curve, Cursor, El, GesturePhase, Icon, Spring, Tx, WheelEvent, el, icon, row};
+use rune::{Color, Curve, Cursor, El, GesturePhase, Icon, Key, KeyEvent, Spring, Tx, WheelEvent, el, icon, row};
 
 use crate::sidebar::{glyph_ink, hover};
 use crate::{Look, icons};
@@ -21,8 +22,11 @@ const WHEEL_STEP: f32 = 12.0;
 const REST: f64 = 0.06;
 /// The same while the fingers are down: they may rest, but they may also never report lifting.
 const HELD_REST: f64 = 3.0;
-/// How long a slide takes (seconds), with a little to spare: the edge is soft until then.
-const SLIDE: f64 = 0.4;
+/// A flick this slow (points in one event) is as good as over: the row goes on to the next whole item
+/// in one move, instead of stopping first.
+const SLOW: f32 = 3.0;
+/// A slide is over when it is this close (points) to its rest.
+const CLOSE: f32 = 0.5;
 /// The furthest the row gives (points) when fingers pull it past an end.
 const GIVE: f32 = 14.0;
 /// How it slides: quick, so it feels like the end of the swipe and not a second move.
@@ -122,6 +126,12 @@ pub struct ListScroll {
     rest_at: Option<f64>,
     /// Whether it settles without sliding (reduce motion).
     still: bool,
+    /// The first item in view once a flick is over, and whether the row is already on its way there:
+    /// what is left of the flick is nothing to it then.
+    land: Option<usize>,
+    landed: bool,
+    /// From one item to the next, for `rest`, which has no `Fit`.
+    pitch: f32,
 }
 
 impl ListScroll {
@@ -155,7 +165,7 @@ impl ListScroll {
 
     /// Rests on whole items, now.
     pub fn settle(&mut self) {
-        (self.pull, self.over, self.wheel, self.from, self.moving, self.rest_at) = (0.0, 0.0, 0.0, 0.0, false, None);
+        (self.pull, self.over, self.wheel, self.from, self.moving, self.rest_at, self.land) = (0.0, 0.0, 0.0, 0.0, false, None, None);
     }
 
     /// The row slides to where it now rests, from `from` points past it. When it began is for `glide`
@@ -171,6 +181,12 @@ impl ListScroll {
     fn left(&self, clock: f64) -> f32 {
         let t = std::f64::consts::TAU / GLIDE_SECS * (clock - self.since).max(0.0);
         self.from * ((1.0 + t) * (-t).exp()) as f32
+    }
+
+    /// How long (seconds) the slide takes to be `CLOSE` to its rest: that is where it is over.
+    fn slide_secs(&self) -> f64 {
+        let frames = (1..60).find(|n| self.left(self.since + f64::from(*n) / 60.0).abs() < CLOSE);
+        f64::from(frames.unwrap_or(60)) / 60.0
     }
 
     /// Makes `first` the first item in view, as far as there are items. True when it moved.
@@ -220,6 +236,7 @@ impl ListScroll {
                     self.put(fit, self.at(fit) + left);
                     tx.instant();
                 }
+                (self.land, self.pitch) = (None, fit.pitch());
                 self.still = still;
                 self.rest_in(if down { HELD_REST } else { REST }, tx);
             }
@@ -245,7 +262,7 @@ impl ListScroll {
         }
         // Fingers move it sideways only.
         let on = -ev.dx;
-        if on == 0.0 && left != 0.0 && ev.phase != GesturePhase::Began {
+        if ev.momentum && self.landed || on == 0.0 && left != 0.0 && ev.phase != GesturePhase::Began {
             // The tail of a swipe the row already settles from.
             return tx.live_only();
         }
@@ -258,16 +275,19 @@ impl ListScroll {
             GesturePhase::Moved => self.held &= !ev.momentum,
             GesturePhase::Ended => self.held = false,
         }
-        if self.over != 0.0 && ev.momentum {
-            // Let go past an end: it springs back, whatever speed the fingers left behind.
-            let soon = tx.clock() + REST;
-            if self.rest_at.is_none_or(|due| due > soon) {
-                self.rest_in(REST, tx);
+        self.over = to - at;
+        self.moving = self.pull() != 0.0 || ev.momentum;
+        if ev.momentum {
+            // The way it is going, so it never turns back; past an end it gives and springs back.
+            self.land = Some(if on > 0.0 { (at / fit.pitch() - 0.01).ceil() } else { (at / fit.pitch() + 0.01).floor() } as usize);
+            self.landed = on.abs() <= SLOW || self.over != 0.0;
+            if self.landed && self.over == 0.0 {
+                return self.come_to_rest(fit.pitch(), tx);
             }
-            return tx.live_only();
+        } else {
+            (self.land, self.landed) = (None, false);
         }
-        self.over = if self.held || ev.phase == GesturePhase::Ended { to - at } else { 0.0 };
-        self.moving = self.pull != 0.0 || self.over != 0.0;
+        self.pitch = fit.pitch();
         self.rest_at = None;
         if self.moving {
             self.rest_in(if self.held { HELD_REST } else { REST }, tx);
@@ -276,6 +296,20 @@ impl ListScroll {
             tx.instant();
         } else {
             tx.live_only();
+        }
+    }
+
+    /// Slides to whole items: where a flick was going, else the nearest.
+    fn come_to_rest(&mut self, pitch: f32, tx: &mut Tx) {
+        let drawn = self.first as f32 * pitch + self.pull();
+        let first = self.land.take().unwrap_or(self.first);
+        let landed = self.landed;
+        self.settle();
+        (self.first, self.landed) = (first, landed);
+        let from = drawn - first as f32 * pitch;
+        if from != 0.0 {
+            self.slide(from);
+            self.glide(self.still, tx);
         }
     }
 
@@ -299,19 +333,15 @@ impl ListScroll {
     pub fn rest(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(mut due) = self.rest_at else { return false };
         if due == f64::INFINITY {
-            due = clock + SLIDE;
-            (self.since, self.rest_at) = (clock, Some(due));
+            self.since = clock;
+            due = clock + self.slide_secs();
+            self.rest_at = Some(due);
         }
         if clock + 1e-6 < due {
             tx.wake_at(due);
             return false;
         }
-        let off = self.pull();
-        self.settle();
-        if off != 0.0 {
-            self.slide(off);
-            self.glide(self.still, tx);
-        }
+        self.come_to_rest(self.pitch, tx);
         true
     }
 
@@ -322,8 +352,24 @@ impl ListScroll {
         } else {
             tx.animated();
             self.since = tx.clock();
-            self.rest_in(SLIDE, tx);
+            self.rest_in(self.slide_secs(), tx);
         }
+    }
+}
+
+/// The item an arrow key, Home or End leads to from item `at`: give it the focus and `reveal` it.
+/// None for any other key, and with a modifier held.
+pub fn item_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<usize> {
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
+        return None;
+    }
+    let last = total.checked_sub(1)?;
+    match ev.key {
+        Key::Left => Some(at.saturating_sub(1)),
+        Key::Right => Some((at + 1).min(last)),
+        Key::Home => Some(0),
+        Key::End => Some(last),
+        _ => None,
     }
 }
 
@@ -414,14 +460,15 @@ pub struct HorizontalList<'a> {
     items: Vec<El>,
     keep: Option<usize>,
     still: bool,
-    held: isize,
+    held: Option<isize>,
+    here: Option<(usize, Color)>,
     around: Option<Around<'a>>,
 }
 
 impl<'a> HorizontalList<'a> {
-    /// A list of `what` (a plural, for the arrows' names: "Next spaces"), standing at `scroll`.
+    /// A list of `what` (a plural, for the arrows' names: "Next Spaces"), standing at `scroll`.
     pub fn new(l: &'a Look, key: &str, what: &str, fit: Fit, scroll: &ListScroll) -> Self {
-        HorizontalList { l, key: key.into(), what: what.into(), fit, scroll: *scroll, items: Vec::new(), keep: None, still: false, held: 0, around: None }
+        HorizontalList { l, key: key.into(), what: what.into(), fit, scroll: *scroll, items: Vec::new(), keep: None, still: false, held: None, here: None, around: None }
     }
 
     /// Every item, in order, those out of view too: each `Fit::side` wide, with a key of its own.
@@ -442,9 +489,16 @@ impl<'a> HorizontalList<'a> {
         self
     }
 
-    /// Something being dragged is held over the arrow at this end (-1 or 1; 0 for neither).
-    pub fn held(mut self, dir: isize) -> Self {
+    /// Something being dragged is held over the arrow at this end: back (-1) or on (1).
+    pub fn held(mut self, dir: Option<isize>) -> Self {
         self.held = dir;
+        self
+    }
+
+    /// The current item and its colour. While it is out of view, a small dot on an arrow says which
+    /// way it is.
+    pub fn here(mut self, i: Option<usize>, ink: Color) -> Self {
+        self.here = i.map(|i| (i, ink));
         self
     }
 
@@ -457,9 +511,13 @@ impl<'a> HorizontalList<'a> {
     /// Finishes it. `f` hears what the person did, and gives it to [`ListScroll::go`] with a `Fit`
     /// made from the state as it is then.
     pub fn on_move<S: 'static>(self, f: impl Fn(&mut S, Move, &mut Tx) -> bool + Clone + 'static) -> El {
-        let HorizontalList { l, key, what, fit, mut scroll, items, keep, still, held, around } = self;
+        let HorizontalList { l, key, what, fit, mut scroll, items, keep, still, held, here, around } = self;
         let wheel = f.clone();
-        let line = row().key(key.clone()).center_y().shrink_by(0.0).on_wheel(move |s: &mut S, ev, tx| wheel(s, Move::Wheel(ev), tx));
+        let mut name: String = what.chars().take(1).flat_map(char::to_uppercase).chain(what.chars().skip(1)).collect();
+        if fit.overflows() {
+            name += &format!(", {} of {} shown", fit.visible, fit.total);
+        }
+        let line = row().key(key.clone()).role("group").label(name).center_y().shrink_by(0.0).on_wheel(move |s: &mut S, ev, tx| wheel(s, Move::Wheel(ev), tx));
         if !fit.overflows() {
             return line.gap(fit.gap).children(items);
         }
@@ -475,13 +533,20 @@ impl<'a> HorizontalList<'a> {
             let (side, name) = if dir < 0 { ("prev", "Previous") } else { ("next", "Next") };
             let look = match scroll.can(fit, dir) {
                 false => ArrowLook::Spent,
-                true if held == dir => ArrowLook::Held,
+                true if held == Some(dir) => ArrowLook::Held,
                 true => ArrowLook::Ready,
             };
             let press = f.clone();
-            let b = arrow(l, dir, &format!("{name} {what}"), look).key(format!("{key}-{side}")).on_press(move |s: &mut S, tx: &mut Tx| {
+            let range = scroll.range(fit);
+            let there = here.filter(|(i, _)| if dir < 0 { *i < range.start } else { *i >= range.end });
+            let more = if there.is_some() { ", the current one among them" } else { "" };
+            let b = arrow(l, dir, &format!("{name} {what}{more}"), look).key(format!("{key}-{side}")).on_press(move |s: &mut S, tx: &mut Tx| {
                 press(s, Move::Page(dir), tx);
             });
+            let b = match there {
+                Some((_, ink)) => b.child(el().key("here").pin(None, None, None, Some(2.0)).size(4.0, 4.0).radius(2.0).fill(ink)),
+                None => b,
+            };
             match &around {
                 Some(add) => add(dir, b),
                 None => b,
@@ -568,9 +633,9 @@ mod tests {
             let end = fit.last_first() as f32 * fit.pitch();
             for from in places(fit) {
                 for dx in [-900.0, -40.0, -14.0, -0.5, 0.0, 0.5, 14.0, 40.0, 900.0] {
-                    for (phase, momentum) in [(Began, false), (Moved, false), (Ended, false), (Moved, true)] {
+                    for phase in [Began, Moved, Ended] {
                         let mut s = from;
-                        assert_eq!(s.go(fit, swipe(dx, phase, momentum), false, &mut Tx::default()), fit.overflows(), "a list with everything in view lets the wheel by");
+                        assert_eq!(s.go(fit, swipe(dx, phase, false), false, &mut Tx::default()), fit.overflows(), "a list with everything in view lets the wheel by");
                         whole(fit, &s);
                         if !fit.overflows() {
                             assert_eq!((s.first, s.pull), (0, 0.0));
@@ -586,8 +651,9 @@ mod tests {
                         assert_eq!(s.rest(wait, &mut Tx::default()), moving);
                         assert_eq!((s.first, s.pull, s.moving), (first, 0.0, moving), "{fit:?} {from:?} {dx}: slides to whole items");
                         // The slide begins at the time of the `Tx`, which stands at 0 in a test.
-                        assert!(!s.rest(SLIDE - 0.01, &mut Tx::default()), "still sliding");
-                        assert_eq!(s.rest(SLIDE, &mut Tx::default()), moving);
+                        let due = s.rest_at.unwrap_or(0.0);
+                        assert!(due < 0.3 && (!moving || due > 0.0) && !s.rest(due - 0.01, &mut Tx::default()), "still sliding");
+                        assert_eq!(s.rest(due, &mut Tx::default()), moving);
                         assert_eq!((s.first, s.moving, s.rest_at), (first, false, None), "{fit:?} {from:?} {dx}: and is done");
                     }
                 }
@@ -630,8 +696,54 @@ mod tests {
         s.go(fit, swipe(60.0, Moved, true), false, &mut tx);
         assert_eq!(s.rest_at, Some(REST));
         assert!(s.rest(REST, &mut tx) && s.moving && s.pull() == 0.0 && s.first == 0, "it springs back, whatever comes after");
+        // A flick gives too, once: what is left of it does not push again.
+        s.go(fit, swipe(-1.0, Began, false), false, &mut tx);
         s.go(fit, swipe(-900.0, Moved, true), false, &mut tx);
+        assert!(s.first == 2 && s.pull() > 0.0);
+        s.go(fit, swipe(-300.0, Moved, true), false, &mut tx);
+        assert!(s.rest(REST, &mut tx) && s.pull() == 0.0);
+        s.go(fit, swipe(-200.0, Moved, true), false, &mut tx);
         assert_eq!((s.first, s.pull()), (2, 0.0));
+    }
+
+    /// A flick never turns back: it lands on the next whole item the way it was going, in one move
+    /// as it slows down, and what is left of it does nothing.
+    #[test]
+    fn a_flick_lands_the_way_it_was_going() {
+        use GesturePhase::{Began, Ended, Moved};
+        let fit = Fit::new(12, 4, SIDE, 0.0);
+        for (way, start) in [(1.0_f32, 0), (-1.0, 8)] {
+            for lift in [4.0, 12.0, 20.0, 29.0] {
+                let mut s = ListScroll { first: start, ..ListScroll::default() };
+                let mut tx = Tx::default();
+                s.go(fit, swipe(-lift * way, Began, false), false, &mut tx);
+                s.go(fit, swipe(0.0, Ended, false), false, &mut tx);
+                let mut speed = 14.0;
+                let (mut furthest, mut rested) = (0.0_f32, None);
+                while speed > 0.3 {
+                    s.go(fit, swipe(-speed * way, Moved, true), false, &mut tx);
+                    if s.landed && rested.is_none() {
+                        rested = Some(s.first);
+                    }
+                    if rested.is_none() {
+                        furthest = furthest.max((s.at(fit) - start as f32 * SIDE).abs());
+                    }
+                    speed *= 0.8;
+                }
+                let rested = rested.expect("it lands before the flick is over");
+                assert_eq!((s.first, s.pull()), (rested, 0.0), "the tail moves nothing");
+                let gone = rested.abs_diff(start) as f32 * SIDE;
+                assert!(gone >= furthest && gone < furthest + SIDE + SLOW, "on, not back: {furthest} then {gone}");
+                // A new touch is a new swipe.
+                s.go(fit, swipe(5.0 * way, Began, false), false, &mut tx);
+                assert!(!s.landed);
+            }
+            // One that stops dead, with no slow end to it.
+            let mut s = ListScroll { first: start, ..ListScroll::default() };
+            s.go(fit, swipe(-34.0 * way, Moved, true), false, &mut Tx::default());
+            assert!(s.rest(REST, &mut Tx::default()));
+            assert_eq!(s.first.abs_diff(start), 2);
+        }
     }
 
     /// The lift was never reported, but momentum says it happened.
@@ -699,8 +811,7 @@ mod tests {
         let mut turn = |ev: WheelEvent| {
             s.go(fit, Move::Wheel(ev), false, &mut Tx::default());
             // Its slide is over.
-            s.rest(0.0, &mut Tx::default());
-            s.rest(SLIDE, &mut Tx::default());
+            s.rest(1.0, &mut Tx::default());
             s.first
         };
         assert_eq!(turn(WheelEvent::new(0.0, -3.0).notch(true)), 1, "a notch, however short");
@@ -711,6 +822,13 @@ mod tests {
         assert_eq!(turn(WheelEvent::new(0.0, 0.0)), 3);
         assert_eq!(turn(WheelEvent::new(30.0, 2.0)), 2, "sideways and back");
         assert_eq!(turn(WheelEvent::new(-3.0, -90.0).precise(true)), 2, "fingers going up move it by their 3 points sideways only");
+    }
+
+    #[test]
+    fn the_keys_walk_the_items_and_stop_at_the_ends() {
+        let to = |key: Key, at| item_for_key(&KeyEvent { key, mods: rune::Mods::default() }, at, 5);
+        assert_eq!([to(Key::Left, 0), to(Key::Left, 3), to(Key::Right, 3), to(Key::Right, 4), to(Key::Home, 2), to(Key::End, 2), to(Key::Tab, 2)], [Some(0), Some(2), Some(4), Some(4), Some(0), Some(4), None]);
+        assert_eq!(item_for_key(&KeyEvent { key: Key::Right, mods: rune::Mods::default() }, 0, 0), None);
     }
 
     #[test]

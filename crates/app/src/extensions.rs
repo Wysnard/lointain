@@ -744,20 +744,10 @@ pub fn follow_active(s: &mut State) -> bool {
 /// Arrow keys between the dock's buttons (Left/Right, Home/End), as the mockup's strip does:
 /// focus moves to the neighbouring button, and the dock scrolls to keep it in view.
 fn on_dock_key(s: &mut State, ev: &rune::KeyEvent, reduced_motion: bool, tx: &mut rune::Tx) -> bool {
-    use rune::Key;
-    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
-        return false;
-    }
     let Some(focused) = tx.focused().and_then(|k| k.strip_prefix("ext-")).map(str::to_string) else { return false };
     let list: Vec<String> = dock_extensions(s).iter().map(|e| e.id.clone()).collect();
     let Some(i) = list.iter().position(|id| *id == focused) else { return false };
-    let next = match ev.key {
-        Key::Left => i.saturating_sub(1),
-        Key::Right => (i + 1).min(list.len() - 1),
-        Key::Home => 0,
-        Key::End => list.len() - 1,
-        _ => return false,
-    };
+    let Some(next) = horizontal_list::item_for_key(ev, i, list.len()) else { return false };
     if reveal(s, &list[next]) {
         if reduced_motion {
             tx.instant();
@@ -1490,7 +1480,11 @@ mod tests {
         rt.wheel_event(pad(-500.0, GesturePhase::Moved, true));
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.ext_dock.scroll.first, 5, "clamped at the end");
-        assert_eq!(rt.state.ext_dock.scroll.pull(), 0.0);
+        // What the app's `poll` does, which this view alone has none of.
+        rt.update(|s, tx| assert!(rest(s, 100.0, tx)));
+        rt.frame(1.0);
+        assert_eq!(rt.state.ext_dock.scroll.pull(), 0.0, "and back from its give");
+        rt.update(|s, tx| assert!(rest(s, 200.0, tx)));
         rt.frame(1.0);
         assert_eq!(drawn(&rt), order[5..12]);
 

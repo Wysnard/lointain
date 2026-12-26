@@ -64,5 +64,23 @@
   "find": "if scroll.moving { item } else { item.opacity(0.0).inert() }",
   "replace": "if scroll.moving { item.inert() } else { item.opacity(0.0).inert() }",
   "why": "a dot on its way out does not answer a click"
+ },
+ {
+  "file": "crates/app/src/view/sidebar.rs",
+  "find": "let on_foot = ev.y >= foot_top && !s.sidebar_keys.is_on();",
+  "replace": "let on_foot = false;",
+  "why": "a swipe a hair off the dots changes the Space"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "if s.spaces_footer.reveal_index(&s.b, s.theme.layout.sidebar_width, next) {",
+  "replace": "if false {",
+  "why": "the keys lead to a dot out of view"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if dir < 0 { *i < range.start } else { *i >= range.end }",
+  "replace": "if dir < 0 { *i >= range.end } else { *i < range.start }",
+  "why": "the mark points away from the current Space"
  }
 ]

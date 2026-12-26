@@ -499,7 +499,7 @@ fn space(v: &LiveSide, l: &Look) -> El {
 
 /// The dots there is room for beside the three buttons. With arrows they stand closer.
 fn dots_fit(v: &LiveSide) -> Fit {
-    const ROOM: f32 = 148.0;
+    const ROOM: f32 = 160.0;
     let (n, side) = (v.b.spaces.len(), sidebar::SPACE_SIDE);
     let all = Fit::within(n, ROOM, side, 4.0);
     if all.overflows() { Fit::with_arrows(n, ROOM, side, 0.0) } else { all }
@@ -518,24 +518,25 @@ fn foot(v: &LiveSide, l: &Look) -> El {
         });
         b.checked(on)
     });
-    let dots = HorizontalList::new(l, "side-dots", "Spaces", dots_fit(v), &v.dots).items(dots).on_move(|s: &mut Docs, what, tx| {
+    let here = v.b.spaces.iter().position(|sp| sp.id == v.b.active_space);
+    let dots = HorizontalList::new(l, "side-dots", "Spaces", dots_fit(v), &v.dots).items(dots).here(here, sidebar::ring_ink(l, l.space)).on_move(|s: &mut Docs, what, tx| {
         let v = side(s);
         v.dots.go(dots_fit(v), what, false, tx)
     });
     let rest = [(&icons::PLUS, "New space"), (&icons::PALETTE, "Colour and transparency"), (&icons::SETTINGS, "Settings")];
-    sidebar::foot().key("side-foot").child(dots).child(spacer()).child(only_drawn(l, row().center_y(), &rest))
+    sidebar::foot().key("side-foot").child(dots).child(spacer()).child(only_drawn(l, row().center_y(), &rest, 24.0))
 }
 
 /// Buttons with nothing to do here: they only show where they go.
-fn only_drawn(l: &Look, line: El, buttons: &[(&'static Icon, &str)]) -> El {
+fn only_drawn(l: &Look, line: El, buttons: &[(&'static Icon, &str)], w: f32) -> El {
     buttons
         .iter()
-        .fold(line, |t, (glyph, name)| t.child(IconButton::new(l, glyph, *name).disabled(true).press(|_: &mut Docs, _: &mut Tx| {}).focusable(false)))
+        .fold(line, |t, (glyph, name)| t.child(IconButton::new(l, glyph, *name).disabled(true).press(|_: &mut Docs, _: &mut Tx| {}).focusable(false).w(w)))
         .a11y_hidden()
 }
 
 fn toolbar(l: &Look) -> El {
-    only_drawn(l, sidebar::toolbar(true), &[(&icons::SIDEBAR, "Hide sidebar"), (&icons::BACK, "Back"), (&icons::FORWARD, "Forward"), (&icons::RELOAD, "Reload")])
+    only_drawn(l, sidebar::toolbar(true), &[(&icons::SIDEBAR, "Hide sidebar"), (&icons::BACK, "Back"), (&icons::FORWARD, "Forward"), (&icons::RELOAD, "Reload")], 28.0)
 }
 
 /// A window with the sidebar in it, and the page on screen beside it where there is room.

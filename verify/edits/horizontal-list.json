@@ -61,8 +61,8 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let off = self.pull();\n        self.settle();",
-  "replace": "let off = self.pull();\n        self.rest_at = None;",
+  "find": "        self.come_to_rest(self.pitch, tx);\n        true",
+  "replace": "        self.rest_at = None;\n        true",
   "why": "the row never comes to rest on whole items"
  },
  {
@@ -91,15 +91,15 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "|| ev.phase == GesturePhase::Ended { to - at }",
-  "replace": "{ to - at }",
+  "find": "self.over = to - at;",
+  "replace": "self.over = if self.held { to - at } else { 0.0 };",
   "why": "the row jumps back from past an end instead of springing"
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "        if self.over != 0.0 && ev.momentum {",
-  "replace": "        if false {",
-  "why": "momentum cuts the spring back short"
+  "find": "self.landed = on.abs() <= SLOW || self.over != 0.0;",
+  "replace": "self.landed = on.abs() <= SLOW;",
+  "why": "what is left of a flick pushes past the end again"
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
@@ -121,8 +121,20 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "            if self.rest_at.is_none_or(|due| due > soon) {",
-  "replace": "            if false {",
-  "why": "momentum past an end waits for a lift that never comes"
+  "find": "(at / fit.pitch() - 0.01).ceil() } else { (at / fit.pitch() + 0.01).floor() }",
+  "replace": "(at / fit.pitch()).round() } else { (at / fit.pitch()).round() }",
+  "why": "a flick turns back to the nearest item"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if ev.momentum && self.landed ||",
+  "replace": "if",
+  "why": "what is left of a flick moves the row after it landed"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "Key::Right => Some((at + 1).min(last)),",
+  "replace": "Key::Right => Some(at + 1),",
+  "why": "the keys walk past the last item"
  }
 ]

@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-ui --lib horizontal_list::
 mutate horizontal-list
 files crates/ui/src/horizontal_list.rs
-planted 21 edits from the list you wrote.
-killed    21. The check failed on a planted defect.
+planted 23 edits from the list you wrote.
+killed    23. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     21 of 21 caught of the defects that ran, 100%.
+score     23 of 23 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,24 +13,26 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/ui/src/horizontal_list.rs:212  edit: an arrow passes over an item. exit 101
-  killed    crates/ui/src/horizontal_list.rs:212  edit: an arrow moves one item. exit 101
-  killed    crates/ui/src/horizontal_list.rs:181  edit: the row goes past its end. exit 101
-  killed    crates/ui/src/horizontal_list.rs:137  edit: Next stays lit at the end. exit 101
-  killed    crates/ui/src/horizontal_list.rs:199  edit: reveal moves further than it needs, or past the end. exit 101
-  killed    crates/ui/src/horizontal_list.rs:284  edit: a swipe runs past the last item. exit 101
-  killed    crates/ui/src/horizontal_list.rs:285  edit: the first item is not the nearest one. exit 101
-  killed    crates/ui/src/horizontal_list.rs:247  edit: a swipe goes the other way. exit 101
-  killed    crates/ui/src/horizontal_list.rs:273  edit: fingers that never report lifting leave the row between two items. exit 101
-  killed    crates/ui/src/horizontal_list.rs:273  edit: the row settles under the fingers. exit 101
-  killed    crates/ui/src/horizontal_list.rs:309  edit: the row never comes to rest on whole items. exit 101
-  killed    crates/ui/src/horizontal_list.rs:205  edit: a list with everything in view keeps the wheel from the page. exit 101
-  killed    crates/ui/src/horizontal_list.rs:49  edit: with no room, no item shows and none can be reached. exit 101
-  killed    crates/ui/src/horizontal_list.rs:66  edit: the arrows have no room of their own. exit 101
-  killed    crates/ui/src/horizontal_list.rs:238  edit: a short notch of the wheel does nothing. exit 101
-  killed    crates/ui/src/horizontal_list.rs:269  edit: the row jumps back from past an end instead of springing. exit 101
-  killed    crates/ui/src/horizontal_list.rs:261  edit: momentum cuts the spring back short. exit 101
-  killed    crates/ui/src/horizontal_list.rs:257  edit: fingers that rest lose the row. exit 101
-  killed    crates/ui/src/horizontal_list.rs:247  edit: fingers going up and down move the row sideways. exit 101
-  killed    crates/ui/src/horizontal_list.rs:224  edit: the row slides away under a held press. exit 101
-  killed    crates/ui/src/horizontal_list.rs:264  edit: momentum past an end waits for a lift that never comes. exit 101
+  killed    crates/ui/src/horizontal_list.rs:228  edit: an arrow passes over an item. exit 101
+  killed    crates/ui/src/horizontal_list.rs:228  edit: an arrow moves one item. exit 101
+  killed    crates/ui/src/horizontal_list.rs:197  edit: the row goes past its end. exit 101
+  killed    crates/ui/src/horizontal_list.rs:147  edit: Next stays lit at the end. exit 101
+  killed    crates/ui/src/horizontal_list.rs:215  edit: reveal moves further than it needs, or past the end. exit 101
+  killed    crates/ui/src/horizontal_list.rs:318  edit: a swipe runs past the last item. exit 101
+  killed    crates/ui/src/horizontal_list.rs:319  edit: the first item is not the nearest one. exit 101
+  killed    crates/ui/src/horizontal_list.rs:264  edit: a swipe goes the other way. exit 101
+  killed    crates/ui/src/horizontal_list.rs:293  edit: fingers that never report lifting leave the row between two items. exit 101
+  killed    crates/ui/src/horizontal_list.rs:293  edit: the row settles under the fingers. exit 101
+  killed    crates/ui/src/horizontal_list.rs:344  edit: the row never comes to rest on whole items. exit 101
+  killed    crates/ui/src/horizontal_list.rs:221  edit: a list with everything in view keeps the wheel from the page. exit 101
+  killed    crates/ui/src/horizontal_list.rs:53  edit: with no room, no item shows and none can be reached. exit 101
+  killed    crates/ui/src/horizontal_list.rs:70  edit: the arrows have no room of their own. exit 101
+  killed    crates/ui/src/horizontal_list.rs:255  edit: a short notch of the wheel does nothing. exit 101
+  killed    crates/ui/src/horizontal_list.rs:278  edit: the row jumps back from past an end instead of springing. exit 101
+  killed    crates/ui/src/horizontal_list.rs:283  edit: what is left of a flick pushes past the end again. exit 101
+  killed    crates/ui/src/horizontal_list.rs:274  edit: fingers that rest lose the row. exit 101
+  killed    crates/ui/src/horizontal_list.rs:264  edit: fingers going up and down move the row sideways. exit 101
+  killed    crates/ui/src/horizontal_list.rs:241  edit: the row slides away under a held press. exit 101
+  killed    crates/ui/src/horizontal_list.rs:282  edit: a flick turns back to the nearest item. exit 101
+  killed    crates/ui/src/horizontal_list.rs:265  edit: what is left of a flick moves the row after it landed. exit 101
+  killed    crates/ui/src/horizontal_list.rs:369  edit: the keys walk past the last item. exit 101

@@ -383,7 +383,7 @@ fn dots_moved(s: &mut State) {
 }
 
 /// An arrow pressed, or a wheel or swipe over the dots.
-fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bool {
+pub(crate) fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bool {
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     s.spaces_footer.scroll = w.scroll;
     s.spaces_footer.seen(&s.b, w.visible_count);
@@ -396,6 +396,20 @@ fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bool {
         dots_moved(s);
     }
     used
+}
+
+/// Left and Right, Home and End, from the dot that has the keys: to the next one, brought into view.
+fn on_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    let Some(at) = tx.focused().and_then(|k| s.b.spaces.iter().position(|sp| k.strip_prefix("space-") == Some(&sp.id.0.to_string()))) else {
+        return false;
+    };
+    let Some(next) = horizontal_list::item_for_key(ev, at, s.b.spaces.len()) else { return false };
+    if s.spaces_footer.reveal_index(&s.b, s.theme.layout.sidebar_width, next) {
+        dots_moved(s);
+        tx.animated();
+    }
+    tx.focus_when_shown(format!("space-{}", s.b.spaces[next].id.0), true);
+    true
 }
 
 /// Settles the dots after a swipe. One check while nothing is scrolling.
@@ -804,7 +818,7 @@ fn on_arrow(s: &State, dir: i8, enabled: bool, dock_above: bool, mut btn: El) ->
     if enabled && any_drag {
         btn = btn.cursor(Cursor::Grabbing);
     } else if enabled {
-        btn = hint(btn, if dir < 0 { "Previous spaces" } else { "Next spaces" }, None, dock_above);
+        btn = hint(btn, if dir < 0 { "Previous Spaces" } else { "Next Spaces" }, None, dock_above);
     }
     if dragging {
         // Accept every sidebar/history drag payload so holding over an enabled arrow auto-scrolls
@@ -1183,19 +1197,23 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     }
 
     let held = if dragging {
-        s.spaces_footer.drag_arrow.map_or(0, |h| h.dir)
+        s.spaces_footer.drag_arrow.map(|h| h.dir)
     } else {
-        active_reorder.filter(|r| !r.invalid).map_or(0, |r| r.edge_dir)
+        active_reorder.filter(|r| !r.invalid).map(|r| r.edge_dir)
     };
-    let strip = HorizontalList::new(l, "spaces", "spaces", w.fit(), &w.scroll)
+    let here = s.b.spaces.iter().position(|sp| sp.id == s.b.active_space);
+    let here_ink = if s.b.in_private() { crate::private::mark(l) } else { ui_sidebar::ring_ink(l, l.space) };
+    let strip = HorizontalList::new(l, "spaces", "Spaces", w.fit(), &w.scroll)
         .items(dots)
         .keep(active_reorder.map(|r| r.orig_index))
-        .held(held.into())
+        .held(held.map(isize::from))
+        .here(here, here_ink)
         // A drop aimed at a dot must find it where it is drawn, so the row does not slide then.
         .still(any_drag)
         .arrows(|dir, b| on_arrow(s, dir as i8, if dir < 0 { w.can_prev } else { w.can_next }, dock_above, b))
         .on_move(move |s: &mut State, what, tx| on_move(s, what, reduced_motion, tx))
         .key("spaces-strip")
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_key(s, ev, tx))
         .ml(if w.overflowing { -w.layout.leading_outset } else { 0.0 });
 
     let mut plus = footer_icon_button(

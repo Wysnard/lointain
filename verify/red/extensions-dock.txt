@@ -2,17 +2,17 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib extensions:: && sh verify/cargo-test.sh -q -p lointain --test engine_replay the_dock
 # defect: crates/app/src/extensions.rs:687 edit: the dock ignores the Spaces footer's overflow arrow
 # exit: 101
-# digest: 55f2326cbe89254d
+# digest: 71357e06398f2151
 FAIL  extensions-dock. a planted defect made the check fail at crates/app/src/extensions.rs:687: edit: the dock ignores the Spaces footer's overflow arrow (exit 101)
 running 25 tests
-.............. 14/25
+............. 13/25
 extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots --- FAILED
-..........
+...........
 failures:
 
 ---- extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots stdout ----
 
-thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' (21443204) panicked at crates/app/src/extensions.rs:1420:25:
+thread 'extensions::tests::the_dock_fits_by_width_and_lines_up_with_the_space_dots' (21648018) panicked at crates/app/src/extensions.rs:1410:25:
 sidebar=252 size=(1320.0, 860.0) count=1 spaces=9: first centre [10.0, 780.0, 28.0, 28.0] vs dot [34.0, 820.0, 28.0, 28.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

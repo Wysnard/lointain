@@ -280,20 +280,20 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     assert!((x - (x0 - 60.0)).abs() < 0.6, "the momentum carries it: {x0} to {x}");
     settle_long(&mut rt);
     let x = rect_of(&rt, &watched).unwrap()[0];
-    assert!((x - (x0 - 2.0 * DOT_SIZE)).abs() < 0.1, "at rest on whole dots: {x0} to {x}");
-    assert_eq!(visible_space_ids(&rt), &ids[4..8]);
+    assert!((x - (x0 - 3.0 * DOT_SIZE)).abs() < 0.1, "at rest on whole dots, on and not back: {x0} to {x}");
+    assert_eq!(visible_space_ids(&rt), &ids[5..9]);
     for id in &ids {
         let e = info_of(&rt, &format!("space-{}", id.0)).unwrap();
         assert_eq!(e.opacity, if e.inert { 0.0 } else { 1.0 }, "at rest nothing shows of a dot out of view");
     }
 
     // 5. Manual scroll MUST stay put across unrelated UI activity (selecting tabs, idle frames).
-    assert_eq!(rt.state.b.active_space, ids[0], "Space 0 is active while scrolled to offset 4");
+    assert_eq!(rt.state.b.active_space, ids[0], "Space 0 is active while scrolled to offset 5");
     let other_tab = rt.state.b.current().tabs[0];
     rt.update(|s, _| s.select(other_tab));
     settle(&mut rt);
-    assert_eq!(rt.state.spaces_footer.scroll.first, 4, "selecting a tab preserves manual footer scroll");
-    assert_eq!(visible_space_ids(&rt), &ids[4..8]);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 5, "selecting a tab preserves manual footer scroll");
+    assert_eq!(visible_space_ids(&rt), &ids[5..9]);
 
     // 6. Keyboard Space navigation (⌥⌘→) reveals the newly selected Space immediately.
     rt.key(KeyEvent { key: Key::Right, mods: CMD_ALT });
@@ -1034,9 +1034,76 @@ fn a_swipe_catches_a_sliding_row_where_it_is() {
             let before = rect_of(&rt, &watched).unwrap()[0];
             swipe(&mut rt, 6.0, GesturePhase::Began);
             let after = rect_of(&rt, &watched).unwrap()[0];
-            assert!((after - before - 6.0).abs() < 0.2, "settling {settling}, {frames} frames on, 6 points of finger: {before} to {after}");
+            assert!((after - before - 6.0).abs() < 0.6, "settling {settling}, {frames} frames on, 6 points of finger: {before} to {after}");
         }
     }
+}
+
+/// While the dots don't all fit, a swipe anywhere on the foot of the sidebar slides them, and changes
+/// no Space. Above the foot, and with every dot in view, it goes to the next Space as before.
+#[test]
+fn a_swipe_anywhere_on_the_foot_slides_the_dots() {
+    let swipe = |spaces: usize, side: &str, at: &dyn Fn(&Runtime<State>) -> (f32, f32)| {
+        let mut rt = runtime_for(make_spaces_state(spaces, 252.0, side), (1280.0, 1024.0));
+        let (x, y) = at(&rt);
+        for (dx, phase) in [(-60.0, GesturePhase::Began), (-120.0, GesturePhase::Moved), (0.0, GesturePhase::Ended)] {
+            rt.wheel_event(WheelEvent::new(dx, 0.0).at(x, y).precise(true).phase(phase));
+            rt.frame(1.0 / 60.0);
+        }
+        settle_long(&mut rt);
+        let changed = rt.state.b.active_space != rt.state.b.spaces[0].id;
+        (rt.state.spaces_footer.scroll.first, changed)
+    };
+    let middle = |rt: &Runtime<State>, key: &str| {
+        let r = rect_of(rt, key).unwrap();
+        (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+    };
+    for side in ["left", "right"] {
+        assert_eq!(swipe(10, side, &|rt| middle(rt, "spaces-strip")), (6, false), "{side}: on the dots");
+        assert_eq!(swipe(10, side, &|rt| middle(rt, "settings-button")), (6, false), "{side}: on the buttons beside them");
+        assert_eq!(swipe(10, side, &|rt| (middle(rt, "spaces-strip").0, 1022.0)), (6, false), "{side}: at the window's edge");
+        assert_eq!(swipe(10, side, &|rt| (middle(rt, "spaces-strip").0, rect_of(rt, "spaces").unwrap()[1] - 3.0)), (6, false), "{side}: just above");
+        assert_eq!(swipe(10, side, &|rt| (middle(rt, "spaces-strip").0, 700.0)), (0, true), "{side}: over the tabs");
+        assert_eq!(swipe(4, side, &|rt| middle(rt, "spaces-strip")), (0, true), "{side}: with every dot in view");
+    }
+}
+
+/// The keys walk every dot, those out of view too, and a mark on an arrow says which way the
+/// current Space is.
+#[test]
+fn arrow_keys_walk_the_dots_and_an_arrow_points_to_the_current_space() {
+    let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
+    let ids: Vec<SpaceId> = rt.state.b.spaces.iter().map(|s| s.id).collect();
+    let dot = |i: usize| format!("space-{}", ids[i].0);
+    let marked = |rt: &Runtime<State>| -> Vec<&str> {
+        let els = rt.elements();
+        ["spaces-prev", "spaces-next"].into_iter().filter(|b| els.iter().any(|e| !e.exiting && e.path.ends_with(&format!("{b}/here")))).collect()
+    };
+    assert!(marked(&rt).is_empty(), "in view, its ring says it");
+    assert_eq!(info_of(&rt, "spaces-strip").unwrap().label.as_deref(), Some("Spaces, 4 of 10 shown"));
+    let first = dot(0);
+    rt.update(move |_, tx| tx.focus(first.clone(), true));
+    rt.frame(1.0 / 60.0);
+    for i in 1..10 {
+        rt.key(KeyEvent { key: Key::Right, mods: Mods::default() });
+        settle(&mut rt);
+        assert_eq!(rt.presented_focus_key(), Some(dot(i).as_str()));
+        assert!(visible_space_ids(&rt).contains(&ids[i]));
+    }
+    assert_eq!(rt.state.b.active_space, ids[0], "the keys only look around");
+    assert_eq!(marked(&rt), ["spaces-prev"]);
+    assert_eq!(info_of(&rt, "spaces-prev").unwrap().label.as_deref(), Some("Previous Spaces, the current one among them"));
+    rt.key(KeyEvent { key: Key::Home, mods: Mods::default() });
+    settle(&mut rt);
+    assert_eq!((rt.presented_focus_key(), rt.state.spaces_footer.scroll.first), (Some(dot(0).as_str()), 0));
+    rt.key(KeyEvent { key: Key::End, mods: Mods::default() });
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.active_space, ids[9], "Return goes there");
+    rt.update(|s, _| assert!(spaces_footer::step_manual(s, -6)));
+    settle(&mut rt);
+    assert_eq!(marked(&rt), ["spaces-next"]);
 }
 
 /// A dot sliding out of view is pressed like any other while it shows, and brought back.

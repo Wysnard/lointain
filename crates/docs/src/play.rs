@@ -840,7 +840,7 @@ pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
         let dot = if on { sidebar::space_ring(sidebar::ring_ink(l, c), 20.0).child(dot) } else { dot };
         sidebar::space_button(dot).hover_fill(sidebar::space_hover(l)).key(format!("play-dot-{i}")).role("button").label(format!("Dot {}", i + 1)).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(move |s: &mut Docs, _: &mut Tx| s.play.presses = i as u32)
     });
-    let live = HorizontalList::new(l, "play-list", "dots", fit, &p.list).items(dots).on_move(|s: &mut Docs, what, tx| {
+    let live = HorizontalList::new(l, "play-list", "dots", fit, &p.list).items(dots).here(Some(picked), sidebar::ring_ink(l, color(l.t.space_color(picked)))).on_move(|s: &mut Docs, what, tx| {
         let fit = list_fit(&s.play);
         s.play.list.go(fit, what, false, tx)
     });
@@ -852,6 +852,7 @@ pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
         live: col().items_center().gap(14.0).child(live).child(said),
         code: chain(format!("{line}\nHorizontalList::new(l, \"dots\", \"dots\", fit, &s.dots)"), &[
             (true, ".items(dots)"),
+            (true, ".here(Some(s.picked), ink)"),
             (true, ".on_move(move |s, what, tx| s.dots.go(fit, what, false, tx))"),
         ]),
         choices: vec![],
