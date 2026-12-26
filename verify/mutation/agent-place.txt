@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_place::
 mutate agent-place
 files crates/core/src/agent_place.rs
-planted 8 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
+planted 9 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 8 caught of the defects that ran, 100%.
+score     9 of 9 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,11 +13,12 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_place.rs:87  edit: a smaller window leaves it out of reach. exit 101
+  killed    crates/core/src/agent_place.rs:95  edit: a smaller window leaves it out of reach. exit 101
   killed    crates/core/src/agent_place.rs:54  edit: it is held to the far side. exit 101
   killed    crates/core/src/agent_place.rs:59  edit: the card grows towards the nearest edge. exit 101
-  killed    crates/core/src/agent_place.rs:81  edit: on the right it jumps by its own width. exit 101
-  killed    crates/core/src/agent_place.rs:85  edit: at the foot it jumps by its own height. exit 101
-  killed    crates/core/src/agent_place.rs:51  edit: in the middle it moves twice as far as the hand. exit 101
-  killed    crates/core/src/agent_place.rs:100  edit: with little room the margin pushes it off the page. exit 101
-  killed    crates/core/src/agent_place.rs:92  edit: a broken file is a place. exit 101
+  killed    crates/core/src/agent_place.rs:89  edit: on the right it jumps by its own width. exit 101
+  killed    crates/core/src/agent_place.rs:93  edit: at the foot it jumps by its own height. exit 101
+  killed    crates/core/src/agent_place.rs:50  edit: in the middle it moves twice as far as the hand. exit 101
+  killed    crates/core/src/agent_place.rs:108  edit: with little room the margin pushes it off the page. exit 101
+  killed    crates/core/src/agent_place.rs:100  edit: a broken file is a place. exit 101
+  killed    crates/core/src/agent_place.rs:72  edit: slid away and made small, it is back in the middle of the page. exit 101
