@@ -334,8 +334,6 @@ folder.split         Split two tabs in this folder
 folder.duplicate     Duplicate this folder
 folder.search        Search in this folder
 folder.colour        Folder colour
-folder.keep_waiting  Keep the waiting folder
-folder.let_go_waiting Let go of the waiting folder
 tab.move_up          Move tab up
 tab.move_down        Move tab down
 page.reload          Reload page
@@ -491,14 +489,6 @@ stdout:
   {
     "id": "folder.colour",
     "title": "Folder colour"
-  },
-  {
-    "id": "folder.keep_waiting",
-    "title": "Keep the waiting folder"
-  },
-  {
-    "id": "folder.let_go_waiting",
-    "title": "Let go of the waiting folder"
   },
   {
     "id": "tab.move_up",
@@ -1433,8 +1423,6 @@ folder.split           (unbound)      Split two tabs in this folder
 folder.duplicate       (unbound)      Duplicate this folder
 folder.search          (unbound)      Search in this folder
 folder.colour          (unbound)      Folder colour
-folder.keep_waiting    (unbound)      Keep the waiting folder
-folder.let_go_waiting  (unbound)      Let go of the waiting folder
 config.open            (unbound)      Open config folder
 extensions.load        (unbound)      Load unpacked extension
 extensions.manage      (unbound)      Manage extensions
@@ -1908,18 +1896,6 @@ stdout:
     "glyphs": "",
     "id": "folder.colour",
     "title": "Folder colour"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "folder.keep_waiting",
-    "title": "Keep the waiting folder"
-  },
-  {
-    "chords": [],
-    "glyphs": "",
-    "id": "folder.let_go_waiting",
-    "title": "Let go of the waiting folder"
   },
   {
     "chords": [],

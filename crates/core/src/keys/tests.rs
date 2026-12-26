@@ -282,6 +282,17 @@ fn keys_named_by_an_earlier_id_run_todays_command() {
     assert_eq!(Keymap::parse(&none, &actions).unwrap(), Keymap::default(), "{none}");
 }
 
+/// A line for a command that was taken away does nothing, and the rest of the file still counts.
+#[test]
+fn a_key_for_a_command_that_is_gone_is_skipped() {
+    let actions: Vec<&str> = crate::commands::Action::ALL.iter().map(|a| a.id()).collect();
+    for gone in crate::commands::GONE_IDS {
+        let km = Keymap::parse(&format!("\"{gone}\" = \"ctrl+k\"\n\"page.reload\" = \"ctrl+w\"\n"), &actions).unwrap();
+        assert_eq!(km.lookup(&Chord::parse("ctrl+k").unwrap()), None);
+        assert_eq!(km.lookup(&Chord::parse("ctrl+w").unwrap()), Some("page.reload"));
+    }
+}
+
 /// A keys.toml that already used one of the keys for keeping and letting go, or gave those
 /// commands others, is kept as it is. Page-first follows the command to its new key.
 #[test]

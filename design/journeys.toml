@@ -1072,16 +1072,6 @@ mark = "tab-menu"
 note = "From here it is a folder like any other: rename, search, move, split."
 
 [[journey.row]]
-name = "Answer from the command bar"
-from = "Handed back"
-
-[[journey.row.step]]
-name = "Waiting for you"
-scene = "agent-handed-back-bar"
-mark = "bar"
-note = "A folder handed back comes first in the empty bar, to keep or let go without the mouse."
-
-[[journey.row]]
 name = "When it asks from another Space"
 from = "It asks"
 

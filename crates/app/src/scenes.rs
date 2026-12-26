@@ -1356,10 +1356,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let id = s.b.current().folder(agent).unwrap().tabs[0];
         let _ = s.b.select_tab(id);
     }),
-    ("agent-handed-back-bar", |s| {
-        demo_folders(s, true);
-        demo_empty_bar(s);
-    }),
     ("agent-asks-other-space", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);

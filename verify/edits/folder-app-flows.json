@@ -31,8 +31,8 @@
  },
  {
   "file": "crates/app/src/state/bar.rs",
-  "find": "                || (in_waiting && matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)))",
-  "replace": "",
+  "find": "            items.insert(0, first);\n        }\n    }\n\n    /// Enters `BarScope::Folder(fid)`",
+  "replace": "            items.insert(i, first);\n        }\n    }\n\n    /// Enters `BarScope::Folder(fid)`",
   "why": "an everyday word answers the waiting folder the person is in"
  },
  {

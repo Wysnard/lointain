@@ -1,14 +1,5 @@
 use super::*;
 
-/// Bar row ids for a handed-back folder: keep it, or let it go.
-const HANDED_KEEP: &str = "folder:keep:";
-const HANDED_LET_GO: &str = "folder:let-go:";
-
-/// A handed-back folder's bar row id.
-pub(crate) fn is_handed_back_row(id: &str) -> bool {
-    id.starts_with(HANDED_KEEP) || id.starts_with(HANDED_LET_GO)
-}
-
 /// What left the sidebar when a folder's tabs went.
 #[derive(Clone, Copy)]
 enum Went {
@@ -746,62 +737,6 @@ impl State {
         if self.b.set_folder_color(sp, fid, color).is_ok() {
             self.dirty = true;
         }
-    }
-
-    /// Bar rows for every folder of this space an agent handed back: "Keep “Flights”" and
-    /// "Let go of “Flights”", reachable from any tab, so one bar command answers the run.
-    pub fn handed_back_commands(&self) -> Vec<lointain_core::commands::ModCommand> {
-        let mut out = vec![];
-        // Every normal space's (the current one first): the notice can come from anywhere.
-        let in_private = self.b.in_private();
-        let spaces = std::iter::once(self.b.current()).chain(self.b.spaces.iter().filter(|s| s.id != self.b.active_space && !s.private && !in_private));
-        for f in spaces.flat_map(|s| s.folders.iter()).filter(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
-            // Matched on their titles alone: no hidden words, so "close" or the agent's name never
-            // lands on them by accident.
-            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_KEEP}{}", f.id.0), title: format!("Keep “{}”", f.name), keywords: String::new() });
-            out.push(lointain_core::commands::ModCommand { id: format!("{HANDED_LET_GO}{}", f.id.0), title: format!("Let go of “{}”", f.name), keywords: String::new() });
-        }
-        out
-    }
-
-    /// The muted line under a waiting folder's bar row: whose run, how many tabs, and where. The
-    /// Keep row shows what the run found instead, when it left a sentence.
-    pub fn handed_back_subtitle(&self, id: &str) -> String {
-        let n = id.rsplit(':').next().and_then(|n| n.parse::<u64>().ok()).map(FolderId);
-        let Some((sp, f)) = n.and_then(|fid| self.b.folder_space(fid).and_then(|sp| self.b.space(sp)).and_then(|s| s.folder(fid).map(|f| (s, f)))) else {
-            return String::new();
-        };
-        let n = f.tabs.len();
-        let agent = f.owner.as_ref().map(|o| o.agent.as_str()).unwrap_or("an agent");
-        let elsewhere = (sp.id != self.b.active_space).then_some(sp.name.as_str());
-        if id.starts_with(HANDED_KEEP)
-            && let Some(words) = f.owner.as_ref().and_then(|o| o.result.as_deref())
-        {
-            let said = lointain_core::agent_row::quoted(lointain_core::agent_row::called(agent), "", words);
-            return elsewhere.map_or(said.clone(), |space| format!("{space} · {said}"));
-        }
-        let mut sub = format!("From {} · {n} tab{}", lointain_core::agent_row::called_within(agent), if n == 1 { "" } else { "s" });
-        if let Some(space) = elsewhere {
-            sub.push_str(&format!(" · {space}"));
-        }
-        sub
-    }
-
-    /// Runs a "Keep “…”" / "Let go of “…”" bar row for a handed-back folder; false for other ids.
-    pub fn run_handed_back(&mut self, id: &str) -> bool {
-        let (keep, rest) = match (id.strip_prefix(HANDED_KEEP), id.strip_prefix(HANDED_LET_GO)) {
-            (Some(r), _) => (true, r),
-            (_, Some(r)) => (false, r),
-            _ => return false,
-        };
-        let Ok(n) = rest.parse::<u64>() else { return true };
-        let fid = FolderId(n);
-        if keep {
-            self.convert_folder(fid, Section::Kept);
-        } else {
-            self.let_go_folder(fid);
-        }
-        true
     }
 
     /// Runs a whole-folder command on folder `fid` (from the bar, its scope or its menu).

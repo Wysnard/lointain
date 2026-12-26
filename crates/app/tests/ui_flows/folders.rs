@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lointain::state::State;
+use lointain_core::commands::Kind;
 use lointain_core::config::Config;
 use lointain_core::scope::{BarScope, CommandScope};
 use lointain_core::theme::Theme;
@@ -456,76 +457,29 @@ fn a_private_folder_never_reaches_the_shelf() {
     }
 }
 
-/// A handed-back folder is answered from the bar while the person is on another tab, and its
-/// mark says the run is over (review F3).
+/// A finished agent is answered on its pill: the command bar offers nothing about its folder,
+/// empty or typed, from a tab outside it. The person's own folder keeps its commands.
 #[test]
-fn the_bar_keeps_or_lets_go_of_a_handed_back_folder_from_any_tab() {
-    let (mut a, mut b) = (FolderId(0), FolderId(0));
+fn the_bar_never_offers_to_answer_a_finished_agent() {
     let (mut rt, _) = harness(|s| {
         let sp = s.b.active_space;
         let mine = open_tab(s, sp, "https://mine.example", "Mine");
-        a = agent_folder(s, "Flights", true).0;
-        b = agent_folder(s, "Hotels", true).0;
-        agent_folder(s, "Trains", false);
-        s.b.select_tab(mine).unwrap();
-    });
-    let titles: Vec<String> = {
-        press(&mut rt, Key::Command('l'), true);
-        type_str(&mut rt, "keep");
-        rt.state.results().into_iter().map(|it| it.title).collect()
-    };
-    assert!(titles.iter().any(|t| t == "Keep “Flights”") && !titles.iter().any(|t| t == "Keep “Trains”"), "only handed-back folders: {titles:?}");
-    press(&mut rt, Key::Escape, false);
-    press(&mut rt, Key::Escape, false);
-    bar(&mut rt, "Keep “Flights”");
-    assert_eq!(rt.state.b.current().folder(a).map(|f| (f.section, f.owner.is_none())), Some((Section::Kept, true)));
-    bar(&mut rt, "Let go of “Hotels”");
-    assert!(rt.state.b.current().folder(b).is_none());
-}
-
-/// The Keep row in the bar says what the run found, as the agent's words; Let go keeps the count.
-#[test]
-fn the_bar_shows_what_a_handed_back_run_found_on_its_keep_row() {
-    let (mut rt, _) = harness(|s| {
-        let sp = s.b.active_space;
+        s.b.create_folder(sp, "Transit", Section::Regular, &[mine]).unwrap();
         let fid = agent_folder(s, "Flights", true).0;
         s.b.set_folder_result(sp, fid, "Two fares under 90 euros.").unwrap();
-    });
-    press(&mut rt, Key::Command('t'), true);
-    let rows: Vec<(String, String)> = rt.state.results().into_iter().take(2).map(|it| (it.title, it.subtitle)).collect();
-    assert_eq!(rows[0], ("Keep “Flights”".to_string(), "Your agent: “Two fares under 90 euros.”".to_string()));
-    assert_eq!(rows[1], ("Let go of “Flights”".to_string(), "From your agent · 2 tabs".to_string()));
-}
-
-/// After a hand-back, the careful answer is the easy one (review r2 F1, F2): an empty ⌘T leads
-/// with the waiting folder, "keep" and Enter keeps it (not the tab you are on), and Let go
-/// answers the other.
-#[test]
-fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
-    let (mut a, mut b) = (FolderId(0), FolderId(0));
-    let mut mine = TabId(0);
-    let (mut rt, _) = harness(|s| {
-        let sp = s.b.active_space;
-        mine = open_tab(s, sp, "https://mine.example", "Mine");
-        a = agent_folder(s, "Flights", true).0;
-        b = agent_folder(s, "Hotels", true).0;
         s.b.select_tab(mine).unwrap();
     });
+    for q in ["", "keep", "let go", "keep “flights", "let go of “flights", "waiting", "handed back"] {
+        press(&mut rt, Key::Command('t'), true);
+        type_str(&mut rt, q);
+        let rows: Vec<(Kind, String)> = rt.state.results().into_iter().map(|it| (it.kind, it.title)).collect();
+        assert!(!rows.iter().any(|(k, t)| *k == Kind::Command && (t.contains("Flights") || t.contains("waiting"))), "{q:?}: {rows:?}");
+        press(&mut rt, Key::Escape, false);
+        press(&mut rt, Key::Escape, false);
+    }
     press(&mut rt, Key::Command('t'), true);
-    let first = rt.state.results().into_iter().next().map(|it| (it.title, it.subtitle));
-    assert_eq!(first, Some(("Keep “Flights”".to_string(), "From your agent · 2 tabs".to_string())));
-    // "keep" + Enter keeps its old meaning; on into the folder's name it keeps the folder.
-    type_str(&mut rt, "keep");
-    press(&mut rt, Key::Enter, false);
-    frames(&mut rt);
-    assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Regular), "keep alone does not answer the folder");
-    assert_ne!(rt.state.b.current().tab_kind(mine), Some(TabKind::Regular), "keep alone kept the tab you are on");
-    press(&mut rt, Key::Command('t'), true);
-    type_str(&mut rt, "keep “fl");
-    press(&mut rt, Key::Enter, false);
-    assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Kept));
-    bar(&mut rt, "Let go of “Hotels”");
-    assert!(rt.state.b.current().folder(b).is_none());
+    type_str(&mut rt, "let go");
+    assert!(rt.state.results().iter().any(|it| it.title == "Let go of “Transit”"));
 }
 
 /// Deleting a folder from the shelf asks first, as for a Space (review r2 F5).
@@ -560,49 +514,17 @@ fn click_key(rt: &mut Runtime<State>, key: &str) {
     frames(rt);
 }
 
-/// With a folder waiting, everyday words in the bar never act on it (review r3 F1); the folder
-/// commands are found by the name they show (F2); the waiting folder has commands of its own a
-/// key can be given to (F4); and letting a folder go can be undone after the browser moved on (F6).
+/// The folder commands are found by the name they show (review r3 F2), and letting a folder go can
+/// be undone after the browser moved on (F6).
 #[test]
-fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
-    let mut a = FolderId(0);
+fn a_folder_is_let_go_by_name_and_undone_after_the_browser_moved_on() {
     let mut transit = FolderId(0);
-    let mut mine = TabId(0);
     let (mut rt, _) = harness(|s| {
         let sp = s.b.active_space;
-        mine = open_tab(s, sp, "https://mine.example", "Mine");
+        let mine = open_tab(s, sp, "https://mine.example", "Mine");
         transit = s.b.create_folder(sp, "Transit", Section::Regular, &[mine]).unwrap();
-        a = agent_folder(s, "Hut availability", true).0;
         s.b.select_tab(mine).unwrap();
     });
-    use lointain_core::commands::{Action, Target};
-    // Anything that answers a waiting folder, by any target: its rows and the two commands.
-    let answers = |t: &Target| {
-        matches!(t, Target::Mod(m) if m.starts_with("folder:"))
-            || matches!(t, Target::Action(Action::KeepWaitingFolder | Action::LetGoWaitingFolder))
-    };
-    let words = ["close", "go", "back", "claude", "hut", "cl", "folder", "agent", "waiting", "answer", "handed", "let", "le", "let g", "kee", "k", "keep the", "let go of the"];
-    for q in words {
-        press(&mut rt, Key::Command('t'), true);
-        type_str(&mut rt, q);
-        let first = rt.state.results().into_iter().next().map(|it| it.target);
-        assert!(!first.as_ref().is_some_and(answers), "{q:?} leads with an answer to a waiting folder: {first:?}");
-        press(&mut rt, Key::Escape, false);
-        press(&mut rt, Key::Escape, false);
-    }
-    assert!(rt.state.b.current().folder(a).is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)), "still waiting");
-    // "keep" keeps its old meaning first (Keep for the tab you are on), the folder's Keep right
-    // after; on into the folder's name, the folder's row leads.
-    press(&mut rt, Key::Command('t'), true);
-    type_str(&mut rt, "keep");
-    let rows: Vec<Target> = rt.state.results().into_iter().map(|it| it.target).collect();
-    assert!(!answers(&rows[0]) && rows.get(1).is_some_and(|t| matches!(t, Target::Mod(m) if m.starts_with("folder:keep:"))), "{rows:?}");
-    type_str(&mut rt, " “hut");
-    let first = rt.state.results().into_iter().next().map(|it| it.target);
-    assert!(matches!(&first, Some(Target::Mod(m)) if m.starts_with("folder:keep:")), "{first:?}");
-    press(&mut rt, Key::Escape, false);
-    press(&mut rt, Key::Escape, false);
-
     // "archive transit" finds the row titled Let go of “Transit”.
     press(&mut rt, Key::Command('t'), true);
     type_str(&mut rt, "archive transit");
@@ -610,13 +532,6 @@ fn everyday_words_never_answer_a_waiting_folder_and_its_own_commands_do() {
     assert!(titles.iter().any(|t| t == "Let go of “Transit”"), "{titles:?}");
     press(&mut rt, Key::Escape, false);
     press(&mut rt, Key::Escape, false);
-
-    // Its own command keeps the waiting folder, from a tab in another folder.
-    let mut tx = rune::Tx::default();
-    rt.state.run(lointain_core::commands::Action::KeepWaitingFolder, &mut tx);
-    frames(&mut rt);
-    assert_eq!(rt.state.b.current().folder(a).map(|f| (f.section, f.owner.is_none())), Some((Section::Kept, true)));
-    assert_eq!(rt.state.b.current().folder(transit).map(|f| f.section), Some(Section::Regular), "the active tab's folder is untouched");
 
     // Let go of Transit, a page title changes elsewhere, and Undo still brings it back.
     rt.state.let_go_folder(transit);
@@ -697,27 +612,6 @@ fn undo_or_restore_of_a_running_agents_folder_brings_it_back_handed_back() {
     assert!(archived.folder.owner.as_ref().is_some_and(|o| o.done), "archived handed back");
 }
 
-/// Enter on an everyday word, or on part of a verb, never keeps or lets go of a waiting folder,
-/// through its rows or the two waiting-folder commands (fresh review, blocker).
-#[test]
-fn enter_on_everyday_words_never_answers_a_waiting_folder() {
-    for q in ["folder", "agent", "waiting", "answer", "let", "le", "let g", "kee"] {
-        let mut a = FolderId(0);
-        let (mut rt, _) = harness(|s| {
-            let sp = s.b.active_space;
-            let mine = open_tab(s, sp, "https://mine.example", "Mine");
-            a = agent_folder(s, "Hut availability", true).0;
-            s.b.select_tab(mine).unwrap();
-        });
-        press(&mut rt, Key::Command('t'), true);
-        type_str(&mut rt, q);
-        press(&mut rt, Key::Enter, false);
-        frames(&mut rt);
-        let f = rt.state.b.space(rt.state.b.spaces[0].id).and_then(|sp| sp.folder(a));
-        assert!(f.is_some_and(|f| f.section == Section::Regular && f.owner.as_ref().is_some_and(|o| o.done)), "{q:?} + Enter answered the waiting folder");
-    }
-}
-
 /// With the active tab inside the waiting folder, no everyday word answers the folder through
 /// the active folder's own commands either (Keep this folder's hidden "adopt", Let go, Archive,
 /// Close all, Move to regular tabs…): Enter leaves it waiting (final review, M1).
@@ -747,7 +641,8 @@ fn enter_inside_a_waiting_folder_never_answers_it() {
     }
 }
 
-/// "keep" with the active tab inside the waiting folder offers its Keep once (final review, n6).
+/// Inside the waiting folder, "keep" keeps the tab first, with the folder's Keep offered once; on
+/// into the folder's name, the folder's Keep leads.
 #[test]
 fn keep_inside_a_waiting_folder_offers_its_keep_once() {
     let (mut rt, _) = harness(|s| {
@@ -757,7 +652,10 @@ fn keep_inside_a_waiting_folder_offers_its_keep_once() {
     press(&mut rt, Key::Command('t'), true);
     type_str(&mut rt, "keep");
     let titles: Vec<String> = rt.state.results().into_iter().map(|it| it.title).collect();
+    assert_ne!(titles[0], "Keep “Hut availability”");
     assert_eq!(titles.iter().filter(|t| *t == "Keep “Hut availability”").count(), 1, "{titles:?}");
+    type_str(&mut rt, " “hut");
+    assert_eq!(rt.state.results()[0].title, "Keep “Hut availability”");
 }
 
 /// A running agent's tabs never sleep, by "Put to sleep", "Sleep other tabs" or the timer: the

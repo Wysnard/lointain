@@ -219,8 +219,6 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::KeepFolder => &BOOKMARK,
         Action::ReleaseFolder => &STACK,
         Action::CloseFolderTabs => &CLOSE,
-        Action::LetGoWaitingFolder => &ARCHIVE,
-        Action::KeepWaitingFolder => &BOOKMARK,
         Action::SplitInFolder => &SPLIT,
         Action::DuplicateFolder => &COPY,
         Action::SearchInFolder => &SEARCH,

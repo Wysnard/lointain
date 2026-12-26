@@ -536,9 +536,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             }
             let label: Cow<'static, str> = if is_dup {
                 Cow::Borrowed("Already open")
-            } else if !has_query && s.bar.mode != BarMode::SplitWith && matches!(item.kind, Kind::Tab | Kind::Command) {
-                // The only commands on an empty bar answer a folder an agent handed back.
-                Cow::Borrowed(if item.kind == Kind::Tab { "Recent" } else { "Waiting for you" })
+            } else if !has_query && s.bar.mode != BarMode::SplitWith && item.kind == Kind::Tab {
+                Cow::Borrowed("Recent")
             } else if item.kind == Kind::Tab && has_query && s.bar.mode != BarMode::SplitWith {
                 Cow::Borrowed("Tabs and kept links")
             } else if is_suggestion(s, item) {
@@ -1024,10 +1023,6 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
                 RowFav::Icon(&icons::PALETTE, 16.0, tint)
             } else if m.starts_with("setting:") {
                 RowFav::Icon(&icons::SETTINGS, 16.0, tint)
-            } else if m.starts_with("folder:keep:") {
-                RowFav::Icon(&icons::BOOKMARK, 16.0, tint)
-            } else if m.starts_with("folder:let-go:") {
-                RowFav::Icon(&icons::ARCHIVE, 16.0, tint)
             } else {
                 RowFav::Icon(icons::for_kind(item.kind), 16.0, tint)
             }
