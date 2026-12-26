@@ -387,6 +387,10 @@ fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bool {
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     s.spaces_footer.scroll = w.scroll;
     s.spaces_footer.seen(&s.b, w.visible_count);
+    if s.spaces_footer.is_reordering() && matches!(what, Move::Wheel(_)) {
+        // The dot in hand decides where the row goes then, by its edges.
+        return true;
+    }
     let used = s.spaces_footer.scroll.go(w.fit(), what, still, tx);
     if s.spaces_footer.scroll.range(w.fit()).start != w.offset {
         dots_moved(s);
@@ -1046,6 +1050,8 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                 let Some(orig_index) = s.b.spaces.iter().position(|sp| sp.id == id && !sp.private) else {
                                     return;
                                 };
+                                // Hold a moving row first: the dot's place is worked out from it.
+                                on_move(s, Move::Press(true), reduced_motion, tx);
                                 let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
                                 let vis_idx = orig_index.saturating_sub(w.offset);
                                 let stride = w.stride();
@@ -1147,8 +1153,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
             let halo_ring = if l.dark { c.alpha(0.78) } else { crate::look::mix_oklab(c, l.ink, 0.20).alpha(0.74) };
             dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
         } else if !any_drag {
+            // While the row slides under a still pointer, no dot is pointed at.
             dot = hint(
-                dot.hover_fill(ui_sidebar::space_hover(l)),
+                if w.scroll.moving() { dot } else { dot.hover_fill(ui_sidebar::space_hover(l)) },
                 tip,
                 Some(crate::extensions::Hint::Space(id)),
                 dock_above,

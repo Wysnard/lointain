@@ -6662,3 +6662,16 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:51:01Z	extensions-dock	sync	474c8757	f07b6e578c1c7ad6	Read the diff: trackpads move it sideways only, a sliding row is caught where it is drawn; 32 of 32 planted defects caught	holds
 2026-12-26T08:51:01Z	space-dots-under-pointer	run	474c8757	e1e584cb6602498e	exit 0, 3.7 s	holds
 2026-12-26T08:51:05Z	space-dots-under-pointer	sync	474c8757	e1e584cb6602498e	Read the diff: trackpads move it sideways only, a sliding row is caught where it is drawn; 32 of 32 planted defects caught	holds
+2026-12-26T09:08:32Z	space-dots-under-pointer	amend	2cf907ec	b2025031eb17b45e	was {"property":"With 10 Spaces, wherever a swipe leaves the row of dots (8 distances, between two dots or at an end), a click opens, a dropped tab goes to, and a dragged dot moves the Space whose dot is drawn under the pointer, for each of the 4 dots in view","covers":"crates/app/src/spaces_footer.rs,crates/ui/src/horizontal_list.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows spaces_footer::","level":"sampled"} evidence: round 1 of the review, F1: a press during a slide took the dot from the wrong place	unchecked
+2026-12-26T09:09:03Z	horizontal-list	mutate	2cf907ec	a3c8e457e73f78a2	killed 21, survived 0, invalid 0. 21 planted. Report in verify/mutation/horizontal-list.txt	killed 21 of 21
+2026-12-26T09:10:14Z	space-dots-under-pointer	mutate	2cf907ec	b2025031eb17b45e	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/space-dots-under-pointer.txt	killed 10 of 10
+2026-12-26T09:11:19Z	extensions-dock	mutate	2cf907ec	07ff1b5c4dfc68a6	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/extensions-dock.txt	killed 6 of 6
+2026-12-26T09:13:54Z	horizontal-list	mutate	2cf907ec	44b4fc3c8cb30280	killed 21, survived 0, invalid 0. 21 planted. Report in verify/mutation/horizontal-list.txt	killed 21 of 21
+2026-12-26T09:13:54Z	horizontal-list	run	2cf907ec	44b4fc3c8cb30280	exit 0, 1.5 s	holds
+2026-12-26T09:13:55Z	horizontal-list	sync	2cf907ec	44b4fc3c8cb30280	Read the diff: a press holds a moving row, what shows can be pressed while it moves; all planted defects caught	holds
+2026-12-26T09:15:10Z	space-dots-under-pointer	mutate	2cf907ec	726b53a7d12dbc3f	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/space-dots-under-pointer.txt	killed 11 of 11
+2026-12-26T09:15:10Z	space-dots-under-pointer	run	2cf907ec	726b53a7d12dbc3f	exit 0, 1.6 s	holds
+2026-12-26T09:15:11Z	space-dots-under-pointer	sync	2cf907ec	726b53a7d12dbc3f	Read the diff: a press holds a moving row, what shows can be pressed while it moves; all planted defects caught	holds
+2026-12-26T09:16:17Z	extensions-dock	mutate	2cf907ec	be805ae018c486f1	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/extensions-dock.txt	killed 6 of 6
+2026-12-26T09:16:17Z	extensions-dock	run	2cf907ec	be805ae018c486f1	exit 0, 6.3 s	holds
+2026-12-26T09:16:23Z	extensions-dock	sync	2cf907ec	be805ae018c486f1	Read the diff: a press holds a moving row, what shows can be pressed while it moves; all planted defects caught	holds

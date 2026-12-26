@@ -49,14 +49,14 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let due = tx.clock() + if self.held { HELD_REST } else { REST };",
-  "replace": "let due = tx.clock() + if self.held { f64::MAX } else { REST };",
+  "find": "self.rest_in(if self.held { HELD_REST } else { REST }, tx);",
+  "replace": "if !self.held { self.rest_in(REST, tx); }",
   "why": "fingers that never report lifting leave the row between two items"
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let due = tx.clock() + if self.held { HELD_REST } else { REST };",
-  "replace": "let due = tx.clock() + REST;",
+  "find": "self.rest_in(if self.held { HELD_REST } else { REST }, tx);",
+  "replace": "self.rest_in(REST, tx);",
   "why": "the row settles under the fingers"
  },
  {
@@ -112,5 +112,17 @@
   "find": "let on = -ev.dx;",
   "replace": "let on = -if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };",
   "why": "fingers going up and down move the row sideways"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "self.rest_in(if down { HELD_REST } else { REST }, tx);",
+  "replace": "self.rest_in(REST, tx);",
+  "why": "the row slides away under a held press"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "            if self.rest_at.is_none_or(|due| due > soon) {",
+  "replace": "            if false {",
+  "why": "momentum past an end waits for a lift that never comes"
  }
 ]

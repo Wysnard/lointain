@@ -83,9 +83,12 @@ fn texts_in(rt: &Runtime<State>, container_key: &str) -> Vec<String> {
         .collect()
 }
 
-/// Drawn in the footer's window, not one of the dots out of view that are there to slide in.
-fn in_reach(rt: &Runtime<State>, key: &str) -> bool {
-    info_of(rt, key).is_some_and(|e| !e.inert)
+/// Drawn, and one of the dots the footer shows once it stands still: the others are there to slide
+/// in and out.
+fn in_reach(rt: &Runtime<State>, sp: SpaceId) -> bool {
+    let b = &rt.state.b;
+    let shown = rt.state.spaces_footer.window(b, rt.state.theme.layout.sidebar_width).range();
+    b.spaces[shown].iter().any(|s| s.id == sp) && info_of(rt, &format!("space-{}", sp.0)).is_some_and(|e| !e.inert && e.opacity == 1.0)
 }
 
 fn visible_space_ids(rt: &Runtime<State>) -> Vec<SpaceId> {
@@ -93,7 +96,7 @@ fn visible_space_ids(rt: &Runtime<State>) -> Vec<SpaceId> {
         .b
         .spaces
         .iter()
-        .filter(|sp| in_reach(rt, &format!("space-{}", sp.id.0)))
+        .filter(|sp| in_reach(rt, sp.id))
         .map(|sp| sp.id)
         .collect()
 }
@@ -812,6 +815,11 @@ fn space_dot_keyboard_option_arrows_overflow_edge_scroll_right_compact_peek_and_
     assert_eq!(rt_ov.state.spaces_footer.reorder.unwrap().edge_dir, 1, "edge auto-scroll armed right");
     rt_ov.frame(DRAG_ARROW_HOLD_SECS + 0.02);
     assert_eq!(rt_ov.state.spaces_footer.scroll.first, 1, "overflow Space reorder auto-scrolled right");
+    // What is left of a swipe, or a wheel turned with the dot in hand, does not carry the row off.
+    rt_ov.wheel_event(WheelEvent::new(-90.0, 0.0).at(right_edge_x, wy).precise(true).momentum(true));
+    rt_ov.wheel_event(WheelEvent::new(0.0, -20.0).at(right_edge_x, wy).notch(true));
+    rt_ov.frame(1.0 / 60.0);
+    assert_eq!((rt_ov.state.spaces_footer.scroll.first, rt_ov.state.spaces_footer.scroll.pull()), (1, 0.0));
     rt_ov.pointer_up(right_edge_x, wy);
     rt_ov.frame(1.0 / 60.0);
     let new_pos = rt_ov.state.b.normal_space_order().iter().position(|&id| id == ids10[1]).unwrap();
@@ -909,18 +917,26 @@ fn active_space_dot_wears_a_separated_selection_ring() {
     }
 }
 
-/// Wherever a swipe has the row, between two dots too: a click, a drop and a reorder act on the dot
-/// under the pointer.
+/// Wherever a swipe has the row, between two dots too, and while it slides after an arrow: a click, a
+/// drop and a reorder act on the dot under the pointer.
 #[test]
 fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
     let centre = |rt: &Runtime<State>, id: SpaceId| {
         let r = rect_of(rt, &format!("space-{}", id.0)).unwrap();
         (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
     };
-    for dx in [-6.0_f32, -13.0, -15.0, -28.0, -47.0, -97.0, -160.0, -400.0] {
+    // A swipe of so many points, or (above 0) so many frames into an arrow's slide.
+    for dx in [-6.0_f32, -13.0, -15.0, -28.0, -47.0, -97.0, -160.0, -400.0, 1.0, 3.0, 5.0, 7.0, 10.0, 14.0] {
         let swiped = || {
             let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
             let ids: Vec<SpaceId> = rt.state.b.spaces.iter().map(|s| s.id).collect();
+            if dx > 0.0 {
+                click_key(&mut rt, "spaces-next");
+                for _ in 0..dx as usize {
+                    rt.frame(1.0 / 60.0);
+                }
+                return (rt, ids);
+            }
             let (x, y) = centre(&rt, ids[1]);
             rt.wheel_event(WheelEvent::new(dx, 0.0).at(x, y).precise(true).phase(GesturePhase::Began));
             rt.frame(1.0 / 60.0);
@@ -928,12 +944,22 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
         };
         for slot in 0..4 {
             let ctx = format!("swiped {dx}, dot {slot}");
-            // A click.
+            // Early in a slide the last dots are still on their way in.
+            let (rt, _) = swiped();
+            let strip = rect_of(&rt, "spaces-window").unwrap();
+            let shown = |rt: &Runtime<State>, id| centre(rt, id).0 < strip[0] + strip[2] - 8.0;
+            if !shown(&rt, visible_space_ids(&rt)[slot]) {
+                continue;
+            }
+            // A click, as long as a hand takes over it.
             let (mut rt, _) = swiped();
             let id = visible_space_ids(&rt)[slot];
             let (x, y) = centre(&rt, id);
             rt.pointer_move(x, y);
             rt.pointer_down(x, y);
+            for _ in 0..6 {
+                rt.frame(1.0 / 60.0);
+            }
             rt.pointer_up(x, y);
             rt.frame(1.0 / 60.0);
             assert_eq!(rt.state.b.active_space, id, "{ctx}: a click");
@@ -964,6 +990,7 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
                 let (x, y) = centre(&rt, id);
                 rt.pointer_move(x, y);
                 rt.pointer_down(x, y);
+                rt.frame(1.0 / 60.0);
                 rt.pointer_move(x - DOT_SIZE, y);
                 rt.frame(1.0 / 60.0);
                 let r = rt.state.spaces_footer.reorder.expect("lifted");
@@ -981,24 +1008,58 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
     }
 }
 
-/// Fingers landing on the row while it slides catch it where it is drawn.
+/// Fingers landing on the row while it slides, after an arrow or as a swipe settles, catch it where it
+/// is drawn.
 #[test]
 fn a_swipe_catches_a_sliding_row_where_it_is() {
-    for frames in [3, 6, 9, 14] {
-        let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
-        let watched = format!("space-{}", rt.state.b.spaces[4].id.0);
-        let strip = rect_of(&rt, "spaces-strip").unwrap();
-        let (x, y) = (strip[0] + strip[2] * 0.5, strip[1] + strip[3] * 0.5);
-        click_key(&mut rt, "spaces-next");
-        for _ in 0..frames {
-            rt.frame(1.0 / 60.0);
+    for settling in [false, true] {
+        for frames in 0..16 {
+            let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
+            let watched = format!("space-{}", rt.state.b.spaces[4].id.0);
+            let strip = rect_of(&rt, "spaces-strip").unwrap();
+            let (x, y) = (strip[0] + strip[2] * 0.5, strip[1] + strip[3] * 0.5);
+            let swipe = |rt: &mut Runtime<State>, dx: f32, phase| {
+                rt.wheel_event(WheelEvent::new(dx, 0.0).at(x, y).precise(true).phase(phase));
+                rt.frame(1.0 / 60.0);
+            };
+            if settling {
+                swipe(&mut rt, -42.0, GesturePhase::Began);
+                swipe(&mut rt, 0.0, GesturePhase::Ended);
+            } else {
+                click_key(&mut rt, "spaces-next");
+            }
+            for _ in 0..frames {
+                rt.frame(1.0 / 60.0);
+            }
+            let before = rect_of(&rt, &watched).unwrap()[0];
+            swipe(&mut rt, 6.0, GesturePhase::Began);
+            let after = rect_of(&rt, &watched).unwrap()[0];
+            assert!((after - before - 6.0).abs() < 0.2, "settling {settling}, {frames} frames on, 6 points of finger: {before} to {after}");
         }
-        let before = rect_of(&rt, &watched).unwrap()[0];
-        rt.wheel_event(WheelEvent::new(6.0, 0.0).at(x, y).precise(true).phase(GesturePhase::Began));
-        rt.frame(1.0 / 60.0);
-        let after = rect_of(&rt, &watched).unwrap()[0];
-        assert!((after - before - 6.0).abs() < 8.0, "{frames} frames into the slide, 6 points of finger: {before} to {after}");
     }
+}
+
+/// A dot sliding out of view is pressed like any other while it shows, and brought back.
+#[test]
+fn a_dot_on_its_way_out_can_still_be_pressed() {
+    let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
+    let ids: Vec<SpaceId> = rt.state.b.spaces.iter().map(|s| s.id).collect();
+    click_key(&mut rt, "spaces-next");
+    for _ in 0..3 {
+        rt.frame(1.0 / 60.0);
+    }
+    let (r, window) = (rect_of(&rt, &format!("space-{}", ids[3].0)).unwrap(), rect_of(&rt, "spaces-window").unwrap());
+    assert!(r[0] > window[0] && !visible_space_ids(&rt).contains(&ids[3]), "leaving, and still whole in view");
+    let (x, y) = (r[0] + 14.0, r[1] + 14.0);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    for _ in 0..6 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x, y);
+    settle_long(&mut rt);
+    assert_eq!(rt.state.b.active_space, ids[3]);
+    assert!(visible_space_ids(&rt).contains(&ids[3]));
 }
 
 /// A narrower sidebar holds fewer dots: the Space on screen is still one of them.

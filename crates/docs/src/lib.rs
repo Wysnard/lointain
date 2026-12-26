@@ -50,6 +50,9 @@ pub struct Docs {
     // What the examples set.
     dots: ListScroll,
     marks: ListScroll,
+    few: ListScroll,
+    known: ListScroll,
+    sides: ListScroll,
     swipe: bool,
     pdfs: bool,
     side: &'static str,
@@ -105,6 +108,9 @@ impl Default for Docs {
             name: TextEdit::new(""),
             dots: ListScroll::default(),
             marks: ListScroll::default(),
+            few: ListScroll::default(),
+            known: ListScroll::default(),
+            sides: ListScroll::default(),
             first: TextEdit::new(""),
             city: TextEdit::new(""),
             street: TextEdit::new(""),
@@ -283,7 +289,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
 /// Settles the lists a swipe moved.
 fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
     let mut moved = s.play.side_bar.dots.rest(clock, tx);
-    for list in [&mut s.play.list, &mut s.dots, &mut s.marks] {
+    for list in [&mut s.play.list, &mut s.dots, &mut s.marks, &mut s.known, &mut s.sides] {
         moved |= list.rest(clock, tx);
     }
     moved

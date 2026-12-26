@@ -621,6 +621,8 @@ fn the_dock_scrolls_to_hidden_extensions() {
     click_key(&mut rt, &format!("ext-{first}"));
     assert_eq!(rt.state.popover.as_deref(), Some(first.as_str()));
     click_key(&mut rt, "ext-dock-next");
+    // Until the row has slid all the way.
+    (0..3).for_each(|_| settle(&mut rt));
     assert!(in_view(&rt, &last), "the 12th is reachable");
     assert!(!in_view(&rt, &first));
     assert_eq!(rt.state.popover, None, "the popup closed when its button left the dock");

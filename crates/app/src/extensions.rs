@@ -930,6 +930,15 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         if e.popup {
             b = b.expanded(popup_open);
         }
+        // Those sliding in or out of view too: what shows can be pressed.
+        b = b
+            .on_pressing_change(move |s: &mut State, down, tx: &mut Tx| {
+                on_dock_move(s, Move::Press(down), reduced_motion, tx);
+            })
+            .on_press(move |s: &mut State, tx: &mut Tx| {
+                open_from_dock(s, &id);
+                tx.animated();
+            });
         if shown {
             b = b
                 .cursor(Cursor::Pointer)
@@ -944,10 +953,6 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
                     if focused {
                         s.ext_dock.focused = Some(focus_id.clone());
                     }
-                })
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                    open_from_dock(s, &id);
-                    tx.animated();
                 });
             if let Some(tid) = open_tab {
                 // A middle click closes the open extension page, as on a tab row (its row in the

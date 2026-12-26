@@ -40,5 +40,29 @@
   "find": "let was = (self.at(fit) + left, self.over);",
   "replace": "let was = (self.at(fit), self.over);",
   "why": "fingers landing on a sliding row make it jump"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "self.put(fit, self.at(fit) + left);",
+  "replace": "",
+  "why": "a press on a sliding row takes the dot from the wrong place"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "self.since = tx.clock();",
+  "replace": "self.since = tx.clock() + 1.0 / 60.0;",
+  "why": "the slide is thought to begin a frame late"
+ },
+ {
+  "file": "crates/app/src/spaces_footer.rs",
+  "find": "if s.spaces_footer.is_reordering() && matches!(what, Move::Wheel(_)) {",
+  "replace": "if false {",
+  "why": "a wheel carries the row off under a dragged dot"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if scroll.moving { item } else { item.opacity(0.0).inert() }",
+  "replace": "if scroll.moving { item.inert() } else { item.opacity(0.0).inert() }",
+  "why": "a dot on its way out does not answer a click"
  }
 ]
