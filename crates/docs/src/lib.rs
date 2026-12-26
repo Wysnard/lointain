@@ -184,6 +184,11 @@ impl Docs {
         self.open(pages::at(slug));
     }
 
+    /// The code under this name is what was copied last, or it could not be.
+    fn note_copy(&mut self, name: &'static str, done: bool) {
+        self.copied = done.then_some(name);
+    }
+
     /// Shows all of a long piece of code, or its start again.
     fn unfold(&mut self, name: &'static str) {
         if !self.code.remove(name) {

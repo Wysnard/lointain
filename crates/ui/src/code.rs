@@ -15,6 +15,8 @@ use crate::{Look, icons, mix_oklab};
 const LINE: f32 = 22.0;
 const PAD_X: f32 = 18.0;
 const PAD_Y: f32 = 16.0;
+/// How soon a line that goes on past the edge fades.
+const FADE: f32 = 24.0;
 
 /// What a code block is written in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -74,11 +76,11 @@ impl<'a> CodeBlock<'a> {
         self
     }
 
-    /// Only its first `lines` until it is `open`, with a button that shows the rest. One line more
-    /// is not worth a button, so it just shows.
+    /// Only its first `lines` until it is `open`, with a button that shows the rest. One or two
+    /// lines more take no more room than the button, so they just show.
     pub fn fold<S: 'static>(mut self, lines: usize, open: bool, toggle: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let all = rows(head(&self.code, usize::MAX));
-        if all > lines + 1 {
+        if all > lines + 2 {
             let words = if open { "Show less".to_string() } else { format!("Show all {all} lines") };
             self.fold = Some((lines.max(1), open, Button::new(self.l, words).small().quiet().press(toggle).key(format!("{}-more", self.key))));
         }
@@ -120,7 +122,7 @@ impl<'a> CodeBlock<'a> {
         let beside = self.title.is_none() && self.copy.is_some();
         let mut body = row().key(format!("{key}-body")).w_full().min_w(0.0).pl(PAD_X).pr(if beside { PAD_X } else { 0.0 }).py(PAD_Y).gap(12.0).items_start();
         for n in self.lit.iter().filter(|n| (1..=lines).contains(*n)) {
-            let band = row().key(format!("{key}-lit-{n}")).absolute(0.0, PAD_Y + LINE * (n - 1) as f32).w_full().h(LINE).fill(l.wash(0.07)).a11y_hidden();
+            let band = row().key(format!("{key}-lit-{n}")).absolute(0.0, PAD_Y + LINE * (n - 1) as f32).w_full().h(LINE).fill(lit(l)).a11y_hidden();
             body = body.child(band.child(el().w(2.0).h_full().fill(active_accent(l))));
         }
         if self.numbers {
@@ -129,7 +131,7 @@ impl<'a> CodeBlock<'a> {
             body = body.child(text(all).key(format!("{key}-numbers")).font(font).color(muted_fg(l).alpha(0.75)).shrink_by(0.0).mr(4.0).a11y_hidden());
         }
         let words = rich(shown.to_string(), spans).key(format!("{key}-code")).font(font).color(l.ink).selectable(true);
-        body = body.child(row().key(format!("{key}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words).child(el().w(if beside { 0.0 } else { PAD_X }).h(1.0).shrink_by(0.0)));
+        body = body.child(row().key(format!("{key}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().scroll_edge_fade(FADE).child(words).child(el().w(if beside { 0.0 } else { PAD_X }).h(1.0).shrink_by(0.0)));
 
         let mut block = col().key(format!("{key}-block")).w_full().min_w(0.0);
         if !self.bare {
@@ -152,6 +154,11 @@ impl<'a> CodeBlock<'a> {
             None => block,
         }
     }
+}
+
+/// Behind a lit line. A dark page needs a little more of it to be seen.
+fn lit(l: &Look) -> Color {
+    l.wash(if l.dark { 0.09 } else { 0.07 })
 }
 
 fn ink(l: &Look, mark: Mark) -> Color {
@@ -459,7 +466,7 @@ mod tests {
         let air = Theme::default_theme();
         for t in [air.clone(), theme::night(&air)] {
             let l = Look::new(&t, t.space_color(0));
-            for behind in [l.surface, l.page, crate::wcag::blend(l.wash(0.07), l.surface)] {
+            for behind in [l.surface, l.page, crate::wcag::blend(lit(&l), l.surface)] {
                 for mark in [Comment, Text, Name, Number] {
                     let ratio = wcag_contrast(ink(&l, mark), behind);
                     assert!(ratio >= 4.5, "{mark:?}, dark {}: {ratio:.2}", l.dark);

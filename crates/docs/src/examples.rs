@@ -876,10 +876,9 @@ examples! {
     /// Code block
     fn plain_code_block(l, s) {
         let code = "let home = Space::new(\"Personal\");\nhome.open(\"lointain.app\");";
+        let copied = s.copied == Some("plain");
         CodeBlock::new(l, "plain", code)
-            .copy(s.copied == Some("plain"), |s: &mut State, done| {
-                s.copied = done.then_some("plain");
-            })
+            .copy(copied, |s: &mut State, done| s.note_copy("plain", done))
             .view()
     }
 
@@ -887,12 +886,11 @@ examples! {
     /// The file it is from, or what to do with it. The Copy button moves up beside it.
     fn code_block_title(l, s) {
         let code = "[tabs]\nsleep_after = 30 # minutes\nrestore = true";
+        let copied = s.copied == Some("settings");
         CodeBlock::new(l, "settings", code)
             .lang(Lang::Toml)
             .title("config.toml")
-            .copy(s.copied == Some("settings"), |s: &mut State, done| {
-                s.copied = done.then_some("settings");
-            })
+            .copy(copied, |s: &mut State, done| s.note_copy("settings", done))
             .view()
     }
 
@@ -936,12 +934,9 @@ examples! {
     /// A card or a frame has an outline already, so the block leaves out its own.
     fn code_block_bare(l, _) {
         let words = text("Add this to your settings").font(l.body()).color(l.ink);
-        let code = CodeBlock::new(l, "inside", "[font]\nfamily = \"Inter\"");
+        let code = CodeBlock::new(l, "inside", "[font]\nfamily = \"Inter\"").lang(Lang::Toml);
         Card::new(l)
-            .rows([
-                row().px(18.0).py(12.0).child(words),
-                code.lang(Lang::Toml).bare(true).view(),
-            ])
+            .rows([row().px(18.0).py(12.0).child(words), code.bare(true).view()])
             .view()
     }
 

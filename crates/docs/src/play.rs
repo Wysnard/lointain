@@ -490,7 +490,7 @@ pub fn empty_state(s: &Docs, l: &Look) -> Shown {
 
 /// What the code block of the page shows, in each language: its name, its lines, the one to light.
 pub const RUST: &str = "/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();\n    self.tabs.push(Tab::new(id, url));\n    self.active = Some(id); // the one on screen\n    id\n}";
-const TOML: &str = "# How long a tab waits before it sleeps.\n[tabs]\nsleep_after = 30 # minutes\nrestore = true\n\n[font]\nfamily = \"Inter\"";
+const TOML: &str = "# How long a tab waits before it sleeps.\n[tabs]\nsleep_after = 30 # minutes\nrestore = true\n\n[search]\nname = \"DuckDuckGo\"\nurl = \"https://duckduckgo.com/?q={}\"\n\n[font]\nfamily = \"Inter\"";
 const SHELL: &str = "# The docs, built and opened here.\nscripts/docs.sh --web\ncd target/docs-web/site\npython3 -m http.server 8000 &\nopen \"http://localhost:8000\"";
 const LIVE: &str = "play-live";
 
@@ -512,7 +512,7 @@ pub fn code_block(s: &Docs, l: &Look) -> Shown {
         b = b.fold(3, s.code.contains(LIVE), |s: &mut Docs, _| s.unfold(LIVE));
     }
     if !p.keys {
-        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.copied = done.then_some(LIVE));
+        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.note_copy(LIVE, done));
     }
     let (lang_call, title, lit) = (format!(".lang(Lang::{lang:?})"), format!(".title({name:?})"), format!(".lit(&[{line}])"));
     let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| s.play.side = v);
