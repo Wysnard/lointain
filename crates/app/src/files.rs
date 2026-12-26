@@ -257,6 +257,7 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                         || n.starts_with("history.")
                         || n.starts_with("history-sweep.")
                         || n.starts_with("window.")
+                        || n.starts_with("agent-pill.")
                         || n.starts_with("auth.")
                         || n == ".theme-notice-shown"
                         || n == ".welcome-done"
@@ -485,7 +486,7 @@ mod session_file_tests {
         let dir = std::env::temp_dir().join(format!("lointain-stamp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let before = super::stamp(&dir);
-        for f in ["history.db", "history.db-wal", "history.db-shm", "history.broken-1.db", "history-sweep.json", "session.json"] {
+        for f in ["history.db", "history.db-wal", "history.db-shm", "history.broken-1.db", "history-sweep.json", "session.json", "agent-pill.json", "agent-pill.json.tmp"] {
             std::fs::write(dir.join(f), "x").unwrap();
         }
         assert_eq!(super::stamp(&dir), before);

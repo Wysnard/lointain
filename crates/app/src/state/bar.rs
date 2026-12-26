@@ -901,6 +901,7 @@ impl State {
             return;
         }
         self.bar.open = false;
+        crate::agent_pill::uncovered(self, tx);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;

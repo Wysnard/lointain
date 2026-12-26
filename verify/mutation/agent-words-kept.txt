@@ -13,15 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/agent_pill.rs:811  edit: an addition being typed answers a question that has just come up. exit 101
-  killed    crates/app/src/agent_pill.rs:943  edit: the tab that was chosen becomes the yes. exit 101
-  killed    crates/app/src/agent_pill.rs:643  edit: a press closes an answer nobody read. exit 101
-  killed    crates/app/src/agent_pill.rs:416  edit: the open card becomes the next task's. exit 101
-  killed    crates/app/src/agent_pill.rs:189  edit: words typed for one task are lost to the next. exit 101
+  killed    crates/app/src/agent_pill.rs:906  edit: an addition being typed answers a question that has just come up. exit 101
+  killed    crates/app/src/agent_pill.rs:1048  edit: the tab that was chosen becomes the yes. exit 101
+  killed    crates/app/src/agent_pill.rs:738  edit: a press closes an answer nobody read. exit 101
+  killed    crates/app/src/agent_pill.rs:445  edit: the open card becomes the next task's. exit 101
+  killed    crates/app/src/agent_pill.rs:212  edit: words typed for one task are lost to the next. exit 101
   killed    crates/app/src/agent_task.rs:233  edit: what was added is told again and again. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers any press. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another site. exit 101
   killed    crates/app/src/agent_task.rs:222  edit: what was added is dropped. exit 101
   killed    crates/app/src/agent_task.rs:794  edit: late additions are cut to the first. exit 101
-  killed    crates/app/src/agent_pill.rs:777  edit: ⌘1 answers a question. exit 101
+  killed    crates/app/src/agent_pill.rs:872  edit: ⌘1 answers a question. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another price. exit 101

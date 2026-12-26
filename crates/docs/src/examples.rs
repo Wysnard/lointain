@@ -1478,7 +1478,7 @@ examples! {
             row.label(title).on_press(open)
         };
         let pages = vec![page("Lake Hut", "“full on 12 July”", 1), page("Stone Hut", "“no dinner, €96”", 2)];
-        let field = agent_pill::field(l, &s.task, agent_pill::prompt(Phase::Works))
+        let field = agent_pill::field(l, &s.task, agent_pill::prompt(Phase::Works, width))
             .key("task")
             .on_edit(|s: &mut State| &mut s.task);
         let stop = agent_pill::stop(l, "⌘.", cancel);

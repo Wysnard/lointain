@@ -6556,3 +6556,33 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:53:40Z	agent-place	run	b396cebd	b0447e00b65440c1	exit 0, 0.2 s	holds
 2026-12-26T08:53:40Z	agent-place	sync	b396cebd	b0447e00b65440c1	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
 2026-12-26T08:56:48Z	agent-card-stays	mutate	b396cebd	1fb9cf016091fc44	killed 12, survived 1, invalid 0. 13 planted. Report in verify/mutation/agent-card-stays.txt	killed 12 of 13
+2026-12-26T09:24:51Z	keys-defaults	run	0c5c9ea4	a3056823f557ddff	exit 0, 0.9 s	holds
+2026-12-26T09:24:52Z	keys-defaults	sync	0c5c9ea4	a3056823f557ddff	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:24:52Z	seam-replay	run	0c5c9ea4	2b65251972988e20	exit 0, 0.3 s	holds
+2026-12-26T09:24:53Z	seam-replay	sync	0c5c9ea4	2b65251972988e20	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:24:53Z	seam-check	run	0c5c9ea4	2b65251972988e20	exit 0, 0.4 s	holds
+2026-12-26T09:24:53Z	seam-check	sync	0c5c9ea4	2b65251972988e20	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:24:53Z	seam-host	run	0c5c9ea4	f3eca10cbc01607c	exit 0, 15.7 s	holds
+2026-12-26T09:25:09Z	seam-host	sync	0c5c9ea4	f3eca10cbc01607c	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:09Z	seam-sweep	run	0c5c9ea4	cb0a7d5892cc5410	exit 0, 26.5 s	holds
+2026-12-26T09:25:36Z	seam-sweep	sync	0c5c9ea4	cb0a7d5892cc5410	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:36Z	ui-idle-no-work	run	0c5c9ea4	7057f042c5c953cc	exit 0, 2.3 s	holds
+2026-12-26T09:25:38Z	ui-idle-no-work	sync	0c5c9ea4	7057f042c5c953cc	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:38Z	split-flows	run	0c5c9ea4	bc84a7c8e3ef4e08	exit 0, 0.3 s	holds
+2026-12-26T09:25:39Z	split-flows	sync	0c5c9ea4	bc84a7c8e3ef4e08	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:39Z	private-jars	run	0c5c9ea4	d877bb527344a88b	exit 0, 11.3 s	holds
+2026-12-26T09:25:50Z	private-jars	sync	0c5c9ea4	d877bb527344a88b	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:50Z	agent-run-tokens	run	0c5c9ea4	8d01b383003667fb	exit 0, 8.8 s	holds
+2026-12-26T09:25:59Z	agent-run-tokens	sync	0c5c9ea4	8d01b383003667fb	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:25:59Z	agent-ask-never-hangs	run	0c5c9ea4	4a6e5f78b8141577	exit 0, 6.2 s	holds
+2026-12-26T09:26:05Z	agent-ask-never-hangs	sync	0c5c9ea4	4a6e5f78b8141577	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:26:05Z	agent-words-kept	run	0c5c9ea4	b0a14ac4ae91bb1b	exit 0, 6.7 s	holds
+2026-12-26T09:26:12Z	agent-words-kept	sync	0c5c9ea4	b0a14ac4ae91bb1b	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:26:12Z	live-agent-pill	run	0c5c9ea4	a4bd052b4d8c3b19	exit 0, 13 s	holds
+2026-12-26T09:26:25Z	live-agent-pill	sync	0c5c9ea4	a4bd052b4d8c3b19	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:26:25Z	agent-place	run	0c5c9ea4	ef676bebcb93cac3	exit 0, 0.2 s	holds
+2026-12-26T09:26:26Z	agent-place	sync	0c5c9ea4	ef676bebcb93cac3	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:26:26Z	agent-card-stays	run	0c5c9ea4	326719320fa65f7c	exit 0, 6.7 s	holds
+2026-12-26T09:26:33Z	agent-card-stays	sync	0c5c9ea4	326719320fa65f7c	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T09:27:33Z	live-agent-pill	mutate	0c5c9ea4	a4bd052b4d8c3b19	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/live-agent-pill.txt	killed 15 of 15
+2026-12-26T09:30:22Z	agent-words-kept	mutate	0c5c9ea4	b0a14ac4ae91bb1b	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/agent-words-kept.txt	killed 12 of 12

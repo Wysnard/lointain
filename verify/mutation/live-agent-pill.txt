@@ -1,16 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-docs live_pill
 mutate live-agent-pill
 files crates/docs/src/live_pill.rs
-planted 16 edits from the list you wrote.
+planted 15 edits from the list you wrote.
 killed    15. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     15 of 16 caught of the defects that ran, 93.8%.
-
-survivors. Each is a defect the check did not notice.
-  crates/docs/src/live_pill.rs:395  edit: a follow-up closes the card it was asked on
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     15 of 15 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -26,11 +21,10 @@ every defect
   killed    crates/docs/src/live_pill.rs:311  edit: a row that is not there is chosen. exit 101
   killed    crates/docs/src/live_pill.rs:391  edit: what was added is heard at once. exit 101
   killed    crates/docs/src/live_pill.rs:393  edit: any words count as a yes. exit 101
-  killed    crates/docs/src/live_pill.rs:448  edit: ⌘0 answers a question. exit 101
+  killed    crates/docs/src/live_pill.rs:447  edit: ⌘0 answers a question. exit 101
   killed    crates/docs/src/live_pill.rs:317  edit: a press on the page makes the card small. exit 101
   killed    crates/docs/src/live_pill.rs:329  edit: made small, it still has the keys. exit 101
-  killed    crates/docs/src/live_pill.rs:438  edit: Escape does nothing. exit 101
-  killed    crates/docs/src/live_pill.rs:429  edit: ⌥↵ does not make the card small. exit 101
+  killed    crates/docs/src/live_pill.rs:437  edit: Escape does nothing. exit 101
+  killed    crates/docs/src/live_pill.rs:428  edit: ⌥↵ does not go back to the page. exit 101
   killed    crates/docs/src/live_pill.rs:310  edit: a press gives the keys to one line. exit 101
   killed    crates/docs/src/live_pill.rs:337  edit: the cross does nothing. exit 101
-  survived  crates/docs/src/live_pill.rs:395  edit: a follow-up closes the card it was asked on

@@ -79,7 +79,7 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "s.pills.changed.is_some_and(|at| tx.clock() - at < STOP_SECS)",
+  "find": "s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS)",
   "replace": "false",
   "why": "a slow double click stops the task"
  },
@@ -91,8 +91,20 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "        s.pills.borrowed = Some(tx.clock());\n",
+  "find": "        s.pills.borrowed = Some(now(s, tx));\n",
   "replace": "        s.pills.keys = true;\n        give_back(s, tx);\n",
   "why": "the keys go back in the middle of a press, which Rune then drops"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);\n",
+  "replace": "",
+  "why": "a double click on the cross of Find closes the answer under it"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "        k.typed.insert(words);\n",
+  "replace": "",
+  "why": "what is typed after selecting some of the answer is lost"
  }
 ]

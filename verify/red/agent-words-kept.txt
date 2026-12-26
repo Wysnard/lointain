@@ -1,24 +1,24 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay -- ask_agent:: agent_pages::
-# defect: crates/app/src/agent_pill.rs:811 edit: an addition being typed answers a question that has just come up
+# defect: crates/app/src/agent_pill.rs:906 edit: an addition being typed answers a question that has just come up
 # exit: 101
-# digest: 1337323fe2278ca1
-FAIL  agent-words-kept. a planted defect made the check fail at crates/app/src/agent_pill.rs:811: edit: an addition being typed answers a question that has just come up (exit 101)
+# digest: 54055983aca944c6
+FAIL  agent-words-kept. a planted defect made the check fail at crates/app/src/agent_pill.rs:906: edit: an addition being typed answers a question that has just come up (exit 101)
 warning: unreachable pattern
-   --> crates/app/src/agent_pill.rs:813:9
+   --> crates/app/src/agent_pill.rs:908:9
     |
-811 |         Phase::Asks(id) => agent_rows::answer_words(s, fid, id, &words, tx.clock()),
+906 |         Phase::Asks(id) => agent_rows::answer_words(s, fid, id, &words, now(s, tx)),
     |         --------------- matches all the relevant values
-812 |         // Typed before the question came up.
-813 |         Phase::Asks(_) => agent_task::add(s, fid, &words) && {
+907 |         // Typed before the question came up.
+908 |         Phase::Asks(_) => agent_task::add(s, fid, &words) && {
     |         ^^^^^^^^^^^^^^ no value can reach this
     |
     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused variable: `answers`
-   --> crates/app/src/agent_pill.rs:807:9
+   --> crates/app/src/agent_pill.rs:902:9
     |
-807 |     let answers = front(s).and_then(|k| k.answers);
+902 |     let answers = front(s).and_then(|k| k.answers);
     |         ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_answers`
     |
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
@@ -26,18 +26,18 @@ warning: unused variable: `answers`
 
 running 7 tests
 .......
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.19s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.11s
 
 
-running 44 tests
-.................................... 36/44
+running 50 tests
+........................................... 43/50
 ask_agent::what_was_meant_for_something_else_never_answers_a_question --- FAILED
-.......
+......
 failures:
 
 ---- ask_agent::what_was_meant_for_something_else_never_answers_a_question stdout ----
 
-thread 'ask_agent::what_was_meant_for_something_else_never_answers_a_question' (21018659) panicked at crates/app/tests/ui_flows/ask_agent.rs:705:5:
+thread 'ask_agent::what_was_meant_for_something_else_never_answers_a_question' (21546413) panicked at crates/app/tests/ui_flows/ask_agent.rs:900:5:
 assertion `left == right` failed
   left: Some("words: only with a kitchen")
  right: None
@@ -47,6 +47,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     ask_agent::what_was_meant_for_something_else_never_answers_a_question
 
-test result: FAILED. 43 passed; 1 failed; 0 ignored; 0 measured; 437 filtered out; finished in 6.69s
+test result: FAILED. 49 passed; 1 failed; 0 ignored; 0 measured; 437 filtered out; finished in 7.34s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

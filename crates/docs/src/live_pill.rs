@@ -561,7 +561,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     });
     // A phone has room for a few words, and for one way out.
     let narrow = w < 380.0;
-    let placeholder = if narrow && phase == Phase::Works { "Add something" } else { agent_pill::prompt(phase) };
+    let placeholder = if narrow && phase == Phase::Works { "Add something" } else { agent_pill::prompt(phase, w) };
     let field = agent_pill::field(l, &v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {
         // What is typed now is the choice.
         pill(s).sel = None;

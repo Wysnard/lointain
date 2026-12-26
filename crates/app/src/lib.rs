@@ -1365,6 +1365,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.dismiss_link_preview(tx);
         return true;
     }
+    if s.tab_menu.is_none() && s.page_menu.is_none() && agent_pill::key_beside(s, ev, tx) {
+        return true;
+    }
     if s.tab_menu.is_some() && tab_menu::on_key(s, ev, tx) {
         return true;
     }

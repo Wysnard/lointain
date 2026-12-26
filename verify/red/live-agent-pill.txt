@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-docs live_pill
 # defect: crates/docs/src/live_pill.rs:301 edit: an answer counts with no question open
 # exit: 101
-# digest: d57f0f2f4d7d991b
+# digest: bd5492548de31a89
 FAIL  live-agent-pill. a planted defect made the check fail at crates/docs/src/live_pill.rs:301: edit: an answer counts with no question open (exit 101)
 running 2 tests
 . 1/2
@@ -12,7 +12,7 @@ failures:
 
 ---- live_pill::tests::whatever_is_pressed_what_waits_for_the_person_is_in_sight_and_there_is_a_way_on stdout ----
 
-thread 'live_pill::tests::whatever_is_pressed_what_waits_for_the_person_is_in_sight_and_there_is_a_way_on' (20936148) panicked at crates/docs/src/live_pill.rs:767:13:
+thread 'live_pill::tests::whatever_is_pressed_what_waits_for_the_person_is_in_sight_and_there_is_a_way_on' (21534771) panicked at crates/docs/src/live_pill.rs:766:13:
 [(0, Some("Works"), Some(Pill), [Pill, Card, Card], 0, 0, true, None, false), (1, Some("Works"), Some(Pill), [Pill, Card, Card], 0, 0, true, None, false)] false  None: it never ends
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

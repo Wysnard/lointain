@@ -324,6 +324,13 @@ fn a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading() {
     focused(&mut rt, None);
     type_text(&mut rt, " parking");
     assert!(has_keys(&rt.state) && typed(&rt.state) == "with parking", "it was loading");
+    // The press on its own field is not one on the page, though it was the last there was.
+    rt.update(|s, tx| lointain::agent_pill::shrink(s, tx));
+    option_return(&mut rt);
+    frames(&mut rt, 10);
+    focused(&mut rt, Some(0.3));
+    assert!(has_keys(&rt.state), "pressed before the card had the keys");
+    frames(&mut rt, 60);
     focused(&mut rt, Some(0.05));
     assert!(card_open(&rt.state) && !has_keys(&rt.state), "a press on the page");
     // With the page's keys back where they were, making it small asks for nothing.
@@ -595,6 +602,54 @@ fn a_press_on_it_is_let_finish_before_the_keys_go_back() {
         replay.borrow_mut().world = World::default();
         frames(&mut rt, 30);
         assert_eq!((asked(), has_keys(&rt.state)), if opens { (0, true) } else { (1, false) }, "opens={opens}");
+    }
+}
+
+/// Its words can be selected and copied, a part or all, and what is typed after goes to the field.
+#[test]
+fn some_of_an_answer_is_copied_and_typing_goes_on() {
+    let mut rt = run_scene("agent-pill-answered", STANDARD, |_| {});
+    frames(&mut rt, 60);
+    option_return(&mut rt);
+    type_text(&mut rt, "and parking");
+    let r = rect_of(&rt, "agent-answer-rest").unwrap();
+    let y = r[1] + 10.0;
+    rt.pointer_move(r[0] + 1.0, y);
+    rt.pointer_down(r[0] + 1.0, y);
+    for i in 1..=10 {
+        rt.pointer_move(r[0] + 1.0 + 12.0 * i as f32, y);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(r[0] + 121.0, y);
+    frames(&mut rt, 20);
+    send_key(&mut rt, cmd('c').key.clone(), cmd('c').mods);
+    frames(&mut rt, 3);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Copied"), "the words, not the answer");
+    type_text(&mut rt, "zz");
+    frames(&mut rt, 3);
+    assert_eq!(typed(&rt.state), "and parkingzz");
+    assert!(has_keys(&rt.state));
+}
+
+/// Find is over it in the page's upper right corner: a double click on its cross closes Find only.
+#[test]
+fn a_double_click_on_what_covers_it_presses_nothing_on_it() {
+    for scene in ["agent-card-answered", "agent-card", "agent-pill-answered-collapsed"] {
+        let mut rt = run_scene(scene, STANDARD, |_| {});
+        frames(&mut rt, 120);
+        drag(&mut rt, if scene.contains("pill") { "agent-pill" } else { "agent-head" }, [3000.0, -3000.0]);
+        press_the_page(&mut rt);
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        frames(&mut rt, 30);
+        let (open, all) = (card_open(&rt.state), tasks(&rt.state));
+        let r = rect_of(&rt, "find-close").unwrap();
+        let at = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        held_click(&mut rt, at);
+        frames(&mut rt, 12);
+        held_click(&mut rt, at);
+        frames(&mut rt, 30);
+        assert!(!rt.state.bar.open, "{scene}: Find is closed");
+        assert_eq!((card_open(&rt.state), tasks(&rt.state)), (open, all), "{scene}: and the agent's box is as it was");
     }
 }
 

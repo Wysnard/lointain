@@ -172,6 +172,10 @@ pub struct Pills {
     /// A press on its window gave it the keys, when the button was last seen down: they are the
     /// page's again once the press is over, unless it was one that asks for them.
     borrowed: Option<f64>,
+    /// The pointer is over it.
+    under: bool,
+    /// The words of it that are selected.
+    picked: Option<String>,
     /// The app went away with the keys on the card: they are back on it when the app is.
     away: bool,
     /// The shape changes by a key: nothing is under the pointer that a press was meant for.
@@ -543,6 +547,15 @@ fn ready(s: &mut State, tx: &mut Tx) -> bool {
     ready
 }
 
+/// The bar or Find has gone from over it: the second press of a double click on theirs is not one on
+/// what was under them.
+pub fn uncovered(s: &mut State, tx: &mut Tx) {
+    if here(s).is_some() {
+        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);
+        tx.wake_after(std::time::Duration::from_secs_f64(SETTLE_SECS));
+    }
+}
+
 /// A press beside the field took its caret: it goes back, if it was there as the press began.
 fn type_on(s: &mut State, tx: &mut Tx) {
     let had = s.pills.keys || s.pills.wants_keys || s.pills.had_keys.is_some_and(|at| now(s, tx) - at < CLICK_SECS);
@@ -600,6 +613,8 @@ fn give_back(s: &mut State, tx: &mut Tx) {
     }
     if mine {
         tx.blur();
+        // Given back on purpose: the pointer resting on it does not hold them.
+        s.pills.under = false;
     }
     match s.b.current().active {
         Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
@@ -621,6 +636,12 @@ fn settle_borrowed(s: &mut State, clock: f64, tx: &mut Tx) {
         s.pills.borrowed = Some(clock);
     } else if clock - at >= PRESS_SECS {
         s.pills.keys = true;
+        if s.pills.picked.is_some() && card_open(s) {
+            // They selected some of its words: ⌘C is for those.
+            s.pills.borrowed = None;
+            tx.instant();
+            return;
+        }
         return give_back(s, tx);
     }
     tx.wake_after(std::time::Duration::from_millis(30));
@@ -1020,7 +1041,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.bar_inline {
         // In the browser's own window, what has the keys is Rune's to say.
         // A press on one of its buttons is not a wish to type.
-        let on = tx.focused() == Some(FIELD) || (s.pills.keys && tx.focus_within(CARD));
+        let on = tx.focused() == Some(FIELD) || (s.pills.keys && (tx.focus_within(CARD) || (s.pills.under && tx.focused().is_none())));
         changed |= s.pills.keys != (on || s.pills.wants_keys);
         if s.pills.keys && !on && !s.pills.wants_keys {
             s.pills.had_keys = Some(clock);
@@ -1402,7 +1423,15 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
         p = ui_pill::lifted(l, p, shape == Shape::Card);
     }
     // A press beside its buttons is not the page's, and typing goes on after it.
-    Some(p.on_press(type_on).instant_entrances())
+    let p = p.on_press(type_on).on_hover_change(|s: &mut State, on: bool, tx: &mut Tx| {
+        s.pills.under = on;
+        tx.live_only();
+    });
+    let p = p.on_selection_change(|s: &mut State, change: &rune::SelectionChange, tx: &mut Tx| {
+        s.pills.picked = change.selection().map(|t| t.text().to_string()).filter(|t| !t.is_empty());
+        tx.live_only();
+    });
+    Some(p.instant_entrances())
 }
 
 /// `inside` of `size` where the person put it on the page `on`, in a layer as large as the page
@@ -1488,7 +1517,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         Phase::Failed => vec![failure(s, l, f)],
     };
     let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, fid, phase, i, *r)).collect();
-    let placeholder = ui_pill::prompt(phase);
+    let placeholder = ui_pill::prompt(phase, w);
     let blank = TextEdit::new("");
     let (typed, chosen, answers) = front(s).map_or((&blank, usize::MAX, None), |k| (&k.typed, k.sel, k.answers));
     let field = if live {
@@ -1587,6 +1616,27 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
     out.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx)))
 }
 
+/// A key while the card has the keys and nothing on it has the caret, as after a drag over the
+/// answer's words: what is typed still goes to its field, and the rest does what it does there.
+pub fn key_beside(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.bar.open || !has_keys(s) || tx.focused().is_some() {
+        return false;
+    }
+    if let Key::Text(words) = &ev.key
+        && !ev.mods.cmd
+        && !ev.mods.ctrl
+        && here(s).and_then(|h| folder(s, h.0)).is_some_and(|f| !from_outside(f))
+        && let Some(k) = front_mut(s)
+    {
+        k.typed.insert(words);
+        typed_for(s);
+        take_keys(s, tx);
+        tx.instant();
+        return true;
+    }
+    on_key(s, ev, tx)
+}
+
 /// Keys on the card. What it has no use for is the browser's (`crate::on_key`).
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(k) = front(s).filter(|k| k.typed.preedit().is_none()) else { return false };
@@ -1632,6 +1682,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.scroll_into_view(row_key(&list, to));
         }
         _ if ev.is_command('.') && !phase.over() => press(s, fid, Act::Stop, tx),
+        _ if ev.is_command('c') && !selected && s.pills.picked.is_some() => {
+            tx.copy(s.pills.picked.clone().unwrap_or_default());
+            s.notify_success("Copied");
+        }
         _ if ev.is_command('c') && phase == Phase::Answered && !selected => press(s, fid, Act::Copy, tx),
         _ => {
             let Some(i) = (0..n).find(|i| number(&list, *i).and_then(|n| char::from_digit(n as u32, 10)).is_some_and(|d| ev.is_command(d))) else { return false };

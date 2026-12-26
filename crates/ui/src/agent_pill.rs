@@ -239,9 +239,10 @@ pub fn added(l: &Look, words: &[String], heard: bool) -> Option<El> {
     Some(note(l, format!("You added: “{last}”{more}. {heard}"), 13.0).key("agent-added").max_lines(2))
 }
 
-/// What typing on the card does, for its empty field.
-pub fn prompt(phase: Phase) -> &'static str {
+/// What typing on a card `width` wide does, for its empty field.
+pub fn prompt(phase: Phase, width: f32) -> &'static str {
     match phase {
+        Phase::Works if width < 400.0 => "Add or change something",
         Phase::Works => "Add or change something: it keeps working",
         Phase::Asks(_) => "Or answer in your own words",
         Phase::Answered => "Ask a follow-up",
@@ -268,10 +269,11 @@ pub fn card_foot(l: &Look, phase: Phase, width: f32, tabs: usize, button: Option
     }
     f = f.children(enter.map(|what| bar::hint(l, "↵", what))).child(spacer());
     // A question's own keys are what matters on it.
-    if !asks && width >= 420.0 {
-        f = go(f, "Back to the page");
+    let words = width >= 420.0;
+    if !asks {
+        f = go(f, if words { "Back to the page" } else { "Page" });
     }
-    f.child(bar::hint(l, "esc", if asks { "Later" } else { "Make it small" }))
+    f.child(bar::hint(l, "esc", if asks { "Later" } else if words { "Make it small" } else { "Small" }))
 }
 
 /// The card's own line to type in, around its `field`.
