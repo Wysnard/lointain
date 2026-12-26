@@ -12,7 +12,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘L` | Edit the current address in the command bar |
 | `Tab` / `⇧Tab`, `→` | In the bar: cycle results / accept completion or open follow-up options |
 | `⌘↵` / `⇧⌘↵` | In the bar: open result in a new tab / open result in Private browsing |
-| `⌥↵` | In the bar: hand what you typed to your agent. Elsewhere: open or minimize it. While it only works, a page that uses `⌥↵` keeps it |
+| `⌥↵` | In the bar: hand what you typed to your agent. Elsewhere: open it to type, then go between it and the page. **Esc** makes it small. While it only works, a page that uses `⌥↵` keeps it |
 | `⌥⇧↵` | In the bar, while your agent works: make it the next task |
 | `⌘1`…`⌘9` | In the bar: run the numbered row (rows that just moved, and rows that delete something, don't answer to a number) |
 | `⌘F` | Find in page (`Enter` next, `⇧Enter` previous, `Esc` clear) |

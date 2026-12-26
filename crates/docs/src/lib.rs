@@ -233,7 +233,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("agent-pill-answered", |s| s.live_pill(live_pill::Show::Answered)),
     ("agent-pill-failed", |s| s.live_pill(live_pill::Show::Failed)),
     ("agent-pill-card", |s| s.live_pill(live_pill::Show::Card)),
-    ("agent-pill-minimized", |s| s.live_pill(live_pill::Show::Minimized)),
+    ("agent-pill-small", |s| s.live_pill(live_pill::Show::Small)),
     ("agent-pill-two", |s| s.live_pill(live_pill::Show::Two)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
@@ -451,7 +451,7 @@ fn still_card(html: &str) -> String {
         html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
     });
     let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
-    let words = lointain_ui::agent_pill::prompt(lointain_core::agent_pill::Phase::Works);
+    let words = lointain_ui::agent_pill::prompt(lointain_core::agent_pill::Phase::Works, 440.0);
     let words = format!(r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">{words}</p>"#);
     format!("{}{words}{}", &html[..at], &html[at..])
 }
@@ -474,8 +474,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
             &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
             // Usage, a question, an answer and its field, then the card.
             &["SPARK", "SPARK", "SPARK", "RETURN", "SPARK", GLOBE, GLOBE, "RETURN"],
-            // Minimized, in the strip, and with several agents.
-            &["SPARK"; 6],
+            // A question made small, and with several agents.
+            &["SPARK"; 2],
         ]
         .concat(),
         "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],

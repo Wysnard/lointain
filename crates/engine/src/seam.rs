@@ -171,6 +171,12 @@ pub enum Host {
     /// Non-activating bottom-center toast overlay above every page window (`Some(rect)` places and
     /// shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
     ToastOverlay(u32, Option<[f64; 4]>),
+    /// The agent's pill or card, above every page window at `rect` (top-left content-view
+    /// coordinates; `None` hides and detaches it). `raise` puts it back over a page that was just
+    /// shown; without, only its frame changes, as on every step of a drag. It takes no keys.
+    AgentOverlay { window: u32, rect: Option<[f64; 4]>, raise: bool },
+    /// Gives the keyboard to the agent's window: the person opened its card.
+    AgentKeys(u32),
     /// Non-activating floating sidebar peek overlay above every page window (`Some(rect)` places
     /// and shows it at `rect` in top-left content-view coordinates; `None` hides and detaches it).
     PeekOverlay(u32, Option<[f64; 4]>),
@@ -278,6 +284,21 @@ pub trait Engine {
     fn pressed_ago(&self) -> Option<f64> {
         None
     }
+    /// Whether a window of Lointain's lets the mouse through: Rune sets that as it shows one, which
+    /// can come after the window was placed.
+    fn ignores_mouse(&self, _window_number: u32) -> bool {
+        false
+    }
+    /// A mouse button is down now.
+    fn button_held(&self) -> bool {
+        false
+    }
+    /// Where the pointer is now, in the browser window's top-left content coordinates, whatever
+    /// window it is over: a window dragged by the hand cannot go by its own coordinates, which
+    /// move with it. `None` where there is no window.
+    fn pointer(&self) -> Option<[f32; 2]> {
+        None
+    }
     /// The browser window's frame on screen, top-left origin.
     fn window_frame(&self) -> Option<[f64; 4]>;
     /// The screens' usable areas, the main one first.
@@ -378,6 +399,8 @@ impl Engine for Cef {
             Host::StatusOverlay(n, visible) => crate::status_overlay(n, visible),
             Host::StatusDodgeZone(zone) => crate::set_status_dodge_zone(zone),
             Host::ToastOverlay(n, rect) => crate::toast_overlay(n, rect),
+            Host::AgentOverlay { window, rect, raise } => crate::agent_overlay(window, rect, raise),
+            Host::AgentKeys(n) => crate::agent_keys(n),
             Host::PeekOverlay(n, rect) => crate::peek_overlay(n, rect),
             Host::PeekZone(zone) => crate::set_peek_zone(zone),
             Host::PagesIgnoreMouse(ignore) => crate::set_pages_ignore_mouse(ignore),
@@ -438,6 +461,18 @@ impl Engine for Cef {
 
     fn pressed_ago(&self) -> Option<f64> {
         crate::pressed_ago()
+    }
+
+    fn pointer(&self) -> Option<[f32; 2]> {
+        crate::pointer_at()
+    }
+
+    fn button_held(&self) -> bool {
+        crate::button_held()
+    }
+
+    fn ignores_mouse(&self, window_number: u32) -> bool {
+        crate::ignores_mouse(window_number)
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -555,11 +590,13 @@ pub struct World {
     pub finger_touchdowns: Option<u64>,
     /// What [`Engine::pressed_ago`] answers (default None: no button pressed).
     pub pressed_ago: Option<f64>,
+    /// What [`Engine::button_held`] answers (default no).
+    pub button_held: bool,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None, button_held: false }
     }
 }
 
@@ -669,6 +706,14 @@ impl Engine for SharedReplay {
 
     fn pressed_ago(&self) -> Option<f64> {
         self.0.borrow().pressed_ago()
+    }
+
+    fn pointer(&self) -> Option<[f32; 2]> {
+        self.0.borrow().pointer()
+    }
+
+    fn button_held(&self) -> bool {
+        self.0.borrow().world.button_held
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -840,6 +885,18 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn pressed_ago(&self) -> Option<f64> {
         self.inner.pressed_ago()
+    }
+
+    fn pointer(&self) -> Option<[f32; 2]> {
+        self.inner.pointer()
+    }
+
+    fn button_held(&self) -> bool {
+        self.inner.button_held()
+    }
+
+    fn ignores_mouse(&self, window_number: u32) -> bool {
+        self.inner.ignores_mouse(window_number)
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {

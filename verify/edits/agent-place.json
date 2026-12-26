@@ -1,0 +1,56 @@
+[
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "        within([x, y, w, h], page)\n",
+  "replace": "        [x, y, w, h]\n",
+  "why": "a smaller window leaves it out of reach"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "if left < right {",
+  "replace": "if left > right {",
+  "why": "it is held to the far side"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "        let (down, y) = if top < bottom { (Down::Top, top) } else { (Down::Bottom, bottom) };\n        Place { across, x, down, y }\n    }\n\n    /// This place",
+  "replace": "        let (down, y) = if top > bottom { (Down::Top, top) } else { (Down::Bottom, bottom) };\n        Place { across, x, down, y }\n    }\n\n    /// This place",
+  "why": "the card grows towards the nearest edge"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "Across::Right => px + pw - self.x - w,",
+  "replace": "Across::Right => px + pw - self.x,",
+  "why": "on the right it jumps by its own width"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "Down::Bottom => py + ph - self.y - h,",
+  "replace": "Down::Bottom => py + ph - self.y,",
+  "why": "at the foot it jumps by its own height"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "        // How far its middle is from the page's.\n        let off = (left - right) / 2.0;",
+  "replace": "        let off = left - right;",
+  "why": "in the middle it moves twice as far as the hand"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "MARGIN.min((room - size) / 2.0).max(0.0)",
+  "replace": "MARGIN",
+  "why": "with little room the margin pushes it off the page"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "(self.x.is_finite() && self.y.is_finite())",
+  "replace": "self.x.is_finite()",
+  "why": "a broken file is a place"
+ },
+ {
+  "file": "crates/core/src/agent_place.rs",
+  "find": "off.abs() <= (pw - w).max(0.0) / 4.0",
+  "replace": "true",
+  "why": "slid away and made small, it is back in the middle of the page"
+ }
+]

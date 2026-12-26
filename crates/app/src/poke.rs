@@ -465,8 +465,16 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         }
         // What the pill is, where its window is, and who has the keys.
         "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
-        // Puts it out of the way.
-        "pill-away" => crate::agent_pill::put_away(s, tx),
+        // Opens the card, and makes it one line.
+        "pill-open" => crate::agent_pill::open(s, tx),
+        // Puts it there over the page, as a drag does: "pill-put=300:200", from the page's corner.
+        "pill-put" => {
+            if let Some((x, y)) = arg.split_once(':').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))) {
+                use lointain_core::agent_place::{Across, Down, Place};
+                s.pills.place = Some(Place { across: Across::Left, x, down: Down::Top, y });
+            }
+        }
+        "pill-small" => crate::agent_pill::shrink(s, tx),
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {
             let newest = s.tasks.handed.last().map(|h| h.0);

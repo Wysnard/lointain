@@ -1,0 +1,38 @@
+$ sh verify/cargo-test.sh -q -p lointain --test ui_flows -- ask_agent::
+mutate agent-card-stays
+files crates/app/src/agent_pill.rs
+planted 18 edits from the list you wrote.
+killed    17. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     17 of 18 caught of the defects that ran, 94.4%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/agent_pill.rs:996  edit: moving the card stops the typing
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/app/src/agent_pill.rs:619  edit: going back to the page makes the card small. exit 101
+  killed    crates/app/src/agent_pill.rs:696  edit: a press on the page does not give it the keys. exit 101
+  killed    crates/app/src/agent_pill.rs:696  edit: a page that loads takes the words being typed. exit 101
+  killed    crates/app/src/agent_pill.rs:525  edit: a press does not open it. exit 101
+  killed    crates/app/src/agent_pill.rs:983  edit: the hand moves nothing. exit 101
+  survived  crates/app/src/agent_pill.rs:996  edit: moving the card stops the typing
+  killed    crates/app/src/agent_pill.rs:988  edit: it runs ahead of the hand. exit 101
+  killed    crates/app/src/agent_pill.rs:497  edit: a notice makes room for a pill that is elsewhere. exit 101
+  killed    crates/app/src/agent_pill.rs:936  edit: a follow-up closes the card it was asked on. exit 101
+  killed    crates/app/src/agent_pill.rs:1093  edit: a double click presses what comes up under it. exit 101
+  killed    crates/app/src/agent_pill.rs:662  edit: macOS gives the card the keys and it keeps them. exit 101
+  killed    crates/app/src/agent_pill.rs:694  edit: the press on its own field counts as one on the page. exit 101
+  killed    crates/app/src/agent_pill.rs:1006  edit: it is forgotten at the next start. exit 101
+  killed    crates/app/src/agent_pill.rs:1544  edit: a slow double click stops the task. exit 101
+  killed    crates/app/src/agent_pill.rs:544  edit: a press that does not count takes the caret. exit 101
+  killed    crates/app/src/agent_pill.rs:669  edit: the keys go back in the middle of a press, which Rune then drops. exit 101
+  killed    crates/app/src/agent_pill.rs:554  edit: a double click on the cross of Find closes the answer under it. exit 101
+  killed    crates/app/src/agent_pill.rs:1631  edit: what is typed after selecting some of the answer is lost. exit 101

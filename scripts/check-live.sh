@@ -32,7 +32,7 @@
 #  17. a task handed to an agent as ⌥↵ does (a stand-in for Claude Code, no model): its pages
 #      save nothing by a link, a script, a popup or a new tab, the person's own tab still saves,
 #      a left page saves once looked at, and Stop leaves no process
-#  18. the same task's pill: over the page without the keys, gone once minimized, back for a
+#  18. the same task's pill: over the page without the keys, moved where it is put, opened, and open for a
 #      question; the presses that look go through, the ones that book, pay or delete wait for a
 #      yes; what is added while it works reaches it
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
@@ -465,7 +465,8 @@ run_17() {
 }
 
 # It reads what the app says of itself. Its pictures (`shots`) show little: a covered window is not
-# redrawn, so how the pill looks and grows is seen only in the real app.
+# redrawn, so how the pill looks and grows is seen only in the real app. A press on it
+# is in scripts/check-live-focus.sh, run 10: one posted to it here would bring the app forward.
 run_18() {
   echo "run 18: the agent's pill, the presses that wait for a yes, and what is added (a stand-in agent)"
   rm -rf "$home"; mkdir -p "$home"
@@ -474,21 +475,25 @@ run_18() {
   srv=$!; disown $srv
   local site="http://127.0.0.1:$port/task" said="$home/agent.log"
   LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$out/shots" \
-    launch 42 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html?dearer; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #monthly; click #next; click #trash; click #hash; click #plane; enter #chat hi; read; finish Booked.,5.5:pill?,5.6:shot=pill,6:pill-away,6.4:pill?,6.6:add=only with parking,10.5:pill?,10.6:shot=asks,10.7:answers-seen,12.5:reply=yes,13.9:pill?,14.1:answers-seen,15.9:reply=yes,17.3:pill?,17.5:answers-seen,19.3:reply=no,20.7:pill?,20.9:answers-seen,22.7:reply=no,24.1:pill?,24.3:answers-seen,26.1:reply=no,27.5:pill?,27.7:answers-seen,29.5:reply=no,30.9:pill?,31.1:answers-seen,32.9:reply=no,34.3:pill?,34.5:answers-seen,36.3:reply=no,38.7:pill?,38.9:shot=done" "$site/index.html"
+    launch 42 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html?dearer; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #monthly; click #next; click #trash; click #hash; click #plane; enter #chat hi; read; finish Booked.,5.5:pill?,5.6:shot=pill,5.7:pill-put=40:60,6.1:pill?,6.15:pill-open,6.6:pill?,6.7:pill-small,6.8:add=only with parking,10.5:pill?,10.6:shot=asks,10.7:answers-seen,12.5:reply=yes,13.9:pill?,14.1:answers-seen,15.9:reply=yes,17.3:pill?,17.5:answers-seen,19.3:reply=no,20.7:pill?,20.9:answers-seen,22.7:reply=no,24.1:pill?,24.3:answers-seen,26.1:reply=no,27.5:pill?,27.7:answers-seen,29.5:reply=no,30.9:pill?,31.1:answers-seen,32.9:reply=no,34.3:pill?,34.5:answers-seen,36.3:reply=no,38.7:pill?,38.9:shot=done" "$site/index.html"
   kill $srv 2>/dev/null
   local pills; pills=$(grep -F '[poke] pill ' "$log")
   nth() { sed -n "$1p" <<<"$pills"; }
-  if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true'; then ok "it is over the page while it works"; else bad "no pill: $(nth 1)"; fi
-  if nth 2 | grep -q 'shape=Line .*window=None'; then ok "minimized, nothing is over the page"; else bad "minimized: $(nth 2)"; fi
-  if nth 3 | grep -q 'shape=Grown .*window=Some.*Press “Confirm booking” on 127.0.0.1?'; then ok "it grows back for a press that books"; else bad "not held: $(nth 3)"; fi
-  if nth 4 | grep -q 'It changed. Press “Confirm booking”'; then ok "a yes is not to a price that changed since"; else bad "pressed at another price: $(nth 4)"; fi
-  if nth 5 | grep -q 'Press “Pay £9.99 monthly”'; then ok "a payment by the month is held"; else bad "not held: $(nth 5)"; fi
-  if nth 6 | grep -q 'Press “Continue”'; then ok "a form that takes a card is held whatever its button says"; else bad "not held: $(nth 6)"; fi
-  if nth 7 | grep -q 'Press “Delete my account”'; then ok "a button that is only an icon is held by its name"; else bad "not held: $(nth 7)"; fi
-  if nth 8 | grep -q 'Press “Pay now”'; then ok "a form that goes nowhere is no search"; else bad "not held: $(nth 8)"; fi
-  if nth 9 | grep -q 'Send this message'; then ok "a send button with no name is held"; else bad "not held: $(nth 9)"; fi
-  if nth 10 | grep -q 'Send this message'; then ok "Return in a message box is held, whatever button is beside it"; else bad "not held: $(nth 10)"; fi
-  if nth 11 | grep -q 'shape=Grown phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 11)"; fi
+  if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true deaf=false'; then ok "it is over the page while it works, and takes the mouse"; else bad "no pill: $(nth 1)"; fi
+  local placed; placed=$(nth 2 | sed -E 's/.*window=Some\(\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\]\).*/\1 \2 \3 \4/')
+  local page; page=$(nth 2 | sed -E 's/.*page=\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\].*/\1 \2 \3 \4/')
+  if nth 2 | grep -q 'shape=Pill .*shown=true' && python3 -I -c 'import sys; w, p = ([float(x) for x in s.split()] for s in sys.argv[1:]); sys.exit(not (w[0] - p[0] == 40 and w[1] - p[1] == 60))' "$placed" "$page" 2>/dev/null; then ok "moved, its window is 40 and 60 points from the page's corner"; else bad "moved: $(nth 2)"; fi
+  local opened; opened=$(nth 3 | sed -E 's/.*window=Some\(\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\]\).*/\1 \2 \3 \4/')
+  if python3 -I -c 'import sys; a, b = ([float(x) for x in s.split()] for s in sys.argv[1:]); sys.exit(not (abs(a[0]-b[0]) < 2 and abs(a[1]-b[1]) < 2 and b[3] > a[3] + 60))' "$placed" "$opened" 2>/dev/null; then ok "opened, the card grows from the corner it was put at"; else bad "opened: $(nth 3)"; fi
+  if nth 4 | grep -q 'shape=Card .*window=Some.*Press “Confirm booking” on 127.0.0.1?'; then ok "it grows back for a press that books"; else bad "not held: $(nth 4)"; fi
+  if nth 5 | grep -q 'It changed. Press “Confirm booking”'; then ok "a yes is not to a price that changed since"; else bad "pressed at another price: $(nth 5)"; fi
+  if nth 6 | grep -q 'Press “Pay £9.99 monthly”'; then ok "a payment by the month is held"; else bad "not held: $(nth 6)"; fi
+  if nth 7 | grep -q 'Press “Continue”'; then ok "a form that takes a card is held whatever its button says"; else bad "not held: $(nth 7)"; fi
+  if nth 8 | grep -q 'Press “Delete my account”'; then ok "a button that is only an icon is held by its name"; else bad "not held: $(nth 8)"; fi
+  if nth 9 | grep -q 'Press “Pay now”'; then ok "a form that goes nowhere is no search"; else bad "not held: $(nth 9)"; fi
+  if nth 10 | grep -q 'Send this message'; then ok "a send button with no name is held"; else bad "not held: $(nth 10)"; fi
+  if nth 11 | grep -q 'Send this message'; then ok "Return in a message box is held, whatever button is beside it"; else bad "not held: $(nth 11)"; fi
+  if nth 12 | grep -q 'shape=Card phase=Answered'; then ok "the answer brings it back"; else bad "no answer: $(nth 12)"; fi
   if grep -qF 'pressed: basket search read-more confirm' "$said" && ! grep -qE 'pressed:[a-z -]*(next|trash|hash|sent|plane|monthly)' "$said"; then ok "what looks was pressed, a yes was, a no was not"; else bad "pressed: $(grep -o 'pressed:[a-z -]*' "$said" | tail -1)"; fi
   if [ "$(grep -c 'just added to your task: .*only with parking' "$said")" = 1 ]; then ok "what was added reached the agent, once"; else bad "added words: $(grep -c 'only with parking' "$said")"; fi
 }

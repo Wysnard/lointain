@@ -1,50 +1,68 @@
 [
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Works if self.minimized => Shape::Line,",
-  "replace": "Phase::Works if self.minimized => Shape::Hidden,",
-  "why": "a minimized run is nowhere"
+  "find": "Phase::Works if self.open => Shape::Card,\n            Phase::Works => Shape::Pill,",
+  "replace": "Phase::Works => Shape::Pill,",
+  "why": "a card the person opened does not stay"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,",
-  "replace": "Phase::Asks(_) if self.minimized => Shape::Line,",
-  "why": "a minimized run does not grow for a new question"
+  "find": "            Phase::Works => Shape::Pill,",
+  "replace": "            Phase::Works => Shape::Hidden,",
+  "why": "a run at work is nowhere"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,",
+  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Pill,",
+  "replace": "Phase::Asks(_) if self.put_off.is_some() => Shape::Pill,",
+  "why": "a new question does not open after one was made small"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Pill,",
   "replace": "Phase::Asks(id) if self.put_off == Some(id) => Shape::Hidden,",
-  "why": "a question put off is nowhere"
+  "why": "a question made small is nowhere"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Asks(_) => Shape::Grown,",
-  "replace": "Phase::Asks(_) => Shape::Pill,",
-  "why": "a question comes up as a line of words"
+  "find": "            Phase::Asks(_) => Shape::Card,",
+  "replace": "            Phase::Asks(_) => Shape::Pill,",
+  "why": "a question comes up as one line"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Answered | Phase::Failed => Shape::Grown,",
-  "replace": "Phase::Answered | Phase::Failed => Shape::Pill,",
-  "why": "an ending comes back as one line"
+  "find": "            Phase::Answered | Phase::Failed => Shape::Card,",
+  "replace": "            Phase::Answered | Phase::Failed => Shape::Pill,",
+  "why": "an ending comes up as one line"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Answered | Phase::Failed if self.closed => Shape::Hidden,",
-  "replace": "",
-  "why": "a closed ending stays"
+  "find": "        self.open = false;\n        match phase",
+  "replace": "        match phase",
+  "why": "made small, it opens again by itself"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Works => self.minimized = true,",
-  "replace": "Phase::Works => {}",
-  "why": "Minimize does nothing"
+  "find": "            Phase::Asks(_) => self.put_off = None,",
+  "replace": "            Phase::Asks(_) => (self.put_off, self.open) = (None, true),",
+  "why": "a question answered leaves the card open"
  },
  {
   "file": "crates/core/src/agent_pill.rs",
-  "find": "Phase::Answered | Phase::Failed => self.closed = true,",
-  "replace": "Phase::Answered | Phase::Failed => self.minimized = true,",
-  "why": "Close does nothing to an ending"
+  "find": "(self.open, self.shrunk) = (true, false),",
+  "replace": "self.open = true,",
+  "why": "an ending made small does not open"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "        if phase.over() {\n            (self.open",
+  "replace": "        {\n            (self.open",
+  "why": "work can be closed"
+ },
+ {
+  "file": "crates/core/src/agent_pill.rs",
+  "find": "(self.open, self.closed) = (false, true);",
+  "replace": "self.open = false;",
+  "why": "the cross does nothing"
  }
 ]

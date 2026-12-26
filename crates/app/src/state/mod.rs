@@ -35,8 +35,6 @@ pub enum BarMode {
     Edit,
     /// Cmd+F: find in page (see `find.rs`).
     Find,
-    /// ⌥↵: the card of this Space's agent (see `agent_pill.rs`).
-    Agent,
     /// "Split with…": pick another tab of this space to show beside this one.
     SplitWith,
     /// ⌥⌘T: what you pick opens beside this tab, in a split.

@@ -302,25 +302,25 @@ note = "The selection leaves the list for the agent's line, so it is clear where
 name = "Keep browsing"
 scene = "agent-pill"
 mark = "agent-pill"
-note = "A pill says what the agent is doing, and the person stays on their page. Its tabs are in a folder under theirs, and take none of the numbers ⌘1 to ⌘9 go by."
+note = "One line says what the agent is doing, and the person stays on their page. Its tabs are in a folder under theirs, and take none of the numbers ⌘1 to ⌘9 go by."
 
 [[journey.row.step]]
 name = "Out of the way"
-scene = "agent-pill-minimized"
-mark = "agent-minimized"
-note = "Minimized, it is a line in the sidebar and nothing is over the page. It does not come back for progress."
+scene = "agent-pill-moved"
+mark = "agent-pill"
+note = "Dragged, it stays where it is put, in every Space and after a restart. It does not grow for progress."
 
 [[journey.row.step]]
 name = "It needs a yes"
 scene = "agent-pill-asks"
-mark = "agent-pill"
-note = "It grows back before a risky step, without taking the keys. Put off, it waits as “Needs you”."
+mark = "agent-card"
+note = "It opens before a risky step, without taking the keys. Made small, it waits as “Needs you”."
 
 [[journey.row.step]]
 name = "Look in, add something"
 scene = "agent-card"
 mark = "agent-card"
-note = "⌥↵ opens it: what it found in each tab, and a field to add to the task while it works."
+note = "A press or ⌥↵ opens it with the caret in its field: what it found in each tab, and room to add to the task while it works. It stays open until it is made small."
 
 [[journey.row.step]]
 name = "Ask for something else"
@@ -331,19 +331,25 @@ note = "One agent a Space: new words join its task, or come next."
 [[journey.row.step]]
 name = "It answers"
 scene = "agent-pill-answered"
-mark = "agent-pill"
-note = "The pill grows with the answer, and its folder closes. The keys stay in the page."
+mark = "agent-card"
+note = "The card opens with the answer, and its folder closes. The keys stay in the page."
 
 [[journey.row.step]]
-name = "The whole answer"
+name = "Beside the page"
+scene = "agent-card-moved"
+mark = "agent-card"
+note = "The answer stays open while the person goes on browsing with it. Its head moves it off what they read."
+
+[[journey.row.step]]
+name = "Ask for more"
 scene = "agent-card-answered"
 mark = "agent-card"
-note = "The rest of the answer, its tabs and a follow-up."
+note = "A press on its field, or ⌥↵, and what is typed is a follow-up. The next answer comes on the same card."
 
 [[journey.row.step]]
 name = "It could not run"
 scene = "agent-pill-signed-out"
-mark = "agent-pill"
+mark = "agent-card"
 note = "Why, and the one thing to do. The request is kept."
 
 [[journey.row.step]]
@@ -359,25 +365,25 @@ from = "Hand it a task"
 [[journey.row.step]]
 name = "Not installed"
 scene = "ask-not-installed"
-mark = "agent-pill"
+mark = "agent-card"
 note = "Without an agent on this Mac, the pill says so and offers how to install one."
 
 [[journey.row.step]]
 name = "Plan's limit"
 scene = "ask-limit"
-mark = "agent-pill"
+mark = "agent-card"
 note = "It says the limit was reached and quotes when it resets."
 
 [[journey.row.step]]
 name = "Offline"
 scene = "ask-offline"
-mark = "agent-pill"
+mark = "agent-card"
 note = "It could not reach its server. Check the connection, then run it again."
 
 [[journey.row.step]]
 name = "Could not finish"
 scene = "ask-failed"
-mark = "agent-pill"
+mark = "agent-card"
 note = "For anything else, the agent's own error is quoted and Run again is one click away."
 
 [[journey.row.step]]
@@ -1062,13 +1068,13 @@ note = "It can say its step in a few words, always quoted as its own."
 [[journey.row.step]]
 name = "It asks"
 scene = "agent-asks"
-mark = "agent-pill"
+mark = "agent-card"
 note = "One question at a time, with two answers. The answer goes to the agent only."
 
 [[journey.row.step]]
 name = "Handed back"
 scene = "agent-handed-back"
-mark = "agent-pill"
+mark = "agent-card"
 note = "When it is done, the pill says what it found. Closing it lets the folder go, with Undo; the folder's menu keeps it."
 
 [[journey.row.step]]
@@ -1177,8 +1183,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "sidebar-command-held" = ["sidebar-command-held-split"]
 "copy-hint" = ["copy-hint-long", "copy-hint-private", "copy-hint-private-short", "copy-hint-custom", "copy-hint-right", "copy-hint-peek"]
 "agent-pill" = ["agent-pill-notice", "agent-pill-split", "ask-starting", "ask-running"]
-"agent-pill-minimized" = ["agent-pill-strip", "agent-pill-put-off"]
-"agent-pill-asks" = ["agent-pill-held", "agent-card-asks", "ask-asking"]
+"agent-pill-asks" = ["agent-pill-put-off", "agent-pill-held", "agent-card-asks", "ask-asking"]
 "agent-pill-answered" = ["agent-pill-answered-collapsed", "agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
 "agent-card-answered" = ["agent-card-long", "ask-answer"]
 "agent-pill-signed-out" = ["ask-signed-out"]

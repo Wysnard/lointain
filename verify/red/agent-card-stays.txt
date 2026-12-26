@@ -1,0 +1,40 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- ask_agent::
+# defect: crates/app/src/agent_pill.rs:619 edit: going back to the page makes the card small
+# exit: 101
+# digest: f097bea624e2b579
+FAIL  agent-card-stays. a planted defect made the check fail at crates/app/src/agent_pill.rs:619: edit: going back to the page makes the card small (exit 101)
+running 52 tests
+........................... 27/52
+ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut --- FAILED
+.......... 38/52
+ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft --- FAILED
+ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it --- FAILED
+............
+failures:
+
+---- ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut stdout ----
+
+thread 'ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut' (21814944) panicked at crates/app/tests/ui_flows/ask_agent.rs:1176:5:
+the answer is still there, beside it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft stdout ----
+
+thread 'ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft' (21814956) panicked at crates/app/tests/ui_flows/ask_agent.rs:863:5:
+beside the page it went to, which has the keys
+
+---- ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it stdout ----
+
+thread 'ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it' (21814957) panicked at crates/app/tests/ui_flows/ask_agent.rs:294:5:
+back to the page, with the keyboard alone
+
+
+failures:
+    ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut
+    ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft
+    ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it
+
+test result: FAILED. 49 passed; 3 failed; 0 ignored; 0 measured; 437 filtered out; finished in 6.34s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

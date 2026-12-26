@@ -830,7 +830,7 @@ impl State {
         if self.bar.open && self.bar.mode == BarMode::Find && mode != BarMode::Find {
             crate::find::stop_active(self);
         }
-        crate::agent_pill::closing(self);
+        crate::agent_pill::leave_keys(self);
         crate::sidebar_keys::end(self);
         self.close_link_preview_quiet();
         self.peek.hide_now();
@@ -851,7 +851,7 @@ impl State {
         self.private_info_open = false;
         let start = match mode {
             BarMode::Edit => self.b.active_tab().map(|t| t.url.clone()).unwrap_or_default(),
-            BarMode::NewTab | BarMode::Find | BarMode::Agent | BarMode::SplitWith | BarMode::NewSplit => String::new(),
+            BarMode::NewTab | BarMode::Find | BarMode::SplitWith | BarMode::NewSplit => String::new(),
         };
         self.engine.send(Command::ClosePopover);
         let mut q = TextEdit::new(&start);
@@ -900,8 +900,8 @@ impl State {
         if !self.bar.open {
             return;
         }
-        crate::agent_pill::closing(self);
         self.bar.open = false;
+        crate::agent_pill::uncovered(self, tx);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;

@@ -1,5 +1,35 @@
 [
  {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "Phase::Asks(id) if answers == Some(id) =>",
+  "replace": "Phase::Asks(id) =>",
+  "why": "an addition being typed answers a question that has just come up"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "            (k.answers, k.sel) = (None, usize::MAX);\n        }\n        k.was = is;",
+  "replace": "            k.answers = None;\n        }\n        k.was = is;",
+  "why": "the tab that was chosen becomes the yes"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "filter(|(_, p, _)| p.over() && read(s, s.b.active_space))",
+  "replace": "filter(|(_, p, _)| p.over())",
+  "why": "a press closes an answer nobody read"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "k.pill.is_open() && k.pill.shape(p) == Shape::Card,",
+  "replace": "false,",
+  "why": "the open card becomes the next task's"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "                    self.drafts.insert(was.fid, was.typed.text.clone());",
+  "replace": "",
+  "why": "words typed for one task are lost to the next"
+ },
+ {
   "file": "crates/app/src/agent_task.rs",
   "find": "l.told += new.len();",
   "replace": "l.told += 0;",
@@ -31,24 +61,6 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "Phase::Asks(id) if s.pills.answers == Some(id) =>",
-  "replace": "Phase::Asks(id) =>",
-  "why": "an addition being typed answers a question that has just come up"
- },
- {
-  "file": "crates/app/src/agent_pill.rs",
-  "find": "        s.pills.answers = None;\n        s.bar.sel = usize::MAX;\n        changed = true;",
-  "replace": "        changed = true;",
-  "why": "the tab that was chosen becomes the yes"
- },
- {
-  "file": "crates/app/src/agent_pill.rs",
-  "find": ".filter(|(_, p, _)| !p.over() || read(s, s.b.active_space))",
-  "replace": "",
-  "why": "Escape closes an answer nobody read"
- },
- {
-  "file": "crates/app/src/agent_pill.rs",
   "find": "    matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())",
   "replace": "    (i < list.len()).then_some(i + 1)",
   "why": "⌘1 answers a question"
@@ -58,11 +70,5 @@
   "find": " && now < g.until_ms && target.agreed(&g.told)",
   "replace": " && now < g.until_ms",
   "why": "a yes covers another price"
- },
- {
-  "file": "crates/app/src/agent_pill.rs",
-  "find": "    if card_open(s) && s.pills.card.is_some_and(|(sp, _)| sp == space) {\n        return true;\n    }\n",
-  "replace": "",
-  "why": "the open card becomes the next task's"
  }
 ]

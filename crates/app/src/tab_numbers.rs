@@ -60,9 +60,10 @@ pub fn on_used(s: &mut State) {
     s.tab_numbers.due = None;
 }
 
-/// The open bar runs its own rows with ⌘1 to ⌘9 (not Find, which has none).
+/// The open bar runs its own rows with ⌘1 to ⌘9 (not Find, which has none), and so does the
+/// agent's card while it has the keys.
 fn bar_has_digits(s: &State) -> bool {
-    s.bar.open && s.bar.mode != BarMode::Find
+    (s.bar.open && s.bar.mode != BarMode::Find) || crate::agent_pill::has_keys(s)
 }
 
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {

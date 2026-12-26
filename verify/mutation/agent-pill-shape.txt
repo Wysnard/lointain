@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_pill::
 mutate agent-pill-shape
 files crates/core/src/agent_pill.rs
-planted 8 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
+planted 11 edits from the list you wrote.
+killed    11. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 8 caught of the defects that ran, 100%.
+score     11 of 11 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,11 +13,14 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_pill.rs:59  edit: a minimized run is nowhere. exit 101
-  killed    crates/core/src/agent_pill.rs:61  edit: a minimized run does not grow for a new question. exit 101
-  killed    crates/core/src/agent_pill.rs:61  edit: a question put off is nowhere. exit 101
-  killed    crates/core/src/agent_pill.rs:62  edit: a question comes up as a line of words. exit 101
-  killed    crates/core/src/agent_pill.rs:64  edit: an ending comes back as one line. exit 101
-  killed    crates/core/src/agent_pill.rs:63  edit: a closed ending stays. exit 101
-  killed    crates/core/src/agent_pill.rs:72  edit: Minimize does nothing. exit 101
-  killed    crates/core/src/agent_pill.rs:77  edit: Close does nothing to an ending. exit 101
+  killed    crates/core/src/agent_pill.rs:61  edit: a card the person opened does not stay. exit 101
+  killed    crates/core/src/agent_pill.rs:62  edit: a run at work is nowhere. exit 101
+  killed    crates/core/src/agent_pill.rs:63  edit: a new question does not open after one was made small. exit 101
+  killed    crates/core/src/agent_pill.rs:63  edit: a question made small is nowhere. exit 101
+  killed    crates/core/src/agent_pill.rs:64  edit: a question comes up as one line. exit 101
+  killed    crates/core/src/agent_pill.rs:67  edit: an ending comes up as one line. exit 101
+  killed    crates/core/src/agent_pill.rs:87  edit: made small, it opens again by itself. exit 101
+  killed    crates/core/src/agent_pill.rs:80  edit: a question answered leaves the card open. exit 101
+  killed    crates/core/src/agent_pill.rs:81  edit: an ending made small does not open. exit 101
+  killed    crates/core/src/agent_pill.rs:97  edit: work can be closed. exit 101
+  killed    crates/core/src/agent_pill.rs:98  edit: the cross does nothing. exit 101

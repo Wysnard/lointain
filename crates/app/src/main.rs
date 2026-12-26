@@ -267,6 +267,7 @@ fn main() {
         }
     }
     state.saved_window = files::read_window(&dir);
+    state.pills.place = files::read_agent_place(&dir);
     state.apply_config();
     state.apply_theme();
     let priority_hosts: std::collections::HashSet<String> = state

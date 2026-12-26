@@ -7,24 +7,6 @@
  },
  {
   "file": "crates/docs/src/live_pill.rs",
-  "find": "(r.phase, r.answer, r.just) = (Some(Phase::Works), Some(how), true);\n        self.close();",
-  "replace": "(r.phase, r.answer, r.just) = (Some(Phase::Works), Some(how), true);",
-  "why": "the card stays open after an answer"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "            self.front_mut().pill.put_away(phase);\n        }\n        self.close();\n        self.bring_the_other();",
-  "replace": "            self.front_mut().pill.put_away(phase);\n        }\n        self.bring_the_other();",
-  "why": "minimizing leaves the card open"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "        self.front_mut().pill.collapse(Phase::Answered);",
-  "replace": "",
-  "why": "collapse does nothing"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
   "find": "self.runs.len() > 1 && self.front().phase == Some(Phase::Works)",
   "replace": "self.runs.len() > 1",
   "why": "the next agent is shown over a question"
@@ -34,24 +16,6 @@
   "find": "self.here().is_none() && self.runs.len() > 1",
   "replace": "self.runs.len() > 9",
   "why": "an agent at work stays behind one that is gone"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "            Key::Escape => self.dismiss(),",
-  "replace": "            Key::Escape => {}",
-  "why": "Escape does nothing"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "            if self.card { self.put_away() } else { self.open() }",
-  "replace": "            self.open()",
-  "why": "⌥↵ does not put the card away"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "        if self.here().is_some() {\n            self.front_mut().pill.expand();\n            (self.card, self.sel) = (true, None);\n        }",
-  "replace": "        (self.card, self.sel) = (true, None);",
-  "why": "a card opens about nothing"
  },
  {
   "file": "crates/docs/src/live_pill.rs",
@@ -73,12 +37,6 @@
  },
  {
   "file": "crates/docs/src/live_pill.rs",
-  "find": "self.typed.text.trim().is_empty() && self.here().is_some_and(|(p, _)| p.over())",
-  "replace": "self.here().is_some_and(|(p, _)| p.over())",
-  "why": "Escape throws words away with the answer"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
   "find": "                r.heard = false;",
   "replace": "",
   "why": "what was added is heard at once"
@@ -94,5 +52,41 @@
   "find": "matches!(rows[*i], Row::Page(_)) && char::from_digit",
   "replace": "char::from_digit",
   "why": "⌘0 answers a question"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "        (self.keys, self.sel) = (false, None);\n",
+  "replace": "        self.shrink();\n",
+  "why": "a press on the page makes the card small"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            self.front_mut().pill.shrink(phase);\n        }\n        self.settle();",
+  "replace": "            self.front_mut().pill.shrink(phase);\n        }",
+  "why": "made small, it still has the keys"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            Key::Escape => self.shrink(),",
+  "replace": "            Key::Escape => {}",
+  "why": "Escape does nothing"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "if self.keys { self.leave() } else { self.open() }",
+  "replace": "self.open()",
+  "why": "⌥↵ does not go back to the page"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            self.front_mut().pill.open(phase);\n            (self.keys",
+  "replace": "            (self.keys",
+  "why": "a press gives the keys to one line"
+ },
+ {
+  "file": "crates/docs/src/live_pill.rs",
+  "find": "            self.front_mut().pill.close(phase);",
+  "replace": "",
+  "why": "the cross does nothing"
  }
 ]

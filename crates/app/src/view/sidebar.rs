@@ -499,8 +499,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         |_, _| true,
         |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
     );
-    // The agent of this Space, out of the way.
-    c = c.under(crate::agent_pill::line(s, l).map(|line| drag::nowhere(s, line)));
     let mut c = c
         .foot(dots)
         .over(crate::appearance::panel(s, l, reduced_transparency, win_h).map(|p| drag::nowhere(s, p)))
@@ -535,7 +533,7 @@ fn sidebar_plan_height(s: &State, win_h: f32) -> f32 {
 }
 
 /// The sidebar's fixed chrome that always comes first: Spaces footer with its bottom inset,
-/// selection tray, a minimized agent, top toolbar, address and the minimum usable tab list, with their gaps.
+/// selection tray, top toolbar, address and the minimum usable tab list, with their gaps.
 fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let gap = 10.0_f32;
     let pt = if peeking { 8.0 } else { 0.0 };
@@ -544,9 +542,6 @@ fn sidebar_chrome_min(s: &State, peeking: bool, has_tray: bool) -> f32 {
     let mut outer = pt + pb + foot;
     if has_tray {
         outer += 36.0 + gap;
-    }
-    if crate::agent_pill::minimized(s) {
-        outer += crate::agent_pill::LINE_H + gap;
     }
     if !peeking {
         outer += 38.0 + gap; // top toolbar

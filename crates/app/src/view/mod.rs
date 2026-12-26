@@ -328,9 +328,6 @@ fn collapsed_strip(s: &State, l: &Look, v: f32, win_w: f32) -> El {
         .key("strip-right")
         .gap(4.0)
         .center_y();
-    if let Some(agent) = crate::agent_pill::strip(s, l, win_w >= 900.0) {
-        right_group = right_group.child(agent);
-    }
     if let Some(zb) = strip_zoom {
         right_group = right_group.child(zb);
     }

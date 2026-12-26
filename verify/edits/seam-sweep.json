@@ -1279,8 +1279,8 @@
  },
  {
   "file": "crates/app/src/lib.rs",
-  "find": "            s.engine.host(Host::Overlay(n, true));",
-  "replace": "            { let _ = (&(Host::Overlay(n, true)),); };",
+  "find": "            && let Some(n) = w.window_number()\n        {\n            s.engine.host(Host::Overlay(n, true));",
+  "replace": "            && let Some(n) = w.window_number()\n        {\n            { let _ = (&(Host::Overlay(n, true)),); };",
   "why": "crates/app/src/lib.rs:1132 s.engine.host(Host::Overlay(n, true)) does nothing"
  },
  {
