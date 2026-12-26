@@ -498,8 +498,8 @@ fn the_bar_shows_what_a_handed_back_run_found_on_its_keep_row() {
 }
 
 /// After a hand-back, the careful answer is the easy one (review r2 F1, F2): an empty ⌘T leads
-/// with the waiting folder, "keep" and Enter keeps it (not the tab you are on), and the row
-/// itself carries Keep and Let go.
+/// with the waiting folder, "keep" and Enter keeps it (not the tab you are on), and Let go
+/// answers the other.
 #[test]
 fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     let (mut a, mut b) = (FolderId(0), FolderId(0));
@@ -524,12 +524,7 @@ fn a_handed_back_folder_is_answered_from_an_empty_bar_keep_enter_or_its_row() {
     type_str(&mut rt, "keep “fl");
     press(&mut rt, Key::Enter, false);
     assert_eq!(rt.state.b.current().folder(a).map(|f| f.section), Some(Section::Kept));
-    // The row's own Let go answers the other: it shows on hover.
-    let r = rect_of(&rt, &format!("folder-{}", b.0)).unwrap();
-    rt.pointer_move(r[0] + 20.0, r[1] + r[3] * 0.5);
-    frames(&mut rt);
-    rect_of(&rt, &format!("folder-let-go-{}", b.0)).expect("Let go shows on hover");
-    click_key(&mut rt, &format!("folder-let-go-{}", b.0));
+    bar(&mut rt, "Let go of “Hotels”");
     assert!(rt.state.b.current().folder(b).is_none());
 }
 

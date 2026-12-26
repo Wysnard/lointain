@@ -878,10 +878,10 @@ examples! {
             sidebar::tab_cell(row, false, true)
         };
         let inside = sidebar::folder_tabs(l, vec![tab("Mushroom risotto"), tab("Focaccia, slowly")], Some(green));
-        let pages = (0..3).map(|_| sidebar::page_icon(l, &icons::GLOBE, l.space, sidebar::PEEK_ICON)).collect();
+        let pages = ["Trains", "Huts", "Weather"].map(|site| sidebar::page_letter(l, site, l.space, sidebar::PEEK_ICON)).into();
         col().w(248.0)
             .child(folder("Recipes", true)).child(inside)
-            .child(folder("Trips", false).child(sidebar::folder_peek(l, pages, 1)))
+            .child(folder("Trips", false).child(sidebar::folder_peek(l, pages, 2)))
     }
 
     /// The Spaces

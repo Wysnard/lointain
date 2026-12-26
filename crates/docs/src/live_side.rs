@@ -436,8 +436,8 @@ fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
     let own = f.color.as_ref().map(|_| lointain_ui::color(f.color(sp, &l.t)));
     let mut r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_body(l, f.name.clone(), own, f.open, lit));
     if !f.open && !f.tabs.is_empty() {
-        let shown = sidebar::peek_shown(f.tabs.len(), false);
-        let pages = f.tabs[..shown].iter().map(|_| page_icon(l, l.space, sidebar::PEEK_ICON, false)).collect();
+        let shown = sidebar::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
+        let pages = f.tabs[..shown].iter().map(|t| sidebar::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, sidebar::PEEK_ICON)).collect();
         r = r.child(sidebar::folder_peek(l, pages, f.tabs.len() - shown));
     }
     let mut r = sidebar::tab_row_fill(r, l, RowFill::Rest);

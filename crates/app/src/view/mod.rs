@@ -522,60 +522,95 @@ fn nav_sidebar_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::na
     b
 }
 
-/// A favicon, or the host's first letter on the space colour when the page gave none.
+/// A page's icon, or a globe on the space colour when it gave none.
 pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
+    own_icon(s, l, id, size).unwrap_or_else(|| lointain_ui::sidebar::page_icon(l, &icons::GLOBE, page_colour(s, l, id), size))
+}
+
+/// The end of a closed folder's row: its first pages' icons, as many as leave the name its room in a
+/// row `room` wide, and how many more there are. `None` for a folder with no tab.
+pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, room: f32) -> Option<El> {
+    use lointain_ui::sidebar::{PEEK_ICON, folder_peek, page_letter, peek_shown};
+    if f.tabs.is_empty() {
+        return None;
+    }
+    let shown = peek_shown(&f.name, f.tabs.len(), room);
+    let icon = |&id: &TabId| {
+        own_icon(s, l, id, PEEK_ICON).unwrap_or_else(|| {
+            let site = s.b.tab(id).and_then(|t| url::host(&t.url)).unwrap_or_default();
+            page_letter(l, &site, page_colour(s, l, id), PEEK_ICON)
+        })
+    };
+    Some(folder_peek(l, f.tabs[..shown].iter().map(icon).collect(), f.tabs.len() - shown))
+}
+
+/// What a closed folder holds, in words: "Dolomites, Alta Via 1 maps and 3 more".
+pub(crate) fn folder_holds(s: &State, f: &lointain_core::Folder) -> String {
+    let first: Vec<String> = f.tabs.iter().take(3).filter_map(|&id| s.b.tab(id)).map(|t| t.label()).collect();
+    match (f.tabs.len() - first.len(), first.split_last()) {
+        (0, Some((last, rest))) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        (0, _) => first.join(", "),
+        (more, _) => format!("{} and {more} more", first.join(", ")),
+    }
+}
+
+/// The colour a page with no icon stands on.
+fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
+    if s.b.is_private(id) {
+        crate::private::mark(l)
+    } else {
+        s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp))
+    }
+}
+
+/// The icon a page has of its own.
+fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     if s.is_settings_tab(id) {
         let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
         let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
-        return row()
+        return Some(row()
             .size(size, size)
             .center()
             .radius(size * 0.28)
             .fill(bg)
-            .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg));
+            .child(icon(&icons::SETTINGS, (size * 0.72).max(11.0)).color(fg)));
     }
     if let Some(t) = s.b.tab(id)
         && let Some(ext_id) = crate::extensions::extension_id_of_url(&t.url)
     {
         let name = s.extensions.iter().find(|e| e.id == ext_id).map(|e| e.name.as_str()).unwrap_or("Extension");
-        return crate::extensions::glyph(s, l, ext_id, name, size);
+        return Some(crate::extensions::glyph(s, l, ext_id, name, size));
     }
     if s.is_history_tab(id) {
         let bg = if l.dark { l.space.alpha(0.24) } else { crate::look::mix_oklab(l.surface, l.space, 0.24) };
         let fg = if l.dark { l.space } else { crate::look::mix_oklab(l.space, l.ink, 0.48) };
-        return row()
+        return Some(row()
             .size(size, size)
             .center()
             .radius(size * 0.28)
             .fill(bg)
-            .child(icon(&icons::HISTORY, (size * 0.72).max(11.0)).color(fg));
+            .child(icon(&icons::HISTORY, (size * 0.72).max(11.0)).color(fg)));
     }
     if let Some(px) = s.icon(id) {
-        return el().size(size, size).radius(3.0).pixels(px);
+        return Some(el().size(size, size).radius(3.0).pixels(px));
     }
-    let c = if s.b.is_private(id) {
-        crate::private::mark(l)
-    } else {
-        s.b.tab(id).and_then(|t| s.b.space(t.space)).map_or(l.space, |sp| l.space_of(sp))
-    };
+    let c = page_colour(s, l, id);
     let (bg, glyph) = if l.dark {
         (c.alpha(0.24), c)
     } else {
         (crate::look::mix_oklab(l.surface, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.ink, 0.58))
     };
     if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
-        return row()
+        return Some(row()
             .size(size, size)
             .center()
             .radius(size * 0.28)
             .fill(bg)
-            .child(icon(&icons::DOCUMENT, (size * 0.78).max(12.0)).color(glyph));
+            .child(icon(&icons::DOCUMENT, (size * 0.78).max(12.0)).color(glyph)));
     }
     let host = s.b.tab(id).and_then(|t| url::host(&t.url));
-    if let Some(px) = host.as_deref().and_then(icons::host_pixels) {
-        return icons::brand_el(px, size, (size * 0.22).max(3.0));
-    }
-    lointain_ui::sidebar::page_icon(l, &icons::GLOBE, c, size)
+    let px = host.as_deref().and_then(icons::host_pixels)?;
+    Some(icons::brand_el(px, size, (size * 0.22).max(3.0)))
 }
 
 /// What the address pill says: the site's host, Chromium's own pages in full

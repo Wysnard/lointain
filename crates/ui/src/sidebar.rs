@@ -329,6 +329,14 @@ pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El
     row().size(size, size).center().radius(size * 0.28).fill(fill).child(icon(glyph, (size * 0.72).max(11.0)).color(ink))
 }
 
+/// The icon of a page that has none of its own where only icons stand, with no title beside them:
+/// the first letter of its `site` on the Space's colour, so two of them can be told apart.
+pub fn page_letter(l: &Look, site: &str, colour: Color, size: f32) -> El {
+    let (fill, ink) = if l.dark { (colour.alpha(0.24), colour) } else { (mix_oklab(l.surface, colour, 0.30).alpha(0.88), mix_oklab(colour, l.ink, 0.58)) };
+    let letter: String = site.trim_start_matches("www.").chars().next().into_iter().flat_map(char::to_uppercase).collect();
+    row().size(size, size).center().radius(size * 0.28).fill(fill).child(text(letter).font(l.font(size * 0.68, 650.0)).color(ink))
+}
+
 /// The leading 21×23 mark button (keep, release, return to the original address) around `glyph`.
 pub fn mark_button(l: &Look, glyph: El) -> El {
     row()
@@ -517,37 +525,48 @@ pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, ope
         .child(text(name.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0))
 }
 
-/// How many page icons a closed folder shows at most.
-pub const PEEK_MAX: usize = 3;
+/// How many page icons a closed folder shows at most when more are left to count.
+const PEEK_MAX: usize = 3;
 /// How large each of them is.
 pub const PEEK_ICON: f32 = 14.0;
 
-/// How many of a folder's `tabs` show their icon while it is closed. One fewer when an agent's
-/// `mark` is beside them, for the name's room, unless "+1" would take the place it frees.
-pub fn peek_shown(tabs: usize, mark: bool) -> usize {
-    match tabs {
-        0..=PEEK_MAX => tabs,
-        _ => PEEK_MAX - usize::from(mark),
-    }
+/// How many of a closed folder's `tabs` show their icon, in a row with `room` for the folder: up to
+/// three, or all of four, which take no more room than three and "+1". The name comes first: they
+/// give way, down to the bare count, so that it keeps the room it needs or about twelve letters.
+pub fn peek_shown(name: &str, tabs: usize, room: f32) -> usize {
+    // What the row spends besides the name and the icons: `folder_body`'s lead, the gap and the ends.
+    const AROUND: f32 = 48.0;
+    let floor = (name.chars().count() as f32 * 8.0).min(96.0);
+    let count = 4.0 + 7.5 * (tabs.to_string().len() + 1) as f32;
+    let most = if tabs <= PEEK_MAX + 1 { tabs } else { PEEK_MAX };
+    let fits = |n: usize| {
+        let icons = if n == 0 { 0.0 } else { 2.0 + 18.0 * n as f32 };
+        room - AROUND - icons - if n < tabs { count } else { 0.0 } >= floor
+    };
+    (1..=most).rev().find(|&n| fits(n)).unwrap_or(0)
 }
 
-/// What a closed folder holds: the icons of its first tabs, `PEEK_ICON` large and `PEEK_MAX` at
-/// most, and how many `more` there are.
+/// What a closed folder holds: the icons of its first tabs, 14 pt large, and how many `more` there
+/// are. With no icon, only the count.
 pub fn folder_peek(l: &Look, pages: Vec<El>, more: usize) -> El {
     let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, 0.14), l.ink.alpha(0.12)) } else { (l.surface, l.ink.alpha(0.09)) };
+    let alone = pages.is_empty();
     let chip = |(i, page): (usize, El)| {
         let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
         // Over the one before by its margin only, so no icon is cut.
         if i > 0 { c.ml(-2.0) } else { c }
     };
     let r = row().center_y().shrink_by(0.0).mr(4.0).children(pages.into_iter().enumerate().map(chip).collect::<Vec<_>>());
+    let count = |words: String| text(words).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted).shrink_by(0.0);
     match more {
         0 => r,
-        n => r.child(text(format!("+{n}")).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted).ml(4.0).shrink_by(0.0)),
+        n if alone => r.child(count(n.to_string())),
+        n => r.child(count(format!("+{n}")).ml(4.0)),
     }
 }
 
-/// The button at a folder's end that opens its menu, while the row is lit.
+/// The button that opens a folder's menu, while the row is lit: at its end, before the page icons of
+/// a closed one.
 pub fn folder_more(l: &Look) -> El {
     row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted))
 }

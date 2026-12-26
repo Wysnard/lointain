@@ -1302,9 +1302,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let last = *s.b.current().folder(agent).unwrap().tabs.last().unwrap();
         let _ = s.b.select_tab(last);
     }),
-    // The run's row (`agent_rows.rs`): what the agent says it is doing, a question with its two
-    // buttons, what it found, the question seen from another Space, the sidebar hidden, and from
-    // private browsing.
+    // A run from outside Lointain, on its pill (`agent_pill.rs`): what the agent says it is doing, a
+    // question with its two answers, what it found, and the question seen from another Space and
+    // from private browsing.
     // Nothing said: the line comes from what a tab is doing.
     ("agent-reading", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -1323,25 +1323,26 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
     }),
-    // The longest words a run can put on its row, one of them with nowhere to break.
+    // The longest words a run can put on its pill, one of them with nowhere to break.
     ("agent-asks-long", |s| {
         let (agent, _) = demo_folders(s, false);
         let (reply, _) = std::sync::mpsc::channel();
         let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
         crate::agent_rows::ask(s, agent, question, Some("WWWW WWWWWWWWW WWWW WWWW"), Some("全部サイトで許可しないでください今は"), 3600, 0.0, reply, Default::default());
     }),
-    // Just answered: the row says which button the press landed on.
+    // Just answered: the pill says which button the press landed on.
     ("agent-answered", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
         let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
+        s.agent_rows.desk.see(agent, true, 0);
         crate::agent_rows::answer(s, agent, id, true, 2.0);
     }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
-        let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
-        sidebar_keys::show_on(s, sidebar_keys::Row::Answer(agent, id, true));
+        demo_card(s);
+        s.bar.sel = 0;
     }),
     ("agent-handed-back", |s| {
         let (agent, _) = demo_folders(s, true);
@@ -1357,12 +1358,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_question(s, agent);
         let other = s.b.spaces.iter().find(|x| x.id != s.b.active_space && !x.private).map(|x| x.id).unwrap();
         s.switch_space(other);
-    }),
-    ("agent-asks-hidden", |s| {
-        let (agent, _) = demo_folders(s, false);
-        demo_question(s, agent);
-        s.sidebar = false;
-        s.sidebar_shown = 0.0;
     }),
     // A task handed to the person's own agent from the bar (`agent_task.rs`): the bar's offer,
     // the run as it goes and asks, its answer short and in full, and each way it can fail.
@@ -1542,12 +1537,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_rows::say(s, fid, "comparing the Sunday trains");
         // The site draws its own page over the window's: the agent is where that leaves it seen.
         demo_put_away(s);
-    }),
-    ("ask-keys", |s| {
-        demo_failed(s, Outcome::Offline, None);
-        let fid = s.pills.of(s.b.active_space).expect("the task");
-        let _ = s.b.set_folder_open(s.b.active_space, fid, true);
-        sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Again));
     }),
     ("agent-asks-private", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -3875,6 +3864,7 @@ fn demo_put_away(s: &mut State) {
 
 /// The agent's card, open as ⌥↵ opens it.
 fn demo_card(s: &mut State) {
+    crate::agent_pill::scene_met(s);
     s.bar.open = true;
     s.bar_inline = true;
     s.bar.mode = state::BarMode::Agent;
@@ -4014,6 +4004,7 @@ fn demo_folders(s: &mut State, done: bool) -> (lointain_core::FolderId, lointain
     if done {
         let _ = s.b.hand_back_folder(sp, agent);
         let _ = s.b.set_folder_result(sp, agent, "2 of 3 huts have beds on 15 July. Averau is full.");
+        crate::agent_pill::ended(s, agent);
     } else {
         demo_run(s, agent, 134_000);
     }

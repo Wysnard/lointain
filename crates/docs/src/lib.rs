@@ -406,7 +406,7 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
             &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
             // Usage, then the folders.
             &["LOCK", "PLUS", GLOBE, GLOBE],
-            &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED", GLOBE, GLOBE, GLOBE],
+            &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"],
         ]
         .concat(),
         "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],

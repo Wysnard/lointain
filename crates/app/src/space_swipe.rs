@@ -488,6 +488,7 @@ pub fn pane(s: &State, l: &Look, pane: El) -> El {
 /// handlers: it becomes the real thing the moment the swipe lands.
 fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     use lointain_core::{Folder, Section, TabId};
+    use crate::view::agent_row;
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
     let colour = crate::look::color(sp.color(&s.theme));
@@ -547,13 +548,14 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     let folder = |f: &Folder| -> El {
         let own = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
         let mut header = ui::tab_row(row_h, radius).child(ui::folder_body(l, f.name.clone(), own, f.open, false));
-        if let Some(o) = &f.owner {
-            header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
+        if let Some(mark) = agent_row::mark(l, f.id, f, None) {
+            header = header.child(mark.mr(6.0));
         }
-        if !f.open && !f.tabs.is_empty() && f.owner.as_ref().is_none_or(|o| o.done) {
-            let shown = ui::peek_shown(f.tabs.len(), f.owner.is_some());
-            let pages = f.tabs.iter().take(shown).map(|&t| crate::view::favicon(s, l, t, ui::PEEK_ICON)).collect();
-            header = header.child(ui::folder_peek(l, pages, f.tabs.len() - shown));
+        if !f.open && !f.agent_running() {
+            let room = w - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
+            if let Some(peek) = crate::view::folder_peek(s, l, f, room) {
+                header = header.child(peek);
+            }
         }
         let mut block = col().w_full().child(ui::tab_cell(header, false, false));
         if f.open {

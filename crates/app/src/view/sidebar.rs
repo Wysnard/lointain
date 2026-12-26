@@ -14,7 +14,7 @@ use super::agent_row;
 use super::row_motion;
 use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, space_dot_near_item};
 use super::rows::{kept_tab_row, row_slot, split_row};
-use super::{address_cow, favicon, hand, icon_button, nav_sidebar_button, sidebar_on_right};
+use super::{address_cow, folder_holds, folder_peek, hand, icon_button, nav_sidebar_button, sidebar_on_right};
 
 // ---- Sidebar column -----------------------------------------------------------------------------
 
@@ -1140,9 +1140,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 None => format!("{}, answered by {}", f.name, called_within(&o.agent)),
             },
             Some(o) if o.done => match crate::agent_rows::unanswered(f) {
-                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
-                Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, called_within(&o.agent)),
-                None => format!("{}, handed back by {}: keep it or let it go", f.name, called_within(&o.agent)),
+                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped", f.name),
+                Some(_) => format!("{}, {} did not finish", f.name, called_within(&o.agent)),
+                None => format!("{}, handed back by {}", f.name, called_within(&o.agent)),
             },
             Some(o) => format!("{}, {} is working in it", f.name, called_within(&o.agent)),
             None => f.name.clone(),
@@ -1209,7 +1209,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
 
         row_el = row_el.child(ui_sidebar::folder_body(l, f.name.clone(), own_color, is_open, hovered || chosen));
         // An agent's folder: the time and a spark while its run is on, a check once handed back.
-        // What it is doing or asking is under the header (`agent_row.rs`).
+        // What it does, asks and found is its pill's (`agent_pill.rs`).
         let run = crate::agent_rows::running(s, f);
         let going = run.is_some();
         if let Some(mark) = agent_row::mark(l, fid, f, run.as_ref()) {
@@ -1228,13 +1228,13 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             row_el = row_el.child(more);
         }
         // After the menu's button, so the icons stay where they are when it comes, and still fold.
-        if !is_open && !going && member_count > 0 {
-            let shown = ui_sidebar::peek_shown(member_count, f.owner.is_some());
-            let pages = f.tabs.iter().take(shown).map(|&t| favicon(s, l, t, ui_sidebar::PEEK_ICON)).collect();
-            row_el = row_el.child(
-                ui_sidebar::folder_peek(l, pages, member_count - shown)
-                    .key(format!("folder-peek-{}", fid.0))
+        let room = s.theme.layout.sidebar_width - 2.0 * ui_sidebar::PAD - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
+        if !is_open && !going && let Some(peek) = folder_peek(s, l, f, room) {
+            let holds = folder_holds(s, f);
+            row_el = row_el.description(holds.clone()).child(
+                peek.key(format!("folder-peek-{}", fid.0))
                     .label(if member_count == 1 { "1 tab".to_string() } else { format!("{member_count} tabs") })
+                    .help(holds)
                     .transition(Transition::none()),
             );
         }
@@ -1292,11 +1292,6 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         .transition(if dragging { Transition::none() } else { motion.open() })
         .child(header);
     block = motion.leaving(block);
-    if !renaming_this
-        && let Some(under) = agent_row::under(s, l, f, crate::agent_rows::running(s, f))
-    {
-        block = block.child(if dragging_this { under.opacity(0.4) } else { under });
-    }
     if is_open {
         let drag_over = s.drag.and_then(|d| d.over);
         let mut child_els: Vec<El> = Vec::new();

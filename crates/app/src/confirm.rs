@@ -423,7 +423,8 @@ impl State {
 
     /// Copies the whole answer of the task on `fid`.
     pub(crate) fn copy_answer(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
-        let Some(text) = self.b.folder_space(fid).and_then(|sp| self.b.space(sp)?.folder(fid)?.task.as_deref().map(crate::agent_task::answer_text)) else { return };
+        let whole = |f: &lointain_core::Folder| f.task.as_deref().map(crate::agent_task::answer_text).or_else(|| crate::agent_task::said(f));
+        let Some(text) = self.b.folder_space(fid).and_then(|sp| whole(self.b.space(sp)?.folder(fid)?)) else { return };
         tx.copy(text);
         self.notify_success("Answer copied");
     }

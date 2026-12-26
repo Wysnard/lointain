@@ -28,7 +28,7 @@ LIVE BROWSER CONTROL:
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
-                       say <step>                what the folder's row says you are doing
+                       say <step>                what the person sees you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
                                                  waits for a click and prints yes or no; exits 1 if the run
                                                  ends first or --wait runs out (30 min by default, 24 h at
@@ -105,7 +105,7 @@ LIVE BROWSER CONTROL:
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
-                       say <step>                what the folder's row says you are doing
+                       say <step>                what the person sees you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
                                                  waits for a click and prints yes or no; exits 1 if the run
                                                  ends first or --wait runs out (30 min by default, 24 h at
@@ -182,7 +182,7 @@ LIVE BROWSER CONTROL:
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
-                       say <step>                what the folder's row says you are doing
+                       say <step>                what the person sees you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
                                                  waits for a click and prints yes or no; exits 1 if the run
                                                  ends first or --wait runs out (30 min by default, 24 h at

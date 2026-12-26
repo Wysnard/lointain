@@ -166,8 +166,8 @@ fn folder() -> Story<Shown> {
             header = header.child(sidebar::folder_more(l));
         }
         if !open && !pages.is_empty() {
-            let shown = sidebar::peek_shown(pages.len(), false);
-            let icons = pages[..shown].iter().map(|_| icon(&icons::GLOBE, sidebar::PEEK_ICON).color(sidebar::icon_ink(l))).collect();
+            let shown = sidebar::peek_shown(s.title, pages.len(), s.knobs.get(&WIDTH));
+            let icons = pages[..shown].iter().map(|p| sidebar::page_letter(l, p, l.space, sidebar::PEEK_ICON)).collect();
             header = header.child(sidebar::folder_peek(l, icons, pages.len() - shown));
         }
         if s.on(&KEYS_ON) {

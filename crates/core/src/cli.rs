@@ -121,9 +121,9 @@ pub enum FolderCmd {
     /// Agent run (needs `--token`): the run stops early; the folder waits for the person as
     /// after `done`. The token stops working.
     Stop,
-    /// Agent run: what the folder's row says the agent is doing. Empty words take it back.
+    /// Agent run: what the pill says the agent is doing. Empty words take it back.
     Say { words: String },
-    /// Agent run: one question on the folder's row, answered when the person presses a button, or
+    /// Agent run: one question on the pill, answered when the person presses a button, or
     /// with an error when the run ends, the wait runs out or Lointain quits.
     Ask {
         question: String,
@@ -1150,7 +1150,7 @@ LIVE BROWSER CONTROL:
                        For an agent run, only its own folder and tabs:
                        new <name> --agent NAME [--space NAME]   prints the run's token
                        open <url> | tabs         with LOINTAIN_RUN_TOKEN=TOKEN (or --token)
-                       say <step>                what the folder's row says you are doing
+                       say <step>                what the person sees you are doing
                        ask <question> [--yes LABEL] [--no LABEL] [--wait SECS]
                                                  waits for a click and prints yes or no; exits 1 if the run
                                                  ends first or --wait runs out (30 min by default, 24 h at

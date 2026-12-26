@@ -683,7 +683,7 @@ fn a_closed_folder_shows_its_first_pages_and_folds_from_anywhere() {
         rt.frame(0.5);
         (rt, fid)
     };
-    for (tabs, agent, icons, more) in [(1, false, 1, None), (3, false, 3, None), (5, false, 3, Some("+2")), (3, true, 3, None), (5, true, 2, Some("+3")), (0, false, 0, None)] {
+    for (tabs, agent, icons, more) in [(1, false, 1, None), (3, false, 3, None), (4, false, 4, None), (5, false, 3, Some("+2")), (3, true, 3, None), (5, true, 3, Some("+2")), (0, false, 0, None)] {
         let ctx = format!("{tabs} tabs, agent {agent}");
         let (mut rt, fid) = build(tabs, agent);
         let peek = format!("folder-peek-{}", fid.0);
@@ -699,7 +699,10 @@ fn a_closed_folder_shows_its_first_pages_and_folds_from_anywhere() {
         };
         let at_rest = chips(&rt);
         assert_eq!(at_rest.len(), icons, "{ctx}: icons {at_rest:?}");
-        assert_eq!(texts_in(&rt, &peek), more.map(str::to_string).into_iter().collect::<Vec<_>>(), "{ctx}");
+        let words = texts_in(&rt, &peek);
+        // A page with no icon of its own has its site's letter.
+        assert_eq!(words.iter().filter(|w| *w == "H").count(), icons, "{ctx}: {words:?}");
+        assert_eq!(words.iter().find(|w| w.starts_with('+')).map(String::as_str), more, "{ctx}");
 
         // Pointed at, the menu's button comes and no icon moves; a press on the last one unfolds.
         let last = at_rest.iter().copied().reduce(|a, b| if b[0] > a[0] { b } else { a }).unwrap();
@@ -734,4 +737,37 @@ fn renaming_keeps_the_folders_icon_in_place() {
     rt.update(move |s, tx| s.double_click_rename_folder(fid, tx));
     rt.frame(0.5);
     assert_eq!(icon(&rt, "folder-editor"), before);
+}
+
+/// A folder's name comes before the icons of its pages: in a narrow sidebar, or beside an agent's
+/// mark, they give way, to the bare count at last, and the name can be read even while the menu's
+/// button is beside it.
+#[test]
+fn the_icons_of_a_closed_folder_give_way_to_its_name() {
+    const NAME: &str = "Invoices and receipts";
+    let mut icons_at = vec![];
+    for width in [160.0, 200.0, 252.0, 320.0] {
+        let mut fid = FolderId(0);
+        let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+            s.theme.layout.sidebar_width = width;
+            let sp = s.b.active_space;
+            let ids: Vec<TabId> = (0..5).map(|n| open_tab(s, sp, &format!("https://huts.example/{n}"), "Hut")).collect();
+            open_tab(s, sp, "https://out.example/", "Outside");
+            fid = s.b.create_folder(sp, NAME, Section::Regular, &ids).unwrap();
+            s.b.set_folder_open(sp, fid, false).unwrap();
+        });
+        rt.pointer_move(700.0, 500.0);
+        rt.frame(0.5);
+        let name = |rt: &rune::Runtime<State>| rt.elements().into_iter().find(|e| !e.exiting && e.text.as_deref() == Some(NAME)).unwrap().rect[2];
+        let words = texts_in(&rt, &format!("folder-peek-{}", fid.0));
+        icons_at.push(words.iter().filter(|w| *w == "H").count());
+        assert!(name(&rt) >= 76.0, "{width}: the name has {} pt", name(&rt));
+        assert_eq!(words.iter().any(|w| w == "5"), icons_at.last() == Some(&0), "{width}: with no icon, the count: {words:?}");
+        let r = rect_of(&rt, &format!("folder-{}", fid.0)).unwrap();
+        rt.pointer_move(r[0] + 30.0, r[1] + r[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
+        assert!(rect_of(&rt, &format!("folder-more-{}", fid.0)).is_some() && name(&rt) >= 50.0, "{width}: pointed at, the name has {} pt", name(&rt));
+    }
+    assert!(icons_at.windows(2).all(|w| w[0] <= w[1]) && icons_at[0] == 0 && icons_at[3] == 3, "{icons_at:?}");
 }

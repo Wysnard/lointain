@@ -1,8 +1,9 @@
-//! Agent runs on the sidebar's side: what each run's row says, the `folders ask` commands waiting
-//! for a click, and a clock that redraws only when a time on screen reads differently.
+//! What each agent's run says, the `folders ask` commands waiting for a click, and a clock that
+//! redraws only when a time on screen reads differently.
 //!
 //! The words and the question's rules are in `lointain_core::agent_row`; the drawing is in
-//! `view/agent_row.rs`. Everything here is memory only.
+//! `agent_pill.rs`, and the mark on the run's folder in `view/agent_row.rs`. Everything here is
+//! memory only.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -129,9 +130,9 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
 }
 
-/// Whether Keep and Let go on folder `fid`'s row take a press at `clock`. They can appear right
-/// where a question's answers were, so after one that was on screen they wait as an answer does;
-/// with no question before them they are ready at once.
+/// Whether the buttons of the run over `fid` take a press at `clock`. They can appear right where a
+/// question's answers were, so after one that was on screen they wait as an answer does; with no
+/// question before them they are ready at once.
 pub fn buttons_ready(s: &State, fid: FolderId, clock: f64) -> bool {
     match s.agent_rows.vacated.get(&fid) {
         None => true,
@@ -139,20 +140,9 @@ pub fn buttons_ready(s: &State, fid: FolderId, clock: f64) -> bool {
     }
 }
 
-/// The same for the row's drawing, on the last frame's clock.
-pub fn buttons_look_ready(s: &State, fid: FolderId) -> bool {
-    !s.agent_rows.vacated.contains_key(&fid)
-}
-
-/// The keys ⌃D and ⌃W to show on folder `fid`'s buttons: only when they would act on it, which
-/// is when the tab on screen is in it.
-pub fn folder_keys(s: &State, fid: FolderId) -> Option<(String, String)> {
-    (s.bar_folder() == Some(fid)).then(|| (s.keymap.hint("folder.keep"), s.keymap.hint("folder.let_go")))
-}
-
 // ---- A task's buttons ----------------------------------------------------------------------------
 
-/// What can be pressed on the folder of a task from the bar, besides Keep and Let go.
+/// What can be pressed on the pill of a run, or in its folder's menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Stop,
@@ -198,12 +188,6 @@ pub fn unanswered(f: &Folder) -> Option<Outcome> {
     t.outcome.or_else(|| t.sentence.is_none().then_some(Outcome::Stopped))
 }
 
-/// Whether `f` says under its name how its run is going. A task from the bar is said by its pill
-/// while it runs; once over, its folder says it while open.
-pub fn told_under(f: &Folder) -> bool {
-    f.task.is_none() || (!f.agent_running() && f.open)
-}
-
 /// What mends a task that could not run, first the one that does.
 pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
     let outcome = unanswered(f);
@@ -212,20 +196,6 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
         Fix::Install => Act::Install,
     });
     fix.into_iter().chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
-}
-
-/// The buttons `f` shows now, top to bottom.
-pub fn actions(s: &State, f: &Folder) -> Vec<Act> {
-    if !told_under(f) {
-        return vec![];
-    }
-    let Some(t) = f.task.as_deref() else { return vec![] };
-    let read = t.sentence.as_ref().map(|_| Act::Read);
-    match &f.owner {
-        Some(_) => fixes(s, f).into_iter().chain(read).collect(),
-        // Kept: the answer stays to read while the folder is open.
-        None => read.into_iter().collect(),
-    }
 }
 
 /// The person pressed `act` on folder `fid`.
@@ -452,8 +422,7 @@ pub fn buttons_in_view(s: &mut State, fid: FolderId, on: bool) {
 
 /// The person can see the answers to the question on `fid`.
 fn can_answer_see(s: &State, fid: FolderId) -> bool {
-    let shown = if is_task(s, fid) { crate::agent_pill::question_in_sight(s, fid) } else { row_reachable(s, fid) };
-    shown && s.agent_rows.buttons.contains(&fid)
+    crate::agent_pill::question_in_sight(s, fid) && s.agent_rows.buttons.contains(&fid)
 }
 
 /// Starts each question's wait when its buttons are on screen, and says whether any came to life.
@@ -489,25 +458,9 @@ fn watch_vacated(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     s.agent_rows.vacated.len() != before
 }
 
-/// The sidebar is drawn somewhere: in the window, or slid in over the page.
-fn sidebar_showing(s: &State) -> bool {
-    (s.sidebar && !s.downloads_drawer.open) || s.peek.is_visible()
-}
-
-/// The person is where folder `fid`'s run is said: the sidebar shows its Space, so its row is at
-/// most a scroll away, or, for a task from the bar, they are in its Space.
+/// The person is where the run over `fid` is said: in its Space, whose pill has it.
 pub fn row_reachable(s: &State, fid: FolderId) -> bool {
-    if is_task(s, fid) {
-        // Its pill is there, whether the sidebar is or not.
-        return s.b.current().folder(fid).is_some();
-    }
-    sidebar_showing(s) && s.b.current().folder(fid).is_some()
-}
-
-/// The person can see folder `fid`'s row now.
-fn in_view(s: &State, fid: FolderId) -> bool {
-    if is_task(s, fid) { return row_reachable(s, fid); }
-    sidebar_showing(s) && s.b.current().folder(fid).is_some() && s.agent_rows.seen.contains(&fid)
+    s.b.current().folder(fid).is_some()
 }
 
 /// Every frame. With no run live it does nothing. It asks for a redraw only when a line or a
@@ -528,7 +481,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let soonest = |wake: &mut Option<u64>, ms: u64| *wake = Some(wake.map_or(ms, |w| w.min(ms)));
 
     let mut drawn = BTreeMap::new();
-    let in_sight: Vec<FolderId> = s.b.current().folders.iter().map(|f| f.id).filter(|&f| in_view(s, f)).collect();
+    let in_sight: Vec<FolderId> = s.b.current().folders.iter().map(|f| f.id).collect();
     for fid in in_sight {
         let Some(f) = s.b.current().folder(fid) else { continue };
         let Some(row) = running(s, f) else { continue };
@@ -560,8 +513,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// A question the person cannot see (the sidebar hidden, the row scrolled away, another Space)
-/// gets one quiet notice. Its first moment is left for the row to report itself on screen.
+/// A question in another Space gets one quiet notice. In this one, its pill has it.
 fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     const SETTLE_MS: u64 = 300;
     let mut said = false;
@@ -575,15 +527,14 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
             s.agent_rows.sighted.insert(id);
             continue;
         }
-        // Seen, and then the sidebar went away or the person left the Space: the run still waits.
+        // Seen, and then the person left the Space: the run still waits.
         if !row_reachable(s, fid) && s.agent_rows.sighted.remove(&id) {
             s.agent_rows.told.remove(&id);
         }
         if s.agent_rows.told.contains(&id) {
             continue;
         }
-        // A task's question is its pill's in its Space.
-        if is_task(s, fid) && row_reachable(s, fid) {
+        if row_reachable(s, fid) {
             continue;
         }
         // One notice at a time: the next question has its turn when this one's is gone.
@@ -610,23 +561,11 @@ fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
     said
 }
 
-/// The notice's "Show": the question's row, wherever it is, with the sidebar's keys on it.
+/// The notice's "Show": the question, wherever it is, with the keys on its card.
 pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) {
-    let Some(space) = s.b.folder_space(fid) else { return };
-    if s.agent_rows.desk.on(fid).is_none() {
-        return;
+    if s.agent_rows.desk.on(fid).is_some() {
+        crate::agent_pill::show_question(s, fid, tx);
     }
-    if space != s.b.active_space {
-        s.switch_space(space);
-    }
-    if is_task(s, fid) {
-        crate::agent_pill::open(s, tx);
-        return;
-    }
-    if s.sidebar_keys.is_on() {
-        crate::sidebar_keys::leave(s, tx);
-    }
-    crate::sidebar_keys::toggle(s, tx);
 }
 
 /// Whether a run in space `sp` waits on a question: its dot says so, quietly.
