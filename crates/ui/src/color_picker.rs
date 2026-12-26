@@ -415,13 +415,15 @@ pub struct Swatch<'a> {
     on: bool,
     any: bool,
     open: bool,
+    large: bool,
+    named: bool,
 }
 
 impl<'a> Swatch<'a> {
     /// A swatch of `colour`. `label` is the colour's name, for a screen reader. The caller puts
     /// them in a row with the role `radiogroup`.
     pub fn new(l: &'a Look, label: impl Into<String>, colour: Color) -> Self {
-        Swatch { l, label: label.into(), colour, on: false, any: false, open: false }
+        Swatch { l, label: label.into(), colour, on: false, any: false, open: false, large: false, named: false }
     }
 
     /// Whether it is the one picked.
@@ -443,9 +445,22 @@ impl<'a> Swatch<'a> {
         self
     }
 
+    /// Bigger, for a page with room, such as Settings.
+    pub fn large(mut self, large: bool) -> Self {
+        self.large = large;
+        self
+    }
+
+    /// Shows its name beside a smaller colour, for people who would rather read than guess. It has
+    /// one size.
+    pub fn named(mut self, named: bool) -> Self {
+        self.named = named;
+        self
+    }
+
     /// The swatch, which runs `f` when it is picked: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        let Swatch { l, label, colour, on, any, open } = self;
+        let Swatch { l, label, colour, on, any, open, large, named } = self;
         let empty = any && !on;
         let fill = match (empty, l.dark) {
             (false, _) => colour,
@@ -457,14 +472,20 @@ impl<'a> Swatch<'a> {
             (false, true) => Color::WHITE.alpha(0.16),
             (false, false) => Color::BLACK.alpha(0.08),
         };
-        let mut dot = row().size(18.0, 18.0).radius(9.0).center().fill(fill).border(1.0, edge);
+        // How wide the colour, the ring around it and the ring's line are, and the size of the #.
+        let (dot_w, ring_w, line, sign) = match (named, large) {
+            (true, _) => (14.0, 30.0, 1.5, 10.0),
+            (_, true) => (28.0, 36.0, 2.0, 15.0),
+            _ => (18.0, 25.0, 1.5, 11.5),
+        };
+        let mut dot = row().size(dot_w, dot_w).radius(dot_w * 0.5).center().fill(fill).border(1.0, edge);
         if any {
             let ink = match (empty, colour.luminance() > 0.45) {
                 (true, _) => l.muted,
                 (false, true) => color("#121016"),
                 (false, false) => Color::WHITE,
             };
-            dot = dot.child(text("#").font(l.font(11.5, 580.0)).color(ink));
+            dot = dot.child(text("#").font(l.font(sign, 580.0)).color(ink));
         }
         // A shade deeper than the colour. A grey's own would be too faint to see.
         let lab = colour.to_oklab();
@@ -478,16 +499,22 @@ impl<'a> Swatch<'a> {
             .checked(on)
             .focusable(true)
             .press_on_return()
-            .label(label)
-            .size(25.0, 25.0)
+            .label(label.clone())
+            .h(ring_w)
             .shrink_by(0.0)
             .center()
-            .radius(12.5)
+            .radius(ring_w * 0.5)
             .cursor(Cursor::Pointer)
-            .border(1.5, if on { ring } else { ring.alpha(0.0) })
             .hover_fill(l.wash(0.06))
             .on_press(f)
             .child(dot);
+        b = if named {
+            let words = text(label).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink);
+            let b = b.pl(6.0).pr(10.0).gap(6.0).child(words);
+            if on { b.fill(colour.alpha(0.24)).border(line, ring) } else { b.fill(l.wash(0.04)).border(1.0, l.ink.alpha(0.10)) }
+        } else {
+            b.w(ring_w).border(line, if on { ring } else { ring.alpha(0.0) })
+        };
         if open {
             b = b.expanded(true);
             if !on {

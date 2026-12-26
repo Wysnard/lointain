@@ -315,6 +315,9 @@ fn swatch() {
     }
     click(&mut rt, "play-live-any");
     assert_eq!(rt.state.play.side, "any");
+    click(&mut rt, "play-named");
+    click(&mut rt, "play-live-green");
+    assert_eq!(rt.state.play.side, "green", "with its name, too");
 }
 
 // ---- Holding other components -------------------------------------------------------------------

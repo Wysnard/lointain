@@ -973,6 +973,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         s.open_settings();
     }),
+    // The colour picker open under the swatches, on a colour that is only tried.
+    ("settings-colour", |s| {
+        demo_extensions(s);
+        s.open_settings();
+        s.settings.picker.open_for(s.b.active_space, "#6E9AE8");
+    }),
+    // The same with the swatches' names shown, on a colour of the space's own.
+    ("settings-colour-named", |s| {
+        s.config.icon_labels = true;
+        let id = s.b.active_space;
+        s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
+        s.open_settings();
+        s.settings.picker.open_for(id, "#F2A65A");
+        s.settings.picker.picked.typed = rune::TextEdit::new("#12");
+        s.settings.picker.picked.error = true;
+    }),
     ("settings-search", |s| {
         s.open_settings();
         s.settings.section = settings::Section::General;

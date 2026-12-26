@@ -456,18 +456,28 @@ fn color_picker() -> Story<Shown> {
 }
 
 fn swatch() -> Story<Shown> {
+    const LARGE: Knob = Knob::choice("Large", YES_NO, 0);
+    const NAMED: Knob = Knob::choice("Named", YES_NO, 0);
     const PICKED: Knob = Knob::choice("Picked", YES_NO, 0);
     const ANY: Knob = Knob::choice("Any colour", YES_NO, 0);
     const OPEN: Knob = Knob::choice("Open", YES_NO, 0);
-    const GROUPS: &[Group] = &[Group::new("Swatch", "swatch", &[PICKED, ANY, OPEN]), AROUND];
+    const GROUPS: &[Group] = &[Group::new("Swatch", "swatch", &[PICKED, LARGE, NAMED, ANY, OPEN]), AROUND];
     story("Inputs/Swatch", "", GROUPS, |s, l| {
         let picked = s.on(&PICKED);
         let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&PICKED, if picked { 0.0 } else { 1.0 });
-        on(l.surface, 80.0, row().center().child(Swatch::new(l, "The Space's colour", l.space).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
+        on(l.surface, 120.0, row().center().child(Swatch::new(l, "Colour", l.space).large(s.on(&LARGE)).named(s.on(&NAMED)).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
     })
     .variant("At rest", set(&SPACE, 0))
     .variant("Picked", |s| {
         s.knobs.set(&SPACE, 0.0);
+        s.knobs.set(&PICKED, 1.0);
+    })
+    .variant("Large", |s| {
+        s.knobs.set(&LARGE, 1.0);
+        s.knobs.set(&PICKED, 1.0);
+    })
+    .variant("Named", |s| {
+        s.knobs.set(&NAMED, 1.0);
         s.knobs.set(&PICKED, 1.0);
     })
     .variant("Grey, picked", set(&PICKED, 1))

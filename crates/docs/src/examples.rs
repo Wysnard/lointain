@@ -506,6 +506,24 @@ examples! {
         })
     }
 
+    /// Large
+    /// For a page with room for it, such as Settings.
+    fn swatch_large(l, s) {
+        let few = [("Grey", "#C8C8C8"), ("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B")];
+        few.iter().enumerate().fold(row().role("radiogroup").label("Colour").gap(8.0), |r, (i, &(name, hex))| {
+            r.child(Swatch::new(l, name, color(hex)).large(true).on(s.pick == i).press(move |s: &mut State, _| s.pick = i))
+        })
+    }
+
+    /// With its name
+    /// For people who asked for labels on icons, or colours that are hard to tell apart.
+    fn swatch_named(l, s) {
+        let few = [("Grey", "#C8C8C8"), ("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B")];
+        few.iter().enumerate().fold(row().role("radiogroup").label("Colour").gap(6.0).flex_wrap(), |r, (i, &(name, hex))| {
+            r.child(Swatch::new(l, name, color(hex)).named(true).on(s.pick == i).press(move |s: &mut State, _| s.pick = i))
+        })
+    }
+
     /// Any colour
     /// At rest, with its picker open, and picked: only then does it show its colour.
     fn swatch_any(l, _) {

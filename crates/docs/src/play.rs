@@ -320,8 +320,8 @@ pub fn swatch(s: &Docs, l: &Look) -> Shown {
     let few = [("blue", "Blue", "#8FB3E6"), ("pink", "Pink", "#E7A3B1"), ("green", "Green", "#8CCB9B")];
     let now = few.iter().any(|c| c.0 == p.side) || p.side == "any";
     let now = if now { p.side } else { "blue" };
-    let one = |key: &'static str, b: Swatch| b.on(now == key).press(move |s: &mut Docs, _| s.play.side = key).key(format!("play-live-{key}"));
-    let mut live = few.iter().fold(row().role("radiogroup").label("Colour").gap(8.0), |r, &(key, name, hex)| r.child(one(key, Swatch::new(l, name, color(hex)))));
+    let one = |key: &'static str, b: Swatch| b.large(p.many).named(p.keys).on(now == key).press(move |s: &mut Docs, _| s.play.side = key).key(format!("play-live-{key}"));
+    let mut live = few.iter().fold(row().role("radiogroup").label("Colour").gap(8.0).flex_wrap(), |r, &(key, name, hex)| r.child(one(key, Swatch::new(l, name, color(hex)))));
     if !p.icon {
         live = live.child(one("any", Swatch::new(l, "Any colour", color("#F2A65A")).any(true).open(p.open)));
     }
@@ -330,13 +330,13 @@ pub fn swatch(s: &Docs, l: &Look) -> Shown {
     let mut switches = vec![flip(l, "Any", !p.icon, |p| {
         p.icon = !p.icon;
         p.side = "blue";
-    })];
+    }), flip(l, "Large", p.many, |p| p.many = !p.many), flip(l, "Named", p.keys, |p| p.keys = !p.keys)];
     if !p.icon {
         switches.push(flip(l, "Open", p.open, |p| p.open = !p.open));
     }
     Shown {
         live,
-        code: chain(format!("Swatch::new(l, {picked:?}, colour)"), &[(any, ".any(true)"), (any && p.open, ".open(true)"), (true, ".on(true)"), (true, ".press(pick)")]),
+        code: chain(format!("Swatch::new(l, {picked:?}, colour)"), &[(p.many, ".large(true)"), (p.keys, ".named(true)"), (any, ".any(true)"), (any && p.open, ".open(true)"), (true, ".on(true)"), (true, ".press(pick)")]),
         choices: vec![],
         switches,
     }

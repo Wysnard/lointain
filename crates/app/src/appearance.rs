@@ -31,7 +31,7 @@ const GLASS: &str = "look:glass:";
 
 // ---- Custom colour picker state -----------------------------------------------------------------
 
-/// Transient inline custom-colour picker state inside the sidebar Appearance popover.
+/// The custom-colour picker of the sidebar's Appearance popover, or of Settings ([`Place`]).
 ///
 /// The draft never mutates the space until Apply is activated; closing the picker (Escape, `#`,
 /// outside click, space switch, entering private, hiding sidebar, etc.) discards it cleanly so
@@ -71,6 +71,94 @@ impl PickerState {
     /// The draft for `space`, while the picker is open on it.
     fn draft(&self, space: SpaceId) -> Option<String> {
         (self.open && self.space == Some(space)).then(|| self.picked.hex().to_string())
+    }
+}
+
+/// The palette's name for `hex`, or `hex` itself.
+pub fn colour_name(theme: &Theme, hex: &str) -> String {
+    palette_index_for_hex(theme, hex).map_or_else(|| hex.to_ascii_uppercase(), |i| SWATCHES[i % SWATCHES.len()].to_string())
+}
+
+/// Where a space's colour is chosen: the two look and work the same, and only one has its picker
+/// open at a time.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Panel,
+    Settings,
+}
+
+impl Place {
+    fn picker(self, s: &State) -> &PickerState {
+        match self {
+            Place::Panel => &s.appearance,
+            Place::Settings => &s.settings.picker,
+        }
+    }
+
+    fn picker_mut(self, s: &mut State) -> &mut PickerState {
+        match self {
+            Place::Panel => &mut s.appearance,
+            Place::Settings => &mut s.settings.picker,
+        }
+    }
+
+    /// The space it gives a colour to.
+    fn space(self, s: &State) -> SpaceId {
+        match self {
+            Place::Panel => target_space(s),
+            Place::Settings => crate::settings::target_space_id(s),
+        }
+    }
+
+    /// `swatch-2`, or `settings-swatch-2`.
+    fn swatch_key(self, of: impl std::fmt::Display) -> String {
+        match self {
+            Place::Panel => format!("swatch-{of}"),
+            Place::Settings => format!("settings-swatch-{of}"),
+        }
+    }
+
+    /// What the picker's parts are named after.
+    fn picker_key(self) -> &'static str {
+        match self {
+            Place::Panel => "appearance",
+            Place::Settings => "settings-colour",
+        }
+    }
+
+    fn set(self, s: &mut State, space: SpaceId, c: SpaceColor) {
+        match self {
+            Place::Panel => set_colour_for(s, space, c),
+            Place::Settings => {
+                let name = match &c {
+                    SpaceColor::Palette(i) => SWATCHES[i % SWATCHES.len()].to_string(),
+                    SpaceColor::Own(hex) => hex.clone(),
+                };
+                crate::settings::set_space_colour_for(s, space, c, &name);
+            }
+        }
+    }
+
+    /// The draft for `space`, while a picker is in sight with one.
+    fn draft(self, s: &State, space: SpaceId) -> Option<String> {
+        let in_sight = match self {
+            Place::Panel => s.appearance_open,
+            Place::Settings => crate::settings::space_colour_shows(s),
+        };
+        if in_sight { self.picker(s).draft(space) } else { None }
+    }
+
+    /// The colour to show for `space`: the draft, or its own.
+    pub fn shown_hex(self, s: &State, space: SpaceId) -> String {
+        let own = || s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_ascii_uppercase();
+        self.draft(s, space).unwrap_or_else(own)
+    }
+
+    /// Closes the picker, its draft forgotten, and gives the keys to the swatch that opened it.
+    pub fn cancel(self, s: &mut State, tx: &mut Tx) {
+        s.close_appearance_picker();
+        tx.focus(self.swatch_key("own"), true);
+        tx.animated();
     }
 }
 
@@ -198,9 +286,8 @@ pub fn preview_colour(s: &State) -> Option<String> {
     if s.b.in_private() {
         return None;
     }
-    if s.appearance_open
-        && let Some(hex) = s.appearance.draft(s.b.active_space)
-    {
+    let space = s.b.active_space;
+    if let Some(hex) = Place::Panel.draft(s, space).or_else(|| Place::Settings.draft(s, space)) {
         return Some(hex);
     }
     if !s.bar.open {
@@ -410,16 +497,9 @@ pub fn target_space(s: &State) -> SpaceId {
         .unwrap_or(s.b.active_space)
 }
 
+/// The colour to show for `space` in the panel: its draft, or what the bar previews.
 fn panel_preview_colour(s: &State, space_id: SpaceId) -> Option<String> {
-    if s.appearance_open
-        && let Some(hex) = s.appearance.draft(space_id)
-    {
-        return Some(hex);
-    }
-    if space_id == s.b.active_space {
-        return preview_colour(s);
-    }
-    None
+    Place::Panel.draft(s, space_id).or_else(|| if space_id == s.b.active_space { preview_colour(s) } else { None })
 }
 
 /// Gives `space` colour `c` and keeps it with the session without switching spaces.
@@ -446,17 +526,72 @@ pub fn set_transparency(s: &mut State, level: &str) {
     }
 }
 
-/// Gives the space the colour in the custom picker, and closes the picker. A colour of the palette
-/// stays one, by its place in it.
-fn apply_custom_picker(s: &mut State, hex: &str, tx: &mut Tx) {
-    let next = match palette_index_for_hex(&s.theme, hex) {
-        Some(i) => SpaceColor::Palette(i),
-        None => SpaceColor::Own(hex.into()),
-    };
-    let space = target_space(s);
-    set_colour_for(s, space, next);
-    s.close_appearance_picker();
-    tx.focus("swatch-own", tx.focus_visible());
+// ---- Choosing a space's colour ------------------------------------------------------------------
+
+/// The swatches: the palette with Grey first, then `#` for any other colour. A swatch gives the
+/// space its colour at once, or the open picker a place to start from. The caller sets the row.
+pub fn colour_swatches(s: &State, l: &Look, place: Place, shown_hex: &str, draw: impl for<'a> Fn(Swatch<'a>) -> Swatch<'a>) -> Vec<El> {
+    let active = palette_index_for_hex(&s.theme, shown_hex);
+    let mut all: Vec<El> = SWATCH_ORDER
+        .iter()
+        .map(|&i| {
+            let hex = s.theme.space_color(i).to_string();
+            let swatch = draw(Swatch::new(l, SWATCHES[i], color(&hex))).on(active == Some(i));
+            swatch.press(move |s: &mut State, tx| {
+                let space = place.space(s);
+                if place.picker(s).open {
+                    place.picker_mut(s).preview(space, &hex);
+                } else {
+                    place.set(s, space, SpaceColor::Palette(i));
+                }
+                tx.animated();
+            }).key(place.swatch_key(i))
+        })
+        .collect();
+    let own = draw(Swatch::new(l, "Custom colour", color(shown_hex))).any(true).on(active.is_none()).open(picker_open(s, place));
+    all.push(own.press(move |s: &mut State, tx| {
+        let was_open = place.picker(s).open;
+        s.close_appearance_picker();
+        if !was_open {
+            let space = place.space(s);
+            let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
+            place.picker_mut(s).open_for(space, &cur);
+            tx.focus_when_shown(format!("{}-field", place.picker_key()), tx.focus_visible());
+        }
+        tx.animated();
+    }).key(place.swatch_key("own")));
+    all
+}
+
+/// Whether the picker of `place` is open on the space it shows.
+fn picker_open(s: &State, place: Place) -> bool {
+    let p = place.picker(s);
+    p.open && p.space == Some(place.space(s))
+}
+
+/// The colour picker that goes under the swatches while it is open. What is picked shows on the
+/// space until Apply keeps it. A colour of the palette stays one, by its place in it.
+pub fn colour_picker(s: &State, l: &Look, place: Place, width: f32) -> Option<El> {
+    if !picker_open(s, place) {
+        return None;
+    }
+    let picker = ColorPicker::new(l, place.picker_key(), "Custom hex colour", &place.picker(s).picked)
+        .width(width)
+        .apply("Apply", move |s: &mut State, hex, tx| {
+            let next = match palette_index_for_hex(&s.theme, hex) {
+                Some(i) => SpaceColor::Palette(i),
+                None => SpaceColor::Own(hex.into()),
+            };
+            let space = place.space(s);
+            place.set(s, space, next);
+            s.close_appearance_picker();
+            tx.focus(place.swatch_key("own"), tx.focus_visible());
+        })
+        .on_escape(move |s: &mut State, tx| place.cancel(s, tx))
+        // A page beside it must not take the pointer in the middle of a drag.
+        .on_hold(|s: &mut State, held| s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(held)))
+        .edit(move |s: &mut State| &mut place.picker_mut(s).picked);
+    Some(picker)
 }
 
 // ---- Appearance panel view ----------------------------------------------------------------------
@@ -479,10 +614,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Opt
         let space_id = target_space(s);
         let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
         let shown_hex = panel_preview_colour(s, space_id).unwrap_or_else(|| sp.color(&s.theme).to_ascii_uppercase());
-        let active_palette = palette_index_for_hex(&s.theme, &shown_hex);
-        let active_name = active_palette
-            .map(|i| SWATCHES[i % SWATCHES.len()].to_string())
-            .unwrap_or_else(|| shown_hex.to_ascii_uppercase());
+        let active_name = colour_name(&s.theme, &shown_hex);
 
         let colour_head = row()
             .key("appearance-colour-head")
@@ -507,46 +639,18 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Opt
                     .shrink_by(0.0),
             );
 
-        let mut swatches = row()
+        let swatches = row()
             .key("swatches")
             .role("radiogroup")
             .label(format!("Colour for {}", sp.name))
             .w_full()
             .justify_between()
             .center_y();
-
-        for &i in &SWATCH_ORDER {
-            let hex = s.theme.space_color(i).to_string();
-            let swatch = Swatch::new(l, SWATCHES[i], color(&hex)).on(active_palette == Some(i));
-            swatches = swatches.child(swatch.press(move |s: &mut State, tx| {
-                let space = target_space(s);
-                if s.appearance.open {
-                    s.appearance.preview(space, &hex);
-                } else {
-                    set_colour_for(s, space, SpaceColor::Palette(i));
-                }
-                tx.animated();
-            }).key(format!("swatch-{i}")));
-        }
-
-        let picker_open = s.appearance.open && s.appearance.space == Some(space_id);
-        let own = Swatch::new(l, "Custom colour", color(&shown_hex)).any(true).on(active_palette.is_none()).open(picker_open);
-        swatches = swatches.child(own.press(|s: &mut State, tx| {
-            if s.appearance.open {
-                s.close_appearance_picker();
-            } else {
-                let space = target_space(s);
-                let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
-                s.appearance.open_for(space, &cur);
-                tx.focus_when_shown("appearance-field", tx.focus_visible());
-            }
-            tx.animated();
-        }).key("swatch-own"));
+        let swatches = colour_swatches(s, l, Place::Panel, &shown_hex, |b| b).into_iter().fold(swatches, |r, b| r.child(b));
 
         let mut colour_group = col().w_full().gap(10.0).child(colour_head).child(swatches);
-
-        if picker_open {
-            colour_group = colour_group.child(custom_picker(s, l, field_w));
+        if let Some(picker) = colour_picker(s, l, Place::Panel, field_w) {
+            colour_group = colour_group.child(picker);
         }
         inner = inner.child(colour_group);
         // Each Space is its own cookie jar: say so, quietly, with the way to start it afresh.
@@ -658,21 +762,6 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Opt
         .transition(Transition::none());
 
     Some(card)
-}
-
-/// The colour picker under the swatches. What is picked shows on the space until Apply keeps it.
-fn custom_picker(s: &State, l: &Look, width: f32) -> El {
-    ColorPicker::new(l, "appearance", "Custom hex colour", &s.appearance.picked)
-        .width(width)
-        .apply("Apply", apply_custom_picker)
-        .on_escape(|s: &mut State, tx| {
-            s.close_appearance_picker();
-            tx.focus("swatch-own", true);
-            tx.animated();
-        })
-        // The page beside the panel must not take the pointer in the middle of a drag.
-        .on_hold(|s: &mut State, held| s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(held)))
-        .edit(|s: &mut State| &mut s.appearance.picked)
 }
 
 // ---- Typed colours, titles & remembered choices -------------------------------------------------

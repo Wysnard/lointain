@@ -52,8 +52,7 @@ impl State {
             self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
             if let Some(t) = self.b.current().active {
                 if self.is_settings_tab(t) {
-                    let hex = self.b.current().color.clone();
-                    self.settings.sync_from(&self.config, hex.as_deref());
+                    self.settings.sync_from(&self.config);
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
                     self.history_ui.filters_open = false;
@@ -123,8 +122,7 @@ impl State {
 
         if let Some(t) = self.b.current().active {
             if self.is_settings_tab(t) {
-                let hex = self.b.current().color.clone();
-                self.settings.sync_from(&self.config, hex.as_deref());
+                self.settings.sync_from(&self.config);
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(t) {
                 self.history_ui.filters_open = false;
@@ -225,8 +223,7 @@ impl State {
                 t.title = "Settings".into();
                 t.loading = false;
             }
-            let hex = self.b.current().color.clone();
-            self.settings.sync_from(&self.config, hex.as_deref());
+            self.settings.sync_from(&self.config);
             self.settings.feedback = None;
             self.settings.recording_key = None;
             self.settings.reset_armed = false;
@@ -345,8 +342,7 @@ impl State {
         }
         if self.b.select_tab(id).is_ok() {
             if self.is_settings_tab(id) {
-                let hex = self.b.current().color.clone();
-                self.settings.sync_from(&self.config, hex.as_deref());
+                self.settings.sync_from(&self.config);
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(id) {
                 self.history_ui.filters_open = false;
@@ -820,8 +816,7 @@ impl State {
             // (they stayed with the last space's page, so typing went nowhere you could see).
             if let Some(t) = self.b.current().active {
                 if self.is_settings_tab(t) {
-                    let hex = self.b.current().color.clone();
-                    self.settings.sync_from(&self.config, hex.as_deref());
+                    self.settings.sync_from(&self.config);
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
                     self.history_ui.filters_open = false;

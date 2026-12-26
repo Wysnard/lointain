@@ -19,7 +19,7 @@ use lointain_core::keys::{BINDINGS, Chord, Keymap};
 use lointain_engine::Command;
 use rune::{Color, Cursor, El, GridTrack, Key, KeyEvent, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row, spacer, text};
 
-use crate::appearance::{SWATCH_ORDER, SWATCHES, title as cap_title};
+use crate::appearance::{self, Place, title as cap_title};
 use crate::files;
 use crate::icons;
 use crate::look::{Edges, Look, color, mix_oklab};
@@ -92,7 +92,6 @@ impl Section {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FeedbackField {
     Global,
-    CustomHex,
     SearchName,
     SearchUrl,
     SearchSuggest,
@@ -127,8 +126,8 @@ pub struct SettingsState {
     pub search: TextEdit,
     /// Which normal space the Space colour card is editing (`None` = active space).
     pub colour_space: Option<SpaceId>,
-    /// Inline custom hex input for the target space's colour.
-    pub custom_hex: TextEdit,
+    /// The picker under the Space colour swatches.
+    pub picker: crate::appearance::PickerState,
     /// Draft buffers for free-text config fields (committed explicitly or on Enter).
     pub search_name: TextEdit,
     pub search_url: TextEdit,
@@ -156,7 +155,7 @@ impl Default for SettingsState {
             section: Section::Appearance,
             search: TextEdit::new(""),
             colour_space: None,
-            custom_hex: TextEdit::new(""),
+            picker: Default::default(),
             search_name: TextEdit::new(""),
             search_url: TextEdit::new(""),
             search_suggest: TextEdit::new(""),
@@ -175,8 +174,8 @@ impl Default for SettingsState {
 }
 
 impl SettingsState {
-    /// Syncs draft text fields from the live `Config` and target space colour.
-    pub fn sync_from(&mut self, cfg: &Config, space_hex: Option<&str>) {
+    /// Syncs draft text fields from the live `Config`.
+    pub fn sync_from(&mut self, cfg: &Config) {
         self.search_name = TextEdit::new(&cfg.search.name);
         self.search_url = TextEdit::new(&cfg.search.url);
         self.search_suggest = TextEdit::new(match &cfg.search.suggest {
@@ -187,12 +186,11 @@ impl SettingsState {
         self.downloads_folder = TextEdit::new(&cfg.downloads.folder);
         self.ai_model = TextEdit::new(&cfg.ai.model);
         self.ai_endpoint = TextEdit::new(&cfg.ai.endpoint);
-        self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
     }
 
     /// Updates only draft fields the user has not edited locally, so a file-watcher reload after
     /// toggling another setting never wipes in-progress text.
-    pub fn sync_preserving_drafts(&mut self, old: &Config, new: &Config, space_hex: Option<&str>) {
+    pub fn sync_preserving_drafts(&mut self, old: &Config, new: &Config) {
         if self.search_name.text == old.search.name {
             self.search_name = TextEdit::new(&new.search.name);
         }
@@ -221,9 +219,6 @@ impl SettingsState {
         }
         if self.ai_endpoint.text == old.ai.endpoint {
             self.ai_endpoint = TextEdit::new(&new.ai.endpoint);
-        }
-        if self.custom_hex.text.is_empty() {
-            self.custom_hex = TextEdit::new(space_hex.unwrap_or(""));
         }
     }
 }
@@ -270,8 +265,7 @@ impl State {
             if self.b.current().active != Some(existing) {
                 self.select(existing);
             } else {
-                let hex = self.b.current().color.clone();
-                self.settings.sync_from(&self.config, hex.as_deref());
+                self.settings.sync_from(&self.config);
                 self.engine.send(Command::FocusUi);
             }
             return;
@@ -290,7 +284,16 @@ impl State {
     }
 }
 
-fn target_space_id(s: &State) -> SpaceId {
+/// What a search finds the Space colour part by.
+const SPACE_COLOUR_WORDS: &str = "space colour color tint swatch palette hex grey gray blue appearance";
+
+/// Whether the Space colour part of Settings is on screen, by its page or by a search.
+pub(crate) fn space_colour_shows(s: &State) -> bool {
+    let query = s.settings.search.text.trim().to_ascii_lowercase();
+    s.settings_active() && if query.is_empty() { s.settings.section == Section::Appearance } else { view::matches_query(Some(&query), SPACE_COLOUR_WORDS) }
+}
+
+pub(crate) fn target_space_id(s: &State) -> SpaceId {
     if let Some(id) = s.settings.colour_space
         && s.b.space(id).is_some_and(|sp| !sp.private)
     {
@@ -310,6 +313,7 @@ fn ensure_settings_active(s: &mut State) {
 
 fn switch_section(s: &mut State, sec: Section, tx: &mut Tx) {
     ensure_settings_active(s);
+    s.close_appearance_picker();
     s.settings.section = sec;
     if sec != Section::General {
         crate::bookmark_import::close(s);
@@ -318,8 +322,7 @@ fn switch_section(s: &mut State, sec: Section, tx: &mut Tx) {
     s.settings.recording_key = None;
     s.settings.pending_conflict = None;
     s.settings.reset_armed = false;
-    let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
-    s.settings.sync_from(&s.config, hex.as_deref());
+    s.settings.sync_from(&s.config);
     if s.settings.feedback.as_ref().is_some_and(|f| f.field != FeedbackField::Global) {
         s.settings.feedback = None;
     }
@@ -395,23 +398,6 @@ pub fn set_space_colour_for(s: &mut State, space_id: SpaceId, c: SpaceColor, lab
         let sp_name = s.b.space(space_id).map(|sp| sp.name.as_str()).unwrap_or("Space");
         set_feedback(s, FeedbackField::Global, format!("{sp_name} colour: {label}"), false);
     }
-}
-
-pub fn apply_custom_hex(s: &mut State) {
-    let space_id = target_space_id(s);
-    let raw = s.settings.custom_hex.text.trim();
-    if raw.is_empty() {
-        let hue = s.b.space(space_id).map(|sp| sp.hue).unwrap_or(lointain_core::theme::DEFAULT_SPACE_HUE);
-        set_space_colour_for(s, space_id, SpaceColor::Palette(hue), SWATCHES[hue % SWATCHES.len()]);
-        return;
-    }
-    let hex = if raw.starts_with('#') { raw.to_ascii_uppercase() } else { format!("#{}", raw.to_ascii_uppercase()) };
-    if !matches!(hex.len(), 4 | 7) || lointain_core::theme::parse_hex(&hex).is_none() {
-        set_feedback(s, FeedbackField::CustomHex, "Enter a 3- or 6-digit hex colour, such as #F2A65A", true);
-        return;
-    }
-    s.settings.custom_hex = TextEdit::new(&hex);
-    set_space_colour_for(s, space_id, SpaceColor::Own(hex.clone()), &hex);
 }
 
 pub fn select_search_preset(s: &mut State, name: &str, url: &str) {
@@ -864,8 +850,7 @@ pub fn reset_key(s: &mut State, id: &str) {
 pub fn reset_all_defaults(s: &mut State) {
     let (config, edits) = lointain_core::settings::reset_to_defaults(&s.config);
     s.config = config;
-    let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
-    s.settings.sync_from(&s.config, hex.as_deref());
+    s.settings.sync_from(&s.config);
     s.settings.reset_armed = false;
     if s.config.mods.enabled {
         s.mods = Mods::load(&s.dir.join("mods"));
@@ -916,8 +901,7 @@ pub fn apply_config_from_bar(s: &mut State, key: &str, raw: &str) -> Result<Stri
         }
         _ => {}
     }
-    let hex = s.b.space(target_space_id(s)).and_then(|sp| sp.color.clone());
-    s.settings.sync_preserving_drafts(&prev, &s.config, hex.as_deref());
+    s.settings.sync_preserving_drafts(&prev, &s.config);
 
     let disp = lointain_core::settings::display_value(&s.config, spec);
     let ok_msg = if spec.key == "extensions" {
@@ -1223,6 +1207,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if ev.key == Key::Escape {
         if s.settings.section == Section::General && crate::bookmark_import::on_key(s, ev, tx) {
+            return true;
+        }
+        if s.settings.picker.open && space_colour_shows(s) {
+            Place::Settings.cancel(s, tx);
             return true;
         }
         if !s.settings.search.text.is_empty() {
@@ -1780,7 +1768,8 @@ mod tests {
         let mut s = State::demo();
         s.open_settings_section(Section::Appearance);
         let work_id = s.b.spaces[1].id;
-        let mut rt = Runtime::new(s, crate::view::view, (1320.0, 860.0), Env::new(true, 1.0));
+        crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+        let mut rt = rune::App::new(crate::spec()).headless_runtime((1320.0, 860.0), Env::new(true, 1.0));
         rt.frame(0.0);
         rt.frame(1.0);
 
@@ -1793,20 +1782,66 @@ mod tests {
         assert_eq!(rt.state.b.space(work_id).unwrap().hue, 2);
         assert_eq!(rt.state.b.space(work_id).unwrap().color, None);
 
-        // Invalid custom hex shows inline error without changing space colour; valid hex applies.
-        rt.update(|s, _| {
-            s.settings.custom_hex = TextEdit::new("#ZZZZZZ");
-            apply_custom_hex(s);
-        });
-        assert!(field_has_err(&rt.state, &FeedbackField::CustomHex).is_some());
-        assert_eq!(rt.state.b.space(work_id).unwrap().color, None);
+        // The # opens the picker on that space. A swatch is then only tried: the picture shows it.
+        let words = |rt: &Runtime<State>, key: &str| rt.elements().iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).and_then(|e| e.text.clone());
+        let press = |rt: &mut Runtime<State>, key| {
+            rt.key(KeyEvent { key, mods: rune::Mods::default() });
+            rt.frame(1.25);
+        };
+        let colour = |rt: &Runtime<State>| rt.state.b.space(work_id).map(|sp| (sp.hue, sp.color.clone())).unwrap();
+        rt.click("settings-swatch-own");
+        rt.frame(1.2);
+        rt.frame(1.2);
+        rt.click("settings-swatch-0");
+        rt.frame(1.2);
+        assert_eq!((rt.state.settings.picker.picked.hex(), colour(&rt)), ("#8FB3E6", (2, None)));
+        assert!(words(&rt, "settings-preview-words").unwrap().contains("Blue"), "the picture follows");
+        assert_eq!(appearance::preview_colour(&rt.state), None, "another space's draft does not colour this window");
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.settings.picker.open && rt.state.settings_active(), "Escape closes the picker only");
+        assert_eq!(colour(&rt), (2, None));
 
-        rt.update(|s, _| {
-            s.settings.custom_hex = TextEdit::new("#F2A65A");
-            apply_custom_hex(s);
-        });
-        assert!(field_has_err(&rt.state, &FeedbackField::CustomHex).is_none());
-        assert_eq!(rt.state.b.space(work_id).unwrap().color.as_deref(), Some("#F2A65A"));
+        // What is no colour is said, and changes nothing. A colour is kept by Apply.
+        rt.click("settings-swatch-own");
+        rt.frame(1.2);
+        rt.frame(1.2);
+        for (typed, error, kept) in [("#ZZZZZZ", true, None), ("#f2a65a", false, Some("#F2A65A".to_string()))] {
+            rt.state.settings.picker.picked.typed = TextEdit::new(typed);
+            rt.frame(1.2);
+            rt.click("settings-colour-apply");
+            rt.frame(1.2);
+            assert_eq!((rt.state.settings.picker.picked.error, colour(&rt).1), (error, kept));
+        }
+        assert!(!rt.state.settings.picker.open, "Apply closes it");
+
+        // On this window's own space the draft colours the window, until its page is left.
+        rt.click(&format!("settings-pick-space-{}", rt.state.b.active_space.0));
+        rt.frame(1.2);
+        rt.click("settings-swatch-own");
+        rt.frame(1.2);
+        rt.frame(1.2);
+        rt.click("settings-swatch-1");
+        rt.frame(1.2);
+        assert_eq!(appearance::preview_colour(&rt.state).as_deref(), Some("#E7A3B1"));
+        rt.state.settings.search = TextEdit::new("downloads");
+        assert_eq!(appearance::preview_colour(&rt.state), None, "a search that hides the picker hides its draft");
+        rt.state.settings.search = TextEdit::new("");
+        // The panel's picker takes over: one draft at a time.
+        rt.click("appearance-button");
+        rt.frame(1.2);
+        rt.click("swatch-own");
+        rt.frame(1.2);
+        assert!(rt.state.appearance.open && !rt.state.settings.picker.open);
+        rt.update(|s, _| _ = s.close_appearance());
+        rt.frame(1.2);
+        rt.click("settings-swatch-own");
+        rt.frame(1.2);
+        assert!(rt.state.settings.picker.open);
+        rt.click("settings-nav-general");
+        rt.frame(1.2);
+        assert!(!rt.state.settings.picker.open, "another page of Settings closes it");
+        rt.click("settings-nav-appearance");
+        rt.frame(1.25);
 
         // Toggle icon labels and verify swatches keep working without overflow.
         rt.click("settings-toggle-icon-labels");

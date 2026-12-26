@@ -488,7 +488,7 @@ fn content_pane(
     }
 }
 
-fn matches_query(query: Option<&str>, haystack: &str) -> bool {
+pub(super) fn matches_query(query: Option<&str>, haystack: &str) -> bool {
     let Some(q) = query else { return true };
     let h = haystack.to_ascii_lowercase();
     q.split_whitespace().all(|w| h.contains(w))
@@ -524,8 +524,8 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         out.push(live_window_preview(s, l, reduced_transparency));
     }
 
-    // Space colour section (quiet divider, Space selector segmented switch, swatches, Custom hex/Apply).
-    if matches_query(query, "space colour color tint swatch palette hex grey gray blue appearance") {
+    // Space colour section (quiet divider, Space selector segmented switch, swatches and their picker).
+    if matches_query(query, SPACE_COLOUR_WORDS) {
         let mut sec = col().key("settings-card-space-colour").w_full().min_w(0.0).gap(14.0);
         if !compact {
             sec = sec.child(el().key("settings-space-colour-divider").w_full().h(1.0).fill(quiet_line(l))).pt(2.0);
@@ -563,7 +563,6 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 for space in normal_spaces {
                     let sid = space.id;
                     let selected = sid == space_id;
-                    let hex_for_space = space.color.clone();
                     let mut seg = row()
                         .key(format!("settings-pick-space-{}", sid.0))
                         .role("radio")
@@ -577,8 +576,8 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         .radius((r - 2.0).max(4.0))
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                            s.close_appearance_picker();
                             s.settings.colour_space = Some(sid);
-                            s.settings.custom_hex = TextEdit::new(hex_for_space.as_deref().unwrap_or(""));
                             tx.animated();
                         })
                         .child(
@@ -612,7 +611,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
             sec = sec.child(head_el);
 
             let show_labels = s.config.icon_labels;
-            let mut swatches = row()
+            let swatches = row()
                 .key("settings-swatches")
                 .role("radiogroup")
                 .focus_group()
@@ -622,113 +621,11 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 .gap(if show_labels { 6.0 } else { 8.0 })
                 .center_y()
                 .flex_wrap();
-            let ring_col = if l.dark { l.ink } else { color("#273444") };
-            let dot_hairline = if l.dark { Color::WHITE.alpha(0.14) } else { l.ink.alpha(0.11) };
-            for &i in &SWATCH_ORDER {
-                let name = SWATCHES[i];
-                let c = color(s.theme.space_color(i));
-                let on = sp.color.is_none() && sp.hue % SWATCHES.len() == i;
-                if show_labels {
-                    swatches = swatches.child(
-                        row()
-                            .key(format!("settings-swatch-{i}"))
-                            .role("radio")
-                            .checked(on)
-                            .focusable(true)
-                            .focus_selected(on)
-                            .label(format!("Colour {name}"))
-                            .h(30.0)
-                            .pl(6.0)
-                            .pr(10.0)
-                            .gap(6.0)
-                            .center_y()
-                            .radius(15.0)
-                            .cursor(Cursor::Pointer)
-                            .fill(if on { c.alpha(0.24) } else { l.wash(0.04) })
-                            .border(if on { 1.5 } else { 1.0 }, if on { ring_col } else { card_border(l) })
-                            .hover_fill(c.alpha(0.18))
-                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                                set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
-                                s.settings.custom_hex = TextEdit::new("");
-                                tx.animated();
-                            })
-                            .child(el().size(14.0, 14.0).radius(7.0).fill(c).border(1.0, dot_hairline))
-                            .child(text(name.to_string()).font(l.font(12.0, if on { 650.0 } else { 500.0 })).color(l.ink)),
-                    );
-                } else {
-                    swatches = swatches.child(
-                        row()
-                            .key(format!("settings-swatch-{i}"))
-                            .role("radio")
-                            .checked(on)
-                            .focusable(true)
-                            .focus_selected(on)
-                            .label(format!("Colour {name}"))
-                            .size(36.0, 36.0)
-                            .center()
-                            .radius(18.0)
-                            .cursor(Cursor::Pointer)
-                            .border(2.0, if on { ring_col } else { Color::TRANSPARENT })
-                            .hover_fill(l.wash(0.06))
-                            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                                set_space_colour_for(s, space_id, SpaceColor::Palette(i), name);
-                                s.settings.custom_hex = TextEdit::new("");
-                                tx.animated();
-                            })
-                            .child(el().size(28.0, 28.0).radius(14.0).fill(c).border(1.0, dot_hairline)),
-                    );
-                }
-            }
-            sec = sec.child(swatches);
-
-            let hex_err = field_has_err(s, &FeedbackField::CustomHex);
-            let saved_hex = sp.color.as_deref().unwrap_or("");
-            let hex_dirty = !s.settings.custom_hex.text.trim().eq_ignore_ascii_case(saved_hex);
-            let hex_placeholder = sp.color(&s.theme).to_ascii_uppercase();
-            let mut hex_controls = row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Field::new(l, "settings-hex-input", "Custom space hex colour", &s.settings.custom_hex)
-                        .placeholder(&hex_placeholder)
-                        .error(hex_err.is_some())
-                        .on_enter(|s: &mut State, tx| {
-                            apply_custom_hex(s);
-                            tx.animated();
-                        })
-                        .edit(|s: &mut State| &mut s.settings.custom_hex)
-                        .w(if narrow { 98.0 } else { 114.0 }),
-                )
-                .child(Button::new(l, "Apply").primary_if(hex_dirty).press(|s: &mut State, tx| {
-                    apply_custom_hex(s);
-                    tx.animated();
-                }));
-            if hex_dirty {
-                hex_controls = hex_controls.child(text("Unsaved").font(l.font(11.0, 550.0)).color(muted_fg(l)));
-            }
-            let hex_row = if narrow {
-                col()
-                    .key("settings-space-colour-hex")
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(6.0)
-                    .child(text("Custom hex").font(l.body()).color(l.ink))
-                    .child(hex_controls.flex_wrap())
-            } else {
-                row()
-                    .key("settings-space-colour-hex")
-                    .w_full()
-                    .min_w(0.0)
-                    .gap(12.0)
-                    .flex_wrap()
-                    .center_y()
-                    .child(text("Custom hex").font(l.body()).color(l.ink))
-                    .child(spacer())
-                    .child(hex_controls)
-            };
-            sec = sec.child(hex_row);
-            if let Some(msg) = hex_err {
-                sec = sec.child(inline_err_text(l, msg));
+            let shown = Place::Settings.shown_hex(s, space_id);
+            let all = appearance::colour_swatches(s, l, Place::Settings, &shown, |b| b.large(true).named(show_labels));
+            sec = sec.child(all.into_iter().fold(swatches, |r, b| r.child(b)));
+            if let Some(picker) = appearance::colour_picker(s, l, Place::Settings, if narrow { 230.0 } else { 320.0 }) {
+                sec = sec.child(picker);
             }
             out.push(sec);
         }
@@ -823,10 +720,11 @@ fn appearance_row(l: &Look, title: &str, note: Option<&str>, control: El, stack:
 fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let space_id = target_space_id(s);
     let sp = s.b.space(space_id).unwrap_or_else(|| s.b.current());
+    let shown = Place::Settings.shown_hex(s, space_id);
     let active_colour = if s.b.in_private() {
         if crate::private::is_night(s) { "Night".to_string() } else { "Air theme".to_string() }
     } else {
-        sp.color.clone().unwrap_or_else(|| SWATCHES[sp.hue % SWATCHES.len()].to_string())
+        appearance::colour_name(&s.theme, &shown)
     };
     let solid_private = s.b.in_private() && crate::private::is_night(s);
     let trans_label = if solid_private {
@@ -851,7 +749,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let preview_look = if s.b.in_private() {
         l.clone()
     } else {
-        Look::new(&s.theme, sp.color(&s.theme))
+        Look::new(&s.theme, &shown)
     };
     let preview_space = preview_look.space;
     let (outer_fill, mini_sidebar_fill, outer_border, window_border) = if s.b.in_private() && crate::private::is_night(s) {
@@ -1116,6 +1014,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         .center_y()
         .child(
             text(format!("{} · {} · {} · Pages: {}", sp.name, active_colour, trans_label, cap_title(&s.config.pages.scheme)))
+                .key("settings-preview-words")
                 .font(l.font(11.5, 500.0))
                 .color(muted_fg(l))
                 .truncate()
