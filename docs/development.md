@@ -81,8 +81,8 @@ site/          Lointain website (https://lointain.pages.dev/), built in Rune
 
 The Rune UI shares the main thread with Chromium's browser work and input. The pre-commit hook runs headless replay tests and `perf_gate` on every commit touching `crates/`. The pre-push hook reminds you to run the live scroll and video smoothness audit (`scripts/perf-audit.sh`), or blocks on it when `LOINTAIN_PUSH_AUDIT=1`:
 
-| Metric | Budget | What it guards |
+| `perf_gate` counts | Limit | What it guards |
 |---|---|---|
 | Idle redraws | **0** | Zero UI redraws or Chromium calls while you only read |
-| Frame `poll` | **< 0.5 ms** | UI share of a 16.6 ms (60 fps) frame on average |
-| 200-tab redraw | **< 1.3 ms** | Full view and layout redraw with 200 tabs open |
+| Tab switch | **1 command** | Chromium is only told which page has the keys |
+| New page title | **1 redraw** | The same title again costs none |

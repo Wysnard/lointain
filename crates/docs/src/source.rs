@@ -19,6 +19,7 @@ const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
+const AGENT_PILL: &str = include_str!("../../ui/src/agent_pill.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
@@ -66,7 +67,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS, AGENT_PILL].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -175,15 +176,13 @@ pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
-        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD)];
-        let (files, name) = match name.strip_prefix("sidebar::") {
-            Some(name) => (&all[1..2], name),
-            None => (&all[..], name),
-        };
-        let opening = format!("\npub fn {name}(");
-        let src = files.iter().copied().find(|f| f.1.contains(&opening));
-        let (file, src) = src.unwrap_or_else(|| panic!("no function {name}"));
-        let mut doc: Vec<&str> = src[..src.find(&opening).expect("found above")].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD), ("agent_pill", AGENT_PILL)];
+        let (of, name) = name.split_once("::").map_or((None, name), |(file, name)| (Some(file), name));
+        // One that holds what to run says so: `pub fn more<S: 'static>(`.
+        let at = |src: &str| ["(", "<"].iter().find_map(|after| src.find(&format!("\npub fn {name}{after}")));
+        let src = all.into_iter().filter(|f| of.is_none_or(|of| of == f.0)).find_map(|f| Some((f.0, f.1, at(f.1)?)));
+        let (file, src, at) = src.unwrap_or_else(|| panic!("no function {name}"));
+        let mut doc: Vec<&str> = src[..at].lines().rev().map_while(|l| l.strip_prefix("/// ")).collect();
         doc.reverse();
         (format!("{file}::{name}"), plain(&doc.join(" ")))
     };

@@ -83,7 +83,7 @@ pub fn agent_el(l: &Look, name: &str, size: f32) -> El {
     let px = match lointain_core::agent_row::provider(name) {
         Some(Provider::Claude) => px_claude(),
         Some(Provider::Codex) => px_openai(),
-        None => return rune::icon(&SPARK, size).color(l.command_tone().ink).shrink_by(0.0).label(format!("Agent: {name}")),
+        None => return lointain_ui::agent_pill::spark(l, size).label(format!("Agent: {name}")),
     };
     brand_el(px, size, size * 0.2).shrink_by(0.0).label(format!("Agent: {name}"))
 }

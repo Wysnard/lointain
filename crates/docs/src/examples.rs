@@ -3,6 +3,8 @@
 //! what to know. A page shows the ones its prefix starts (`pages.rs`); `do_…` and `dont_…` are the
 //! pairs in "When to use it".
 
+use lointain_core::agent_pill::Phase;
+use lointain_ui::agent_pill::{self, AgentPill, Says};
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
@@ -1401,6 +1403,127 @@ examples! {
             .list(list)
             .agent(bar::agent_strip(l, vec![line]))
             .foot(bar::foot(l).child(bar::hint(l, "⌥↵", "Ask your agent")))
+            .view()
+    }
+
+    // ---- Agent pill -----------------------------------------------------------------------------
+
+    /// Agent pill
+    fn plain_agent_pill(l, _) {
+        let mark = agent_pill::spark(l, 17.0);
+        let minimize = agent_pill::put_away(l, false, cancel);
+        AgentPill::new(l, mark, "“Comparing three huts”")
+            .time(Some("1 min"))
+            .keys("⌥↵")
+            .buttons([minimize])
+            .width(440.0)
+            .view()
+    }
+
+    /// With a question
+    /// It grows by itself, and waits for as long as it takes. The two answers look alike.
+    fn agent_pill_question(l, _) {
+        let width = 440.0;
+        let mark = agent_pill::spark(l, 18.0);
+        let minimize = agent_pill::put_away(l, false, cancel);
+        let yes = Button::new(l, "Book it").press(save);
+        let no = Button::new(l, "Not now").press(cancel);
+        let both = [("Book it", yes), ("Not now", no)];
+        let answers = agent_pill::answers("both".into(), width, both, None);
+        let (said, about) = ("“Book Larch Hut for €148?”", "“One night for two, with dinner.”");
+        let asks = agent_pill::asks(l, said, about, Some(answers));
+        let asked = "Find a hut near the lakes for two";
+        let inside = col()
+            .w_full()
+            .max_w(width)
+            .child(agent_pill::head(l, mark, asked, None, [minimize]))
+            .child(agent_pill::grown(width, asks, [agent_pill::asks_foot(l, "⌥↵")]).max_w_full());
+        agent_pill::lifted(l, agent_pill::shell(l, inside), false)
+    }
+
+    /// With an answer
+    /// A sentence first, then the rest of it. It stays until it is closed, and one press makes it
+    /// a single line again.
+    fn agent_pill_answer(l, _) {
+        let width = 440.0;
+        let mark = agent_pill::spark(l, 18.0);
+        let smaller = agent_pill::collapse(l, cancel);
+        let close = agent_pill::put_away(l, true, cancel);
+        let sentence = agent_pill::sentence(l, "Larch Hut is booked for two.");
+        let rest = "- €148 with dinner, paid when you arrive\n- Check in before 18:00";
+        let answer = agent_pill::answer(l, sentence, Some(rest), None);
+        let more = agent_pill::follow_up(l, "", "⌥↵").on_press(open);
+        let foot = agent_pill::foot(l).child(agent_pill::copy(l, "", save));
+        let asked = "Find a hut near the lakes for two";
+        let inside = col()
+            .w_full()
+            .max_w(width)
+            .child(agent_pill::head(l, mark, asked, None, [smaller, close]))
+            .child(agent_pill::grown(width, answer, [more, foot]).max_w_full());
+        agent_pill::lifted(l, agent_pill::shell(l, inside), false)
+    }
+
+    /// With the keys
+    /// Its card, once the person opens it: what the agent is at, the pages it used, and a line to
+    /// type in. The foot says what the keys do.
+    fn agent_pill_card(l, s) {
+        let width = 440.0;
+        let mark = agent_pill::spark(l, 18.0);
+        let minimize = agent_pill::put_away(l, false, cancel);
+        let page = |title, said, n| {
+            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            let row = agent_pill::choice(l, title, said, lead, n == 1, Some(n));
+            row.label(title).on_press(open)
+        };
+        let pages = vec![page("Lake Hut", "“full on 12 July”", 1), page("Stone Hut", "“no dinner, €96”", 2)];
+        let field = agent_pill::field(l, &s.task, agent_pill::prompt(Phase::Works))
+            .key("task")
+            .on_edit(|s: &mut State| &mut s.task);
+        let stop = agent_pill::stop(l, cancel);
+        let foot = agent_pill::card_foot(l, Phase::Works, width, 2, Some(stop), None, Some("⌥↵"));
+        let now = agent_pill::sentence(l, "“Comparing three huts”");
+        let asked = "Find a hut near the lakes for two";
+        let say = Some(agent_pill::say(l, field));
+        let inside = col()
+            .w_full()
+            .max_w(width)
+            .child(agent_pill::head(l, mark, asked, Some("1 min"), [minimize]))
+            .child(agent_pill::card(width, 300.0, [now], pages, say, foot).max_w_full());
+        agent_pill::lifted(l, agent_pill::shell(l, inside), true)
+    }
+
+    /// Minimized
+    /// A line at the sidebar’s foot. A question that was put off stands out until it is answered.
+    fn agent_pill_minimized(l, _) {
+        let mark = || agent_pill::spark(l, 16.0);
+        let works = Says::Works { words: "“Comparing three huts”", time: "1 min" };
+        col().w(232.0).gap(16.0)
+            .child(agent_pill::line(l, mark(), works, "⌥↵").on_press(open))
+            .child(agent_pill::line(l, mark(), Says::NeedsYou, "⌥↵").on_press(open))
+    }
+
+    /// In the top strip
+    /// The same line while the sidebar is hidden. Where there is little room it keeps the mark and
+    /// the time.
+    fn agent_pill_strip(l, _) {
+        let mark = || agent_pill::spark(l, 14.0);
+        let works = Says::Works { words: "“Comparing three huts”", time: "1 min" };
+        row().gap(12.0).flex_wrap().center()
+            .child(agent_pill::strip(l, mark(), works, true).on_press(open))
+            .child(agent_pill::strip(l, mark(), works, false).on_press(open))
+            .child(agent_pill::strip(l, mark(), Says::NeedsYou, true).on_press(open))
+    }
+
+    /// With several agents
+    /// The pill is about one of them, and a press shows the next.
+    fn agent_pill_several(l, _) {
+        let mark = agent_pill::spark(l, 17.0);
+        let next = agent_pill::more(l, 2, open);
+        let minimize = agent_pill::put_away(l, false, cancel);
+        AgentPill::new(l, mark, "“Comparing three huts”")
+            .time(Some("1 min"))
+            .buttons([next, minimize])
+            .width(440.0)
             .view()
     }
 }

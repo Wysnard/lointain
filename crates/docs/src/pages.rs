@@ -103,6 +103,33 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "agent-pill",
+        title: "Agent pill",
+        group: "Put together",
+        lead: "How your agent is doing, in one line that grows when it needs you.",
+        plain: "plain_agent_pill",
+        import: "use lointain_ui::agent_pill::{self, AgentPill, Says};",
+        item: "AgentPill",
+        prefix: "agent_pill_",
+        when: &[
+            "Use it for work that goes on while the person does something else. For something that just happened, use a notice.",
+            "Grow it only for a question, an answer or a failure. Progress changes the words, never the shape.",
+            "Say everything about an agent here, and nothing in its folder.",
+            "Put the agent’s own words in quotes. Lointain’s words have none.",
+            "One that grows takes `face` instead of `view`, and keeps one `shell` around whatever is inside, on the spring `GROW`. So it grows from the line, and shrinks back to it.",
+            "Draw both answers to a question alike, so nothing says which one to press.",
+            "Minimized, it stays in sight. A question that was put off reads “Needs you” until it is answered.",
+            "There is one pill in a Space. With several agents, show the one that needs the person most, and count the others.",
+        ],
+        live: Some(play::agent_pill),
+        pieces: &[
+            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::collapse", "agent_pill::put_away", "agent_pill::head", "agent_pill::body",
+            "agent_pill::asks", "agent_pill::answer", "agent_pill::failed", "agent_pill::grown", "agent_pill::asks_foot", "agent_pill::copy", "agent_pill::card", "agent_pill::card_foot", "agent_pill::stop", "agent_pill::added", "agent_pill::question", "agent_pill::sentence", "agent_pill::rest", "agent_pill::note", "agent_pill::answers", "agent_pill::follow_up", "agent_pill::choice", "agent_pill::say",
+            "agent_pill::field", "agent_pill::foot", "agent_pill::line", "agent_pill::strip",
+        ],
+        ..NONE
+    },
+    Page {
         slug: "button",
         title: "Button",
         group: "Actions",
