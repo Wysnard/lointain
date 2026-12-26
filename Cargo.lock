@@ -956,7 +956,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lointain"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libc",
  "lointain-core",
@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "lointain-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proptest",
  "serde",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "lointain-docs"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "lointain-core",
  "lointain-ui",
@@ -996,7 +996,7 @@ dependencies = [
 
 [[package]]
 name = "lointain-engine"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "cef",
  "lointain-core",
@@ -1012,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "lointain-site"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "lointain-core",
  "lointain-ui",
@@ -1023,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "lointain-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "lointain-core",
  "rune",

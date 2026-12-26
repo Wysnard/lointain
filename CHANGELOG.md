@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/Wysnard/lointain/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* **agent:** follow and answer every agent on its pill, with clearer folders ([#161](https://github.com/Wysnard/lointain/issues/161)) ([1878038](https://github.com/Wysnard/lointain/commit/18780387d3963da1b946e6f27d04593154d1dabd))
+* **ui:** tabs move in turn, the agent's pill grows into its card, and menus open at once ([#162](https://github.com/Wysnard/lointain/issues/162)) ([fef58b0](https://github.com/Wysnard/lointain/commit/fef58b0ac5774f268ab2096994c898066354376e))
+
 ## [0.4.0](https://github.com/Wysnard/lointain/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
