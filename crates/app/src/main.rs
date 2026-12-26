@@ -24,9 +24,16 @@ fn main() {
     }
     // CLI commands: fast commands (live IPC, config, theme, extensions, mods, session client)
     // finish in <10ms without booting Chromium; `--headless` / `--headless-daemon` boot hidden Chromium.
+    // The released app has only `lointain mcp`, which it starts itself (`cli::runs`).
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     if lointain_core::cli::is_cli_invocation(&cli_args) {
-        let parsed = match lointain_core::cli::parse_args(&cli_args).and_then(|p| lointain_core::cli::with_env_token(p, std::env::var("LOINTAIN_RUN_TOKEN").ok())) {
+        use lointain_core::cli::{DEV, NO_COMMAND_LINE, parse_args, runs, with_env_token};
+        let parsed = parse_args(&cli_args);
+        if !DEV && !parsed.as_ref().is_ok_and(|p| runs(&p.cmd, DEV)) {
+            lointain::cli::print_error(cli_args.iter().any(|a| a == "--json"), NO_COMMAND_LINE);
+            std::process::exit(2);
+        }
+        let parsed = match parsed.and_then(|p| with_env_token(p, std::env::var("LOINTAIN_RUN_TOKEN").ok())) {
             Ok(p) => p,
             Err(e) => {
                 lointain::cli::print_error(cli_args.iter().any(|a| a == "--json"), &e);

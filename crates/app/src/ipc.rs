@@ -307,7 +307,8 @@ pub fn next_cdp_id() -> u64 {
 
 // ---- The socket server: connections, requests and answers ------------------------------------
 
-/// Starts the background Unix-socket listener for live CLI control.
+/// Starts the background Unix-socket listener for live CLI control (in the released app, for the
+/// tools of the agent runs it started and nothing else: `lointain_core::cli::answers`).
 pub fn start_server(socket_path: PathBuf, wake: impl Fn() + Send + Sync + 'static) {
     if let Err(e) = ensure_socket_parent(&socket_path) {
         eprintln!("lointain: {e}");
@@ -373,6 +374,7 @@ fn handle_connection(mut stream: UnixStream, wake: impl Fn()) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(&stream) {
         None => return,
+        Some(Ok(req)) if !lointain_core::cli::answers(&req, lointain_core::cli::DEV) => IpcResponse::err(lointain_core::cli::NO_COMMAND_LINE),
         Some(Ok(req)) => {
             let (tx, rx) = mpsc::channel();
             let gone = Arc::new(AtomicBool::new(false));

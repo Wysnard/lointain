@@ -94,6 +94,7 @@ case "$cmd" in
   start)
     [ $# -le 2 ] || usage
     [ -x "$bin" ] || die "build first: scripts/bundle.sh" 2
+    [ "$(cat dist/build-profile 2>/dev/null)" != release ] || die "a release build has no command line: scripts/bundle.sh first, without --release" 2
     name=$(make "${1:-}") || exit $?
     d=$(folder "$name")
     ! pid=$(running "$d") || die "'$name' is already running (pid $pid)"

@@ -17,7 +17,6 @@ cask "lointain" do
   depends_on macos: ">= :sonoma"
 
   app "Lointain.app"
-  binary "#{appdir}/Lointain.app/Contents/MacOS/lointain"
 
   # Ad-hoc signed builds carry macOS quarantine unless stripped on install.
   postflight do

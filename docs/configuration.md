@@ -66,7 +66,7 @@ Modifiers are `cmd`, `ctrl`, `alt` (or `opt`), and `shift`. Every chord needs `c
 
 The letters and arrows that act while the keys are in the sidebar (`sidebar.focus`, `⌥⌘S`) are fixed.
 
-Run `lointain keys list` to see every bindable command and its current key (such as `bar.open`, `sidebar.toggle`, `split.focus_other`, and `extension.popup`).
+Settings → Shortcuts lists every command and its current key. In `keys.toml` each goes by its id (such as `bar.open`, `sidebar.toggle`, `split.focus_other`, and `extension.popup`).
 
 </details>
 
@@ -103,9 +103,9 @@ See `mods/examples.luau` in your config folder for working examples.
 <summary><strong>Per-Space logins: reset, let go, delete, and unused jars</strong></summary>
 
 - Disk layout: `Profile/Default` holds the original profile (the first Space), and each other Space gets `Profile/Jar-N`. `Profile/jars.json` maps every Space to its jar so a crash or lost session never mixes them up.
-- Resetting a Space: **Reset…** (Space panel, Settings → General → Logins per Space, **⌘T → Reset this space**, or `lointain spaces reset <name> --yes`) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
+- Resetting a Space: **Reset…** (Space panel, Settings → General → Logins per Space, or **⌘T → Reset this space**) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
 - Letting go vs. deleting: A Space on the shelf keeps its logins for as long as it is there. Deleting a Space, from the sidebar or the shelf, removes its logins.
-- Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space**, **⌘T → Forget unused logins…**, or `lointain spaces jars forget <jar> --yes`.
+- Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space** or with **⌘T → Forget unused logins…**.
 - Upgrading: Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
 - Private browsing (`⇧⌘N`): Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.
 
