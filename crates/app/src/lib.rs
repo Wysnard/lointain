@@ -587,6 +587,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= copy_hint::poll(s, clock, tx);
     changed |= zoom::poll(s, clock, tx);
     changed |= extensions::follow_active(s);
+    changed |= extensions::rest(s, clock, tx);
     changed |= extensions::poll_readout(s, clock, tx);
     changed |= nav_history::poll(s, clock, tx);
     changed |= sleep::poll(s, clock, tx);
