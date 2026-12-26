@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/Wysnard/lointain/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* **window:** keep the three window buttons on screen in full screen ([#166](https://github.com/Wysnard/lointain/issues/166)) ([0165806](https://github.com/Wysnard/lointain/commit/01658064f000dd50c91b01f4f5f922f6984951b9))
+
 ## [0.5.0](https://github.com/Wysnard/lointain/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 
