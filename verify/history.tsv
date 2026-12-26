@@ -6457,3 +6457,5 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:48:06Z	agent-pill-shape	run	a8533c97	eed4aec4134bce46	exit 0, 0.2 s	holds
 2026-12-26T08:48:06Z	agent-words-kept	run	a8533c97	86339879c0b97ff0	exit 0, 10.3 s	holds
 2026-12-26T08:48:57Z	agent-place	mutate	a8533c97	b0447e00b65440c1	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-place.txt	killed 8 of 8
+2026-12-26T08:50:19Z	agent-card-stays	run	f499a622	1fb9cf016091fc44	exit 0, 7.4 s	holds
+2026-12-26T08:50:26Z	agent-card-stays	sync	f499a622	1fb9cf016091fc44	Judge round 1: a box that has just changed takes no press, keys nobody asked for go back	holds

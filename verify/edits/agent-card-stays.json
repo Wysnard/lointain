@@ -37,8 +37,8 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "Place::of(agent_place::within([x + by[0], y + by[1], w, h], on), on)",
-  "replace": "Place::of(agent_place::within([x + by[0] * 2.0, y + by[1], w, h], on), on)",
+  "find": "within([x + by[0], y",
+  "replace": "within([x + by[0] * 2.0, y",
   "why": "it runs ahead of the hand"
  },
  {

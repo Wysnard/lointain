@@ -575,6 +575,23 @@ fn nothing_of_it_is_in_the_sidebar_or_the_strip() {
     }
 }
 
+/// Words begun for a question that went away with the end of the run are asked as a follow-up, and
+/// the next answer comes on the card they were typed on.
+#[test]
+fn a_follow_up_stays_on_the_card_it_was_typed_on() {
+    let (mut rt, fid) = running();
+    let _rx = question(&mut rt, fid, "Book the 17:45?");
+    frames(&mut rt, 40);
+    click(&mut rt, "agent-field");
+    type_text(&mut rt, "and Monday?");
+    say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
+    assert!(has_keys(&rt.state) && typed(&rt.state) == "and Monday?");
+    press(&mut rt, Key::Enter);
+    frames(&mut rt, 5);
+    assert_eq!(tasks(&rt.state), [(fid, true)]);
+    assert!(has_keys(&rt.state) && typed(&rt.state).is_empty(), "the card is still open, with the keys");
+}
+
 /// What is under the hand when it lets go is not pressed, and Escape puts the box back.
 #[test]
 fn a_drag_answers_nothing() {
