@@ -1,6 +1,6 @@
 # Code map
 
-Where things live in this repo and in Rune's source. Search it for the file or feature you need (`rg -n "tab_menu" docs/agents/code-map.md`), or read your crate's part. The rules for working here are in `AGENTS.md`.
+Where things live in this repo and in Rune's source. Search it for the file or feature you need (`rg -n "tab_menu" docs/agents/code-map.md`), or read your crate's part. The rules for working here are in `AGENTS.md`, and those for one folder in the `AGENTS.md` inside it.
 
 **Code map** (`cargo` workspace: `crates/core` → `crates/ui` → `crates/engine` → `crates/app`; `site/` uses `core` and `ui`; `crates/docs` uses `core` and `ui`; `crates/trial` uses `core`, is a cargo workspace of its own and nothing ships it)
 - `crates/core`: the model, no drawing, no Chromium, all unit-tested.

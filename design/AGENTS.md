@@ -1,0 +1,6 @@
+# The board (`design`)
+
+The rules for the whole repo are in the root `AGENTS.md`. These are the ones for this folder.
+
+- **The paths a person takes: the board** (`design/journeys.toml`, https://lointain-board.pages.dev, published from `main`). A new, renamed or removed step in a path is an edit there, in the same change. `ui_flows`' `board` module (`crates/app/tests/ui_flows/board.rs`, in the pre-commit hook and the `test` check a pull request needs) fails on a scene that is neither a step nor listed in `[scenes_without_a_step]` as another look of one, and on a step whose scene, ring or `from` is gone: `cargo test -p lointain --test ui_flows -- board::`. So a change to what a person does needs a scene. A step whose name or note no longer tells the truth is not caught: when you change a flow, read its steps there.
+- **The board: the paths a person takes, as a page to share** (`python3 -I scripts/board.py`, about 15 s, no focus; output `target/board/site/index.html`, `--open` shows it): the steps in `design/journeys.toml`, each a picture of its scene, on a canvas to pan and zoom (`design/board.html`). `.github/workflows/deploy-board.yml` publishes it from `main`. A changed view needs nothing; a new, renamed or removed step in a path needs an edit there, and a test holds you to it (see "Design source of truth").
