@@ -685,7 +685,7 @@ pub fn apply_custom_picker(s: &mut State, tx: &mut Tx) {
 /// The floating Appearance popover anchored above the spaces bar: the space's colour (seven
 /// recommended swatches with Grey first + `#` inline custom picker) and the four labelled
 /// transparency levels shared across all spaces.
-pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool) -> Option<El> {
+pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Option<El> {
     if !s.appearance_open {
         return None;
     }
@@ -809,7 +809,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
         let mut colour_group = col().w_full().gap(10.0).child(colour_head).child(swatches);
 
         if picker_open {
-            colour_group = colour_group.child(custom_picker(s, l, field_w, &shown_hex, reduced_motion));
+            colour_group = colour_group.child(custom_picker(s, l, field_w, &shown_hex));
         }
         inner = inner.child(colour_group);
         // Each Space is its own cookie jar: say so, quietly, with the way to start it afresh.
@@ -925,7 +925,7 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduce
 
 /// Inline custom colour picker: 2D saturation/brightness square, hue slider, sample swatch,
 /// synced `#rgb`/`#rrggbb` input, Apply button, and validation alert.
-fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_motion: bool) -> El {
+fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str) -> El {
     let p = &s.appearance;
     let draft_color = color(shown_hex);
     let field_border = if l.dark { Color::WHITE.alpha(0.14) } else { Color::BLACK.alpha(0.08) };
@@ -1134,7 +1134,8 @@ fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str, reduced_mot
         .key("appearance-picker")
         .w_full()
         .gap(9.0)
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
+        .transition(Transition::none())
+        .instant_entrances()
         .child(field)
         .child(hue_slider)
         .child(form_row);

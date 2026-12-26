@@ -357,7 +357,7 @@ fn at_rest() -> rune::Runtime<State> {
 #[test]
 fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes_it() {
     type Do = fn(&mut State, &mut Tx);
-    let all: [(&str, Do, Do); 8] = [
+    let all: [(&str, Do, Do); 9] = [
         ("bar", |s, tx| s.open_bar(BarMode::NewTab, tx), |s, tx| s.close_bar(tx)),
         ("find", |s, tx| lointain::find::open(s, tx), |s, tx| lointain::find::close(s, tx)),
         ("switcher-panel", |s, tx| lointain::switcher::step(s, false, tx), |s, tx| lointain::switcher::cancel(s, tx)),
@@ -373,6 +373,7 @@ fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes
         ("tab-menu", |_, _| (), |s, tx| s.close_tab_menu(tx, false)),
         ("site-info", |s, tx| s.toggle_site_info(tx), |s, tx| s.toggle_site_info(tx)),
         ("appearance", |s, _| s.appearance_open = true, |s, _| _ = s.close_appearance()),
+        ("zoom-popover", |s, tx| s.open_zoom_popover(s.b.current().active.unwrap(), false, tx), |s, _| _ = s.close_zoom_popover()),
     ];
     for (key, open, close) in all {
         let mut rt = at_rest();
@@ -410,5 +411,89 @@ fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes
         });
         rt.frame(1.0 / 60.0);
         assert!(held(&rt, key).is_empty(), "{key} stays after it closed");
+    }
+}
+
+/// The agent at work on its pill, and where that rests.
+fn working() -> (rune::Runtime<State>, [f32; 4]) {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    seen(&mut rt, "", 40);
+    let pill = rect_of(&rt, "agent-pill").unwrap();
+    (rt, pill)
+}
+
+fn option_return(rt: &mut rune::Runtime<State>) {
+    send_key(rt, Key::Enter, Mods { alt: true, ..Default::default() });
+}
+
+fn click(rt: &mut rune::Runtime<State>, x: f32, y: f32) {
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+}
+
+/// Judge's round 1, F1.
+#[test]
+fn while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else() {
+    for after in [1, 3, 6, 10, 20] {
+        let (mut rt, pill) = working();
+        option_return(&mut rt);
+        seen(&mut rt, "", 40);
+        let card = rect_of(&rt, "agent-card").unwrap();
+        press(&mut rt, Key::Escape);
+        seen(&mut rt, "", after);
+        // On every line the pill's head passes, above where it will rest.
+        for down in 0..6 {
+            click(&mut rt, card[0] + card[2] * 0.5, card[1] + (pill[1] - card[1] - 8.0) * down as f32 / 5.0);
+            assert!(!rt.state.bar.open, "a press on the page opened the card, {after} frames in");
+        }
+        let (mut rt, pill) = working();
+        option_return(&mut rt);
+        seen(&mut rt, "", 40);
+        press(&mut rt, Key::Escape);
+        seen(&mut rt, "", after);
+        click(&mut rt, pill[0] + 60.0, pill[1] + pill[3] / 2.0);
+        assert!(lointain::agent_pill::card_open(&rt.state), "a press on the pill was lost, {after} frames in");
+    }
+}
+
+/// Judge's round 1, F4.
+#[test]
+fn a_card_closed_before_it_has_grown_shrinks_from_the_size_it_had() {
+    let (mut rt, pill) = working();
+    option_return(&mut rt);
+    let reached = *boxes(&mut rt, "agent-card", 6).last().unwrap();
+    press(&mut rt, Key::Escape);
+    let back = boxes(&mut rt, "agent-pill", 40);
+    assert!(reached[2] < 600.0, "caught on the way: {reached:?}");
+    assert!((back[0][2] - reached[2]).abs() < 50.0 && back[0][2] < 610.0, "no jump to full size: {reached:?} {:?}", back[0]);
+    assert!((back[39][2] - pill[2]).abs() < 1.0, "to the pill: {:?}", back[39]);
+}
+
+/// Judge's round 1, F3: a Space with pins, and one without.
+#[test]
+fn a_space_with_pins_is_left_and_come_back_to_at_once() {
+    for reduced in [false, true] {
+        let mut rt = at_rest();
+        rt.set_system_reduced_motion(reduced);
+        let here = rt.state.b.active_space;
+        assert!(!rt.state.b.current().pinned.is_empty(), "the demo's first Space has pins");
+        let next = rt.state.b.spaces.iter().find(|s| s.id != here && s.pinned.is_empty()).expect("one without").id;
+        for to in [next, here] {
+            rt.update(|s, tx| {
+                s.switch_space(to);
+                tx.animated();
+            });
+            rt.frame(1.0 / 60.0);
+            let first = held(&rt, "space-pane-area");
+            for _ in 0..40 {
+                rt.frame(1.0 / 60.0);
+            }
+            let rest = held(&rt, "space-pane-area");
+            let late: Vec<_> = first.iter().filter(|e| !rest.contains(e)).collect();
+            assert!(!first.is_empty() && late.is_empty(), "still on its way after a frame (reduced: {reduced}): {late:?}");
+        }
     }
 }

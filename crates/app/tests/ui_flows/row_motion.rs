@@ -229,3 +229,53 @@ fn a_folder_pushed_down_never_runs_into_the_one_under_it() {
         assert!(gap > 24.0, "the titles touch: {gap}");
     });
 }
+
+/// Judge's round 1, F2: a double-click on a folder folds it and opens it again on the way.
+#[test]
+fn a_folder_opened_again_before_it_has_closed_never_shows_past_its_lower_edge() {
+    let Rows { mut rt, folder, .. } = rows(false);
+    let last = rt.state.b.current().folder(folder).unwrap().tabs[1];
+    watch(&mut rt, |s| s.toggle_folder(folder), 10, |_| ());
+    rt.update(|s, tx| {
+        s.toggle_folder(folder);
+        tx.animated();
+    });
+    let mut past = 0;
+    for _ in 0..12 {
+        rt.frame(FRAME);
+        let (b, r) = (rect_of(&rt, &format!("folder-children-{}", folder.0)).unwrap(), rect_of(&rt, &tab(last)).unwrap());
+        let at = r[1] + r[3] / 2.0;
+        if at > b[1] + b[3] + 4.0 {
+            past += 1;
+            rt.pointer_move(r[0] + 60.0, at);
+            rt.frame(0.0);
+            assert_ne!(rt.state.hovered, Some(last), "it is cut there: {r:?} in {b:?}");
+        }
+    }
+    assert!(past > 1, "caught on the way");
+}
+
+/// Judge's round 1, F5: the row still closing belongs to the Space it was in.
+#[test]
+fn a_row_still_closing_does_not_follow_into_the_next_space() {
+    let Rows { mut rt, loose, .. } = rows(false);
+    let next = rt.state.b.spaces.iter().map(|s| s.id).find(|&i| i != rt.state.b.active_space).unwrap();
+    let cell = format!("tab-cell-{}", loose[1].0);
+    watch(&mut rt, |s| s.close(loose[1]), 3, |_| ());
+    assert!(leaving(&rt, &cell).is_some(), "it is on its way out");
+    watch(&mut rt, |s| _ = s.b.switch_space(next), 6, |rt| {
+        assert!(leaving(rt, &cell).is_none_or(|e| e.opacity == 0.0), "in the other Space's list");
+    });
+}
+
+/// The delays of one change are not played again by the next thing that moves the rows (F8).
+#[test]
+fn once_the_rows_are_in_place_the_change_is_forgotten() {
+    let Rows { mut rt, loose, .. } = rows(false);
+    watch(&mut rt, |s| s.close(loose[0]), 40, |_| ());
+    let from = [y(&rt, loose[1]), y(&rt, loose[3])];
+    let sp = rt.state.b.active_space;
+    watch(&mut rt, |s| _ = s.b.rename_space(sp, "Another name"), 1, |_| ());
+    assert_eq!([y(&rt, loose[1]), y(&rt, loose[3])], from);
+    assert!(!rt.state.row_motion.borrow_mut().poll(1e9, &mut rune::Tx::default()), "nothing is left to forget");
+}

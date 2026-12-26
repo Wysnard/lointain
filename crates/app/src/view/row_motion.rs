@@ -3,8 +3,10 @@
 //! closing over it, one that arrives is uncovered as the rows under it make way.
 //!
 //! The order drawn last is kept here and compared with the order about to be drawn, so every way
-//! a row comes or goes (a click, a key, Undo, an agent) moves the same without saying so. The
-//! delays stay until the next change: a row that keeps its place has nothing to delay.
+//! a row comes or goes (a click, a key, Undo, an agent) moves the same without saying so. The view
+//! compares them itself (`look`, before it draws a row): worked out in `poll`, the first frame of a
+//! change would be drawn without its delays. `poll` forgets them once the rows are in place, so
+//! what moves the rows for another reason later does not play them again.
 
 use std::collections::HashMap;
 
@@ -19,6 +21,9 @@ pub(super) const ROW: Spring = Spring::new(0.2, 0.0);
 const BEAT: f32 = 0.024;
 /// Rows further down than this go together, so a long list is as quick as a short one.
 const MAX_BEATS: u8 = 5;
+
+/// When the last row has landed, in seconds after the change: its beats, then its own movement.
+const SETTLED: f64 = 0.45;
 
 /// A row of the list, or a folder's header with whether it is open.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -52,6 +57,10 @@ pub struct RowMotion {
     arrived: Option<(TabId, Arrival)>,
     /// The last change was within one Space, with motion on: what left is cut, not just gone.
     cut: bool,
+    /// Rows are on their way: since the clock said, once `poll` has seen it.
+    moving: Option<Option<f64>>,
+    /// The folder the change opened.
+    opened: Option<FolderId>,
 }
 
 /// The list from top to bottom, as `sidebar_content` draws it.
@@ -85,6 +94,8 @@ impl RowMotion {
         self.beats.clear();
         self.arrived = None;
         self.cut = same_space && !reduced_motion;
+        self.moving = self.cut.then_some(None);
+        self.opened = None;
         if !self.cut {
             return;
         }
@@ -106,6 +117,10 @@ impl RowMotion {
             self.beats.insert(i, beat);
             beat = (beat + 1).min(MAX_BEATS);
         }
+        self.opened = self.order.iter().find_map(|(i, _)| match *i {
+            Item::Folder(f, true) if old.contains_key(&Item::Folder(f, false)) => Some(f),
+            _ => None,
+        });
         // One new row, not a folder opening on several.
         let was_folded = |t: TabId| sp.folders.iter().any(|f| f.tabs.contains(&t) && !old.contains_key(&Item::Folder(f.id, f.open)));
         let mut new = self.order.iter().filter_map(|(i, _)| match *i {
@@ -115,6 +130,31 @@ impl RowMotion {
         if let (Some(t), None) = (new.next(), new.next()) {
             self.arrived = Some((t, if sp.active == Some(t) { Arrival::Uncovered } else { Arrival::FromPage }));
         }
+    }
+
+    /// Once every row is in place, forgets the last change. True when that is to be drawn: only a
+    /// folder that opened looks different for it, and the browser at rest draws nothing.
+    pub fn poll(&mut self, clock: f64, tx: &mut rune::Tx) -> bool {
+        let Some(since) = self.moving.as_mut() else { return false };
+        let since = *since.get_or_insert(clock);
+        if clock - since < SETTLED {
+            tx.wake_after(std::time::Duration::from_secs_f64(SETTLED - (clock - since)));
+            return false;
+        }
+        self.moving = None;
+        self.arrived = None;
+        self.beats.clear();
+        self.opened.take().is_some()
+    }
+
+    /// Folder `id` is on its way open.
+    pub(super) fn opening(&self, id: FolderId) -> bool {
+        self.opened == Some(id)
+    }
+
+    /// The Space is drawn for the first time, or motion is off: nothing in it arrives.
+    pub(super) fn whole(&self) -> bool {
+        !self.cut
     }
 
     pub(super) fn beat_of_tab(&self, id: TabId) -> u8 {

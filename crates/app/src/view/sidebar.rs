@@ -429,6 +429,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // The Space's own part (title to tab list) in one pane, which a sideways swipe slides
     // aside to bring in the next Space (`space_swipe.rs`); what is profile-wide stays put.
     let mut pane = ui_sidebar::space_pane().key("space-pane");
+    if s.row_motion.borrow().whole() {
+        pane = pane.instant_entrances();
+    }
     pane = pane.child(header);
     // Everything under the Space's name and pins is one list with one scroll: kept rows, New tab,
     // the folders and the loose tabs. No part has a height or a scroll of its own, so a short
@@ -504,7 +507,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     c = c.under(crate::agent_pill::line(s, l).map(|line| drag::nowhere(s, line)));
     let mut c = c
         .foot(dots)
-        .over(crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion).map(|p| drag::nowhere(s, p)))
+        .over(crate::appearance::panel(s, l, reduced_transparency, win_h).map(|p| drag::nowhere(s, p)))
         .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
@@ -1413,6 +1416,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             .transition(if dragging { Transition::none() } else { motion.open() })
             .child_exit(motion.leave())
             .children(child_els);
+        if motion.opening(fid) {
+            // Opened again before it had closed, it is not uncovered but grows back: nothing of
+            // it shows past its lower edge. At rest a lit row's shadow does.
+            children_box = children_box.clip_rounded(0.0);
+        }
         if !f.tabs.is_empty() {
             children_box = children_box.child(ui_sidebar::folder_guide(l, own_color).key(format!("folder-guide-{}", fid.0)).transition(Transition::none()));
         }

@@ -52,8 +52,19 @@ enum Face {
     Card,
 }
 
-/// A face whose place another takes, and how large it was.
+/// A face whose place another takes, and its own size.
 type Before = (FolderId, Face, [f32; 2]);
+
+/// A change of face on its way.
+#[derive(Clone, Copy)]
+struct Growing {
+    was: Before,
+    /// The size it set off from: less than `was` has, when that one was still growing.
+    start: [f32; 2],
+    /// The size it has reached.
+    at: [f32; 2],
+    until: f64,
+}
 
 /// One Space's agent.
 struct Kept {
@@ -96,7 +107,7 @@ pub struct Pills {
     face: Option<Before>,
     /// The face it is growing or shrinking from, and until when: its window stays large enough
     /// for both, and what is cut away is still drawn.
-    from: Option<(Before, f64)>,
+    from: Option<Growing>,
 }
 
 impl Pills {
@@ -523,7 +534,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= agent_task::start_next(s, clock);
-    if s.pills.from.is_some_and(|(_, until)| clock >= until) {
+    if let Some((g, (.., to))) = s.pills.from.as_mut().zip(s.pills.face) {
+        // Where `GROW` is by now, as Rune draws it: the next face starts from there.
+        let t = (clock - (g.until - GROW_SECS)).max(0.0) as f32 * std::f32::consts::TAU / 0.24;
+        let left = (1.0 + t) * (-t).exp();
+        g.at = [0, 1].map(|i| to[i] + (g.start[i] - to[i]) * left);
+    }
+    if s.pills.from.is_some_and(|g| clock >= g.until) {
         s.pills.from = None;
         changed = true;
     }
@@ -716,10 +733,11 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
 }
 
 /// The answer: its sentence, then the rest of it, at most `lines` of it where it cannot scroll.
-fn answer(l: &Look, f: &Folder, lines: Option<usize>) -> El {
+/// Its first line is left out, its place kept, where the pill already says it (`live` off).
+fn answer(l: &Look, f: &Folder, lines: Option<usize>, live: bool) -> El {
     let Some(task) = f.task.as_deref() else { return el() };
     let sentence = task.sentence.clone().unwrap_or_default();
-    let out = col().w_full().gap(6.0).child(words(l, sentence.clone(), 18.0, 600.0).key("agent-answer").selectable(true).max_lines(4));
+    let out = col().w_full().gap(6.0).child(words(l, sentence.clone(), 18.0, 600.0).key("agent-answer").selectable(true).max_lines(4).opacity(if live { 1.0 } else { 0.0 }));
     if !task.has_more() {
         return out;
     }
@@ -759,7 +777,21 @@ fn takes_over(s: &State, fid: FolderId, face: Face) -> Option<Before> {
 
 /// The face `face` grows or shrinks from, until it has.
 fn before(s: &State, fid: FolderId, face: Face) -> Option<Before> {
-    takes_over(s, fid, face).or(s.pills.from.map(|f| f.0).filter(|(f, was, _)| *f == fid && *was != face))
+    takes_over(s, fid, face).or(s.pills.from.map(|g| g.was).filter(|(f, was, _)| *f == fid && *was != face))
+}
+
+/// The size to set off from in the place of `was`: the one on screen.
+fn start_of(s: &State, was: Before) -> [f32; 2] {
+    s.pills.from.map_or(was.2, |g| g.at)
+}
+
+/// What a press goes to while the pill closes over the card: the place it will rest, not its line
+/// that rides down to it. Beside that, the page is the page's again.
+fn resting(s: &State, fid: FolderId, shape: Shape, reduced_motion: bool) -> Option<El> {
+    before(s, fid, Face::Over(shape)).filter(|_| shape == Shape::Pill && !reduced_motion)?;
+    let [w, h] = s.pills.measured?;
+    let over = folder(s, fid)?.task.is_some() && phase(s, fid)?.over();
+    Some(el().key("agent-rest").size(w, h).cursor(rune::Cursor::Pointer).on_press(if over { expand } else { open }))
 }
 
 /// `inside`, in the box that stands for the agent (`shell` gives it its look). A face that takes
@@ -768,7 +800,7 @@ fn before(s: &State, fid: FolderId, face: Face) -> Option<Before> {
 /// and what is under them is uncovered, or cut away.
 fn grow(s: &State, l: &Look, inside: El, fid: FolderId, face: Face, reduced_motion: bool, shell: impl FnOnce(El) -> El) -> El {
     let was = before(s, fid, face).filter(|_| !reduced_motion);
-    let start = takes_over(s, fid, face).filter(|_| !reduced_motion).map(|b| b.2);
+    let start = takes_over(s, fid, face).filter(|_| !reduced_motion).map(|b| start_of(s, b));
     let inside = el()
         .key(match face {
             Face::Card => "agent-face-card",
@@ -783,7 +815,8 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, face: Face, reduced_moti
                 return tx.live_only();
             }
             if let Some(was) = takes_over(s, fid, face) {
-                s.pills.from = Some((was, tx.clock() + GROW_SECS));
+                let start = start_of(s, was);
+                s.pills.from = Some(Growing { was, start, at: start, until: tx.clock() + GROW_SECS });
                 tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
             }
             s.pills.face = Some((fid, face, size));
@@ -801,6 +834,9 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, face: Face, reduced_moti
     if let Some((_, was, [w, h])) = was {
         // At rest nothing is cut, and the box is not clipped.
         held = held.clip_rounded(RADIUS);
+        if face == Face::Over(Shape::Pill) {
+            held = held.inert();
+        }
         if face == Face::Over(Shape::Pill)
             && let Some(rest) = rest_of(s, l, fid, was, w)
         {
@@ -815,7 +851,7 @@ fn rest_of(s: &State, l: &Look, fid: FolderId, was: Face, w: f32) -> Option<El> 
     let (f, phase) = (folder(s, fid)?, phase(s, fid)?);
     match was {
         Face::Card => card_rest(s, l, f, phase, w, s.slot.map_or(crate::WINDOW.1, |r| r[3]), false),
-        Face::Over(Shape::Grown) => Some(grown_rest(s, l, f, phase, w)),
+        Face::Over(Shape::Grown) => Some(grown_rest(s, l, f, phase, w, false)),
         Face::Over(_) => None,
     }
 }
@@ -827,11 +863,11 @@ fn rise(s: &State, by: f32, reduced_motion: bool) -> Transition {
 }
 
 /// The grown pill, under its head.
-fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32) -> El {
+fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32, live: bool) -> El {
     let (fid, pal, keys) = (f.id, palette(l), s.keymap.hint("agent.open"));
     let inner = match asked(s, fid) {
         Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
-        None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 })),
+        None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 }), live),
         None => failure(s, l, f),
     };
     let mut c = col().w(max_w).child(col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(16.0).child(inner));
@@ -881,7 +917,7 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
         }
         r.child(minimize(l, phase.over()))
     } else {
-        col().w(max_w).child(head(s, l, fid, phase, None)).child(grown_rest(s, l, f, phase, max_w))
+        col().w(max_w).child(head(s, l, fid, phase, None)).child(grown_rest(s, l, f, phase, max_w, true))
     };
     let mut p = grow(s, l, body, fid, Face::Over(shape), reduced_motion, |e| {
         e.key("agent-pill").role("status").label("Your agent").radius(RADIUS).fill(pal.fill).border(1.0, pal.edge)
@@ -913,17 +949,27 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     // Shrinking, that is as much as what it shrinks from.
     let [bw, bh] = before(s, fid, Face::Over(shape)).map(|b| b.2).unwrap_or_default();
     let ((win_w, win_h), room, tall) = (cx.window_size(), width(shape, card_w).max(bw), 480.0f32.max(bh));
-    root.child(col().key("agent-layer").transition(rise(s, PILL_H, reduced_motion)).absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center().child(p))
+    let place = || col().absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center();
+    let root = root.child(place().key("agent-layer").transition(rise(s, PILL_H, reduced_motion)).child(p));
+    match resting(s, fid, shape, reduced_motion) {
+        Some(rest) => root.child(place().key("agent-rest-layer").transition(Transition::none()).child(rest)),
+        None => root,
+    }
 }
 
 /// The same inside the main window, for headless runs.
 pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let l = crate::view::look(s);
     let [x, y, w, h] = page_area(s, cx.window_size());
-    let (.., shape) = over_the_page(s)?;
+    let (fid, _, shape) = over_the_page(s)?;
     let p = floating(s, &l, width(shape, w), true, cx.system_reduced_motion())?;
     let up = rise(s, PILL_H + crate::toast::BOTTOM_INSET, cx.system_reduced_motion());
-    Some(el().key("agent-layer").transition(up).w_full().h_full().child(col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center().child(p)))
+    let place = || col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center();
+    let layer = el().key("agent-layer").transition(up).w_full().h_full().child(place().child(p));
+    Some(match resting(s, fid, shape, cx.system_reduced_motion()) {
+        Some(rest) => layer.child(place().key("agent-rest-layer").transition(Transition::none()).child(rest)),
+        None => layer,
+    })
 }
 
 fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
@@ -973,6 +1019,8 @@ pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
 fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, live: bool) -> Option<El> {
     let task = f.task.as_deref()?;
     let (fid, pal) = (f.id, palette(l));
+    // The pill says the first line already, as it closes over the rest.
+    let first = if live { 1.0 } else { 0.0 };
     let run = agent_rows::running(s, f);
     let list = rows(s);
 
@@ -983,7 +1031,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         Phase::Works => {
             let mut b = body;
             if let Some(r) = &run {
-                b = b.child(words(l, step(s, fid, r), 18.0, 600.0).key("agent-now").max_lines(2));
+                b = b.child(words(l, step(s, fid, r), 18.0, 600.0).key("agent-now").max_lines(2).opacity(first));
             }
             if let Some(w) = task.added.last() {
                 let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
@@ -999,7 +1047,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
             None => body,
         },
         Phase::Answered => {
-            let mut b = body.child(answer(l, f, None));
+            let mut b = body.child(answer(l, f, None, live));
             if let Some(line) = next_line(s, l, "Next, once you close this") {
                 b = b.child(line);
             }

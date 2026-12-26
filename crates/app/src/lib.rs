@@ -683,6 +683,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         }
     }
     changed |= link_status::reconcile(s);
+    changed |= s.row_motion.get_mut().poll(clock, tx);
     keep_window_place(s, tx);
     sync_pinned_tabs(s);
     place_page(s);
