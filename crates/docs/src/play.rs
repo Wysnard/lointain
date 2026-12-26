@@ -512,7 +512,7 @@ pub fn code_block(s: &Docs, l: &Look) -> Shown {
         b = b.fold(3, s.code.contains(LIVE), |s: &mut Docs, _| s.unfold(LIVE));
     }
     if !p.keys {
-        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.note_copy(LIVE, done));
+        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.copied = done.then_some(LIVE));
     }
     let (lang_call, title, lit) = (format!(".lang(Lang::{lang:?})"), format!(".title({name:?})"), format!(".lit(&[{line}])"));
     let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| s.play.side = v);
@@ -849,7 +849,7 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
     let mut pairs = col().gap(4.0);
     let mut left = switches.into_iter();
     while let Some(a) = left.next() {
-        let mut both = row().gap(24.0).child(a);
+        let mut both = row().gap(4.0).flex_wrap().child(a.mr(20.0));
         if let Some(b) = left.next() {
             both = both.child(b);
         }

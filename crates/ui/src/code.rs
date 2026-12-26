@@ -42,7 +42,7 @@ pub struct CodeBlock<'a> {
     numbers: bool,
     lit: Vec<usize>,
     fold: Option<(usize, bool, El)>,
-    copy: Option<El>,
+    copy: Option<(bool, El)>,
     bare: bool,
 }
 
@@ -70,9 +70,11 @@ impl<'a> CodeBlock<'a> {
         self
     }
 
-    /// The lines to look at, counted from 1.
+    /// The lines to look at, counted from 1. One that is folded away shows once it is open.
     pub fn lit(mut self, lines: &[usize]) -> Self {
         self.lit = lines.to_vec();
+        self.lit.sort_unstable();
+        self.lit.dedup();
         self
     }
 
@@ -80,7 +82,7 @@ impl<'a> CodeBlock<'a> {
     /// lines more take no more room than the button, so they just show.
     pub fn fold<S: 'static>(mut self, lines: usize, open: bool, toggle: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let all = rows(head(&self.code, usize::MAX));
-        if all > lines + 2 {
+        if all > lines.saturating_add(2) {
             let words = if open { "Show less".to_string() } else { format!("Show all {all} lines") };
             self.fold = Some((lines.max(1), open, Button::new(self.l, words).small().quiet().press(toggle).key(format!("{}-more", self.key))));
         }
@@ -88,7 +90,7 @@ impl<'a> CodeBlock<'a> {
     }
 
     /// A button that copies all of it, folded or not. `done` hears whether it worked, and `copied`
-    /// says so on the button.
+    /// says so on the button until the caller clears it.
     pub fn copy<S: 'static>(mut self, copied: bool, done: impl Fn(&mut S, bool) + Clone + 'static) -> Self {
         let code = self.code.clone();
         let b = Button::new(self.l, if copied { "Copied" } else { "Copy" }).small().quiet();
@@ -97,7 +99,7 @@ impl<'a> CodeBlock<'a> {
             let done = done.clone();
             tx.copy_then(code.clone(), move |s: &mut S, copied, _| done(s, copied.is_ok()));
         });
-        self.copy = Some(b.key(format!("{}-copy", self.key)));
+        self.copy = Some((copied, b.key(format!("{}-copy", self.key))));
         self
     }
 
@@ -109,7 +111,8 @@ impl<'a> CodeBlock<'a> {
 
     /// The block, as wide as what it is in. A line that is wider scrolls sideways.
     pub fn view(self) -> El {
-        let CodeBlock { l, key, code, .. } = self;
+        let CodeBlock { l, key, .. } = self;
+        let code = breaks(self.code);
         let shown = match &self.fold {
             Some((lines, false, _)) => head(&code, *lines),
             _ => head(&code, usize::MAX),
@@ -126,7 +129,8 @@ impl<'a> CodeBlock<'a> {
             body = body.child(band.child(el().w(2.0).h_full().fill(active_accent(l))));
         }
         if self.numbers {
-            let wide = lines.to_string().len();
+            // As wide folded as open, so the code stays where it is.
+            let wide = rows(head(&code, usize::MAX)).to_string().len();
             let all = (1..=lines).map(|n| format!("{n:>wide$}")).collect::<Vec<_>>().join("\n");
             body = body.child(text(all).key(format!("{key}-numbers")).font(font).color(muted_fg(l).alpha(0.75)).shrink_by(0.0).mr(4.0).a11y_hidden());
         }
@@ -140,12 +144,14 @@ impl<'a> CodeBlock<'a> {
         }
         match (self.title, self.copy) {
             (Some(title), copy) => {
+                // Several on one page: a screen reader says which.
+                let copy = copy.map(|(copied, b)| b.label(format!("{} {title}", if copied { "Copied" } else { "Copy" })));
                 let name = text(title).font(l.font(12.5, 500.0)).color(muted_fg(l)).truncate().min_w(0.0).grow(1.0);
                 let bar = row().w_full().min_w(0.0).h(40.0).pl(PAD_X).pr(12.0).gap(12.0).center_y().child(name);
                 block = block.child(if let Some(b) = copy { bar.child(b) } else { bar }).child(hairline(l));
             }
             // On the first line's height, and as far from the corner as a title's.
-            (None, Some(b)) => body = body.child(b.mt(-3.0).mr(-6.0)),
+            (None, Some((_, b))) => body = body.child(b.mt(-3.0).mr(-6.0)),
             _ => {}
         }
         block = block.child(body);
@@ -170,6 +176,13 @@ fn ink(l: &Look, mark: Mark) -> Color {
         Mark::Name => pull(l.command_tone().ink),
         Mark::Number => pull(l.danger_tone().ink),
     }
+}
+
+/// With one kind of line break. Rune starts a line at each of these too, and the numbers, the lit
+/// lines and the fold count them.
+fn breaks(code: String) -> String {
+    const OTHER: [char; 3] = ['\r', '\u{2028}', '\u{2029}'];
+    if code.contains(OTHER) { code.replace("\r\n", "\n").replace(OTHER, "\n") } else { code }
 }
 
 /// How many lines `shown` takes on the page.
@@ -356,8 +369,8 @@ fn toml(s: &str, c: char, mind: &mut Mind) -> Piece {
             mind.depth = mind.depth.saturating_sub(1);
             (None, 1)
         }
-        // A date and a time are one number.
-        _ if c.is_ascii_digit() && !fresh => (Some(Mark::Number), s.find(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.' | '-' | '+' | ':')).unwrap_or(s.len())),
+        // A date and a time are one number, and so is a sign with what follows it.
+        _ if !fresh && s.trim_start_matches(['-', '+']).starts_with(|c: char| c.is_ascii_digit()) => (Some(Mark::Number), s.find(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.' | '-' | '+' | ':')).unwrap_or(s.len())),
         _ if c.is_alphanumeric() || c == '_' => {
             let len = s.find(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-')).unwrap_or(s.len());
             ((!fresh && matches!(&s[..len], "true" | "false")).then_some(Mark::Name), len)
@@ -366,9 +379,14 @@ fn toml(s: &str, c: char, mind: &mut Mind) -> Piece {
     }
 }
 
+/// The lines of a here-document are read as commands too: it is not followed to its end.
 fn shell(s: &str, c: char, mind: &mut Mind) -> Piece {
+    /// What a command can follow, on the same line.
+    const LEADS: &[&str] = &["if", "then", "else", "elif", "while", "until", "do", "!", "{"];
     let fresh = mind.fresh;
     match c {
+        // `&> log`: where the output goes, not a second command.
+        '&' if s[1..].starts_with('>') => return (None, 2),
         '\n' | '|' | '&' | ';' | '(' => {
             mind.fresh = true;
             return (None, 1);
@@ -382,12 +400,17 @@ fn shell(s: &str, c: char, mind: &mut Mind) -> Piece {
         _ => {}
     }
     let len = s.find(|c: char| c.is_whitespace() || matches!(c, '|' | '&' | ';' | '(' | ')' | '\'' | '"' | '\\')).unwrap_or(s.len());
-    // `NAME=value` before the command is not the command.
-    if fresh && !s[..len].contains('=') && c != '$' {
-        mind.fresh = false;
-        return (Some(Mark::Name), len);
+    let one = &s[..len];
+    // `2>&1`: the `&` and what is after it belong to it.
+    if one.ends_with(['>', '<']) && s[len..].starts_with('&') {
+        return (None, len + 1 + word(&s[len + 1..]));
     }
-    (None, len)
+    // `NAME=value` before the command is not the command.
+    if !fresh || one.contains(['=', '>', '<']) || c == '$' {
+        return (None, len);
+    }
+    mind.fresh = LEADS.contains(&one);
+    ((!matches!(one, "{" | "}")).then_some(Mark::Name), len)
 }
 
 #[cfg(test)]
@@ -421,8 +444,8 @@ mod tests {
 
     #[test]
     fn toml_is_read_as_toml() {
-        let code = "[tabs] # rows\nsleep_after = 30\nname = \"a # b\" # why\nlist = [\n  [1, 2],\n]\non = true\npath = 'C:\\'\nday = 2026-12-26T09:00:00Z\n[[ends]]";
-        let want = [(Name, "[tabs]"), (Comment, "# rows"), (Number, "30"), (Text, "\"a # b\""), (Comment, "# why"), (Number, "1"), (Number, "2"), (Name, "true"), (Text, "'C:\\'"), (Number, "2026-12-26T09:00:00Z"), (Name, "[[ends]]")];
+        let code = "[tabs] # rows\nsleep_after = 30\nname = \"a # b\" # why\nlist = [\n  [1, 2],\n]\non = true\npath = 'C:\\'\ncold = -5\nday = 2026-12-26T09:00:00Z\n[[ends]]";
+        let want = [(Name, "[tabs]"), (Comment, "# rows"), (Number, "30"), (Text, "\"a # b\""), (Comment, "# why"), (Number, "1"), (Number, "2"), (Name, "true"), (Text, "'C:\\'"), (Number, "-5"), (Number, "2026-12-26T09:00:00Z"), (Name, "[[ends]]")];
         assert_eq!(seen(Lang::Toml, code), want);
     }
 
@@ -431,6 +454,17 @@ mod tests {
         let code = "# build\nLEVEL=1 cargo build -p docs \\\n  --release && open 'a b' | wc -l # all\necho a#b \"$X\"";
         let want = [(Comment, "# build"), (Name, "cargo"), (Name, "open"), (Text, "'a b'"), (Name, "wc"), (Comment, "# all"), (Name, "echo"), (Text, "\"$X\"")];
         assert_eq!(seen(Lang::Shell, code), want);
+        for (code, want) in [
+            ("cargo build 2>&1 | tee log", &["cargo", "tee"][..]),
+            ("echo no >&2", &["echo"]),
+            ("make &> out.log && ls", &["make", "ls"]),
+            (">log wc", &["wc"]),
+            ("if test -f x; then echo hi; fi", &["if", "test", "then", "echo", "fi"]),
+            ("cd a && { ls; }", &["cd", "ls"]),
+            ("serve & open x", &["serve", "open"]),
+        ] {
+            assert_eq!(seen(Lang::Shell, code), want.iter().map(|w| (Name, *w)).collect::<Vec<_>>(), "{code}");
+        }
     }
 
     /// Any code at all: in order, apart, never empty, on whole characters, and it always ends.
@@ -458,6 +492,14 @@ mod tests {
                 assert!(code.starts_with(shown) && matches!(code.as_bytes().get(shown.len()), None | Some(b'\n')), "{code:?}: {shown:?} is whole lines from its start");
                 assert_eq!(rows(shown), rows(head(code, usize::MAX)).min(lines), "{code:?} {shown:?}");
             }
+        }
+    }
+
+    #[test]
+    fn every_line_break_rune_draws_is_counted() {
+        for code in ["a\nb\nc", "a\r\nb\r\nc", "a\rb\rc", "a\u{2028}b\u{2029}c", "a\r\nb\rc\n"] {
+            let drawn = breaks(code.into());
+            assert_eq!((head(&drawn, usize::MAX), head(&drawn, 2)), ("a\nb\nc", "a\nb"), "{code:?}");
         }
     }
 

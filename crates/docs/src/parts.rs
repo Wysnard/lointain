@@ -90,7 +90,7 @@ pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
     }
     block
         .fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name))
-        .copy(s.copied == Some(name), move |s: &mut Docs, done| s.note_copy(name, done))
+        .copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name))
         .view()
 }
 

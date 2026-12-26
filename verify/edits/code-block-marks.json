@@ -8,5 +8,7 @@
  {"file": "crates/ui/src/code.rs", "find": "(Some(Mark::Text), until(s, 1, \"\\\"\", true)),\n        '\\'' => {", "replace": "(Some(Mark::Text), until(s, 1, \"\\\"\", false)),\n        '\\'' => {", "why": "an escaped quote ends the text"},
  {"file": "crates/ui/src/code.rs", "find": "_ => (None, 1 + word(&s[1..])),", "replace": "_ => (Some(Mark::Text), until(s, 1, \"'\", false)),", "why": "a lifetime starts a text"},
  {"file": "crates/ui/src/code.rs", "find": "'[' if fresh && mind.depth == 0 =>", "replace": "'[' if fresh =>", "why": "a list inside a list is taken for a table"},
- {"file": "crates/ui/src/code.rs", "find": "if fresh && !s[..len].contains('=') && c != '$' {", "replace": "if fresh && c != '$' {", "why": "a variable set before the command is taken for it"}
+ {"file": "crates/ui/src/code.rs", "find": "if !fresh || one.contains(['=', '>', '<']) || c == '$' {", "replace": "if !fresh || c == '$' {", "why": "a variable set before the command is taken for it"},
+ {"file": "crates/ui/src/code.rs", "find": "if one.ends_with(['>', '<']) && s[len..].starts_with('&') {", "replace": "if false {", "why": "the 1 of 2>&1 is taken for a command"},
+ {"file": "crates/ui/src/code.rs", "find": "code.replace(\"\\r\\n\", \"\\n\").replace(OTHER, \"\\n\")", "replace": "code.replace(OTHER, \"\\n\")", "why": "a Windows line end counts as two lines"}
 ]

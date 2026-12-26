@@ -1,18 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-ui code::
-# defect: crates/ui/src/code.rs:247 edit: an escaped character of several bytes is cut
+# defect: crates/ui/src/code.rs:269 edit: an escaped character of several bytes is cut
 # exit: 101
-# digest: 2cf70754f8d6974d
-FAIL  code-block-marks. a planted defect made the check fail at crates/ui/src/code.rs:247: edit: an escaped character of several bytes is cut (exit 101)
-running 5 tests
-.... 4/5
+# digest: f3500882ad2e9d00
+FAIL  code-block-marks. a planted defect made the check fail at crates/ui/src/code.rs:269: edit: an escaped character of several bytes is cut (exit 101)
+running 6 tests
+..... 5/6
 code::tests::marks_hold_for_any_code --- FAILED
 
 failures:
 
 ---- code::tests::marks_hold_for_any_code stdout ----
 
-thread 'code::tests::marks_hold_for_any_code' (20464765) panicked at crates/ui/src/code.rs:241:26:
+thread 'code::tests::marks_hold_for_any_code' (20658495) panicked at crates/ui/src/code.rs:263:26:
 start byte index 3 is out of bounds for string of length 2
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     code::tests::marks_hold_for_any_code
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

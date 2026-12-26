@@ -875,10 +875,10 @@ examples! {
 
     /// Code block
     fn plain_code_block(l, s) {
-        let code = "let home = Space::new(\"Personal\");\nhome.open(\"lointain.app\");";
+        let code = "let tab = tabs.open(\"lointain.app\");\ntab.keep(); // for good";
         let copied = s.copied == Some("plain");
         CodeBlock::new(l, "plain", code)
-            .copy(copied, |s: &mut State, done| s.note_copy("plain", done))
+            .copy(copied, |s: &mut State, ok| s.copied = ok.then_some("plain"))
             .view()
     }
 
@@ -890,7 +890,7 @@ examples! {
         CodeBlock::new(l, "settings", code)
             .lang(Lang::Toml)
             .title("config.toml")
-            .copy(copied, |s: &mut State, done| s.note_copy("settings", done))
+            .copy(copied, |s: &mut State, ok| s.copied = ok.then_some("settings"))
             .view()
     }
 
@@ -910,33 +910,37 @@ examples! {
     /// For the line the words are about. Lines are counted from 1.
     fn code_block_lit(l, _) {
         let code = "let tab = tabs.open(url);\ntab.keep();\ntabs.save();";
-        CodeBlock::new(l, "keep", code).lit(&[2]).view()
+        CodeBlock::new(l, "keep", code)
+            .lit(&[2])
+            .view()
     }
 
     /// Line numbers
     /// Only when the words around it speak of a line. They are not copied, and not selected.
     fn code_block_numbers(l, _) {
         let code = "for tab in tabs.asleep() {\n    tab.wake();\n}";
-        CodeBlock::new(l, "wake", code).numbers(true).view()
+        CodeBlock::new(l, "wake", code)
+            .numbers(true)
+            .view()
     }
 
     /// Folded
     /// The first lines of something long, and a button for the rest. Copy takes all of it either
     /// way.
     fn code_block_fold(l, s) {
-        let code = "row()\n    .gap(8.0)\n    .center_y()\n    .child(icon)\n    .child(title)\n    .child(close)";
+        let code = "open();\nwait();\nread();\nkeep();\nsave();\nclose();";
         CodeBlock::new(l, "long", code)
-            .fold(3, s.code.contains("long"), |s: &mut State, _| s.unfold("long"))
+            .fold(3, s.long, |s: &mut State, _| s.long = !s.long)
             .view()
     }
 
     /// Inside something else
     /// A card or a frame has an outline already, so the block leaves out its own.
     fn code_block_bare(l, _) {
-        let words = text("Add this to your settings").font(l.body()).color(l.ink);
-        let code = CodeBlock::new(l, "inside", "[font]\nfamily = \"Inter\"").lang(Lang::Toml);
+        let words = card::heading(l, "Add this to your settings");
+        let code = CodeBlock::new(l, "inside", "[font]\nfamily = \"Inter\"");
         Card::new(l)
-            .rows([row().px(18.0).py(12.0).child(words), code.bare(true).view()])
+            .rows([words.px(18.0).py(12.0), code.lang(Lang::Toml).bare(true).view()])
             .view()
     }
 

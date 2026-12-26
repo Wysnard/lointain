@@ -399,10 +399,10 @@ fn code_block() {
     assert_eq!(shown(&rt), RUST.lines().take(3).collect::<Vec<_>>().join("\n"));
     click(&mut rt, "play-live-copy");
     assert_eq!(copied(&mut rt, false).as_deref(), Some(RUST), "a click");
-    assert_eq!(said(&rt), "Copy", "the clipboard said no, so it is not copied");
+    assert_eq!(said(&rt), "Copy tabs.rs", "the clipboard said no, so it is not copied");
     press(&mut rt, Key::Enter);
     assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "Return");
-    assert_eq!(said(&rt), "Copied");
+    assert_eq!(said(&rt), "Copied tabs.rs");
     press(&mut rt, space());
     assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "Space");
 
@@ -410,6 +410,10 @@ fn code_block() {
     assert_eq!(at(&rt, "play-live-more").label.as_deref(), Some("Show all 7 lines"));
     click(&mut rt, "play-live-more");
     assert_eq!(shown(&rt), RUST);
+    click(&mut rt, "play-live-copy");
+    assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "open, the same");
+    click(&mut rt, "play-live-more");
+    click(&mut rt, "play-live-more");
     press(&mut rt, Key::Enter);
     assert_eq!(shown(&rt).lines().count(), 3, "Return folds it again");
     click(&mut rt, "play-folded");

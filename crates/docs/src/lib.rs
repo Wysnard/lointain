@@ -77,6 +77,7 @@ pub struct Docs {
     any_open: bool,
     pick: usize,
     opened: Option<usize>,
+    long: bool,
 }
 
 impl Default for Docs {
@@ -117,6 +118,7 @@ impl Default for Docs {
             any_open: true,
             pick: 0,
             opened: None,
+            long: false,
         }
     }
 }
@@ -182,11 +184,6 @@ impl Docs {
     /// Turns to the page at this address.
     fn turn_to(&mut self, slug: &str) {
         self.open(pages::at(slug));
-    }
-
-    /// The code under this name is what was copied last, or it could not be.
-    fn note_copy(&mut self, name: &'static str, done: bool) {
-        self.copied = done.then_some(name);
     }
 
     /// Shows all of a long piece of code, or its start again.

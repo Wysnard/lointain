@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-ui code::
 mutate code-block-marks
 files crates/ui/src/code.rs
-planted 10 edits from the list you wrote.
-killed    10. The check failed on a planted defect.
+planted 12 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     10 of 10 caught of the defects that ran, 100%.
+score     12 of 12 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,13 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/ui/src/code.rs:247  edit: an escaped character of several bytes is cut. exit 101
-  killed    crates/ui/src/code.rs:210  edit: a character of several bytes is cut. exit 101
-  killed    crates/ui/src/code.rs:277  edit: a comment inside a comment ends both. exit 101
-  killed    crates/ui/src/code.rs:278  edit: a comment that never ends runs past the code. exit 101
-  killed    crates/ui/src/code.rs:175  edit: folded, one line too many shows. exit 101
-  killed    crates/ui/src/code.rs:174  edit: what shows is not the start of the code. exit 101
-  killed    crates/ui/src/code.rs:283  edit: an escaped quote ends the text. exit 101
-  killed    crates/ui/src/code.rs:290  edit: a lifetime starts a text. exit 101
-  killed    crates/ui/src/code.rs:337  edit: a list inside a list is taken for a table. exit 101
-  killed    crates/ui/src/code.rs:377  edit: a variable set before the command is taken for it. exit 101
+  killed    crates/ui/src/code.rs:269  edit: an escaped character of several bytes is cut. exit 101
+  killed    crates/ui/src/code.rs:232  edit: a character of several bytes is cut. exit 101
+  killed    crates/ui/src/code.rs:299  edit: a comment inside a comment ends both. exit 101
+  killed    crates/ui/src/code.rs:300  edit: a comment that never ends runs past the code. exit 101
+  killed    crates/ui/src/code.rs:197  edit: folded, one line too many shows. exit 101
+  killed    crates/ui/src/code.rs:196  edit: what shows is not the start of the code. exit 101
+  killed    crates/ui/src/code.rs:305  edit: an escaped quote ends the text. exit 101
+  killed    crates/ui/src/code.rs:312  edit: a lifetime starts a text. exit 101
+  killed    crates/ui/src/code.rs:359  edit: a list inside a list is taken for a table. exit 101
+  killed    crates/ui/src/code.rs:409  edit: a variable set before the command is taken for it. exit 101
+  killed    crates/ui/src/code.rs:405  edit: the 1 of 2>&1 is taken for a command. exit 101
+  killed    crates/ui/src/code.rs:185  edit: a Windows line end counts as two lines. exit 101
