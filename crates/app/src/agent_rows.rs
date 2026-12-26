@@ -200,7 +200,7 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
 
 /// The person pressed `act` on folder `fid`.
 pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
-    if !buttons_ready(s, fid, tx.clock()) {
+    if !buttons_ready(s, fid, crate::agent_pill::now(s, tx)) {
         return;
     }
     match act {
@@ -214,7 +214,7 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
         Act::SignIn => crate::agent_task::sign_in(s),
         Act::Install => crate::agent_task::get_claude(s),
         Act::Again => {
-            if crate::agent_task::run_again(s, fid, tx.clock()) {
+            if crate::agent_task::run_again(s, fid, crate::agent_pill::now(s, tx)) {
                 vacate(s, fid);
             }
         }

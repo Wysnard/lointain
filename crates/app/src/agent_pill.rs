@@ -46,9 +46,15 @@ const DRAG_FROM: f32 = 4.0;
 /// recent a press is when it is the person's.
 const GRAB_SECS: f64 = 2.0;
 const CLICK_SECS: f64 = 0.5;
+/// How long after the button is up a press has had its say about who gets the keys.
+const PRESS_SECS: f64 = 0.15;
 /// How long a box that has just changed its shape under the pointer takes no press: the second
-/// press of a double click was meant for what was there before, not for Stop or a tab.
+/// press of a double click was meant for what was there before, not for a tab or the cross.
 const SETTLE_SECS: f64 = 0.55;
+/// How long Stop takes none: a slow double click ends no work.
+const STOP_SECS: f64 = ANSWER_GUARD_MS as f64 / 1000.0;
+/// Of the page's height, how much what the card says may take: it stays open over it.
+const TALLEST: f32 = 0.5;
 
 /// Between it and a notice over it.
 pub const GAP: f32 = 10.0;
@@ -152,6 +158,8 @@ pub struct Pills {
     measured: Option<[f32; 2]>,
     /// Whose ⌥↵ is, as the engine was last told.
     pub key: AgentKey,
+    /// The frame loop's clock when it last ran, and when that was (`now`).
+    clock: Option<(f64, std::time::Instant)>,
     /// The card has the keys.
     keys: bool,
     /// The person opened it: its window is given the keys once it is up.
@@ -161,12 +169,16 @@ pub struct Pills {
     took_keys: f64,
     /// Its window was told to take the keys, and has not said that it has them.
     asked_keys: bool,
+    /// A press on its window gave it the keys, when the button was last seen down: they are the
+    /// page's again once the press is over, unless it was one that asks for them.
+    borrowed: Option<f64>,
     /// The app went away with the keys on the card: they are back on it when the app is.
     away: bool,
     /// The shape changes by a key: nothing is under the pointer that a press was meant for.
     by_key: bool,
-    /// Until when a press on it does nothing (`SETTLE_SECS`).
+    /// Until when a press on it does nothing (`SETTLE_SECS`), and since when it has this shape.
     settles: Option<f64>,
+    changed: Option<f64>,
     /// Where the person put it. It is at the page's foot until they have.
     pub place: Option<Place>,
     held: Option<Held>,
@@ -373,7 +385,7 @@ pub fn describe(s: &State) -> String {
         None => "none".into(),
         Some((fid, phase, shape)) => {
             let asks = s.agent_rows.desk.on(fid).map(|q| q.text.clone()).unwrap_or_default();
-            format!("shape={shape:?} phase={phase:?} window={:?} shown={} page={:?} keys={} typed={:?} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached, page(s).map(f32::round), s.pills.keys, typed(s))
+            format!("shape={shape:?} phase={phase:?} window={:?} shown={} deaf={} page={:?} keys={} typed={:?} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached, s.pills.window.as_ref().and_then(|w| w.window_number()).is_some_and(|n| s.engine.ignores_mouse(n)), page(s).map(f32::round), s.pills.keys, typed(s))
         }
     }
 }
@@ -404,6 +416,12 @@ fn front(s: &State) -> Option<&Kept> {
 
 fn front_mut(s: &mut State) -> Option<&mut Kept> {
     s.pills.by_space.get_mut(&s.b.active_space)
+}
+
+/// The time, on the frame loop's clock. Each window counts from when it opened, and a press or a key
+/// on the card is heard in the card's own: what it is compared with is `poll`'s.
+pub(crate) fn now(s: &State, tx: &Tx) -> f64 {
+    s.pills.clock.filter(|_| !s.bar_inline).map_or_else(|| tx.clock(), |(at, since)| at + since.elapsed().as_secs_f64())
 }
 
 /// What the field on screen edits.
@@ -480,12 +498,13 @@ fn over(s: &State, size: [f32; 2]) -> f32 {
 
 // ---- What the person does with it ---------------------------------------------------------------
 
-/// ⌥↵ outside the bar: opens the card with the keys, gives them to one that is open, or makes the
-/// card that has them small.
+/// ⌥↵ outside the bar: opens the card with the keys, and goes between the page and a card that is
+/// open. Escape on the card makes it small.
 pub fn toggle(s: &mut State, tx: &mut Tx) {
     s.pills.by_key = true;
     if has_keys(s) {
-        shrink(s, tx);
+        give_back(s, tx);
+        tx.animated();
     } else {
         open(s, tx);
     }
@@ -510,8 +529,34 @@ pub fn open(s: &mut State, tx: &mut Tx) {
 
 /// A press on the pill's line.
 fn pressed(s: &mut State, tx: &mut Tx) {
-    if s.pills.settles.is_none() {
+    if ready(s, tx) {
         open(s, tx);
+    }
+}
+
+/// Whether a press on it counts yet. One that does not is no reason to stop typing.
+fn ready(s: &mut State, tx: &mut Tx) -> bool {
+    let ready = s.pills.settles.is_none();
+    if !ready {
+        type_on(s, tx);
+    }
+    ready
+}
+
+/// A press beside the field took its caret: it goes back, if it was there as the press began.
+fn type_on(s: &mut State, tx: &mut Tx) {
+    let had = s.pills.keys || s.pills.wants_keys || s.pills.had_keys.is_some_and(|at| now(s, tx) - at < CLICK_SECS);
+    if had && card_open(s) {
+        take_keys(s, tx);
+    }
+}
+
+/// `f`, for a button of the card: once a press on it counts.
+fn once_ready(f: impl Fn(&mut State, &mut Tx) + 'static) -> impl Fn(&mut State, &mut Tx) + 'static {
+    move |s, tx| {
+        if ready(s, tx) {
+            f(s, tx);
+        }
     }
 }
 
@@ -527,10 +572,14 @@ fn wanted_open(s: &mut State) {
 /// Gives the card the keys: at once in the browser's window, and live when its own is up.
 fn take_keys(s: &mut State, tx: &mut Tx) {
     crate::sidebar_keys::end(s);
-    s.pills.took_keys = tx.clock();
+    s.pills.took_keys = now(s, tx);
     s.pills.wants_keys = true;
     if s.bar_inline {
         s.pills.keys = true;
+        tx.focus_when_shown(FIELD, false);
+    } else if s.pills.borrowed.take().is_some() {
+        // The press that asks has given them to the window already: it is not told again.
+        (s.pills.keys, s.pills.wants_keys) = (true, false);
         tx.focus_when_shown(FIELD, false);
     }
     if let Some(k) = front_mut(s) {
@@ -559,10 +608,22 @@ fn give_back(s: &mut State, tx: &mut Tx) {
 }
 
 fn lost_keys(s: &mut State) {
-    (s.pills.keys, s.pills.wants_keys) = (false, false);
+    (s.pills.keys, s.pills.wants_keys, s.pills.borrowed) = (false, false, None);
     for k in s.pills.by_space.values_mut().chain(&mut s.pills.behind) {
         k.typed.focused = false;
     }
+}
+
+/// The press that gave its window the keys is over, and did not ask for them: back to the page.
+fn settle_borrowed(s: &mut State, clock: f64, tx: &mut Tx) {
+    let Some(at) = s.pills.borrowed else { return };
+    if s.engine.button_held() {
+        s.pills.borrowed = Some(clock);
+    } else if clock - at >= PRESS_SECS {
+        s.pills.keys = true;
+        return give_back(s, tx);
+    }
+    tx.wake_after(std::time::Duration::from_millis(30));
 }
 
 /// With no card to have them, the keys are the page's.
@@ -573,7 +634,8 @@ fn settle_keys(s: &mut State, tx: &mut Tx) {
 }
 
 /// Its window has the keys, or has lost them. It keeps them only where the person put them: macOS
-/// also gives them to it by itself, when another window goes away.
+/// also gives them to it by itself, when another window goes away, and at any press on it. Such a
+/// press is let finish: Rune drops one whose window loses the keys under it.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
     let theirs = std::mem::take(&mut s.pills.asked_keys) | s.pills.wants_keys | (focused && std::mem::take(&mut s.pills.away));
     if focused && theirs && card_open(s) {
@@ -582,15 +644,18 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
             k.typed.focused = true;
         }
         tx.focus(FIELD, false);
+    } else if focused && (s.engine.button_held() || s.engine.pressed_ago().is_some_and(|ago| ago < CLICK_SECS)) {
+        s.pills.borrowed = Some(now(s, tx));
+        tx.wake_after(std::time::Duration::ZERO);
     } else if focused {
         s.pills.keys = true;
         give_back(s, tx);
     } else {
         if s.pills.keys {
-            s.pills.had_keys = Some(tx.clock());
+            s.pills.had_keys = Some(now(s, tx));
             s.pills.away = !s.engine.app_active();
         }
-        s.pills.keys = false;
+        (s.pills.keys, s.pills.borrowed) = (false, None);
         for k in s.pills.by_space.values_mut() {
             k.typed.focused = false;
         }
@@ -602,7 +667,7 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
 /// A page has just taken the keys. True when the card gets them back: Chromium focused the page by
 /// itself (it was loading, or was just shown) in the middle of what the person was typing.
 pub fn page_took_keys(s: &mut State, tx: &mut Tx) -> bool {
-    let now = tx.clock();
+    let now = now(s, tx);
     let had = s.pills.keys || s.pills.had_keys.is_some_and(|at| now - at < CLICK_SECS);
     // The press that opened the card, or was on its field, is not one on the page.
     let clicked = s.engine.pressed_ago().is_some_and(|ago| ago < CLICK_SECS && now - ago > s.pills.took_keys);
@@ -790,7 +855,7 @@ fn run_row(s: &mut State, r: CardRow, tx: &mut Tx) {
     match r {
         CardRow::Answer(id, yes) => {
             let Some((fid, ..)) = here(s) else { return };
-            agent_rows::answer(s, fid, id, yes, tx.clock());
+            agent_rows::answer(s, fid, id, yes, now(s, tx));
             settle_keys(s, tx);
         }
         // To look at beside the card, which stays: the keys go with the person.
@@ -838,14 +903,14 @@ fn send(s: &mut State, tx: &mut Tx) {
     let sent = match phase {
         Phase::Works => agent_task::add(s, fid, &words),
         // Too soon to have read it: the words stay where they are, and Return works in a moment.
-        Phase::Asks(id) if answers == Some(id) => agent_rows::answer_words(s, fid, id, &words, tx.clock()),
+        Phase::Asks(id) if answers == Some(id) => agent_rows::answer_words(s, fid, id, &words, now(s, tx)),
         // Typed before the question came up.
         Phase::Asks(_) => agent_task::add(s, fid, &words) && {
             s.notify("Added. Your agent still waits for your answer");
             true
         },
         // The answer to it comes on the card it was asked on.
-        Phase::Answered | Phase::Failed => agent_task::follow(s, fid, &words, tx.clock()) && {
+        Phase::Answered | Phase::Failed => agent_task::follow(s, fid, &words, now(s, tx)) && {
             if let Some(k) = front_mut(s) {
                 k.pill = Pill::opened();
             }
@@ -865,6 +930,7 @@ fn send(s: &mut State, tx: &mut Tx) {
 
 fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
     agent_rows::press(s, fid, act, tx);
+    type_on(s, tx);
     settle_keys(s, tx);
 }
 
@@ -899,7 +965,7 @@ fn moved(s: &mut State, d: &mut rune::Drag, tx: &mut Tx) {
             let ([x, y, w, h], on) = (held.rect, page(s));
             s.pills.held = Some(Held { moved: true, ..held });
             let to = agent_place::within([x + by[0], y + by[1], w, h], on);
-            // The card stays held to the corner it opened from, so its line comes back there.
+            // The card is made small into its own corner, the one nearest to the page's edges.
             s.pills.place = Some(if card_open(s) { place(s).moved_to(to, on) } else { Place::of(to, on) });
             crate::place_agent(s, tx);
             tx.instant();
@@ -932,6 +998,10 @@ fn handle(e: El) -> El {
 
 /// Every frame. With no agent in any Space it does nothing.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    if !s.bar_inline {
+        s.pills.clock = Some((clock, std::time::Instant::now()));
+    }
+    settle_borrowed(s, clock, tx);
     if s.pills.by_space.is_empty() && s.pills.key == AgentKey::Page && s.runs.is_empty() {
         return false;
     }
@@ -952,6 +1022,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // A press on one of its buttons is not a wish to type.
         let on = tx.focused() == Some(FIELD) || (s.pills.keys && tx.focus_within(CARD));
         changed |= s.pills.keys != (on || s.pills.wants_keys);
+        if s.pills.keys && !on && !s.pills.wants_keys {
+            s.pills.had_keys = Some(clock);
+        }
         s.pills.keys = on || s.pills.wants_keys;
         if on {
             s.pills.wants_keys = false;
@@ -997,6 +1070,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         // The same run in its other shape, not by a key: what a press was meant for has moved.
         if !std::mem::take(&mut s.pills.by_key) && was.zip(drawn).is_some_and(|((a, _), (b, _))| a == b) {
             s.pills.settles = Some(clock + SETTLE_SECS);
+            s.pills.changed = Some(clock);
         }
         changed = true;
     }
@@ -1041,8 +1115,12 @@ pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
 }
 
 fn width(shape: Shape, card_w: f32) -> f32 {
-    let (least, most) = if shape == Shape::Pill { (200.0, PILL_W) } else { (260.0, CARD_W) };
-    (card_w - 2.0 * crate::toast::SIDE_MARGIN).clamp(least, most)
+    let room = card_w - 2.0 * crate::toast::SIDE_MARGIN;
+    match shape {
+        // On a small page the card is narrower too: it stays open beside what is read there.
+        Shape::Card => (card_w * 0.55).clamp(340.0, CARD_W).min(room).max(260.0),
+        _ => room.clamp(200.0, PILL_W),
+    }
 }
 
 // ---- Words --------------------------------------------------------------------------------------
@@ -1122,7 +1200,7 @@ fn ending(f: &Folder) -> (String, bool) {
 fn others(s: &State, l: &Look, phase: Phase) -> Option<El> {
     let space = s.b.active_space;
     let n = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).count();
-    (n > 0 && phase == Phase::Works).then(|| ui_pill::more(l, n, next_agent))
+    (n > 0 && phase == Phase::Works).then(|| ui_pill::more(l, n, once_ready(next_agent)))
 }
 
 /// Shows the next agent at work in this Space, in turn.
@@ -1166,7 +1244,7 @@ fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
 fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) -> El {
     let Some(f) = folder(s, fid) else { return el() };
     let asked = f.task.as_ref().map_or_else(|| f.name.clone(), |t| t.words.clone());
-    let ends = [ui_pill::shrink(l, shrink)].into_iter().chain(phase.over().then(|| ui_pill::close(l, close)));
+    let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
     handle(ui_pill::head(l, mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
 }
 
@@ -1179,7 +1257,7 @@ fn answer(l: &Look, f: &Folder, first: First) -> El {
 }
 
 fn copy(l: &Look, fid: FolderId, keys: &str) -> El {
-    ui_pill::copy(l, keys, move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx))
+    ui_pill::copy(l, keys, once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))
 }
 
 /// Why it has no answer, and what to do about it.
@@ -1188,7 +1266,7 @@ fn failure(s: &State, l: &Look, f: &Folder) -> El {
     let Some((task, outcome)) = f.task.as_deref().zip(agent_rows::unanswered(f)) else { return el() };
     let detail = task.detail.as_deref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed));
     let buttons = agent_rows::fixes(s, f).into_iter().enumerate().map(|(i, act)| {
-        Button::new(l, act.words()).primary_if(i == 0).press(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx)).key(format!("agent-{}", act.name()))
+        Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx))).key(format!("agent-{}", act.name()))
     });
     ui_pill::failed(l, outcome.line(), outcome.next(), detail, buttons)
 }
@@ -1225,12 +1303,12 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
     let start = takes_over(s, fid, is).filter(|_| !reduced_motion).map(|b| start_of(s, b));
     let inside = el().key(if is == Shape::Card { "agent-face-card" } else { "agent-face-pill" }).shrink_by(0.0).child(inside).on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
         let size = [r[2].ceil(), r[3].ceil()];
-        if s.pills.face == Some((fid, is, size)) {
+        if s.pills.face == Some((fid, is, size)) && s.pills.measured.is_some() {
             return tx.live_only();
         }
         if let Some(was) = takes_over(s, fid, is) {
             let start = start_of(s, was);
-            s.pills.from = Some(Growing { was, start, at: start, until: tx.clock() + GROW_SECS });
+            s.pills.from = Some(Growing { was, start, at: start, until: now(s, tx) + GROW_SECS });
             tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
         }
         s.pills.face = Some((fid, is, size));
@@ -1255,11 +1333,7 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             }
         }
     }
-    let mut held = held.child(inside);
-    if s.pills.settles.is_some() {
-        // Over all of it, for a moment. The keys stay in the field, or go there.
-        held = held.child(el().key("agent-settles").absolute(0.0, 0.0).w_full().h_full().on_press(|s: &mut State, tx: &mut Tx| if s.pills.keys || s.pills.wants_keys { take_keys(s, tx) }));
-    }
+    let held = held.child(inside);
     // In the hand it is where the pointer is, not on its way there.
     let motion = !s.pills.held.is_some_and(|h| h.moved);
     let e = sized(if motion { col().motion(GROW) } else { col() }).child(held);
@@ -1316,8 +1390,8 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
             _ => Some(ending(f).0).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone()),
         };
         let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
-        let ends = others(s, l, phase).into_iter().chain(phase.over().then(|| ui_pill::close(l, close)));
-        handle(AgentPill::new(l, mark(l, f, 17.0), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
+        let ends = others(s, l, phase).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
+        handle(AgentPill::new(l, mark(l, f, 17.0).cursor(rune::Cursor::Grab), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
     } else {
         let time = run.map(|r| r.time);
         col().w(w).child(head(s, l, fid, phase, time)).child(card_rest(s, l, f, phase, w, on[3], First::Said)?)
@@ -1328,7 +1402,7 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
         p = ui_pill::lifted(l, p, shape == Shape::Card);
     }
     // A press beside its buttons is not the page's, and typing goes on after it.
-    Some(p.on_press(|s: &mut State, tx: &mut Tx| if has_keys(s) { take_keys(s, tx) }).instant_entrances())
+    Some(p.on_press(type_on).instant_entrances())
 }
 
 /// `inside` of `size` where the person put it on the page `on`, in a layer as large as the page
@@ -1402,7 +1476,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     let list = rows(s);
 
     // What the head, the field and the foot leave: more than that scrolls.
-    let room = (page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 460.0);
+    let room = (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 400.0);
     let said: Vec<El> = match phase {
         Phase::Works => {
             let now = run.as_ref().map(|r| first.of(ui_pill::sentence(l, step(s, fid, r)).key("agent-now").max_lines(2)));
@@ -1437,7 +1511,12 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     };
 
     let button = match phase {
-        Phase::Works => Some(ui_pill::stop(l, if s.pills.keys { "⌘." } else { "" }, move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx))),
+        Phase::Works => Some(ui_pill::stop(l, if s.pills.keys { "⌘." } else { "" }, move |s: &mut State, tx: &mut Tx| {
+            if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {
+                return type_on(s, tx);
+            }
+            press(s, fid, Act::Stop, tx)
+        })),
         Phase::Answered if ending(f).1 => Some(copy(l, fid, if s.pills.keys { "⌘C" } else { "" })),
         _ => None,
     };
@@ -1448,7 +1527,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         (Phase::Failed, _) => agent_rows::fixes(s, f).first().map(|act| act.words()),
         _ => None,
     };
-    let foot = ui_pill::card_foot(l, phase, w, list.len(), button, enter, (!s.pills.keys).then(|| s.keymap.hint("agent.open")).as_deref());
+    let foot = ui_pill::card_foot(l, phase, w, list.len(), button, enter, &s.keymap.hint("agent.open"), s.pills.keys);
     Some(ui_pill::card(w, room, said, rows, say, foot))
 }
 
@@ -1487,7 +1566,7 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
             if yes { r } else {
                 // Another question is another pair of answers: it comes into view as new, so its own
                 // wait starts.
-                let r = el().key(format!("agent-asks-{}-{id}", fid.0)).w_full().child(r.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, CardRow::Answer(id, yes), tx)));
+                let r = el().key(format!("agent-asks-{}-{id}", fid.0)).w_full().child(r.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, CardRow::Answer(id, yes), tx))));
                 return r.on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
                     agent_rows::buttons_in_view(s, fid, on);
                     tx.live_only();
@@ -1505,7 +1584,7 @@ fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardR
             line(&title, &detail, crate::view::favicon(s, l, id, 16.0)).label(format!("{title}, {detail}"))
         }
     };
-    out.on_press(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx))
+    out.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx)))
 }
 
 /// Keys on the card. What it has no use for is the browser's (`crate::on_key`).
@@ -1630,6 +1709,42 @@ mod tests {
             tall.push(box_h);
         }
         assert!(tall[0] > 200.0 && tall[29] < PILL_H + 1.0, "it shrinks: {tall:?}");
+    }
+
+    /// Live, a press on the pill is one in a window as large as the pill, placed as `place_agent`
+    /// has it: it opens the card, and the hand drags it.
+    #[test]
+    fn in_its_own_window_a_press_opens_it() {
+        for place in [None, Some(Place { across: Across::Left, x: 40.0, down: Down::Top, y: 60.0 })] {
+            let mut s = State::demo();
+            (crate::scenes::SCENES.iter().find(|(n, _)| *n == "agent-pill").unwrap().1)(&mut s);
+            s.bar_inline = false;
+            s.pills.place = place;
+            let at = page(&s);
+            s.pills.overlay_rect = overlay_rect(&s, at);
+            // Laid out once, for its size.
+            let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+            rt.frame(0.1);
+            rt.frame(0.1);
+            let mut s = std::mem::replace(&mut rt.state, State::demo());
+            let rect = overlay_rect(&s, at).unwrap();
+            s.pills.overlay_rect = Some(rect);
+            let mut rt = rune::Runtime::new(s, overlay_view, (rect[2] as f32, rect[3] as f32), rune::Env::new(true, 1.0));
+            rt.frame(0.1);
+            rt.frame(0.1);
+            let r = drawn(&rt);
+            assert!(r[0].abs() < 1.0 && r[1].abs() < 1.0, "it fills its window: {r:?}");
+            rt.pointer_move(60.0, 16.0);
+            rt.pointer_down(60.0, 16.0);
+            // The button is down for a few frames, and the app's own frame loop runs in them.
+            for _ in 0..4 {
+                rt.frame(1.0 / 60.0);
+                rt.update(|s, tx| _ = poll(s, tx.clock(), tx));
+            }
+            rt.pointer_up(60.0, 16.0);
+            rt.frame(0.1);
+            assert!(card_open(&rt.state) && rt.state.pills.wants_keys, "{place:?}");
+        }
     }
 
     #[test]

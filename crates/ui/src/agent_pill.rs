@@ -15,9 +15,10 @@ pub const RADIUS: f32 = 14.0;
 pub const MIN_H: f32 = 42.0;
 /// The head of the card.
 pub const HEAD_H: f32 = 40.0;
-/// The widest the pill and the card get.
-pub const PILL_W: f32 = 660.0;
-pub const CARD_W: f32 = 640.0;
+/// The widest the pill and the card get. The card stays open over a page that is being read, so it
+/// is a column of text wide and no more.
+pub const PILL_W: f32 = 460.0;
+pub const CARD_W: f32 = 460.0;
 /// How long it takes to grow and shrink, as a spring's response.
 pub const GROW_SPRING: f32 = 0.24;
 /// How it grows into the card, and back.
@@ -223,7 +224,7 @@ pub fn stop<S: 'static>(l: &Look, keys: &str, f: impl Fn(&mut S, &mut Tx) + 'sta
 /// The card under its head, over what it may scroll in (`room`): what it says, the rows to choose
 /// from, the line to type in and the foot.
 pub fn card(width: f32, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>, foot: El) -> El {
-    let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).child(body().pb(8.0).gap(4.0).children(said));
+    let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).scroll_edge_fade(12.0).child(body().pb(8.0).gap(4.0).children(said));
     if !rows.is_empty() {
         inside = inside.child(col().w_full().px(8.0).pb(6.0).children(rows));
     }
@@ -248,24 +249,29 @@ pub fn prompt(phase: Phase) -> &'static str {
     }
 }
 
-/// The foot of a card `width` wide: how to go to one of its `tabs`, its `button`, what Return does
-/// now, and the way out. Without the keyboard none of those keys are its own, and it says the
-/// shortcut that gives it the keys instead (`takes`).
-pub fn card_foot(l: &Look, phase: Phase, width: f32, tabs: usize, button: Option<El>, enter: Option<&'static str>, takes: Option<&str>) -> El {
-    let narrow = width < 520.0;
-    let mut f = foot(l);
-    if let Some(keys) = takes {
-        let f = f.children(button).child(spacer());
-        return if keys.is_empty() { f } else { f.child(bar::hint(l, keys, if matches!(phase, Phase::Asks(_)) { "Answer with the keyboard" } else { "Type here" })) };
+/// The foot of a card `width` wide: its `button`, how to go to one of its `tabs`, what Return does
+/// now, and the ways out. `keys` goes between the card and the page. Without the keyboard (`typing`
+/// off) no other key is the card's, and the button stays where it was.
+pub fn card_foot(l: &Look, phase: Phase, width: f32, tabs: usize, button: Option<El>, enter: Option<&'static str>, keys: &str, typing: bool) -> El {
+    let (roomy, asks) = (width >= 520.0, matches!(phase, Phase::Asks(_)));
+    let f = foot(l).children(button);
+    let go = |f: El, what: &str| if keys.is_empty() { f } else { f.child(bar::hint(l, keys, what)) };
+    if !typing {
+        return go(f.child(spacer()), if asks { "Answer with the keyboard" } else { "Type here" });
     }
-    if phase == Phase::Works && tabs > 0 && !narrow {
+    let mut f = f;
+    if phase == Phase::Works && tabs > 0 && roomy {
         f = f.child(bar::hint(l, &if tabs == 1 { "⌘1".to_string() } else { format!("⌘1–{tabs}") }, "Go to a tab"));
     }
-    if matches!(phase, Phase::Asks(_)) {
+    if asks {
         f = f.child(bar::hint(l, "↑↓", "Choose"));
     }
-    f = f.children(button).children(enter.map(|what| bar::hint(l, "↵", what))).child(spacer());
-    f.child(bar::hint(l, "esc", if matches!(phase, Phase::Asks(_)) { "Later" } else { "Make it small" }))
+    f = f.children(enter.map(|what| bar::hint(l, "↵", what))).child(spacer());
+    // A question's own keys are what matters on it.
+    if !asks && width >= 420.0 {
+        f = go(f, "Back to the page");
+    }
+    f.child(bar::hint(l, "esc", if asks { "Later" } else { "Make it small" }))
 }
 
 /// The card's own line to type in, around its `field`.

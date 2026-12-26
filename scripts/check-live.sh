@@ -465,7 +465,8 @@ run_17() {
 }
 
 # It reads what the app says of itself. Its pictures (`shots`) show little: a covered window is not
-# redrawn, so how the pill looks and grows is seen only in the real app.
+# redrawn, so how the pill looks and grows is seen only in the real app. A press on it
+# is in scripts/check-live-focus.sh, run 10: one posted to it here would bring the app forward.
 run_18() {
   echo "run 18: the agent's pill, the presses that wait for a yes, and what is added (a stand-in agent)"
   rm -rf "$home"; mkdir -p "$home"
@@ -474,11 +475,11 @@ run_18() {
   srv=$!; disown $srv
   local site="http://127.0.0.1:$port/task" said="$home/agent.log"
   LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" LOINTAIN_DEBUG=1 LOINTAIN_SHOTS="$out/shots" \
-    launch 42 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html?dearer; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #monthly; click #next; click #trash; click #hash; click #plane; enter #chat hi; read; finish Booked.,5.5:pill?,5.6:shot=pill,5.7:pill-put=40:60,6.1:pill?,6.15:pill-open,6.5:pill?,6.55:pill-small,6.6:add=only with parking,10.5:pill?,10.6:shot=asks,10.7:answers-seen,12.5:reply=yes,13.9:pill?,14.1:answers-seen,15.9:reply=yes,17.3:pill?,17.5:answers-seen,19.3:reply=no,20.7:pill?,20.9:answers-seen,22.7:reply=no,24.1:pill?,24.3:answers-seen,26.1:reply=no,27.5:pill?,27.7:answers-seen,29.5:reply=no,30.9:pill?,31.1:answers-seen,32.9:reply=no,34.3:pill?,34.5:answers-seen,36.3:reply=no,38.7:pill?,38.9:shot=done" "$site/index.html"
+    launch 42 "1.5:open=$site/index.html,3:ask=log $said; open $site/book.html?dearer; click #basket; click #search; click #read-more; read; sleep 3; click #inner; click #monthly; click #next; click #trash; click #hash; click #plane; enter #chat hi; read; finish Booked.,5.5:pill?,5.6:shot=pill,5.7:pill-put=40:60,6.1:pill?,6.15:pill-open,6.6:pill?,6.7:pill-small,6.8:add=only with parking,10.5:pill?,10.6:shot=asks,10.7:answers-seen,12.5:reply=yes,13.9:pill?,14.1:answers-seen,15.9:reply=yes,17.3:pill?,17.5:answers-seen,19.3:reply=no,20.7:pill?,20.9:answers-seen,22.7:reply=no,24.1:pill?,24.3:answers-seen,26.1:reply=no,27.5:pill?,27.7:answers-seen,29.5:reply=no,30.9:pill?,31.1:answers-seen,32.9:reply=no,34.3:pill?,34.5:answers-seen,36.3:reply=no,38.7:pill?,38.9:shot=done" "$site/index.html"
   kill $srv 2>/dev/null
   local pills; pills=$(grep -F '[poke] pill ' "$log")
   nth() { sed -n "$1p" <<<"$pills"; }
-  if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true'; then ok "it is over the page while it works"; else bad "no pill: $(nth 1)"; fi
+  if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true deaf=false'; then ok "it is over the page while it works, and takes the mouse"; else bad "no pill: $(nth 1)"; fi
   local placed; placed=$(nth 2 | sed -E 's/.*window=Some\(\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\]\).*/\1 \2 \3 \4/')
   local page; page=$(nth 2 | sed -E 's/.*page=\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\].*/\1 \2 \3 \4/')
   if nth 2 | grep -q 'shape=Pill .*shown=true' && python3 -I -c 'import sys; w, p = ([float(x) for x in s.split()] for s in sys.argv[1:]); sys.exit(not (w[0] - p[0] == 40 and w[1] - p[1] == 60))' "$placed" "$page" 2>/dev/null; then ok "moved, its window is 40 and 60 points from the page's corner"; else bad "moved: $(nth 2)"; fi

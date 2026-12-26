@@ -1433,7 +1433,7 @@ examples! {
         let no = answer("Not now", &icons::CLOSE).on_press(cancel);
         let (said, about) = ("“Book Larch Hut for €148?”", "“One night for two, with dinner.”");
         let asks = agent_pill::asks(l, said, about);
-        let foot = agent_pill::card_foot(l, Phase::Asks(1), width, 0, None, None, Some("⌥↵"));
+        let foot = agent_pill::card_foot(l, Phase::Asks(1), width, 0, None, None, "⌥↵", false);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
@@ -1455,7 +1455,7 @@ examples! {
         let rest = "- €148 with dinner, paid when you arrive\n- Check in before 18:00";
         let answer = agent_pill::answer(l, sentence, Some(rest));
         let copy = agent_pill::copy(l, "", save);
-        let foot = agent_pill::card_foot(l, Phase::Answered, width, 0, Some(copy), None, Some("⌥↵"));
+        let foot = agent_pill::card_foot(l, Phase::Answered, width, 0, Some(copy), None, "⌥↵", false);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
@@ -1482,7 +1482,7 @@ examples! {
             .key("task")
             .on_edit(|s: &mut State| &mut s.task);
         let stop = agent_pill::stop(l, "⌘.", cancel);
-        let foot = agent_pill::card_foot(l, Phase::Works, width, 2, Some(stop), None, None);
+        let foot = agent_pill::card_foot(l, Phase::Works, width, 2, Some(stop), None, "⌥↵", true);
         let now = agent_pill::sentence(l, "“Comparing three huts”");
         let asked = "Find a hut near the lakes for two";
         let say = Some(agent_pill::say(l, field));

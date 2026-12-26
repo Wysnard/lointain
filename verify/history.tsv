@@ -6459,3 +6459,100 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:48:57Z	agent-place	mutate	a8533c97	b0447e00b65440c1	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-place.txt	killed 8 of 8
 2026-12-26T08:50:19Z	agent-card-stays	run	f499a622	1fb9cf016091fc44	exit 0, 7.4 s	holds
 2026-12-26T08:50:26Z	agent-card-stays	sync	f499a622	1fb9cf016091fc44	Judge round 1: a box that has just changed takes no press, keys nobody asked for go back	holds
+2026-12-26T08:51:02Z	model-invariants	run	b396cebd	f4e5b7175a4a9c9a	exit 0, 0.9 s	holds
+2026-12-26T08:51:03Z	model-invariants	sync	b396cebd	f4e5b7175a4a9c9a	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:03Z	rank-prefix	run	b396cebd	f6e15e9c6795bb69	exit 0, 0.4 s	holds
+2026-12-26T08:51:03Z	rank-prefix	sync	b396cebd	f6e15e9c6795bb69	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:04Z	keys-defaults	run	b396cebd	45a1c3c3afc4cc37	exit 0, 0.2 s	holds
+2026-12-26T08:51:04Z	keys-defaults	sync	b396cebd	45a1c3c3afc4cc37	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:04Z	theme-tokens	run	b396cebd	2c58ef7b82769f0b	exit 0, 0.2 s	holds
+2026-12-26T08:51:04Z	theme-tokens	sync	b396cebd	2c58ef7b82769f0b	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:04Z	seam-replay	run	b396cebd	751d83ebbd2c328b	exit 0, 0.3 s	holds
+2026-12-26T08:51:05Z	seam-replay	sync	b396cebd	751d83ebbd2c328b	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:05Z	seam-open-page	run	b396cebd	143c40ee163afa15	exit 0, 22.6 s	holds
+2026-12-26T08:51:27Z	seam-open-page	sync	b396cebd	143c40ee163afa15	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:27Z	seam-check	run	b396cebd	751d83ebbd2c328b	exit 0, 17.5 s	holds
+2026-12-26T08:51:45Z	seam-check	sync	b396cebd	751d83ebbd2c328b	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:51:45Z	seam-find	run	b396cebd	3125fe244076add7	exit 0, 16.3 s	holds
+2026-12-26T08:52:01Z	seam-find	sync	b396cebd	3125fe244076add7	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:02Z	seam-flows	run	b396cebd	57da46649889e4e9	exit 0, 0.3 s	holds
+2026-12-26T08:52:02Z	seam-flows	sync	b396cebd	57da46649889e4e9	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:02Z	seam-app-side	run	b396cebd	569a98809daa510d	exit 0, 0.3 s	holds
+2026-12-26T08:52:02Z	seam-app-side	sync	b396cebd	569a98809daa510d	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:02Z	seam-host	run	b396cebd	a08828fe42a5f61c	exit 0, 0.3 s	holds
+2026-12-26T08:52:03Z	seam-host	sync	b396cebd	a08828fe42a5f61c	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:03Z	seam-events	run	b396cebd	e7cba382a7baf159	exit 0, 0.3 s	holds
+2026-12-26T08:52:03Z	seam-events	sync	b396cebd	e7cba382a7baf159	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:03Z	seam-sweep	run	b396cebd	4dbe45d5fa92a992	exit 0, 17.2 s	holds
+2026-12-26T08:52:21Z	seam-sweep	sync	b396cebd	4dbe45d5fa92a992	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:21Z	seam-events-sweep	run	b396cebd	165c7ec5ce012823	exit 0, 8.6 s	holds
+2026-12-26T08:52:30Z	seam-events-sweep	sync	b396cebd	165c7ec5ce012823	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:30Z	ui-idle-no-work	run	b396cebd	00a6df5a3dfcfe8d	exit 0, 2.2 s	holds
+2026-12-26T08:52:32Z	ui-idle-no-work	sync	b396cebd	00a6df5a3dfcfe8d	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:32Z	split-invariants	run	b396cebd	f4e5b7175a4a9c9a	exit 0, 0.3 s	holds
+2026-12-26T08:52:32Z	split-invariants	sync	b396cebd	f4e5b7175a4a9c9a	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:32Z	split-flows	run	b396cebd	960ea8cadfe28ccb	exit 0, 0.3 s	holds
+2026-12-26T08:52:33Z	split-flows	sync	b396cebd	960ea8cadfe28ccb	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:33Z	drag-flows	run	b396cebd	5d5146a86d27ab99	exit 0, 4.2 s	holds
+2026-12-26T08:52:37Z	drag-flows	sync	b396cebd	5d5146a86d27ab99	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:37Z	private-model	run	b396cebd	2087a721b9e91d9d	exit 0, 0.2 s	holds
+2026-12-26T08:52:37Z	private-model	sync	b396cebd	2087a721b9e91d9d	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:38Z	private-no-leak	run	b396cebd	b490f59dc81d57b4	exit 0, 6.5 s	holds
+2026-12-26T08:52:44Z	private-no-leak	sync	b396cebd	b490f59dc81d57b4	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:44Z	private-flow	run	b396cebd	809a933178f32aaf	exit 0, 0.3 s	holds
+2026-12-26T08:52:45Z	private-flow	sync	b396cebd	809a933178f32aaf	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:45Z	private-jars	run	b396cebd	5470c85bc077f536	exit 0, 11.3 s	holds
+2026-12-26T08:52:56Z	private-jars	sync	b396cebd	5470c85bc077f536	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:56Z	appearance-controls	run	b396cebd	3c7a4316602a711a	exit 0, 1.5 s	holds
+2026-12-26T08:52:58Z	appearance-controls	sync	b396cebd	3c7a4316602a711a	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:58Z	bar-scope	run	b396cebd	67aa0ce5eaf789a0	exit 0, 0.8 s	holds
+2026-12-26T08:52:59Z	bar-scope	sync	b396cebd	67aa0ce5eaf789a0	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:52:59Z	settings-config-edit	run	b396cebd	f324f23fe80632e2	exit 0, 1 s	holds
+2026-12-26T08:53:00Z	settings-config-edit	sync	b396cebd	f324f23fe80632e2	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:00Z	minimal-icons	run	b396cebd	4209fcc2ffe0f0ba	exit 0, 0.3 s	holds
+2026-12-26T08:53:00Z	minimal-icons	sync	b396cebd	4209fcc2ffe0f0ba	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:00Z	toast-notifications	run	b396cebd	3f1d54c2323e5a42	exit 0, 1.2 s	holds
+2026-12-26T08:53:02Z	toast-notifications	sync	b396cebd	3f1d54c2323e5a42	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:02Z	settings-parity	run	b396cebd	db14fdfd2edcc062	exit 0, 0.8 s	holds
+2026-12-26T08:53:03Z	settings-parity	sync	b396cebd	db14fdfd2edcc062	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:03Z	score-early-reject	run	b396cebd	f6e15e9c6795bb69	exit 0, 0.2 s	holds
+2026-12-26T08:53:03Z	score-early-reject	sync	b396cebd	f6e15e9c6795bb69	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:03Z	tab-row-memo	run	b396cebd	7e9ec47908e01358	exit 0, 0.3 s	holds
+2026-12-26T08:53:03Z	tab-row-memo	sync	b396cebd	7e9ec47908e01358	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:04Z	extensions-dock	run	b396cebd	6ccaeff713723e60	exit 0, 1.1 s	holds
+2026-12-26T08:53:05Z	extensions-dock	sync	b396cebd	6ccaeff713723e60	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:05Z	rank-equivalence	run	b396cebd	66081867cdf31993	exit 0, 0.4 s	holds
+2026-12-26T08:53:05Z	rank-equivalence	sync	b396cebd	66081867cdf31993	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:05Z	jar-move-hint	run	b396cebd	b0f0021841332c43	exit 0, 3.7 s	holds
+2026-12-26T08:53:09Z	jar-move-hint	sync	b396cebd	b0f0021841332c43	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:09Z	folder-whole-steps	run	b396cebd	446d895727daeb46	exit 0, 0.2 s	holds
+2026-12-26T08:53:10Z	folder-whole-steps	sync	b396cebd	446d895727daeb46	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:10Z	folder-app-flows	run	b396cebd	4cb360f49c273930	exit 0, 0.8 s	holds
+2026-12-26T08:53:11Z	folder-app-flows	sync	b396cebd	4cb360f49c273930	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:11Z	agent-run-tokens	run	b396cebd	93ac7ee28f2953a8	exit 0, 6 s	holds
+2026-12-26T08:53:17Z	agent-run-tokens	sync	b396cebd	93ac7ee28f2953a8	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:17Z	cmd-t-bar-overlay-and-battle-invariants	run	b396cebd	d13853429e8b1e63	exit 0, 1.7 s	holds
+2026-12-26T08:53:19Z	cmd-t-bar-overlay-and-battle-invariants	sync	b396cebd	d13853429e8b1e63	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:19Z	browser-break-scenarios	run	b396cebd	7a3964a05468bd10	exit 0, 0.9 s	holds
+2026-12-26T08:53:20Z	browser-break-scenarios	sync	b396cebd	7a3964a05468bd10	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:20Z	cli-space-name-cap	run	b396cebd	50a5dafd36ea46a3	exit 0, 0.3 s	holds
+2026-12-26T08:53:20Z	cli-space-name-cap	sync	b396cebd	50a5dafd36ea46a3	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:20Z	agent-question-ends	run	b396cebd	c2f0c37de17cf0fe	exit 0, 0.6 s	holds
+2026-12-26T08:53:21Z	agent-question-ends	sync	b396cebd	c2f0c37de17cf0fe	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:21Z	agent-ask-never-hangs	run	b396cebd	7836a61c712a5a96	exit 0, 5.9 s	holds
+2026-12-26T08:53:27Z	agent-ask-never-hangs	sync	b396cebd	7836a61c712a5a96	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:27Z	task-run-tabs	run	b396cebd	412a363e97c993d1	exit 0, 0.3 s	holds
+2026-12-26T08:53:27Z	task-run-tabs	sync	b396cebd	412a363e97c993d1	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:27Z	docs-routing-cache	run	b396cebd	c8abfed12199396e	exit 0, 2.8 s	holds
+2026-12-26T08:53:30Z	docs-routing-cache	sync	b396cebd	c8abfed12199396e	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:30Z	agent-held-press	run	b396cebd	50a5dafd36ea46a3	exit 0, 0.4 s	holds
+2026-12-26T08:53:31Z	agent-held-press	sync	b396cebd	50a5dafd36ea46a3	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:31Z	agent-words-kept	run	b396cebd	86339879c0b97ff0	exit 0, 6.9 s	holds
+2026-12-26T08:53:38Z	agent-words-kept	sync	b396cebd	86339879c0b97ff0	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:38Z	live-side	run	b396cebd	7636f12346626378	exit 0, 0.6 s	holds
+2026-12-26T08:53:39Z	live-side	sync	b396cebd	7636f12346626378	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:39Z	live-agent-pill	run	b396cebd	39deb0273c25f3bb	exit 0, 0.6 s	holds
+2026-12-26T08:53:39Z	live-agent-pill	sync	b396cebd	39deb0273c25f3bb	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:53:40Z	agent-place	run	b396cebd	b0447e00b65440c1	exit 0, 0.2 s	holds
+2026-12-26T08:53:40Z	agent-place	sync	b396cebd	b0447e00b65440c1	Read this change: the agent's card has its own window, keys and place; the minimized line is gone. The property still holds and its check passes	holds
+2026-12-26T08:56:48Z	agent-card-stays	mutate	b396cebd	1fb9cf016091fc44	killed 12, survived 1, invalid 0. 13 planted. Report in verify/mutation/agent-card-stays.txt	killed 12 of 13

@@ -60,16 +60,24 @@ impl Place {
         Place { across, x, down, y }
     }
 
-    /// This place for a box that is now at `rect`: still held to the same edges, however far.
+    /// This place for a card that opened from it and is now at `rect`: held to the page's edges the
+    /// card itself is nearest to, so it is made small into its own outer corner. It changes hands
+    /// only where another edge is nearer, so a nudge leaves its line at the corner it opened from.
     pub fn moved_to(self, rect: [f32; 4], page: [f32; 4]) -> Place {
         let ([x, y, w, h], [px, py, pw, ph]) = (rect, page);
         let (left, right) = (x - px, px + pw - x - w);
-        let x = match self.across {
-            Across::Left => left,
-            Across::Middle => (left - right) / 2.0,
-            Across::Right => right,
+        let (top, bottom) = (y - py, py + ph - y - h);
+        let off = (left - right) / 2.0;
+        // From the middle, half of the way there is to a side is on its way to that side.
+        let (across, x) = if self.across == Across::Middle && off.abs() <= (pw - w).max(0.0) / 4.0 {
+            (Across::Middle, off)
+        } else if left < right || (left == right && self.across == Across::Left) {
+            (Across::Left, left)
+        } else {
+            (Across::Right, right)
         };
-        Place { x, y: if self.down == Down::Top { y - py } else { py + ph - y - h }, ..self }
+        let (down, y) = if top < bottom { (Down::Top, top) } else { (Down::Bottom, bottom) };
+        Place { across, x, down, y }
     }
 
     /// Where a box of `size` is over `page`.
@@ -146,9 +154,10 @@ mod tests {
         }
     }
 
-    /// The card opened from the pill, dragged and made small: its line is at the corner it came from.
+    /// The card opened from the pill, dragged and made small: its line is in the corner of the card
+    /// that is nearest to the page's edges, and a nudge does not change which.
     #[test]
-    fn a_card_that_is_moved_keeps_the_corner_it_opened_from() {
+    fn a_card_that_is_moved_is_made_small_into_its_own_outer_corner() {
         let page = PAGES[0];
         for at in drops(page) {
             let place = Place::of(at, page);
@@ -156,13 +165,32 @@ mod tests {
             for by in [[10.0, 0.0], [-300.0, 40.0], [5000.0, -5000.0]] {
                 let to = within([card[0] + by[0], card[1] + by[1], CARD[0], CARD[1]], page);
                 let moved = place.moved_to(to, page);
-                assert_eq!((moved.across, moved.down), (place.across, place.down));
+                let ends = [to[0] - page[0], page[0] + page[2] - to[0] - to[2]];
+                match moved.across {
+                    Across::Middle => assert!(place.across == Across::Middle && (ends[0] - ends[1]).abs() <= (page[2] - CARD[0]) / 2.0 + 0.01),
+                    Across::Left => assert!(ends[0] <= ends[1]),
+                    Across::Right => assert!(ends[1] <= ends[0]),
+                }
+                assert_eq!(moved.down == Down::Top, to[1] - page[1] < page[1] + page[3] - to[1] - to[3]);
                 let back = moved.rect(CARD, page);
                 assert!(to.iter().zip(back).all(|(a, b)| (a - b).abs() < 0.01), "dropped at {to:?}, it is at {back:?}");
                 let pill = moved.rect(PILL, page);
                 assert!(pill[0] >= to[0] - 0.01 && pill[0] + pill[2] <= to[0] + to[2] + 0.01 && pill[1] >= to[1] - 0.01 && pill[1] + pill[3] <= to[1] + to[3] + 0.01, "{pill:?} in {to:?}");
             }
         }
+    }
+
+    /// The pill at the foot, its card slid to the upper right and made small: in that corner, not in
+    /// the middle of the page. And ten points along, the line is ten points along.
+    #[test]
+    fn slid_out_of_the_way_it_stays_out_of_the_way() {
+        let page = PAGES[0];
+        let far = Place::foot(20.0).moved_to([664.0, 147.0, CARD[0], CARD[1]], page);
+        assert_eq!(far.rect(PILL, page), [664.0 + CARD[0] - PILL[0], 147.0, PILL[0], PILL[1]]);
+        let left = Place::of([342.0, 700.0, PILL[0], PILL[1]], page);
+        let card = left.rect(CARD, page);
+        let nudged = left.moved_to([card[0] + 10.0, card[1], CARD[0], CARD[1]], page);
+        assert_eq!(nudged.rect(PILL, page)[0], 352.0);
     }
 
     #[test]

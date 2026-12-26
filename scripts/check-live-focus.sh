@@ -185,8 +185,20 @@ pill() { grep -F '[poke] pill ' "$log" | sed -n "$1p"; }
 part() { pill "$1" | sed -E "s/.*$2=(Some\\()?\\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\\].*/\\2 \\3 \\4 \\5/"; }
 is() { case "$(pill "$2")" in *"$3"*"$4"*) ok "$1";; *) bad "$1: $(pill "$2")";; esac; }
 moved() { python3 -I -c 'import sys; a, b = ([float(x) for x in s.split()] for s in sys.argv[1:3]); dx, dy = map(float, sys.argv[3:]); sys.exit(not (abs(b[0]-a[0]-dx) < 3 and abs(b[1]-a[1]-dy) < 3))' "$@" 2>/dev/null; }
-LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" launch 19 "1:front,3:open=$keys_url?m=input,5:click-page,5.5:ask=log $home/agent.log; sleep 60,7:pill?,7.2:pill-hand=60;16,8:press-window=h,8.2:press-window=i,8.8:pill?,9:click-page,9.8:pill?,10:focus?,10.2:type-page=ab,10.8:pill?,11:pill-hand=60;16;-150;-260,12.5:pill?,13:pill-hand=60;200,13.8:press-window=esc,14.5:pill?,15:pill-hand=60;16;-60;-90,16.5:pill?" "$keys_url?m=plain"
+mkdir -p target && swiftc -O scripts/real-hand.swift -o target/real-hand || exit 2
+# The real pointer on the window as the Nth `pill?` line has it: at X Y in it, and DX DY further.
+hand() { # N X Y [DX DY]
+  local n=$1; shift
+  for _ in $(seq 1 300); do [ -n "$(pill "$n")" ] && break; sleep 0.1; done
+  local w; w=$(part "$n" window)
+  echo "        hand $n: $(target/real-hand "$(pgrep -f "^$PWD/dist/Lointain.app/Contents/MacOS/lointain$" | head -1)" $(echo "$w" | cut -d' ' -f3-4) "$@")"
+}
+: > "$log"
+(sleep 2; hand 1 60 16; hand 4 60 16 -150 -260; hand 6 60 16 -60 -90) & hands=$!
+LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" launch 18 "1:front,3:open=$keys_url?m=input,5:click-page,5.5:ask=log $home/agent.log; sleep 60,7:pill?,8.5:press-window=h,8.7:press-window=i,9.2:pill?,9.5:click-page,10.2:pill?,10.4:focus?,10.6:type-page=ab,11:pill?,13:pill?,13.2:pill-open,13.9:press-window=esc,14.8:pill?,16.5:pill?" "$keys_url?m=plain"
+wait $hands
 is "it works, without the keys" 1 'shape=Pill' 'keys=false'
+is "and takes the mouse" 1 'shape=Pill' 'deaf=false'
 is "a press on it opens the card, and what is typed is in its field" 2 'shape=Card' 'keys=true typed="hi"'
 is "a press on the page leaves it open" 3 'shape=Card' 'keys=false typed="hi"'
 expect "and gives the page the keys" 'page_is_key=true'

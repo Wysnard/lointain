@@ -1,26 +1,26 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- ask_agent::
-# defect: crates/app/src/agent_pill.rs:536 edit: going back to the page makes the card small
+# defect: crates/app/src/agent_pill.rs:555 edit: going back to the page makes the card small
 # exit: 101
-# digest: 1d59c97ee2cd9912
-FAIL  agent-card-stays. a planted defect made the check fail at crates/app/src/agent_pill.rs:536: edit: going back to the page makes the card small (exit 101)
-running 44 tests
-.................... 20/44
+# digest: bf9feee82101829a
+FAIL  agent-card-stays. a planted defect made the check fail at crates/app/src/agent_pill.rs:555: edit: going back to the page makes the card small (exit 101)
+running 49 tests
+.......................... 26/49
 ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut --- FAILED
-........... 32/44
+..... 32/49
 ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft --- FAILED
-...........
+................
 failures:
 
 ---- ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut stdout ----
 
-thread 'ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut' (20971119) panicked at crates/app/tests/ui_flows/ask_agent.rs:926:5:
+thread 'ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut' (21215333) panicked at crates/app/tests/ui_flows/ask_agent.rs:1055:5:
 the answer is still there, beside it
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft stdout ----
 
-thread 'ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft' (20971137) panicked at crates/app/tests/ui_flows/ask_agent.rs:613:5:
+thread 'ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft' (21215344) panicked at crates/app/tests/ui_flows/ask_agent.rs:742:5:
 beside the page it went to, which has the keys
 
 
@@ -28,6 +28,6 @@ failures:
     ask_agent::looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut
     ask_agent::the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft
 
-test result: FAILED. 42 passed; 2 failed; 0 ignored; 0 measured; 437 filtered out; finished in 6.68s
+test result: FAILED. 47 passed; 2 failed; 0 ignored; 0 measured; 437 filtered out; finished in 6.82s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -284,6 +284,15 @@ pub trait Engine {
     fn pressed_ago(&self) -> Option<f64> {
         None
     }
+    /// Whether a window of Lointain's lets the mouse through: Rune sets that as it shows one, which
+    /// can come after the window was placed.
+    fn ignores_mouse(&self, _window_number: u32) -> bool {
+        false
+    }
+    /// A mouse button is down now.
+    fn button_held(&self) -> bool {
+        false
+    }
     /// Where the pointer is now, in the browser window's top-left content coordinates, whatever
     /// window it is over: a window dragged by the hand cannot go by its own coordinates, which
     /// move with it. `None` where there is no window.
@@ -458,6 +467,14 @@ impl Engine for Cef {
         crate::pointer_at()
     }
 
+    fn button_held(&self) -> bool {
+        crate::button_held()
+    }
+
+    fn ignores_mouse(&self, window_number: u32) -> bool {
+        crate::ignores_mouse(window_number)
+    }
+
     fn window_frame(&self) -> Option<[f64; 4]> {
         crate::window_frame()
     }
@@ -573,11 +590,13 @@ pub struct World {
     pub finger_touchdowns: Option<u64>,
     /// What [`Engine::pressed_ago`] answers (default None: no button pressed).
     pub pressed_ago: Option<f64>,
+    /// What [`Engine::button_held`] answers (default no).
+    pub button_held: bool,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None, button_held: false }
     }
 }
 
@@ -691,6 +710,10 @@ impl Engine for SharedReplay {
 
     fn pointer(&self) -> Option<[f32; 2]> {
         self.0.borrow().pointer()
+    }
+
+    fn button_held(&self) -> bool {
+        self.0.borrow().world.button_held
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -866,6 +889,14 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn pointer(&self) -> Option<[f32; 2]> {
         self.inner.pointer()
+    }
+
+    fn button_held(&self) -> bool {
+        self.inner.button_held()
+    }
+
+    fn ignores_mouse(&self, window_number: u32) -> bool {
+        self.inner.ignores_mouse(window_number)
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {

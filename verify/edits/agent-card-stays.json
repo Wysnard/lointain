@@ -76,5 +76,23 @@
   "find": "crate::files::save_agent_place(&s.dir, place);",
   "replace": "",
   "why": "it is forgotten at the next start"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "s.pills.changed.is_some_and(|at| tx.clock() - at < STOP_SECS)",
+  "replace": "false",
+  "why": "a slow double click stops the task"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    if !ready {\n        type_on(s, tx);\n    }\n",
+  "replace": "",
+  "why": "a press that does not count takes the caret"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "        s.pills.borrowed = Some(tx.clock());\n",
+  "replace": "        s.pills.keys = true;\n        give_back(s, tx);\n",
+  "why": "the keys go back in the middle of a press, which Rune then drops"
  }
 ]

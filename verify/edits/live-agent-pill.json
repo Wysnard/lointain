@@ -73,9 +73,9 @@
  },
  {
   "file": "crates/docs/src/live_pill.rs",
-  "find": "if self.keys { self.shrink() } else { self.open() }",
+  "find": "if self.keys { self.leave() } else { self.open() }",
   "replace": "self.open()",
-  "why": "⌥↵ does not make the card small"
+  "why": "⌥↵ does not go back to the page"
  },
  {
   "file": "crates/docs/src/live_pill.rs",

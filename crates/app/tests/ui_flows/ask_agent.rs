@@ -291,6 +291,10 @@ fn the_card_stays_open_beside_the_page_and_the_answer_comes_on_it() {
     type_text(&mut rt, " noon");
     assert_eq!(typed(&rt.state), "only before noon");
     option_return(&mut rt);
+    assert!(card_open(&rt.state) && !has_keys(&rt.state), "back to the page, with the keyboard alone");
+    option_return(&mut rt);
+    assert!(has_keys(&rt.state));
+    press(&mut rt, Key::Escape);
     assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill") && !has_keys(&rt.state));
     option_return(&mut rt);
     assert!(has_keys(&rt.state) && typed(&rt.state) == "only before noon");
@@ -435,7 +439,7 @@ fn the_pill_goes_where_the_hand_puts_it_and_the_card_opens_from_there() {
     });
     frames(&mut rt, 10);
     let other = rect_of(&rt, "agent-pill").unwrap();
-    assert!((other[1] - there[1]).abs() < 1.5 && (other[0] + other[2] - there[0] - there[2]).abs() < 1.5 && rt.state.pills.place == place, "at the corner the card opened from: {there:?} {other:?}");
+    assert!((other[1] + other[3] - there[1] - there[3]).abs() < 1.5 && (other[0] - there[0]).abs() < 1.5 && rt.state.pills.place == place, "in the outer corner of the card: {there:?} {other:?}");
     assert!(rt.state.b.folder_space(fid).is_some());
 }
 
@@ -464,6 +468,15 @@ fn it_is_never_out_of_reach() {
     }
 }
 
+/// A press as long as a hand's.
+fn held_click(rt: &mut Runtime<State>, at: (f32, f32)) {
+    rt.pointer_move(at.0, at.1);
+    rt.pointer_down(at.0, at.1);
+    frames(rt, 4);
+    rt.pointer_up(at.0, at.1);
+    rt.frame(1.0 / 60.0);
+}
+
 /// The second press of a double click lands on whatever has come up under the pointer: a tab, Stop,
 /// the corner of the card. It does nothing, wherever the pill is, and the caret is in the field.
 #[test]
@@ -481,9 +494,9 @@ fn a_double_click_opens_it_and_presses_nothing_on_it() {
                     let (tab, before) = (rt.state.b.current().active, tasks(&rt.state));
                     let r = rect_of(&rt, "agent-pill").unwrap();
                     let at = (r[0] + r[2] * part, r[1] + r[3] / 2.0);
-                    click_point(&mut rt, at.0, at.1);
+                    held_click(&mut rt, at);
                     frames(&mut rt, wait);
-                    click_point(&mut rt, at.0, at.1);
+                    held_click(&mut rt, at);
                     frames(&mut rt, 40);
                     assert_eq!((rt.state.b.current().active, tasks(&rt.state)), (tab, before), "{ctx}");
                     assert!(card_open(&rt.state) && has_keys(&rt.state), "{ctx}: open, to type in");
@@ -493,6 +506,30 @@ fn a_double_click_opens_it_and_presses_nothing_on_it() {
             }
         }
     }
+    // Slower than any double click counts as one, Stop is still not pressed; and then it is.
+    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
+    option_return(&mut rt);
+    frames(&mut rt, 95);
+    drag(&mut rt, "agent-pill", [-3000.0, 0.0]);
+    click(&mut rt, "agent-line");
+    frames(&mut rt, 60);
+    click(&mut rt, "agent-stop");
+    assert!(tasks(&rt.state)[0].1 && has_keys(&rt.state), "a second after it opened");
+    frames(&mut rt, 60);
+    click(&mut rt, "agent-stop");
+    assert!(!tasks(&rt.state)[0].1);
+    // The field takes a press from the first, and a button gives the caret back after its own.
+    let mut rt = run_scene("agent-pill-answered-collapsed", STANDARD, |_| {});
+    frames(&mut rt, 40);
+    click(&mut rt, "agent-line");
+    frames(&mut rt, 15);
+    for key in ["agent-field", "agent-copy"] {
+        let r = rect_of(&rt, key).unwrap();
+        held_click(&mut rt, (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0));
+        frames(&mut rt, 60);
+        type_text(&mut rt, "a");
+    }
+    assert_eq!(typed(&rt.state), "aa");
     // Made small by a double click on its corner, it does not open again under the second.
     let mut rt = run_scene("agent-pill", STANDARD, |_| {});
     drag(&mut rt, "agent-pill", [3000.0, -3000.0]);
@@ -530,6 +567,34 @@ fn keys_nobody_gave_it_go_back_to_the_page() {
         rt.update(|s, tx| lointain::agent_pill::on_focus(s, false, tx));
         assert!(!has_keys(&rt.state));
         assert_eq!(given(&mut rt), back, "the app was active: {app_active}");
+    }
+}
+
+/// A press on its window gives that window the keys before the press is over. It is let finish: Rune
+/// drops a press whose window loses the keys. Then they are the page's again, unless it was a press
+/// that opens the card or is on its field.
+#[test]
+fn a_press_on_it_is_let_finish_before_the_keys_go_back() {
+    use lointain_engine::Command;
+    use lointain_engine::seam::{Replay, World};
+    for opens in [false, true] {
+        let (mut rt, _) = running();
+        let page = rt.state.b.current().active.unwrap();
+        let (engine, replay) = Replay::shared(vec![]);
+        rt.state.engine = engine;
+        // As live: its keys are its own window's.
+        rt.state.bar_inline = false;
+        let asked = || replay.borrow().sent.iter().filter(|c| **c == Command::FocusPage(page.0)).count();
+        replay.borrow_mut().world = World { button_held: true, ..World::default() };
+        rt.update(|s, tx| lointain::agent_pill::on_focus(s, true, tx));
+        frames(&mut rt, 60);
+        assert_eq!(asked(), 0, "a long press is not cut short");
+        if opens {
+            rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+        }
+        replay.borrow_mut().world = World::default();
+        frames(&mut rt, 30);
+        assert_eq!((asked(), has_keys(&rt.state)), if opens { (0, true) } else { (1, false) }, "opens={opens}");
     }
 }
 
@@ -731,8 +796,9 @@ fn the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft() {
     assert!(!has_keys(&rt.state) && has_key(&rt, "agent-pill"));
     option_return(&mut rt);
     assert_eq!(typed(&rt.state), "with a kitch");
-    // ⌥↵ again makes it small, still kept.
-    option_return(&mut rt);
+    // Escape again makes it small, still kept.
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
     assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"));
     option_return(&mut rt);
     let CardRow::Tab(third) = list[2] else { panic!() };

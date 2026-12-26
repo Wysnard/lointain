@@ -3987,6 +3987,26 @@ pub fn agent_overlay(window_number: u32, rect: Option<[f64; 4]>, raise: bool) {
     let _ = (window_number, rect, raise);
 }
 
+/// Whether a mouse button is down now (see [`seam::Engine::button_held`]).
+pub fn button_held() -> bool {
+    #[cfg(target_os = "macos")]
+    return objc2_app_kit::NSEvent::pressedMouseButtons() != 0;
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// Whether the window lets the mouse through to what is under it (see
+/// [`seam::Engine::ignores_mouse`]).
+pub fn ignores_mouse(window_number: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::window_numbered(window_number as isize).is_some_and(|w| w.ignoresMouseEvents());
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window_number;
+        false
+    }
+}
+
 /// Gives the agent's window the keyboard. Chromium keeps no page waiting to take it back.
 pub fn agent_keys(window_number: u32) {
     FOCUS_ON_SHOW.with(|f| f.set(None));
@@ -4001,17 +4021,6 @@ pub fn agent_keys(window_number: u32) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = window_number;
-}
-
-/// The real pointer pressed at `from` in the browser window, taken to `to` and let go, over
-/// whatever window is there (live focus checks only: it moves the person's cursor).
-pub fn real_drag(from: (f64, f64), to: (f64, f64)) {
-    #[cfg(target_os = "macos")]
-    if let Some(p) = parent().filter(|_| !BACKGROUND.load(Ordering::SeqCst)) {
-        mac::post_real_drag(&p, from, to);
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (from, to);
 }
 
 /// Where the pointer is (see [`seam::Engine::pointer`]).

@@ -316,7 +316,7 @@ fn the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_i
     let grown = boxes(&mut rt, "agent-card", 40);
     let (first, card) = (grown[0], grown[39]);
     assert!((first[2] - pill[2]).abs() < 60.0 && (first[3] - pill[3]).abs() < 40.0, "it opens from the pill: {pill:?} {first:?}");
-    assert!(card[2] > 500.0 && card[3] > 120.0, "to its own size: {card:?}");
+    assert!(card[2] > 400.0 && card[3] > 120.0, "to its own size: {card:?}");
     assert!(grown.windows(2).all(|w| w[1][2] >= w[0][2] - 0.01 && w[1][3] >= w[0][3] - 0.01), "and only grows: {grown:?}");
     crate::common::press(&mut rt, rune::Key::Escape);
     assert!(!lointain::agent_pill::has_keys(&rt.state), "the keys are the page's again at once");

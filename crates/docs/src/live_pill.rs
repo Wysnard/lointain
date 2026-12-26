@@ -425,7 +425,7 @@ impl LivePill {
     /// A key while the focus is in the window. False leaves it to the page.
     fn key(&mut self, ev: &KeyEvent) -> bool {
         if ev.key == Key::Enter && ev.mods.alt {
-            if self.keys { self.shrink() } else { self.open() }
+            if self.keys { self.leave() } else { self.open() }
             return true;
         }
         if !self.keys || self.typed.preedit().is_some() {
@@ -586,7 +586,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
         (Phase::Failed, _) => Some("Sign in"),
         _ => None,
     };
-    let foot = agent_pill::card_foot(l, phase, w, rows.len(), button, enter, (!v.keys).then_some(if narrow { "" } else { OPEN }));
+    let foot = agent_pill::card_foot(l, phase, w, rows.len(), button, enter, if narrow { "" } else { OPEN }, v.keys);
     let time = (!phase.over()).then(|| r.time());
     col().w(w)
         .child(agent_pill::head(l, agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), end_buttons(v, l, phase)))
@@ -785,7 +785,9 @@ mod tests {
                     "next" if !v.is_over() => assert!(to.keys == v.keys && (to.card() || !v.front().pill.is_open()), "{said}"),
                     "command 0" => assert_eq!(state(&to), said, "no row has this number"),
                     "command 1" if v.keys && asked => assert_eq!((to.front().phase, to.page), (v.front().phase, Some(2)), "{said}: ⌘1 goes to the page, and never answers"),
-                    "escape" | "option return" if v.keys => assert!(!to.keys && !to.card(), "{said}: {name} leads out"),
+                    "escape" if v.keys => assert!(!to.keys && !to.card(), "{said}: Escape makes it small"),
+                    "option return" if v.keys => assert_eq!((to.here(), to.keys), (v.here(), false), "{said}: back to the page, and the card stays"),
+                    "option return" if v.here().is_some() => assert!(to.keys && to.card(), "{said}: and to the card again"),
                     _ => {}
                 }
                 if seen.insert(state(&to)) {

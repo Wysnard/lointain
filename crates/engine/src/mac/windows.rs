@@ -383,7 +383,8 @@ pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
 
 /// Places the agent's window at `rect` as [`toast_overlay`] does a notice's. One that is up already
 /// and is not to be raised only moves: taking it out and putting it back on every step of a drag
-/// would flicker, and end the drag.
+/// would flicker, and end the drag. Either way it takes the mouse: Rune has a window ignore it while
+/// it comes up, and shows it a turn later than it is asked to.
 pub fn agent_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>, raise: bool) {
     let up = overlay.isVisible() && overlay.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
     let Some([x, y, w, h]) = rect.filter(|_| up && !raise) else { return toast_overlay(parent, overlay, rect) };
@@ -393,6 +394,8 @@ pub fn agent_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
         let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
         overlay.setFrame_display(parent.convertRectToScreen(content.convertRect_toView(local, None)), true);
     }
+    overlay.setIgnoresMouseEvents(false);
+    overlay.setAlphaValue(1.0);
 }
 
 /// Places the non-activating interactive sidebar peek panel tightly at `rect` (points, top-left
@@ -547,39 +550,6 @@ pub fn post_real_move(w: &NSWindow, at: (f64, f64)) {
             CFRelease(e);
         }
     }
-}
-
-/// Presses the real pointer at `from`, takes it to `to` in half a second and lets go (points from
-/// `w`'s content top-left), through the window server as [`post_real_move`]: the hand on a window
-/// that moves under it. With both the same, a click. Moves the person's cursor.
-pub fn post_real_drag(w: &NSWindow, from: (f64, f64), to: (f64, f64)) {
-    let Some(ph) = primary_height() else { return };
-    let f = w.frame();
-    let at = move |p: (f64, f64)| NSPoint::new(f.origin.x + p.0, ph - (f.origin.y + f.size.height - p.1));
-    let (from, to) = (at(from), at(to));
-    std::thread::spawn(move || {
-        let post = |kind: u32, p: NSPoint| {
-            // SAFETY: a CoreGraphics event made, posted at the HID tap and released here.
-            unsafe {
-                let e = CGEventCreateMouseEvent(std::ptr::null(), kind, p, 0);
-                if !e.is_null() {
-                    CGEventPost(0, e);
-                    CFRelease(e);
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(16));
-        };
-        // kCGEventMouseMoved, LeftMouseDown, LeftMouseDragged, LeftMouseUp.
-        post(5, from);
-        post(1, from);
-        if (from.x, from.y) != (to.x, to.y) {
-            for i in 1..=30 {
-                let part = f64::from(i) / 30.0;
-                post(6, NSPoint::new(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part));
-            }
-        }
-        post(2, to);
-    });
 }
 
 /// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the

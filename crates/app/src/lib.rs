@@ -700,7 +700,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_nav_history_overlay(s, tx);
     place_hover_overlay(s, tx);
     link_status::place_overlay(s, tx);
-    place_agent(s, tx);
+    changed |= place_agent(s, tx);
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     s.save_session();
@@ -1074,13 +1074,17 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
 // ---- Placing the notices: the agent's pill and the toast -------------------------------------------
 
 /// The agent's pill or its card: where the person put it over the page, or nowhere. Called on every
-/// step of a drag too, so it goes with the hand and not a frame after it.
-pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) {
+/// step of a drag too, so it goes with the hand and not a frame after it. True when its window
+/// changed: what is in it is laid out from the window's corner, so it is drawn again.
+pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
+    let was = s.pills.overlay_rect;
     let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
     if want.is_some() {
         ensure_overlay(s, Overlay::Agent, tx);
     }
-    if want != s.pills.overlay_rect || (want.is_some() && !s.pills.attached) {
+    // Rune had it ignore the mouse after it was placed: every press would go to the page under it.
+    let deaf = s.pills.attached && s.pills.window.as_ref().and_then(|w| w.window_number()).is_some_and(|n| s.engine.ignores_mouse(n));
+    if want != s.pills.overlay_rect || (want.is_some() && !s.pills.attached) || deaf {
         let raise = !s.pills.attached;
         let shown = match &s.pills.window {
             Some(w) => overlay::show_agent(s.engine.as_mut(), w, want, raise), // sweep: allow, needs the agent overlay window, which a headless run has none of
@@ -1105,6 +1109,7 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) {
     {
         s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the agent overlay window, which a headless run has none of
     }
+    s.pills.overlay_rect != was
 }
 
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
