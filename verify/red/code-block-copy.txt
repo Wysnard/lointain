@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-docs behaviour::code_block
+# defect: crates/ui/src/code.rs:91 edit: Copy takes only what shows
+# exit: 101
+# digest: 4b2a46febc9a344c
+FAIL  code-block-copy. a planted defect made the check fail at crates/ui/src/code.rs:91: edit: Copy takes only what shows (exit 101)
+running 1 test
+behaviour::code_block --- FAILED
+
+failures:
+
+---- behaviour::code_block stdout ----
+
+thread 'behaviour::code_block' (20470263) panicked at crates/docs/src/behaviour.rs:401:5:
+assertion `left == right` failed: a click
+  left: Some("/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();")
+ right: Some("/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();\n    self.tabs.push(Tab::new(id, url));\n    self.active = Some(id); // the one on screen\n    id\n}")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    behaviour::code_block
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p lointain-docs --lib`

@@ -6,6 +6,7 @@
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
+use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
@@ -870,6 +871,88 @@ examples! {
             .compact(true)
             .view()
             .w(232.0)
+    }
+
+    /// Code block
+    fn plain_code_block(l, s) {
+        let code = "let home = Space::new(\"Personal\");\nhome.open(\"lointain.app\");";
+        CodeBlock::new(l, "plain", code)
+            .copy(s.copied == Some("plain"), |s: &mut State, done| {
+                s.copied = done.then_some("plain");
+            })
+            .view()
+    }
+
+    /// Title
+    /// The file it is from, or what to do with it. The Copy button moves up beside it.
+    fn code_block_title(l, s) {
+        let code = "[tabs]\nsleep_after = 30 # minutes\nrestore = true";
+        CodeBlock::new(l, "settings", code)
+            .lang(Lang::Toml)
+            .title("config.toml")
+            .copy(s.copied == Some("settings"), |s: &mut State, done| {
+                s.copied = done.then_some("settings");
+            })
+            .view()
+    }
+
+    /// Language
+    /// Rust is the default. Settings are TOML and commands are shell. Anything else is `Plain`, in
+    /// one colour.
+    fn code_block_language(l, _) {
+        let block = |key, lang, code| CodeBlock::new(l, key, code).lang(lang).view();
+        col().w_full().gap(12.0)
+            .child(block("rust", Lang::Rust, "let wait = Some(1.5); // seconds"))
+            .child(block("toml", Lang::Toml, "wait = 1.5 # seconds"))
+            .child(block("shell", Lang::Shell, "open \"lointain.app\" # in a new tab"))
+            .child(block("plain-words", Lang::Plain, "wait 1.5 seconds"))
+    }
+
+    /// Lit lines
+    /// For the line the words are about. Lines are counted from 1.
+    fn code_block_lit(l, _) {
+        let code = "let tab = tabs.open(url);\ntab.keep();\ntabs.save();";
+        CodeBlock::new(l, "keep", code).lit(&[2]).view()
+    }
+
+    /// Line numbers
+    /// Only when the words around it speak of a line. They are not copied, and not selected.
+    fn code_block_numbers(l, _) {
+        let code = "for tab in tabs.asleep() {\n    tab.wake();\n}";
+        CodeBlock::new(l, "wake", code).numbers(true).view()
+    }
+
+    /// Folded
+    /// The first lines of something long, and a button for the rest. Copy takes all of it either
+    /// way.
+    fn code_block_fold(l, s) {
+        let code = "row()\n    .gap(8.0)\n    .center_y()\n    .child(icon)\n    .child(title)\n    .child(close)";
+        CodeBlock::new(l, "long", code)
+            .fold(3, s.code.contains("long"), |s: &mut State, _| s.unfold("long"))
+            .view()
+    }
+
+    /// Inside something else
+    /// A card or a frame has an outline already, so the block leaves out its own.
+    fn code_block_bare(l, _) {
+        let words = text("Add this to your settings").font(l.body()).color(l.ink);
+        let code = CodeBlock::new(l, "inside", "[font]\nfamily = \"Inter\"");
+        Card::new(l)
+            .rows([
+                row().px(18.0).py(12.0).child(words),
+                code.lang(Lang::Toml).bare(true).view(),
+            ])
+            .view()
+    }
+
+    /// Light one line
+    fn do_light_one_line(l, _) {
+        CodeBlock::new(l, "one", "let a = open(url);\na.keep();\nsave();").lit(&[2]).view()
+    }
+
+    /// Light them all
+    fn dont_light_them_all(l, _) {
+        CodeBlock::new(l, "all", "let a = open(url);\na.keep();\nsave();").lit(&[1, 2, 3]).view()
     }
 
     /// Popover

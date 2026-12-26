@@ -4,6 +4,7 @@
 use lointain_ui::bar::{self, ResultRow};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::card::{Card, ControlRow, EmptyState};
+use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
@@ -483,6 +484,56 @@ pub fn empty_state(s: &Docs, l: &Look) -> Shown {
             flip(l, "Words", p.many, |p| p.many = !p.many),
             flip(l, "Button", !p.keys, |p| p.keys = !p.keys),
             flip(l, "Compact", p.small, |p| p.small = !p.small),
+        ],
+    }
+}
+
+/// What the code block of the page shows, in each language: its name, its lines, the one to light.
+pub const RUST: &str = "/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();\n    self.tabs.push(Tab::new(id, url));\n    self.active = Some(id); // the one on screen\n    id\n}";
+const TOML: &str = "# How long a tab waits before it sleeps.\n[tabs]\nsleep_after = 30 # minutes\nrestore = true\n\n[font]\nfamily = \"Inter\"";
+const SHELL: &str = "# The docs, built and opened here.\nscripts/docs.sh --web\ncd target/docs-web/site\npython3 -m http.server 8000 &\nopen \"http://localhost:8000\"";
+const LIVE: &str = "play-live";
+
+pub fn code_block(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (now, lang, name, code, line) = match p.side {
+        "toml" => ("toml", Lang::Toml, "config.toml", TOML, 3),
+        "shell" => ("shell", Lang::Shell, "Terminal", SHELL, 2),
+        _ => ("rust", Lang::Rust, "tabs.rs", RUST, 4),
+    };
+    let mut b = CodeBlock::new(l, LIVE, code).lang(lang).numbers(p.many);
+    if !p.icon {
+        b = b.title(name);
+    }
+    if !p.on {
+        b = b.lit(&[line]);
+    }
+    if p.small {
+        b = b.fold(3, s.code.contains(LIVE), |s: &mut Docs, _| s.unfold(LIVE));
+    }
+    if !p.keys {
+        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.copied = done.then_some(LIVE));
+    }
+    let (lang_call, title, lit) = (format!(".lang(Lang::{lang:?})"), format!(".title({name:?})"), format!(".lit(&[{line}])"));
+    let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| s.play.side = v);
+    Shown {
+        live: b.view(),
+        code: chain("CodeBlock::new(l, \"open\", code)".into(), &[
+            (lang != Lang::Rust, &lang_call),
+            (!p.icon, &title),
+            (p.many, ".numbers(true)"),
+            (!p.on, &lit),
+            (p.small, ".fold(3, s.open, |s: &mut State, _| s.open = !s.open)"),
+            (!p.keys, ".copy(s.copied, |s: &mut State, done| s.copied = done)"),
+            (true, ".view()"),
+        ]),
+        choices: vec![named(l, "Language", languages)],
+        switches: vec![
+            flip(l, "Title", !p.icon, |p| p.icon = !p.icon),
+            flip(l, "Numbers", p.many, |p| p.many = !p.many),
+            flip(l, "Lit line", !p.on, |p| p.on = !p.on),
+            flip(l, "Folded", p.small, |p| p.small = !p.small),
+            flip(l, "Copy button", !p.keys, |p| p.keys = !p.keys),
         ],
     }
 }

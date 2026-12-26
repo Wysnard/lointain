@@ -6373,3 +6373,15 @@ ts	id	event	commit	hash	note	result
 2026-12-26T06:37:28Z	leave-site-dialogs	run	994a6dd1	2b023b15a086f9e1	exit 0, 0.3 s	holds
 2026-12-26T06:37:29Z	leave-site-dialogs	sync	994a6dd1	2b023b15a086f9e1	Read the diff in crates/engine/src/mac/mod.rs: one new mod line; the app class and the dialog handlers are untouched	holds
 2026-12-26T06:43:29Z	full-screen-strip	run	ba7b11ba	58a8d7a8914e3be6	exit 0, 0.2 s	holds
+2026-12-26T07:58:52Z	code-block-marks	add	913d3831	09d6f3123305cf41	For any code in any language, the coloured pieces are in order, never overlap, are never empty and never cut a character; what shows folded is whole lines from the start; and Rust, TOML and shell samples are read as written	unchecked
+2026-12-26T07:58:52Z	code-block-copy	add	913d3831	09d6f3123305cf41	Copy writes the whole code byte for byte by click, Return and Space, folded or not, says Copied only when the clipboard took it, and the numbers and the lit line are on their lines	unchecked
+2026-12-26T07:58:52Z	code-block-copy	run	913d3831	09d6f3123305cf41	exit 0, 25.4 s	holds
+2026-12-26T07:58:52Z	code-block-marks	run	913d3831	09d6f3123305cf41	exit 0, 109 s	holds
+2026-12-26T08:01:07Z	code-block-marks	mutate	913d3831	09d6f3123305cf41	killed 10, survived 0, invalid 0. 10 planted. Report in verify/mutation/code-block-marks.txt	killed 10 of 10
+2026-12-26T08:01:40Z	code-block-copy	mutate	913d3831	09d6f3123305cf41	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/code-block-copy.txt	killed 5 of 5
+2026-12-26T08:02:03Z	docs-routing-cache	run	913d3831	689992f672218314	exit 0, 0.5 s	holds
+2026-12-26T08:02:04Z	docs-routing-cache	sync	913d3831	689992f672218314	read the diff of lib.rs, pages.rs and source.rs: a new page and scene, a fold helper moved in from parts.rs, and the options reader learned the Lang enum; routing and caches are untouched and the cache test covers the new page	holds
+2026-12-26T08:02:04Z	code-block-marks	run	913d3831	7fd099d523c60490	exit 0, 1.5 s	holds
+2026-12-26T08:02:06Z	code-block-marks	sync	913d3831	7fd099d523c60490	a long line now runs to the edge of the block when nothing is beside it; the reader, the fold and Copy did not change	holds
+2026-12-26T08:02:06Z	code-block-copy	run	913d3831	7fd099d523c60490	exit 0, 0.3 s	holds
+2026-12-26T08:02:06Z	code-block-copy	sync	913d3831	7fd099d523c60490	a long line now runs to the edge of the block when nothing is beside it; the reader, the fold and Copy did not change	holds

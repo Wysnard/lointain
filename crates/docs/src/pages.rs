@@ -375,6 +375,29 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "code-block",
+        title: "Code block",
+        group: "In the page",
+        lead: "A few lines of code to read, and to copy.",
+        plain: "plain_code_block",
+        import: "use lointain_ui::code::{CodeBlock, Lang};",
+        item: "CodeBlock",
+        prefix: "code_block_",
+        when: &[
+            "Use it for code that stands on its own: an example, a command to run, a piece of a settings file.",
+            "For one word of code inside a sentence, keep it in the sentence. For text a person types, use a text field.",
+            "Give it a `copy` when it is there to be used. Leave it out when it is only there to be read.",
+            "Number the lines only when the words around it speak of one. To point at a line, light it.",
+            "Fold what is longer than a screen’s worth of reading, and let the first lines say what it is.",
+        ],
+        pairs: &[[
+            ("do_light_one_line", "One line is lit: the one the words are about."),
+            ("dont_light_them_all", "Every line is lit, so none of them is."),
+        ]],
+        play: Some(play::code_block),
+        ..NONE
+    },
+    Page {
         slug: "popover",
         title: "Popover",
         group: "Over the page",

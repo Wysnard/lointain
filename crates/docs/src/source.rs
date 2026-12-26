@@ -14,6 +14,7 @@ const DIALOG: &str = include_str!("../../ui/src/dialog.rs");
 const NOTICE: &str = include_str!("../../ui/src/notice.rs");
 const LABELS: &str = include_str!("../../ui/src/labels.rs");
 const CARD: &str = include_str!("../../ui/src/card.rs");
+const CODE: &str = include_str!("../../ui/src/code.rs");
 const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
@@ -65,7 +66,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -114,12 +115,12 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
             short.push((m.name, of));
             continue;
         }
-        let kind = ["Variant", "Size", "Glass"].into_iter().find(|k| m.signature.contains(&format!(": {k})")));
+        let kind = ["Variant", "Size", "Glass", "Lang"].into_iter().find(|k| m.signature.contains(&format!(": {k})")));
         let (choices, default) = if let Some(kind) = kind {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Fn(", ("what to run", "none")), ("[usize]", ("lines", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
@@ -151,7 +152,7 @@ pub fn options(item: &'static str) -> &'static [Opt] {
 /// The choices of an enum.
 fn choices(item: &str) -> Vec<&'static str> {
     let opening = format!("pub enum {item} {{");
-    let src = if BAR.contains(&opening) { BAR } else { BUTTON };
+    let src = [BAR, CODE].into_iter().find(|f| f.contains(&opening)).unwrap_or(BUTTON);
     block(src, &opening).lines().map(str::trim).filter(|l| !l.starts_with(['/', '#'])).filter_map(|l| l.strip_suffix(',')).collect()
 }
 

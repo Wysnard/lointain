@@ -184,6 +184,13 @@ impl Docs {
         self.open(pages::at(slug));
     }
 
+    /// Shows all of a long piece of code, or its start again.
+    fn unfold(&mut self, name: &'static str) {
+        if !self.code.remove(name) {
+            self.code.insert(name);
+        }
+    }
+
     fn live_bar(&mut self, show: live_bar::Show) {
         self.turn_to("command-bar");
         self.play.bar.show(show);
@@ -225,6 +232,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("control-row", |s| s.turn_to("control-row")),
     ("divider", |s| s.turn_to("divider")),
     ("empty-state", |s| s.turn_to("empty-state")),
+    ("code-block", |s| s.turn_to("code-block")),
     ("popover", |s| s.turn_to("popover")),
     ("menu", |s| s.turn_to("menu")),
     ("dialog", |s| s.turn_to("dialog")),
