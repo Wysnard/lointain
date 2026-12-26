@@ -6617,3 +6617,6 @@ ts	id	event	commit	hash	note	result
 2026-12-26T10:12:16Z	agent-place	mutate	5eae0506	ef676bebcb93cac3	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/agent-place.txt	killed 9 of 9
 2026-12-26T10:15:59Z	agent-card-stays	mutate	5eae0506	92b8680e0aa29aa7	killed 17, survived 1, invalid 0. 18 planted. Report in verify/mutation/agent-card-stays.txt	killed 17 of 18
 2026-12-26T10:16:06Z	waived-scripts-real-hand-swift	waive	5eae0506		Test helper: posts the real pointer for scripts/check-live-focus.sh run 10, whose nine lines say whether it worked	waived
+2026-12-26T10:21:45Z	docs-routing-cache	run	e9bab07c	1398fd2b801bffaf	exit 0, 0.9 s	holds
+2026-12-26T10:21:46Z	docs-routing-cache	sync	e9bab07c	1398fd2b801bffaf	Rebased on main (#170 to #173): the code block's page and the agent pill's new examples and options are both listed; routing and caches unchanged, docs tests pass	holds
+2026-12-26T10:21:46Z	docs-routing-cache	run	e9bab07c	1398fd2b801bffaf	exit 0, 0.7 s	holds
