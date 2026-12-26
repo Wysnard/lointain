@@ -261,6 +261,19 @@ fn seen(rt: &mut rune::Runtime<lointain::state::State>, key: &str, n: usize) -> 
     out
 }
 
+/// Where `key` is and how large, on each of `n` frames; it must be solid on every one.
+fn boxes(rt: &mut rune::Runtime<lointain::state::State>, key: &str, n: usize) -> Vec<[f32; 4]> {
+    let mut out = vec![];
+    for _ in 0..n {
+        rt.frame(1.0 / 60.0);
+        out.extend(rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| {
+            assert!(e.opacity > 0.99, "{key} fades: {}", e.opacity);
+            e.rect
+        }));
+    }
+    out
+}
+
 #[test]
 fn a_notice_rises_from_the_pages_edge_and_goes_back_down_solid() {
     let mut rt = crate::common::run_scene("demo", crate::common::STANDARD, |_| {});
@@ -285,7 +298,7 @@ fn a_notice_rises_from_the_pages_edge_and_goes_back_down_solid() {
 }
 
 #[test]
-fn the_agents_pill_rises_once_and_its_card_is_there_at_once() {
+fn the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_it() {
     let mut rt = crate::common::run_scene("ask-bar", crate::common::STANDARD, |_| {});
     rt.set_system_reduced_motion(false);
     let option_return = |rt: &mut rune::Runtime<lointain::state::State>| {
@@ -295,11 +308,31 @@ fn the_agents_pill_rises_once_and_its_card_is_there_at_once() {
     let up = seen(&mut rt, "agent-pill", 60);
     let rest = up[up.len() - 1].0;
     assert!(up[0].0 > rest + 15.0 && up.iter().all(|f| f.1 > 0.99), "it rises, solid: {up:?}");
+    let pill = boxes(&mut rt, "agent-pill", 1)[0];
     option_return(&mut rt);
-    let card = seen(&mut rt, "agent-card", 20);
-    assert!(card.len() >= 19 && card.iter().all(|f| *f == card[19.min(card.len() - 1)]), "whole and in place: {card:?}");
+    let grown = boxes(&mut rt, "agent-card", 40);
+    let (first, card) = (grown[0], grown[39]);
+    assert!((first[2] - pill[2]).abs() < 60.0 && (first[3] - pill[3]).abs() < 40.0, "it opens from the pill: {pill:?} {first:?}");
+    assert!(card[2] > 500.0 && card[3] > 120.0, "to its own size: {card:?}");
+    assert!(grown.windows(2).all(|w| w[1][2] >= w[0][2] - 0.01 && w[1][3] >= w[0][3] - 0.01), "and only grows: {grown:?}");
     crate::common::press(&mut rt, rune::Key::Escape);
-    let back = seen(&mut rt, "agent-pill", 20);
-    assert!(back.iter().all(|f| (f.0 - rest).abs() < 0.6 && f.1 > 0.99), "back from its card it does not rise again: {rest} {back:?}");
-    assert!(seen(&mut rt, "agent-card", 1).is_empty(), "and the card left nothing behind");
+    assert!(!rt.state.bar.open, "the keys are the page's again at once");
+    let mut back = vec![];
+    for _ in 0..40 {
+        back.extend(boxes(&mut rt, "agent-pill", 1));
+        // Live, it shrinks in a window of its own, which must not cut it off.
+        let page = rt.state.slot.expect("the page is laid out");
+        let window = lointain::agent_pill::overlay_rect(&rt.state, page).expect("a window for it");
+        let b = back[back.len() - 1];
+        assert!(window[2] as f32 >= b[2] - 0.5 && window[3] as f32 >= b[3] - 0.5, "{window:?} cuts {b:?}");
+    }
+    assert!(back[0][2] > card[2] - 80.0 && back[0][3] > card[3] - 60.0, "it closes from the card: {card:?} {:?}", back[0]);
+    assert!(back.windows(2).all(|w| w[1][2] <= w[0][2] + 0.01 && w[1][3] <= w[0][3] + 0.01), "and only shrinks: {back:?}");
+    for (at, was) in back[39].iter().zip(pill) {
+        assert!((at - was).abs() < 1.0, "to where the pill was: {pill:?} {:?}", back[39]);
+    }
+    for b in grown.iter().chain(&back) {
+        assert!((b[1] + b[3] - pill[1] - pill[3]).abs() < 1.0 && (b[0] + b[2] / 2.0 - pill[0] - pill[2] / 2.0).abs() < 1.0, "about the middle of its lower edge: {b:?}");
+    }
+    assert!(boxes(&mut rt, "agent-card", 1).is_empty(), "and the card left nothing behind");
 }

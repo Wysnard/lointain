@@ -297,8 +297,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency(), cx.system_reduced_motion()));
     }
     if s.bar.mode == BarMode::Agent {
-        // Asked for with a key or a click: the card is there at once and gone at once.
-        return root.transition(Transition::none()).instant_entrances().child(crate::agent_pill::card(s, &l, cx.window_size()));
+        // The card grows out of the pill (`agent_pill::grow`), and nothing around it fades.
+        return root.transition(Transition::none()).instant_entrances().child(crate::agent_pill::card(s, &l, cx.window_size(), cx.system_reduced_motion()));
     }
     let scoped = s.bar.scope.as_ref();
     // The results and the inline completion come from one pass (`results` works the completion

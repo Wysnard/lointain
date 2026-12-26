@@ -40,6 +40,21 @@ const MAX_ROWS: usize = 9;
 const ROW_H: f32 = 38.0;
 pub const LINE_H: f32 = 38.0;
 
+/// How the pill grows into the card and back.
+const GROW: rune::Spring = rune::Spring::new(0.24, 0.0);
+/// How long its window stays as large as what it shrinks from, in seconds: until `GROW` is over.
+const GROW_SECS: f64 = 0.30;
+
+/// What stands for the agent over the page: the pill, the grown pill, or the card with the keys.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Face {
+    Over(Shape),
+    Card,
+}
+
+/// A face whose place another takes, and how large it was.
+type Before = (FolderId, Face, [f32; 2]);
+
 /// One Space's agent.
 struct Kept {
     fid: FolderId,
@@ -77,6 +92,11 @@ pub struct Pills {
     drawn: Option<(FolderId, Shape)>,
     /// The run whose pill has risen over the page: back from its card, it is simply there.
     risen: Option<FolderId>,
+    /// The face last laid out, for which task, and its size: the next one grows or shrinks from it.
+    face: Option<Before>,
+    /// The face it is growing or shrinking from, and until when: its window stays large enough
+    /// for both, and what is cut away is still drawn.
+    from: Option<(Before, f64)>,
 }
 
 impl Pills {
@@ -503,6 +523,14 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= agent_task::start_next(s, clock);
+    if s.pills.from.is_some_and(|(_, until)| clock >= until) {
+        s.pills.from = None;
+        changed = true;
+    }
+    // Off the page (in the sidebar, or another Space), there is nothing to grow from.
+    if s.pills.face.is_some() && !card_open(s) && over_the_page(s).is_none() {
+        s.pills.face = None;
+    }
     let drawn = over_the_page(s).map(|(f, _, shape)| (f, shape));
     if s.pills.drawn != drawn {
         s.pills.drawn = drawn;
@@ -530,12 +558,15 @@ fn sync_key(s: &mut State) {
 
 /// Where the pill's window goes, in the browser window's own points.
 pub fn overlay_rect(s: &State, card: [f32; 4]) -> Option<[f64; 4]> {
-    let (.., shape) = over_the_page(s)?;
+    let (fid, _, shape) = over_the_page(s)?;
     let [x, y, w, h] = card;
     let max = width(shape, w);
     // Until it is laid out once, room enough for it to find its own size.
     let [pw, ph] = s.pills.measured.unwrap_or([max, if shape == Shape::Pill { PILL_H } else { 220.0 }]);
     let (pw, ph) = (pw.min(max), ph.min((h - 24.0).max(PILL_H)));
+    // Shrinking, it is still as large as the card it was.
+    let [bw, bh] = before(s, fid, Face::Over(shape)).map(|b| b.2).unwrap_or_default();
+    let (pw, ph) = (pw.max(bw), ph.max(bh));
     Some([x + (w - pw) / 2.0, y + h - crate::toast::BOTTOM_INSET - ph, pw, ph].map(f64::from))
 }
 
@@ -721,14 +752,112 @@ fn failure(s: &State, l: &Look, f: &Folder) -> El {
     out.child(buttons)
 }
 
+/// The face `face` is about to take the place of: not laid out yet, it is drawn at that one's size.
+fn takes_over(s: &State, fid: FolderId, face: Face) -> Option<Before> {
+    s.pills.face.filter(|(f, was, _)| *f == fid && *was != face)
+}
+
+/// The face `face` grows or shrinks from, until it has.
+fn before(s: &State, fid: FolderId, face: Face) -> Option<Before> {
+    takes_over(s, fid, face).or(s.pills.from.map(|f| f.0).filter(|(f, was, _)| *f == fid && *was != face))
+}
+
+/// `inside`, in the box that stands for the agent (`shell` gives it its look). A face that takes
+/// another's place is first drawn at the other's size, then let go to its own: the box grows or
+/// shrinks about the middle of its lower edge. The agent's mark and its line ride the upper edge,
+/// and what is under them is uncovered, or cut away.
+fn grow(s: &State, l: &Look, inside: El, fid: FolderId, face: Face, reduced_motion: bool, shell: impl FnOnce(El) -> El) -> El {
+    let was = before(s, fid, face).filter(|_| !reduced_motion);
+    let start = takes_over(s, fid, face).filter(|_| !reduced_motion).map(|b| b.2);
+    let inside = el()
+        .key(match face {
+            Face::Card => "agent-face-card",
+            Face::Over(Shape::Pill) => "agent-face-pill",
+            Face::Over(_) => "agent-face-grown",
+        })
+        .shrink_by(0.0)
+        .child(inside)
+        .on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
+            let size = [r[2].ceil(), r[3].ceil()];
+            if s.pills.face == Some((fid, face, size)) {
+                return tx.live_only();
+            }
+            if let Some(was) = takes_over(s, fid, face) {
+                s.pills.from = Some((was, tx.clock() + GROW_SECS));
+                tx.wake_after(std::time::Duration::from_secs_f64(GROW_SECS));
+            }
+            s.pills.face = Some((fid, face, size));
+            if face != Face::Card && size[1] >= PILL_H {
+                s.pills.risen = Some(fid);
+                s.pills.measured = Some(size);
+            }
+            tx.animated();
+        });
+    let sized = |e: El| match start {
+        Some([w, h]) => e.size(w, h),
+        None => e,
+    };
+    let mut held = sized(col()).key("agent-held").items_start().child_exit(Transition::none());
+    if let Some((_, was, [w, h])) = was {
+        // At rest nothing is cut, and the box is not clipped.
+        held = held.clip_rounded(RADIUS);
+        if face == Face::Over(Shape::Pill)
+            && let Some(rest) = rest_of(s, l, fid, was, w)
+        {
+            held = held.child(col().key("agent-cut").inert().absolute(0.0, 0.0).size(w, h).justify_end().child(rest));
+        }
+    }
+    shell(sized(col()).motion(GROW).child(held.child(inside)))
+}
+
+/// What `was` had under its first line, drawn once more while the pill closes over it.
+fn rest_of(s: &State, l: &Look, fid: FolderId, was: Face, w: f32) -> Option<El> {
+    let (f, phase) = (folder(s, fid)?, phase(s, fid)?);
+    match was {
+        Face::Card => card_rest(s, l, f, phase, w, s.slot.map_or(crate::WINDOW.1, |r| r[3]), false),
+        Face::Over(Shape::Grown) => Some(grown_rest(s, l, f, phase, w)),
+        Face::Over(_) => None,
+    }
+}
+
 /// The pill rises when its run begins; back from its card, or put away, it is there or gone at once.
 fn rise(s: &State, by: f32, reduced_motion: bool) -> Transition {
     let risen = over_the_page(s).is_some_and(|(fid, ..)| s.pills.risen == Some(fid));
     crate::toast::rise(by, reduced_motion || risen)
 }
 
+/// The grown pill, under its head.
+fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32) -> El {
+    let (fid, pal, keys) = (f.id, palette(l), s.keymap.hint("agent.open"));
+    let inner = match asked(s, fid) {
+        Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
+        None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 })),
+        None => failure(s, l, f),
+    };
+    let mut c = col().w(max_w).child(col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(16.0).child(inner));
+    if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
+        c = c.child(foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
+    }
+    if phase == Phase::Answered {
+        let draft = s.pills.drafts.get(&fid).map(String::as_str).unwrap_or("");
+        let prompt = if draft.is_empty() { "Ask a follow-up" } else { draft };
+        let mut input = row().key("agent-follow-up").role("button").label("Ask a follow-up")
+            .w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y()
+            .border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l))
+            .cursor(rune::Cursor::Pointer).hover_fill(l.ink.alpha(0.04))
+            .on_press(open)
+            .child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0))
+            .child(text(prompt).font(l.font(14.0, 450.0)).color(if draft.is_empty() { pal.muted } else { pal.ink }).truncate().grow(1.0).min_w(0.0));
+        if !keys.is_empty() {
+            input = input.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
+        }
+        c = c.child(input).child(foot(l).child(copy(l, fid, "")));
+    }
+    c
+}
+
 /// The pill or the grown card, over the page.
-fn floating(s: &State, l: &Look, max_w: f32, inline: bool) -> Option<El> {
+fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool) -> Option<El> {
     let (fid, phase, shape) = over_the_page(s)?;
     let f = folder(s, fid)?;
     let pal = palette(l);
@@ -752,49 +881,11 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool) -> Option<El> {
         }
         r.child(minimize(l, phase.over()))
     } else {
-        let inner = match asked(s, fid) {
-            Some((question, note)) => col().w_full().gap(4.0).child(words(l, question, 19.0, 600.0).key("agent-question")).child(quiet(l, note, 13.0)).child(answers(s, l, fid, max_w).pt(8.0)),
-            None if phase == Phase::Answered => answer(l, f, Some(if s.slot.is_some_and(|r| r[3] < 560.0) { 6 } else { 12 })),
-            None => failure(s, l, f),
-        };
-        let mut c = col().w(max_w).child(head(s, l, fid, phase, None)).child(col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(16.0).child(inner));
-        if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
-            c = c.child(foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
-        }
-        if phase == Phase::Answered {
-            let draft = s.pills.drafts.get(&fid).map(String::as_str).unwrap_or("");
-            let prompt = if draft.is_empty() { "Ask a follow-up" } else { draft };
-            let mut input = row().key("agent-follow-up").role("button").label("Ask a follow-up")
-                .w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y()
-                .border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l))
-                .cursor(rune::Cursor::Pointer).hover_fill(l.ink.alpha(0.04))
-                .on_press(open)
-                .child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0))
-                .child(text(prompt).font(l.font(14.0, 450.0)).color(if draft.is_empty() { pal.muted } else { pal.ink }).truncate().grow(1.0).min_w(0.0));
-            if !keys.is_empty() {
-                input = input.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
-            }
-            c = c.child(input).child(foot(l).child(copy(l, fid, "")));
-        }
-        c
+        col().w(max_w).child(head(s, l, fid, phase, None)).child(grown_rest(s, l, f, phase, max_w))
     };
-    let mut p = body
-        .key("agent-pill")
-        .role("status")
-        .label("Your agent")
-        .radius(RADIUS)
-        .fill(pal.fill)
-        .border(1.0, pal.edge)
-        // It grows into an answer or a question where it is.
-        .motion(rune::Spring::new(0.2, 0.0))
-        .child_exit(Transition::none())
-        .on_layout(move |s: &mut State, r: [f32; 4]| {
-            s.pills.risen = Some(fid);
-            let size = [r[2].ceil(), r[3].ceil()];
-            if size[1] >= PILL_H && s.pills.measured != Some(size) {
-                s.pills.measured = Some(size);
-            }
-        });
+    let mut p = grow(s, l, body, fid, Face::Over(shape), reduced_motion, |e| {
+        e.key("agent-pill").role("status").label("Your agent").radius(RADIUS).fill(pal.fill).border(1.0, pal.edge)
+    });
     if inline {
         // The window has the Mac's own shadow.
         let (y, blur, c) = pal.shadow;
@@ -815,11 +906,13 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     cx.focus_ring(2.0, 1.0, l.accent);
     let root = el().w_full().h_full();
     let card_w = s.slot.map_or(crate::WINDOW.0, |r| r[2]);
-    let Some((.., shape)) = over_the_page(s) else { return root };
-    let Some(p) = floating(s, &l, width(shape, card_w), false) else { return root };
+    let Some((fid, _, shape)) = over_the_page(s) else { return root };
+    let Some(p) = floating(s, &l, width(shape, card_w), false, reduced_motion) else { return root };
     // Laid out in all the room it may have, not in the window's: the window follows its size, so
     // a longer line must not be cut to fit the last one.
-    let ((win_w, win_h), room, tall) = (cx.window_size(), width(shape, card_w), 480.0);
+    // Shrinking, that is as much as what it shrinks from.
+    let [bw, bh] = before(s, fid, Face::Over(shape)).map(|b| b.2).unwrap_or_default();
+    let ((win_w, win_h), room, tall) = (cx.window_size(), width(shape, card_w).max(bw), 480.0f32.max(bh));
     root.child(col().key("agent-layer").transition(rise(s, PILL_H, reduced_motion)).absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center().child(p))
 }
 
@@ -828,7 +921,7 @@ pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let l = crate::view::look(s);
     let [x, y, w, h] = page_area(s, cx.window_size());
     let (.., shape) = over_the_page(s)?;
-    let p = floating(s, &l, width(shape, w), true)?;
+    let p = floating(s, &l, width(shape, w), true, cx.system_reduced_motion())?;
     let up = rise(s, PILL_H + crate::toast::BOTTOM_INSET, cx.system_reduced_motion());
     Some(el().key("agent-layer").transition(up).w_full().h_full().child(col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center().child(p)))
 }
@@ -876,21 +969,16 @@ pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
 
 // ---- The card, with the keys --------------------------------------------------------------------
 
-/// The open card, in the bar's window.
-pub fn card(s: &State, l: &Look, win: (f32, f32)) -> El {
-    let root = el().w_full().h_full();
-    let Some((fid, phase, _)) = here(s) else { return root };
-    let Some(f) = folder(s, fid) else { return root };
-    let Some(task) = f.task.as_deref() else { return root };
-    let pal = palette(l);
-    let area = page_area(s, win);
-    let w = (area[2] - 2.0 * crate::toast::SIDE_MARGIN).clamp(260.0, CARD_W);
+/// The card, under its head, over a page `page_h` tall. Not `live`, it is only to be looked at.
+fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, live: bool) -> Option<El> {
+    let task = f.task.as_deref()?;
+    let (fid, pal) = (f.id, palette(l));
     let run = agent_rows::running(s, f);
     let list = rows(s);
 
     let mut body = col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(8.0).gap(4.0);
     // What the head, the field and the foot leave: more than that scrolls.
-    let room = (area[3] - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 460.0);
+    let room = (page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 460.0);
     body = match phase {
         Phase::Works => {
             let mut b = body;
@@ -920,8 +1008,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32)) -> El {
         Phase::Failed => body.child(failure(s, l, f)),
     };
 
-    let mut c = col().key("agent-card").role("dialog").label("Your agent").w(w).radius(RADIUS).fill(pal.fill).border(1.0, pal.edge)
-        .child(head(s, l, fid, phase, run.as_ref().map(|r| r.time.clone())));
+    let mut c = col().w(w);
     let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).child(body);
     if !list.is_empty() {
         let mut out = col().w_full().px(8.0).pb(6.0);
@@ -937,13 +1024,17 @@ pub fn card(s: &State, l: &Look, win: (f32, f32)) -> El {
         Phase::Answered => "Ask a follow-up",
         Phase::Failed => "Or ask something else",
     };
-    let field = text_input(&s.bar.query, l.font(14.0, 450.0)).key(crate::bar::INPUT).label(placeholder).placeholder(placeholder, pal.muted).color(pal.ink).caret(l.accent, l.accent.alpha(0.3))
-        .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
-            // What is typed now is the choice.
-            s.bar.sel = usize::MAX;
-            typed_for(s);
-            tx.instant();
-        }).on_input_key(on_key);
+    let field = if live {
+        text_input(&s.bar.query, l.font(14.0, 450.0)).key(crate::bar::INPUT).label(placeholder).placeholder(placeholder, pal.muted).color(pal.ink).caret(l.accent, l.accent.alpha(0.3))
+            .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
+                // What is typed now is the choice.
+                s.bar.sel = usize::MAX;
+                typed_for(s);
+                tx.instant();
+            }).on_input_key(on_key)
+    } else {
+        text(placeholder).font(l.font(14.0, 450.0)).color(pal.muted).truncate().grow(1.0).min_w(0.0)
+    };
     c = c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field));
 
     let (narrow, task_folder) = (w < 520.0, f);
@@ -981,10 +1072,25 @@ pub fn card(s: &State, l: &Look, win: (f32, f32)) -> El {
     if !phase.over() {
         f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
     }
-    c = c.child(f.child(act("esc", if phase.over() { "Close" } else if narrow { "Back" } else { "Back to your page" })));
+    Some(c.child(f.child(act("esc", if phase.over() { "Close" } else if narrow { "Back" } else { "Back to your page" }))))
+}
+
+/// The open card, in the bar's window.
+pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
+    let root = el().w_full().h_full();
+    let Some((fid, phase, _)) = here(s) else { return root };
+    let Some(f) = folder(s, fid) else { return root };
+    let pal = palette(l);
+    let area = page_area(s, win);
+    let w = (area[2] - 2.0 * crate::toast::SIDE_MARGIN).clamp(260.0, CARD_W);
+    let Some(rest) = card_rest(s, l, f, phase, w, area[3], true) else { return root };
+    let time = agent_rows::running(s, f).map(|r| r.time);
+    let c = col().w(w).child(head(s, l, fid, phase, time)).child(rest);
 
     let (y, blur, shade) = pal.shadow;
-    let c = c
+    let c = grow(s, l, c, fid, Face::Card, reduced_motion, |e| {
+        e.key("agent-card").role("dialog").label("Your agent").radius(RADIUS).fill(pal.fill).border(1.0, pal.edge)
+    })
         .shadow(y * 5.0, blur * 4.5, shade.alpha((shade.a * 2.4).min(0.34)))
         .on_press(|_: &mut State| {})
         .on_layout(|s: &mut State, r: [f32; 4]| s.bar.card_rect = Some(r))
