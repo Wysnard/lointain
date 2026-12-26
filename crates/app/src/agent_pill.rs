@@ -234,6 +234,17 @@ fn meet(s: &mut State, space: SpaceId, fid: FolderId) {
     }
 }
 
+/// The person stops a run from outside: its token reaches nothing from now on. They know that it is
+/// over, so nothing says so but a notice; its pages stay in its folder.
+pub fn stop_outside(s: &mut State, fid: FolderId) {
+    let Some(name) = folder(s, fid).filter(|f| f.agent_running()).map(|f| f.name.clone()) else { return };
+    s.end_run(fid);
+    if let Some(k) = s.pills.of_folder(fid) {
+        k.pill.put_away(Phase::Answered);
+    }
+    s.notify(format!("Stopped. Its tabs are in “{name}”"));
+}
+
 /// A run from outside has ended: its pill says so even when it was too quick to have had one.
 pub fn ended(s: &mut State, fid: FolderId) {
     let Some(space) = s.b.folder_space(fid) else { return };
@@ -832,8 +843,36 @@ fn palette(l: &Look) -> notice::Colors {
 }
 
 fn minimize(l: &Look, over: bool) -> El {
-    let (glyph, name) = if over { (&icons::CLOSE, "Close") } else { (&icons::MINUS, "Minimize") };
-    IconButton::new(l, glyph, name).press(put_away).key("agent-put-away")
+    // Its folder goes with it, and the button says so before it is pressed.
+    let (glyph, name) = if over { (&icons::CLOSE, "Close and let its folder go") } else { (&icons::MINUS, "Minimize") };
+    IconButton::new(l, glyph, name).press(put_away).key("agent-put-away").help(name)
+}
+
+/// How many other agents are at work in this Space, and a press to see the next one. Only while
+/// the one shown works: whatever needs the person is in front, and has the others after it.
+fn others(s: &State, l: &Look, phase: Phase) -> Option<El> {
+    let space = s.b.active_space;
+    let n = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).count();
+    (n > 0 && phase == Phase::Works).then(|| Button::new(l, format!("{n} more")).small().quiet().press(next_agent).key("agent-more").help("Show your next agent"))
+}
+
+/// Shows the next agent at work in this Space, in turn.
+fn next_agent(s: &mut State, tx: &mut Tx) {
+    let space = s.b.active_space;
+    let next = s.pills.behind.iter().find(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).map(|k| k.fid);
+    if let Some(fid) = next {
+        // It stands where the last one did: on its line, or over the page.
+        let was = s.pills.by_space.get(&space).map(|k| k.pill);
+        s.pills.bring_forward(space, fid);
+        if let Some((k, was)) = s.pills.by_space.get_mut(&space).zip(was) {
+            k.pill = was;
+        }
+        if card_open(s) {
+            s.pills.card = here(s).map(|(_, p, _)| (space, p));
+            s.bar.sel = usize::MAX;
+        }
+        tx.animated();
+    }
 }
 
 fn words(l: &Look, said: impl Into<String>, size: f32, weight: f32) -> El {
@@ -868,6 +907,9 @@ fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) 
     if let Some(t) = time {
         r = r.child(text(t).font(l.font(12.0, 450.0).features("'tnum' 1")).color(palette(l).muted).shrink_by(0.0));
     }
+    if let Some(more) = others(s, l, phase) {
+        r = r.child(more);
+    }
     if phase == Phase::Answered {
         r = r.child(IconButton::new(l, &icons::MINUS, "Collapse").press(collapse).key("agent-collapse"));
     }
@@ -891,7 +933,8 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
     let letters = 9.0 * (q.yes.chars().count() + q.no.chars().count()) as f32 + 2.0 * 28.0 + 8.0;
     let long = letters > max_w - 64.0 || !(q.yes.is_ascii() && q.no.is_ascii());
     let both = if long { col().items_start() } else { row().center_y() };
-    let mut r = both.w_full().gap(8.0).child(one(&q.yes, true, "agent-yes")).child(one(&q.no, false, "agent-no").on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
+    // Another question is another pair of answers: it comes into view as new, so its own wait starts.
+    let mut r = both.key(format!("agent-answers-{}-{id}", fid.0)).w_full().gap(8.0).child(one(&q.yes, true, "agent-yes")).child(one(&q.no, false, "agent-no").on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
         // The wait before a press counts starts once the answers can be seen.
         agent_rows::buttons_in_view(s, fid, on);
         tx.live_only();
@@ -1118,6 +1161,9 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
         if !keys.is_empty() {
             r = r.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
         }
+        if let Some(more) = others(s, l, phase) {
+            r = r.child(more);
+        }
         r.child(minimize(l, phase.over()))
     } else {
         col().w(max_w).child(head(s, l, fid, phase, None)).child(grown_rest(s, l, f, phase, max_w, First::Said))
@@ -1197,7 +1243,10 @@ pub fn line(s: &State, l: &Look) -> Option<El> {
             .child(text("Needs you").key("agent-line").font(l.font(13.0, 620.0)).color(l.command_tone().ink).grow(1.0))
             .child(text(key).font(l.font(11.0, 500.0)).color(l.muted).shrink_by(0.0))
     };
-    Some(r)
+    Some(match others(s, l, phase) {
+        Some(more) => r.child(more),
+        None => r,
+    })
 }
 
 /// The same in the top strip, while the sidebar is hidden.
@@ -1276,28 +1325,23 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         Phase::Answered => "Ask a follow-up",
         Phase::Failed => "Or ask something else",
     };
-    let placeholder = if outside { "Your agent" } else { placeholder };
     let field = if live {
         text_input(&s.bar.query, l.font(14.0, 450.0)).key(crate::bar::INPUT).label(placeholder).placeholder(placeholder, pal.muted).color(pal.ink).caret(l.accent, l.accent.alpha(0.3))
-        .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
-            // What is typed now is the choice.
-            s.bar.sel = usize::MAX;
-            if here(s).and_then(|(fid, ..)| folder(s, fid)).is_some_and(from_outside) {
-                s.bar.query = TextEdit::new("");
-                s.bar.query.focused = true;
-            }
-            typed_for(s);
-            tx.instant();
-        }).on_input_key(on_key)
+            .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(rune::Align::Center).autofocus().on_edit(|s: &mut State| &mut s.bar.query).on_input_change(|s: &mut State, tx| {
+                // What is typed now is the choice.
+                s.bar.sel = usize::MAX;
+                typed_for(s);
+                tx.instant();
+            }).on_input_key(on_key)
     } else {
         text(placeholder).font(l.font(14.0, 450.0)).color(pal.muted).truncate().grow(1.0).min_w(0.0)
     };
-    c = if outside && !live {
-        c
+    c = if outside && live {
+        // It takes no words, so there is no field: the card itself has the keys.
+        let said = if matches!(phase, Phase::Asks(_)) { "Arrows choose an answer, Return gives it" } else { "Your agent takes no words here" };
+        c.child(el().key(crate::bar::INPUT).role("group").label(said).absolute(0.0, 0.0).size(1.0, 1.0).focusable(true).autofocus().on_key(on_key))
     } else if outside {
-        // It takes no words: the field is only what has the keys.
-        let clear = pal.ink.alpha(0.0);
-        c.child(row().absolute(20.0, 20.0).size(2.0, 2.0).child(field.color(clear).caret(clear, clear).placeholder("", clear)))
+        c
     } else {
         c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field))
     };
@@ -1310,9 +1354,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
             if !list.is_empty() && !narrow {
                 f = f.child(act(&if list.len() == 1 { "⌘1".to_string() } else { format!("⌘1–{}", list.len()) }, "Go to a tab"));
             }
-            if !outside {
-                f = f.child(Button::new(l, "Stop").small().quiet().keys("⌘.").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx)).key("agent-stop"));
-            }
+            f = f.child(Button::new(l, "Stop").small().quiet().keys("⌘.").press(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Stop, tx)).key("agent-stop"));
         }
         Phase::Asks(_) => {
             f = f.child(act("↑↓", "Choose"));
@@ -1341,7 +1383,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     if !phase.over() {
         f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
     }
-    Some(c.child(f.child(act("esc", if phase.over() { "Close" } else if narrow { "Back" } else { "Back to your page" }))))
+    Some(c.child(f.child(act("esc", if phase.over() { "Let go" } else if narrow { "Back" } else { "Back to your page" }))))
 }
 
 /// The open card, in the bar's window.
@@ -1449,7 +1491,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             };
             tx.scroll_into_view(format!("agent-row-{}", s.bar.sel));
         }
-        _ if ev.is_command('.') && !phase.over() && agent_task::stoppable(s, fid) => press(s, fid, Act::Stop, tx),
+        _ if ev.is_command('.') && !phase.over() => press(s, fid, Act::Stop, tx),
         _ if ev.is_command('c') && phase == Phase::Answered && { let (a, b) = s.bar.query.range(); a == b } => press(s, fid, Act::Copy, tx),
         _ => {
             if let Some(i) = (0..n).find(|i| number(&list, *i).and_then(|n| char::from_digit(n as u32, 10)).is_some_and(|d| ev.is_command(d))) {

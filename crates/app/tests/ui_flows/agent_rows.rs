@@ -188,15 +188,73 @@ fn a_handed_back_run_is_read_and_closed_on_its_pill() {
     assert!(!has_key(&rt, "agent-copy"), "nothing of the agent's to copy");
 }
 
+/// Two questions in one Space: the second comes up in the place of the first, and its buttons
+/// answer it once it has been there a moment.
+#[test]
+fn a_second_agents_question_is_answered_with_the_mouse_too() {
+    let mut second = FolderId(0);
+    let (mut rt, first, rx) = asking(|s| second = another_run(s, "Ferries"));
+    let (reply, rx2) = mpsc::channel();
+    rt.update(move |s, tx| lointain::agent_rows::ask(s, second, "Book it?", None, None, 3600, tx.clock(), reply, Default::default()));
+    frames(&mut rt, 120, 1.0 / 60.0);
+    assert_eq!(rt.state.pills.of(rt.state.b.active_space), Some(first));
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, "agent-question"), ["“Book it?”"]);
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx2), None, "a press meant for the first is not an answer to the second");
+    frames(&mut rt, 120, 1.0 / 60.0);
+    click(&mut rt, "agent-no");
+    assert_eq!(answer_of(&rx2).as_deref(), Some("no"));
+}
+
+/// With two at work, the pill says there is another and a press shows it, on the page or on its
+/// line; Stop on the card ends the one shown, and leaves its pages.
+#[test]
+fn every_agent_at_work_can_be_followed_and_stopped() {
+    let mut second = FolderId(0);
+    let mut rt = run_scene("folders-agent", STANDARD, |s| second = another_run(s, "Ferries"));
+    let first = folder(&rt.state);
+    rt.update(move |s, tx| {
+        lointain::agent_rows::say(s, second, "booking the ferry");
+        tx.animated();
+    });
+    frames(&mut rt, 30, 1.0 / 60.0);
+    assert_eq!((texts_in(&rt, "agent-line"), texts_in(&rt, "agent-more")), (vec!["Has 3 tabs open".to_string()], vec!["1 more".to_string()]));
+    click(&mut rt, "agent-more");
+    frames(&mut rt, 60, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, "agent-line"), ["“Booking the ferry”"], "and it stays");
+    click(&mut rt, "agent-put-away");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(has_key(&rt, "agent-minimized"));
+    click(&mut rt, "agent-more");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(has_key(&rt, "agent-minimized") && texts_in(&rt, "agent-line") == ["Has 3 tabs open"], "in its place, not over the page");
+
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    frames(&mut rt, 10, 1.0 / 60.0);
+    click(&mut rt, "agent-stop");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(!rt.state.runs.owns(first) && rt.state.b.current().folder(first).is_some_and(|f| f.tabs.len() == 3));
+    assert_eq!(rt.state.pills.of(rt.state.b.active_space), Some(second));
+    assert!(!has_key(&rt, "agent-more"), "one is left");
+}
+
+/// Another run from outside in the Space on screen.
+fn another_run(s: &mut State, name: &str) -> FolderId {
+    let fid = s.b.create_agent_folder(s.b.active_space, name, "codex").unwrap();
+    s.runs.start(fid, &[9; 32]);
+    fid
+}
+
 /// Two runs in one Space share its pill: a question comes to the front, then what is over, and
 /// the other is still there once that one is dealt with.
 #[test]
 fn the_pill_is_about_the_run_that_needs_the_person() {
     let mut second = FolderId(0);
     let mut rt = run_scene("folders-agent", STANDARD, |s| {
-        let sp = s.b.active_space;
-        second = s.b.create_agent_folder(sp, "Ferries", "codex").unwrap();
-        s.runs.start(second, &[9; 32]);
+        second = another_run(s, "Ferries");
     });
     let first = folder(&rt.state);
     frames(&mut rt, 4, 1.0 / 60.0);

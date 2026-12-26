@@ -204,7 +204,8 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
         return;
     }
     match act {
-        Act::Stop => crate::agent_task::stop(s, fid),
+        Act::Stop if is_task(s, fid) => crate::agent_task::stop(s, fid),
+        Act::Stop => crate::agent_pill::stop_outside(s, fid),
         Act::Read => return crate::agent_task::open_answer(s, fid, tx),
         Act::Copy => {
             crate::agent_task::seen(s, fid);

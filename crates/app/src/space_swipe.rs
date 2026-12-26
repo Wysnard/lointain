@@ -498,7 +498,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     let resting = |tid: TabId| sp.active != Some(tid) && (s.b.tab(tid).is_some_and(|t| !t.open) || s.is_asleep(tid));
 
     let title = ui::space_title(l, colour).child(ui::space_name(l, &sp.name));
-    let mut c = col().key("space-swipe-ghost").w(w).gap(ui::GAP).role("none").inert().child(title);
+    let mut c = col().key("space-swipe-ghost").w(w).h_full().gap(ui::GAP).role("none").inert().child(title);
 
     // Pins, as `view::pins` lays its grid out.
     if sp.pinned.is_empty() {
@@ -590,7 +590,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
 
     let rows: Vec<El> = sp.tabs.iter().take(GHOST_ROWS).enumerate().filter_map(|(i, &t)| row_of(t, i == 0, false)).collect();
     // As in the sidebar: an agent's folders are at the list's foot.
-    c = c.child(col().w_full().grow(1.0).children(rows));
+    c = c.child(col().w_full().grow(1.0).shrink_by(0.0).children(rows));
     let agents: Vec<El> = sp.agent_folders().map(folder).collect();
     if !agents.is_empty() {
         c = c.child(zone(agents));

@@ -1319,6 +1319,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             log.said = Some("comparing prices for 15 July".into());
         }
     }),
+    // Two at work in one Space: the pill says there is another, and shows it at a press.
+    ("agent-two", |s| {
+        demo_folders(s, false);
+        if let Ok(second) = s.b.create_agent_folder(s.b.active_space, "Ferries", "codex") {
+            s.runs.start(second, &[9; 32]);
+        }
+    }),
     ("agent-asks", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);

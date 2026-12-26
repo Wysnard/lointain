@@ -532,11 +532,11 @@ pub const PEEK_ICON: f32 = 14.0;
 
 /// How many of a closed folder's `tabs` show their icon, in a row with `room` for the folder: up to
 /// three, or all of four, which take no more room than three and "+1". The name comes first: they
-/// give way, down to the bare count, so that it keeps the room it needs or about twelve letters.
+/// give way, down to the bare count, so that it keeps the room it needs or about eleven letters.
 pub fn peek_shown(name: &str, tabs: usize, room: f32) -> usize {
     // What the row spends besides the name and the icons: `folder_body`'s lead, the gap and the ends.
     const AROUND: f32 = 48.0;
-    let floor = (name.chars().count() as f32 * 8.0).min(96.0);
+    let floor = (name.chars().count() as f32 * 8.0).min(88.0);
     let count = 4.0 + 7.5 * (tabs.to_string().len() + 1) as f32;
     let most = if tabs <= PEEK_MAX + 1 { tabs } else { PEEK_MAX };
     let fits = |n: usize| {
