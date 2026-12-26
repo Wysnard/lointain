@@ -474,6 +474,15 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 s.pills.place = Some(Place { across: Across::Left, x, down: Down::Top, y });
             }
         }
+        // The real pointer on it, from its window's upper left corner: "pill-hand=60;16" is a click,
+        // "pill-hand=60;16;-200;-300" drags it that far (takes the cursor: focus checks only).
+        "pill-hand" => {
+            let v: Vec<f64> = arg.split(';').filter_map(|n| n.trim().parse().ok()).collect();
+            if let (Some([x, y, ..]), [dx, dy, by @ ..]) = (s.pills.overlay_rect, v.as_slice()) {
+                let from = (x + dx, y + dy);
+                engine::real_drag(from, if let [a, b] = by { (from.0 + a, from.1 + b) } else { from });
+            }
+        }
         "pill-small" => crate::agent_pill::shrink(s, tx),
         // Presses a button of the newest task's folder: stop, again, read, signin, install.
         "task" => {

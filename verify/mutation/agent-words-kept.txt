@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay -- ask_agent:: agent_pages::
 mutate agent-words-kept
-files crates/app/src/agent_task.rs, crates/app/src/agent_pill.rs
-planted 11 edits from the list you wrote.
-killed    11. The check failed on a planted defect.
+files crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs
+planted 12 edits from the list you wrote.
+killed    12. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     11 of 11 caught of the defects that ran, 100%.
+score     12 of 12 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,14 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
+  killed    crates/app/src/agent_pill.rs:811  edit: an addition being typed answers a question that has just come up. exit 101
+  killed    crates/app/src/agent_pill.rs:943  edit: the tab that was chosen becomes the yes. exit 101
+  killed    crates/app/src/agent_pill.rs:643  edit: a press closes an answer nobody read. exit 101
+  killed    crates/app/src/agent_pill.rs:416  edit: the open card becomes the next task's. exit 101
+  killed    crates/app/src/agent_pill.rs:189  edit: words typed for one task are lost to the next. exit 101
   killed    crates/app/src/agent_task.rs:233  edit: what was added is told again and again. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers any press. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another site. exit 101
   killed    crates/app/src/agent_task.rs:222  edit: what was added is dropped. exit 101
-  killed    crates/app/src/agent_task.rs:786  edit: late additions are cut to the first. exit 101
-  killed    crates/app/src/agent_pill.rs:398  edit: an addition being typed answers a question that has just come up. exit 101
-  killed    crates/app/src/agent_pill.rs:459  edit: the tab that was chosen becomes the yes. exit 101
-  killed    crates/app/src/agent_pill.rs:273  edit: Escape closes an answer nobody read. exit 101
-  killed    crates/app/src/agent_pill.rs:368  edit: ⌘1 answers a question. exit 101
+  killed    crates/app/src/agent_task.rs:794  edit: late additions are cut to the first. exit 101
+  killed    crates/app/src/agent_pill.rs:777  edit: ⌘1 answers a question. exit 101
   killed    crates/app/src/agent_task.rs:257  edit: a yes covers another price. exit 101
-  killed    crates/app/src/agent_pill.rs:169  edit: the open card becomes the next task's. exit 101

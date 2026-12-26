@@ -1,0 +1,25 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_place::
+# defect: crates/core/src/agent_place.rs:87 edit: a smaller window leaves it out of reach
+# exit: 101
+# digest: ec3c11bd07fe5e8e
+FAIL  agent-place. a planted defect made the check fail at crates/core/src/agent_place.rs:87: edit: a smaller window leaves it out of reach (exit 101)
+running 5 tests
+.... 4/5
+agent_place::tests::it_stays_where_it_is_dropped_and_in_view_on_any_page --- FAILED
+
+failures:
+
+---- agent_place::tests::it_stays_where_it_is_dropped_and_in_view_on_any_page stdout ----
+
+thread 'agent_place::tests::it_stays_where_it_is_dropped_and_in_view_on_any_page' (21140433) panicked at crates/core/src/agent_place.rs:139:25:
+Place { across: Left, x: 8.0, down: Top, y: 84.0 } [640.0, 380.0] in [8.0, 38.0, 704.0, 434.0]: [16.0, 122.0, 640.0, 380.0]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_place::tests::it_stays_where_it_is_dropped_and_in_view_on_any_page
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 325 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

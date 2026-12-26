@@ -474,8 +474,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
             &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
             // Usage, a question, an answer and its field, then the card.
             &["SPARK", "SPARK", "SPARK", "RETURN", "SPARK", GLOBE, GLOBE, "RETURN"],
-            // Minimized, in the strip, and with several agents.
-            &["SPARK"; 6],
+            // A question made small, and with several agents.
+            &["SPARK"; 2],
         ]
         .concat(),
         "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],

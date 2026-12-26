@@ -4003,6 +4003,17 @@ pub fn agent_keys(window_number: u32) {
     let _ = window_number;
 }
 
+/// The real pointer pressed at `from` in the browser window, taken to `to` and let go, over
+/// whatever window is there (live focus checks only: it moves the person's cursor).
+pub fn real_drag(from: (f64, f64), to: (f64, f64)) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent().filter(|_| !BACKGROUND.load(Ordering::SeqCst)) {
+        mac::post_real_drag(&p, from, to);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (from, to);
+}
+
 /// Where the pointer is (see [`seam::Engine::pointer`]).
 pub fn pointer_at() -> Option<[f32; 2]> {
     #[cfg(target_os = "macos")]

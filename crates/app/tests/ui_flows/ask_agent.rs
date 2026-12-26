@@ -435,7 +435,7 @@ fn the_pill_goes_where_the_hand_puts_it_and_the_card_opens_from_there() {
     });
     frames(&mut rt, 10);
     let other = rect_of(&rt, "agent-pill").unwrap();
-    assert!((other[1] + other[3] - there[1] - there[3]).abs() < 1.5 && rt.state.pills.place == place, "held to the edge the card is nearest to, its lower one: {there:?} {other:?}");
+    assert!((other[1] - there[1]).abs() < 1.5 && (other[0] + other[2] - there[0] - there[2]).abs() < 1.5 && rt.state.pills.place == place, "at the corner the card opened from: {there:?} {other:?}");
     assert!(rt.state.b.folder_space(fid).is_some());
 }
 
@@ -460,6 +460,117 @@ fn it_is_never_out_of_reach() {
             let mut small = run_scene(scene, (720.0, 480.0), |s| s.pills.place = place);
             frames(&mut small, 5);
             assert!(inside(here(&small), small.state.slot.unwrap()), "{scene} {by:?}: {:?} in a small window", here(&small));
+        }
+    }
+}
+
+/// The second press of a double click lands on whatever has come up under the pointer: a tab, Stop,
+/// the corner of the card. It does nothing, wherever the pill is, and the caret is in the field.
+#[test]
+fn a_double_click_opens_it_and_presses_nothing_on_it() {
+    for by in [None, Some([-3000.0, 0.0]), Some([3000.0, 0.0]), Some([3000.0, -3000.0]), Some([-3000.0, -3000.0])] {
+        for scene in ["agent-pill", "agent-pill-put-off", "agent-pill-answered-collapsed"] {
+            for part in [0.1, 0.5, 0.85] {
+                for wait in [3, 9, 15, 21, 27] {
+                    let ctx = format!("{scene} at {by:?}, {part} along, {wait} frames");
+                    let mut rt = run_scene(scene, STANDARD, |_| {});
+                    if let Some(by) = by {
+                        drag(&mut rt, "agent-pill", by);
+                    }
+                    frames(&mut rt, 40);
+                    let (tab, before) = (rt.state.b.current().active, tasks(&rt.state));
+                    let r = rect_of(&rt, "agent-pill").unwrap();
+                    let at = (r[0] + r[2] * part, r[1] + r[3] / 2.0);
+                    click_point(&mut rt, at.0, at.1);
+                    frames(&mut rt, wait);
+                    click_point(&mut rt, at.0, at.1);
+                    frames(&mut rt, 40);
+                    assert_eq!((rt.state.b.current().active, tasks(&rt.state)), (tab, before), "{ctx}");
+                    assert!(card_open(&rt.state) && has_keys(&rt.state), "{ctx}: open, to type in");
+                    type_text(&mut rt, "ok");
+                    assert_eq!(typed(&rt.state), "ok", "{ctx}");
+                }
+            }
+        }
+    }
+    // Made small by a double click on its corner, it does not open again under the second.
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    drag(&mut rt, "agent-pill", [3000.0, -3000.0]);
+    option_return(&mut rt);
+    frames(&mut rt, 60);
+    let r = rect_of(&rt, "agent-shrink").unwrap();
+    for _ in 0..2 {
+        click_point(&mut rt, r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        frames(&mut rt, 12);
+    }
+    frames(&mut rt, 40);
+    assert!(!card_open(&rt.state));
+    click(&mut rt, "agent-line");
+    assert!(has_keys(&rt.state), "and then it opens as ever");
+}
+
+/// Its window can have the keys without the person: macOS picks one when another goes away. A card
+/// that opened by itself gives them back.
+#[test]
+fn keys_nobody_gave_it_go_back_to_the_page() {
+    let (mut rt, fid) = running();
+    let _rx = question(&mut rt, fid, "Book the 17:45?");
+    let given = |rt: &mut Runtime<State>| {
+        rt.update(|s, tx| lointain::agent_pill::on_focus(s, true, tx));
+        has_keys(&rt.state)
+    };
+    assert!(card_open(&rt.state) && !given(&mut rt), "a question came up by itself");
+    // Asked for, they stay; gone with the app, they are back with it.
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    assert!(given(&mut rt));
+    let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+    rt.state.engine = engine;
+    for (app_active, back) in [(false, true), (true, false)] {
+        replay.borrow_mut().world.app_active = app_active;
+        rt.update(|s, tx| lointain::agent_pill::on_focus(s, false, tx));
+        assert!(!has_keys(&rt.state));
+        assert_eq!(given(&mut rt), back, "the app was active: {app_active}");
+    }
+}
+
+/// Let go of, its place is on disk, and the next start has it there.
+#[test]
+fn it_is_where_it_was_left_after_a_restart() {
+    let dir = std::env::temp_dir().join(format!("lointain-agent-pill-flow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut rt = run_scene("agent-pill", STANDARD, |s| {
+        s.dir = dir.clone();
+        s.saver = Some(lointain::files::Saver::new(&dir));
+    });
+    assert_eq!(lointain::files::read_agent_place(&dir), None);
+    drag(&mut rt, "agent-pill", [-200.0, -300.0]);
+    let left = rect_of(&rt, "agent-pill").unwrap();
+    let kept = lointain::files::read_agent_place(&dir);
+    assert!(kept.is_some());
+    let next = run_scene("agent-pill", STANDARD, |s| s.pills.place = kept);
+    assert!(near(rect_of(&next, "agent-pill").unwrap(), left));
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Everything of the agent's but its folder's mark is over the page: nothing of it is in the
+/// sidebar or the strip over the page.
+#[test]
+fn nothing_of_it_is_in_the_sidebar_or_the_strip() {
+    for scene in ["agent-pill", "agent-pill-put-off", "agent-pill-answered-collapsed", "agent-card", "agent-said", "agent-two", "ask-running"] {
+        for hidden in [false, true] {
+            let rt = run_scene(scene, STANDARD, |s| if hidden {
+                s.sidebar = false;
+                s.sidebar_shown = 0.0;
+            });
+            let page = rt.state.slot.unwrap();
+            let mut seen = 0;
+            for e in rt.elements().into_iter().filter(|e| !e.exiting && e.rect[2] > 1.0 && e.key.as_deref().is_some_and(|k| k.starts_with("agent-") && !k.ends_with("layer") && !["agent-laid", "agent-folders"].contains(&k))) {
+                assert!(inside(e.rect, page), "{scene} hidden={hidden}: {:?} at {:?}", e.key, e.rect);
+                seen += 1;
+            }
+            assert!(seen > 2, "{scene}: it is over the page");
         }
     }
 }
@@ -498,6 +609,7 @@ fn a_notice_makes_room_only_where_the_pill_is_in_its_way() {
 fn a_question_put_off_waits_as_long_as_the_person_needs() {
     let (mut rt, fid) = running();
     let rx = question(&mut rt, fid, "Book the 17:45?");
+    frames(&mut rt, 40);
     click(&mut rt, "agent-shrink");
     assert_eq!(texts_in(&rt, "agent-line"), ["Needs you"]);
     for _ in 0..240 {
@@ -1126,9 +1238,12 @@ fn an_answer_is_made_small_opened_again_followed_up_and_closed() {
     click(&mut rt, "agent-shrink");
     assert!(!has_key(&rt, "agent-answer"));
     assert_eq!(texts_in(&rt, "agent-line"), ["The last ferry leaves at 17:45."]);
+    frames(&mut rt, 40);
     click(&mut rt, "agent-line");
     assert!(has_key(&rt, "agent-answer") && has_keys(&rt.state));
+    frames(&mut rt, 40);
     click(&mut rt, "agent-shrink");
+    frames(&mut rt, 40);
     click(&mut rt, "agent-close");
     assert!(!has_key(&rt, "agent-pill") && rt.state.b.current().folder(fid).is_none());
 

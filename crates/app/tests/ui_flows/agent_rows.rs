@@ -227,7 +227,7 @@ fn every_agent_at_work_can_be_followed_and_stopped() {
     assert_eq!(texts_in(&rt, "agent-line"), ["“Booking the ferry”"], "and it stays");
     // On the card too, which stays the card, and made small brings nothing else up.
     rt.update(|s, tx| lointain::agent_pill::open(s, tx));
-    frames(&mut rt, 10, 1.0 / 60.0);
+    frames(&mut rt, 60, 1.0 / 60.0);
     click(&mut rt, "agent-more");
     frames(&mut rt, 60, 1.0 / 60.0);
     assert!(lointain::agent_pill::has_keys(&rt.state) && texts_in(&rt, "agent-now") == ["Has 3 tabs open"]);
@@ -236,7 +236,7 @@ fn every_agent_at_work_can_be_followed_and_stopped() {
     assert!(!lointain::agent_pill::card_open(&rt.state) && texts_in(&rt, "agent-line") == ["Has 3 tabs open"]);
 
     rt.update(|s, tx| lointain::agent_pill::open(s, tx));
-    frames(&mut rt, 10, 1.0 / 60.0);
+    frames(&mut rt, 60, 1.0 / 60.0);
     click(&mut rt, "agent-stop");
     frames(&mut rt, 10, 1.0 / 60.0);
     assert!(!rt.state.runs.owns(first) && rt.state.b.current().folder(first).is_some_and(|f| f.tabs.len() == 3));

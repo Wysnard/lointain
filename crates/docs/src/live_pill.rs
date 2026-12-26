@@ -392,7 +392,6 @@ impl LivePill {
             }
             Phase::Asks(_) => self.answer(Answer::Words),
             Phase::Answered | Phase::Failed => {
-                self.front_mut().pill = Pill::opened();
                 self.again();
                 self.front_mut().added.push(words);
             }

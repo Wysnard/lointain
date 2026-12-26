@@ -88,11 +88,5 @@
   "find": "            self.front_mut().pill.close(phase);",
   "replace": "",
   "why": "the cross does nothing"
- },
- {
-  "file": "crates/docs/src/live_pill.rs",
-  "find": "                self.front_mut().pill = Pill::opened();\n                self.again();",
-  "replace": "                self.again();",
-  "why": "a follow-up closes the card it was asked on"
  }
 ]

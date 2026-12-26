@@ -549,6 +549,39 @@ pub fn post_real_move(w: &NSWindow, at: (f64, f64)) {
     }
 }
 
+/// Presses the real pointer at `from`, takes it to `to` in half a second and lets go (points from
+/// `w`'s content top-left), through the window server as [`post_real_move`]: the hand on a window
+/// that moves under it. With both the same, a click. Moves the person's cursor.
+pub fn post_real_drag(w: &NSWindow, from: (f64, f64), to: (f64, f64)) {
+    let Some(ph) = primary_height() else { return };
+    let f = w.frame();
+    let at = move |p: (f64, f64)| NSPoint::new(f.origin.x + p.0, ph - (f.origin.y + f.size.height - p.1));
+    let (from, to) = (at(from), at(to));
+    std::thread::spawn(move || {
+        let post = |kind: u32, p: NSPoint| {
+            // SAFETY: a CoreGraphics event made, posted at the HID tap and released here.
+            unsafe {
+                let e = CGEventCreateMouseEvent(std::ptr::null(), kind, p, 0);
+                if !e.is_null() {
+                    CGEventPost(0, e);
+                    CFRelease(e);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        };
+        // kCGEventMouseMoved, LeftMouseDown, LeftMouseDragged, LeftMouseUp.
+        post(5, from);
+        post(1, from);
+        if (from.x, from.y) != (to.x, to.y) {
+            for i in 1..=30 {
+                let part = f64::from(i) / 30.0;
+                post(6, NSPoint::new(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part));
+            }
+        }
+        post(2, to);
+    });
+}
+
 /// Rebuilds a `ScrollWheel` event for `page` (at `at`, screen points) and delivers it to the
 /// view under the pointer, preserving native trackpad phase, momentum, and precise deltas.
 pub(super) fn forward_scroll(event: &NSEvent, page: &NSWindow, at: NSPoint) {

@@ -60,6 +60,18 @@ impl Place {
         Place { across, x, down, y }
     }
 
+    /// This place for a box that is now at `rect`: still held to the same edges, however far.
+    pub fn moved_to(self, rect: [f32; 4], page: [f32; 4]) -> Place {
+        let ([x, y, w, h], [px, py, pw, ph]) = (rect, page);
+        let (left, right) = (x - px, px + pw - x - w);
+        let x = match self.across {
+            Across::Left => left,
+            Across::Middle => (left - right) / 2.0,
+            Across::Right => right,
+        };
+        Place { x, y: if self.down == Down::Top { y - py } else { py + ph - y - h }, ..self }
+    }
+
     /// Where a box of `size` is over `page`.
     pub fn rect(self, size: [f32; 2], page: [f32; 4]) -> [f32; 4] {
         let ([w, h], [px, py, pw, ph]) = (size, page);
@@ -116,6 +128,9 @@ mod tests {
             for at in drops(page) {
                 assert!(inside(at, page), "{at:?} in {page:?}");
                 let place = Place::of(at, page);
+                if place.across != Across::Middle {
+                    assert!(place.x * 2.0 + PILL[0] <= page[2] + 0.01, "held to the side it is nearest to: {place:?} in {page:?}");
+                }
                 let back = place.rect(PILL, page);
                 assert!(at.iter().zip(back).all(|(a, b)| (a - b).abs() < 0.01), "dropped at {at:?}, it is at {back:?}: {place:?}");
                 for other in PAGES {
@@ -128,6 +143,33 @@ mod tests {
                 let saved: Place = serde_json::from_str(&serde_json::to_string(&place).unwrap()).unwrap();
                 assert_eq!(saved, place);
             }
+        }
+    }
+
+    /// The card opened from the pill, dragged and made small: its line is at the corner it came from.
+    #[test]
+    fn a_card_that_is_moved_keeps_the_corner_it_opened_from() {
+        let page = PAGES[0];
+        for at in drops(page) {
+            let place = Place::of(at, page);
+            let card = place.rect(CARD, page);
+            for by in [[10.0, 0.0], [-300.0, 40.0], [5000.0, -5000.0]] {
+                let to = within([card[0] + by[0], card[1] + by[1], CARD[0], CARD[1]], page);
+                let moved = place.moved_to(to, page);
+                assert_eq!((moved.across, moved.down), (place.across, place.down));
+                let back = moved.rect(CARD, page);
+                assert!(to.iter().zip(back).all(|(a, b)| (a - b).abs() < 0.01), "dropped at {to:?}, it is at {back:?}");
+                let pill = moved.rect(PILL, page);
+                assert!(pill[0] >= to[0] - 0.01 && pill[0] + pill[2] <= to[0] + to[2] + 0.01 && pill[1] >= to[1] - 0.01 && pill[1] + pill[3] <= to[1] + to[3] + 0.01, "{pill:?} in {to:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn with_no_room_for_the_margin_what_there_is_is_shared() {
+        let tight = [100.0, 100.0, PILL[0] + 6.0, PILL[1] + 2.0];
+        for at in [[0.0, 0.0], [900.0, 900.0]] {
+            assert_eq!(within([at[0], at[1], PILL[0], PILL[1]], tight), [103.0, 101.0, PILL[0], PILL[1]]);
         }
     }
 
@@ -154,6 +196,7 @@ mod tests {
     fn until_it_is_moved_it_is_in_the_middle_of_the_pages_foot() {
         assert_eq!(Place::foot(24.0).rect(PILL, PAGES[0]), [572.0, 782.0, 420.0, 42.0]);
         assert_eq!(Place { x: f32::NAN, ..Place::foot(24.0) }.sound(), None);
+        assert_eq!(Place { y: f32::INFINITY, ..Place::foot(24.0) }.sound(), None);
         assert_eq!(Place::foot(24.0).sound(), Some(Place::foot(24.0)));
     }
 }

@@ -46,6 +46,9 @@ const DRAG_FROM: f32 = 4.0;
 /// recent a press is when it is the person's.
 const GRAB_SECS: f64 = 2.0;
 const CLICK_SECS: f64 = 0.5;
+/// How long a box that has just changed its shape under the pointer takes no press: the second
+/// press of a double click was meant for what was there before, not for Stop or a tab.
+const SETTLE_SECS: f64 = 0.55;
 
 /// Between it and a notice over it.
 pub const GAP: f32 = 10.0;
@@ -156,6 +159,14 @@ pub struct Pills {
     /// When it last had the keys, and when it took them, for a page that Chromium focuses itself.
     had_keys: Option<f64>,
     took_keys: f64,
+    /// Its window was told to take the keys, and has not said that it has them.
+    asked_keys: bool,
+    /// The app went away with the keys on the card: they are back on it when the app is.
+    away: bool,
+    /// The shape changes by a key: nothing is under the pointer that a press was meant for.
+    by_key: bool,
+    /// Until when a press on it does nothing (`SETTLE_SECS`).
+    settles: Option<f64>,
     /// Where the person put it. It is at the page's foot until they have.
     pub place: Option<Place>,
     held: Option<Held>,
@@ -362,7 +373,7 @@ pub fn describe(s: &State) -> String {
         None => "none".into(),
         Some((fid, phase, shape)) => {
             let asks = s.agent_rows.desk.on(fid).map(|q| q.text.clone()).unwrap_or_default();
-            format!("shape={shape:?} phase={phase:?} window={:?} shown={} keys={} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached, s.pills.keys)
+            format!("shape={shape:?} phase={phase:?} window={:?} shown={} page={:?} keys={} typed={:?} asks={asks:?}", s.pills.overlay_rect.map(|r| r.map(f64::round)), s.pills.attached, page(s).map(f32::round), s.pills.keys, typed(s))
         }
     }
 }
@@ -472,6 +483,7 @@ fn over(s: &State, size: [f32; 2]) -> f32 {
 /// ⌥↵ outside the bar: opens the card with the keys, gives them to one that is open, or makes the
 /// card that has them small.
 pub fn toggle(s: &mut State, tx: &mut Tx) {
+    s.pills.by_key = true;
     if has_keys(s) {
         shrink(s, tx);
     } else {
@@ -494,6 +506,13 @@ pub fn open(s: &mut State, tx: &mut Tx) {
     }
     take_keys(s, tx);
     tx.animated();
+}
+
+/// A press on the pill's line.
+fn pressed(s: &mut State, tx: &mut Tx) {
+    if s.pills.settles.is_none() {
+        open(s, tx);
+    }
 }
 
 /// The card is the person's: they opened it, or pressed its field.
@@ -553,21 +572,23 @@ fn settle_keys(s: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Its window has the keys, or has lost them.
+/// Its window has the keys, or has lost them. It keeps them only where the person put them: macOS
+/// also gives them to it by itself, when another window goes away.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
-    if focused && card_open(s) {
+    let theirs = std::mem::take(&mut s.pills.asked_keys) | s.pills.wants_keys | (focused && std::mem::take(&mut s.pills.away));
+    if focused && theirs && card_open(s) {
         (s.pills.keys, s.pills.wants_keys) = (true, false);
         if let Some(k) = front_mut(s) {
             k.typed.focused = true;
         }
         tx.focus(FIELD, false);
     } else if focused {
-        // macOS chose it (another window went away): one line takes no keys.
         s.pills.keys = true;
         give_back(s, tx);
     } else {
         if s.pills.keys {
             s.pills.had_keys = Some(tx.clock());
+            s.pills.away = !s.engine.app_active();
         }
         s.pills.keys = false;
         for k in s.pills.by_space.values_mut() {
@@ -583,7 +604,8 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
 pub fn page_took_keys(s: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let had = s.pills.keys || s.pills.had_keys.is_some_and(|at| now - at < CLICK_SECS);
-    let clicked = s.engine.pressed_ago().is_some_and(|ago| ago < CLICK_SECS);
+    // The press that opened the card, or was on its field, is not one on the page.
+    let clicked = s.engine.pressed_ago().is_some_and(|ago| ago < CLICK_SECS && now - ago > s.pills.took_keys);
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
     if !had || clicked || !card_open(s) || !(loading || now - s.pills.took_keys < GRAB_SECS) {
         s.pills.had_keys = None;
@@ -606,7 +628,15 @@ pub fn page_took_keys(s: &mut State, tx: &mut Tx) -> bool {
 
 /// Its window can be given the keys the person asked for, and has not been.
 pub fn asks_for_keys(s: &mut State) -> bool {
-    card_open(s) && std::mem::take(&mut s.pills.wants_keys)
+    let asks = card_open(s) && std::mem::take(&mut s.pills.wants_keys);
+    s.pills.asked_keys |= asks;
+    asks
+}
+
+/// Something of Lointain's own takes the keys (the bar): they are not a page's to have taken.
+pub fn leave_keys(s: &mut State) {
+    lost_keys(s);
+    s.pills.had_keys = None;
 }
 
 /// The ending has been in front of the person long enough to be closed on purpose.
@@ -868,7 +898,9 @@ fn moved(s: &mut State, d: &mut rune::Drag, tx: &mut Tx) {
             }
             let ([x, y, w, h], on) = (held.rect, page(s));
             s.pills.held = Some(Held { moved: true, ..held });
-            s.pills.place = Some(Place::of(agent_place::within([x + by[0], y + by[1], w, h], on), on));
+            let to = agent_place::within([x + by[0], y + by[1], w, h], on);
+            // The card stays held to the corner it opened from, so its line comes back there.
+            s.pills.place = Some(if card_open(s) { place(s).moved_to(to, on) } else { Place::of(to, on) });
             crate::place_agent(s, tx);
             tx.instant();
         }
@@ -960,9 +992,22 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let drawn = here(s).map(|(f, _, shape)| (f, shape));
     if s.pills.drawn != drawn {
-        s.pills.drawn = drawn;
+        let was = std::mem::replace(&mut s.pills.drawn, drawn);
         s.pills.measured = None;
+        // The same run in its other shape, not by a key: what a press was meant for has moved.
+        if !std::mem::take(&mut s.pills.by_key) && was.zip(drawn).is_some_and(|((a, _), (b, _))| a == b) {
+            s.pills.settles = Some(clock + SETTLE_SECS);
+        }
         changed = true;
+    }
+    s.pills.by_key = false;
+    if let Some(until) = s.pills.settles {
+        if clock >= until {
+            s.pills.settles = None;
+            changed = true;
+        } else {
+            tx.wake_after(std::time::Duration::from_secs_f64(until - clock));
+        }
     }
     sync_key(s);
     changed
@@ -1168,7 +1213,7 @@ fn start_of(s: &State, was: Before) -> [f32; 2] {
 fn resting(s: &State, fid: FolderId, shape: Shape, reduced_motion: bool) -> Option<El> {
     before(s, fid, shape).filter(|_| shape == Shape::Pill && !reduced_motion)?;
     let [w, h] = s.pills.measured?;
-    Some(handle(el().key("agent-rest").size(w, h).cursor(rune::Cursor::Pointer).on_press(open)))
+    Some(handle(el().key("agent-rest").size(w, h).cursor(rune::Cursor::Pointer).on_press(pressed)))
 }
 
 /// `inside`, in the box that stands for the agent (`shell` gives it its look). A shape that takes
@@ -1210,7 +1255,11 @@ fn grow(s: &State, l: &Look, inside: El, fid: FolderId, is: Shape, reduced_motio
             }
         }
     }
-    let held = held.child(inside);
+    let mut held = held.child(inside);
+    if s.pills.settles.is_some() {
+        // Over all of it, for a moment. The keys stay in the field, or go there.
+        held = held.child(el().key("agent-settles").absolute(0.0, 0.0).w_full().h_full().on_press(|s: &mut State, tx: &mut Tx| if s.pills.keys || s.pills.wants_keys { take_keys(s, tx) }));
+    }
     // In the hand it is where the pointer is, not on its way there.
     let motion = !s.pills.held.is_some_and(|h| h.moved);
     let e = sized(if motion { col().motion(GROW) } else { col() }).child(held);
@@ -1268,7 +1317,7 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
         };
         let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
         let ends = others(s, l, phase).into_iter().chain(phase.over().then(|| ui_pill::close(l, close)));
-        handle(AgentPill::new(l, mark(l, f, 17.0), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(open)
+        handle(AgentPill::new(l, mark(l, f, 17.0), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
     } else {
         let time = run.map(|r| r.time);
         col().w(w).child(head(s, l, fid, phase, time)).child(card_rest(s, l, f, phase, w, on[3], First::Said)?)
@@ -1467,10 +1516,13 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let list = rows(s);
     let n = list.len();
     match ev.key {
-        Key::Escape => shrink(s, tx),
+        Key::Escape => {
+            s.pills.by_key = true;
+            shrink(s, tx);
+        }
         Key::Enter if ev.mods.alt => {
             if !tx.key_repeat() {
-                shrink(s, tx);
+                toggle(s, tx);
             }
         }
         // A held Return answers nothing.

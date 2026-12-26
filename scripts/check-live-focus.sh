@@ -18,6 +18,9 @@
 #   9. in macOS Full Screen, the pointer at the screen's top edge brings the menu bar and never the
 #      strip with macOS's own three buttons, and they are back in the window after it (moves the cursor
 #      and leaves it on the window; "seen" is the flag Lointain set, so look at the screen once too)
+#  10. the agent's card in its own window: a real press on the pill puts real letters in its field, a
+#      real press on the page takes the keys and leaves it open, the hand drags it, and it is there
+#      after a restart (moves the cursor)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail
@@ -172,6 +175,28 @@ sees "a click on Lointain's green button leaves full screen, and macOS's buttons
 sees "a click on macOS's own green button goes back in, with the strip hidden again" 5 'parent_fs=true html_fs=None lights=[true, true, true] strip=(down=false seen=false deaf=true'
 sees "and out again" 6 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
 if grep -qxF '[poke] plan-end' "$log"; then bad "a click on macOS's own red button closes the window"; else ok "a click on macOS's own red button closes the window"; fi
+quit
+fi
+
+if want 10; then
+echo "run 10: the agent's card takes real letters, stays open beside the page, goes with the hand and is there after a restart"
+rm -rf "$home"
+pill() { grep -F '[poke] pill ' "$log" | sed -n "$1p"; }
+part() { pill "$1" | sed -E "s/.*$2=(Some\\()?\\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\\].*/\\2 \\3 \\4 \\5/"; }
+is() { case "$(pill "$2")" in *"$3"*"$4"*) ok "$1";; *) bad "$1: $(pill "$2")";; esac; }
+moved() { python3 -I -c 'import sys; a, b = ([float(x) for x in s.split()] for s in sys.argv[1:3]); dx, dy = map(float, sys.argv[3:]); sys.exit(not (abs(b[0]-a[0]-dx) < 3 and abs(b[1]-a[1]-dy) < 3))' "$@" 2>/dev/null; }
+LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" launch 19 "1:front,3:open=$keys_url?m=input,5:click-page,5.5:ask=log $home/agent.log; sleep 60,7:pill?,7.2:pill-hand=60;16,8:press-window=h,8.2:press-window=i,8.8:pill?,9:click-page,9.8:pill?,10:focus?,10.2:type-page=ab,10.8:pill?,11:pill-hand=60;16;-150;-260,12.5:pill?,13:pill-hand=60;200,13.8:press-window=esc,14.5:pill?,15:pill-hand=60;16;-60;-90,16.5:pill?" "$keys_url?m=plain"
+is "it works, without the keys" 1 'shape=Pill' 'keys=false'
+is "a press on it opens the card, and what is typed is in its field" 2 'shape=Card' 'keys=true typed="hi"'
+is "a press on the page leaves it open" 3 'shape=Card' 'keys=false typed="hi"'
+expect "and gives the page the keys" 'page_is_key=true'
+is "what is typed then is the page's" 4 'shape=Card' 'typed="hi"'
+if moved "$(part 4 window)" "$(part 5 window)" -150 -260; then ok "dragged by its head it goes as far as the hand"; else bad "dragged: $(part 4 window) then $(part 5 window)"; fi
+last="$(part 7 window)"
+if moved "$(part 6 window)" "$last" -60 -90; then ok "so does the line"; else bad "the line dragged: $(part 6 window) then $last"; fi
+quit
+LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" launch 8 "1:front,4:ask=log $home/agent.log; sleep 60,7:pill?" ""
+if moved "$last" "$(part 1 window)" 0 0; then ok "after a restart it is where it was left"; else bad "after a restart: $last then $(part 1 window)"; fi
 quit
 fi
 

@@ -52,5 +52,29 @@
   "find": "                k.pill = Pill::opened();\n            }\n            true",
   "replace": "            }\n            true",
   "why": "a follow-up closes the card it was asked on"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "            s.pills.settles = Some(clock + SETTLE_SECS);",
+  "replace": "",
+  "why": "a double click presses what comes up under it"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "if focused && theirs && card_open(s)",
+  "replace": "if focused && card_open(s)",
+  "why": "macOS gives the card the keys and it keeps them"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": " && now - ago > s.pills.took_keys",
+  "replace": "",
+  "why": "the press on its own field counts as one on the page"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "crate::files::save_agent_place(&s.dir, place);",
+  "replace": "",
+  "why": "it is forgotten at the next start"
  }
 ]

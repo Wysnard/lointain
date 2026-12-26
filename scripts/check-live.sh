@@ -479,9 +479,9 @@ run_18() {
   local pills; pills=$(grep -F '[poke] pill ' "$log")
   nth() { sed -n "$1p" <<<"$pills"; }
   if nth 1 | grep -q 'shape=Pill .*window=Some.* shown=true'; then ok "it is over the page while it works"; else bad "no pill: $(nth 1)"; fi
-  # The page starts at the sidebar's edge, so where it is put is told from its size and its corner.
   local placed; placed=$(nth 2 | sed -E 's/.*window=Some\(\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\]\).*/\1 \2 \3 \4/')
-  if nth 2 | grep -q 'shape=Pill .*shown=true'; then ok "moved, its window is at $placed"; else bad "moved: $(nth 2)"; fi
+  local page; page=$(nth 2 | sed -E 's/.*page=\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\].*/\1 \2 \3 \4/')
+  if nth 2 | grep -q 'shape=Pill .*shown=true' && python3 -I -c 'import sys; w, p = ([float(x) for x in s.split()] for s in sys.argv[1:]); sys.exit(not (w[0] - p[0] == 40 and w[1] - p[1] == 60))' "$placed" "$page" 2>/dev/null; then ok "moved, its window is 40 and 60 points from the page's corner"; else bad "moved: $(nth 2)"; fi
   local opened; opened=$(nth 3 | sed -E 's/.*window=Some\(\[([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\]\).*/\1 \2 \3 \4/')
   if python3 -I -c 'import sys; a, b = ([float(x) for x in s.split()] for s in sys.argv[1:]); sys.exit(not (abs(a[0]-b[0]) < 2 and abs(a[1]-b[1]) < 2 and b[3] > a[3] + 60))' "$placed" "$opened" 2>/dev/null; then ok "opened, the card grows from the corner it was put at"; else bad "opened: $(nth 3)"; fi
   if nth 4 | grep -q 'shape=Card .*window=Some.*Press “Confirm booking” on 127.0.0.1?'; then ok "it grows back for a press that books"; else bad "not held: $(nth 4)"; fi
