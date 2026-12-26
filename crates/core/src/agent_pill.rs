@@ -1,9 +1,10 @@
 //! The pill a task from the bar shows as: which shape it has, from what the run does and what the
 //! person did with it. Pure; the app (`app/src/agent_pill.rs`) draws it and keeps one a Space.
+//! Where it is over the page is `agent_place.rs`.
 //!
-//! Three rules hold whatever happens. Progress never changes the shape. An open question is always
-//! in sight: grown over the page, or as "Needs you" once put off. An ending always shows, until
-//! the person closes it.
+//! Three rules hold whatever happens. Progress never changes the shape. A run at work and an open
+//! question are always in sight: as the card, or as one line once the person made it small. An
+//! ending always shows, until the person closes it.
 
 /// What the run is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,66 +32,70 @@ impl Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shape {
     Hidden,
-    /// Off the page: a line at the sidebar's foot.
-    Line,
-    /// One line over the page's foot, while it works.
+    /// One line over the page.
     Pill,
-    /// The question, the answer, or why it could not run, with its buttons.
-    Grown,
-}
-
-impl Shape {
-    pub fn over_the_page(self) -> bool {
-        matches!(self, Shape::Pill | Shape::Grown)
-    }
+    /// What it does, asks, found, or why it could not run, with a field to type in.
+    Card,
 }
 
 /// What the person did with a pill.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Pill {
-    minimized: bool,
+    /// They opened the card, and it stays until they make it small.
+    open: bool,
+    /// The question they made small.
     put_off: Option<u64>,
-    collapsed: bool,
+    /// They made the ending small.
+    shrunk: bool,
     closed: bool,
 }
 
 impl Pill {
+    /// For a run that takes the place of one the person has the card of.
+    pub fn opened() -> Pill {
+        Pill { open: true, ..Pill::default() }
+    }
+
     pub fn shape(self, phase: Phase) -> Shape {
         match phase {
-            Phase::Works if self.minimized => Shape::Line,
+            Phase::Works if self.open => Shape::Card,
             Phase::Works => Shape::Pill,
-            Phase::Asks(id) if self.put_off == Some(id) => Shape::Line,
-            Phase::Asks(_) => Shape::Grown,
-            Phase::Answered if self.closed => Shape::Hidden,
-            Phase::Answered if self.collapsed => Shape::Pill,
-            Phase::Answered => Shape::Grown,
-            Phase::Failed if self.closed => Shape::Hidden,
-            Phase::Failed => Shape::Grown,
+            Phase::Asks(id) if self.put_off == Some(id) => Shape::Pill,
+            Phase::Asks(_) => Shape::Card,
+            Phase::Answered | Phase::Failed if self.closed => Shape::Hidden,
+            Phase::Answered | Phase::Failed if self.shrunk => Shape::Pill,
+            Phase::Answered | Phase::Failed => Shape::Card,
         }
     }
 
-    /// Shrinks a finished answer back to a one-line pill over the page without closing it.
-    pub fn collapse(&mut self, phase: Phase) {
-        if phase == Phase::Answered {
-            self.collapsed = true;
-        }
+    /// The person opened the card themselves, and has not made it small since.
+    pub fn is_open(self) -> bool {
+        self.open
     }
 
-    /// Expands a collapsed finished answer back out.
-    pub fn expand(&mut self) {
-        self.collapsed = false;
-    }
-
-    /// Out of the way: a running task goes to the sidebar, its question is put off, and an ending
-    /// is closed (its folder keeps it).
-    pub fn put_away(&mut self, phase: Phase) {
+    /// The person opens the card. One opened for a question goes back to how it was before it.
+    pub fn open(&mut self, phase: Phase) {
         match phase {
-            Phase::Works => self.minimized = true,
-            Phase::Asks(id) => {
-                self.put_off = Some(id);
-                self.minimized = true;
-            }
-            Phase::Answered | Phase::Failed => self.closed = true,
+            Phase::Works => self.open = true,
+            Phase::Asks(_) => self.put_off = None,
+            Phase::Answered | Phase::Failed => (self.open, self.shrunk) = (true, false),
+        }
+    }
+
+    /// Back to one line.
+    pub fn shrink(&mut self, phase: Phase) {
+        self.open = false;
+        match phase {
+            Phase::Works => {}
+            Phase::Asks(id) => self.put_off = Some(id),
+            Phase::Answered | Phase::Failed => self.shrunk = true,
+        }
+    }
+
+    /// Done with an ending. Work and a question cannot be closed.
+    pub fn close(&mut self, phase: Phase) {
+        if phase.over() {
+            (self.open, self.closed) = (false, true);
         }
     }
 }
@@ -98,87 +103,76 @@ impl Pill {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
+    use std::collections::HashSet;
+
+    const PHASES: [Phase; 5] = [Phase::Works, Phase::Asks(1), Phase::Asks(2), Phase::Answered, Phase::Failed];
 
     /// Every state a pill can reach, over two questions and every phase, with what must hold in
     /// each: the whole machine is small enough to walk.
     #[test]
     fn a_question_and_an_ending_are_never_out_of_sight_unasked() {
-        let phases = [Phase::Works, Phase::Asks(1), Phase::Asks(2), Phase::Answered, Phase::Failed];
-        let key = |p: &Pill| (p.minimized, p.put_off, p.collapsed, p.closed);
-        let (mut seen, mut todo) = (BTreeSet::new(), vec![Pill::default()]);
+        let (mut seen, mut todo) = (HashSet::new(), vec![Pill::default()]);
         while let Some(p) = todo.pop() {
-            if !seen.insert(key(&p)) {
+            if !seen.insert(p) {
                 continue;
             }
-            for phase in phases {
+            for phase in PHASES {
                 let shape = p.shape(phase);
-                // Something the person has not put away is over the page.
                 match phase {
-                    Phase::Asks(id) if p.put_off != Some(id) => assert_eq!(shape, Shape::Grown, "{p:?}"),
-                    Phase::Asks(_) => assert_eq!(shape, Shape::Line, "{p:?}: a question is still in sight"),
-                    Phase::Works => assert_ne!(shape, Shape::Hidden, "{p:?}: a run is always in sight"),
-                    Phase::Answered if !p.closed && p.collapsed => assert_eq!(shape, Shape::Pill, "{p:?}"),
-                    Phase::Answered | Phase::Failed if !p.closed => assert_eq!(shape, Shape::Grown, "{p:?}"),
-                    Phase::Answered | Phase::Failed => assert_eq!(shape, Shape::Hidden, "{p:?}"),
+                    Phase::Works => assert_eq!(shape, if p.open { Shape::Card } else { Shape::Pill }, "{p:?}: only the person opens it at work"),
+                    Phase::Asks(id) => assert_eq!(shape, if p.put_off == Some(id) { Shape::Pill } else { Shape::Card }, "{p:?}: a question is in sight"),
+                    Phase::Answered | Phase::Failed if p.closed => assert_eq!(shape, Shape::Hidden, "{p:?}"),
+                    Phase::Answered | Phase::Failed => assert_eq!(shape, if p.shrunk { Shape::Pill } else { Shape::Card }, "{p:?}"),
                 }
-                let mut next = p;
-                next.put_away(phase);
-                assert!(!next.shape(phase).over_the_page(), "{p:?} {phase:?}: put away leaves nothing over the page");
-                // Putting one thing away hides nothing else that waits.
-                for other in phases.into_iter().filter(|o| *o != phase && o.waits() && !(o.over() && phase.over())) {
-                    assert_eq!(next.shape(other), p.shape(other).max_sight(next.shape(other)), "{p:?} {phase:?} {other:?}");
-                }
-                todo.push(next);
 
-                let mut shrunk = p;
-                shrunk.collapse(phase);
-                if phase == Phase::Answered && !p.closed {
-                    assert_eq!(shrunk.shape(phase), Shape::Pill, "{p:?}: collapsed answer stays in sight as a pill");
-                }
-                todo.push(shrunk);
+                let mut opened = p;
+                opened.open(phase);
+                assert!(shape == Shape::Hidden || opened.shape(phase) == Shape::Card, "{p:?} {phase:?}: opened, it is the card");
 
-                let mut expanded = p;
-                expanded.expand();
-                if phase == Phase::Answered && !p.closed {
-                    assert_eq!(expanded.shape(phase), Shape::Grown, "{p:?}: expanded answer grows back");
+                let mut small = p;
+                small.shrink(phase);
+                assert!(shape == Shape::Hidden || small.shape(phase) == Shape::Pill, "{p:?} {phase:?}: made small, it is one line");
+                // Making one thing small makes nothing else that waits less than it was.
+                for other in PHASES.into_iter().filter(|o| *o != phase && o.waits() && !(o.over() && phase.over()) && !matches!((o, phase), (Phase::Asks(_), Phase::Asks(_)))) {
+                    assert_eq!(small.shape(other), p.shape(other), "{p:?} {phase:?} {other:?}");
                 }
-                todo.push(expanded);
+
+                let mut closed = p;
+                closed.close(phase);
+                if phase.over() {
+                    assert_eq!(closed.shape(phase), Shape::Hidden, "{p:?} {phase:?}");
+                    assert!(!closed.is_open(), "{p:?}: nothing is held open by it");
+                } else {
+                    assert_eq!(closed, p, "{phase:?} cannot be closed");
+                }
+                todo.extend([opened, small, closed]);
             }
         }
-        assert_eq!(seen.len(), 16, "{seen:?}");
+        assert_eq!(seen.len(), 24, "every mix of the four: {seen:?}");
     }
 
-    impl Shape {
-        /// `now`, unless it shows less than `self` did.
-        fn max_sight(self, now: Shape) -> Shape {
-            if self.over_the_page() && !now.over_the_page() { self } else { now }
+    #[test]
+    fn a_question_opens_the_card_and_then_it_is_as_it_was() {
+        let mut p = Pill::default();
+        assert_eq!((p.shape(Phase::Works), p.shape(Phase::Asks(7))), (Shape::Pill, Shape::Card));
+        p.shrink(Phase::Asks(7));
+        assert_eq!((p.shape(Phase::Asks(7)), p.shape(Phase::Asks(8))), (Shape::Pill, Shape::Card), "another question is another matter");
+        p.open(Phase::Asks(7));
+        assert_eq!((p.shape(Phase::Asks(7)), p.shape(Phase::Works)), (Shape::Card, Shape::Pill), "answered, it is small again");
+        p.open(Phase::Works);
+        assert_eq!(PHASES.map(|phase| p.shape(phase)), [Shape::Card; 5], "opened, it stays open through all of it");
+    }
+
+    #[test]
+    fn an_ending_made_small_opens_again_and_closed_it_is_gone() {
+        for ending in [Phase::Answered, Phase::Failed] {
+            let mut p = Pill::default();
+            p.shrink(ending);
+            assert_eq!(p.shape(ending), Shape::Pill);
+            p.open(ending);
+            assert_eq!(p.shape(ending), Shape::Card);
+            p.close(ending);
+            assert_eq!(p.shape(ending), Shape::Hidden);
         }
-    }
-
-    #[test]
-    fn a_minimized_task_grows_for_its_question_and_goes_back_after() {
-        let mut p = Pill::default();
-        p.put_away(Phase::Works);
-        assert_eq!(p.shape(Phase::Works), Shape::Line);
-        assert_eq!(p.shape(Phase::Asks(7)), Shape::Grown);
-        assert_eq!(p.shape(Phase::Works), Shape::Line, "answered, it is out of the way again");
-        p.put_away(Phase::Asks(7));
-        assert_eq!(p.shape(Phase::Asks(7)), Shape::Line);
-        assert_eq!(p.shape(Phase::Asks(8)), Shape::Grown, "another question is another matter");
-        assert_eq!(p.shape(Phase::Answered), Shape::Grown);
-    }
-
-    #[test]
-    fn a_finished_answer_can_collapse_to_a_pill_and_expand_again() {
-        let mut p = Pill::default();
-        assert_eq!(p.shape(Phase::Answered), Shape::Grown);
-        p.collapse(Phase::Answered);
-        assert_eq!(p.shape(Phase::Answered), Shape::Pill);
-        p.expand();
-        assert_eq!(p.shape(Phase::Answered), Shape::Grown);
-        p.collapse(Phase::Answered);
-        p.put_away(Phase::Answered);
-        assert_eq!(p.shape(Phase::Answered), Shape::Hidden);
     }
 }

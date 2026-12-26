@@ -1,0 +1,56 @@
+[
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    match s.b.current().active {\n        Some(t) if !s.is_native_tab(t) => s.engine",
+  "replace": "    shrink_now(s);\n    match s.b.current().active {\n        Some(t) if !s.is_native_tab(t) => s.engine",
+  "why": "going back to the page makes the card small"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    if !had || clicked || !card_open(s)",
+  "replace": "    if !had || !card_open(s)",
+  "why": "a press on the page does not give it the keys"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    if !had || clicked || !card_open(s) || !(loading ||",
+  "replace": "    if !had || clicked || !card_open(s) || (loading ||",
+  "why": "a page that loads takes the words being typed"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    wanted_open(s);\n    if let Some(k) = front_mut(s) {\n        // Nothing is chosen",
+  "replace": "    if let Some(k) = front_mut(s) {\n        // Nothing is chosen",
+  "why": "a press does not open it"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "            if !held.moved && by[0].abs().max(by[1].abs()) < DRAG_FROM {",
+  "replace": "            if by[0].abs().max(by[1].abs()) < 1e9 {",
+  "why": "the hand moves nothing"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "            if held.keys && card_open(s) {\n                take_keys(s, tx);\n            }\n",
+  "replace": "",
+  "why": "moving the card stops the typing"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "Place::of(agent_place::within([x + by[0], y + by[1], w, h], on), on)",
+  "replace": "Place::of(agent_place::within([x + by[0] * 2.0, y + by[1], w, h], on), on)",
+  "why": "it runs ahead of the hand"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "    if beside || y + h + GAP <= foot - th {",
+  "replace": "    if false {",
+  "why": "a notice makes room for a pill that is elsewhere"
+ },
+ {
+  "file": "crates/app/src/agent_pill.rs",
+  "find": "                k.pill = Pill::opened();\n            }\n            true",
+  "replace": "            }\n            true",
+  "why": "a follow-up closes the card it was asked on"
+ }
+]

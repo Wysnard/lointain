@@ -1,14 +1,14 @@
 //! Handing a task to the person's own agent from the bar, and the pill it shows as
 //! (`agent_task.rs`, `agent_pill.rs`): ⌥↵ and the line that offers it, the pill while it works,
-//! out of the way, asking and over, the card with the keys, what is added while it works, and each
-//! ending. No process is started here (no `starter`): what its program would say is told to the
+//! asking and over, the card with the keys and without, where the person drags either, what is
+//! added while it works, and each ending. No process is started here (no `starter`): what its program would say is told to the
 //! app (`agent_task::tell`). The process itself: `whole_app/agent_proc.rs`; when the pill grows:
 //! `lointain_core::agent_pill`; the presses that wait for a yes: `engine_replay/agent_pages.rs`.
 
 use std::cell::RefCell;
 use std::sync::mpsc;
 
-use lointain::agent_pill::{CardRow, card_open, rows};
+use lointain::agent_pill::{CardRow, card_open, has_keys, rows, typed};
 use lointain::agent_proc::Msg;
 use lointain::state::State;
 use lointain_core::agent_row::Verb;
@@ -175,7 +175,7 @@ fn asking_again_adds_to_the_task_or_comes_next_and_another_space_has_its_own() {
     assert_eq!(tasks(&rt.state), [(fid, true)]);
     say(&mut rt, fid, Msg::Over(Err((Outcome::Offline, None))));
     assert_eq!(tasks(&rt.state), [(fid, false)], "what failed is seen first");
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     let [(next, true)] = tasks(&rt.state)[..] else { panic!("{:?}", tasks(&rt.state)) };
     assert_eq!(rt.state.b.task_mut(next).unwrap().words, "then the trains");
 
@@ -221,7 +221,7 @@ fn an_open_card_never_becomes_another_task_s_under_the_hand() {
     frames(&mut rt, 120);
     assert_eq!(texts_in(&rt, "agent-answer"), ["At 17:45."]);
     assert_eq!(texts_in(&rt, "agent-next"), ["Next, once you close this: “then the trains”"]);
-    assert_eq!(rt.state.bar.query.text, "also check bikes");
+    assert_eq!(typed(&rt.state), "also check bikes");
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
     let next = rt.state.pills.of(space).unwrap();
@@ -229,12 +229,12 @@ fn an_open_card_never_becomes_another_task_s_under_the_hand() {
     assert!(rt.state.visible_toast().is_none(), "the answer was read: nothing says it again");
     // The words were for the first task, and are kept for it.
     option_return(&mut rt);
-    assert_eq!(rt.state.bar.query.text, "");
+    assert_eq!(typed(&rt.state), "");
     press(&mut rt, Key::Escape);
     say(&mut rt, next, Msg::Over(Ok("At 18:10.".into())));
     rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
     frames(&mut rt, 5);
-    assert_eq!(rt.state.bar.query.text, "also check bikes");
+    assert_eq!(typed(&rt.state), "also check bikes");
 }
 
 #[test]
@@ -252,47 +252,260 @@ fn a_task_too_long_is_not_sent_cut_and_the_bar_keeps_it() {
 
 // ---- The pill -----------------------------------------------------------------------------------
 
+/// The page beside the card, where a press is the page's.
+fn press_the_page(rt: &mut Runtime<State>) {
+    let page = rt.state.slot.unwrap();
+    click_point(rt, page[0] + 30.0, page[1] + 40.0);
+    frames(rt, 3);
+}
+
+/// Opened, the card has the keys; a press on the page takes them and leaves it open, and what the
+/// agent does next comes on it.
 #[test]
-fn minimized_it_leaves_the_page_and_a_question_brings_it_back() {
+fn the_card_stays_open_beside_the_page_and_the_answer_comes_on_it() {
     let (mut rt, fid) = running();
-    assert!(has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
-    click(&mut rt, "agent-put-away");
-    assert!(!has_key(&rt, "agent-pill") && has_key(&rt, "agent-minimized"));
-    // Progress is not a reason to come back.
+    click(&mut rt, "agent-line");
+    assert!(card_open(&rt.state) && has_keys(&rt.state));
+    type_text(&mut rt, "only before");
+    assert_eq!(typed(&rt.state), "only before", "a press on the pill puts the caret in the field");
+    // What gives the page the keys: a press there, live; here, whatever else takes Rune's focus.
+    rt.update(|_, tx| tx.blur());
+    press_the_page(&mut rt);
+    assert!(card_open(&rt.state) && !has_keys(&rt.state), "it stays, without the keys");
+    assert_eq!(texts_in(&rt, "agent-row-0").iter().filter(|t| t.starts_with('⌘')).count(), 0, "⌘1 is the sidebar's again");
+    say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
+    assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
+    assert!(!has_keys(&rt.state), "an answer takes no keys");
+    // Another tab, and back: it is the Space's, not the page's.
+    for id in rt.state.b.current().tabs.clone() {
+        rt.update(|s, tx| {
+            s.select(id);
+            tx.animated();
+        });
+        frames(&mut rt, 3);
+        assert!(card_open(&rt.state) && has_key(&rt, "agent-answer"));
+    }
+    // A press on its field, or ⌥↵, goes on with what was typed. ⌥↵ again makes it small.
+    click(&mut rt, "agent-field");
+    assert!(has_keys(&rt.state));
+    type_text(&mut rt, " noon");
+    assert_eq!(typed(&rt.state), "only before noon");
+    option_return(&mut rt);
+    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill") && !has_keys(&rt.state));
+    option_return(&mut rt);
+    assert!(has_keys(&rt.state) && typed(&rt.state) == "only before noon");
+}
+
+/// A page that Chromium focuses by itself, as it loads, does not get the words being typed on the
+/// card; one the person presses has the keys.
+#[test]
+fn a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading() {
+    use lointain_engine::seam::{Replay, World};
+    use lointain_engine::{Command, Event};
+    let (mut rt, _) = running();
+    let page = rt.state.b.current().active.unwrap();
+    let (engine, replay) = Replay::shared(vec![]);
+    rt.state.engine = engine;
+    option_return(&mut rt);
+    type_text(&mut rt, "with");
+    let focused = |rt: &mut Runtime<State>, pressed_ago| {
+        replay.borrow_mut().world = World { key_page: Some(page.0), pressed_ago, ..World::default() };
+        replay.borrow_mut().deliver(Event::PageFocused(page.0));
+        frames(rt, 3);
+    };
+    focused(&mut rt, None);
+    assert!(has_keys(&rt.state), "we had just opened it");
+    frames(&mut rt, 200);
+    rt.state.b.tab_mut(page).unwrap().loading = true;
+    focused(&mut rt, None);
+    type_text(&mut rt, " parking");
+    assert!(has_keys(&rt.state) && typed(&rt.state) == "with parking", "it was loading");
+    focused(&mut rt, Some(0.05));
+    assert!(card_open(&rt.state) && !has_keys(&rt.state), "a press on the page");
+    // With the page's keys back where they were, making it small asks for nothing.
+    let asked = |r: &std::cell::RefCell<Replay>| r.borrow().sent.iter().filter(|c| matches!(c, Command::FocusPage(_))).count();
+    let before = asked(&replay);
+    click(&mut rt, "agent-shrink");
+    assert_eq!(asked(&replay), before);
+    // From the card, they go back to it.
+    option_return(&mut rt);
+    press(&mut rt, Key::Escape);
+    assert_eq!(replay.borrow().sent.last(), Some(&Command::FocusPage(page.0)));
+}
+
+/// The bar opens over the card and leaves it as it was.
+#[test]
+fn the_bar_takes_the_keys_from_the_card_and_leaves_it_open() {
+    let (mut rt, _) = running();
+    option_return(&mut rt);
+    type_text(&mut rt, "by train");
+    send_key(&mut rt, cmd('t').key.clone(), cmd('t').mods);
+    frames(&mut rt, 5);
+    assert!(rt.state.bar.open && card_open(&rt.state) && !has_keys(&rt.state));
+    type_text(&mut rt, "ferry");
+    assert_eq!((typed(&rt.state), rt.state.bar.query.text.as_str()), ("by train", "ferry"));
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 5);
+    assert!(!rt.state.bar.open && card_open(&rt.state) && typed(&rt.state) == "by train");
+}
+
+/// Nothing but the person's hand makes it one line or the card, but for a question and an ending.
+#[test]
+fn small_it_stays_small_until_a_question_and_goes_back_after() {
+    let (mut rt, fid) = running();
+    // Progress is not a reason to open.
     lointain::agent_rows::say(&mut rt.state, fid, "comparing the times");
     frames(&mut rt, 90);
-    assert!(!has_key(&rt, "agent-pill"));
+    assert!(!card_open(&rt.state));
     assert_eq!(texts_in(&rt, "agent-line"), ["“Comparing the times”"]);
-    // The top strip says it with the sidebar away.
-    rt.state.sidebar = false;
-    rt.state.sidebar_shown = 0.0;
-    frames(&mut rt, 5);
-    assert!(has_key(&rt, "agent-minimized") && !has_key(&rt, "agent-pill"));
 
     let rx = question(&mut rt, fid, "Book the 17:45?");
     assert_eq!(texts_in(&rt, "agent-question"), ["“Book the 17:45?”"]);
-    assert!(!rt.state.bar.open, "it does not take the keys");
+    assert!(!has_keys(&rt.state), "it does not take the keys");
     // A press already on its way answers nothing.
     click(&mut rt, "agent-yes");
     assert_eq!(answer_of(&rx), None);
     frames(&mut rt, 100);
     click(&mut rt, "agent-yes");
     assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
-    assert!(has_key(&rt, "agent-minimized") && !has_key(&rt, "agent-pill"), "and out of the way again");
+    frames(&mut rt, 3);
+    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"), "and is one line again");
+    // One the person has open stays open through a question.
+    option_return(&mut rt);
+    let rx = question(&mut rt, fid, "And the 18:10?");
+    frames(&mut rt, 100);
+    click(&mut rt, "agent-no");
+    assert!(answer_of(&rx).is_some() && card_open(&rt.state));
+}
+
+// ---- Where the person puts it -------------------------------------------------------------------
+
+/// The hand takes `key` at its left and lets go of it `by` further on.
+fn drag(rt: &mut Runtime<State>, key: &str, by: [f32; 2]) {
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("no element {key}"));
+    let (x, y) = (r[0] + 60.0, r[1] + 16.0);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    for i in 1..=8 {
+        let part = i as f32 / 8.0;
+        rt.pointer_move(x + by[0] * part, y + by[1] * part);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x + by[0], y + by[1]);
+    frames(rt, 3);
+}
+
+fn near(a: [f32; 4], b: [f32; 4]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.5)
+}
+
+fn inside(r: [f32; 4], page: [f32; 4]) -> bool {
+    r[0] >= page[0] - 0.5 && r[1] >= page[1] - 0.5 && r[0] + r[2] <= page[0] + page[2] + 0.5 && r[1] + r[3] <= page[1] + page[3] + 0.5
+}
+
+#[test]
+fn the_pill_goes_where_the_hand_puts_it_and_the_card_opens_from_there() {
+    let (mut rt, fid) = running();
+    let page = rt.state.slot.unwrap();
+    let was = rect_of(&rt, "agent-pill").unwrap();
+    drag(&mut rt, "agent-pill", [180.0, -500.0]);
+    let pill = rect_of(&rt, "agent-pill").unwrap();
+    assert!(near(pill, [was[0] + 180.0, was[1] - 500.0, was[2], was[3]]), "{was:?} {pill:?}");
+    assert!(!card_open(&rt.state), "letting go of it is not a press");
+    // A hand that shakes a little on a press still presses.
+    drag(&mut rt, "agent-pill", [2.0, 1.0]);
+    assert!(has_keys(&rt.state) && near(rect_of(&rt, "agent-pill").unwrap_or(pill), pill));
+    frames(&mut rt, 40);
+    let card = rect_of(&rt, "agent-card").unwrap();
+    assert!((card[1] - pill[1]).abs() < 1.5 && inside(card, page), "near the top, it opens down: {pill:?} {card:?}");
+    // The card is moved by its head, keeps the keys, and the pill is where it was left.
+    type_text(&mut rt, "by");
+    drag(&mut rt, "agent-head", [-100.0, 120.0]);
+    let there = rect_of(&rt, "agent-card").unwrap();
+    assert!(near(there, [card[0] - 100.0, card[1] + 120.0, card[2], card[3]]), "{card:?} {there:?}");
+    type_text(&mut rt, " bus");
+    assert_eq!(typed(&rt.state), "by bus");
+    // It is the same place in every Space.
+    let place = rt.state.pills.place;
+    let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
+    rt.update(|s, tx| {
+        s.switch_space(work);
+        assert!(lointain::agent_task::ask(s, "Find a train", tx.clock()).is_some());
+        tx.animated();
+    });
+    frames(&mut rt, 10);
+    let other = rect_of(&rt, "agent-pill").unwrap();
+    assert!((other[1] + other[3] - there[1] - there[3]).abs() < 1.5 && rt.state.pills.place == place, "held to the edge the card is nearest to, its lower one: {there:?} {other:?}");
+    assert!(rt.state.b.folder_space(fid).is_some());
+}
+
+/// Wherever it is thrown it is whole over the page, as the pill, as the card, and on a page with
+/// less room.
+#[test]
+fn it_is_never_out_of_reach() {
+    for by in [[-3000.0, -3000.0], [3000.0, -3000.0], [-3000.0, 40.0], [3000.0, 3000.0], [10.0, -330.0]] {
+        for scene in ["agent-pill", "agent-pill-asks", "agent-card-long"] {
+            let mut rt = run_scene(scene, STANDARD, |_| {});
+            let page = rt.state.slot.unwrap();
+            drag(&mut rt, if scene == "agent-pill" { "agent-pill" } else { "agent-head" }, by);
+            let here = |rt: &Runtime<State>| rect_of(rt, "agent-card").or(rect_of(rt, "agent-pill")).unwrap();
+            assert!(inside(here(&rt), page), "{scene} {by:?}: {:?} in {page:?}", here(&rt));
+            let place = rt.state.pills.place;
+            assert!(place.is_some());
+            for open in [true, false] {
+                rt.update(|s, tx| if open { lointain::agent_pill::open(s, tx) } else { lointain::agent_pill::shrink(s, tx) });
+                frames(&mut rt, 40);
+                assert!(inside(here(&rt), page), "{scene} {by:?} open={open}: {:?} in {page:?}", here(&rt));
+            }
+            let mut small = run_scene(scene, (720.0, 480.0), |s| s.pills.place = place);
+            frames(&mut small, 5);
+            assert!(inside(here(&small), small.state.slot.unwrap()), "{scene} {by:?}: {:?} in a small window", here(&small));
+        }
+    }
+}
+
+/// What is under the hand when it lets go is not pressed, and Escape puts the box back.
+#[test]
+fn a_drag_answers_nothing() {
+    let (mut rt, fid) = running();
+    let rx = question(&mut rt, fid, "Book the 17:45?");
+    frames(&mut rt, 100);
+    drag(&mut rt, "agent-head", [40.0, -200.0]);
+    // Down on an answer and away with it: no press either.
+    drag(&mut rt, "agent-yes", [0.0, -160.0]);
+    assert_eq!(answer_of(&rx), None);
+    assert!(card_open(&rt.state) && tasks(&rt.state) == [(fid, true)]);
+}
+
+/// Put where notices come up, it is cleared; elsewhere, a notice is where it always is.
+#[test]
+fn a_notice_makes_room_only_where_the_pill_is_in_its_way() {
+    let at = |by: Option<[f32; 2]>| {
+        let mut rt = run_scene("agent-pill-notice", STANDARD, |_| {});
+        if let Some(by) = by {
+            drag(&mut rt, "agent-pill", by);
+        }
+        frames(&mut rt, 40);
+        (rect_of(&rt, "agent-pill").unwrap(), rect_of(&rt, "notice").unwrap())
+    };
+    let ((pill, notice), (_, free)) = (at(None), at(Some([0.0, -600.0])));
+    assert!(notice[1] + notice[3] <= pill[1], "over the pill");
+    assert!(free[1] > notice[1] + 30.0, "at the page's foot: {free:?}");
+    assert_eq!(at(Some([-2000.0, 0.0])).1, free, "beside it there is room too");
 }
 
 #[test]
 fn a_question_put_off_waits_as_long_as_the_person_needs() {
     let (mut rt, fid) = running();
     let rx = question(&mut rt, fid, "Book the 17:45?");
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-shrink");
     assert_eq!(texts_in(&rt, "agent-line"), ["Needs you"]);
     for _ in 0..240 {
         rt.frame(60.0);
     }
     assert_eq!(answer_of(&rx), None, "four hours on, neither answered nor given up");
     assert_eq!(tasks(&rt.state), [(fid, true)], "waiting is not working");
-    click(&mut rt, "agent-minimized");
+    click(&mut rt, "agent-line");
     assert!(card_open(&rt.state));
     let [CardRow::Answer(_, true), CardRow::Answer(_, false)] = rows(&rt.state)[..] else { panic!("{:?}", rows(&rt.state)) };
     // Nothing is selected: Return alone answers nothing, however often.
@@ -309,7 +522,7 @@ fn a_question_put_off_waits_as_long_as_the_person_needs() {
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("no: Not now"));
-    assert!(!rt.state.bar.open);
+    assert!(!has_keys(&rt.state) && !card_open(&rt.state), "one line again, as it was before the question");
 }
 
 #[test]
@@ -324,7 +537,7 @@ fn the_pill_and_the_card_fit_the_smallest_window_on_either_side() {
     for right in [false, true] {
         for scene in ["agent-pill", "agent-pill-asks", "agent-pill-held", "agent-pill-signed-out", "agent-card", "agent-card-asks", "agent-card-long", "agent-card-answered"] {
             let rt = run_scene(scene, (720.0, 480.0), |s| if right { s.config.sidebar.side = "right".into() });
-            let key = if scene.contains("card") { "agent-card" } else { "agent-pill" };
+            let key = if scene != "agent-pill" { "agent-card" } else { "agent-pill" };
             let (r, page) = (rect_of(&rt, key).unwrap(), rt.state.slot.unwrap());
             assert!(r[0] >= page[0] && r[0] + r[2] <= page[0] + page[2] + 0.5, "{scene} right={right}: {r:?} in {page:?}");
             assert!(r[1] >= 0.0 && r[1] + r[3] <= page[1] + page[3] + 0.5, "{scene} right={right}: {r:?} in {page:?}");
@@ -347,8 +560,8 @@ fn a_card_with_everything_on_it_scrolls_inside_the_smallest_window() {
     option_return(&mut rt);
     frames(&mut rt, 5);
     assert_eq!(rows(&rt.state).len(), 9, "as many as have a number");
-    for key in ["agent-card", "agent-put-away", "bar-input", "agent-copy"] {
-        let Some(r) = rect_of(&rt, key) else { assert_eq!(key, "bar-input"); continue };
+    for key in ["agent-card", "agent-close", "agent-field", "agent-copy"] {
+        let r = rect_of(&rt, key).unwrap_or_else(|| panic!("no {key}"));
         assert!(r[1] >= 0.0 && r[1] + r[3] <= 480.0, "{key}: {r:?}");
     }
     // The arrows bring what they choose into view.
@@ -366,8 +579,8 @@ fn a_look_at_the_page_stays_in_reach_beside_long_answers() {
     let reply = RefCell::new(Some(reply));
     rt.update(|s, tx| lointain::agent_rows::ask(s, fid, "Book all of it for £900?", Some("Yes, book all rooms now"), Some("No, only the main hall"), 5, tx.clock(), reply.take().unwrap(), Default::default()));
     frames(&mut rt, 5);
-    let pill = rect_of(&rt, "agent-pill").unwrap();
-    for key in ["agent-yes", "agent-no", "agent-see"] {
+    let pill = rect_of(&rt, "agent-card").unwrap();
+    for key in ["agent-yes", "agent-no", "agent-row-2"] {
         let r = rect_of(&rt, key).unwrap();
         assert!(r[0] >= pill[0] && r[0] + r[2] <= pill[0] + pill[2], "{key}: {r:?} in {pill:?}");
     }
@@ -386,18 +599,18 @@ fn the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft() {
     type_text(&mut rt, "with a kitch");
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
-    assert!(!rt.state.bar.open && has_key(&rt, "agent-pill"));
+    assert!(!has_keys(&rt.state) && has_key(&rt, "agent-pill"));
     option_return(&mut rt);
-    assert_eq!(rt.state.bar.query.text, "with a kitch");
-    // ⌥↵ again puts it out of the way, still kept.
+    assert_eq!(typed(&rt.state), "with a kitch");
+    // ⌥↵ again makes it small, still kept.
     option_return(&mut rt);
-    assert!(!rt.state.bar.open && has_key(&rt, "agent-minimized"));
+    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"));
     option_return(&mut rt);
     let CardRow::Tab(third) = list[2] else { panic!() };
     send_key(&mut rt, cmd('3').key.clone(), cmd('3').mods);
     frames(&mut rt, 5);
     assert_eq!(rt.state.b.current().active, Some(third));
-    assert!(!rt.state.bar.open);
+    assert!(card_open(&rt.state) && !has_keys(&rt.state), "beside the page it went to, which has the keys");
 }
 
 #[test]
@@ -409,11 +622,12 @@ fn what_is_added_reaches_the_agent_once_and_before_it_can_finish() {
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(texts_in(&rt, "agent-added"), ["You added: “only before noon”. It hears this at its next step"]);
-    assert_eq!(rt.state.bar.query.text, "");
+    assert_eq!(typed(&rt.state), "");
     // The keys are still in the field: the next words go there too.
     type_text(&mut rt, "near the pier");
-    assert_eq!(rt.state.bar.query.text, "near the pier");
-    rt.state.bar.query = rune::TextEdit::new("");
+    assert_eq!(typed(&rt.state), "near the pier");
+    send_key(&mut rt, cmd('a').key.clone(), cmd('a').mods);
+    press(&mut rt, Key::Backspace);
     let heard = as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap();
     assert_eq!(heard["added"], serde_json::json!(["only before noon"]));
     rt.update(|_, tx| tx.animated());
@@ -456,13 +670,13 @@ fn a_question_takes_an_answer_in_words() {
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx), None);
-    assert_eq!(rt.state.bar.query.text, "the 15:00 instead");
+    assert_eq!(typed(&rt.state), "the 15:00 instead");
     assert!(rt.state.b.task_mut(fid).unwrap().added.is_empty(), "nor are they an addition");
     frames(&mut rt, 100);
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("words: the 15:00 instead"));
-    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)]);
+    assert!(!has_keys(&rt.state) && tasks(&rt.state) == [(fid, true)]);
 }
 
 /// The card open on a working task, then a question.
@@ -519,12 +733,12 @@ fn an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space() {
     frames(&mut rt, 1);
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
-    assert!(!rt.state.bar.open && has_key(&rt, "agent-pill"), "Escape was for the card, not for an answer nobody has read");
-    // The same for a press on the pill's corner.
-    click(&mut rt, "agent-put-away");
+    assert!(!has_keys(&rt.state) && texts_in(&rt, "agent-line") == ["At 17:45."], "Escape was for the card: the answer is on its line");
+    // A press on the corner that was meant for something else does not close it.
+    click(&mut rt, "agent-close");
     assert!(has_key(&rt, "agent-pill"));
     frames(&mut rt, 120);
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     assert!(!has_key(&rt, "agent-pill"));
 
     let mut rt = run_scene("agent-pill", STANDARD, |_| {});
@@ -538,10 +752,11 @@ fn an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space() {
             tx.animated();
         });
         frames(&mut rt, 5);
-        assert!(!card_open(&rt.state));
+        assert!(!has_keys(&rt.state), "the keys do not come back by themselves");
+        assert_eq!(card_open(&rt.state), space == home, "the card is its Space's");
     }
     option_return(&mut rt);
-    assert_eq!(rt.state.bar.query.text, "with a kitchen");
+    assert_eq!(typed(&rt.state), "with a kitchen");
 }
 
 #[test]
@@ -606,15 +821,14 @@ fn its_tabs_are_in_its_folder_and_the_person_s_own_wear_its_mark_while_it_uses_t
 #[test]
 fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     let (mut rt, fid) = running();
-    click(&mut rt, "agent-put-away");
     let answer = "The last ferry leaves at 17:45. Sailings:\n- 09:10\n\u{202e}- 17:45";
     lointain::agent_task::tell(&mut rt.state, fid, Msg::Over(Ok(answer.into())));
     frames(&mut rt, 5);
     // A press already on its way does not close it unread.
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     frames(&mut rt, 120);
-    // Minimized or not, it is there to read at once, and the keys stay where they were.
-    assert!(has_key(&rt, "agent-pill") && !rt.state.bar.open);
+    // It is there to read at once, and the keys stay where they were.
+    assert!(card_open(&rt.state) && !has_keys(&rt.state));
     assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
     assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"]);
     assert!(rt.state.visible_toast().is_none(), "said once");
@@ -636,7 +850,7 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     type_text(&mut rt, "And Monday?");
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
-    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)], "the same folder goes on");
+    assert!(has_keys(&rt.state) && tasks(&rt.state) == [(fid, true)], "the same folder goes on, on the card it was asked on");
     let prompt = &rt.state.tasks.handed.last().unwrap().1;
     assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
 
@@ -645,9 +859,12 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     from_menu(&mut rt, fid, "Read answer");
     assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
     assert!(card_open(&rt.state));
+    frames(&mut rt, 100);
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
-    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
+    assert!(rt.state.b.current().folder(fid).is_some() && has_key(&rt, "agent-pill"), "Escape only makes it small");
+    click(&mut rt, "agent-close");
+    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-card"));
     assert!(rt.state.b.current().folder(fid).is_none() && rt.state.b.archived_folders.last().is_some_and(|a| a.folder.task.is_some()));
     assert!(rt.state.visible_toast().is_some_and(|t| t.message.starts_with("Let go of")), "with an Undo");
 }
@@ -664,7 +881,7 @@ fn closing_an_answer_takes_its_folder_and_leaves_what_the_person_is_looking_at()
         tx.animated();
     });
     frames(&mut rt, 5);
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     let sp = rt.state.b.current();
     assert_eq!((sp.active, sp.folder(fid).is_none()), (Some(seen), true));
     assert_eq!(sp.tabs, [theirs, vec![seen]].concat(), "under their own, as one of them");
@@ -674,7 +891,7 @@ fn closing_an_answer_takes_its_folder_and_leaves_what_the_person_is_looking_at()
     frames(&mut rt, 120);
     rt.update(|s, _| s.convert_folder(fid, Section::Kept));
     frames(&mut rt, 5);
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     assert!(rt.state.b.current().folder(fid).is_some());
 }
 
@@ -706,17 +923,17 @@ fn looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut() {
     send_key(&mut rt, cmd('3').key.clone(), cmd('3').mods);
     frames(&mut rt, 5);
     assert_eq!(rt.state.b.current().active, Some(third));
-    assert!(has_key(&rt, "agent-pill"), "the answer is still there");
+    assert!(has_key(&rt, "agent-answer"), "the answer is still there, beside it");
     option_return(&mut rt);
-    assert_eq!(rt.state.bar.query.text, "and the kitchen?");
+    assert_eq!(typed(&rt.state), "and the kitchen?");
 
     // A follow-up past the limit is not sent, and stays to be shortened: its end may matter most.
     let long = format!("{}Do not buy anything.", "Compare the ferries. ".repeat(100));
-    rt.state.bar.query = rune::TextEdit::new(&long);
-    rt.state.bar.query.focused = true;
+    send_key(&mut rt, cmd('a').key.clone(), cmd('a').mods);
+    type_text(&mut rt, &long);
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
-    assert_eq!(rt.state.bar.query.text, long);
+    assert_eq!(typed(&rt.state), long);
     assert!(tasks(&rt.state).iter().all(|t| !t.1) && rt.state.visible_toast().is_some_and(|t| t.message.starts_with("That is too long")));
     // The notice is over the card, not behind it.
     let (card, notice) = (rect_of(&rt, "agent-card").unwrap(), rect_of(&rt, "notice").unwrap());
@@ -734,7 +951,8 @@ fn return_on_a_failure_mends_it_and_what_waits_can_be_taken_back() {
 
     let space = rt.state.b.active_space;
     rt.state.pills.next.entry(space).or_default().extend(["the trains".to_string(), "the bus".to_string()]);
-    option_return(&mut rt);
+    rt.update(|_, tx| tx.animated());
+    frames(&mut rt, 3);
     assert_eq!(texts_in(&rt, "agent-next"), ["Next: “the trains” and 1 more"]);
     click(&mut rt, "agent-next-drop");
     assert_eq!(rt.state.pills.next[&space], ["the bus"]);
@@ -757,7 +975,7 @@ fn a_question_or_a_failure_in_another_space_is_said_until_it_is_seen() {
     let rx = question(&mut rt, fid, "Book the 17:45?");
     frames(&mut rt, 1200);
     assert!(rt.state.visible_toast().is_some_and(|t| t.message.contains("has a question")), "it blocks the agent: it does not go by itself");
-    assert!(!has_key(&rt, "agent-pill"), "not a card over this Space's page");
+    assert!(!has_key(&rt, "agent-card"), "not a card over this Space's page");
     assert!(lointain::agent_rows::space_asks(&rt.state, home));
     go(&mut rt, home);
     frames(&mut rt, 120);
@@ -804,11 +1022,10 @@ fn each_ending_says_what_happened_and_the_one_thing_to_do() {
         (Outcome::Crashed, None),
     ] {
         let (mut rt, fid) = running();
-        click(&mut rt, "agent-put-away");
         say(&mut rt, fid, Msg::Over(Err((outcome, None))));
         assert_eq!(tasks(&rt.state), [(fid, false)], "{outcome:?}");
         assert!(!rt.state.runs.owns(fid), "{outcome:?}");
-        assert_eq!(texts_in(&rt, "agent-failed"), [outcome.line()], "{outcome:?}: minimized or not");
+        assert_eq!(texts_in(&rt, "agent-failed"), [outcome.line()], "{outcome:?}");
         assert!(["agent-install", "agent-signin"].into_iter().all(|k| has_key(&rt, k) == (Some(k) == fix)), "{outcome:?}");
         click(&mut rt, "agent-again");
         assert_eq!(tasks(&rt.state), [(fid, true)], "{outcome:?}");
@@ -836,8 +1053,8 @@ fn stop_ends_the_run_at_once_and_its_folders_menu_runs_it_again() {
     option_return(&mut rt);
     click(&mut rt, "agent-stop");
     assert_eq!(tasks(&rt.state), [(fid, false)]);
-    assert!(!rt.state.runs.owns(fid) && !rt.state.bar.open, "its token reaches nothing");
-    assert!(!has_key(&rt, "agent-pill"));
+    assert!(!rt.state.runs.owns(fid) && !has_keys(&rt.state), "its token reaches nothing");
+    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-card"));
     assert!(rt.state.visible_toast().is_some_and(|t| t.message.starts_with("Stopped. Its tabs are in “Find the last")));
     let space = rt.state.b.active_space;
     rt.state.b.set_folder_open(space, fid, true).unwrap();
@@ -867,7 +1084,7 @@ fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
     assert!(as_agent(&mut rt, &t, FolderCmd::StopWith { result: "I could not do it: the site needs a login.".into() }).ok);
     frames(&mut rt, 120);
     assert_eq!(texts_in(&rt, "agent-failed"), [Outcome::Failed.line()]);
-    assert!(texts_in(&rt, "agent-pill").contains(&"“I could not do it: the site needs a login.”".to_string()));
+    assert!(texts_in(&rt, "agent-card").contains(&"“I could not do it: the site needs a login.”".to_string()));
     assert!(has_key(&rt, "agent-again"));
 }
 
@@ -902,48 +1119,30 @@ fn a_task_works_for_at_most_its_limit() {
 }
 
 #[test]
-fn clicking_the_pill_or_follow_up_field_opens_it_and_answers_can_collapse_to_a_pill() {
-    // Working pill has no Open button; clicking the pill itself opens the card.
+fn an_answer_is_made_small_opened_again_followed_up_and_closed() {
     let (mut rt, fid) = running();
-    assert!(!has_key(&rt, "agent-open") && has_key(&rt, "agent-pill"));
-    click(&mut rt, "agent-line");
-    assert!(card_open(&rt.state) && !has_key(&rt, "agent-pill"));
-    press(&mut rt, Key::Escape);
-    frames(&mut rt, 5);
-    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"));
-
-    // Finished answer has a follow-up field instead of Open, and can collapse to a pill and expand.
     say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
-    assert!(has_key(&rt, "agent-answer") && has_key(&rt, "agent-follow-up") && !has_key(&rt, "agent-open"));
-    assert!(!rt.state.bar.open, "the keys stay on the page until clicked");
-
-    // Collapse to a one-line pill, expand back, then open by clicking the follow-up box.
-    click(&mut rt, "agent-collapse");
-    assert!(has_key(&rt, "agent-pill") && !has_key(&rt, "agent-answer") && !has_key(&rt, "agent-follow-up"));
+    assert!(has_key(&rt, "agent-answer") && !has_keys(&rt.state), "the keys stay on the page");
+    click(&mut rt, "agent-shrink");
+    assert!(!has_key(&rt, "agent-answer"));
     assert_eq!(texts_in(&rt, "agent-line"), ["The last ferry leaves at 17:45."]);
     click(&mut rt, "agent-line");
-    assert!(has_key(&rt, "agent-answer") && has_key(&rt, "agent-follow-up") && !card_open(&rt.state));
+    assert!(has_key(&rt, "agent-answer") && has_keys(&rt.state));
+    click(&mut rt, "agent-shrink");
+    click(&mut rt, "agent-close");
+    assert!(!has_key(&rt, "agent-pill") && rt.state.b.current().folder(fid).is_none());
 
-    // Clicking the follow-up field focuses the interactive card and lets the person type right away.
-    click(&mut rt, "agent-follow-up");
-    assert!(card_open(&rt.state));
-    // Collapse also works from the interactive card.
-    click(&mut rt, "agent-collapse");
-    assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill") && !has_key(&rt, "agent-answer"));
-    // Closing the collapsed pill ends the run.
-    click(&mut rt, "agent-put-away");
-    assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
-    assert!(rt.state.b.current().folder(fid).is_none());
-
-    // Direct follow-up flow: click follow-up box, type, Return.
+    // A press on the field, words, Return: the next answer comes on the same card.
     let (mut rt, fid) = running();
     say(&mut rt, fid, Msg::Over(Ok("At 17:45.".into())));
-    click(&mut rt, "agent-follow-up");
+    click(&mut rt, "agent-field");
     type_text(&mut rt, "And Monday?");
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
-    assert!(!rt.state.bar.open && tasks(&rt.state) == [(fid, true)]);
+    assert!(card_open(&rt.state) && tasks(&rt.state) == [(fid, true)]);
     assert!(rt.state.tasks.handed.last().unwrap().1.contains("And Monday?"));
+    say(&mut rt, fid, Msg::Over(Ok("At 18:10.".into())));
+    assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
 }
 
 #[test]

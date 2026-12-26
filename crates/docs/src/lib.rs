@@ -233,7 +233,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("agent-pill-answered", |s| s.live_pill(live_pill::Show::Answered)),
     ("agent-pill-failed", |s| s.live_pill(live_pill::Show::Failed)),
     ("agent-pill-card", |s| s.live_pill(live_pill::Show::Card)),
-    ("agent-pill-minimized", |s| s.live_pill(live_pill::Show::Minimized)),
+    ("agent-pill-small", |s| s.live_pill(live_pill::Show::Small)),
     ("agent-pill-two", |s| s.live_pill(live_pill::Show::Two)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),

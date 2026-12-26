@@ -424,7 +424,7 @@ pub const BINDINGS: &[(&str, &str, &[&str])] = &[
     ("page.zoom_in", "Zoom in", &["cmd+=", "cmd++"]),
     ("page.zoom_out", "Zoom out", &["cmd+-"]),
     ("page.zoom_reset", "Actual size", &["cmd+0"]),
-    ("agent.open", "Open or minimize your agent", &["alt+enter"]),
+    ("agent.open", "Open your agent or make it small", &["alt+enter"]),
     ("sidebar.toggle", "Show or hide the sidebar", &["cmd+s"]),
     ("sidebar.focus", "Move the keys to the sidebar", &["cmd+alt+s"]),
     ("tab.next", "Next tab", &["cmd+alt+down", "ctrl+tab"]),

@@ -51,7 +51,7 @@ Stay signed in to your work GitHub in one Space and your personal one in another
 
 > Not in v0.2.2, the version Homebrew installs. Build from source to try it now.
 
-Type a task in ⌘T and press **⌥↵**. Lointain hands it to the [Claude Code](https://code.claude.com/docs/en/setup) already on your Mac, which works in the current Space, signed in where you are. It shows as a small pill over the page that you can put out of the way, and comes back with a question or the answer. You can stop it, add to the task while it works, or ask a follow-up.
+Type a task in ⌘T and press **⌥↵**. Lointain hands it to the [Claude Code](https://code.claude.com/docs/en/setup) already on your Mac, which works in the current Space, signed in where you are. It shows as a small pill over the page that you can drag anywhere, and opens with a question or the answer, which stays beside you while you browse. You can stop it, add to the task while it works, or ask a follow-up.
 
 It gets Lointain's browser tools only: no shell and no files. It can act on your pages and send what it reads to other sites. It's told to ask before it buys, sends, posts or deletes anything, and Lointain holds a click on a button that says so until you say yes. That is a safety net, not a guarantee. [How it works](docs/guide.md#ask-your-agent)
 

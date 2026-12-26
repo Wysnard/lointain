@@ -3976,6 +3976,41 @@ pub fn toast_overlay(window_number: u32, rect: Option<[f64; 4]>) {
     }
 }
 
+/// Places (or hides) the agent's pill or card (see [`seam::Host::AgentOverlay`]).
+pub fn agent_overlay(window_number: u32, rect: Option<[f64; 4]>, raise: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let (Some(p), Some(w)) = (parent(), mac::window_numbered(window_number as isize)) else { return };
+        mac::agent_overlay(&p, &w, rect, raise);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window_number, rect, raise);
+}
+
+/// Gives the agent's window the keyboard. Chromium keeps no page waiting to take it back.
+pub fn agent_keys(window_number: u32) {
+    FOCUS_ON_SHOW.with(|f| f.set(None));
+    // In a background run (the live checks) it would take what the person types in another app.
+    #[cfg(target_os = "macos")]
+    if !HIDDEN.load(Ordering::SeqCst)
+        && !BACKGROUND.load(Ordering::SeqCst)
+        && let Some(w) = mac::window_numbered(window_number as isize)
+    {
+        mac::flush_other_page_modifiers(None);
+        mac::focus(&w);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window_number;
+}
+
+/// Where the pointer is (see [`seam::Engine::pointer`]).
+pub fn pointer_at() -> Option<[f32; 2]> {
+    #[cfg(target_os = "macos")]
+    return mac::pointer_in_parent_top_left();
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// Shows (or hides) the non-activating interactive sidebar peek panel at `rect` (top-left
 /// content-view coordinates) above every CEF page window without stealing keyboard focus.
 pub fn peek_overlay(window_number: u32, rect: Option<[f64; 4]>) {

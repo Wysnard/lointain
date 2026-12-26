@@ -224,6 +224,22 @@ pub fn show_toast(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHand
     attached
 }
 
+/// Shows (or hides) the agent's window over `rect`, as [`show_toast`] does the notice's. One that is
+/// up only moves, unless it is to be put back over a page that was just shown (`raise`).
+pub fn show_agent(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, rect: Option<[f64; 4]>, raise: bool) -> bool {
+    if rect.is_some() && raise {
+        w.show();
+    }
+    let n = w.window_number();
+    if let Some(window) = n {
+        engine.host(lointain_engine::seam::Host::AgentOverlay { window, rect, raise });
+    }
+    if rect.is_none() {
+        w.hide();
+    }
+    n.is_some()
+}
+
 /// Shows (or hides) the non-activating interactive sidebar peek panel tightly framed over `rect`
 /// (top-left content-view coordinates) above every CEF page window, without stealing keyboard focus.
 pub fn show_peek(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, rect: Option<[f64; 4]>) -> bool {

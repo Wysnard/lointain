@@ -141,19 +141,19 @@ fn nothing_is_said_or_asked_in_the_folder() {
 fn the_keys_reach_the_answers_on_the_card() {
     let (mut rt, fid, rx) = asking(|_| {});
     keys_on_answer(&mut rt, false);
-    assert_eq!(rt.state.bar.sel, 1);
+    assert_eq!(lointain::agent_pill::chosen(&rt.state), Some(1));
     for c in ["k", "l"] {
         press(&mut rt, Key::Text(c.into()));
         frames(&mut rt, 4, 1.0 / 60.0);
     }
-    assert_eq!((answer_of(&rx), rt.state.bar.query.text.as_str()), (None, ""));
+    assert_eq!((answer_of(&rx), lointain::agent_pill::typed(&rt.state)), (None, ""));
     assert!(rt.state.b.current().folder(fid).is_some_and(|f| f.agent_running()));
     for k in [Key::Down, Key::Down, Key::Enter] {
         press(&mut rt, k);
         frames(&mut rt, 4, 1.0 / 60.0);
     }
     assert_eq!(answer_of(&rx).as_deref(), Some("no"));
-    assert!(!rt.state.bar.open, "and the card is done");
+    assert!(!lointain::agent_pill::has_keys(&rt.state) && !lointain::agent_pill::card_open(&rt.state), "and the card is done");
 }
 
 /// A run handed back says what it found on the pill, whole. Closing it lets the folder go, with
@@ -167,10 +167,10 @@ fn a_handed_back_run_is_read_and_closed_on_its_pill() {
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     let fid = folder(&rt.state);
     assert_eq!(texts_in(&rt, "agent-answer"), ["2 of 3 huts have beds on 15 July. Averau is full."]);
-    assert!(!has_key(&rt, "agent-follow-up"), "a run from outside takes no more words");
+    assert!(!rt.elements().iter().any(|e| e.text.as_deref() == Some("Ask a follow-up")), "a run from outside takes no more words");
     frames(&mut rt, 100, 1.0 / 60.0);
-    click(&mut rt, "agent-put-away");
-    assert!(rt.state.b.current().folder(fid).is_none() && !has_key(&rt, "agent-pill"));
+    click(&mut rt, "agent-close");
+    assert!(rt.state.b.current().folder(fid).is_none() && !has_key(&rt, "agent-card"));
     click(&mut rt, "toast-action");
     frames(&mut rt, 4, 1.0 / 60.0);
     assert!(rt.state.b.current().folders.iter().any(|f| f.name == "Hut availability"), "Undo brings the folder back");
@@ -178,7 +178,7 @@ fn a_handed_back_run_is_read_and_closed_on_its_pill() {
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     rt.update(move |s, _| s.convert_folder(fid, Section::Kept));
     frames(&mut rt, 4, 1.0 / 60.0);
-    assert!(!has_key(&rt, "agent-pill"), "kept, it is the person's: nothing is left to say");
+    assert!(!has_key(&rt, "agent-card"), "kept, it is the person's: nothing is left to say");
 
     // With no sentence, the pill still says that it is over.
     let mut rt = run_scene("folders-agent", STANDARD, |_| {});
@@ -225,12 +225,15 @@ fn every_agent_at_work_can_be_followed_and_stopped() {
     click(&mut rt, "agent-more");
     frames(&mut rt, 60, 1.0 / 60.0);
     assert_eq!(texts_in(&rt, "agent-line"), ["“Booking the ferry”"], "and it stays");
-    click(&mut rt, "agent-put-away");
+    // On the card too, which stays the card, and made small brings nothing else up.
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
     frames(&mut rt, 10, 1.0 / 60.0);
-    assert!(has_key(&rt, "agent-minimized"));
     click(&mut rt, "agent-more");
-    frames(&mut rt, 10, 1.0 / 60.0);
-    assert!(has_key(&rt, "agent-minimized") && texts_in(&rt, "agent-line") == ["Has 3 tabs open"], "in its place, not over the page");
+    frames(&mut rt, 60, 1.0 / 60.0);
+    assert!(lointain::agent_pill::has_keys(&rt.state) && texts_in(&rt, "agent-now") == ["Has 3 tabs open"]);
+    press(&mut rt, Key::Escape);
+    frames(&mut rt, 60, 1.0 / 60.0);
+    assert!(!lointain::agent_pill::card_open(&rt.state) && texts_in(&rt, "agent-line") == ["Has 3 tabs open"]);
 
     rt.update(|s, tx| lointain::agent_pill::open(s, tx));
     frames(&mut rt, 10, 1.0 / 60.0);
@@ -272,7 +275,7 @@ fn the_pill_is_about_the_run_that_needs_the_person() {
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
     frames(&mut rt, 100, 1.0 / 60.0);
     assert_eq!(front(&rt), Some(first));
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     frames(&mut rt, 10, 1.0 / 60.0);
     assert_eq!(front(&rt), Some(second), "and the run still going is there again");
     assert!(has_key(&rt, "agent-line"));
@@ -325,7 +328,7 @@ fn a_question_put_out_of_sight_after_it_was_seen_gets_its_notice_too() {
 #[test]
 fn the_longest_answers_stay_inside_the_pill_one_under_the_other() {
     let rt = run_scene("agent-asks-long", STANDARD, |_| {});
-    let pill = rect_of(&rt, "agent-pill").unwrap();
+    let pill = rect_of(&rt, "agent-card").unwrap();
     let [yes, no] = ["agent-yes", "agent-no"].map(|k| rect_of(&rt, k).unwrap());
     for button in [yes, no] {
         assert!(button[0] >= pill[0] && button[0] + button[2] <= pill[0] + pill[2], "{button:?} leaves {pill:?}");
@@ -399,14 +402,6 @@ fn a_key_meant_for_an_answer_never_acts_on_the_folder_its_run_handed_back() {
             }
         }
     }
-    // Once it has been there a moment, Escape closes the ending as it does any other.
-    let (mut rt, fid, _rx) = asking(|_| {});
-    keys_on_answer(&mut rt, false);
-    rt.state.end_run(fid);
-    frames(&mut rt, 100, 1.0 / 60.0);
-    press(&mut rt, Key::Escape);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert!(rt.state.b.current().folder(fid).is_none(), "Escape on a read ending lets its folder go");
 }
 
 /// A question withdrawn and another asked in its place: no press meant for the one answers the
@@ -441,10 +436,10 @@ fn a_click_meant_for_an_answer_never_closes_the_ending() {
     frames(&mut rt, 120, 1.0 / 60.0);
     rt.update(move |s, _| s.end_run(fid));
     frames(&mut rt, 4, 1.0 / 60.0);
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     left_alone(&rt, fid, "too soon");
     assert!(has_key(&rt, "agent-answer"));
     frames(&mut rt, 100, 1.0 / 60.0);
-    click(&mut rt, "agent-put-away");
+    click(&mut rt, "agent-close");
     assert!(rt.state.b.current().folder(fid).is_none(), "and then it works");
 }

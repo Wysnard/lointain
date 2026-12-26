@@ -297,10 +297,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let (win_w, win_h) = cx.window_size();
         return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency()));
     }
-    if s.bar.mode == BarMode::Agent {
-        // The card grows out of the pill (`agent_pill::grow`).
-        return root.child(crate::agent_pill::card(s, &l, cx.window_size(), cx.system_reduced_motion()));
-    }
     let scoped = s.bar.scope.as_ref();
     // The results and the inline completion come from one pass (`results` works the completion
     // out anyway).
@@ -1597,9 +1593,6 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if s.bar.mode == BarMode::Find {
         return crate::find::field_key(s, ev, tx);
-    }
-    if s.bar.mode == BarMode::Agent {
-        return crate::agent_pill::on_key(s, ev, tx);
     }
     field_key(s, ev, tx)
 }

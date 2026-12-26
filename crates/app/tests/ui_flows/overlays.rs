@@ -319,7 +319,7 @@ fn the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_i
     assert!(card[2] > 500.0 && card[3] > 120.0, "to its own size: {card:?}");
     assert!(grown.windows(2).all(|w| w[1][2] >= w[0][2] - 0.01 && w[1][3] >= w[0][3] - 0.01), "and only grows: {grown:?}");
     crate::common::press(&mut rt, rune::Key::Escape);
-    assert!(!rt.state.bar.open, "the keys are the page's again at once");
+    assert!(!lointain::agent_pill::has_keys(&rt.state), "the keys are the page's again at once");
     let mut back = vec![];
     for _ in 0..40 {
         back.extend(boxes(&mut rt, "agent-pill", 1));
@@ -447,7 +447,7 @@ fn while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else(
         // On every line the pill's head passes, above where it will rest.
         for down in 0..6 {
             click(&mut rt, card[0] + card[2] * 0.5, card[1] + (pill[1] - card[1] - 8.0) * down as f32 / 5.0);
-            assert!(!rt.state.bar.open, "a press on the page opened the card, {after} frames in");
+            assert!(!lointain::agent_pill::card_open(&rt.state), "a press on the page opened the card, {after} frames in");
         }
         let (mut rt, pill) = working();
         option_return(&mut rt);

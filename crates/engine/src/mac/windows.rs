@@ -381,6 +381,20 @@ pub fn toast_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4
     overlay.orderFront(None);
 }
 
+/// Places the agent's window at `rect` as [`toast_overlay`] does a notice's. One that is up already
+/// and is not to be raised only moves: taking it out and putting it back on every step of a drag
+/// would flicker, and end the drag.
+pub fn agent_overlay(parent: &NSWindow, overlay: &NSWindow, rect: Option<[f64; 4]>, raise: bool) {
+    let up = overlay.isVisible() && overlay.parentWindow().is_some_and(|p| p.windowNumber() == parent.windowNumber());
+    let Some([x, y, w, h]) = rect.filter(|_| up && !raise) else { return toast_overlay(parent, overlay, rect) };
+    if let Some(content) = parent.contentView() {
+        let ch = content.frame().size.height;
+        let ly = if content.isFlipped() { y } else { ch - y - h };
+        let local = NSRect::new(NSPoint::new(x, ly), NSSize::new(w.max(1.0), h.max(1.0)));
+        overlay.setFrame_display(parent.convertRectToScreen(content.convertRect_toView(local, None)), true);
+    }
+}
+
 /// Places the non-activating interactive sidebar peek panel tightly at `rect` (points, top-left
 /// origin in `parent`'s content area) above every CEF page window without stealing keyboard focus.
 /// Detaches and orders out when `rect` is `None`.

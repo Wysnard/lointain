@@ -1374,7 +1374,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
         demo_card(s);
-        s.bar.sel = 0;
+        crate::agent_pill::scene_chosen(s, 0);
     }),
     ("agent-handed-back", |s| {
         let (agent, _) = demo_folders(s, true);
@@ -1419,27 +1419,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let (reply, _) = std::sync::mpsc::channel();
         crate::agent_rows::ask(s, fid, "Send the booking form for Sunday?", Some("Yes, send it"), Some("Not now"), 3600, 0.0, reply, Default::default());
     }),
-    // The person's agent as its pill (`agent_pill.rs`): at work, out of the way, asking, over; and
-    // its card, opened with ⌥↵.
+    // The person's agent as its pill (`agent_pill.rs`): at work, asking, made small, over; the card
+    // opened with ⌥↵; and one the person moved.
     ("agent-pill", |s| {
         demo_agent(s);
     }),
-    ("agent-pill-minimized", |s| {
+    // Moved out of the way, near the page's upper right corner.
+    ("agent-pill-moved", |s| {
         demo_agent(s);
-        demo_put_away(s);
-    }),
-    ("agent-pill-strip", |s| {
-        demo_agent(s);
-        demo_put_away(s);
-        s.sidebar = false;
-        s.sidebar_shown = 0.0;
+        demo_moved(s);
     }),
     ("agent-pill-asks", |s| {
         demo_agent_asks(s);
     }),
     ("agent-pill-put-off", |s| {
         demo_agent_asks(s);
-        demo_put_away(s);
+        crate::agent_pill::shrink_now(s);
     }),
     // A press Lointain holds, in its own words.
     ("agent-pill-held", |s| {
@@ -1456,7 +1451,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // The answer collapsed back to a one-line pill over the page.
     ("agent-pill-answered-collapsed", |s| {
         demo_agent_answers(s);
-        crate::agent_pill::scene_collapsed(s);
+        crate::agent_pill::shrink_now(s);
     }),
     // The folder opened: its answer is one press away, not said twice.
     ("agent-pill-folder", |s| {
@@ -1493,6 +1488,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_agent_answers(s);
         demo_card(s);
     }),
+    // The card beside what the person reads: they moved it, and the page has the keys.
+    ("agent-card-moved", |s| {
+        demo_agent_answers(s);
+        demo_moved(s);
+    }),
     ("agent-card-long", |s| {
         demo_long_answer(s);
         demo_card(s);
@@ -1504,7 +1504,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // Words typed in the bar while it is on a task: they join it, or come next.
     ("ask-bar-busy", |s| {
         demo_agent(s);
-        demo_put_away(s);
         demo_ask_bar(s);
         s.bar.query = rune::TextEdit::new("only ones with parking");
         s.bar.last_len = s.bar.query.text.len();
@@ -1564,7 +1563,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let fid = demo_welcome_run(s);
         crate::agent_rows::say(s, fid, "comparing the Sunday trains");
         // The site draws its own page over the window's: the agent is where that leaves it seen.
-        demo_put_away(s);
+        crate::agent_pill::shrink_now(s);
     }),
     ("agent-asks-private", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -3886,18 +3885,16 @@ fn demo_agent_answers(s: &mut State) -> lointain_core::FolderId {
     fid
 }
 
-fn demo_put_away(s: &mut State) {
-    crate::agent_pill::put_away_now(s);
+/// The pill where the person dragged it.
+fn demo_moved(s: &mut State) {
+    use lointain_core::agent_place::{Across, Down, Place};
+    s.pills.place = Some(Place { across: Across::Right, x: 28.0, down: Down::Top, y: 84.0 });
 }
 
-/// The agent's card, open as ⌥↵ opens it.
+/// The agent's card, open with the keys as ⌥↵ opens it.
 fn demo_card(s: &mut State) {
-    crate::agent_pill::scene_met(s);
-    s.bar.open = true;
     s.bar_inline = true;
-    s.bar.mode = state::BarMode::Agent;
-    s.bar.query = rune::TextEdit::new("");
-    s.bar.sel = usize::MAX;
+    crate::agent_pill::scene_met(s);
     crate::agent_pill::scene_card(s);
 }
 

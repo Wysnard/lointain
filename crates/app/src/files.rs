@@ -86,6 +86,21 @@ pub fn save_window(dir: &Path, w: lointain_core::window::Saved) {
     });
 }
 
+/// Where the person put the agent's pill (`agent-pill.json`), if they moved it.
+pub fn read_agent_place(dir: &Path) -> Option<lointain_core::agent_place::Place> {
+    serde_json::from_slice::<lointain_core::agent_place::Place>(&std::fs::read(dir.join("agent-pill.json")).ok()?).ok()?.sound()
+}
+
+/// Keeps it, written at once: a few bytes, when it is let go of.
+pub fn save_agent_place(dir: &Path, place: lointain_core::agent_place::Place) {
+    let (file, tmp) = (dir.join("agent-pill.json"), dir.join("agent-pill.json.tmp"));
+    if let Ok(json) = serde_json::to_vec(&place)
+        && std::fs::write(&tmp, json).is_ok()
+    {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
+
 fn write_if_missing(path: &Path, contents: &str) {
     if !path.exists() {
         let _ = std::fs::write(path, contents);
@@ -578,4 +593,26 @@ pub fn load_icons_for(dir: &Path, priority_hosts: &std::collections::HashSet<Str
 /// Every kept site icon, by host (prioritizing none, bounded by most-recently-modified).
 pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels> {
     load_icons_for(dir, &std::collections::HashSet::new())
+}
+
+#[cfg(test)]
+mod agent_place_tests {
+    use super::*;
+    use lointain_core::agent_place::{Across, Down, Place};
+
+    #[test]
+    fn the_agents_pill_is_where_it_was_left_and_a_broken_file_is_nowhere() {
+        let dir = std::env::temp_dir().join(format!("lointain-agent-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_agent_place(&dir), None);
+        let place = Place { across: Across::Right, x: 28.5, down: Down::Top, y: 84.0 };
+        save_agent_place(&dir, place);
+        assert_eq!(read_agent_place(&dir), Some(place));
+        for broken in ["", "{}", r#"{"across":"up","x":1,"down":"top","y":2}"#, r#"{"across":"left","x":null,"down":"top","y":2}"#] {
+            std::fs::write(dir.join("agent-pill.json"), broken).unwrap();
+            assert_eq!(read_agent_place(&dir), None, "{broken}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

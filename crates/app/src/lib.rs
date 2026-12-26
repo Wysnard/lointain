@@ -1073,22 +1073,37 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
 
 // ---- Placing the notices: the agent's pill and the toast -------------------------------------------
 
-/// The agent's pill: over the page's foot, or nowhere.
-fn place_agent(s: &mut State, tx: &mut Tx) {
+/// The agent's pill or its card: where the person put it over the page, or nowhere. Called on every
+/// step of a drag too, so it goes with the hand and not a frame after it.
+pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) {
     let want = (!s.bar_inline).then(|| agent_pill::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
     if want.is_some() {
         ensure_overlay(s, Overlay::Agent, tx);
     }
-    if want == s.pills.overlay_rect && (want.is_none() || s.pills.attached) {
-        return;
+    if want != s.pills.overlay_rect || (want.is_some() && !s.pills.attached) {
+        let raise = !s.pills.attached;
+        let shown = match &s.pills.window {
+            Some(w) => overlay::show_agent(s.engine.as_mut(), w, want, raise), // sweep: allow, needs the agent overlay window, which a headless run has none of
+            None => false,
+        };
+        s.pills.attached = want.is_some() && shown;
+        if shown || want.is_none() {
+            s.pills.overlay_rect = want;
+        }
+        // Raised over the page, it is over the bar and the menus too: they go back on top.
+        if raise
+            && s.pills.attached
+            && want_bar_overlay(s)
+            && let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number())
+        {
+            s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the agent overlay window, which a headless run has none of
+        }
     }
-    let shown = match &s.pills.window {
-        Some(w) => overlay::show_toast(s.engine.as_mut(), w, want), // sweep: allow, needs the agent overlay window, which a headless run has none of
-        None => false,
-    };
-    s.pills.attached = want.is_some() && shown;
-    if shown || want.is_none() {
-        s.pills.overlay_rect = want;
+    if s.pills.attached
+        && let Some(n) = s.pills.window.as_ref().and_then(|w| w.window_number())
+        && agent_pill::asks_for_keys(s)
+    {
+        s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the agent overlay window, which a headless run has none of
     }
 }
 
@@ -1694,10 +1709,11 @@ pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
     Overlay::NavHistory.window(nav_history::overlay_view).on_key(nav_history::on_key)
 }
 
-/// The agent's pill over the page: a non-activating panel, so neither its coming nor a click on it
-/// takes the keys from the page.
+/// The agent's pill or card over the page: a non-activating panel, so neither its coming nor a click
+/// on its buttons takes the keys from the page. Only the person's opening it, or a press on its
+/// field, does (`agent_pill::take_keys`).
 pub fn agent_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Agent.window(agent_pill::overlay_view)
+    Overlay::Agent.window(agent_pill::overlay_view).on_key(on_key).on_focus(agent_pill::on_focus)
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
