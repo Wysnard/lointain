@@ -22,7 +22,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side. Tabs in a closed folder, or in one an agent works in, are skipped. Hold `⌘` to see the numbers) |
 | `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
-| `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar) |
+| `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar, above the Space dots) |
 | `⌘N` / `⇧⌘N` | New Space / toggle Private browsing |
 | `⌥⌘T` / `⌥⌘\` | New tab in a split / toggle side-by-side vs. stacked split |
 | `⌘S` | Show or hide sidebar (pause at window edge to peek) |

@@ -613,6 +613,7 @@ pub const ALL: &[Page] = &[
             "Use it for things of one size that people know at a glance, in a place one line high: the dots of the Spaces, the icons of the extensions.",
             "An arrow shows the next full set. A swipe slides the row under the fingers, which then rests on whole things, never on a cut one. Past an end it gives a little and springs back.",
             "It is for looking around. Give another way to go straight to one, such as a list with names or the command bar.",
+            "Let Left, Right, Home and End walk the items: `item_for_key` says which one is next, `reveal` brings it into view, and `keep_focus` holds the keys on the list when their item is swiped away.",
             "Keep one `ListScroll` for each list, call its `rest` in the app’s `poll` so a swipe settles, and `reveal` an item when something else selects it.",
             "Everything fits: no arrows, nothing to scroll. It is then a plain row.",
         ],

@@ -1101,6 +1101,14 @@ fn arrow_keys_walk_the_dots_and_an_arrow_points_to_the_current_space() {
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     settle(&mut rt);
     assert_eq!(rt.state.b.active_space, ids[9], "Return goes there");
+    // Swiped away, the dot with the keys hands them to the nearest one shown.
+    let strip = rect_of(&rt, "spaces-strip").unwrap();
+    let ev = WheelEvent::new(2.0 * DOT_SIZE, 0.0).at(strip[0] + 60.0, strip[1] + 14.0).precise(true).phase(GesturePhase::Began);
+    rt.wheel_event(ev);
+    settle(&mut rt);
+    assert_eq!((rt.state.spaces_footer.scroll.first, rt.presented_focus_key()), (4, Some(dot(7).as_str())));
+    rt.update(|s, _| assert!(spaces_footer::step_manual(s, 2)));
+    settle(&mut rt);
     rt.update(|s, _| assert!(spaces_footer::step_manual(s, -6)));
     settle(&mut rt);
     assert_eq!(marked(&rt), ["spaces-next"]);

@@ -22,6 +22,8 @@ const WHEEL_STEP: f32 = 12.0;
 const REST: f64 = 0.06;
 /// The same while the fingers are down: they may rest, but they may also never report lifting.
 const HELD_REST: f64 = 3.0;
+/// Travel (points) by which a swipe has shown whether it goes sideways or up and down.
+const DECIDE: f32 = 4.0;
 /// A flick this slow (points in one event) is as good as over: the row goes on to the next whole item
 /// in one move, instead of stopping first.
 const SLOW: f32 = 3.0;
@@ -122,6 +124,10 @@ pub struct ListScroll {
     since: f64,
     /// Fingers are down on it.
     held: bool,
+    /// How far this swipe has gone, sideways and up or down, until that says which it is; then
+    /// whether it is one up and down, which leaves the row alone to its end.
+    gone: [f32; 2],
+    upright: bool,
     /// When the row settles, or its slide is over.
     rest_at: Option<f64>,
     /// Whether it settles without sliding (reduce motion).
@@ -266,6 +272,14 @@ impl ListScroll {
             // The tail of a swipe the row already settles from.
             return tx.live_only();
         }
+        if ev.phase == GesturePhase::Began && !ev.momentum {
+            (self.gone, self.upright) = ([0.0; 2], false);
+        }
+        if self.gone[0].hypot(self.gone[1]) < DECIDE {
+            self.gone = [self.gone[0] + ev.dx, self.gone[1] + ev.dy];
+            self.upright = self.gone[1].abs() > self.gone[0].abs();
+        }
+        let on = if self.upright { 0.0 } else { on };
         self.still = still;
         let was = (self.at(fit) + left, self.over);
         let to = was.0 + was.1 + on;
@@ -370,6 +384,15 @@ pub fn item_for_key(ev: &KeyEvent, at: usize, total: usize) -> Option<usize> {
         Key::Home => Some(0),
         Key::End => Some(last),
         _ => None,
+    }
+}
+
+/// Keeps the focus on the list when the item that has it leaves the view: it goes to the nearest one
+/// shown. `focused` is that item, `key` an item's key.
+pub fn keep_focus(shown: std::ops::Range<usize>, focused: Option<usize>, key: impl Fn(usize) -> String, tx: &mut Tx) {
+    if let Some(i) = focused.filter(|i| !shown.is_empty() && !shown.contains(i)) {
+        let ring = tx.focus_visible();
+        tx.focus(key(i.clamp(shown.start, shown.end - 1)), ring);
     }
 }
 
@@ -661,6 +684,26 @@ mod tests {
         }
     }
 
+    /// A swipe that sets out up or down leaves the row alone to its end, however it drifts. One that
+    /// sets out sideways keeps the row.
+    #[test]
+    fn a_swipe_is_sideways_or_it_is_not() {
+        use GesturePhase::{Began, Ended, Moved};
+        let fit = Fit::new(10, 4, SIDE, 0.0);
+        let swipe = |s: &mut ListScroll, dx: f32, dy: f32, phase, momentum| {
+            s.go(fit, Move::Wheel(WheelEvent::new(dx, dy).precise(true).phase(phase).momentum(momentum)), false, &mut Tx::default());
+        };
+        let mut s = ListScroll::default();
+        swipe(&mut s, -1.0, -9.0, Began, false);
+        swipe(&mut s, -20.0, -9.0, Moved, false);
+        swipe(&mut s, 0.0, 0.0, Ended, false);
+        swipe(&mut s, -20.0, -4.0, Moved, true);
+        assert_eq!((s.first, s.pull(), s.rest_at), (0, 0.0, None));
+        swipe(&mut s, -9.0, 1.0, Began, false);
+        swipe(&mut s, -6.0, -40.0, Moved, false);
+        assert_eq!(s.at(fit), 15.0);
+    }
+
     /// Fingers that lie still keep the row where they have it, and lifting them settles it.
     #[test]
     fn resting_fingers_keep_the_row() {
@@ -821,7 +864,7 @@ mod tests {
         assert_eq!(turn(WheelEvent::new(0.0, -5.0)), 3, "15 points of a finely turning one");
         assert_eq!(turn(WheelEvent::new(0.0, 0.0)), 3);
         assert_eq!(turn(WheelEvent::new(30.0, 2.0)), 2, "sideways and back");
-        assert_eq!(turn(WheelEvent::new(-3.0, -90.0).precise(true)), 2, "fingers going up move it by their 3 points sideways only");
+        assert_eq!(turn(WheelEvent::new(-3.0, -90.0).precise(true)), 2, "fingers going up leave it alone");
     }
 
     #[test]

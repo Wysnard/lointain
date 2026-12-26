@@ -501,8 +501,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
     );
     // While the dots don't all fit, a swipe anywhere on the foot slides them, down to the window's
-    // edge: a hair above or below them it would change the Space instead.
-    let foot_top = sidebar_plan_height(s, win_h) - if peeking { 6.0 } else { 10.0 } - crate::spaces_footer::FOOTER_HEIGHT - 4.0;
+    // edge: a hair above or below them it would change the Space instead. With the extension dock
+    // above, up to the dock, and what the dots have no use for is the dock's.
+    let foot_top = sidebar_plan_height(s, win_h) - if peeking { 6.0 } else { 10.0 } - crate::spaces_footer::FOOTER_HEIGHT - if has_ext_dock { 10.0 } else { 4.0 };
     let mut c = c
         .foot(dots)
         .over(crate::appearance::panel(s, l, reduced_transparency, win_h).map(|p| drag::nowhere(s, p)))
@@ -514,7 +515,9 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .key("sidebar")
         .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| {
             let on_foot = ev.y >= foot_top && !s.sidebar_keys.is_on();
-            on_foot && crate::spaces_footer::on_move(s, Move::Wheel(ev), reduced_motion, tx) || crate::space_swipe::on_wheel(s, ev, reduced_motion, tx)
+            on_foot && crate::spaces_footer::on_move(s, Move::Wheel(ev), reduced_motion, tx)
+                || on_foot && has_ext_dock && ev.y < foot_top + 10.0 && crate::extensions::on_dock_move(s, Move::Wheel(ev), reduced_motion, tx)
+                || crate::space_swipe::on_wheel(s, ev, reduced_motion, tx)
         });
     if s.sidebar_keys.is_on() {
         c = c.on_key(crate::sidebar_keys::on_key);

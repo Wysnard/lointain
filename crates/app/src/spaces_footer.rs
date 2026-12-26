@@ -392,8 +392,12 @@ pub(crate) fn on_move(s: &mut State, what: Move, still: bool, tx: &mut Tx) -> bo
         return true;
     }
     let used = s.spaces_footer.scroll.go(w.fit(), what, still, tx);
-    if s.spaces_footer.scroll.range(w.fit()).start != w.offset {
+    let shown = s.spaces_footer.scroll.range(w.fit());
+    if shown.start != w.offset {
         dots_moved(s);
+        let dot = |i: usize| format!("space-{}", s.b.spaces[i].id.0);
+        let focused = tx.focused().and_then(|k| (0..w.total).find(|i| k == dot(*i)));
+        horizontal_list::keep_focus(shown, focused, dot, tx);
     }
     used
 }
@@ -811,14 +815,20 @@ fn hint(b: El, label: &str, what: Option<crate::extensions::Hint>, dock_above: b
 }
 
 /// What the footer adds to an arrow of the list: its tooltip, and what a drag held over it does.
-fn on_arrow(s: &State, dir: i8, enabled: bool, dock_above: bool, mut btn: El) -> El {
+fn on_arrow(s: &State, dir: i8, enabled: bool, current: bool, dock_above: bool, mut btn: El) -> El {
     let dragging = s.drag.is_some();
     let any_drag = dragging || s.spaces_footer.is_reordering();
     btn = btn.transition(Transition::none()).instant_changes();
     if enabled && any_drag {
         btn = btn.cursor(Cursor::Grabbing);
     } else if enabled {
-        btn = hint(btn, if dir < 0 { "Previous Spaces" } else { "Next Spaces" }, None, dock_above);
+        let name = match (dir < 0, current) {
+            (true, false) => "Previous Spaces",
+            (true, true) => "Previous Spaces, with the current one",
+            (false, false) => "Next Spaces",
+            (false, true) => "Next Spaces, with the current one",
+        };
+        btn = hint(btn, name, None, dock_above);
     }
     if dragging {
         // Accept every sidebar/history drag payload so holding over an enabled arrow auto-scrolls
@@ -1210,7 +1220,10 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         .here(here, here_ink)
         // A drop aimed at a dot must find it where it is drawn, so the row does not slide then.
         .still(any_drag)
-        .arrows(|dir, b| on_arrow(s, dir as i8, if dir < 0 { w.can_prev } else { w.can_next }, dock_above, b))
+        .arrows(|dir, b| {
+            let (ready, current) = if dir < 0 { (w.can_prev, here < Some(w.offset)) } else { (w.can_next, here >= Some(w.range().end)) };
+            on_arrow(s, dir as i8, ready, current && here.is_some(), dock_above, b)
+        })
         .on_move(move |s: &mut State, what, tx| on_move(s, what, reduced_motion, tx))
         .key("spaces-strip")
         .on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_key(s, ev, tx))

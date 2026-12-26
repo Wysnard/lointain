@@ -760,10 +760,14 @@ fn on_dock_key(s: &mut State, ev: &rune::KeyEvent, reduced_motion: bool, tx: &mu
 }
 
 /// A chevron pressed, or a wheel or swipe over the row. With nothing to scroll the wheel passes on.
-fn on_dock_move(s: &mut State, what: Move, still: bool, tx: &mut rune::Tx) -> bool {
+pub(crate) fn on_dock_move(s: &mut State, what: Move, still: bool, tx: &mut rune::Tx) -> bool {
     let w = dock_window(s);
     let used = s.ext_dock.scroll.go(w.list(), what, still, tx);
-    dock_moved(s, w);
+    if dock_moved(s, w) {
+        let button = |i: usize| format!("ext-{}", dock_extensions(s)[i].id);
+        let focused = tx.focused().and_then(|k| (0..w.total).find(|i| k == button(*i)));
+        horizontal_list::keep_focus(dock_window(s).range(), focused, button, tx);
+    }
     used
 }
 
@@ -987,7 +991,6 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
         .h(DOCK_BUTTON)
         .pl(w.lead)
         .center_y()
-        .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_move(s, Move::Wheel(ev), reduced_motion, tx))
         .on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| on_dock_key(s, ev, reduced_motion, tx))
         .child(window);
 
@@ -998,6 +1001,8 @@ pub fn dock(s: &State, l: &crate::look::Look, reduced_motion: bool) -> Option<ru
             .w_full()
             .h(DOCK_HEIGHT)
             .shrink_by(0.0)
+            // Its heading too: a swipe a hair above the row would change the Space.
+            .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_move(s, Move::Wheel(ev), reduced_motion, tx))
             .child(hairline)
             .child(el().h(4.0))
             .child(head)
@@ -1599,6 +1604,24 @@ mod tests {
         });
         rt.frame(1.0);
         assert_eq!(rt.state.ext_dock.scroll.first, 0, "a popup opened away from the dock brings its button in");
+    }
+
+    /// A sideways swipe on the dock's heading, its row or the gap under it slides the row, and changes
+    /// no Space.
+    #[test]
+    fn a_swipe_anywhere_on_the_dock_slides_it() {
+        for at in ["heading", "row", "gap"] {
+            let (mut rt, _) = whole_app(12);
+            let space = rt.state.b.active_space;
+            let dock = rect_of(&rt, "/extensions").unwrap();
+            let y = dock[1] + match at { "heading" => 12.0, "row" => 40.0, _ => dock[3] + 5.0 };
+            for (dx, phase) in [(-60.0, rune::GesturePhase::Began), (-200.0, rune::GesturePhase::Moved), (0.0, rune::GesturePhase::Ended)] {
+                rt.wheel_event(rune::WheelEvent::new(dx, 0.0).precise(true).phase(phase).at(dock[0] + 90.0, y));
+                rt.frame(1.0 / 60.0);
+            }
+            rt.frame(1.0);
+            assert_eq!((rt.state.ext_dock.scroll.first, rt.state.b.active_space), (5, space), "{at}");
+        }
     }
 
     /// F2: Return on a focused chevron walks to its end and stays there, focus included.
