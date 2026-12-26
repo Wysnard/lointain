@@ -8,6 +8,7 @@ pub mod agent_pill;
 pub mod bar;
 pub mod button;
 pub mod card;
+pub mod code;
 pub mod color_picker;
 pub mod dialog;
 pub mod dropdown;

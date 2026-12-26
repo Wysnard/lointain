@@ -1,0 +1,14 @@
+[
+ {"file": "crates/ui/src/code.rs", "find": "at += s[at..].chars().next().map_or(0, char::len_utf8);", "replace": "at += 1;", "why": "an escaped character of several bytes is cut"},
+ {"file": "crates/ui/src/code.rs", "find": "let end = at + len.max(c.len_utf8());", "replace": "let end = at + len.max(1);", "why": "a character of several bytes is cut"},
+ {"file": "crates/ui/src/code.rs", "find": "depth = if open < close { depth + 1 } else { depth - 1 };", "replace": "depth = if open < close { depth } else { depth - 1 };", "why": "a comment inside a comment ends both"},
+ {"file": "crates/ui/src/code.rs", "find": "at = (open.min(close) + 2).min(s.len());", "replace": "at = open.min(close) + 2;", "why": "a comment that never ends runs past the code"},
+ {"file": "crates/ui/src/code.rs", "find": ".nth(lines - 1)", "replace": ".nth(lines)", "why": "folded, one line too many shows"},
+ {"file": "crates/ui/src/code.rs", "find": "    let code = code.strip_suffix('\\n').unwrap_or(code);\n    code.match", "replace": "    let code = code.trim();\n    code.match", "why": "what shows is not the start of the code"},
+ {"file": "crates/ui/src/code.rs", "find": "(Some(Mark::Text), until(s, 1, \"\\\"\", true)),\n        '\\'' => {", "replace": "(Some(Mark::Text), until(s, 1, \"\\\"\", false)),\n        '\\'' => {", "why": "an escaped quote ends the text"},
+ {"file": "crates/ui/src/code.rs", "find": "_ => (None, 1 + word(&s[1..])),", "replace": "_ => (Some(Mark::Text), until(s, 1, \"'\", false)),", "why": "a lifetime starts a text"},
+ {"file": "crates/ui/src/code.rs", "find": "'[' if fresh && mind.depth == 0 =>", "replace": "'[' if fresh =>", "why": "a list inside a list is taken for a table"},
+ {"file": "crates/ui/src/code.rs", "find": "if !fresh || one.contains(['=', '>', '<']) || c == '$' {", "replace": "if !fresh || c == '$' {", "why": "a variable set before the command is taken for it"},
+ {"file": "crates/ui/src/code.rs", "find": "if one.ends_with(['>', '<']) && s[len..].starts_with('&') {", "replace": "if false {", "why": "the 1 of 2>&1 is taken for a command"},
+ {"file": "crates/ui/src/code.rs", "find": "code.replace(\"\\r\\n\", \"\\n\").replace(OTHER, \"\\n\")", "replace": "code.replace(OTHER, \"\\n\")", "why": "a Windows line end counts as two lines"}
+]

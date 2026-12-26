@@ -9,6 +9,7 @@ use lointain_ui::button::Button;
 use lointain_ui::dialog::Dialog;
 use rune::{App, AppSpec, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, el};
 
+use crate::play::RUST;
 use crate::{Docs, app, live_bar, pages};
 
 /// Only drawn: nothing in them answers a press or a key by itself. A tab row's and a tile's presses
@@ -123,6 +124,20 @@ fn button() {
     assert_eq!(rt.state.play.presses, 1, "a disabled button does nothing");
     rt.click("look-night");
     assert!(rt.state.night);
+}
+
+/// A change that writes several lines of the code lights them all, and nothing else.
+#[test]
+fn a_change_lights_the_code_it_wrote() {
+    let mut rt = open("button");
+    assert!(rt.state.play.lit.is_empty(), "nothing has changed yet");
+    click(&mut rt, "play-destructive");
+    let code = at(&rt, "play-code").text.unwrap();
+    let lit: Vec<&str> = rt.state.play.lit.iter().map(|n| code.lines().nth(n - 1).unwrap().trim()).collect();
+    assert_eq!(lit, ["Button::new(l, \"Delete\")", ".danger()"]);
+    click(&mut rt, "play-size-large");
+    let code = at(&rt, "play-code").text.unwrap();
+    assert_eq!(rt.state.play.lit.iter().map(|n| code.lines().nth(n - 1).unwrap().trim()).collect::<Vec<_>>(), [".large()"]);
 }
 
 #[test]
@@ -374,6 +389,70 @@ fn empty_state() {
     let mut rt = open("empty-state");
     click(&mut rt, "play-live");
     assert_eq!(rt.state.play.presses, 1);
+}
+
+/// Answers the one thing waiting for the clipboard, and says what it was.
+fn copied(rt: &mut Runtime<Docs>, taken: bool) -> Option<String> {
+    let write = rt.take_copy_request()?;
+    let words = write.content().text().to_string();
+    rt.complete_copy(write.id().unwrap(), if taken { Ok(()) } else { Err(rune::CopyError::Failed("no".into())) });
+    rt.frame(1.0);
+    rt.frame(1.0);
+    Some(words)
+}
+
+#[test]
+fn code_block() {
+    let mut rt = open("code-block");
+    let shown = |rt: &Runtime<Docs>| at(rt, "play-live-code").text.unwrap();
+    let said = |rt: &Runtime<Docs>| at(rt, "play-live-copy").label.unwrap();
+    assert_eq!(shown(&rt), RUST);
+
+    // Folded, it shows whole lines from the start, and Copy still takes all of it.
+    click(&mut rt, "play-folded");
+    assert_eq!(shown(&rt), RUST.lines().take(3).collect::<Vec<_>>().join("\n"));
+    click(&mut rt, "play-live-copy");
+    assert_eq!(copied(&mut rt, false).as_deref(), Some(RUST), "a click");
+    assert_eq!(said(&rt), "Copy tabs.rs", "the clipboard said no, so it is not copied");
+    press(&mut rt, Key::Enter);
+    assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "Return");
+    assert_eq!(said(&rt), "Copied tabs.rs");
+    press(&mut rt, space());
+    assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "Space");
+
+    // The button under it opens and folds it.
+    assert_eq!(at(&rt, "play-live-more").label.as_deref(), Some("Show all 7 lines"));
+    click(&mut rt, "play-live-more");
+    assert_eq!(shown(&rt), RUST);
+    click(&mut rt, "play-live-copy");
+    assert_eq!(copied(&mut rt, true).as_deref(), Some(RUST), "open, the same");
+    click(&mut rt, "play-live-more");
+    click(&mut rt, "play-live-more");
+    press(&mut rt, Key::Enter);
+    assert_eq!(shown(&rt).lines().count(), 3, "Return folds it again");
+    click(&mut rt, "play-folded");
+
+    // The numbers and the lit line are on their lines: each line is a seventh of the code.
+    click(&mut rt, "play-numbers");
+    let ([_, y, _, h], [_, ny, _, nh], [_, top, _, band]) = (at(&rt, "play-live-code").rect, at(&rt, "play-live-numbers").rect, at(&rt, "play-live-lit-4").rect);
+    assert_eq!((ny, nh), (y, h), "as many numbers as lines, from the first");
+    assert!((top - (y + h / 7.0 * 3.0)).abs() < 0.5 && (band - h / 7.0).abs() < 0.5, "line 4 is lit: {top}, {band} in {y}, {h}");
+    click(&mut rt, "play-folded");
+    assert!(!rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("play-live-lit-4")), "a line that is folded away is not lit");
+
+    // The line of code that a switch wrote is lit, and none when it took one away.
+    click(&mut rt, "play-folded");
+    let lit = |rt: &Runtime<Docs>| rt.elements().iter().find(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("play-lit-"))).and_then(|e| e.key.clone());
+    assert_eq!(lit(&rt), None, "a line went away");
+    click(&mut rt, "play-folded");
+    let line = at(&rt, "play-code").text.unwrap().lines().position(|l| l.contains(".fold(")).unwrap() + 1;
+    assert_eq!(lit(&rt), Some(format!("play-lit-{line}")));
+
+    // Another language, and no Copy button once it has none.
+    click(&mut rt, "play-language-toml");
+    assert!(shown(&rt).starts_with("# How long"));
+    click(&mut rt, "play-copy button");
+    assert!(!rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("play-live-copy")));
 }
 
 // ---- Over the page ------------------------------------------------------------------------------

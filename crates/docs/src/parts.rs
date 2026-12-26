@@ -1,12 +1,9 @@
-//! What the page is built from besides the shared components: headings, words with code in them, a
-//! block of code, and a table.
+//! What the page is built from besides the shared components: headings, words with code in them,
+//! an example with its code, and a table.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
-
-use lointain_ui::button::Button;
-use lointain_ui::{Look, mix_oklab};
-use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
+use lointain_ui::Look;
+use lointain_ui::code::CodeBlock;
+use rune::{Color, El, Span, TextStyle, col, el, rich, row, text};
 
 use crate::{Docs, source};
 
@@ -59,50 +56,6 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
     rich(plain, spans).font(l.font(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
 }
 
-fn painted(l: &Look, code: &str) -> Vec<Span> {
-    let pull = |c: Color| mix_oklab(c, l.ink, if l.dark { 0.15 } else { 0.35 });
-    let (string, name, number) = (pull(l.query_tone().ink), pull(l.command_tone().ink), pull(l.danger_tone().ink));
-    let bytes = code.as_bytes();
-    let (mut spans, mut i) = (Vec::new(), 0);
-    while i < bytes.len() {
-        let start = i;
-        let word = |i: &mut usize| while *i < bytes.len() && (bytes[*i].is_ascii_alphanumeric() || matches!(bytes[*i], b'_' | b'.') && bytes[start].is_ascii_digit() || bytes[*i] == b'_') { *i += 1 };
-        match bytes[i] {
-            b'"' => {
-                i += 1;
-                while i < bytes.len() && bytes[i] != b'"' {
-                    i += 1;
-                }
-                i = (i + 1).min(bytes.len());
-                spans.push(Span::new(start, i).color(string));
-            }
-            b if b.is_ascii_digit() => {
-                word(&mut i);
-                spans.push(Span::new(start, i).color(number));
-            }
-            b if b.is_ascii_alphabetic() => {
-                word(&mut i);
-                if b.is_ascii_uppercase() || matches!(&code[start..i], "true" | "false" | "let") {
-                    spans.push(Span::new(start, i).color(name));
-                }
-            }
-            _ => i += 1,
-        }
-    }
-    spans
-}
-
-fn painted_cached(l: &Look, code: &str) -> Vec<Span> {
-    static CACHE: OnceLock<Mutex<HashMap<(bool, String), Vec<Span>>>> = OnceLock::new();
-    let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
-    let key = (l.dark, code.to_string());
-    if let Some(spans) = map.get(&key) {
-        return spans.clone();
-    }
-    let spans = painted(l, code);
-    map.insert(key, spans.clone());
-    spans
-}
 /// How much of a long example shows before "Show all".
 const SHORT: usize = 5;
 
@@ -128,32 +81,17 @@ pub fn stage(w: Width, live: El, min_h: f32) -> El {
     row().w_full().min_h(min_h).px(pad).py(28.0).center().child(live)
 }
 
-/// Code with its Copy button. More than a few lines show their start, until asked for all.
+/// Code with its Copy button, for inside a frame. A browser that gets only the HTML has no use for
+/// the button, so there it has none.
+pub fn listing<'a>(s: &Docs, l: &'a Look, name: &'static str, code: String) -> CodeBlock<'a> {
+    let block = CodeBlock::new(l, name, code).bare(true);
+    if crate::web::is_static_export() { block } else { block.copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name)) }
+}
+
+/// The same, and more than a few lines show their start, until asked for all. The HTML shows all.
 pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
-    let static_export = crate::web::is_static_export();
-    let lines = code.lines().count();
-    let (long, all) = (lines > SHORT + 1, static_export || s.code.contains(name));
-    let shown = if long && !all { code.lines().take(SHORT).collect::<Vec<_>>().join("\n") } else { code.clone() };
-    let font = TextStyle::new(13.0, 400.0).lh(22.0).mono();
-    let words = rich(shown.clone(), painted_cached(l, &shown)).font(font).color(l.ink).selectable(true);
-    let mut top = row().w_full().min_w(0.0).gap(12.0).items_start()
-        .child(row().key(format!("{name}-scroll")).grow(1.0).w(0.0).min_w(0.0).scroll_x().child(words));
-    if !static_export {
-        let copy = Button::new(l, if s.copied == Some(name) { "Copied" } else { "Copy" }).small().quiet().press(move |_: &mut Docs, tx: &mut Tx| {
-            tx.copy_then(code.clone(), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(name));
-        });
-        top = top.child(copy.key(format!("{name}-copy")).mt(-4.0).mr(-6.0));
-    }
-    let mut block = col().w_full().min_w(0.0).px(18.0).py(16.0).gap(8.0).items_start().child(top);
-    if long && !static_export {
-        let more = Button::new(l, if all { "Show less".to_string() } else { format!("Show all {lines} lines") }).small().quiet().press(move |s: &mut Docs, _: &mut Tx| {
-            if !s.code.remove(name) {
-                s.code.insert(name);
-            }
-        });
-        block = block.child(more.key(format!("{name}-more")).ml(-10.0));
-    }
-    block
+    let block = listing(s, l, name, code);
+    if crate::web::is_static_export() { block.view() } else { block.fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name)).view() }
 }
 
 /// The live component with the code that makes it, in one frame.

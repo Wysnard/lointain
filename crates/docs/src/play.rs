@@ -4,6 +4,7 @@
 use lointain_ui::bar::{self, ResultRow};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::card::{Card, ControlRow, EmptyState};
+use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
@@ -18,7 +19,7 @@ use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, icon, row, text};
 
-use crate::Docs;
+use crate::{Docs, pages};
 use crate::live_bar::{self, LiveBar};
 use crate::live_pill::{self, LivePill};
 use crate::live_side::{self, LiveSide};
@@ -58,6 +59,8 @@ pub struct Play {
     pub kept: String,
     error: bool,
     pub presses: u32,
+    /// The lines of its code that the last change wrote.
+    pub lit: Vec<usize>,
     pub bar: LiveBar,
     pub side_bar: LiveSide,
     pub pill: LivePill,
@@ -75,8 +78,21 @@ fn named(l: &Look, name: &str, control: El) -> El {
     row().gap(12.0).h(34.0).center_y().child(words).child(control)
 }
 
+/// Changes the preview, and lights the lines of its code that are new.
+fn change(s: &mut Docs, f: impl FnOnce(&mut Play)) {
+    let code = |s: &Docs| pages::ALL[s.page].play.map_or(String::new(), |shown| shown(s, &s.look()).code);
+    let before = code(s);
+    f(&mut s.play);
+    s.play.lit = new_lines(&before, &code(s));
+}
+
+/// The lines of `after` that `before` does not have, counted from 1.
+fn new_lines(before: &str, after: &str) -> Vec<usize> {
+    (1..).zip(after.lines()).filter(|(_, line)| !before.lines().any(|b| b == *line)).map(|(n, _)| n).collect()
+}
+
 fn flip(l: &Look, name: &'static str, on: bool, f: fn(&mut Play)) -> El {
-    let control = Switch::new(l, name).on(on).press(move |s: &mut Docs, _: &mut Tx| f(&mut s.play));
+    let control = Switch::new(l, name).on(on).press(move |s: &mut Docs, _: &mut Tx| change(s, f));
     named(l, name, control.key(format!("play-{}", name.to_lowercase())))
 }
 
@@ -88,11 +104,12 @@ fn variant(l: &Look, now: Variant) -> El {
     };
     let options = [("primary", "Primary"), ("secondary", "Secondary"), ("quiet", "Quiet")];
     named(l, "Variant", Segmented::new(l, "play-variant").options(options).current(now).pick(|s: &mut Docs, v, _| {
-        s.play.variant = Some(match v {
+        let now = match v {
             "primary" => Variant::Primary,
             "quiet" => Variant::Quiet,
             _ => Variant::Secondary,
-        })
+        };
+        change(s, |p| p.variant = Some(now));
     }))
 }
 
@@ -232,11 +249,12 @@ fn sizes(l: &Look, now: Size) -> El {
         Size::Large => "large",
     };
     named(l, "Size", Segmented::new(l, "play-size").options([("small", "Small"), ("medium", "Medium"), ("large", "Large")]).current(word).pick(|s: &mut Docs, v, _| {
-        s.play.size = match v {
+        let now = match v {
             "small" => Size::Small,
             "large" => Size::Large,
             _ => Size::Medium,
-        }
+        };
+        change(s, |p| p.size = now);
     }))
 }
 
@@ -485,6 +503,56 @@ pub fn empty_state(s: &Docs, l: &Look) -> Shown {
             flip(l, "Words", p.many, |p| p.many = !p.many),
             flip(l, "Button", !p.keys, |p| p.keys = !p.keys),
             flip(l, "Compact", p.small, |p| p.small = !p.small),
+        ],
+    }
+}
+
+/// What the code block of the page shows, in each language: its name, its lines, the one to light.
+pub const RUST: &str = "/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();\n    self.tabs.push(Tab::new(id, url));\n    self.active = Some(id); // the one on screen\n    id\n}";
+const TOML: &str = "# How long a tab waits before it sleeps.\n[tabs]\nsleep_after = 30 # minutes\nrestore = true\n\n[search]\nname = \"DuckDuckGo\"\nurl = \"https://duckduckgo.com/?q={}\"\n\n[font]\nfamily = \"Inter\"";
+const SHELL: &str = "# The docs, built and opened here.\nscripts/docs.sh --web\ncd target/docs-web/site\npython3 -m http.server 8000 &\nopen \"http://localhost:8000\"";
+const LIVE: &str = "play-live";
+
+pub fn code_block(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let (now, lang, name, code, line) = match p.side {
+        "toml" => ("toml", Lang::Toml, "config.toml", TOML, 3),
+        "shell" => ("shell", Lang::Shell, "Terminal", SHELL, 2),
+        _ => ("rust", Lang::Rust, "tabs.rs", RUST, 4),
+    };
+    let mut b = CodeBlock::new(l, LIVE, code).lang(lang).numbers(p.many);
+    if !p.icon {
+        b = b.title(name);
+    }
+    if !p.on {
+        b = b.lit(&[line]);
+    }
+    if p.small {
+        b = b.fold(3, s.code.contains(LIVE), |s: &mut Docs, _| s.unfold(LIVE));
+    }
+    if !p.keys {
+        b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.copied = done.then_some(LIVE));
+    }
+    let (lang_call, title, lit) = (format!(".lang(Lang::{lang:?})"), format!(".title({name:?})"), format!(".lit(&[{line}])"));
+    let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| change(s, |p| p.side = v));
+    Shown {
+        live: b.view(),
+        code: chain("CodeBlock::new(l, \"open\", code)".into(), &[
+            (lang != Lang::Rust, &lang_call),
+            (!p.icon, &title),
+            (p.many, ".numbers(true)"),
+            (!p.on, &lit),
+            (p.small, ".fold(3, s.open, |s: &mut State, _| s.open = !s.open)"),
+            (!p.keys, ".copy(s.copied, |s: &mut State, done| s.copied = done)"),
+            (true, ".view()"),
+        ]),
+        choices: vec![named(l, "Language", languages)],
+        switches: vec![
+            flip(l, "Title", !p.icon, |p| p.icon = !p.icon),
+            flip(l, "Numbers", p.many, |p| p.many = !p.many),
+            flip(l, "Lit line", !p.on, |p| p.on = !p.on),
+            flip(l, "Folded", p.small, |p| p.small = !p.small),
+            flip(l, "Copy button", !p.keys, |p| p.keys = !p.keys),
         ],
     }
 }
@@ -827,7 +895,7 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
     let mut pairs = col().gap(4.0);
     let mut left = switches.into_iter();
     while let Some(a) = left.next() {
-        let mut both = row().gap(24.0).child(a);
+        let mut both = row().gap(4.0).flex_wrap().child(a.mr(20.0));
         if let Some(b) = left.next() {
             both = both.child(b);
         }
@@ -838,6 +906,7 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
     if !still {
         inside.push(controls);
     }
-    inside.push(parts::code(s, l, NAME, code));
+    // Never folded: the line that changed is always in sight.
+    inside.push(parts::listing(s, l, NAME, code).lit(&s.play.lit).view());
     parts::frame(l, NAME, inside).role("group").label("Try it")
 }

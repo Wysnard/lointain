@@ -1,0 +1,7 @@
+[
+ {"file": "crates/ui/src/code.rs", "find": "let code = self.code.clone();", "replace": "let code = head(&self.code, 3).to_string();", "why": "Copy takes only what shows"},
+ {"file": "crates/ui/src/code.rs", "find": "done(s, copied.is_ok())", "replace": "done(s, { let _ = copied; true })", "why": "it says Copied when the clipboard refused"},
+ {"file": "crates/ui/src/code.rs", "find": "PAD_Y + LINE * (n - 1) as f32", "replace": "PAD_Y + LINE * *n as f32", "why": "the line under the right one is lit"},
+ {"file": "crates/ui/src/code.rs", "find": ".filter(|n| (1..=lines).contains(*n))", "replace": ".filter(|n| **n > 0)", "why": "a line that is folded away is lit"},
+ {"file": "crates/ui/src/code.rs", "find": "Some((lines, false, _)) => head", "replace": "Some((lines, true, _)) => head", "why": "open and folded are swapped"}
+]
