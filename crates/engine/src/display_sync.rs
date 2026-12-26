@@ -41,6 +41,31 @@ pub enum DisplayTrigger {
     OcclusionChanged,
 }
 
+/// When macOS's full-screen strip (the title bar it slides down with the menu bar) is hidden, from
+/// the same events. It fails open: whatever is not surely full screen has the strip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StripGate {
+    hidden: bool,
+}
+
+impl StripGate {
+    pub const fn new() -> Self {
+        Self { hidden: false }
+    }
+
+    /// Whether the strip is to be hidden after `trigger`. Entering waits for macOS to be done, as an
+    /// entry that fails says nothing. Leaving gives the strip back at once: its buttons are the
+    /// window's own, and AppKit carries them back into it.
+    pub fn on_trigger(&mut self, trigger: DisplayTrigger) -> bool {
+        match trigger {
+            DisplayTrigger::DidEnterFullScreen => self.hidden = true,
+            DisplayTrigger::WillEnterFullScreen | DisplayTrigger::WillExitFullScreen | DisplayTrigger::DidExitFullScreen => self.hidden = false,
+            _ => {}
+        }
+        self.hidden
+    }
+}
+
 /// Concrete resync actions the macOS engine should execute immediately for visible pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResyncPlan {

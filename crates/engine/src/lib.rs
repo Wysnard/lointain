@@ -2441,6 +2441,8 @@ thread_local! {
     static PAGES_IGNORE_MOUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Pure display/Space/fullscreen resync state machine for macOS parent notifications.
     static DISPLAY_SYNC: RefCell<display_sync::DisplaySyncState> = const { RefCell::new(display_sync::DisplaySyncState::new()) };
+    /// Whether macOS's full-screen strip is hidden.
+    static STRIP_GATE: std::cell::Cell<display_sync::StripGate> = const { std::cell::Cell::new(display_sync::StripGate::new()) };
 }
 
 /// Coalesces the single bounded post-transition settle pass scheduled after a display/Space switch.
@@ -2504,6 +2506,16 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
         return;
     }
     let Some(p) = parent() else { return };
+    if STRIP_GATE.with(|g| {
+        let mut gate = g.get();
+        let hidden = gate.on_trigger(trigger);
+        g.set(gate);
+        hidden
+    }) {
+        mac::full_screen_strip::hide(&p);
+    } else {
+        mac::full_screen_strip::show();
+    }
     let snap = mac::parent_snapshot(&p);
     let plan = DISPLAY_SYNC.with(|d| {
         let Ok(mut s) = d.try_borrow_mut() else {
