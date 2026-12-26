@@ -113,7 +113,7 @@ fn the_keys_start_on_the_current_tab_and_walk_every_row_as_drawn() {
     let want = [vec![Row::Tab(d.pin), Row::Tab(d.kept), Row::Folder(d.folder)], d.in_folder.iter().chain(&d.loose).map(|t| Row::Tab(*t)).collect()].concat();
     assert_eq!(all, want);
     // In the order they are drawn, top to bottom.
-    let y = |r: &Row| rect_of(&d.rt, &match r { Row::Folder(f) => format!("folder-{}", f.0), Row::Tab(t) if *t == d.pin => format!("pin-{}", t.0), Row::Tab(t) => format!("tab-{}", t.0), Row::Answer(f, ..) | Row::Button(f, _) | Row::Act(f, _) => format!("folder-run-{}", f.0) }).unwrap()[1];
+    let y = |r: &Row| rect_of(&d.rt, &match r { Row::Folder(f) => format!("folder-{}", f.0), Row::Tab(t) if *t == d.pin => format!("pin-{}", t.0), Row::Tab(t) => format!("tab-{}", t.0) }).unwrap()[1];
     assert!(all.windows(2).all(|w| y(&w[0]) < y(&w[1])));
 
     d.key(Key::Home);

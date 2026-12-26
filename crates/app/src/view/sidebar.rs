@@ -14,7 +14,7 @@ use super::agent_row;
 use super::row_motion;
 use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, space_dot_near_item};
 use super::rows::{kept_tab_row, row_slot, split_row};
-use super::{address_cow, hand, icon_button, nav_sidebar_button, sidebar_on_right};
+use super::{address_cow, folder_holds, folder_peek, hand, icon_button, nav_sidebar_button, sidebar_on_right};
 
 // ---- Sidebar column -----------------------------------------------------------------------------
 
@@ -900,7 +900,10 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     let confirm = IconButton::new(l, &icons::CHECK, "Save folder").small().secondary().press(|s: &mut State, tx: &mut rune::Tx| {
         s.commit_folder_editor(tx);
     }).key("folder-editor-save");
-    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border)
+    let sp = s.b.current();
+    let renamed = ed.folder.and_then(|fid| sp.folder(fid));
+    let own = renamed.filter(|f| f.color.is_some()).map(|f| crate::look::color(f.color(sp, &s.theme)));
+    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border, own, renamed.is_some_and(|f| f.open))
         .key("folder-editor")
         .child(field)
         .child(confirm);
@@ -1137,23 +1140,13 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 None => format!("{}, answered by {}", f.name, called_within(&o.agent)),
             },
             Some(o) if o.done => match crate::agent_rows::unanswered(f) {
-                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped: keep it or let it go", f.name),
-                Some(_) => format!("{}, {} did not finish: keep it or let it go", f.name, called_within(&o.agent)),
-                None => format!("{}, handed back by {}: keep it or let it go", f.name, called_within(&o.agent)),
+                Some(lointain_core::agent_task::Outcome::Stopped) => format!("{}, stopped", f.name),
+                Some(_) => format!("{}, {} did not finish", f.name, called_within(&o.agent)),
+                None => format!("{}, handed back by {}", f.name, called_within(&o.agent)),
             },
             Some(o) => format!("{}, {} is working in it", f.name, called_within(&o.agent)),
             None => f.name.clone(),
         };
-        let chev_btn = ui_sidebar::folder_chevron(l, is_open)
-            .key(format!("folder-chev-{}", fid.0))
-            .role("button")
-            .label(if is_open { "Collapse folder" } else { "Expand folder" })
-            .cursor(hand(s, Cursor::Pointer))
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                s.toggle_folder(fid);
-                if reduced_motion { tx.instant(); } else { tx.animated(); }
-            });
-
         let mut row_el = ui_sidebar::tab_row(s.theme.layout.row_height, s.theme.radius.control)
             .key(format!("folder-{}", fid.0))
             .role("button")
@@ -1214,11 +1207,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             row_el = ui_sidebar::keys_on(row_el, l, false);
         }
 
-        row_el = row_el
-            .child(chev_btn)
-            .child(ui_sidebar::folder_body(l, f.name.clone(), own_color, hovered || chosen));
+        row_el = row_el.child(ui_sidebar::folder_body(l, f.name.clone(), own_color, is_open, hovered || chosen));
         // An agent's folder: the time and a spark while its run is on, a check once handed back.
-        // What it is doing, asking or found is under the header (`agent_row.rs`).
+        // What it does, asks and found is its pill's (`agent_pill.rs`).
         let run = crate::agent_rows::running(s, f);
         let going = run.is_some();
         if let Some(mark) = agent_row::mark(l, fid, f, run.as_ref()) {
@@ -1235,10 +1226,15 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 .press_on_return()
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx));
             row_el = row_el.child(more);
-        } else if !is_open && !going {
-            row_el = row_el.child(
-                ui_sidebar::folder_count(l, member_count)
-                    .key(format!("folder-count-{}", fid.0))
+        }
+        // After the menu's button, so the icons stay where they are when it comes, and still fold.
+        let room = s.theme.layout.sidebar_width - 2.0 * ui_sidebar::PAD - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
+        if !is_open && !going && let Some(peek) = folder_peek(s, l, f, room) {
+            let holds = folder_holds(s, f);
+            row_el = row_el.description(holds.clone()).child(
+                peek.key(format!("folder-peek-{}", fid.0))
+                    .label(if member_count == 1 { "1 tab".to_string() } else { format!("{member_count} tabs") })
+                    .help(holds)
                     .transition(Transition::none()),
             );
         }
@@ -1283,7 +1279,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 }
             },
         );
-        el().w_full().py(drag::ROW_PAD_Y).child(row_el)
+        ui_sidebar::tab_cell(row_el, false, false)
     };
     // The row and the field that renames it take each other's place on one frame.
     let header = header.instant_entrances().child_exit(Transition::none());
@@ -1296,11 +1292,6 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         .transition(if dragging { Transition::none() } else { motion.open() })
         .child(header);
     block = motion.leaving(block);
-    if !renaming_this
-        && let Some(under) = agent_row::under(s, l, f, crate::agent_rows::running(s, f))
-    {
-        block = block.child(if dragging_this { under.opacity(0.4) } else { under });
-    }
     if is_open {
         let drag_over = s.drag.and_then(|d| d.over);
         let mut child_els: Vec<El> = Vec::new();
@@ -1331,7 +1322,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     && matches!(drag_over, Some(Spot::FolderTab { folder, gap, on_header: false }) if folder == fid && gap == c_idx)
                     && s.dragging() != Some(tid)
                 {
-                    child_els.push(thin_insert_line(s, l, format!("fline-{}-{c_idx}", fid.0), 16.0));
+                    child_els.push(thin_insert_line(s, l, format!("fline-{}-{c_idx}", fid.0), ui_sidebar::NESTED));
                 }
                 let mut r = kept_tab_row(s, l, look_key, tid, active == Some(tid), false, true);
                 if multi_drag {
@@ -1339,7 +1330,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         r = r.child(crate::selection_drag::reorder_insert_guide(
                             insert_line_color(s, l),
                             format!("fmulti-{}-{c_idx}", fid.0),
-                            16.0,
+                            ui_sidebar::NESTED,
                             false,
                         ));
                     } else if c_idx + 1 == f.tabs.len()
@@ -1348,7 +1339,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         r = r.child(crate::selection_drag::reorder_insert_guide(
                             insert_line_color(s, l),
                             format!("fmulti-{}-end", fid.0),
-                            16.0,
+                            ui_sidebar::NESTED,
                             true,
                         ));
                     }
@@ -1397,23 +1388,19 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             if !multi_drag
                 && matches!(drag_over, Some(Spot::FolderTab { folder, gap, on_header: false }) if folder == fid && gap == f.tabs.len())
             {
-                child_els.push(thin_insert_line(s, l, format!("fline-{}-end", fid.0), 16.0));
+                child_els.push(thin_insert_line(s, l, format!("fline-{}-end", fid.0), ui_sidebar::NESTED));
             }
         }
         let len = f.tabs.len();
-        let mut children_box = col()
+        let children_box = if f.tabs.is_empty() { col().w_full().children(child_els) } else { ui_sidebar::folder_tabs(l, child_els, own_color) };
+        let children_box = children_box
             .key(format!("folder-children-{}", fid.0))
-            .w_full()
-            .transition(if dragging { Transition::none() } else { motion.open() })
-            .children(child_els);
-        children_box = motion.leaving(children_box);
+            .transition(if dragging { Transition::none() } else { motion.open() });
+        let mut children_box = motion.leaving(children_box);
         if motion.opening(fid) {
             // Opened again before it had closed, it is not uncovered but grows back: nothing of
             // it shows past its lower edge. At rest a lit row's shadow does.
             children_box = children_box.clip_rounded(0.0);
-        }
-        if !f.tabs.is_empty() {
-            children_box = children_box.child(ui_sidebar::folder_guide(l, own_color).key(format!("folder-guide-{}", fid.0)).transition(Transition::none()));
         }
         let children_box = drag::list_target(
             s,

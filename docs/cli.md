@@ -34,9 +34,9 @@ lointain folders new "Flight research" --agent claude
   lointain folders open https://example.com
   # Page commands work only on the run's tabs
   lointain eval document.title --tab <id>
-  # Say what you are doing: the folder's row shows it, with the time the run has taken
+  # Say what you are doing: the pill over the page shows it, with the time the run has taken
   lointain folders say "comparing prices for 15 July"
-  # Ask one question and wait: the row shows it with two buttons (--yes and --no name them). Prints `yes` or `no`
+  # Ask one question and wait: the pill shows it with two buttons (--yes and --no name them). Prints `yes` or `no`
   answer=$(lointain folders ask "Book the 15 July bed?" --wait 600)
   # Hand the folder back (or `stop`), with one sentence about what you found
   lointain folders done "2 of 3 huts have beds on 15 July."
@@ -45,11 +45,12 @@ lointain folders new "Flight research" --agent claude
 lointain folders keep "Flight research"
 ```
 
-**What the folder's row shows:**
-- While a run goes: a second line and the time since it started. The line is what the agent said with `say`, quoted as its own words; otherwise it comes from what the run's tabs are doing.
-- A question: the agent's words and two buttons (by default Yes and No). The buttons come to life a moment and a half after you can see them, so a click or a key already on its way answers nothing; the row says for a few seconds what you answered. The answer goes to the waiting command and nothing else: Lointain enforces no permission from it. `ask` exits 1, with the reason, if the run ends, nobody answers within `--wait` seconds (30 minutes by default, 24 hours at most) or Lointain quits. One question at a time, 100 characters at most (a button's label 24): a longer one is refused, never shown cut.
-- After `done` or `stop`: the sentence, with Keep and Let go, until you answer.
-- A question you cannot see (the sidebar hidden, the folder scrolled away, or another Space) gets one notice with a Show button, which stays until you see or answer the question, and a dot on its Space. While a question waits, ⌥⌘S starts on the folder that asks, one arrow above its answers. No sound, no system notification.
+**What you see:** a pill at the foot of the page says how the run goes, and is where you answer it. The folder only wears the agent's mark, with the time and then a check. Minimize the pill and it becomes a line at the sidebar's foot.
+- While a run goes: what it is doing and the time since it started. That is what the agent said with `say`, quoted as its own words; otherwise it comes from what the run's tabs are doing.
+- A question: the agent's words and two buttons (by default Yes and No). The buttons come to life a moment and a half after you can see them, so a click or a key already on its way answers nothing; the pill says for a few seconds what you answered. The answer goes to the waiting command and nothing else: Lointain enforces no permission from it. `ask` exits 1, with the reason, if the run ends, nobody answers within `--wait` seconds (30 minutes by default, 24 hours at most) or Lointain quits. One question at a time, 100 characters at most (a button's label 24): a longer one is refused, never shown cut.
+- After `done` or `stop`: the sentence. Closing it lets the folder go, with Undo; Keep is in the folder's menu.
+- With several runs in one Space, the pill is about the one that needs you most: a question first, then one that is over. While they all work, `1 more` shows the next one. Stop, on the pill's card (⌥↵), ends the run and leaves its tabs.
+- A question in another Space gets one notice with a Show button, which stays until you see or answer the question, and a dot on its Space. ⌥↵ opens the pill's card, where the arrows choose an answer and Return gives it. No sound, no system notification.
 - Words from an agent are shown on one line or a few, capped in length, with control and direction characters removed, and are never a link.
 
 **What the run token is, and is not:**

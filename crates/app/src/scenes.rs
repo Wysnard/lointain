@@ -1302,9 +1302,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let last = *s.b.current().folder(agent).unwrap().tabs.last().unwrap();
         let _ = s.b.select_tab(last);
     }),
-    // The run's row (`agent_rows.rs`): what the agent says it is doing, a question with its two
-    // buttons, what it found, the question seen from another Space, the sidebar hidden, and from
-    // private browsing.
+    // A run from outside Lointain, on its pill (`agent_pill.rs`): what the agent says it is doing, a
+    // question with its two answers, what it found, and the question seen from another Space and
+    // from private browsing.
     // Nothing said: the line comes from what a tab is doing.
     ("agent-reading", |s| {
         let (agent, _) = demo_folders(s, false);
@@ -1319,54 +1319,48 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             log.said = Some("comparing prices for 15 July".into());
         }
     }),
+    // Two at work in one Space: the pill says there is another, and shows it at a press.
+    ("agent-two", |s| {
+        demo_folders(s, false);
+        if let Ok(second) = s.b.create_agent_folder(s.b.active_space, "Ferries", "codex") {
+            s.runs.start(second, &[9; 32]);
+        }
+    }),
     ("agent-asks", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
     }),
-    // The longest words a run can put on its row, one of them with nowhere to break.
+    // The longest words a run can put on its pill, one of them with nowhere to break.
     ("agent-asks-long", |s| {
         let (agent, _) = demo_folders(s, false);
         let (reply, _) = std::sync::mpsc::channel();
         let question = "Fill in and send https://www.rifugionuvolau.it/prenotazioni/disponibilita for 14–16 July?";
         crate::agent_rows::ask(s, agent, question, Some("WWWW WWWWWWWWW WWWW WWWW"), Some("全部サイトで許可しないでください今は"), 3600, 0.0, reply, Default::default());
     }),
-    // Just answered: the row says which button the press landed on.
+    // Just answered: the pill says which button the press landed on.
     ("agent-answered", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
         let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
+        s.agent_rows.desk.see(agent, true, 0);
         crate::agent_rows::answer(s, agent, id, true, 2.0);
     }),
     ("agent-asks-keys", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
-        let id = s.agent_rows.desk.on(agent).map(|q| q.id).unwrap_or_default();
-        sidebar_keys::show_on(s, sidebar_keys::Row::Answer(agent, id, true));
+        demo_card(s);
+        s.bar.sel = 0;
     }),
     ("agent-handed-back", |s| {
         let (agent, _) = demo_folders(s, true);
         let id = s.b.current().folder(agent).unwrap().tabs[0];
         let _ = s.b.select_tab(id);
     }),
-    ("agent-handed-back-bar", |s| {
-        demo_folders(s, true);
-        demo_empty_bar(s);
-    }),
-    ("agent-handed-back-quiet", |s| {
-        let (agent, _) = demo_folders(s, true);
-        let _ = s.b.set_folder_result(s.b.active_space, agent, "");
-    }),
     ("agent-asks-other-space", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
         let other = s.b.spaces.iter().find(|x| x.id != s.b.active_space && !x.private).map(|x| x.id).unwrap();
         s.switch_space(other);
-    }),
-    ("agent-asks-hidden", |s| {
-        let (agent, _) = demo_folders(s, false);
-        demo_question(s, agent);
-        s.sidebar = false;
-        s.sidebar_shown = 0.0;
     }),
     // A task handed to the person's own agent from the bar (`agent_task.rs`): the bar's offer,
     // the run as it goes and asks, its answer short and in full, and each way it can fail.
@@ -1547,12 +1541,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         // The site draws its own page over the window's: the agent is where that leaves it seen.
         demo_put_away(s);
     }),
-    ("ask-keys", |s| {
-        demo_failed(s, Outcome::Offline, None);
-        let fid = s.pills.of(s.b.active_space).expect("the task");
-        let _ = s.b.set_folder_open(s.b.active_space, fid, true);
-        sidebar_keys::show_on(s, sidebar_keys::Row::Act(fid, crate::agent_rows::Act::Again));
-    }),
     ("agent-asks-private", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);
@@ -1569,6 +1557,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let _ = s.b.select_tab(tab);
         s.open_folder_menu_at(transit, tab_menu::Section::Root, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
     }),
+    // Folders at rest, open and closed, with their own colours and pages that have icons.
+    ("folders-peek", demo_folder_peek),
     ("folders-colour-menu", |s| {
         let (_, transit) = demo_folders(s, true);
         s.open_folder_menu_at(transit, tab_menu::Section::FolderColour, [10.0, 300.0, 232.0, 34.0], format!("folder-{}", transit.0), false);
@@ -3737,7 +3727,7 @@ fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId
     let kf_open = s.b.create_folder(sp, "Huts", lointain_core::Section::Kept, &[h1, h2]).unwrap();
     let _ = s.b.close_page(h2);
 
-    // Collapsed kept folder ("Passes") with 2 members (shows count "2").
+    // Collapsed kept folder ("Passes") with 2 members (shows their icons).
     let m1 = make(s, "https://passogiau.it/", "Passo Giau");
     let m2 = make(s, "https://passofalzarego.it/", "Passo Falzarego");
     let kf_closed = s.b.create_folder(sp, "Passes", lointain_core::Section::Kept, &[m1, m2]).unwrap();
@@ -3877,6 +3867,7 @@ fn demo_put_away(s: &mut State) {
 
 /// The agent's card, open as ⌥↵ opens it.
 fn demo_card(s: &mut State) {
+    crate::agent_pill::scene_met(s);
     s.bar.open = true;
     s.bar_inline = true;
     s.bar.mode = state::BarMode::Agent;
@@ -3954,6 +3945,46 @@ fn demo_question(s: &mut State, agent: lointain_core::FolderId) {
     crate::agent_rows::ask(s, agent, "Fill in the dates on rifugionuvolau.it?", Some("Yes, fill them in"), Some("Not now"), 3600, 0.0, reply, Default::default());
 }
 
+/// Two kept folders and two regular ones, one of each open, whose pages have icons of their own.
+fn demo_folder_peek(s: &mut State) {
+    use lointain_core::Section::{Kept, Regular};
+    demo_markers(s);
+    let sp = s.b.active_space;
+    for f in s.b.current().folders.iter().map(|f| f.id).collect::<Vec<_>>() {
+        let _ = s.b.remove_folder_and_tabs(sp, f);
+    }
+    let mut on = None;
+    for (name, section, hue, open, pages) in [
+        ("Reading", Kept, Some(3), false, &[("en.wikipedia.org", "Alpine club"), ("github.com", "Trail notes"), ("duckduckgo.com", "Hut history"), ("openrouter.ai", "Models"), ("brave.com", "Brave")][..]),
+        ("Maps", Kept, Some(2), true, &[("en.wikipedia.org", "Dolomites"), ("github.com", "Alta Via 1 maps")]),
+        ("Trains", Regular, Some(4), true, &[("www.google.com", "Bolzano to Cortina"), ("duckduckgo.com", "Bus timetables"), ("www.perplexity.ai", "Night trains")]),
+        ("Invoices and receipts from the huts", Regular, None, false, &[("github.com", "Billing"), ("kagi.com", "Receipts")]),
+    ] {
+        let ids: Vec<_> = pages
+            .iter()
+            .map(|(host, title)| {
+                let id = s.b.new_tab(sp, &format!("https://{host}/")).unwrap();
+                if let Some(t) = s.b.tab_mut(id) {
+                    t.title = (*title).into();
+                    t.loading = false;
+                }
+                s.secure.insert(id, true);
+                id
+            })
+            .collect();
+        let f = s.b.create_folder(sp, name, section, &ids).unwrap();
+        let _ = s.b.set_folder_color(sp, f, hue.map(lointain_core::SpaceColor::Palette));
+        let _ = s.b.set_folder_open(sp, f, open);
+        if name == "Trains" {
+            on = Some(ids[1]);
+        }
+    }
+    if let Some(id) = on {
+        let _ = s.b.select_tab(id);
+    }
+    s.hovered = None;
+}
+
 /// The Markers space plus an agent's Regular folder ("Hut availability", by claude) holding three
 /// live tabs, its run on or handed back (`done`), and "Transit" in a lilac of its own with a
 /// second tab, the active tab inside it. Returns the agent's folder and Transit.
@@ -3976,6 +4007,7 @@ fn demo_folders(s: &mut State, done: bool) -> (lointain_core::FolderId, lointain
     if done {
         let _ = s.b.hand_back_folder(sp, agent);
         let _ = s.b.set_folder_result(sp, agent, "2 of 3 huts have beds on 15 July. Averau is full.");
+        crate::agent_pill::ended(s, agent);
     } else {
         demo_run(s, agent, 134_000);
     }

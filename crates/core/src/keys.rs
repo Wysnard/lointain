@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::commands::{Action, current_id};
+use crate::commands::{Action, GONE_IDS, current_id};
 
 /// The default `keys.toml`, written to the config folder on first run.
 pub const DEFAULT_FILE: &str = include_str!("../../../defaults/keys.toml");
@@ -535,6 +535,9 @@ impl Keymap {
         // command, and the file's chords for both run it.
         let mut named: BTreeSet<&str> = BTreeSet::new();
         for (id, v) in &table {
+            if GONE_IDS.contains(&id.as_str()) {
+                continue;
+            }
             if !known(id, actions) {
                 return Err(format!("keys.toml: \"{id}\" is not a command (see the list at the top of the file)"));
             }

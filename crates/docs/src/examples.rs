@@ -863,13 +863,12 @@ examples! {
     }
 
     /// A folder
-    /// Open, its tabs hang from its own line. Closed, it says how many it holds.
+    /// Open, its tabs hang from its icon by a line in its colour. Closed, it shows the icons of the first pages it holds.
     fn sidebar_folder(l, _) {
         let green = color("#8CCB9B");
         let folder = |name: &str, open: bool| {
             sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
-                .child(sidebar::folder_chevron(l, open))
-                .child(sidebar::folder_body(l, name.to_string(), Some(green), false))
+                .child(sidebar::folder_body(l, name.to_string(), Some(green), open, false))
         };
         let tab = |title: &str| {
             let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
@@ -878,11 +877,11 @@ examples! {
                 .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Rest)));
             sidebar::tab_cell(row, false, true)
         };
-        let inside = col().w_full().child(tab("Mushroom risotto")).child(tab("Focaccia, slowly"));
+        let inside = sidebar::folder_tabs(l, vec![tab("Mushroom risotto"), tab("Focaccia, slowly")], Some(green));
+        let pages = ["Trains", "Huts", "Weather"].map(|site| sidebar::page_letter(l, site, l.space, sidebar::PEEK_ICON)).into();
         col().w(248.0)
-            .child(folder("Recipes", true))
-            .child(inside.child(sidebar::folder_guide(l, Some(green))))
-            .child(folder("Trips", false).child(sidebar::folder_count(l, 4)))
+            .child(folder("Recipes", true)).child(inside)
+            .child(folder("Trips", false).child(sidebar::folder_peek(l, pages, 2)))
     }
 
     /// The Spaces

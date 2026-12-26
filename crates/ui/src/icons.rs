@@ -72,6 +72,8 @@ stroke!(LINK, "link", r#"<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14
 stroke!(PREVIEW_PAGE, "preview-page", r#"<path d="M3 5h18v14H3zM7 9h10M7 13h5"/>"#);
 stroke!(OPEN_IN_TAB, "open-in-tab", r#"<path d="M10 5H4v15h15v-6M13 4h7v7M20 4L9 15"/>"#);
 stroke!(FOLDER, "folder", r#"<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h3.2l2 2.2h5.8A2.5 2.5 0 0 1 20 9.7v6.8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/>"#);
+stroke!(FOLDER_CLOSED, "folder-closed", r#"<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h3.2l2 2.2h5.8A2.5 2.5 0 0 1 20 9.7v6.8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="currentColor" fill-opacity="0.38"/><path d="M4.3 10.8h15.4"/>"#);
+stroke!(FOLDER_OPEN, "folder-open", r#"<path d="M3.6 16.8V7.2A2.2 2.2 0 0 1 5.8 5h3.4l2 2.2h5.6A2.2 2.2 0 0 1 19 9.4v1.2"/><path d="M7.6 10.6h12.2a1.6 1.6 0 0 1 1.5 2.1l-1.6 4.9A2 2 0 0 1 17.8 19H5.4a1.7 1.7 0 0 1-1.6-2.3l2.1-4.9a1.9 1.9 0 0 1 1.7-1.2z" fill="currentColor" fill-opacity="0.38"/>"#);
 stroke!(FOLDER_MOVE, "folder-move", r#"<path d="M3 7h7l2-3h9v15H3Zm5 6h8m-3-3 3 3-3 3"/>"#);
 stroke!(RETURN, "return", r#"<path d="M19 6v4.5a3 3 0 0 1-3 3H6"/><path d="M9.5 9.5L5.5 13.5l4 4"/>"#);
 stroke!(ARROW_UP_RIGHT, "open", r#"<path d="M8 16L16.5 7.5M9 7.5h7.5V15"/>"#);
@@ -169,6 +171,8 @@ pub static ALL: &[(&str, &Icon)] = &[
     ("PREVIEW_PAGE", &PREVIEW_PAGE),
     ("OPEN_IN_TAB", &OPEN_IN_TAB),
     ("FOLDER", &FOLDER),
+    ("FOLDER_CLOSED", &FOLDER_CLOSED),
+    ("FOLDER_OPEN", &FOLDER_OPEN),
     ("FOLDER_MOVE", &FOLDER_MOVE),
     ("RETURN", &RETURN),
     ("ARROW_UP_RIGHT", &ARROW_UP_RIGHT),

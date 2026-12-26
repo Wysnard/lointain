@@ -168,11 +168,11 @@ pub fn observed(agent: &str, loading: Option<&str>, last: Option<(Verb, &str, u6
 }
 
 /// The line of a handed-back run that carried no sentence.
-pub fn handed_back(agent: &str, tabs: usize) -> String {
+pub fn handed_back(tabs: usize) -> String {
     match tabs {
-        0 => format!("{agent} handed back no tabs"),
-        1 => format!("{agent} handed back 1 tab"),
-        n => format!("{agent} handed back {n} tabs"),
+        0 => "It is done, and left no tabs".into(),
+        1 => "It is done, and left 1 tab".into(),
+        n => format!("It is done, and left {n} tabs"),
     }
 }
 

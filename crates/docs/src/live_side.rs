@@ -434,9 +434,11 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
 fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
     let (id, lit) = (f.id, v.folder == Some(f.id));
     let own = f.color.as_ref().map(|_| lointain_ui::color(f.color(sp, &l.t)));
-    let mut r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_chevron(l, f.open)).child(sidebar::folder_body(l, f.name.clone(), own, lit));
-    if !f.open {
-        r = r.child(sidebar::folder_count(l, f.tabs.len()));
+    let mut r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_body(l, f.name.clone(), own, f.open, lit));
+    if !f.open && !f.tabs.is_empty() {
+        let shown = sidebar::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
+        let pages = f.tabs[..shown].iter().map(|t| sidebar::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, sidebar::PEEK_ICON)).collect();
+        r = r.child(sidebar::folder_peek(l, pages, f.tabs.len() - shown));
     }
     let mut r = sidebar::tab_row_fill(r, l, RowFill::Rest);
     if v.keys == Some(Row::Folder(id)) {
@@ -455,7 +457,7 @@ fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
     match (f.open, f.tabs.is_empty()) {
         (false, _) => block,
         (true, true) => block.child(sidebar::folder_empty(l, false)),
-        (true, false) => block.child(col().w_full().children(f.tabs.iter().filter_map(|t| tab(v, l, *t, false, true)).collect::<Vec<_>>()).child(sidebar::folder_guide(l, own))),
+        (true, false) => block.child(sidebar::folder_tabs(l, f.tabs.iter().filter_map(|t| tab(v, l, *t, false, true)).collect(), own)),
     }
 }
 

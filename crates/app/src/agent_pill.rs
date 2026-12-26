@@ -1,4 +1,7 @@
-//! The person's agent at work, as one pill over the page's foot (tasks from the bar only).
+//! An agent at work, as one pill over the page's foot: a task from the bar, or a run from outside
+//! Lointain (`folders new --agent`). Everything a person says to an agent or reads from it is here;
+//! its folder only wears its mark. With several runs in a Space the pill is about the one that
+//! needs the person most (`choose_front`), and the others wait behind it.
 //!
 //! It shows in three places, from one state a Space (`Pills`): a small window over the page that
 //! never takes the keys (`overlay_view`), a line at the sidebar's foot or in the top strip once
@@ -83,6 +86,8 @@ struct Growing {
 /// One Space's agent.
 struct Kept {
     fid: FolderId,
+    /// A run from outside: a new task does not take its place for good.
+    outside: bool,
     pill: Pill,
     /// The pages the run used, kept once it is over.
     pages: Vec<Visit>,
@@ -92,9 +97,17 @@ struct Kept {
     read: bool,
 }
 
+impl Kept {
+    fn new(fid: FolderId) -> Self {
+        Kept { fid, outside: false, pill: Pill::default(), pages: vec![], over_ms: None, read: false }
+    }
+}
+
 #[derive(Default)]
 pub struct Pills {
     by_space: BTreeMap<SpaceId, Kept>,
+    /// The runs from outside that the pill of their Space is not about now.
+    behind: Vec<Kept>,
     /// What was being typed on a task's card when it closed: for that task, and for no other.
     drafts: BTreeMap<FolderId, String>,
     /// What waits in each Space for its agent to be free.
@@ -127,7 +140,31 @@ pub struct Pills {
 impl Pills {
     /// Space `space`'s agent is the run over `fid` from now on.
     pub fn begin(&mut self, space: SpaceId, fid: FolderId) {
-        self.by_space.insert(space, Kept { fid, pill: Pill::default(), pages: vec![], over_ms: None, read: false });
+        self.behind.retain(|k| k.fid != fid);
+        if let Some(was) = self.by_space.insert(space, Kept::new(fid)).filter(|k| k.fid != fid && k.outside) {
+            // `poll` drops it when there is nothing left to say of it.
+            self.behind.push(was);
+        }
+    }
+
+    /// Makes Space `space`'s pill about `fid`, whose state it keeps.
+    fn bring_forward(&mut self, space: SpaceId, fid: FolderId) {
+        if self.of(space) == Some(fid) {
+            return;
+        }
+        let kept = match self.behind.iter().position(|k| k.fid == fid) {
+            Some(i) => self.behind.remove(i),
+            None => Kept::new(fid),
+        };
+        self.behind.extend(self.by_space.insert(space, kept));
+    }
+
+    fn knows(&self, fid: FolderId) -> bool {
+        self.kept(fid).is_some()
+    }
+
+    fn kept(&self, fid: FolderId) -> Option<&Kept> {
+        self.by_space.values().chain(&self.behind).find(|k| k.fid == fid)
     }
 
     /// The task Space `space`'s pill is about.
@@ -136,7 +173,7 @@ impl Pills {
     }
 
     fn of_folder(&mut self, fid: FolderId) -> Option<&mut Kept> {
-        self.by_space.values_mut().find(|k| k.fid == fid)
+        self.by_space.values_mut().chain(&mut self.behind).find(|k| k.fid == fid)
     }
 
     /// Keeps the pages a run has used, which its log loses as it ends.
@@ -153,11 +190,13 @@ fn folder(s: &State, fid: FolderId) -> Option<&Folder> {
     s.b.space(s.b.folder_space(fid)?)?.folder(fid)
 }
 
-/// What the task over `fid` is at; `None` once there is nothing to show: its folder is gone, or
-/// the person stopped it.
+/// What the run over `fid` is at; `None` once there is nothing to show: its folder is gone or the
+/// person's own, or the person stopped it.
 fn phase(s: &State, fid: FolderId) -> Option<Phase> {
     let f = folder(s, fid)?;
-    f.task.as_ref()?;
+    if f.task.is_none() && f.owner.is_none() {
+        return None;
+    }
     if f.agent_running() {
         return Some(s.agent_rows.desk.on(fid).map_or(Phase::Works, |q| Phase::Asks(q.id)));
     }
@@ -166,6 +205,84 @@ fn phase(s: &State, fid: FolderId) -> Option<Phase> {
         Some(Outcome::Stopped) => None,
         Some(_) => Some(Phase::Failed),
     }
+}
+
+/// The run over `f` is one from outside Lointain, which takes no words from the person: its
+/// questions have two answers, and nothing is added to it or asked after it.
+fn from_outside(f: &Folder) -> bool {
+    f.task.is_none()
+}
+
+/// Takes in the runs from outside that have begun, and says whether any had.
+fn take_in(s: &mut State) -> bool {
+    let new: Vec<(SpaceId, FolderId)> = s.b.spaces.iter().filter(|sp| !sp.private).flat_map(|sp| sp.folders.iter().map(move |f| (sp.id, f))).filter(|(_, f)| from_outside(f) && f.agent_running() && !s.pills.knows(f.id)).map(|(sp, f)| (sp, f.id)).collect();
+    for &(space, fid) in &new {
+        meet(s, space, fid);
+    }
+    !new.is_empty()
+}
+
+/// The pill knows of the run over `fid` from now on, in front where there is none.
+fn meet(s: &mut State, space: SpaceId, fid: FolderId) {
+    let pages = s.runs.log(fid).map(|l| l.pages.clone()).unwrap_or_default();
+    let kept = Kept { pages, outside: true, ..Kept::new(fid) };
+    match s.pills.by_space.entry(space) {
+        std::collections::btree_map::Entry::Vacant(e) => {
+            e.insert(kept);
+        }
+        _ => s.pills.behind.push(kept),
+    }
+}
+
+/// The person stops a run from outside: its token reaches nothing from now on. They know that it is
+/// over, so nothing says so but a notice; its pages stay in its folder.
+pub fn stop_outside(s: &mut State, fid: FolderId) {
+    let Some(name) = folder(s, fid).filter(|f| f.agent_running()).map(|f| f.name.clone()) else { return };
+    s.end_run(fid);
+    if let Some(k) = s.pills.of_folder(fid) {
+        k.pill.put_away(Phase::Answered);
+    }
+    s.notify(format!("Stopped. Its tabs are in “{name}”"));
+}
+
+/// A run from outside has ended: its pill says so even when it was too quick to have had one.
+pub fn ended(s: &mut State, fid: FolderId) {
+    let Some(space) = s.b.folder_space(fid) else { return };
+    if folder(s, fid).is_some_and(from_outside) && !s.pills.knows(fid) && s.b.space(space).is_some_and(|sp| !sp.private) {
+        meet(s, space, fid);
+    }
+}
+
+/// How much what a pill says needs the person: an open question, then an ending they have not put
+/// away, then anything else in sight.
+fn need(s: &State, k: &Kept) -> u8 {
+    match phase(s, k.fid).map(|p| (p, k.pill.shape(p))) {
+        None | Some((_, Shape::Hidden)) => 0,
+        Some((Phase::Asks(_), Shape::Grown)) => 3,
+        Some((p, Shape::Grown)) if p.over() => 2,
+        Some(_) => 1,
+    }
+}
+
+/// Puts the run that needs the person most in front in each Space. The one there stays while no
+/// other needs them more, and always while its card is open.
+fn choose_front(s: &mut State) -> bool {
+    if s.pills.behind.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    for space in s.b.spaces.iter().map(|sp| sp.id).collect::<Vec<_>>() {
+        if card_open(s) && s.pills.card.is_some_and(|(sp, _)| sp == space) {
+            continue;
+        }
+        let front = s.pills.by_space.get(&space).map_or(0, |k| need(s, k));
+        let best = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space)).map(|k| (need(s, k), k.fid)).fold(None, |best: Option<(u8, FolderId)>, k| if best.is_none_or(|b| k.0 > b.0) { Some(k) } else { best });
+        if let Some((_, fid)) = best.filter(|(need, _)| *need > front) {
+            s.pills.bring_forward(space, fid);
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// The agent of the Space on screen, what it is at, and the shape it has.
@@ -367,6 +484,12 @@ pub(crate) fn scene_collapsed(s: &mut State) {
     }
 }
 
+/// For scenes: the runs a frame would have taken in.
+pub(crate) fn scene_met(s: &mut State) {
+    take_in(s);
+    choose_front(s);
+}
+
 /// For scenes: the card's window is open, as ⌥↵ leaves it.
 pub(crate) fn scene_card(s: &mut State) {
     s.pills.card = here(s).map(|(_, p, _)| (s.b.active_space, p));
@@ -407,15 +530,25 @@ fn clear_away(s: &mut State, fid: FolderId) {
     s.let_go_folder(fid);
 }
 
+/// Goes to the question of the run over `fid`, wherever it is, with the keys on its card.
+pub fn show_question(s: &mut State, fid: FolderId, tx: &mut Tx) {
+    let Some(space) = s.b.folder_space(fid) else { return };
+    if space != s.b.active_space {
+        s.switch_space(space);
+    }
+    s.pills.bring_forward(space, fid);
+    open(s, tx);
+}
+
 /// Shows the finished task over `fid` on the card, wherever it is. False where its Space's agent
 /// is on something else.
 pub fn show(s: &mut State, fid: FolderId, tx: &mut Tx) -> bool {
     let Some(space) = s.b.folder_space(fid) else { return false };
     if s.pills.of(space) != Some(fid) {
-        if agent_task::busy_in(s, space).is_some() || folder(s, fid).is_none_or(|f| f.owner.is_none()) {
+        if folder(s, fid).is_none_or(|f| f.owner.is_none() || (!from_outside(f) && agent_task::busy_in(s, space).is_some())) {
             return false;
         }
-        s.pills.begin(space, fid);
+        s.pills.bring_forward(space, fid);
     }
     if space != s.b.active_space {
         s.switch_space(space);
@@ -455,7 +588,7 @@ pub fn rows(s: &State) -> Vec<CardRow> {
 
 /// The pages the run used that are still there, the last ones when there are many.
 fn pages(s: &State, fid: FolderId) -> Vec<&Visit> {
-    let kept = s.pills.by_space.values().find(|k| k.fid == fid).map(|k| k.pages.as_slice()).unwrap_or_default();
+    let kept = s.pills.kept(fid).map(|k| k.pages.as_slice()).unwrap_or_default();
     let all: Vec<&Visit> = kept.iter().filter(|v| s.b.tab(v.tab).is_some()).collect();
     all[all.len().saturating_sub(MAX_ROWS)..].to_vec()
 }
@@ -502,7 +635,7 @@ fn typed_for(s: &mut State) {
 fn send(s: &mut State, tx: &mut Tx) {
     let words = s.bar.query.text.trim().to_string();
     let Some((fid, phase, _)) = here(s) else { return };
-    if words.is_empty() {
+    if words.is_empty() || folder(s, fid).is_none_or(from_outside) {
         return;
     }
     let sent = match phase {
@@ -540,10 +673,10 @@ fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
 
 /// Every frame. With no agent in any Space it does nothing.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    if s.pills.by_space.is_empty() && s.pills.key == AgentKey::Page {
+    if s.pills.by_space.is_empty() && s.pills.key == AgentKey::Page && s.runs.is_empty() {
         return false;
     }
-    let mut changed = false;
+    let mut changed = take_in(s);
     let now = s.agent_rows.now_ms.max(agent_rows::ms(clock));
     // A pill never outlives its folder, nor follows it to another Space.
     let gone: Vec<SpaceId> = s.pills.by_space.iter().filter(|(sp, k)| s.b.folder_space(k.fid) != Some(**sp) || phase(s, k.fid).is_none()).map(|(sp, _)| *sp).collect();
@@ -551,6 +684,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.pills.by_space.remove(&sp);
         changed = true;
     }
+    let behind = std::mem::take(&mut s.pills.behind);
+    s.pills.behind = behind.into_iter().filter(|k| phase(s, k.fid).is_some_and(|p| k.pill.shape(p) != Shape::Hidden)).collect();
+    changed |= choose_front(s);
     s.pills.drafts.retain(|fid, _| s.b.folder_space(*fid).is_some());
     if card_open(s) && here(s).is_none() {
         s.close_bar(tx);
@@ -687,8 +823,19 @@ fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
 
 // ---- Drawing ------------------------------------------------------------------------------------
 
-fn mark(l: &Look, size: f32) -> El {
-    icons::agent_el(l, NAME, size)
+fn mark(l: &Look, f: &Folder, size: f32) -> El {
+    icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), size)
+}
+
+/// What the run over `f` ended with, in a line, and whether it is the agent's own words.
+fn ending(f: &Folder) -> (String, bool) {
+    match &f.task {
+        Some(t) => (t.sentence.clone().unwrap_or_default(), true),
+        None => match f.owner.as_ref().and_then(|o| o.result.clone()) {
+            Some(words) => (words, true),
+            None => (lointain_core::agent_row::handed_back(f.tabs.len()), false),
+        },
+    }
 }
 
 fn palette(l: &Look) -> notice::Colors {
@@ -696,8 +843,36 @@ fn palette(l: &Look) -> notice::Colors {
 }
 
 fn minimize(l: &Look, over: bool) -> El {
-    let (glyph, name) = if over { (&icons::CLOSE, "Close") } else { (&icons::MINUS, "Minimize") };
-    IconButton::new(l, glyph, name).press(put_away).key("agent-put-away")
+    // Its folder goes with it, and the button says so before it is pressed.
+    let (glyph, name) = if over { (&icons::CLOSE, "Close and let its folder go") } else { (&icons::MINUS, "Minimize") };
+    IconButton::new(l, glyph, name).press(put_away).key("agent-put-away").help(name)
+}
+
+/// How many other agents are at work in this Space, and a press to see the next one. Only while
+/// the one shown works: whatever needs the person is in front, and has the others after it.
+fn others(s: &State, l: &Look, phase: Phase) -> Option<El> {
+    let space = s.b.active_space;
+    let n = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).count();
+    (n > 0 && phase == Phase::Works).then(|| Button::new(l, format!("{n} more")).small().quiet().press(next_agent).key("agent-more").help("Show your next agent"))
+}
+
+/// Shows the next agent at work in this Space, in turn.
+fn next_agent(s: &mut State, tx: &mut Tx) {
+    let space = s.b.active_space;
+    let next = s.pills.behind.iter().find(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).map(|k| k.fid);
+    if let Some(fid) = next {
+        // It stands where the last one did: on its line, or over the page.
+        let was = s.pills.by_space.get(&space).map(|k| k.pill);
+        s.pills.bring_forward(space, fid);
+        if let Some((k, was)) = s.pills.by_space.get_mut(&space).zip(was) {
+            k.pill = was;
+        }
+        if card_open(s) {
+            s.pills.card = here(s).map(|(_, p, _)| (space, p));
+            s.bar.sel = usize::MAX;
+        }
+        tx.animated();
+    }
 }
 
 fn words(l: &Look, said: impl Into<String>, size: f32, weight: f32) -> El {
@@ -725,11 +900,15 @@ fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
 
 /// The mark, what was asked, and how to put it away.
 fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) -> El {
-    let asked = folder(s, fid).and_then(|f| f.task.as_ref()).map(|t| t.words.clone()).unwrap_or_default();
-    let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(12.0).center_y().child(mark(l, 18.0));
+    let Some(f) = folder(s, fid) else { return el() };
+    let asked = f.task.as_ref().map_or_else(|| f.name.clone(), |t| t.words.clone());
+    let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(12.0).center_y().child(mark(l, f, 18.0));
     r = r.child(text(asked).key("agent-asked").font(l.font(13.0, 450.0)).color(palette(l).muted).truncate().grow(1.0).min_w(0.0));
     if let Some(t) = time {
         r = r.child(text(t).font(l.font(12.0, 450.0).features("'tnum' 1")).color(palette(l).muted).shrink_by(0.0));
+    }
+    if let Some(more) = others(s, l, phase) {
+        r = r.child(more);
     }
     if phase == Phase::Answered {
         r = r.child(IconButton::new(l, &icons::MINUS, "Collapse").press(collapse).key("agent-collapse"));
@@ -750,7 +929,12 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
             }
         }).key(key)
     };
-    let mut r = row().w_full().gap(8.0).center_y().child(one(&q.yes, true, "agent-yes")).child(one(&q.no, false, "agent-no").on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
+    // Side by side they would leave the pill: one under the other.
+    let letters = 9.0 * (q.yes.chars().count() + q.no.chars().count()) as f32 + 2.0 * 28.0 + 8.0;
+    let long = letters > max_w - 64.0 || !(q.yes.is_ascii() && q.no.is_ascii());
+    let both = if long { col().items_start() } else { row().center_y() };
+    // Another question is another pair of answers: it comes into view as new, so its own wait starts.
+    let mut r = both.key(format!("agent-answers-{}-{id}", fid.0)).w_full().gap(8.0).child(one(&q.yes, true, "agent-yes")).child(one(&q.no, false, "agent-no").on_visible(move |s: &mut State, on: bool, tx: &mut Tx| {
         // The wait before a press counts starts once the answers can be seen.
         agent_rows::buttons_in_view(s, fid, on);
         tx.live_only();
@@ -763,6 +947,9 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
         }).key("agent-see");
     // About what the three take side by side: with long answers it has a line of its own.
     let wide = 7.6 * (q.yes.chars().count() + q.no.chars().count() + 12) as f32 + 3.0 * 28.0 + 16.0;
+    if long {
+        return r.child(see);
+    }
     if wide > max_w - 64.0 {
         return col().w_full().gap(6.0).child(r).child(row().child(see));
     }
@@ -772,12 +959,9 @@ fn answers(s: &State, l: &Look, fid: FolderId, max_w: f32) -> El {
 
 /// The answer: its sentence, then the rest of it, at most `lines` of it where it cannot scroll.
 fn answer(l: &Look, f: &Folder, lines: Option<usize>, first: First) -> El {
-    let Some(task) = f.task.as_deref() else { return el() };
-    let sentence = task.sentence.clone().unwrap_or_default();
+    let sentence = ending(f).0;
     let out = col().w_full().gap(6.0).child(first.of(words(l, sentence.clone(), 18.0, 600.0).key("agent-answer").selectable(true).max_lines(4)));
-    if !task.has_more() {
-        return out;
-    }
+    let Some(task) = f.task.as_deref().filter(|t| t.has_more()) else { return out };
     let all = agent_task::answer_text(task);
     let rest = all.trim_start().strip_prefix(&sentence).map_or(all.as_str(), str::trim_start);
     let rest = rest.lines().map(|line| line.strip_prefix("- ").map_or_else(|| line.to_string(), |item| format!("•  {item}"))).collect::<Vec<_>>().join("\n");
@@ -827,7 +1011,7 @@ fn start_of(s: &State, was: Before) -> [f32; 2] {
 fn resting(s: &State, fid: FolderId, shape: Shape, reduced_motion: bool) -> Option<El> {
     before(s, fid, Face::Over(shape)).filter(|_| shape == Shape::Pill && !reduced_motion)?;
     let [w, h] = s.pills.measured?;
-    let over = folder(s, fid)?.task.is_some() && phase(s, fid)?.over();
+    let over = phase(s, fid)?.over();
     Some(el().key("agent-rest").size(w, h).cursor(rune::Cursor::Pointer).on_press(if over { expand } else { open }))
 }
 
@@ -934,7 +1118,7 @@ fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32, first: 
     if matches!(phase, Phase::Asks(_)) && !keys.is_empty() {
         c = c.child(foot(l).child(ui_bar::hint(l, &keys, "Answer with the keyboard")));
     }
-    if phase == Phase::Answered {
+    if phase == Phase::Answered && !from_outside(f) {
         let draft = s.pills.drafts.get(&fid).map(String::as_str).unwrap_or("");
         let prompt = if draft.is_empty() { "Ask a follow-up" } else { draft };
         let mut input = row().key("agent-follow-up").role("button").label("Ask a follow-up")
@@ -948,6 +1132,8 @@ fn grown_rest(s: &State, l: &Look, f: &Folder, phase: Phase, max_w: f32, first: 
             input = input.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
         }
         c = c.child(input).child(foot(l).child(copy(l, fid, "")));
+    } else if phase == Phase::Answered && ending(f).1 {
+        c = c.child(foot(l).child(copy(l, fid, "")));
     }
     c
 }
@@ -959,7 +1145,7 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
     let pal = palette(l);
     let keys = s.keymap.hint("agent.open");
     let body = if shape == Shape::Pill {
-        let mut r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(rune::Cursor::Pointer).child(mark(l, 17.0));
+        let mut r = row().min_h(PILL_H).py(5.0).max_w(max_w).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(rune::Cursor::Pointer).child(mark(l, f, 17.0));
         if phase == Phase::Works {
             let run = agent_rows::running(s, f)?;
             r = r
@@ -967,13 +1153,16 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
                 .child(text(step(s, fid, &run)).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate())
                 .child(text(run.time).key("agent-time").font(l.font(12.0, 450.0).features("'tnum' 1")).color(pal.muted).shrink_by(0.0));
         } else {
-            let line = f.task.as_deref().and_then(|t| t.sentence.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone());
+            let line = Some(ending(f).0).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone());
             r = r
                 .on_press(expand)
                 .child(text(line).key("agent-line").font(l.font(13.5, 560.0)).color(pal.ink).min_w(0.0).shrink_by(1.0).truncate());
         }
         if !keys.is_empty() {
             r = r.child(text(keys).font(l.font(11.5, 500.0)).color(pal.muted).shrink_by(0.0));
+        }
+        if let Some(more) = others(s, l, phase) {
+            r = r.child(more);
         }
         r.child(minimize(l, phase.over()))
     } else {
@@ -1039,11 +1228,12 @@ fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
 /// Where a minimized agent is: at the sidebar's foot.
 pub fn line(s: &State, l: &Look) -> Option<El> {
     let (fid, phase, _) = here(s).filter(|(.., shape)| *shape == Shape::Line)?;
+    let f = folder(s, fid)?;
     let mut r = row().key("agent-minimized").transition(Transition::none()).instant_entrances().role("button").focusable(true).press_on_return().w_full().h(LINE_H).shrink_by(0.0).px(10.0).gap(9.0).center_y().radius(9.0)
-        .cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, 16.0));
+        .cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, f, 16.0));
     let key = s.keymap.hint("agent.open");
     r = if phase == Phase::Works {
-        let run = agent_rows::running(s, folder(s, fid)?)?;
+        let run = agent_rows::running(s, f)?;
         let said = step(s, fid, &run);
         r.label(format!("Your agent: {said}")).fill(l.ink.alpha(if l.dark { 0.08 } else { 0.05 })).hover_fill(l.ink.alpha(if l.dark { 0.14 } else { 0.09 }))
             .child(text(said).key("agent-line").font(l.font(13.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
@@ -1053,17 +1243,21 @@ pub fn line(s: &State, l: &Look) -> Option<El> {
             .child(text("Needs you").key("agent-line").font(l.font(13.0, 620.0)).color(l.command_tone().ink).grow(1.0))
             .child(text(key).font(l.font(11.0, 500.0)).color(l.muted).shrink_by(0.0))
     };
-    Some(r)
+    Some(match others(s, l, phase) {
+        Some(more) => r.child(more),
+        None => r,
+    })
 }
 
 /// The same in the top strip, while the sidebar is hidden.
 pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
     let (fid, phase, _) = here(s).filter(|(.., shape)| *shape == Shape::Line)?;
     let waits = phase != Phase::Works;
-    let run = agent_rows::running(s, folder(s, fid)?);
+    let f = folder(s, fid)?;
+    let run = agent_rows::running(s, f);
     let said = if waits { "Needs you".to_string() } else { step(s, fid, run.as_ref()?) };
     let mut r = row().key("agent-minimized").transition(Transition::none()).instant_entrances().role("button").focusable(false).label(format!("Your agent: {said}")).h(26.0).px(8.0).gap(7.0).center_y().radius(7.0).shrink_by(0.0)
-        .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.055 })).hover_fill(l.ink.alpha(if l.dark { 0.15 } else { 0.10 })).cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, 14.0));
+        .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.055 })).hover_fill(l.ink.alpha(if l.dark { 0.15 } else { 0.10 })).cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, f, 14.0));
     if wide || waits {
         r = r.child(text(said).key("agent-line").font(l.font(12.0, if waits { 620.0 } else { 500.0 })).color(if waits { l.command_tone().ink } else { l.ink }).truncate().max_w(220.0));
     }
@@ -1077,7 +1271,7 @@ pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
 
 /// The card, under its head, over a page `page_h` tall. With its first line not `Said`, it is only to be looked at.
 fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, first: First) -> Option<El> {
-    let task = f.task.as_deref()?;
+    let (task, outside) = (f.task.as_deref(), from_outside(f));
     let (fid, pal) = (f.id, palette(l));
     let live = first == First::Said;
     let run = agent_rows::running(s, f);
@@ -1092,7 +1286,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
             if let Some(r) = &run {
                 b = b.child(first.of(words(l, step(s, fid, r), 18.0, 600.0).key("agent-now").max_lines(2)));
             }
-            if let Some(w) = task.added.last() {
+            if let Some((task, w)) = task.and_then(|t| Some((t, t.added.last()?))) {
                 let more = if task.added.len() > 1 { format!(" and {} more", task.added.len() - 1) } else { String::new() };
                 b = b.child(quiet(l, format!("You added: “{w}”{more}. {}", if agent_task::heard(s, fid) { "It has this" } else { "It hears this at its next step" }), 13.0).key("agent-added").max_lines(2));
             }
@@ -1142,7 +1336,15 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     } else {
         text(placeholder).font(l.font(14.0, 450.0)).color(pal.muted).truncate().grow(1.0).min_w(0.0)
     };
-    c = c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field));
+    c = if outside && live {
+        // It takes no words, so there is no field: the card itself has the keys.
+        let said = if matches!(phase, Phase::Asks(_)) { "Arrows choose an answer, Return gives it" } else { "Your agent takes no words here" };
+        c.child(el().key(crate::bar::INPUT).role("group").label(said).absolute(0.0, 0.0).size(1.0, 1.0).focusable(true).autofocus().on_key(on_key))
+    } else if outside {
+        c
+    } else {
+        c.child(row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], ui_bar::line(l)).child(icon(&icons::RETURN, 14.0).color(pal.muted).shrink_by(0.0)).child(field))
+    };
 
     let (narrow, task_folder) = (w < 520.0, f);
     let act = |keys: &str, what: &'static str| ui_bar::hint(l, keys, what);
@@ -1167,7 +1369,9 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
             }
         }
         Phase::Answered => {
-            f = f.child(copy(l, fid, "⌘C"));
+            if ending(task_folder).1 {
+                f = f.child(copy(l, fid, "⌘C"));
+            }
         }
         Phase::Failed => {
             if let Some(first) = agent_rows::fixes(s, task_folder).first() {
@@ -1179,7 +1383,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     if !phase.over() {
         f = f.child(act(&s.keymap.hint("agent.open"), if phase == Phase::Works { "Minimize" } else { "Later" }));
     }
-    Some(c.child(f.child(act("esc", if phase.over() { "Close" } else if narrow { "Back" } else { "Back to your page" }))))
+    Some(c.child(f.child(act("esc", if phase.over() { "Let go" } else if narrow { "Back" } else { "Back to your page" }))))
 }
 
 /// The open card, in the bar's window.

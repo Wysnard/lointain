@@ -319,15 +319,15 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
         s.b.select_tab(t1).unwrap();
     });
 
-    // Open folder hides count; click collapses and shows count "2".
-    assert!(rect_of(&rt, &format!("folder-count-{}", kf.0)).is_none());
+    // Open folder has no peek; click collapses it and shows the icons of its 2 tabs.
+    assert!(rect_of(&rt, &format!("folder-peek-{}", kf.0)).is_none());
     click_key(&mut rt, &format!("folder-{}", kf.0));
     assert!(!rt.state.b.current().folder(kf).unwrap().open);
-    // Move pointer off folder so hover `…` hides and collapsed count displays.
+    // Move pointer off folder so hover `…` hides and the collapsed peek displays.
     rt.pointer_move(700.0, 500.0);
     rt.frame(1.0 / 60.0);
-    let cnt = info_of(&rt, &format!("folder-count-{}", kf.0)).expect("collapsed count visible");
-    assert_eq!(cnt.text.as_deref(), Some("2"));
+    let cnt = info_of(&rt, &format!("folder-peek-{}", kf.0)).expect("collapsed peek visible");
+    assert_eq!(cnt.label.as_deref(), Some("2 tabs"));
 
     // Advance past double-click window, click to expand, then double-click to rename inline WITHOUT collapsing it!
     rt.frame(0.6);
@@ -591,7 +591,7 @@ fn stage2_regular_folder_close_all_blank_menu_and_tab_menu_actions() {
 }
 
 #[test]
-fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
+fn folder_lines_collapsed_peeks_and_reduced_motion() {
     for (label, private, reduced_motion) in [
         ("air-normal", false, false),
         ("air-reduced", false, true),
@@ -616,29 +616,25 @@ fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
         rt.set_system_reduced_motion(reduced_motion);
         rt.frame(1.0 / 60.0);
 
-        // Both kept and regular folders expanded: hierarchy guides visible, counts hidden.
+        // Both kept and regular folders expanded: a line hangs from each icon beside the tabs, peeks hidden.
         for (fid, child_id) in [(kf, kt), (rf, rt_tab)] {
             assert!(
-                info_of(&rt, &format!("folder-count-{}", fid.0)).is_none(),
-                "{label}: open folder {} must hide count",
+                info_of(&rt, &format!("folder-peek-{}", fid.0)).is_none(),
+                "{label}: open folder {} must hide its peek",
                 fid.0
             );
-            let guide = rect_of(&rt, &format!("folder-guide-{}", fid.0))
-                .unwrap_or_else(|| panic!("{label}: open folder {} missing hierarchy guide", fid.0));
+            let block = rect_of(&rt, &format!("folder-block-{}", fid.0)).expect("open folder");
             let child = rect_of(&rt, &format!("tab-{}", child_id.0))
                 .unwrap_or_else(|| panic!("{label}: missing nested child {}", child_id.0));
-            assert!((guide[2] - 1.0).abs() <= 0.2, "{label}: guide should be 1px wide, got {}", guide[2]);
-            assert!(guide[3] >= 20.0, "{label}: guide should span children vertically, got {}", guide[3]);
-            assert!(
-                guide[0] + guide[2] <= child[0] + 0.5,
-                "{label}: guide {:?} must sit cleanly to the left of nested child {:?}",
-                guide,
-                child
-            );
+            let within = |r: &[f32; 4]| r[1] >= block[1] && r[1] + r[3] <= block[1] + block[3] + 0.5;
+            let line: Vec<[f32; 4]> = rt.elements().into_iter().filter(|e| !e.exiting && e.key.as_deref() == Some("folder-line")).map(|e| e.rect).filter(within).collect();
+            assert_eq!(line.len(), 1, "{label}: one line for open folder {}", fid.0);
+            assert!(line[0][3] >= 20.0, "{label}: the line runs along the tabs: {line:?}");
+            assert!(line[0][0] + line[0][2] + 3.0 <= child[0], "{label}: line {line:?} must stand clear of the tab {child:?}");
         }
 
-        // Collapse both kept and regular folders: guides disappear, right-aligned counts appear.
-        for (fid, expected_count) in [(kf, "2"), (rf, "1")] {
+        // Collapse both kept and regular folders: right-aligned peeks appear.
+        for (fid, expected_count) in [(kf, "2 tabs"), (rf, "1 tab")] {
             click_key(&mut rt, &format!("folder-{}", fid.0));
             rt.pointer_move(700.0, 500.0);
             rt.frame(0.5);
@@ -647,22 +643,131 @@ fn folder_hierarchy_guides_collapsed_counts_and_reduced_motion() {
                 "{label}: folder {} should be collapsed",
                 fid.0
             );
-            assert!(
-                rect_of(&rt, &format!("folder-guide-{}", fid.0)).is_none(),
-                "{label}: collapsed folder {} must hide guide",
-                fid.0
-            );
             let row_r = rect_of(&rt, &format!("folder-{}", fid.0)).expect("folder row");
-            let cnt = info_of(&rt, &format!("folder-count-{}", fid.0))
-                .unwrap_or_else(|| panic!("{label}: collapsed folder {} must show count", fid.0));
-            assert_eq!(cnt.text.as_deref(), Some(expected_count));
+            let cnt = info_of(&rt, &format!("folder-peek-{}", fid.0))
+                .unwrap_or_else(|| panic!("{label}: collapsed folder {} must show its peek", fid.0));
+            assert_eq!(cnt.label.as_deref(), Some(expected_count));
             // Right-aligned near the trailing edge of the folder row.
             assert!(
-                cnt.rect[0] > row_r[0] + row_r[2] * 0.75,
-                "{label}: count {:?} should be right-aligned in row {:?}",
+                cnt.rect[0] > row_r[0] + row_r[2] * 0.7,
+                "{label}: peek {:?} should be right-aligned in row {:?}",
                 cnt.rect,
                 row_r
             );
         }
     }
+}
+
+/// A closed folder draws the icon of each tab it shows and says how many more there are, and has no
+/// line. They stay as they were while the row is pointed at, and a press on them folds it too.
+#[test]
+fn a_closed_folder_shows_its_first_pages_and_folds_from_anywhere() {
+    let build = |tabs: usize, agent: bool| {
+        let mut fid = FolderId(0);
+        let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+            let sp = s.b.active_space;
+            open_tab(s, sp, "https://out.example/", "Outside");
+            if agent {
+                fid = s.b.create_agent_folder(sp, "Huts", "claude").unwrap();
+                for n in 0..tabs {
+                    s.b.new_tab_in_folder(sp, fid, &format!("https://huts.example/{n}")).unwrap();
+                }
+                s.b.hand_back_folder(sp, fid).unwrap();
+            } else {
+                let ids: Vec<TabId> = (0..tabs).map(|n| open_tab(s, sp, &format!("https://huts.example/{n}"), "Hut")).collect();
+                fid = s.b.create_folder(sp, "Huts", Section::Regular, &ids).unwrap();
+            }
+            s.b.set_folder_open(sp, fid, false).unwrap();
+        });
+        rt.pointer_move(700.0, 500.0);
+        rt.frame(0.5);
+        (rt, fid)
+    };
+    for (tabs, agent, icons, more) in [(1, false, 1, None), (3, false, 3, None), (4, false, 4, None), (5, false, 3, Some("+2")), (3, true, 3, None), (5, true, 3, Some("+2")), (0, false, 0, None)] {
+        let ctx = format!("{tabs} tabs, agent {agent}");
+        let (mut rt, fid) = build(tabs, agent);
+        let peek = format!("folder-peek-{}", fid.0);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("folder-line")), "{ctx}: no line");
+        if rect_of(&rt, &peek).is_none() {
+            assert_eq!(tabs, 0, "{ctx}: no icons");
+            continue;
+        }
+        // Each icon stands on a chip 20 pt square.
+        let chips = |rt: &rune::Runtime<lointain::state::State>| -> Vec<[f32; 4]> {
+            let direct = |path: &str| path.split_once(&format!("{peek}/")).is_some_and(|(_, rest)| !rest.contains('/'));
+            rt.elements().into_iter().filter(|e| !e.exiting && direct(&e.path) && (e.rect[2] - 20.0).abs() < 0.1).map(|e| e.rect).collect()
+        };
+        let at_rest = chips(&rt);
+        assert_eq!(at_rest.len(), icons, "{ctx}: icons {at_rest:?}");
+        let words = texts_in(&rt, &peek);
+        // A page with no icon of its own has its site's letter.
+        assert_eq!(words.iter().filter(|w| *w == "H").count(), icons, "{ctx}: {words:?}");
+        assert_eq!(words.iter().find(|w| w.starts_with('+')).map(String::as_str), more, "{ctx}");
+
+        // Pointed at, the menu's button comes and no icon moves; a press on the last one unfolds.
+        let last = at_rest.iter().copied().reduce(|a, b| if b[0] > a[0] { b } else { a }).unwrap();
+        let (x, y) = (last[0] + 10.0, last[1] + 10.0);
+        rt.pointer_move(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
+        assert!(rect_of(&rt, &format!("folder-more-{}", fid.0)).is_some(), "{ctx}: the menu's button");
+        assert_eq!(chips(&rt), at_rest, "{ctx}: the icons stay");
+        click_point(&mut rt, x, y);
+        assert!(rt.state.b.current().folder(fid).unwrap().open && rt.state.tab_menu.is_none(), "{ctx}: it unfolds");
+    }
+}
+
+/// While its name is typed, a folder's icon keeps its place and its colour.
+#[test]
+fn renaming_keeps_the_folders_icon_in_place() {
+    let mut fid = FolderId(0);
+    let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+        let sp = s.b.active_space;
+        let t = open_tab(s, sp, "https://huts.example/", "Hut");
+        fid = s.b.create_folder(sp, "Huts", Section::Regular, &[t]).unwrap();
+        s.b.set_folder_color(sp, fid, Some(lointain_core::SpaceColor::Palette(2))).unwrap();
+    });
+    rt.frame(0.5);
+    let icon = |rt: &rune::Runtime<lointain::state::State>, key: &str| {
+        let r = rect_of(rt, key).unwrap();
+        let e = rt.elements().into_iter().find(|e| !e.exiting && (e.rect[2] - 18.0).abs() < 0.1 && (e.rect[3] - 18.0).abs() < 0.1 && e.rect[1] >= r[1] && e.rect[1] + e.rect[3] <= r[1] + r[3]).expect("the folder's icon");
+        (e.rect, e.text_color)
+    };
+    let before = icon(&rt, &format!("folder-{}", fid.0));
+    rt.update(move |s, tx| s.double_click_rename_folder(fid, tx));
+    rt.frame(0.5);
+    assert_eq!(icon(&rt, "folder-editor"), before);
+}
+
+/// A folder's name comes before the icons of its pages: in a narrow sidebar, or beside an agent's
+/// mark, they give way, to the bare count at last, and the name can be read even while the menu's
+/// button is beside it.
+#[test]
+fn the_icons_of_a_closed_folder_give_way_to_its_name() {
+    const NAME: &str = "Invoices and receipts";
+    let mut icons_at = vec![];
+    for width in [160.0, 200.0, 252.0, 320.0] {
+        let mut fid = FolderId(0);
+        let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+            s.theme.layout.sidebar_width = width;
+            let sp = s.b.active_space;
+            let ids: Vec<TabId> = (0..5).map(|n| open_tab(s, sp, &format!("https://huts.example/{n}"), "Hut")).collect();
+            open_tab(s, sp, "https://out.example/", "Outside");
+            fid = s.b.create_folder(sp, NAME, Section::Regular, &ids).unwrap();
+            s.b.set_folder_open(sp, fid, false).unwrap();
+        });
+        rt.pointer_move(700.0, 500.0);
+        rt.frame(0.5);
+        let name = |rt: &rune::Runtime<State>| rt.elements().into_iter().find(|e| !e.exiting && e.text.as_deref() == Some(NAME)).unwrap().rect[2];
+        let words = texts_in(&rt, &format!("folder-peek-{}", fid.0));
+        icons_at.push(words.iter().filter(|w| *w == "H").count());
+        assert!(name(&rt) >= 76.0, "{width}: the name has {} pt", name(&rt));
+        assert_eq!(words.iter().any(|w| w == "5"), icons_at.last() == Some(&0), "{width}: with no icon, the count: {words:?}");
+        let r = rect_of(&rt, &format!("folder-{}", fid.0)).unwrap();
+        rt.pointer_move(r[0] + 30.0, r[1] + r[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
+        assert!(rect_of(&rt, &format!("folder-more-{}", fid.0)).is_some() && name(&rt) >= 50.0, "{width}: pointed at, the name has {} pt", name(&rt));
+    }
+    assert!(icons_at.windows(2).all(|w| w[0] <= w[1]) && icons_at[0] == 0 && icons_at[3] == 3, "{icons_at:?}");
 }

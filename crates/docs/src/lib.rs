@@ -403,10 +403,10 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
     match slug {
         "sidebar" => [
             // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
-            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "CHEVRON_DOWN", "FOLDER", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
+            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
             // Usage, then the folders.
             &["LOCK", "PLUS", GLOBE, GLOBE],
-            &["CHEVRON_DOWN", "FOLDER", GLOBE, GLOBE, "CHEVRON_RIGHT", "FOLDER"],
+            &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"],
         ]
         .concat(),
         "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],

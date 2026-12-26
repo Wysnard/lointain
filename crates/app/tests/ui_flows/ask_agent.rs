@@ -618,14 +618,14 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
     assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"]);
     assert!(rt.state.visible_toast().is_none(), "said once");
-    // Its folder does not say it again: the answer is one press away there.
+    // Its folder does not say it again.
     let space = rt.state.b.active_space;
     rt.update(|s, tx| {
         s.b.set_folder_open(space, fid, true).unwrap();
         tx.animated();
     });
     frames(&mut rt, 30);
-    assert!(!has_key(&rt, &format!("folder-result-{}", fid.0)) && has_key(&rt, &format!("folder-act-read-{}", fid.0)));
+    assert!(!in_folder(&rt, fid).iter().any(|t| t.contains("17:45")));
     option_return(&mut rt);
     assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
     assert_eq!(texts_in(&rt, "agent-answer-rest"), ["Sailings:\n•  09:10\n•  17:45"], "a list's dashes read as points");
@@ -640,12 +640,11 @@ fn the_pill_grows_with_the_answer_and_opens_for_a_follow_up() {
     let prompt = &rt.state.tasks.handed.last().unwrap().1;
     assert!(prompt.contains("17:45") && prompt.contains("And Monday?"));
 
-    // Its folder brings it back to the card. Closed, both are gone: the folder is on the shelf.
+    // Its folder's menu brings it back to the card. Closed, both are gone: the folder is on the shelf.
     say(&mut rt, fid, Msg::Over(Ok("At 18:10.".into())));
-    rt.update(|s, tx| lointain::agent_task::open_answer(s, fid, tx));
-    frames(&mut rt, 5);
+    from_menu(&mut rt, fid, "Read answer");
     assert_eq!(texts_in(&rt, "agent-answer"), ["At 18:10."]);
-    assert!(!has_key(&rt, "agent-keep") && !has_key(&rt, &format!("folder-keep-{}", fid.0)));
+    assert!(card_open(&rt.state));
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
     assert!(!has_key(&rt, "agent-pill") && !has_key(&rt, "agent-minimized"));
@@ -817,8 +816,22 @@ fn each_ending_says_what_happened_and_the_one_thing_to_do() {
     }
 }
 
+/// Picks `row` in the menu of folder `fid`.
+fn from_menu(rt: &mut Runtime<State>, fid: FolderId, row: &str) {
+    rt.update(|s, _| s.open_folder_menu_at(fid, lointain::tab_menu::Section::Root, [10.0, 330.0, 232.0, 34.0], format!("folder-{}", fid.0), false));
+    frames(rt, 30);
+    let r = rt.elements().into_iter().find(|e| !e.exiting && e.text.as_deref() == Some(row)).unwrap_or_else(|| panic!("no {row} in the menu")).rect;
+    click_point(rt, r[0] + 4.0, r[1] + r[3] / 2.0);
+    frames(rt, 5);
+}
+
+/// The words drawn in folder `fid`.
+fn in_folder(rt: &Runtime<State>, fid: FolderId) -> Vec<String> {
+    texts_in(rt, &format!("folder-block-{}", fid.0))
+}
+
 #[test]
-fn stop_ends_the_run_at_once_and_its_folder_runs_it_again() {
+fn stop_ends_the_run_at_once_and_its_folders_menu_runs_it_again() {
     let (mut rt, fid) = running();
     option_return(&mut rt);
     click(&mut rt, "agent-stop");
@@ -829,8 +842,7 @@ fn stop_ends_the_run_at_once_and_its_folder_runs_it_again() {
     let space = rt.state.b.active_space;
     rt.state.b.set_folder_open(space, fid, true).unwrap();
     frames(&mut rt, 120);
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["You stopped this."]);
-    click(&mut rt, &format!("folder-act-again-{}", fid.0));
+    from_menu(&mut rt, fid, "Run again");
     assert_eq!(tasks(&rt.state), [(fid, true)]);
     assert!(has_key(&rt, "agent-pill"));
 }
@@ -860,13 +872,13 @@ fn an_agent_that_gave_up_is_not_checked_off_and_can_run_again() {
 }
 
 #[test]
-fn the_keys_in_the_sidebar_reach_a_finished_task_s_buttons() {
-    let mut rt = run_scene("ask-keys", STANDARD, |_| {});
+fn return_on_the_card_runs_a_failed_task_again() {
+    let mut rt = run_scene("agent-card-failed", STANDARD, |_| {});
     frames(&mut rt, 120);
     let fid = tasks(&rt.state)[0].0;
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
-    assert_eq!(tasks(&rt.state), [(fid, true)], "Return on Run again runs it");
+    assert_eq!(tasks(&rt.state), [(fid, true)], "Return does what its one button does");
 }
 
 #[test]

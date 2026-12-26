@@ -253,63 +253,23 @@ impl State {
         true
     }
 
-    /// Folders an agent handed back wait for an answer: on an empty bar their Keep / Let go rows
-    /// lead, each saying whose run it was, so ⌘T then Enter answers it. With text typed they rank
-    /// like any command, on their titles alone, so everyday words never act on them.
-    fn lead_with_waiting_folders(&self, items: &mut Vec<Item>) {
-        // Rows that answer a waiting folder, by any target: its own rows, the two commands, and,
-        // while the active tab is inside a waiting folder, every command that acts on the active
-        // tab's folder (Keep, Let go, Close tabs…).
-        let in_waiting = self.b.active_folder().is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done));
-        let acts_on_waiting = |it: &Item| {
-            matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))
-                || matches!(it.target, Target::Action(Action::KeepWaitingFolder | Action::LetGoWaitingFolder))
-                || (in_waiting && matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)))
-        };
-        // The active folder's own Keep / Let go read the same as its waiting row: show one.
-        if in_waiting {
-            let waiting_titles: Vec<String> = items.iter().filter(|it| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m))).map(|it| it.title.clone()).collect();
-            items.retain(|it| !(matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a)) && waiting_titles.contains(&it.title)));
+    /// Inside a folder an agent handed back, a command on the whole folder (Keep, Let go, Close
+    /// tabs…) is never the first answer to typed words, so Enter on "folder" or "close" does not
+    /// act on the agent's tabs by accident; a verb and on into the folder's name ("keep hut") is
+    /// meant, and stays first. A finished agent is answered on its pill.
+    fn never_lead_with_an_agents_folder(&self, items: &mut Vec<Item>) {
+        if self.bar.query.text.trim().is_empty() || !self.b.active_folder().is_some_and(|f| f.owner.as_ref().is_some_and(|o| o.done)) {
+            return;
         }
-        let is_waiting = |it: &Item| matches!(&it.target, Target::Mod(m) if super::folders::is_handed_back_row(m));
-        if self.bar.query.text.trim().is_empty() {
-            let waiting: Vec<Item> = self
-                .handed_back_commands()
-                .into_iter()
-                .map(|m| {
-                    let subtitle = self.handed_back_subtitle(&m.id);
-                    Item { kind: commands::Kind::Command, title: m.title, subtitle, target: Target::Mod(m.id), score: 0, hits: vec![] }
-                })
-                .collect();
-            items.retain(|it| !is_waiting(it));
-            items.splice(0..0, waiting);
-        } else {
-            for it in items.iter_mut().filter(|it| is_waiting(it)) {
-                if let Target::Mod(m) = &it.target {
-                    it.subtitle = self.handed_back_subtitle(m);
-                }
-            }
-            // Nothing that acts on a waiting folder (its rows, or Keep / Let go of the waiting
-            // folder) is ever first on an everyday word: Enter on "folder", "agent", "let" or
-            // "kee" does what it did before any folder waited. The whole verb ("keep", "let go")
-            // puts the folder's own row right after the usual first answer (Keep keeps the tab,
-            // as ever); typing on into the folder's name ("keep fl") puts it first.
-            let q = self.bar.query.text.trim().to_lowercase();
-            let verb = ["keep", "let go"].into_iter().find(|v| q.starts_with(v));
-            let starts = |it: &Item| is_waiting(it) && it.title.to_lowercase().starts_with(&q);
-            let lead: Vec<Item> = if verb.is_some() { items.iter().filter(|it| starts(it)).cloned().collect() } else { vec![] };
-            items.retain(|it| !lead.iter().any(|l| l.target == it.target));
-            if let Some(i) = items.iter().position(|it| !acts_on_waiting(it)) {
-                let first = items.remove(i);
-                items.insert(0, first);
-            } else if verb.is_none() {
-                // Only waiting-folder rows match a word with no verb: none is offered, so Enter
-                // answers nothing by accident.
-                items.clear();
-            }
-            let past_verb = verb.is_some_and(|v| q.len() > v.len() + 1);
-            let at = if past_verb { 0 } else { items.len().min(1) };
-            items.splice(at..at, lead);
+        let q = self.bar.query.text.trim().to_lowercase();
+        let named = |it: &Item| ["keep ", "let go of "].iter().any(|v| q.len() > v.len()) && it.title.to_lowercase().replace(['“', '”'], "").starts_with(&q.replace(['“', '”'], ""));
+        if items.first().is_some_and(named) {
+            return;
+        }
+        let on_folder = |it: &Item| matches!(it.target, Target::Action(a) if commands::is_bulk_folder_action(a));
+        if let Some(i) = items.iter().position(|it| !on_folder(it)) {
+            let first = items.remove(i);
+            items.insert(0, first);
         }
     }
 
@@ -531,7 +491,6 @@ impl State {
             FollowupTarget::Action(a) => self.run(a, tx),
             FollowupTarget::Mod(id) => {
                 if !crate::appearance::run(self, &id)
-                    && !self.run_handed_back(&id)
                     && !crate::moves::run(self, &id)
                     && !crate::extensions::run(self, &id)
                     && !crate::ext_manager::run_bar(self, &id)
@@ -589,7 +548,6 @@ impl State {
             }
             mods.extend(crate::appearance::commands(self));
             mods.extend(crate::moves::commands(self));
-            mods.extend(self.handed_back_commands());
             if !self.extensions.is_empty() {
                 mods.extend(crate::extensions::commands(self));
             }
@@ -775,7 +733,7 @@ impl State {
             }
         }
         commands::settle_private(&mut items, &self.b, &self.bar.query.text);
-        self.lead_with_waiting_folders(&mut items);
+        self.never_lead_with_an_agents_folder(&mut items);
         let mut completion = None;
         if self.bar.query.text.trim().is_empty() {
             // Nothing typed: what to do with this tab, then the tabs you were just on. Only where
@@ -1064,7 +1022,6 @@ impl State {
             }
             Target::Mod(id) => {
                 if !crate::appearance::run(self, &id)
-                    && !self.run_handed_back(&id)
                     && !crate::moves::run(self, &id)
                     && !crate::extensions::run(self, &id)
                     && !crate::settings::run_bar_command(self, &id)

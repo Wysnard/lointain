@@ -488,6 +488,7 @@ pub fn pane(s: &State, l: &Look, pane: El) -> El {
 /// handlers: it becomes the real thing the moment the swipe lands.
 fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     use lointain_core::{Folder, Section, TabId};
+    use crate::view::agent_row;
     use lointain_ui::sidebar as ui;
     let Some(sp) = s.b.space(id) else { return el() };
     let colour = crate::look::color(sp.color(&s.theme));
@@ -497,7 +498,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     let resting = |tid: TabId| sp.active != Some(tid) && (s.b.tab(tid).is_some_and(|t| !t.open) || s.is_asleep(tid));
 
     let title = ui::space_title(l, colour).child(ui::space_name(l, &sp.name));
-    let mut c = col().key("space-swipe-ghost").w(w).gap(ui::GAP).role("none").inert().child(title);
+    let mut c = col().key("space-swipe-ghost").w(w).h_full().gap(ui::GAP).role("none").inert().child(title);
 
     // Pins, as `view::pins` lays its grid out.
     if sp.pinned.is_empty() {
@@ -542,23 +543,27 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         Some(ui::tab_cell(r, first, nested))
     };
 
-    // A folder as `folder_block` draws it at rest: its header (a count when closed), and its
-    // tabs under it along the guide line when open.
+    // A folder as `folder_block` draws it at rest: its header (its first pages' icons when closed),
+    // and its tabs under it along the folder's line when open.
     let folder = |f: &Folder| -> El {
         let own = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
-        let mut header = ui::tab_row(row_h, radius).child(ui::folder_chevron(l, f.open)).child(ui::folder_body(l, f.name.clone(), own, false));
-        if let Some(o) = &f.owner {
-            header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
-        } else if !f.open {
-            header = header.child(ui::folder_count(l, f.tabs.len()));
+        let mut header = ui::tab_row(row_h, radius).child(ui::folder_body(l, f.name.clone(), own, f.open, false));
+        if let Some(mark) = agent_row::mark(l, f.id, f, None) {
+            header = header.child(mark.mr(6.0));
+        }
+        if !f.open && !f.agent_running() {
+            let room = w - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
+            if let Some(peek) = crate::view::folder_peek(s, l, f, room) {
+                header = header.child(peek);
+            }
         }
         let mut block = col().w_full().child(ui::tab_cell(header, false, false));
         if f.open {
             if f.tabs.is_empty() {
                 block = block.child(ui::folder_empty(l, false));
             } else {
-                let rows = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true));
-                block = block.child(col().w_full().children(rows).child(ui::folder_guide(l, own)));
+                let rows: Vec<El> = f.tabs.iter().take(GHOST_ROWS).filter_map(|&t| row_of(t, false, true)).collect();
+                block = block.child(ui::folder_tabs(l, rows, own));
             }
         }
         block
@@ -585,7 +590,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
 
     let rows: Vec<El> = sp.tabs.iter().take(GHOST_ROWS).enumerate().filter_map(|(i, &t)| row_of(t, i == 0, false)).collect();
     // As in the sidebar: an agent's folders are at the list's foot.
-    c = c.child(col().w_full().grow(1.0).children(rows));
+    c = c.child(col().w_full().grow(1.0).shrink_by(0.0).children(rows));
     let agents: Vec<El> = sp.agent_folders().map(folder).collect();
     if !agents.is_empty() {
         c = c.child(zone(agents));

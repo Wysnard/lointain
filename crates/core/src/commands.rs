@@ -63,10 +63,6 @@ pub enum Action {
     SearchInFolder,
     /// Picks the active tab's folder's colour.
     FolderColour,
-    /// Keeps the folder an agent handed back (the first one waiting), whatever tab is active.
-    KeepWaitingFolder,
-    /// Lets go of the folder an agent handed back (the first one waiting).
-    LetGoWaitingFolder,
     MoveTabUp,
     MoveTabDown,
     Reload,
@@ -107,6 +103,10 @@ pub enum Action {
 pub const OLD_IDS: [(&str, &str); 4] =
     [("folder.archive", "folder.let_go"), ("space.archive", "space.let_go"), ("space.archived", "shelf.open"), ("folder.archived", "shelf.open")];
 
+/// Command ids of earlier builds with nothing in their place: a line for one in keys.toml does
+/// nothing, and does not fail the rest of the file.
+pub const GONE_IDS: [&str; 2] = ["folder.keep_waiting", "folder.let_go_waiting"];
+
 /// Today's id for `id`: itself, unless an earlier build called the command that.
 pub fn current_id(id: &str) -> &str {
     OLD_IDS.iter().find(|(old, _)| *old == id).map_or(id, |(_, now)| now)
@@ -114,7 +114,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 62] = [
+    pub const ALL: [Action; 60] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -145,8 +145,6 @@ impl Action {
         Action::DuplicateFolder,
         Action::SearchInFolder,
         Action::FolderColour,
-        Action::KeepWaitingFolder,
-        Action::LetGoWaitingFolder,
         Action::MoveTabUp,
         Action::MoveTabDown,
         Action::Reload,
@@ -215,8 +213,6 @@ impl Action {
             Action::DuplicateFolder => "folder.duplicate",
             Action::SearchInFolder => "folder.search",
             Action::FolderColour => "folder.colour",
-            Action::KeepWaitingFolder => "folder.keep_waiting",
-            Action::LetGoWaitingFolder => "folder.let_go_waiting",
             Action::MoveTabUp => "tab.move_up",
             Action::MoveTabDown => "tab.move_down",
             Action::Reload => "page.reload",
@@ -288,8 +284,6 @@ impl Action {
             Action::DuplicateFolder => "Duplicate this folder",
             Action::SearchInFolder => "Search in this folder",
             Action::FolderColour => "Folder colour",
-            Action::KeepWaitingFolder => "Keep the waiting folder",
-            Action::LetGoWaitingFolder => "Let go of the waiting folder",
             Action::MoveTabUp => "Move tab up",
             Action::MoveTabDown => "Move tab down",
             Action::Reload => "Reload page",
@@ -369,8 +363,6 @@ impl Action {
             Action::DuplicateFolder => "folder duplicate copy clone group",
             Action::SearchInFolder => "folder search find filter tabs inside within group",
             Action::FolderColour => "folder color colour tint palette hex group",
-            Action::KeepWaitingFolder => "agent handed back waiting folder keep answer",
-            Action::LetGoWaitingFolder => "agent handed back waiting folder let go answer",
             Action::MoveTabUp | Action::MoveTabDown => "reorder order sort",
             Action::Reload => "refresh",
             Action::Back | Action::Forward => "history navigate",
@@ -975,8 +967,6 @@ struct FolderFacts {
     tab_kept: bool,
     open: usize,
     private: bool,
-    /// An agent handed a folder back and it waits for an answer (any normal space).
-    waiting: bool,
 }
 
 impl FolderFacts {
@@ -988,7 +978,6 @@ impl FolderFacts {
             tab_kept: b.current().active.and_then(|a| b.current().tab_kind(a)) == Some(crate::model::TabKind::Kept),
             open: folder.map_or(0, |f| f.tabs.iter().filter(|&&t| b.tab(t).is_some_and(|x| x.open)).count()),
             private: b.in_private(),
-            waiting: b.waiting_folder().is_some(),
         }
     }
     fn applies(self, action: Action) -> bool {
@@ -997,7 +986,6 @@ impl FolderFacts {
             Action::SplitInFolder => self.open >= 2,
             Action::CloseFolderTabs => self.open > 0,
             Action::KeepFolder | Action::LetGoFolder | Action::DuplicateFolder | Action::SearchInFolder | Action::FolderColour => self.in_folder,
-            Action::KeepWaitingFolder | Action::LetGoWaitingFolder => self.waiting,
             // Always reachable outside private browsing: an empty shelf says so.
             Action::Shelf => !self.private,
             _ => true,

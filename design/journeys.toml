@@ -384,7 +384,7 @@ note = "For anything else, the agent's own error is quoted and Run again is one 
 name = "Stopped"
 scene = "ask-stopped"
 mark = "folder-block-11"
-note = "The pill leaves. The pages it had opened stay in its folder, to keep or let go."
+note = "The pill leaves. The pages it had opened stay in its folder, whose menu can run it again."
 
 [[journey]]
 number = 3
@@ -1045,25 +1045,25 @@ name = "An agent in its own folder"
 name = "A folder of its own"
 scene = "folders-agent"
 mark = "folder-block-25"
-note = "An agent running outside the browser gets one folder, with its mark and a clock. The person's own tabs stay apart."
+note = "An agent running outside the browser gets one folder, with its mark and a clock, and the pill says what it is at. The person's own tabs stay apart."
 
 [[journey.row.step]]
 name = "What it is doing"
 scene = "agent-said"
-mark = "folder-block-25"
+mark = "agent-pill"
 note = "It can say its step in a few words, always quoted as its own."
 
 [[journey.row.step]]
 name = "It asks"
 scene = "agent-asks"
-mark = "folder-block-25"
+mark = "agent-pill"
 note = "One question at a time, with two answers. The answer goes to the agent only."
 
 [[journey.row.step]]
 name = "Handed back"
 scene = "agent-handed-back"
-mark = "folder-block-25"
-note = "When it is done, one sentence says what it found. Keep or let go of the whole folder."
+mark = "agent-pill"
+note = "When it is done, the pill says what it found. Closing it lets the folder go, with Undo; the folder's menu keeps it."
 
 [[journey.row.step]]
 name = "The folder's menu"
@@ -1072,17 +1072,7 @@ mark = "tab-menu"
 note = "From here it is a folder like any other: rename, search, move, split."
 
 [[journey.row]]
-name = "Answer from the command bar"
-from = "Handed back"
-
-[[journey.row.step]]
-name = "Waiting for you"
-scene = "agent-handed-back-bar"
-mark = "bar"
-note = "A folder handed back comes first in the empty bar, to keep or let go without the mouse."
-
-[[journey.row]]
-name = "When the folder is out of sight"
+name = "When it asks from another Space"
 from = "It asks"
 
 [[journey.row.step]]
@@ -1090,12 +1080,6 @@ name = "From another Space"
 scene = "agent-asks-other-space"
 mark = "notice"
 note = "One quiet notice says where the question is, and that Space's dot is marked. Show goes there."
-
-[[journey.row.step]]
-name = "With the sidebar hidden"
-scene = "agent-asks-hidden"
-mark = "notice"
-note = "The same notice, over the page."
 
 # ---- The scenes that are not steps ----
 #
@@ -1158,7 +1142,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "sign-out-confirm" = ["bar-scope-reset"]
 "markers-air" = ["markers-air-collapsed", "markers-private", "markers-private-collapsed"]
 "empty-folder-drag" = ["empty-folder"]
-"folders-current-menu" = ["markers-folder-menu"]
+"folders-current-menu" = ["markers-folder-menu", "folders-peek"]
 "folders-bar-scope" = ["markers-bar-folder", "folders-bar-commands"]
 "folders-colour-menu" = ["folders-bar-colour"]
 "history" = ["history-private", "history-context", "history-split", "history-no-match", "history-empty"]
@@ -1178,10 +1162,9 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "settings-extensions" = ["settings-extensions-09", "settings-extensions-developer", "settings-extensions-error"]
 "extensions" = ["extensions-bg", "extensions-private", "extensions-many", "extensions-dock-end", "extensions-dock-narrow", "bar-extensions", "bar-extensions-open", "bar-scope-extensions"]
 "ext-manager-popup" = ["ext-manager-popup-left", "ext-manager-private"]
-"folders-agent" = ["folders-agent-short", "agent-reading"]
+"folders-agent" = ["folders-agent-short", "agent-reading", "agent-two"]
 "agent-asks" = ["agent-asks-long", "agent-asks-keys", "agent-answered"]
 "agent-asks-other-space" = ["agent-asks-private"]
-"agent-handed-back" = ["agent-handed-back-quiet"]
 "drag-space" = ["drag-space-reading", "drag-space-right"]
 "selection-drag-space" = ["selection-drag-right"]
 "sidebar-command-held" = ["sidebar-command-held-split"]
@@ -1192,4 +1175,4 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "agent-pill-answered" = ["agent-pill-answered-collapsed", "agent-pill-folder", "ask-answered", "ask-answered-long", "ask-notice", "ask-notice-hidden", "ask-kept"]
 "agent-card-answered" = ["agent-card-long", "ask-answer"]
 "agent-pill-signed-out" = ["ask-signed-out"]
-"ask-offline" = ["agent-card-failed", "ask-keys"]
+"ask-offline" = ["agent-card-failed"]

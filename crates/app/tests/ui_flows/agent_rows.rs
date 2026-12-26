@@ -1,17 +1,16 @@
-//! An agent's row in the sidebar (`agent_rows.rs`, `view/agent_row.rs`): the step and the clock,
-//! a question and its buttons, what a handed-back run found, the keys, and the quiet cue for a
-//! question out of sight. The endings through the real CLI are in `whole_app/cli_ipc.rs`; the
+//! A run from outside Lointain on its pill (`agent_pill.rs`, `agent_rows.rs`): the step and the
+//! clock, a question and its answers, what a handed-back run found, the keys, and the quiet cue
+//! for a question in another Space. Its folder wears a mark only. The endings through the real CLI are in `whole_app/cli_ipc.rs`; the
 //! words and the question's rules in `lointain_core::agent_row`.
 
 use std::sync::mpsc;
 
-use lointain::sidebar_keys::Row;
 use lointain::state::State;
 use lointain_core::cli::IpcResponse;
 use lointain_core::{FolderId, Section};
 use rune::{Key, Runtime};
 
-use crate::common::{STANDARD, all_texts, click_point, has_key, info_of, press, rect_of, rects_overlap, redraws, run_scene, texts_in};
+use crate::common::{STANDARD, all_texts, click_point, has_key, info_of, press, rect_of, redraws, run_scene, texts_in};
 
 fn folder(s: &State) -> FolderId {
     s.b.spaces.iter().flat_map(|sp| &sp.folders).find(|f| f.name == "Hut availability").expect("the agent's folder").id
@@ -49,8 +48,8 @@ fn answer_of(rx: &mpsc::Receiver<IpcResponse>) -> Option<String> {
 fn a_running_row_says_what_its_tabs_are_doing_until_the_agent_says_its_own() {
     let mut rt = run_scene("folders-agent", STANDARD, |_| {});
     let fid = folder(&rt.state);
-    let (say, clock) = (format!("folder-say-{}", fid.0), format!("folder-clock-{}", fid.0));
-    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
+    let (say, clock) = ("agent-line", format!("folder-clock-{}", fid.0));
+    assert_eq!(texts_in(&rt, say), ["Has 3 tabs open"]);
     assert_eq!(texts_in(&rt, &clock), ["2 min"]);
     let mark = info_of(&rt, &format!("folder-agent-{}", fid.0)).unwrap();
     assert_eq!(mark.label.as_deref(), Some("Agent working: claude, 2 min"));
@@ -61,13 +60,13 @@ fn a_running_row_says_what_its_tabs_are_doing_until_the_agent_says_its_own() {
         tx.animated();
     });
     frames(&mut rt, 70, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["Your agent: “comparing prices”"]);
+    assert_eq!(texts_in(&rt, say), ["“Comparing prices”"]);
     rt.update(|s, tx| {
         lointain::agent_rows::say(s, fid, "");
         tx.animated();
     });
     frames(&mut rt, 70, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
+    assert_eq!(texts_in(&rt, say), ["Has 3 tabs open"]);
 }
 
 #[test]
@@ -86,9 +85,9 @@ fn the_clock_redraws_once_a_second_while_in_view_and_not_at_all_out_of_view() {
     assert_ne!(texts_in(&rt, &format!("folder-clock-{}", fid.0)), was, "the clock moves");
     assert!((4..=7).contains(&drawn), "five seconds of a clock asked for {drawn} redraws");
 
-    // The sidebar hidden: nothing with a clock is on screen.
-    rt.state.sidebar = false;
-    rt.state.sidebar_shown = 0.0;
+    // In another Space nothing with a clock is on screen.
+    let other = rt.state.b.spaces.iter().find(|x| x.id != rt.state.b.active_space && !x.private).unwrap().id;
+    rt.update(move |s, _| s.switch_space(other));
     frames(&mut rt, 240, 1.0 / 120.0);
     let before = redraws();
     frames(&mut rt, 600, 1.0 / 120.0);
@@ -97,90 +96,186 @@ fn the_clock_redraws_once_a_second_while_in_view_and_not_at_all_out_of_view() {
 
 #[test]
 fn a_question_is_answered_by_its_buttons_and_not_by_a_press_that_was_already_coming() {
-    let (mut rt, fid, rx) = asking(|_| {});
-    let (yes, no) = (format!("folder-yes-{}", fid.0), format!("folder-no-{}", fid.0));
-    assert_eq!(texts_in(&rt, &format!("folder-question-{}", fid.0)), ["Your agent asks: “Fill in the dates?”"]);
-    assert_eq!(texts_in(&rt, &yes), ["Allow on this site"]);
-    assert_eq!(texts_in(&rt, &no), ["No"]);
-    assert_eq!(info_of(&rt, &yes).unwrap().label.as_deref(), Some("Answer Your agent asks: “Fill in the dates?”: Allow on this site"));
-
-    assert_eq!(texts_in(&rt, &format!("folder-note-{}", fid.0)), ["Your answer goes to your agent only."]);
+    let (mut rt, _, rx) = asking(|_| {});
+    assert_eq!(texts_in(&rt, "agent-question"), ["“Fill in the dates?”"]);
+    assert_eq!(texts_in(&rt, "agent-yes"), ["Allow on this site"]);
+    assert_eq!(texts_in(&rt, "agent-no"), ["No"]);
+    assert!(all_texts(&rt).iter().any(|t| t == "Your answer goes to your agent only."));
 
     // The buttons have only just appeared under the pointer.
-    click(&mut rt, &yes);
+    click(&mut rt, "agent-yes");
     assert_eq!(answer_of(&rx), None, "a press in the first moment is not an answer");
     frames(&mut rt, 100, 1.0 / 60.0);
-    click(&mut rt, &yes);
+    click(&mut rt, "agent-yes");
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
-    assert!(!has_key(&rt, &yes) && !has_key(&rt, &no), "the question left the row");
-    // The row says the press landed, for a moment, then goes back to the run.
-    let say = format!("folder-say-{}", fid.0);
-    assert_eq!(texts_in(&rt, &say), ["Answered: “Allow on this site”"]);
+    assert!(!has_key(&rt, "agent-yes") && !has_key(&rt, "agent-no"), "the question left the pill");
+    // The pill says the press landed, for a moment, then goes back to the run.
+    assert_eq!(texts_in(&rt, "agent-line"), ["Answered: “Allow on this site”"]);
     frames(&mut rt, 300, 1.0 / 60.0);
-    assert_eq!(texts_in(&rt, &say), ["Your agent has 3 tabs open"]);
+    assert_eq!(texts_in(&rt, "agent-line"), ["Has 3 tabs open"]);
 }
 
+/// Whatever a run does, its folder wears a mark and no more: no words, no button.
 #[test]
-fn the_sidebar_keys_reach_the_answers() {
+fn nothing_is_said_or_asked_in_the_folder() {
+    for scene in ["folders-agent", "agent-said", "agent-asks", "agent-handed-back", "ask-answered", "ask-failed", "ask-stopped"] {
+        let mut rt = run_scene(scene, STANDARD, |s| {
+            let sp = s.b.active_space;
+            for f in s.b.current().agent_folders().map(|f| f.id).collect::<Vec<_>>() {
+                let _ = s.b.set_folder_open(sp, f, true);
+            }
+        });
+        frames(&mut rt, 10, 1.0 / 60.0);
+        let f = rt.state.b.current().agent_folders().next().unwrap_or_else(|| panic!("{scene}: an agent's folder"));
+        let (fid, tabs) = (f.id, f.tabs.len());
+        let block = rect_of(&rt, &format!("folder-block-{}", fid.0)).unwrap();
+        // A row each for the name and the tabs; an empty folder has the place to drop one.
+        let rows = 36.0 * (1 + tabs) as f32;
+        assert!(block[3] <= rows + 0.5, "{scene}: {} pt for {tabs} tabs", block[3]);
+    }
+}
+
+/// The card, opened with its key, has the answers under the arrows. Letters mean nothing to a run
+/// from outside: there is no field for them.
+#[test]
+fn the_keys_reach_the_answers_on_the_card() {
     let (mut rt, fid, rx) = asking(|_| {});
-    frames(&mut rt, 120, 1.0 / 60.0);
-    lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "a waiting question comes first, its folder");
-    // At the list's foot, it comes into view with both its answers, which then have their moment.
-    frames(&mut rt, 120, 1.0 / 60.0);
-    press(&mut rt, Key::Down);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    press(&mut rt, Key::Right);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, false)));
-    // Stacked as they are, up and down step between them too.
-    press(&mut rt, Key::Up);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, true)));
-    press(&mut rt, Key::Down);
-    frames(&mut rt, 4, 1.0 / 60.0);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, false)));
-    // Letters that act on rows do nothing to a question.
+    keys_on_answer(&mut rt, false);
+    assert_eq!(rt.state.bar.sel, 1);
     for c in ["k", "l"] {
         press(&mut rt, Key::Text(c.into()));
         frames(&mut rt, 4, 1.0 / 60.0);
     }
-    assert_eq!(answer_of(&rx), None);
+    assert_eq!((answer_of(&rx), rt.state.bar.query.text.as_str()), (None, ""));
     assert!(rt.state.b.current().folder(fid).is_some_and(|f| f.agent_running()));
-    press(&mut rt, Key::Enter);
-    frames(&mut rt, 4, 1.0 / 60.0);
+    for k in [Key::Down, Key::Down, Key::Enter] {
+        press(&mut rt, k);
+        frames(&mut rt, 4, 1.0 / 60.0);
+    }
     assert_eq!(answer_of(&rx).as_deref(), Some("no"));
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "the keys stay on the folder");
+    assert!(!rt.state.bar.open, "and the card is done");
 }
 
+/// A run handed back says what it found on the pill, whole. Closing it lets the folder go, with
+/// Undo; the folder's own menu keeps it, or shows the answer again.
 #[test]
-fn a_handed_back_row_keeps_its_two_buttons_and_shows_their_keys_only_when_they_act() {
+fn a_handed_back_run_is_read_and_closed_on_its_pill() {
     let elsewhere = |s: &mut State| {
-        let fid = folder(s);
         let out = s.b.current().tabs[0];
         let _ = s.b.select_tab(out);
-        assert!(!s.b.current().folder(fid).unwrap().tabs.contains(&out));
     };
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     let fid = folder(&rt.state);
-    let (keep, let_go) = (format!("folder-keep-{}", fid.0), format!("folder-let-go-{}", fid.0));
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Your agent: “2 of 3 huts have beds on 15 July. Averau is full.”"]);
-    // The tab on screen is elsewhere: ⌃D and ⌃W would act on another folder.
-    assert_eq!((texts_in(&rt, &keep), texts_in(&rt, &let_go)), (vec!["Keep".to_string()], vec!["Let go".to_string()]));
-    let inside = rt.state.b.current().folder(fid).unwrap().tabs[0];
-    click(&mut rt, &format!("tab-{}", inside.0));
-    assert_eq!(texts_in(&rt, &keep), ["Keep", "⌃D"]);
-    assert_eq!(texts_in(&rt, &let_go), ["Let go", "⌃W"]);
-    assert_eq!(info_of(&rt, &keep).unwrap().label.as_deref(), Some("Keep “Hut availability”"));
-
-    click(&mut rt, &keep);
-    assert_eq!(rt.state.b.current().folder(fid).map(|f| f.section), Some(Section::Kept));
-    assert!(!has_key(&rt, &keep), "answered: the buttons and the sentence are gone");
+    assert_eq!(texts_in(&rt, "agent-answer"), ["2 of 3 huts have beds on 15 July. Averau is full."]);
+    assert!(!has_key(&rt, "agent-follow-up"), "a run from outside takes no more words");
+    frames(&mut rt, 100, 1.0 / 60.0);
+    click(&mut rt, "agent-put-away");
+    assert!(rt.state.b.current().folder(fid).is_none() && !has_key(&rt, "agent-pill"));
+    click(&mut rt, "toast-action");
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert!(rt.state.b.current().folders.iter().any(|f| f.name == "Hut availability"), "Undo brings the folder back");
 
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
-    click(&mut rt, &let_go);
-    assert!(rt.state.b.current().folder(fid).is_none());
+    rt.update(move |s, _| s.convert_folder(fid, Section::Kept));
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert!(!has_key(&rt, "agent-pill"), "kept, it is the person's: nothing is left to say");
+
+    // With no sentence, the pill still says that it is over.
+    let mut rt = run_scene("folders-agent", STANDARD, |_| {});
+    rt.update(move |s, _| s.end_run(fid));
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, "agent-answer"), ["It is done, and left 3 tabs"]);
+    assert!(!has_key(&rt, "agent-copy"), "nothing of the agent's to copy");
+}
+
+/// Two questions in one Space: the second comes up in the place of the first, and its buttons
+/// answer it once it has been there a moment.
+#[test]
+fn a_second_agents_question_is_answered_with_the_mouse_too() {
+    let mut second = FolderId(0);
+    let (mut rt, first, rx) = asking(|s| second = another_run(s, "Ferries"));
+    let (reply, rx2) = mpsc::channel();
+    rt.update(move |s, tx| lointain::agent_rows::ask(s, second, "Book it?", None, None, 3600, tx.clock(), reply, Default::default()));
+    frames(&mut rt, 120, 1.0 / 60.0);
+    assert_eq!(rt.state.pills.of(rt.state.b.active_space), Some(first));
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
+    frames(&mut rt, 4, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, "agent-question"), ["“Book it?”"]);
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx2), None, "a press meant for the first is not an answer to the second");
+    frames(&mut rt, 120, 1.0 / 60.0);
+    click(&mut rt, "agent-no");
+    assert_eq!(answer_of(&rx2).as_deref(), Some("no"));
+}
+
+/// With two at work, the pill says there is another and a press shows it, on the page or on its
+/// line; Stop on the card ends the one shown, and leaves its pages.
+#[test]
+fn every_agent_at_work_can_be_followed_and_stopped() {
+    let mut second = FolderId(0);
+    let mut rt = run_scene("folders-agent", STANDARD, |s| second = another_run(s, "Ferries"));
+    let first = folder(&rt.state);
+    rt.update(move |s, tx| {
+        lointain::agent_rows::say(s, second, "booking the ferry");
+        tx.animated();
+    });
+    frames(&mut rt, 30, 1.0 / 60.0);
+    assert_eq!((texts_in(&rt, "agent-line"), texts_in(&rt, "agent-more")), (vec!["Has 3 tabs open".to_string()], vec!["1 more".to_string()]));
+    click(&mut rt, "agent-more");
+    frames(&mut rt, 60, 1.0 / 60.0);
+    assert_eq!(texts_in(&rt, "agent-line"), ["“Booking the ferry”"], "and it stays");
+    click(&mut rt, "agent-put-away");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(has_key(&rt, "agent-minimized"));
+    click(&mut rt, "agent-more");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(has_key(&rt, "agent-minimized") && texts_in(&rt, "agent-line") == ["Has 3 tabs open"], "in its place, not over the page");
+
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    frames(&mut rt, 10, 1.0 / 60.0);
+    click(&mut rt, "agent-stop");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert!(!rt.state.runs.owns(first) && rt.state.b.current().folder(first).is_some_and(|f| f.tabs.len() == 3));
+    assert_eq!(rt.state.pills.of(rt.state.b.active_space), Some(second));
+    assert!(!has_key(&rt, "agent-more"), "one is left");
+}
+
+/// Another run from outside in the Space on screen.
+fn another_run(s: &mut State, name: &str) -> FolderId {
+    let fid = s.b.create_agent_folder(s.b.active_space, name, "codex").unwrap();
+    s.runs.start(fid, &[9; 32]);
+    fid
+}
+
+/// Two runs in one Space share its pill: a question comes to the front, then what is over, and
+/// the other is still there once that one is dealt with.
+#[test]
+fn the_pill_is_about_the_run_that_needs_the_person() {
+    let mut second = FolderId(0);
+    let mut rt = run_scene("folders-agent", STANDARD, |s| {
+        second = another_run(s, "Ferries");
+    });
+    let first = folder(&rt.state);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    let front = |rt: &Runtime<State>| rt.state.pills.of(rt.state.b.active_space);
+    assert_eq!(front(&rt), Some(first), "the first to work");
+    let (reply, rx) = mpsc::channel();
+    rt.update(move |s, tx| lointain::agent_rows::ask(s, second, "Book it?", None, None, 3600, tx.clock(), reply, Default::default()));
+    frames(&mut rt, 120, 1.0 / 60.0);
+    assert_eq!((front(&rt), texts_in(&rt, "agent-question")), (Some(second), vec!["“Book it?”".to_string()]));
+    // The other ending does not take the place of a question, and has its turn after it.
+    rt.update(move |s, _| s.end_run(first));
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert_eq!(front(&rt), Some(second));
+    click(&mut rt, "agent-yes");
+    assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
+    frames(&mut rt, 100, 1.0 / 60.0);
+    assert_eq!(front(&rt), Some(first));
+    click(&mut rt, "agent-put-away");
+    frames(&mut rt, 10, 1.0 / 60.0);
+    assert_eq!(front(&rt), Some(second), "and the run still going is there again");
+    assert!(has_key(&rt, "agent-line"));
 }
 
 #[test]
@@ -201,7 +296,7 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
     click(&mut rt, "toast-action");
     frames(&mut rt, 20, 1.0 / 30.0);
     assert_eq!(rt.state.b.active_space, dolomites);
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(folder(&rt.state))));
+    assert!(lointain::agent_pill::card_open(&rt.state) && has_key(&rt, "agent-question"), "with the keys on its card");
     assert!(rt.state.visible_toast().is_none());
 
     // On screen, there is nothing to announce.
@@ -215,85 +310,83 @@ fn a_question_out_of_sight_gets_one_quiet_notice_and_a_dot_on_its_space() {
 fn a_question_put_out_of_sight_after_it_was_seen_gets_its_notice_too() {
     let (mut rt, _, _rx) = asking(|_| {});
     frames(&mut rt, 40, 1.0 / 60.0);
-    assert!(rt.state.visible_toast().is_none(), "seen on its row");
-    let hide = |rt: &mut Runtime<State>| {
-        rt.state.sidebar = false;
-        rt.state.sidebar_shown = 0.0;
-        frames(rt, 40, 1.0 / 60.0);
-    };
-    hide(&mut rt);
-    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent has a question in “Hut availability”"));
+    assert!(rt.state.visible_toast().is_none(), "seen on its pill");
+    let other = rt.state.b.spaces.iter().find(|x| x.id != rt.state.b.active_space && !x.private).unwrap().id;
+    rt.update(move |s, _| s.switch_space(other));
+    frames(&mut rt, 40, 1.0 / 60.0);
+    assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Your agent has a question in “Hut availability” (Dolomites)"));
     // Put away by the person, it is not said again.
     rt.state.dismiss_toast();
     frames(&mut rt, 120, 1.0 / 60.0);
     assert!(rt.state.visible_toast().is_none());
 }
 
-// The column only: the test runtime measures no real glyphs, so that a label wraps is seen in the
-// `agent-asks-long` scene's picture.
+/// However long its words, everything a question has stays inside the pill.
 #[test]
-fn the_longest_answers_stay_whole_inside_the_sidebar_one_under_the_other() {
+fn the_longest_answers_stay_inside_the_pill_one_under_the_other() {
     let rt = run_scene("agent-asks-long", STANDARD, |_| {});
-    let fid = folder(&rt.state);
-    let row = rect_of(&rt, &format!("folder-run-{}", fid.0)).unwrap();
-    let [yes, no] = ["yes", "no"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
+    let pill = rect_of(&rt, "agent-pill").unwrap();
+    let [yes, no] = ["agent-yes", "agent-no"].map(|k| rect_of(&rt, k).unwrap());
     for button in [yes, no] {
-        assert!(button[0] >= row[0] && button[0] + button[2] <= row[0] + row[2], "{button:?} leaves {row:?}");
+        assert!(button[0] >= pill[0] && button[0] + button[2] <= pill[0] + pill[2], "{button:?} leaves {pill:?}");
     }
     assert!(no[1] >= yes[1] + yes[3], "stacked");
-    assert_eq!(yes[2], no[2], "and alike");
 }
 
 /// The wait counts from when the person can see the buttons, not from when the agent asked: a
-/// question that waited out of sight is not answered by the presses that bring it up.
+/// question that waited in another Space is not answered by the presses that bring it up.
 #[test]
 fn a_question_that_waited_out_of_sight_is_not_answered_by_the_keys_that_bring_it_up() {
-    let (mut rt, fid, rx) = asking(|s| {
-        s.sidebar = false;
-        s.sidebar_shown = 0.0;
+    let mut home = None;
+    let (mut rt, _, rx) = asking(|s| {
+        home = Some(s.b.active_space);
+        let other = s.b.spaces.iter().find(|x| x.id != s.b.active_space && !x.private).unwrap().id;
+        s.switch_space(other);
     });
     frames(&mut rt, 600, 1.0 / 30.0);
-    lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
+    rt.update(move |s, tx| {
+        s.switch_space(home.unwrap());
+        lointain::agent_pill::open(s, tx);
+    });
     frames(&mut rt, 6, 1.0 / 60.0);
     for k in [Key::Down, Key::Enter] {
         press(&mut rt, k);
         frames(&mut rt, 4, 1.0 / 60.0);
     }
-    assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Answer(fid, 1, true)));
-    assert_eq!(answer_of(&rx), None, "the buttons have just appeared");
+    assert_eq!(answer_of(&rx), None, "the answers have just appeared");
     frames(&mut rt, 120, 1.0 / 60.0);
     press(&mut rt, Key::Enter);
     frames(&mut rt, 4, 1.0 / 60.0);
     assert_eq!(answer_of(&rx).as_deref(), Some("yes"));
 }
 
-// ---- A press meant for an answer never acts on the folder ---------------------------------------
+// ---- A press meant for an answer never closes what comes after it -------------------------------
 
-/// The sidebar's keys on the first or second answer of the question on `fid`.
+/// The card's selection on the first or second answer of the question.
 fn keys_on_answer(rt: &mut Runtime<State>, first: bool) {
     frames(rt, 120, 1.0 / 60.0);
-    lointain::sidebar_keys::toggle(&mut rt.state, &mut rune::Tx::default());
-    frames(rt, 4, 1.0 / 60.0);
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    frames(rt, 10, 1.0 / 60.0);
     for _ in 0..if first { 1 } else { 2 } {
         press(rt, Key::Down);
         frames(rt, 4, 1.0 / 60.0);
     }
+    frames(rt, 60, 1.0 / 60.0);
 }
 
-/// What a press could have done to the folder: gone, kept, collapsed.
+/// What a press could have done to the folder: gone or kept.
 fn left_alone(rt: &Runtime<State>, fid: FolderId, ctx: &str) {
     let f = rt.state.b.current().folder(fid).unwrap_or_else(|| panic!("{ctx}: the folder was let go"));
-    assert_eq!((f.section, f.open), (Section::Regular, true), "{ctx}");
+    assert_eq!(f.section, Section::Regular, "{ctx}");
 }
 
-/// The run ends with the keys on an answer: they land on the folder's row, never on the Keep or
-/// Let go that took the answer's place, and the key already on its way does nothing, whether it
-/// comes before the next frame, just after it, or with the keys walked on to a button at once.
+/// The run ends with the keys on an answer: the key already on its way does nothing to its
+/// folder, whether it comes before the next frame or just after it.
 #[test]
 fn a_key_meant_for_an_answer_never_acts_on_the_folder_its_run_handed_back() {
     for first in [true, false] {
-        for key in [Key::Enter, Key::Text(" ".into()), Key::Text("k".into()), Key::Text("l".into())] {
-            for wait in [0, 1, 4, 60] {
+        for key in [Key::Enter, Key::Text(" ".into()), Key::Text("k".into()), Key::Text("l".into()), Key::Escape] {
+            for wait in [0, 1, 4] {
                 let ctx = format!("first={first} {key:?} after {wait} frames");
                 let (mut rt, fid, rx) = asking(|_| {});
                 keys_on_answer(&mut rt, first);
@@ -302,34 +395,22 @@ fn a_key_meant_for_an_answer_never_acts_on_the_folder_its_run_handed_back() {
                 press(&mut rt, key.clone());
                 frames(&mut rt, 4, 1.0 / 60.0);
                 left_alone(&rt, fid, &ctx);
-                assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "{ctx}");
                 assert_eq!(answer_of(&rx).as_deref(), Some("the run ended before anyone answered"), "{ctx}");
             }
         }
     }
-    // Once the folder has been under the keys a moment, its letters are its own again.
+    // Once it has been there a moment, Escape closes the ending as it does any other.
     let (mut rt, fid, _rx) = asking(|_| {});
     keys_on_answer(&mut rt, false);
     rt.state.end_run(fid);
     frames(&mut rt, 100, 1.0 / 60.0);
-    press(&mut rt, Key::Text("l".into()));
-    assert!(rt.state.b.current().folder(fid).is_none(), "L lets the handed-back folder go");
-    // Walked on to Let go at once, Return still waits for the buttons; then all of it works.
-    let (mut rt, fid, _rx) = asking(|_| {});
-    keys_on_answer(&mut rt, false);
-    rt.state.end_run(fid);
+    press(&mut rt, Key::Escape);
     frames(&mut rt, 4, 1.0 / 60.0);
-    for k in [Key::Down, Key::Down, Key::Enter] {
-        press(&mut rt, k);
-    }
-    left_alone(&rt, fid, "Return on Let go as it appears");
-    frames(&mut rt, 100, 1.0 / 60.0);
-    press(&mut rt, Key::Enter);
-    assert!(rt.state.b.current().folder(fid).is_none(), "Let go works once it has been there a moment");
+    assert!(rt.state.b.current().folder(fid).is_none(), "Escape on a read ending lets its folder go");
 }
 
-/// A question withdrawn and another asked in its place: the keys were on an answer to the first,
-/// so they leave the buttons, and no press meant for the one answers the other.
+/// A question withdrawn and another asked in its place: no press meant for the one answers the
+/// other.
 #[test]
 fn the_keys_on_one_question_do_not_answer_the_next() {
     for wait in [0, 1, 200] {
@@ -349,39 +430,21 @@ fn the_keys_on_one_question_do_not_answer_the_next() {
         press(&mut rt, Key::Enter);
         frames(&mut rt, 4, 1.0 / 60.0);
         assert_eq!(answer_of(&rx), None, "after {wait} frames");
-        assert_eq!(rt.state.sidebar_keys.row(), Some(Row::Folder(fid)), "after {wait} frames");
     }
 }
 
-/// A click aimed at an answer can land where Keep or Let go has just appeared. The two take a
-/// press only once they have stood there as long as an answer must, and only after a question:
-/// a run that hands back with none open has them ready at once.
+/// A click aimed at an answer can land where the ending's cross has just appeared: it closes only
+/// what has stood there as long as an answer must.
 #[test]
-fn a_click_meant_for_an_answer_never_lands_on_keep_or_let_go() {
+fn a_click_meant_for_an_answer_never_closes_the_ending() {
     let (mut rt, fid, _rx) = asking(|_| {});
     frames(&mut rt, 120, 1.0 / 60.0);
-    let answers = ["yes", "no"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
-    let sp = rt.state.b.active_space;
-    rt.update(|s, _| {
-        s.end_run(fid);
-        s.b.set_folder_result(sp, fid, "2 of 3 huts have beds on 15 July, Averau is full, and Nuvolau wants a deposit of 40 euros a head by Friday evening at the latest").unwrap();
-    });
+    rt.update(move |s, _| s.end_run(fid));
     frames(&mut rt, 4, 1.0 / 60.0);
-    let buttons = ["keep", "let-go"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
-    for b in buttons {
-        assert!(answers.iter().any(|a| rects_overlap(*a, b)), "a real overlap: {answers:?} and {b:?}");
-    }
-    for w in ["keep", "let-go"] {
-        click(&mut rt, &format!("folder-{w}-{}", fid.0));
-        left_alone(&rt, fid, w);
-    }
+    click(&mut rt, "agent-put-away");
+    left_alone(&rt, fid, "too soon");
+    assert!(has_key(&rt, "agent-answer"));
     frames(&mut rt, 100, 1.0 / 60.0);
-    click(&mut rt, &format!("folder-let-go-{}", fid.0));
+    click(&mut rt, "agent-put-away");
     assert!(rt.state.b.current().folder(fid).is_none(), "and then it works");
-
-    let mut rt = run_scene("folders-agent", STANDARD, |_| {});
-    rt.update(|s, _| s.end_run(fid));
-    frames(&mut rt, 2, 1.0 / 60.0);
-    click(&mut rt, &format!("folder-let-go-{}", fid.0));
-    assert!(rt.state.b.current().folder(fid).is_none(), "no question, no wait");
 }

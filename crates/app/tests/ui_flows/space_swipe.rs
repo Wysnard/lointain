@@ -8,7 +8,7 @@ use lointain::space_swipe;
 use lointain::state::State;
 use rune::{GesturePhase, Runtime, WheelEvent};
 
-use crate::common::{rect_of, runtime_for};
+use crate::common::{rect_of, run_scene, runtime_for};
 
 const SIZE: (f32, f32) = (1100.0, 760.0);
 
@@ -430,4 +430,18 @@ fn a_touchdown_right_after_the_lift_is_a_swipe_though_rune_calls_it_coasting() {
     replay.borrow_mut().world.finger_touchdowns = Some(2);
     quick(&mut rt);
     assert_eq!(active_name(&rt), "Reading", "the chained swipe switched too");
+}
+
+/// The Space that slides in is drawn where it lands: no name or tab of its folders moves.
+#[test]
+fn folders_slide_in_where_they_land() {
+    let at = |scene: &str| {
+        let mut rt = run_scene(scene, (1280.0, 1024.0), |_| {});
+        rt.frame(0.5);
+        ["Huts", "Rifugio Nuvolau", "Transit", "Cortina d'Ampezzo", "Hut availability", "Averau · full"].map(|t| {
+            let seen: Vec<f32> = rt.elements().into_iter().filter(|e| !e.exiting && e.text.as_deref() == Some(t)).map(|e| e.rect[1]).collect();
+            (t, seen.first().copied().unwrap_or_else(|| panic!("{scene}: no {t}")).round())
+        })
+    };
+    assert_eq!(at("space-swipe-folders-in"), at("space-swipe-folders-landed"));
 }

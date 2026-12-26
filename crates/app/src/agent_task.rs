@@ -427,10 +427,9 @@ pub fn handed_back(s: &mut State, fid: FolderId, answer: Option<&str>, gave_up: 
         t.answer = answer;
     }
     let now = s.agent_rows.now_ms;
-    if folder(s, fid).is_some_and(|f| f.task.is_some()) {
-        crate::agent_rows::vacate(s, fid);
-        fold(s, fid);
-    }
+    crate::agent_rows::vacate(s, fid);
+    fold(s, fid);
+    crate::agent_pill::ended(s, fid);
     if let Some(l) = s.tasks.live.get_mut(&fid) {
         l.finished_ms = Some(now);
     }
@@ -464,21 +463,30 @@ fn answered(s: &mut State, fid: FolderId, words: &str) {
     }
 }
 
+/// The sentence the run over `f` ended with: a task's, or that of a run from outside.
+pub fn said(f: &Folder) -> Option<String> {
+    match &f.task {
+        Some(t) => t.sentence.clone(),
+        None => f.owner.as_ref().filter(|o| o.done)?.result.clone(),
+    }
+}
+
 /// The answer in a notice, when its pill does not say it: in another Space, or once the pill is
 /// about something else. One press reads it whole, or copies it when the notice already shows all
 /// of it. It stays until the answer is read, or the person is back where the pill has it.
 pub fn announce(s: &mut State, fid: FolderId) {
-    let Some(t) = folder(s, fid).and_then(|f| f.task.as_deref()) else { return };
-    let Some(sentence) = t.sentence.clone() else { return };
+    let Some(f) = folder(s, fid) else { return };
+    let Some(sentence) = said(f) else { return };
+    let t = f.task.as_deref();
     let shown = lointain_core::agent_row::agent_text(&sentence, TOAST_CHARS);
     if s.pills.of(s.b.active_space) == Some(fid) {
         return;
     }
-    let action = match t.has_more() || shown != sentence {
+    let action = match t.is_some_and(|t| t.has_more()) || shown != sentence {
         true => ToastAction::ReadAnswer(fid.0),
         false => ToastAction::CopyAnswer(fid.0),
     };
-    let verb = if t.outcome.is_some() { " could not finish" } else { "" };
+    let verb = if t.is_some_and(|t| t.outcome.is_some()) { " could not finish" } else { "" };
     let note = format!("{}{}", lointain_core::agent_row::quoted(YOUR_AGENT, verb, &shown), elsewhere(s, fid));
     s.tasks.unseen.insert(fid);
     let mut toast = Toast::persistent_info(note).with_action(action);
@@ -741,7 +749,7 @@ fn unquarantine(path: &std::path::Path) {
 
 /// Opens the answer of the task on `fid` to read in full.
 pub fn open_answer(s: &mut State, fid: FolderId, tx: &mut Tx) {
-    if folder(s, fid).and_then(|f| f.task.as_ref()).is_none_or(|t| t.sentence.is_none()) {
+    if folder(s, fid).and_then(said).is_none() {
         return;
     }
     seen(s, fid);

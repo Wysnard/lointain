@@ -172,6 +172,10 @@ pub enum Action {
     FolderColourHex,
     DuplicateFolder,
     SplitInFolder,
+    /// Opens what the folder's agent found.
+    ReadAnswer,
+    /// Runs the folder's task again, after an ending with no answer.
+    RunAgain,
     /// Lets the whole folder go to the shelf (in private browsing, closes it for good).
     LetGoFolder,
     // Space actions
@@ -489,6 +493,14 @@ fn folder_entries(s: &State, l: &Look, m: &TabMenu, fid: FolderId) -> Vec<Entry>
                 let mut go = entry(if owner.done { "Let go" } else { "Stop and let go" }, Lead::Icon(&icons::ARCHIVE), Action::LetGoFolder);
                 go.shortcut = go_key.clone();
                 out.push(go);
+            }
+            if !f.agent_running() && crate::agent_task::said(f).is_some() {
+                let mut read = entry("Read answer", Lead::Icon(&icons::DOCUMENT), Action::ReadAnswer);
+                read.sep_before = true;
+                out.push(read);
+            }
+            if f.owner.as_ref().is_some_and(|o| o.done) && crate::agent_rows::unanswered(f).is_some() && s.config.agents.ask {
+                out.push(entry("Run again", Lead::Icon(&icons::RELOAD), Action::RunAgain));
             }
             let mut rename = entry("Rename folder", Lead::Icon(&icons::PENCIL), Action::RenameFolder);
             rename.sep_before = true;
@@ -1443,6 +1455,17 @@ impl State {
             Action::SplitInFolder => {
                 if let MenuTarget::Folder(fid) = menu.target {
                     self.split_in_folder(fid);
+                }
+            }
+            Action::ReadAnswer => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    crate::agent_task::open_answer(self, fid, tx);
+                    return;
+                }
+            }
+            Action::RunAgain => {
+                if let MenuTarget::Folder(fid) = menu.target {
+                    crate::agent_task::run_again(self, fid, tx.clock());
                 }
             }
             Action::LetGoFolder => {

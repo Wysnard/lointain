@@ -44,9 +44,6 @@ fn what_lointain_saw_has_no_quotes_and_what_the_agent_said_has_them() {
     }
     assert_eq!(quoted("claude", "", "done"), "claude: “done”");
     assert_eq!(quoted("claude", " asks", "ok?"), "claude asks: “ok?”");
-    assert_eq!(handed_back("claude", 0), "claude handed back no tabs");
-    assert_eq!(handed_back("claude", 1), "claude handed back 1 tab");
-    assert_eq!(handed_back("claude", 3), "claude handed back 3 tabs");
 }
 
 #[test]
