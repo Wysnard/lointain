@@ -11,8 +11,8 @@ The rules for the whole repo are in the root `AGENTS.md`. These are the ones for
 
 **Read `docs/agents/performance.md` before changing `poll`, `on_engine`, Chromium's pump, the pointer code in `mac/mod.rs` or a memoized row, and when a gate or audit fails.** The rules most tasks need:
 
-- The browser UI and Chromium's browser-side work share the main thread. A change that makes pages less smooth is refused, the same way a broken flow is.
+- The browser UI and Chromium's browser-side work share the main thread, so work in one can cost the other a frame.
 - Keep work out of `poll` and `on_engine` unless something on screen changed, and return `false` from `on_engine` when nothing did.
-- The pre-commit hook runs the headless gate (`crates/app/tests/perf_gate.rs`).
+- The pre-commit hook runs the headless gate (`crates/app/tests/perf_gate.rs`). It counts redraws, commands and window calls. Don't add a time limit to it: those failed whenever the Mac was busy.
 - After changing what a memoized row draws, or its key: `RUNE_VERIFY_MEMO=strict cargo test -p lointain`.
 - `scripts/perf-live.sh` takes focus and needs `LOINTAIN_E2E=1`.

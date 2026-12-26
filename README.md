@@ -65,7 +65,7 @@ Lointain is not made or endorsed by Anthropic.
 - [Keyboard shortcuts](docs/shortcuts.md)
 - [Settings, themes and Luau mods](docs/configuration.md)
 - [Limits and roadmap](docs/limits.md)
-- [Development](docs/development.md): build, test, and the frame budgets every commit must meet
+- [Development](docs/development.md): build, test, and the checks that keep the interface idle while you read
 - [Website](https://lointain.pages.dev/)
 
 The interface is written in Rust with [Rune](https://github.com/anomalyco/rune). MIT licensed, see [LICENSE](LICENSE).

@@ -4,7 +4,7 @@
 
 ![Lointain Air start screen in a green Space showing its own logins and the Go anywhere command bar](images/air-start.jpg)
 
-[Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar for tabs and commands, and per-commit frame budgets so scrolling stays smooth.
+[Rune](https://github.com/anomalyco/rune) draws the browser frame in Rust, and real Chromium (CEF) renders every page. You get an Arc-inspired sidebar with less clutter, one command bar for tabs and commands, and an interface that does no work while you only read, so scrolling stays smooth.
 
 ## One command bar for everything
 
