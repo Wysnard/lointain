@@ -9,8 +9,11 @@ use rune::{Cursor, El, GesturePhase, Icon, Tx, WheelEvent, el, icon, row};
 use crate::sidebar::{glyph_ink, hover};
 use crate::{Look, icons};
 
-/// Room left around the items inside the cut edge, for a focus ring.
-const RING: f32 = 3.0;
+/// Room left around the items inside the cut edge, for a focus ring: it is drawn this far out.
+const RING: f32 = 4.0;
+/// How far in from the edge an item fades while the row moves: hardly past the room for the ring, so
+/// one that ends whole at the edge does not blink.
+const FADE: f32 = 7.0;
 /// Travel (points) of a finely turning mouse wheel for one item. A notch is one item too.
 const WHEEL_STEP: f32 = 12.0;
 /// How long after the last of a swipe (seconds) the row settles: longer than the wait between the
@@ -18,6 +21,8 @@ const WHEEL_STEP: f32 = 12.0;
 const REST: f64 = 0.09;
 /// The same while the fingers are down but still: they may never report lifting.
 const HELD_REST: f64 = 0.6;
+/// How long a slide takes (seconds), with a little to spare: the edge is soft until then.
+const SLIDE: f64 = 0.5;
 
 // ---- What fits ----------------------------------------------------------------------------------
 
@@ -89,7 +94,9 @@ pub struct ListScroll {
     pull: f32,
     /// Travel of a mouse wheel not yet spent on a step.
     wheel: f32,
-    /// When the row settles.
+    /// Under the fingers, or sliding.
+    moving: bool,
+    /// When the row settles, or its slide is over.
     rest_at: Option<f64>,
     /// Whether it settles without sliding (reduce motion).
     still: bool,
@@ -119,9 +126,25 @@ impl ListScroll {
         self.pull
     }
 
+    /// Whether the row is moving: under the fingers, or sliding to where it rests.
+    pub fn moving(&self) -> bool {
+        self.moving
+    }
+
     /// Rests on whole items, now.
     pub fn settle(&mut self) {
-        (self.pull, self.wheel, self.rest_at) = (0.0, 0.0, None);
+        (self.pull, self.wheel, self.moving, self.rest_at) = (0.0, 0.0, false, None);
+    }
+
+    /// The row slides to where it now rests.
+    fn slide(&mut self, clock: f64, still: bool, tx: &mut Tx) {
+        if still {
+            return tx.instant();
+        }
+        tx.animated();
+        self.moving = true;
+        self.rest_at = Some(clock + SLIDE);
+        tx.wake_at(clock + SLIDE);
     }
 
     /// Makes `first` the first item in view, as far as there are items. True when it moved.
@@ -154,7 +177,7 @@ impl ListScroll {
         match what {
             Move::Page(dir) => {
                 if self.step(fit, dir * fit.visible as isize) {
-                    glide(still, tx);
+                    self.slide(tx.clock(), still, tx);
                 }
             }
             Move::Wheel(ev) => self.wheel(fit, ev, still, tx),
@@ -170,7 +193,7 @@ impl ListScroll {
             if ev.notch || self.wheel.abs() >= WHEEL_STEP {
                 let n = if on > 0.0 { 1 } else if on < 0.0 { -1 } else { 0 };
                 if self.step(fit, n) {
-                    glide(still, tx);
+                    self.slide(tx.clock(), still, tx);
                 }
             }
             return;
@@ -182,8 +205,9 @@ impl ListScroll {
         self.pull = at - self.first as f32 * fit.pitch();
         let held = !ev.momentum && ev.phase != GesturePhase::Ended;
         let due = tx.clock() + if held { HELD_REST } else { REST };
-        self.rest_at = (self.pull != 0.0).then_some(due);
-        if self.pull != 0.0 {
+        self.moving = self.pull != 0.0;
+        self.rest_at = self.moving.then_some(due);
+        if self.moving {
             tx.wake_at(due);
         }
         if at != was {
@@ -193,22 +217,21 @@ impl ListScroll {
         }
     }
 
-    /// Settles the row on whole items a moment after a swipe. For the app's `poll`: true when it
-    /// moved. One check while nothing is scrolling.
+    /// Settles the row on whole items a moment after a swipe. For the app's `poll`: true when
+    /// there is something to draw. One check while nothing is scrolling.
     pub fn rest(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let Some(due) = self.rest_at else { return false };
         if clock + 1e-6 < due {
             tx.wake_at(due);
             return false;
         }
+        let off = self.pull != 0.0;
         self.settle();
-        glide(self.still, tx);
+        if off {
+            self.slide(clock, self.still, tx);
+        }
         true
     }
-}
-
-fn glide(still: bool, tx: &mut Tx) {
-    if still { tx.instant() } else { tx.animated() }
 }
 
 // ---- The row ------------------------------------------------------------------------------------
@@ -262,13 +285,15 @@ pub fn arrow(l: &Look, dir: isize, label: &str, look: ArrowLook) -> El {
 }
 
 /// The items in view, cut at both ends. The others are there to slide in, and nothing reaches them.
-/// `keep` is one more that stays within reach. It is 3 points wider than the items at each end, for
+/// `keep` is one more that stays within reach. It is 4 points wider than the items at each end, for
 /// a focus ring.
 pub fn window(fit: Fit, scroll: &ListScroll, keep: Option<usize>, items: Vec<El>) -> El {
     let r = scroll.range(fit);
     let items = items.into_iter().enumerate().map(|(i, item)| if r.contains(&i) || keep == Some(i) { item } else { item.inert().a11y_hidden() });
     let strip = row().key("strip").pin(Some(RING - scroll.at(fit)), Some(0.0), None, None).h_full().center_y().gap(fit.gap).children(items.collect::<Vec<_>>());
-    el().w(fit.width() + RING * 2.0).h(fit.side).mx(-RING).shrink_by(0.0).clip_x().child(strip)
+    // At rest the edge is hard: nothing is cut there, and a focus ring shows whole.
+    let soft = if scroll.moving { FADE } else { 0.0 };
+    el().w(fit.width() + RING * 2.0).h(fit.side).mx(-RING).shrink_by(0.0).clip_fade_x_edges(soft, soft).child(strip)
 }
 
 type Around<'a> = Box<dyn Fn(isize, El) -> El + 'a>;
@@ -444,7 +469,9 @@ mod tests {
                         let moving = s.pull != 0.0;
                         assert!(!s.rest(wait - 0.01, &mut Tx::default()), "not while it may go on");
                         assert_eq!(s.rest(wait, &mut Tx::default()), moving);
-                        assert_eq!((s.first, s.pull, s.rest_at), (first, 0.0, None), "{fit:?} {from:?} {dx}: on whole items");
+                        assert_eq!((s.first, s.pull, s.moving), (first, 0.0, moving), "{fit:?} {from:?} {dx}: slides to whole items");
+                        assert_eq!(s.rest(wait + SLIDE, &mut Tx::default()), moving);
+                        assert_eq!((s.first, s.moving, s.rest_at), (first, false, None), "{fit:?} {from:?} {dx}: and is done");
                     }
                 }
             }

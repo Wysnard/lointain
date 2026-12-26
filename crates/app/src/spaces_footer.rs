@@ -879,7 +879,7 @@ pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
         | (u16::from(s.settings_active()) << 8)
         | (u16::from(s.spaces_footer.is_reordering()) << 9)
         | (u16::from(dock_above) << 10);
-    let version = (l.fingerprint(), theirs_key, s.b.active_space.0, s.theme.layout.sidebar_width.to_bits(), (w.offset, w.scroll.pull().to_bits()), flags, h.finish());
+    let version = (l.fingerprint(), theirs_key, s.b.active_space.0, s.theme.layout.sidebar_width.to_bits(), (w.offset, w.scroll.pull().to_bits(), w.scroll.moving()), flags, h.finish());
     rune::memo("spaces", version, || view_inner(s, l, reduced_motion, dock_above))
 }
 
