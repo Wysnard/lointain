@@ -75,6 +75,8 @@ pub struct Pills {
     opened_on: Option<u64>,
     /// What was last drawn over the page: a change of size is measured again.
     drawn: Option<(FolderId, Shape)>,
+    /// The run whose pill has risen over the page: back from its card, it is simply there.
+    risen: Option<FolderId>,
 }
 
 impl Pills {
@@ -719,8 +721,14 @@ fn failure(s: &State, l: &Look, f: &Folder) -> El {
     out.child(buttons)
 }
 
+/// The pill rises when its run begins; back from its card, or put away, it is there or gone at once.
+fn rise(s: &State, by: f32, reduced_motion: bool) -> Transition {
+    let risen = over_the_page(s).is_some_and(|(fid, ..)| s.pills.risen == Some(fid));
+    crate::toast::rise(by, reduced_motion || risen)
+}
+
 /// The pill or the grown card, over the page.
-fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool) -> Option<El> {
+fn floating(s: &State, l: &Look, max_w: f32, inline: bool) -> Option<El> {
     let (fid, phase, shape) = over_the_page(s)?;
     let f = folder(s, fid)?;
     let pal = palette(l);
@@ -777,8 +785,11 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
         .radius(RADIUS)
         .fill(pal.fill)
         .border(1.0, pal.edge)
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
-        .on_layout(|s: &mut State, r: [f32; 4]| {
+        // It grows into an answer or a question where it is.
+        .motion(rune::Spring::new(0.2, 0.0))
+        .child_exit(Transition::none())
+        .on_layout(move |s: &mut State, r: [f32; 4]| {
+            s.pills.risen = Some(fid);
             let size = [r[2].ceil(), r[3].ceil()];
             if size[1] >= PILL_H && s.pills.measured != Some(size) {
                 s.pills.measured = Some(size);
@@ -789,7 +800,7 @@ fn floating(s: &State, l: &Look, max_w: f32, inline: bool, reduced_motion: bool)
         let (y, blur, c) = pal.shadow;
         p = p.shadow(y * 4.0, blur * 3.5, c.alpha((c.a * 2.0).min(0.3)));
     }
-    Some(p)
+    Some(p.instant_entrances())
 }
 
 fn foot(l: &Look) -> El {
@@ -805,11 +816,11 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let root = el().w_full().h_full();
     let card_w = s.slot.map_or(crate::WINDOW.0, |r| r[2]);
     let Some((.., shape)) = over_the_page(s) else { return root };
-    let Some(p) = floating(s, &l, width(shape, card_w), false, reduced_motion) else { return root };
+    let Some(p) = floating(s, &l, width(shape, card_w), false) else { return root };
     // Laid out in all the room it may have, not in the window's: the window follows its size, so
     // a longer line must not be cut to fit the last one.
     let ((win_w, win_h), room, tall) = (cx.window_size(), width(shape, card_w), 480.0);
-    root.child(col().absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center().child(p))
+    root.child(col().key("agent-layer").transition(rise(s, PILL_H, reduced_motion)).absolute((win_w - room) / 2.0, win_h - tall).size(room, tall).justify_end().items_center().child(p))
 }
 
 /// The same inside the main window, for headless runs.
@@ -817,8 +828,9 @@ pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let l = crate::view::look(s);
     let [x, y, w, h] = page_area(s, cx.window_size());
     let (.., shape) = over_the_page(s)?;
-    let p = floating(s, &l, width(shape, w), true, cx.system_reduced_motion())?;
-    Some(el().key("agent-layer").w_full().h_full().child(col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center().child(p)))
+    let p = floating(s, &l, width(shape, w), true)?;
+    let up = rise(s, PILL_H + crate::toast::BOTTOM_INSET, cx.system_reduced_motion());
+    Some(el().key("agent-layer").transition(up).w_full().h_full().child(col().absolute(x, y).size(w, h).pb(crate::toast::BOTTOM_INSET).justify_end().items_center().child(p)))
 }
 
 fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
@@ -828,7 +840,7 @@ fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
 /// Where a minimized agent is: at the sidebar's foot.
 pub fn line(s: &State, l: &Look) -> Option<El> {
     let (fid, phase, _) = here(s).filter(|(.., shape)| *shape == Shape::Line)?;
-    let mut r = row().key("agent-minimized").role("button").focusable(true).press_on_return().w_full().h(LINE_H).shrink_by(0.0).px(10.0).gap(9.0).center_y().radius(9.0)
+    let mut r = row().key("agent-minimized").transition(Transition::none()).instant_entrances().role("button").focusable(true).press_on_return().w_full().h(LINE_H).shrink_by(0.0).px(10.0).gap(9.0).center_y().radius(9.0)
         .cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, 16.0));
     let key = s.keymap.hint("agent.open");
     r = if phase == Phase::Works {
@@ -851,7 +863,7 @@ pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
     let waits = phase != Phase::Works;
     let run = agent_rows::running(s, folder(s, fid)?);
     let said = if waits { "Needs you".to_string() } else { step(s, fid, run.as_ref()?) };
-    let mut r = row().key("agent-minimized").role("button").focusable(false).label(format!("Your agent: {said}")).h(26.0).px(8.0).gap(7.0).center_y().radius(7.0).shrink_by(0.0)
+    let mut r = row().key("agent-minimized").transition(Transition::none()).instant_entrances().role("button").focusable(false).label(format!("Your agent: {said}")).h(26.0).px(8.0).gap(7.0).center_y().radius(7.0).shrink_by(0.0)
         .fill(l.ink.alpha(if l.dark { 0.09 } else { 0.055 })).hover_fill(l.ink.alpha(if l.dark { 0.15 } else { 0.10 })).cursor(rune::Cursor::Pointer).on_press(open).child(mark(l, 14.0));
     if wide || waits {
         r = r.child(text(said).key("agent-line").font(l.font(12.0, if waits { 620.0 } else { 500.0 })).color(if waits { l.command_tone().ink } else { l.ink }).truncate().max_w(220.0));
@@ -865,7 +877,7 @@ pub fn strip(s: &State, l: &Look, wide: bool) -> Option<El> {
 // ---- The card, with the keys --------------------------------------------------------------------
 
 /// The open card, in the bar's window.
-pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
+pub fn card(s: &State, l: &Look, win: (f32, f32)) -> El {
     let root = el().w_full().h_full();
     let Some((fid, phase, _)) = here(s) else { return root };
     let Some(f) = folder(s, fid) else { return root };
@@ -977,8 +989,7 @@ pub fn card(s: &State, l: &Look, win: (f32, f32), reduced_motion: bool) -> El {
         .on_press(|_: &mut State| {})
         .on_layout(|s: &mut State, r: [f32; 4]| s.bar.card_rect = Some(r))
         // A modal, so its field takes the keys as it opens.
-        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)) // sweep: allow, one of a pair with the backdrop's close below, both on a click outside
-        .transition(if reduced_motion { Transition::none() } else { Transition::offset(0.0, 6.0).combined(Transition::opacity()) });
+        .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)); // sweep: allow, one of a pair with the backdrop's close below, both on a click outside
     root.on_press(|s: &mut State, tx: &mut Tx| s.close_bar(tx)) // sweep: allow, one of a pair with the modal's close above
         .child(col().absolute(area[0], area[1]).size(area[2], area[3]).pb(crate::toast::BOTTOM_INSET).justify_end().items_center().child(c))
 }

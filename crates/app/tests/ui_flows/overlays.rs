@@ -250,3 +250,56 @@ fn scenario_10_multi_overlay_teardown_race() {
     assert!(rt2.state.queued_moves.is_empty(), "queued_moves must drain once Command Bar closes");
     assert_state_invariants(&rt2.state, "scenario_10 cmd+t bar not hijacked");
 }
+
+/// How far down `key` is and how solid, on each of `n` frames, while it is drawn.
+fn seen(rt: &mut rune::Runtime<lointain::state::State>, key: &str, n: usize) -> Vec<(f32, f32)> {
+    let mut out = vec![];
+    for _ in 0..n {
+        rt.frame(1.0 / 60.0);
+        out.extend(rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| (e.rect[1], e.opacity)));
+    }
+    out
+}
+
+#[test]
+fn a_notice_rises_from_the_pages_edge_and_goes_back_down_solid() {
+    let mut rt = crate::common::run_scene("demo", crate::common::STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    seen(&mut rt, "", 10);
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    let up = seen(&mut rt, "notice", 40);
+    let rest = up[39].0;
+    assert!(up[0].0 > rest + 20.0, "it comes from below: {up:?}");
+    assert!(up.windows(2).all(|w| w[1].0 <= w[0].0 + 0.01), "and stops where it lands: {up:?}");
+    assert!(up.iter().all(|f| f.1 > 0.99), "it does not fade in: {up:?}");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    let down = seen(&mut rt, "notice", 40);
+    assert!(down.len() < 30, "it is gone soon: {} frames", down.len());
+    assert!(down.iter().all(|f| f.1 > 0.99 || f.0 > rest + 55.0), "it does not fade in view: {down:?}");
+}
+
+#[test]
+fn the_agents_pill_rises_once_and_its_card_is_there_at_once() {
+    let mut rt = crate::common::run_scene("ask-bar", crate::common::STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    let option_return = |rt: &mut rune::Runtime<lointain::state::State>| {
+        crate::common::send_key(rt, rune::Key::Enter, rune::Mods { alt: true, ..Default::default() });
+    };
+    option_return(&mut rt);
+    let up = seen(&mut rt, "agent-pill", 60);
+    let rest = up[up.len() - 1].0;
+    assert!(up[0].0 > rest + 15.0 && up.iter().all(|f| f.1 > 0.99), "it rises, solid: {up:?}");
+    option_return(&mut rt);
+    let card = seen(&mut rt, "agent-card", 20);
+    assert!(card.len() >= 19 && card.iter().all(|f| *f == card[19.min(card.len() - 1)]), "whole and in place: {card:?}");
+    crate::common::press(&mut rt, rune::Key::Escape);
+    let back = seen(&mut rt, "agent-pill", 20);
+    assert!(back.iter().all(|f| (f.0 - rest).abs() < 0.6 && f.1 > 0.99), "back from its card it does not rise again: {rest} {back:?}");
+    assert!(seen(&mut rt, "agent-card", 1).is_empty(), "and the card left nothing behind");
+}
