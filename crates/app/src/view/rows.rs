@@ -255,7 +255,8 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
         | (u32::from(crate::agent_task::working(s, id)) << 22)
         | (u32::from(s.row_motion.borrow().beat_of_tab(id)) << 23)
-        | ((s.row_motion.borrow().arrival_of(id) as u32) << 26);
+        | ((s.row_motion.borrow().arrival_of(id) as u32) << 26)
+        | (u32::from(s.row_motion.borrow().went_out(id)) << 28);
     let version = (
         look_key,
         s.theme.layout.row_height.to_bits(),
@@ -456,7 +457,10 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         r = r.opacity(0.53);
     }
     // Its icon, title and buttons are there with it: left alone, Rune fades each of them in.
-    let r = drag::source(r, id).instant_entrances();
+    let mut r = drag::source(r, id).instant_entrances().child_exit(Transition::none());
+    if active || s.row_motion.borrow().went_out(id) {
+        r = r.motion(rune::Spring::NONE);
+    }
     let cell = ui_sidebar::tab_cell(r, is_first, nested);
     let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
     // A row sets off a beat after the one above it, and a new one arrives in its own way: a drop,

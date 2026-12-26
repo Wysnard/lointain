@@ -140,6 +140,12 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
         if let Some(layer) = agent_pill::inline_layer(s, cx) {
             stack = stack.child(layer.absolute(0.0, 0.0));
         }
+        // Always there, so that a notice leaving is still cut where it came from.
+        let (_, win_h) = cx.window_size();
+        let mut notices = rune::el().key("notices").absolute(0.0, 0.0).w_full().h((win_h - toast::edge(s).unwrap_or(0.0)).max(0.0)).frame_motion(rune::Anim::INSTANT);
+        if toast::edge(s).is_some() {
+            notices = notices.clip_rounded(0.0);
+        }
         if want_toast {
             let l = if s.b.in_private() {
                 crate::private::look(s)
@@ -147,9 +153,10 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
                 look::Look::new(&s.theme, s.b.current().color(&s.theme))
             };
             if let Some(layer) = toast::inline_layer(s, &l, cx) {
-                stack = stack.child(layer.absolute(0.0, 0.0));
+                notices = notices.child(layer.absolute(0.0, 0.0).h(win_h));
             }
         }
+        stack = stack.child(notices);
         if want_hover
             && let Some(layer) = hover_preview::inline_layer(s, cx)
         {

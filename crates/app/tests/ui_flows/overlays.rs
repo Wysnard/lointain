@@ -497,3 +497,26 @@ fn a_space_with_pins_is_left_and_come_back_to_at_once() {
         }
     }
 }
+
+/// Judge's round 2, F2: it is cut at the pill's upper edge both ways, and never fades in sight.
+#[test]
+fn a_notice_over_the_agents_pill_comes_out_from_behind_it() {
+    let (mut rt, pill) = working();
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    let up = seen(&mut rt, "notice", 40);
+    let rest = up[39].0;
+    let tall = rect_of(&rt, "notice").unwrap()[3];
+    assert!(rest + tall < pill[1] && up[0].0 > rest + 20.0, "over the pill, from below: {up:?}");
+    let edge = rect_of(&rt, "notices").unwrap();
+    assert!((edge[1] + edge[3] - pill[1]).abs() < 1.0, "cut at the pill's upper edge: {edge:?} {pill:?}");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    let down = seen(&mut rt, "notice", 40);
+    assert!(down.iter().all(|f| f.1 > 0.99 || f.0 >= pill[1]), "it fades in sight: {down:?}");
+    assert!(down.iter().filter(|f| f.0 < pill[1] && f.0 > pill[1] - 5.0).count() <= 1, "its last points linger: {down:?}");
+}

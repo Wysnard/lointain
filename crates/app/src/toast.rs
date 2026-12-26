@@ -124,6 +124,16 @@ pub(crate) fn rise(by: f32, still: bool) -> Transition {
     if still { Transition::none() } else { Transition::offset(0.0, by).fade_last(0.01).springs(rune::SpringPair::new(spring, spring)) }
 }
 
+/// How much further than out of sight it goes: the last points of a spring are its slowest.
+const BEYOND: f32 = 20.0;
+
+/// What the notice comes out of when it is not the page's edge, up from the window's: the upper
+/// edge of the agent's pill, or its card. It is cut there, as it is by its own window.
+pub fn edge(s: &State) -> Option<f32> {
+    let pill = crate::agent_pill::clearance(s);
+    (pill > 0.0).then(|| s.theme.layout.gutter + BOTTOM_INSET + pill - crate::agent_pill::GAP)
+}
+
 /// How tall the notice is, as last laid out.
 fn height(s: &State) -> f32 {
     s.toast_measured_size.map_or(PILL_MIN_H, |m| m[1])
@@ -218,7 +228,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     Some(
         col()
             .key("toast-layer")
-            .transition(rise(height(s) + BOTTOM_INSET, cx.system_reduced_motion()))
+            .transition(rise(height(s) + BOTTOM_INSET + g + BEYOND, cx.system_reduced_motion()))
             .w_full()
             .h_full()
             .pl(left + SIDE_MARGIN)
@@ -250,7 +260,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     };
     // The window is no bigger than the notice, so it rises by its own height, out of the lower edge.
     let layer = col().key("toast-layer").w_full().h_full().justify_end().items_center().child(p);
-    el().w_full().h_full().child(layer.transition(rise(height(s), reduced_motion)))
+    el().w_full().h_full().child(layer.transition(rise(height(s) + BEYOND, reduced_motion)))
 }
 
 #[cfg(test)]

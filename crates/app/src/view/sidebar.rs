@@ -338,7 +338,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
         .child({
             let motion = s.row_motion.borrow();
-            col().w_full().frame_motion(motion.loose(first_row)).child_exit(motion.leave()).children(row_els)
+            motion.leaving(col().w_full().frame_motion(motion.loose(first_row))).children(row_els)
         });
     let rest = drag::list_target(
         s,
@@ -432,15 +432,14 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     if s.row_motion.borrow().whole() {
         pane = pane.instant_entrances();
     }
-    pane = pane.child(header);
+    pane = pane.child(header.instant_entrances().child_exit(Transition::none()));
     // Everything under the Space's name and pins is one list with one scroll: kept rows, New tab,
     // the folders and the loose tabs. No part has a height or a scroll of its own, so a short
     // window shows less of the list, never a folder cut down to a sliver. Its edges fade while
     // rows hide under them.
-    let mut list = ui_sidebar::list()
+    let mut list = s.row_motion.borrow().leaving(ui_sidebar::list())
         .key("sidebar-scroll")
         .motion(row_motion::ROW)
-        .child_exit(s.row_motion.borrow().leave())
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
             // Less room (Downloads opened, a shorter window) may hide the tab you are on: the
             // next poll reveals it again. The view itself reads none of this.
@@ -1042,10 +1041,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
         children.push(folder_editor_row(s, l));
     }
 
-    let zone = col()
-        .key("kept-zone")
-        .transition(Transition::none())
-        .child_exit(s.row_motion.borrow().leave())
+    let zone = s.row_motion.borrow().leaving(col().key("kept-zone").transition(Transition::none()))
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
@@ -1079,7 +1075,7 @@ fn agent_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_mot
     let sp = s.b.current();
     let own = sp.own_folders().count();
     let blocks: Vec<El> = sp.agent_folders().enumerate().map(|(i, f)| folder_block(s, l, f.id, own + i, active, reduced_motion)).collect();
-    (!blocks.is_empty()).then(|| col().key("agent-folders").transition(Transition::none()).child_exit(s.row_motion.borrow().leave()).multiselectable(true).w_full().shrink_by(0.0).children(blocks))
+    (!blocks.is_empty()).then(|| s.row_motion.borrow().leaving(col().key("agent-folders").transition(Transition::none())).multiselectable(true).w_full().shrink_by(0.0).children(blocks))
 }
 
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
@@ -1104,10 +1100,7 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_m
     if creating_reg {
         children.push(folder_editor_row(s, l));
     }
-    let zone = col()
-        .key("regular-folders")
-        .transition(Transition::none())
-        .child_exit(s.row_motion.borrow().leave())
+    let zone = s.row_motion.borrow().leaving(col().key("regular-folders").transition(Transition::none()))
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
@@ -1295,7 +1288,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         );
         el().w_full().py(drag::ROW_PAD_Y).child(row_el)
     };
-    let header = header.instant_entrances();
+    // The row and the field that renames it take each other's place on one frame.
+    let header = header.instant_entrances().child_exit(Transition::none());
 
     let motion = s.row_motion.borrow();
     let mut block = col()
@@ -1303,8 +1297,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         .w_full()
         .frame_motion(motion.folder(fid, is_open))
         .transition(if dragging { Transition::none() } else { motion.open() })
-        .child_exit(motion.leave())
         .child(header);
+    block = motion.leaving(block);
     if !renaming_this
         && let Some(under) = agent_row::under(s, l, f, crate::agent_rows::running(s, f))
     {
@@ -1414,8 +1408,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             .key(format!("folder-children-{}", fid.0))
             .w_full()
             .transition(if dragging { Transition::none() } else { motion.open() })
-            .child_exit(motion.leave())
             .children(child_els);
+        children_box = motion.leaving(children_box);
         if motion.opening(fid) {
             // Opened again before it had closed, it is not uncovered but grows back: nothing of
             // it shows past its lower edge. At rest a lit row's shadow does.

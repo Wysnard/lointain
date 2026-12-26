@@ -279,3 +279,74 @@ fn once_the_rows_are_in_place_the_change_is_forgotten() {
     assert_eq!([y(&rt, loose[1]), y(&rt, loose[3])], from);
     assert!(!rt.state.row_motion.borrow_mut().poll(1e9, &mut rune::Tx::default()), "nothing is left to forget");
 }
+
+/// Judge's round 2, F1: rows pushed far down went one by one, and ran into those still waiting.
+#[test]
+fn unfolding_a_tall_folder_never_draws_one_row_through_another() {
+    let Rows { mut rt, loose, folder } = rows(false);
+    let sp = rt.state.b.active_space;
+    rt.update(|s, tx| {
+        for n in 0..6 {
+            s.b.new_tab_in_folder(sp, folder, &format!("https://more{n}.example/")).unwrap();
+        }
+        for (name, id) in [("Under", loose[2]), ("Lower", loose[3])] {
+            s.b.create_folder(sp, name, Section::Regular, &[id]).unwrap();
+        }
+        s.b.select_tab(loose[0]).unwrap();
+        s.toggle_folder(folder);
+        tx.animated();
+    });
+    for _ in 0..60 {
+        rt.frame(FRAME);
+    }
+    // Every row under the folder, folders' headers and New tab included, top to bottom.
+    let list = |rt: &Runtime<State>| -> Vec<(String, [f32; 4])> {
+        let row = |k: &str| k == "new-tab" || ["tab-", "folder-"].iter().any(|p| k.strip_prefix(p).is_some_and(|n| n.parse::<u64>().is_ok()));
+        let els = rt.elements().into_iter().filter(|e| !e.exiting && e.path.contains("sidebar-scroll/") && !e.path.contains(&format!("folder-children-{}/", folder.0)));
+        els.filter_map(|e| Some((e.key.clone().filter(|k| row(k))?, e.rect))).collect()
+    };
+    let order: Vec<String> = list(&rt).into_iter().map(|r| r.0).collect();
+    assert!(order.len() >= 7, "{order:?}");
+    for _ in 0..2 {
+        watch(&mut rt, |s| s.toggle_folder(folder), 40, |rt| {
+            let now = list(rt);
+            for w in now.windows(2) {
+                assert!(w[1].1[1] >= w[0].1[1] + w[0].1[3] - 1.0, "{} is drawn through {}: {now:?}", w[1].0, w[0].0);
+            }
+        });
+        assert_eq!(list(&rt).into_iter().map(|r| r.0).collect::<Vec<_>>(), order);
+    }
+}
+
+/// Judge's round 2, F3 and F7: nothing in the rows is written twice or goes out slowly.
+#[test]
+fn a_rename_field_and_the_light_of_the_current_tab_take_their_place_on_one_frame() {
+    let Rows { mut rt, loose, folder } = rows(false);
+    rt.update(|s, tx| s.start_folder_editor(Some(folder), Section::Regular, vec![], tx));
+    rt.frame(FRAME);
+    let block = format!("folder-block-{}/#0", folder.0);
+    let old: Vec<_> = rt.elements().into_iter().filter(|e| e.path.contains(&block) && e.exiting && e.opacity > 0.0).map(|e| e.path).collect();
+    assert!(old.is_empty(), "the old name is still there: {old:?}");
+    assert!(rect_of(&rt, "folder-editor-input").is_some());
+
+    let Rows { mut rt, loose: _, .. } = rows(false);
+    let fill = |rt: &Runtime<State>, id: TabId| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(&tab(id))).unwrap().fill.a;
+    assert!(fill(&rt, loose[0]) > 0.9);
+    rt.update(|s, tx| {
+        s.select(loose[1]);
+        tx.animated();
+    });
+    rt.frame(FRAME);
+    assert!(fill(&rt, loose[0]) < 0.01 && fill(&rt, loose[1]) > 0.9, "{} {}", fill(&rt, loose[0]), fill(&rt, loose[1]));
+}
+
+/// Judge's round 2, F4.
+#[test]
+fn the_last_sliver_of_a_closed_row_does_not_linger() {
+    let Rows { mut rt, loose, .. } = rows(false);
+    let cell = format!("tab-cell-{}", loose[3].0);
+    let mut left = vec![];
+    watch(&mut rt, |s| s.close(loose[3]), 30, |rt| left.extend(leaving(rt, &cell).filter(|e| e.opacity > 0.0).map(|e| (e.rect[3], e.opacity))));
+    assert!(left.len() > 4, "it is seen to close: {left:?}");
+    assert!(left.iter().filter(|e| e.0 < 4.0).count() <= 1, "{left:?}");
+}

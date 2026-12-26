@@ -1,5 +1,6 @@
 //! How the sidebar's rows move when one opens, closes or folds: the row that changed goes first
-//! and the rows under it follow a beat apart. Nothing fades: a row that leaves is cut by the row
+//! and the rows under it follow a beat apart, or together when they are pushed down by more than
+//! one row, where the first to go would run into the ones still waiting. Nothing fades: a row that leaves is cut by the row
 //! closing over it, one that arrives is uncovered as the rows under it make way.
 //!
 //! The order drawn last is kept here and compared with the order about to be drawn, so every way
@@ -11,7 +12,7 @@
 use std::collections::HashMap;
 
 use lointain_core::{FolderId, Section, Space, SpaceId, TabId};
-use rune::{Anim, AnimExt, Edge, Effect, Reveal, Spring, SpringPair, Transition};
+use rune::{Anim, AnimExt, Curve, Edge, El, Effect, Reveal, Spring, SpringPair, Transition};
 
 use crate::state::State;
 
@@ -61,6 +62,11 @@ pub struct RowMotion {
     moving: Option<Option<f64>>,
     /// The folder the change opened.
     opened: Option<FolderId>,
+    /// One row left, and nothing else.
+    one_left: bool,
+    /// The tab on screen when last drawn, and the one before it.
+    active: Option<TabId>,
+    unlit: Option<TabId>,
 }
 
 /// The list from top to bottom, as `sidebar_content` draws it.
@@ -85,6 +91,9 @@ impl RowMotion {
     /// Compares the list about to be drawn with the last one. Drawing the same list again
     /// changes nothing, so the view may call it as often as it likes.
     fn update(&mut self, sp: &Space, reduced_motion: bool) {
+        if self.active != sp.active {
+            self.unlit = std::mem::replace(&mut self.active, sp.active);
+        }
         let order = order_of(sp);
         if self.space == Some(sp.id) && self.order == order {
             return;
@@ -100,12 +109,13 @@ impl RowMotion {
             return;
         }
         let old: HashMap<Item, Home> = was.iter().copied().collect();
+        let place: HashMap<Item, usize> = was.iter().enumerate().map(|(n, (i, _))| (*i, n)).collect();
         let first = was.iter().zip(&self.order).take_while(|(a, b)| a == b).count();
         // One that changed its part of the list is what moved: it leads, and does not follow.
-        let followers = self.order[first..].iter().filter(|(i, home)| old.get(i) == Some(home));
+        let followers = self.order.iter().enumerate().skip(first).filter(|(_, (i, home))| old.get(i) == Some(home));
         let mut beat = 0;
         let mut carried = None;
-        for &(i, (_, folder)) in followers {
+        for (n, &(i, (_, folder))) in followers {
             // A folder that follows carries its rows: they take no beat of their own, or the
             // folder under it would wait for each and be run into.
             if folder.is_some() && folder == carried {
@@ -114,6 +124,9 @@ impl RowMotion {
             if let Item::Folder(f, _) = i {
                 carried = Some(f);
             }
+            if n > place[&i] + 1 {
+                continue;
+            }
             self.beats.insert(i, beat);
             beat = (beat + 1).min(MAX_BEATS);
         }
@@ -121,6 +134,8 @@ impl RowMotion {
             Item::Folder(f, true) if old.contains_key(&Item::Folder(f, false)) => Some(f),
             _ => None,
         });
+        let now: std::collections::HashSet<Item> = self.order.iter().map(|o| o.0).collect();
+        self.one_left = old.keys().filter(|i| !now.contains(i)).count() == 1;
         // One new row, not a folder opening on several.
         let was_folded = |t: TabId| sp.folders.iter().any(|f| f.tabs.contains(&t) && !old.contains_key(&Item::Folder(f.id, f.open)));
         let mut new = self.order.iter().filter_map(|(i, _)| match *i {
@@ -145,6 +160,11 @@ impl RowMotion {
         self.arrived = None;
         self.beats.clear();
         self.opened.take().is_some()
+    }
+
+    /// The tab that was on screen before this one: its light goes out at once.
+    pub(super) fn went_out(&self, id: TabId) -> bool {
+        self.unlit == Some(id)
     }
 
     /// Folder `id` is on its way open.
@@ -184,9 +204,14 @@ impl RowMotion {
         if self.cut { after(beat.copied().unwrap_or(0)) } else { Anim::INSTANT }
     }
 
-    /// How rows leave a section: closed over by the next one, or just gone with their Space.
-    pub(super) fn leave(&self) -> Transition {
-        if self.cut { cut() } else { Transition::none() }
+    /// `part` of the list, with how rows leave it: closed over by the next one, or just gone with
+    /// their Space. A spring's last points take it as long as all the rest, so what is by then cut
+    /// to a sliver goes at a set time: a row is shorter than a folder's rows, and is there sooner.
+    pub(super) fn leaving(&self, part: El) -> El {
+        if !self.cut {
+            return part.child_exit(Transition::none());
+        }
+        part.child_exit(cut()).child_exit_motion(Curve::linear(if self.one_left { 0.125 } else { 0.21 }))
     }
 
     /// How a folder, or the rows of one that opens, arrives: uncovered from the top, or just
