@@ -858,34 +858,28 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("appearance-custom", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.h = 217.0;
-        s.appearance.s = 0.43;
-        s.appearance.v = 0.91;
-        s.appearance.paint(true);
+        s.appearance.picked.set_hsv(217.0, 0.43, 0.91);
     }),
     // Inline custom picker open after clicking a recommended swatch (Pink): stays open, synced.
     ("appearance-preset-open", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         let pink = s.theme.space_color(1).to_string();
-        s.appearance.preview_swatch(s.b.active_space, &pink);
+        s.appearance.preview(s.b.active_space, &pink);
     }),
     // Inline custom picker showing inline hex validation error.
     ("appearance-error", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.hex_input = rune::TextEdit::new("#12");
-        s.appearance.error = true;
+        s.appearance.picked.typed = rune::TextEdit::new("#12");
+        s.appearance.picked.error = true;
     }),
     // Right-side sidebar with the inline custom colour picker open.
     ("appearance-right", |s| {
         s.config.sidebar.side = "right".into();
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.h = 152.0;
-        s.appearance.s = 0.36;
-        s.appearance.v = 0.86;
-        s.appearance.paint(true);
+        s.appearance.picked.set_hsv(152.0, 0.36, 0.86);
     }),
     // The appearance panel inside private browsing: swatches hidden, only transparency shown.
     ("appearance-private", |s| {

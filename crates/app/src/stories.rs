@@ -7,6 +7,7 @@
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
+use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown, MENUS, OpenMenu};
 use lointain_ui::field::Field;
 use lointain_ui::sidebar::{RowFill, TitleInk};
@@ -32,6 +33,8 @@ fn playground() -> Playground<()> {
         .story(segmented())
         .story(dropdown())
         .story(field())
+        .story(color_picker())
+        .story(swatch())
         .story(tab_row())
         .story(folder())
         .story(result_row())
@@ -53,6 +56,7 @@ struct Shown {
     picked: &'static str,
     menu: OpenMenu,
     typed: TextEdit,
+    colour: Picked,
 }
 
 impl Shown {
@@ -423,6 +427,55 @@ fn field() -> Story<Shown> {
     .variant("With an icon", set(&ICON, 1))
     .variant("Error", set(&ERROR, 1))
     .variant("Disabled", set(&OFF, 1))
+}
+
+fn color_picker() -> Story<Shown> {
+    const APPLY: Knob = Knob::choice("Apply", YES_NO, 1);
+    const OFF: Knob = Knob::choice("Disabled", YES_NO, 0);
+    const PICKER_W: Knob = Knob::new("Width", 180.0, 320.0, 230.0).step(10.0);
+    const GROUPS: &[Group] = &[Group::new("Colour picker", "color-picker", &[APPLY, PICKER_W, OFF]), AROUND];
+    story("Inputs/Colour picker", "", GROUPS, |s, l| {
+        let mut c = ColorPicker::new(l, "colour", "Colour", &s.colour).width(s.knobs.get(&PICKER_W)).disabled(s.on(&OFF));
+        if s.on(&APPLY) {
+            c = c.apply("Apply", |_: &mut Shown, _, _| {});
+        }
+        on(l.surface, s.knobs.get(&PICKER_W), c.edit(|s: &mut Shown| &mut s.colour))
+    })
+    .variant("Grey", |_| {})
+    .variant("Blue", |s| _ = s.colour.set("#3B82F6"))
+    .variant("Applies at once", set(&APPLY, 0))
+    .variant("Not a colour", |s| {
+        s.colour.typed = TextEdit::new("#12");
+        s.colour.error = true;
+    })
+    .variant("Disabled", set(&OFF, 1))
+    .variant("Private", |s| {
+        s.knobs.set(&LOOK, 1.0);
+        s.colour.set("#F2A65A");
+    })
+}
+
+fn swatch() -> Story<Shown> {
+    const PICKED: Knob = Knob::choice("Picked", YES_NO, 0);
+    const ANY: Knob = Knob::choice("Any colour", YES_NO, 0);
+    const OPEN: Knob = Knob::choice("Open", YES_NO, 0);
+    const GROUPS: &[Group] = &[Group::new("Swatch", "swatch", &[PICKED, ANY, OPEN]), AROUND];
+    story("Inputs/Swatch", "", GROUPS, |s, l| {
+        let picked = s.on(&PICKED);
+        let flip = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&PICKED, if picked { 0.0 } else { 1.0 });
+        on(l.surface, 80.0, row().center().child(Swatch::new(l, "The Space's colour", l.space).on(picked).any(s.on(&ANY)).open(s.on(&OPEN)).press(flip).key("swatch")))
+    })
+    .variant("At rest", set(&SPACE, 0))
+    .variant("Picked", |s| {
+        s.knobs.set(&SPACE, 0.0);
+        s.knobs.set(&PICKED, 1.0);
+    })
+    .variant("Grey, picked", set(&PICKED, 1))
+    .variant("Any colour", set(&ANY, 1))
+    .variant("Picker open", |s| {
+        s.knobs.set(&ANY, 1.0);
+        s.knobs.set(&OPEN, 1.0);
+    })
 }
 
 // ---- Foundations --------------------------------------------------------------------------------

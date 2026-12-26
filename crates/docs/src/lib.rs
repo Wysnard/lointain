@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
+use lointain_ui::color_picker::Picked;
 use lointain_ui::dropdown::OpenMenu;
 use rune::{App, AppSpec, TextEdit, Tx};
 
@@ -67,6 +68,13 @@ pub struct Docs {
     filter_space: TextEdit,
     confirm: TextEdit,
     page_name: TextEdit,
+    // And each colour picker its own colour.
+    tint: Picked,
+    tried: Picked,
+    kept: String,
+    fixed_tint: Picked,
+    any: Picked,
+    any_open: bool,
     pick: usize,
     opened: Option<usize>,
 }
@@ -101,6 +109,12 @@ impl Default for Docs {
             filter_space: TextEdit::new(""),
             confirm: TextEdit::new(""),
             page_name: TextEdit::new(""),
+            tint: Picked::new("#6E9AE8"),
+            tried: Picked::new("#E2A15C"),
+            kept: "#8CCB9B".into(),
+            fixed_tint: Picked::new("#B9A3E3"),
+            any: Picked::new("#8FB3E6"),
+            any_open: true,
             pick: 0,
             opened: None,
         }
@@ -204,6 +218,8 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("segmented-control", |s| s.turn_to("segmented-control")),
     ("dropdown", |s| s.turn_to("dropdown")),
     ("text-field", |s| s.turn_to("text-field")),
+    ("color-picker", |s| s.turn_to("color-picker")),
+    ("swatch", |s| s.turn_to("swatch")),
     ("card", |s| s.turn_to("card")),
     ("control-row", |s| s.turn_to("control-row")),
     ("divider", |s| s.turn_to("divider")),

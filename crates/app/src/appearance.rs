@@ -6,18 +6,15 @@
 //! A space's colour is kept with the session (`Space::color`, `Space::hue`); the transparency in
 //! config.toml (`transparency = "…"`), rewritten in place so every other line stays.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use lointain_core::commands::ModCommand;
 use lointain_core::config::TRANSPARENCY;
 use lointain_core::theme::Theme;
 use lointain_core::{SpaceColor, SpaceId};
-use lointain_ui::button::Button;
-use lointain_ui::field::Field;
+use lointain_ui::color_picker::{ColorPicker, Picked, Swatch, read_hex};
 use lointain_ui::popover::{self, Popover};
-use rune::{Color, Cursor, El, Key, KeyEvent, Phase, Pixels, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
+use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, row, text};
 
 use crate::look::{Edges, Look, color};
 use crate::state::State;
@@ -25,17 +22,12 @@ use crate::state::State;
 /// The palette's names, in the order of Air's `spaces` (indexed by `Space::hue`).
 pub use lointain_core::theme::{SPACE_NAMES as SWATCHES, SPACE_ORDER as SWATCH_ORDER};
 
-// ---- Row ids & picker sizes ---------------------------------------------------------------------
+// ---- Row ids ------------------------------------------------------------------------------------
 
 const COLOUR: &str = "look:colour:";
 const OWN: &str = "look:own:";
 const HINT: &str = "look:hint";
 const GLASS: &str = "look:glass:";
-
-const FIELD_HEIGHT: f32 = 112.0;
-const HUE_THUMB: f32 = 15.0;
-const SV_TEX_SIZE: u32 = 64;
-const DEFAULT_HUE: f32 = 217.0;
 
 // ---- Custom colour picker state -----------------------------------------------------------------
 
@@ -44,248 +36,48 @@ const DEFAULT_HUE: f32 = 217.0;
 /// The draft never mutates the space until Apply is activated; closing the picker (Escape, `#`,
 /// outside click, space switch, entering private, hiding sidebar, etc.) discards it cleanly so
 /// the space keeps its exact prior colour (palette or custom hex).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct PickerState {
     pub open: bool,
-    /// Hue in `0.0..=360.0` (preserved across achromatic picks where saturation or value is 0).
-    pub h: f32,
-    /// Saturation in `0.0..=1.0`.
-    pub s: f32,
-    /// Brightness (value) in `0.0..=1.0`.
-    pub v: f32,
-    /// Active transient preview colour (`#RRGGBB` uppercase), or `None` when no draft is active.
-    pub draft: Option<String>,
-    /// Editable hex input synced with the SV square, hue slider, and preset clicks.
-    pub hex_input: TextEdit,
-    /// Validation alert shown when Apply is attempted with an invalid hex value.
-    pub error: bool,
+    /// The draft, shown on the space while the picker is open. Its hue stays from one opening to
+    /// the next, for a space that is grey.
+    pub picked: Picked,
     /// Space the active draft belongs to (defensive guard against cross-space leakage).
     pub space: Option<SpaceId>,
-    /// Pre-drag `(h, s, v)` snapshot so cancelling a pointer drag restores cleanly.
-    drag_origin: Option<(f32, f32, f32)>,
-}
-
-impl Default for PickerState {
-    fn default() -> Self {
-        Self {
-            open: false,
-            h: DEFAULT_HUE,
-            s: 0.0,
-            v: 0.78,
-            draft: None,
-            hex_input: TextEdit::new(""),
-            error: false,
-            space: None,
-            drag_origin: None,
-        }
-    }
 }
 
 impl PickerState {
-    /// Opens the inline custom picker seeded from the current space's active hex colour,
-    /// preserving `h` if that colour is achromatic (such as neutral Grey).
+    /// Opens the inline custom picker on the current space's colour.
     pub fn open_for(&mut self, space: SpaceId, current_hex: &str) {
-        let seed = normalize_hex_input(current_hex).unwrap_or_else(|| "#C8C8C8".into());
         self.open = true;
-        self.space = Some(space);
-        self.error = false;
-        self.drag_origin = None;
-        self.hex_input = TextEdit::new(&seed);
-        self.sync_from_hex(&seed, false);
+        self.preview(space, current_hex);
     }
 
-    /// Closes the inline custom picker and discards any transient draft colour.
+    /// Closes the inline custom picker and discards its draft.
     /// Returns `true` if a pointer drag was active and `Host::PagesIgnoreMouse(false)` is needed.
     pub fn close(&mut self) -> bool {
-        let had_drag = self.drag_origin.take().is_some();
         self.open = false;
-        self.draft = None;
-        self.error = false;
         self.space = None;
-        had_drag
+        self.picked.error = false;
+        self.picked.let_go()
     }
 
-    /// Updates HSV and transient draft from a valid `#rgb`/`#rrggbb` string without disturbing
-    /// `h` on achromatic colours (`S == 0` or `V == 0`). When `write_input` is true, also updates
-    /// `hex_input` to the canonical `#RRGGBB` string.
-    pub fn sync_from_hex(&mut self, raw: &str, write_input: bool) -> bool {
-        let Some(hex) = normalize_hex_input(raw) else {
-            return false;
-        };
-        let Some([r, g, b]) = hex_to_rgb8(&hex) else {
-            return false;
-        };
-        let (next_h, s, v) = rgb8_to_hsv(r, g, b, self.h);
-        self.h = next_h;
-        self.s = s;
-        self.v = v;
-        self.draft = Some(hex.clone());
-        if write_input {
-            self.hex_input = TextEdit::new(&hex);
-        }
-        self.error = false;
-        true
-    }
-
-    /// Recomputes `draft` from the current `(h, s, v)` and optionally writes it back to `hex_input`.
-    pub fn paint(&mut self, write_input: bool) {
-        self.h = self.h.clamp(0.0, 360.0);
-        self.s = self.s.clamp(0.0, 1.0);
-        self.v = self.v.clamp(0.0, 1.0);
-        let [r, g, b] = hsv_to_rgb8(self.h, self.s, self.v);
-        let hex = format!("#{r:02X}{g:02X}{b:02X}");
-        self.draft = Some(hex.clone());
-        if write_input {
-            self.hex_input = TextEdit::new(&hex);
-        }
-        self.error = false;
-    }
-
-    /// Called when the user edits `hex_input` directly: syncs SV/hue/sample/sidebar live
-    /// whenever the typed text is a valid 3- or 6-digit hex code, without fighting partial edits.
-    pub fn on_hex_edited(&mut self) {
-        let raw = self.hex_input.text.clone();
-        self.sync_from_hex(&raw, false);
-    }
-
-    /// Loads a recommended swatch into the open custom picker as a transient draft (keeping the
-    /// picker open for further fine-tuning, updating selection, HSV, hex, sample and live tint).
-    pub fn preview_swatch(&mut self, space: SpaceId, swatch_hex: &str) {
+    /// Puts a colour in the picker as its draft, such as a swatch pressed while it is open.
+    pub fn preview(&mut self, space: SpaceId, hex: &str) {
         self.space = Some(space);
-        self.sync_from_hex(swatch_hex, true);
+        self.picked.set(hex);
     }
 
-    /// Pure hue colour (`S = 1, V = 1`) for the hue thumb and visual accents.
-    pub fn pure_hue_color(&self) -> Color {
-        let [r, g, b] = hsv_to_rgb8(self.h, 1.0, 1.0);
-        color(&format!("#{r:02X}{g:02X}{b:02X}"))
+    /// The draft for `space`, while the picker is open on it.
+    fn draft(&self, space: SpaceId) -> Option<String> {
+        (self.open && self.space == Some(space)).then(|| self.picked.hex().to_string())
     }
-}
-
-// ---- Colour conversions & picker textures -------------------------------------------------------
-
-/// Normalizes a user-typed `#rgb`, `#rrggbb`, `rgb`, or `rrggbb` string (trimmed) into
-/// uppercase `#RRGGBB`, or `None` if invalid.
-pub fn normalize_hex_input(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    let digits = trimmed.strip_prefix('#').unwrap_or(trimmed);
-    if !matches!(digits.len(), 3 | 6) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    if digits.len() == 3 {
-        let mut out = String::with_capacity(7);
-        out.push('#');
-        for ch in digits.chars() {
-            let up = ch.to_ascii_uppercase();
-            out.push(up);
-            out.push(up);
-        }
-        Some(out)
-    } else {
-        Some(format!("#{}", digits.to_ascii_uppercase()))
-    }
-}
-
-/// Parses `#RRGGBB` into `[r, g, b]` bytes.
-fn hex_to_rgb8(hex: &str) -> Option<[u8; 3]> {
-    let h = hex.strip_prefix('#')?;
-    if h.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-    Some([r, g, b])
-}
-
-/// Converts sRGB `[r, g, b]` bytes to HSV `(H in 0..=360, S in 0..=1, V in 0..=1)`, preserving
-/// `prior_h` whenever the colour is achromatic (`max == min`).
-pub fn rgb8_to_hsv(r: u8, g: u8, b: u8, prior_h: f32) -> (f32, f32, f32) {
-    let rf = r as f64 / 255.0;
-    let gf = g as f64 / 255.0;
-    let bf = b as f64 / 255.0;
-    let max = rf.max(gf).max(bf);
-    let min = rf.min(gf).min(bf);
-    let d = max - min;
-    let s = if max > 0.0 { d / max } else { 0.0 };
-    let h = if d > 0.0 {
-        let seg = if max == rf {
-            (gf - bf) / d
-        } else if max == gf {
-            2.0 + (bf - rf) / d
-        } else {
-            4.0 + (rf - gf) / d
-        };
-        ((360.0 + 60.0 * seg) % 360.0) as f32
-    } else {
-        prior_h.clamp(0.0, 360.0)
-    };
-    (h, s as f32, max as f32)
-}
-
-/// Converts HSV `(H in 0..=360, S in 0..=1, V in 0..=1)` to sRGB `[r, g, b]` bytes.
-pub fn hsv_to_rgb8(h: f32, s: f32, v: f32) -> [u8; 3] {
-    let hf = (h as f64).clamp(0.0, 360.0);
-    let sf = (s as f64).clamp(0.0, 1.0);
-    let vf = (v as f64).clamp(0.0, 1.0);
-    let chan = |n: f64| -> u8 {
-        let k = (n + hf / 60.0) % 6.0;
-        let f = 1.0 - sf * k.min(4.0 - k).clamp(0.0, 1.0);
-        (255.0 * vf * f).round().clamp(0.0, 255.0) as u8
-    };
-    [chan(5.0), chan(3.0), chan(1.0)]
 }
 
 /// Returns the palette index in `theme.spaces` matching `hex` (case-insensitive), if any.
 pub fn palette_index_for_hex(theme: &Theme, hex: &str) -> Option<usize> {
-    let norm = normalize_hex_input(hex)?;
-    theme.spaces.iter().position(|c| normalize_hex_input(c).is_some_and(|p| p == norm))
-}
-
-/// Exact sRGB saturation/brightness square texture for `hue`, cached per quarter-degree so
-/// dragging `(S, V)` and idle frames do zero allocations.
-fn sv_pixels(hue: f32) -> Pixels {
-    let h = hue.clamp(0.0, 360.0);
-    let key = (h * 4.0).round() as u16;
-    thread_local! {
-        static CACHE: RefCell<Option<(u16, Pixels)>> = const { RefCell::new(None) };
-    }
-    CACHE.with(|cell| {
-        if let Some((k, px)) = cell.borrow().as_ref()
-            && *k == key
-        {
-            return px.clone();
-        }
-        let n = SV_TEX_SIZE as usize;
-        let mut rgba = Vec::with_capacity(n * n * 4);
-        let denom = (n - 1) as f32;
-        for y in 0..n {
-            let v = 1.0 - (y as f32 / denom);
-            for x in 0..n {
-                let s = x as f32 / denom;
-                let [r, g, b] = hsv_to_rgb8(h, s, v);
-                rgba.extend_from_slice(&[r, g, b, 255]);
-            }
-        }
-        let px = Pixels::from_rgba(SV_TEX_SIZE, SV_TEX_SIZE, rgba);
-        *cell.borrow_mut() = Some((key, px.clone()));
-        px
-    })
-}
-
-/// Exact sRGB `0..=360` rainbow hue strip texture, allocated once per process.
-fn hue_pixels() -> &'static Pixels {
-    static HUE: OnceLock<Pixels> = OnceLock::new();
-    HUE.get_or_init(|| {
-        const W: u32 = 360;
-        let mut rgba = Vec::with_capacity(W as usize * 4);
-        for x in 0..W {
-            let h = (x as f32 / (W - 1) as f32) * 360.0;
-            let [r, g, b] = hsv_to_rgb8(h, 1.0, 1.0);
-            rgba.extend_from_slice(&[r, g, b, 255]);
-        }
-        Pixels::from_rgba(W, 1, rgba)
-    })
+    let norm = read_hex(hex)?;
+    theme.spaces.iter().position(|c| read_hex(c).is_some_and(|p| p == norm))
 }
 
 // ---- Command bar rows ---------------------------------------------------------------------------
@@ -407,12 +199,9 @@ pub fn preview_colour(s: &State) -> Option<String> {
         return None;
     }
     if s.appearance_open
-        && s.appearance.open
-        && s.appearance.space == Some(s.b.active_space)
-        && let Some(hex) = &s.appearance.draft
-        && lointain_core::theme::parse_hex(hex).is_some()
+        && let Some(hex) = s.appearance.draft(s.b.active_space)
     {
-        return Some(hex.clone());
+        return Some(hex);
     }
     if !s.bar.open {
         return None;
@@ -623,12 +412,9 @@ pub fn target_space(s: &State) -> SpaceId {
 
 fn panel_preview_colour(s: &State, space_id: SpaceId) -> Option<String> {
     if s.appearance_open
-        && s.appearance.open
-        && s.appearance.space == Some(space_id)
-        && let Some(hex) = &s.appearance.draft
-        && lointain_core::theme::parse_hex(hex).is_some()
+        && let Some(hex) = s.appearance.draft(space_id)
     {
-        return Some(hex.clone());
+        return Some(hex);
     }
     if space_id == s.b.active_space {
         return preview_colour(s);
@@ -660,24 +446,17 @@ pub fn set_transparency(s: &mut State, level: &str) {
     }
 }
 
-/// Commits the inline custom picker's hex input through Space colour persistence (preserving
-/// palette identity when the hex matches a bundled swatch), or shows the inline validation alert.
-pub fn apply_custom_picker(s: &mut State, tx: &mut Tx) {
-    let raw = s.appearance.hex_input.text.clone();
-    let Some(hex) = normalize_hex_input(&raw) else {
-        s.appearance.error = true;
-        tx.animated();
-        return;
-    };
-    let next = match palette_index_for_hex(&s.theme, &hex) {
+/// Gives the space the colour in the custom picker, and closes the picker. A colour of the palette
+/// stays one, by its place in it.
+fn apply_custom_picker(s: &mut State, hex: &str, tx: &mut Tx) {
+    let next = match palette_index_for_hex(&s.theme, hex) {
         Some(i) => SpaceColor::Palette(i),
-        None => SpaceColor::Own(hex),
+        None => SpaceColor::Own(hex.into()),
     };
     let space = target_space(s);
     set_colour_for(s, space, next);
     s.close_appearance_picker();
     tx.focus("swatch-own", tx.focus_visible());
-    tx.animated();
 }
 
 // ---- Appearance panel view ----------------------------------------------------------------------
@@ -736,80 +515,38 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Opt
             .justify_between()
             .center_y();
 
-        let dot_border = if l.dark { Color::WHITE.alpha(0.16) } else { Color::BLACK.alpha(0.08) };
-        let ring_neutral = if l.dark { l.ink.alpha(0.85) } else { color("#404047") };
-
         for &i in &SWATCH_ORDER {
-            let name = SWATCHES[i];
-            let swatch_hex = s.theme.space_color(i).to_string();
-            let c = color(&swatch_hex);
-            let on = active_palette == Some(i);
-            let ring = if i == lointain_core::theme::DEFAULT_SPACE_HUE {
-                ring_neutral
-            } else {
-                crate::look::mix_oklab(c, l.ink, 0.48)
-            };
-            swatches = swatches.child(swatch(
-                l,
-                format!("swatch-{i}"),
-                name,
-                c,
-                (1.0, dot_border),
-                ring,
-                on,
-                false,
-                None,
-                move |s, tx| {
-                    let space = target_space(s);
-                    if s.appearance.open {
-                        s.appearance.preview_swatch(space, &swatch_hex);
-                    } else {
-                        set_colour_for(s, space, SpaceColor::Palette(i));
-                    }
-                    tx.animated();
-                },
-            ));
-        }
-
-        let own_selected = active_palette.is_none();
-        let own_color = own_selected.then(|| color(&shown_hex));
-        let mark_color = own_color
-            .map(|c| if c.luminance() > 0.45 { color("#121016") } else { Color::WHITE })
-            .unwrap_or(l.muted);
-        let own_fill = own_color.unwrap_or_else(|| if l.dark { l.wash(0.10) } else { color("#F4F4F3") });
-        let own_edge = if own_color.is_some() { (1.0, dot_border) } else { (1.0, l.ink.alpha(0.12)) };
-        let own_ring = own_color
-            .map(|c| crate::look::mix_oklab(c, l.ink, 0.48))
-            .unwrap_or(ring_neutral);
-
-        let picker_open = s.appearance.open && s.appearance.space == Some(space_id);
-        swatches = swatches.child(swatch(
-            l,
-            "swatch-own".into(),
-            "Custom colour",
-            own_fill,
-            own_edge,
-            own_ring,
-            own_selected,
-            picker_open,
-            Some(("#", mark_color)),
-            move |s, tx| {
+            let hex = s.theme.space_color(i).to_string();
+            let swatch = Swatch::new(l, SWATCHES[i], color(&hex)).on(active_palette == Some(i));
+            swatches = swatches.child(swatch.press(move |s: &mut State, tx| {
+                let space = target_space(s);
                 if s.appearance.open {
-                    s.close_appearance_picker();
+                    s.appearance.preview(space, &hex);
                 } else {
-                    let space = target_space(s);
-                    let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
-                    s.appearance.open_for(space, &cur);
-                    tx.focus_when_shown("appearance-field", tx.focus_visible());
+                    set_colour_for(s, space, SpaceColor::Palette(i));
                 }
                 tx.animated();
-            },
-        ));
+            }).key(format!("swatch-{i}")));
+        }
+
+        let picker_open = s.appearance.open && s.appearance.space == Some(space_id);
+        let own = Swatch::new(l, "Custom colour", color(&shown_hex)).any(true).on(active_palette.is_none()).open(picker_open);
+        swatches = swatches.child(own.press(|s: &mut State, tx| {
+            if s.appearance.open {
+                s.close_appearance_picker();
+            } else {
+                let space = target_space(s);
+                let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
+                s.appearance.open_for(space, &cur);
+                tx.focus_when_shown("appearance-field", tx.focus_visible());
+            }
+            tx.animated();
+        }).key("swatch-own"));
 
         let mut colour_group = col().w_full().gap(10.0).child(colour_head).child(swatches);
 
         if picker_open {
-            colour_group = colour_group.child(custom_picker(s, l, field_w, &shown_hex));
+            colour_group = colour_group.child(custom_picker(s, l, field_w));
         }
         inner = inner.child(colour_group);
         // Each Space is its own cookie jar: say so, quietly, with the way to start it afresh.
@@ -923,276 +660,19 @@ pub fn panel(s: &State, l: &Look, reduced_transparency: bool, win_h: f32) -> Opt
     Some(card)
 }
 
-/// Inline custom colour picker: 2D saturation/brightness square, hue slider, sample swatch,
-/// synced `#rgb`/`#rrggbb` input, Apply button, and validation alert.
-fn custom_picker(s: &State, l: &Look, field_w: f32, shown_hex: &str) -> El {
-    let p = &s.appearance;
-    let draft_color = color(shown_hex);
-    let field_border = if l.dark { Color::WHITE.alpha(0.14) } else { Color::BLACK.alpha(0.08) };
-    let sv_px = sv_pixels(p.h);
-
-    let thumb_x = (p.s.clamp(0.0, 1.0) * field_w) - 6.5;
-    let thumb_y = ((1.0 - p.v.clamp(0.0, 1.0)) * FIELD_HEIGHT) - 6.5;
-
-    let sv_surface = el()
-        .w_full()
-        .h_full()
-        .radius(7.0)
-        .pixels(&sv_px)
-        .border(1.0, field_border);
-
-    let sv_thumb = el()
-        .key("appearance-field-thumb")
-        .inert()
-        .instant_changes()
-        .size(13.0, 13.0)
-        .radius(6.5)
-        .fill(draft_color)
-        .border(2.0, Color::WHITE)
-        .shadow(0.0, 3.0, Color::BLACK.alpha(0.50))
-        .absolute(thumb_x, thumb_y);
-
-    let field = el()
-        .key("appearance-field")
-        .role("slider")
-        .label("Saturation and brightness. Use arrow keys.")
-        .focusable(true)
-        .w_full()
-        .h(FIELD_HEIGHT)
-        .radius(7.0)
-        .cursor(Cursor::Crosshair)
-        .on_drag(|s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
-            let w = d.w.max(1.0);
-            let h = d.h.max(1.0);
-            match d.phase {
-                Phase::Down => {
-                    s.appearance.drag_origin = Some((s.appearance.h, s.appearance.s, s.appearance.v));
-                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
-                    tx.focus("appearance-field", false);
-                    s.appearance.s = (d.x / w).clamp(0.0, 1.0);
-                    s.appearance.v = (1.0 - d.y / h).clamp(0.0, 1.0);
-                    s.appearance.paint(true);
-                    tx.instant();
-                }
-                Phase::Move => {
-                    s.appearance.s = (d.x / w).clamp(0.0, 1.0);
-                    s.appearance.v = (1.0 - d.y / h).clamp(0.0, 1.0);
-                    s.appearance.paint(true);
-                    tx.instant();
-                }
-                Phase::Up => {
-                    if let Some((oh, os, ov)) = s.appearance.drag_origin.take() {
-                        s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
-                        if d.cancelled() {
-                            s.appearance.h = oh;
-                            s.appearance.s = os;
-                            s.appearance.v = ov;
-                            s.appearance.paint(true);
-                        }
-                    }
-                    tx.instant();
-                }
-            }
+/// The colour picker under the swatches. What is picked shows on the space until Apply keeps it.
+fn custom_picker(s: &State, l: &Look, width: f32) -> El {
+    ColorPicker::new(l, "appearance", "Custom hex colour", &s.appearance.picked)
+        .width(width)
+        .apply("Apply", apply_custom_picker)
+        .on_escape(|s: &mut State, tx| {
+            s.close_appearance_picker();
+            tx.focus("swatch-own", true);
+            tx.animated();
         })
-        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            let step = if ev.mods.shift { 0.05 } else { 0.01 };
-            match ev.key {
-                Key::Left => s.appearance.s = (s.appearance.s - step).clamp(0.0, 1.0),
-                Key::Right => s.appearance.s = (s.appearance.s + step).clamp(0.0, 1.0),
-                Key::Up => s.appearance.v = (s.appearance.v + step).clamp(0.0, 1.0),
-                Key::Down => s.appearance.v = (s.appearance.v - step).clamp(0.0, 1.0),
-                Key::Escape => {
-                    s.close_appearance_picker();
-                    tx.focus("swatch-own", true);
-                    tx.animated();
-                    return true;
-                }
-                _ => return false,
-            }
-            s.appearance.paint(true);
-            tx.instant();
-            true
-        })
-        .child(sv_surface)
-        .child(sv_thumb);
-
-    let hue_t = (p.h / 360.0).clamp(0.0, 1.0);
-    let hue_thumb_x = hue_t * (field_w - HUE_THUMB).max(0.0);
-    let hue_track = el()
-        .w_full()
-        .h(10.0)
-        .radius(5.0)
-        .pixels(hue_pixels())
-        .border(1.0, field_border)
-        .absolute(0.0, 4.0);
-
-    let hue_thumb = el()
-        .key("appearance-hue-thumb")
-        .inert()
-        .instant_changes()
-        .size(HUE_THUMB, HUE_THUMB)
-        .radius(HUE_THUMB * 0.5)
-        .fill(p.pure_hue_color())
-        .border(2.0, Color::WHITE)
-        .shadow(1.0, 4.0, Color::BLACK.alpha(0.38))
-        .absolute(hue_thumb_x, (18.0 - HUE_THUMB) * 0.5);
-
-    let hue_slider = el()
-        .key("appearance-hue")
-        .role("slider")
-        .label("Hue")
-        .focusable(true)
-        .w_full()
-        .h(18.0)
-        .cursor(Cursor::Pointer)
-        .on_drag(|s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
-            let span = (d.w - HUE_THUMB).max(1.0);
-            let sample = |x: f32| (((x - HUE_THUMB * 0.5) / span).clamp(0.0, 1.0)) * 360.0;
-            match d.phase {
-                Phase::Down => {
-                    s.appearance.drag_origin = Some((s.appearance.h, s.appearance.s, s.appearance.v));
-                    s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
-                    tx.focus("appearance-hue", false);
-                    s.appearance.h = sample(d.x);
-                    s.appearance.paint(true);
-                    tx.instant();
-                }
-                Phase::Move => {
-                    s.appearance.h = sample(d.x);
-                    s.appearance.paint(true);
-                    tx.instant();
-                }
-                Phase::Up => {
-                    if let Some((oh, os, ov)) = s.appearance.drag_origin.take() {
-                        s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
-                        if d.cancelled() {
-                            s.appearance.h = oh;
-                            s.appearance.s = os;
-                            s.appearance.v = ov;
-                            s.appearance.paint(true);
-                        }
-                    }
-                    tx.instant();
-                }
-            }
-        })
-        .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            let step = if ev.mods.shift { 15.0 } else { 1.0 };
-            match ev.key {
-                Key::Left | Key::Down => s.appearance.h = (s.appearance.h - step).clamp(0.0, 360.0),
-                Key::Right | Key::Up => s.appearance.h = (s.appearance.h + step).clamp(0.0, 360.0),
-                Key::Home => s.appearance.h = 0.0,
-                Key::End => s.appearance.h = 360.0,
-                Key::Escape => {
-                    s.close_appearance_picker();
-                    tx.focus("swatch-own", true);
-                    tx.animated();
-                    return true;
-                }
-                _ => return false,
-            }
-            s.appearance.paint(true);
-            tx.instant();
-            true
-        })
-        .child(hue_track)
-        .child(hue_thumb);
-
-    let err_color = if l.dark { l.danger_tone().ink } else { color("#9B342C") };
-    let sample = el()
-        .key("appearance-sample")
-        .size(28.0, 28.0)
-        .radius(7.0)
-        .fill(draft_color)
-        .border(1.0, field_border)
-        .shrink_by(0.0);
-
-    let hex_field = Field::new(l, "appearance-hex-input", "Custom hex colour", &p.hex_input)
-        .placeholder("#A1B2C3")
-        .small()
-        .mono(true)
-        .error(p.error)
-        .on_change(|s: &mut State, _| s.appearance.on_hex_edited())
-        .on_enter(apply_custom_picker)
-        .on_key(|s: &mut State, ev, tx| {
-            let leaves = ev.key == Key::Escape;
-            if leaves {
-                s.close_appearance_picker();
-                tx.focus("swatch-own", true);
-                tx.animated();
-            }
-            leaves
-        })
-        .edit(|s: &mut State| &mut s.appearance.hex_input)
-        .grow(1.0);
-
-    let apply_btn = Button::new(l, "Apply").small().primary().press(apply_custom_picker).key("appearance-apply");
-
-    let form_row = row().key("appearance-form").w_full().gap(6.0).center_y().child(sample).child(hex_field).child(apply_btn);
-
-    let mut box_el = col()
-        .key("appearance-picker")
-        .w_full()
-        .gap(9.0)
-        .transition(Transition::none())
-        .instant_entrances()
-        .child(field)
-        .child(hue_slider)
-        .child(form_row);
-
-    if p.error {
-        box_el = box_el.child(
-            text("Enter 3 or 6 hex digits.")
-                .key("appearance-error")
-                .role("alert")
-                .font(l.font(11.0, 500.0))
-                .color(err_color)
-                .px(2.0),
-        );
-    }
-    box_el
-}
-
-/// One round swatch: filled with its colour, ringed in a deeper shade of it when selected.
-#[allow(clippy::too_many_arguments)]
-fn swatch(
-    l: &Look,
-    key: String,
-    label: &str,
-    c: Color,
-    dot_edge: (f32, Color),
-    ring: Color,
-    on: bool,
-    expanded: bool,
-    mark: Option<(&str, Color)>,
-    f: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    let mut dot = row().size(18.0, 18.0).radius(9.0).center().fill(c).edge(dot_edge);
-    if let Some((m, mc)) = mark {
-        dot = dot.child(text(m.to_string()).font(l.font(11.5, 580.0)).color(mc));
-    }
-    let mut btn = row()
-        .key(key)
-        .role("radio")
-        .checked(on)
-        .focusable(true)
-        .press_on_return()
-        .label(label.to_string())
-        .size(25.0, 25.0)
-        .center()
-        .radius(12.5)
-        .cursor(Cursor::Pointer)
-        .edge(if on { (1.5, ring) } else { (1.5, ring.alpha(0.0)) })
-        .hover_fill(l.wash(0.06))
-        .on_press(f)
-        .child(dot);
-    if expanded {
-        btn = btn.expanded(true);
-        if !on {
-            btn = btn.fill(l.wash(0.08));
-        }
-    }
-    btn
+        // The page beside the panel must not take the pointer in the middle of a drag.
+        .on_hold(|s: &mut State, held| s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(held)))
+        .edit(|s: &mut State| &mut s.appearance.picked)
 }
 
 // ---- Typed colours, titles & remembered choices -------------------------------------------------
@@ -1225,6 +705,7 @@ pub fn remember(path: &Path, key: &str, value: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::{Key, KeyEvent, TextEdit};
 
     fn roundtrip(src: &str, value: &str) -> String {
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1464,32 +945,6 @@ mod tests {
         assert_eq!(preview_glass(&s), None);
     }
 
-    #[test]
-    fn hsv_rgb_hex_roundtrip_and_achromatic_hue_preservation() {
-        let air = Theme::default_theme();
-        for hex in &air.spaces {
-            let mut p = PickerState::default();
-            p.h = 142.0;
-            assert!(p.sync_from_hex(hex, true), "palette hex {hex} should parse");
-            p.paint(true);
-            assert_eq!(p.draft.as_deref(), Some(hex.as_str()), "exact roundtrip for {hex}");
-            assert_eq!(p.hex_input.text, *hex);
-        }
-        // Achromatic picks (Grey, White, Black, 3-digit #fff/#000) preserve the existing hue.
-        for achromatic in ["#C8C8C8", "#FFFFFF", "#000000", "#fff", "#000", "808080"] {
-            let mut p = PickerState::default();
-            p.h = 142.0;
-            assert!(p.sync_from_hex(achromatic, false), "{achromatic} should parse");
-            assert!((p.h - 142.0).abs() < 1e-4, "hue drifted on {achromatic}: {}", p.h);
-            assert_eq!(p.s, 0.0);
-        }
-        assert_eq!(normalize_hex_input(" #a1b "), Some("#AA11BB".into()));
-        assert_eq!(normalize_hex_input("f2a65a"), Some("#F2A65A".into()));
-        for bad in ["", "#", "#12", "#1234", "#12345", "#1234567", "#GGGGGG", "blue"] {
-            assert_eq!(normalize_hex_input(bad), None, "{bad:?} must be rejected");
-        }
-    }
-
     fn app_rt(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> rune::Runtime<State> {
         let mut s = State::demo();
         tweak(&mut s);
@@ -1542,23 +997,23 @@ mod tests {
         assert!(rt.state.appearance_open);
         assert!(rt.state.appearance.open);
         assert!(!rt.state.bar.open);
-        assert_eq!(rt.state.appearance.hex_input.text, "#8CCB9B");
+        assert_eq!(rt.state.appearance.picked.typed.text, "#8CCB9B");
 
         // Essential behaviour: while picker is open, clicking ANY recommended swatch keeps the
         // picker open, stays transient, and updates selection, HSV, hex, sample & live tint.
         for &idx in &SWATCH_ORDER {
             let expected_hex = rt.state.theme.space_color(idx).to_string();
-            let prev_hue = rt.state.appearance.h;
+            let prev_hue = rt.state.appearance.picked.h;
             click_el(&mut rt, &format!("swatch-{idx}"));
             assert!(rt.state.appearance.open, "picker must stay open after clicking swatch {idx}");
             assert_eq!(rt.state.b.current().hue, 2, "persisted hue must stay untouched during preview");
             assert_eq!(rt.state.b.current().color, None, "persisted colour must stay untouched");
             assert!(!rt.state.dirty, "preview click must not mark session dirty");
-            assert_eq!(rt.state.appearance.draft.as_deref(), Some(expected_hex.as_str()));
-            assert_eq!(rt.state.appearance.hex_input.text, expected_hex);
+            assert_eq!(rt.state.appearance.picked.hex(), expected_hex);
+            assert_eq!(rt.state.appearance.picked.typed.text, expected_hex);
             assert_eq!(preview_colour(&rt.state).as_deref(), Some(expected_hex.as_str()));
             if idx == lointain_core::theme::DEFAULT_SPACE_HUE {
-                assert!((rt.state.appearance.h - prev_hue).abs() < 1e-3, "Grey must preserve prior hue");
+                assert!((rt.state.appearance.picked.h - prev_hue).abs() < 1e-3, "Grey must preserve prior hue");
             }
             let selected_text = rt
                 .elements()
@@ -1586,17 +1041,17 @@ mod tests {
         rt.frame(1.0 / 60.0);
         rt.pointer_up(fx1, fy1);
         rt.frame(1.0);
-        assert!((rt.state.appearance.s - 0.75).abs() < 0.03, "s = {}", rt.state.appearance.s);
-        assert!((rt.state.appearance.v - 0.80).abs() < 0.03, "v = {}", rt.state.appearance.v);
-        assert_eq!(rt.state.appearance.draft.as_deref(), Some(rt.state.appearance.hex_input.text.as_str()));
+        assert!((rt.state.appearance.picked.s - 0.75).abs() < 0.03, "s = {}", rt.state.appearance.picked.s);
+        assert!((rt.state.appearance.picked.v - 0.80).abs() < 0.03, "v = {}", rt.state.appearance.picked.v);
+        assert_eq!(rt.state.appearance.picked.hex(), rt.state.appearance.picked.typed.text);
 
         // Arrow keys on focused SV field nudge S/V smoothly.
-        let s_before = rt.state.appearance.s;
-        let v_before = rt.state.appearance.v;
+        let s_before = rt.state.appearance.picked.s;
+        let v_before = rt.state.appearance.picked.v;
         press_key(&mut rt, Key::Right);
         press_key(&mut rt, Key::Up);
-        assert!((rt.state.appearance.s - (s_before + 0.01)).abs() < 1e-4);
-        assert!((rt.state.appearance.v - (v_before + 0.01)).abs() < 1e-4);
+        assert!((rt.state.appearance.picked.s - (s_before + 0.01)).abs() < 1e-4);
+        assert!((rt.state.appearance.picked.v - (v_before + 0.01)).abs() < 1e-4);
 
         // Hue slider pointer drag updates H accurately.
         let hue_r = rt
@@ -1612,7 +1067,7 @@ mod tests {
         rt.frame(1.0 / 60.0);
         rt.pointer_up(hx, hy);
         rt.frame(1.0);
-        assert!((rt.state.appearance.h - 180.0).abs() < 3.0, "h = {}", rt.state.appearance.h);
+        assert!((rt.state.appearance.picked.h - 180.0).abs() < 3.0, "h = {}", rt.state.appearance.picked.h);
 
         // First Escape cancels draft and restores exact prior colour (Green), keeping popover open.
         press_key(&mut rt, Key::Escape);
@@ -1638,18 +1093,18 @@ mod tests {
 
         // Invalid hex shows inline validation alert and refuses to commit; valid #rgb commits.
         click_el(&mut rt, "swatch-own");
-        rt.state.appearance.hex_input = TextEdit::new("#12");
+        rt.state.appearance.picked.typed = TextEdit::new("#12");
         rt.frame(1.0);
         click_el(&mut rt, "appearance-apply");
-        assert!(rt.state.appearance.error, "invalid hex triggers validation alert");
+        assert!(rt.state.appearance.picked.error, "invalid hex triggers validation alert");
         assert!(rt.state.appearance.open, "picker stays open on validation error");
         assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("appearance-error") && !e.exiting));
         assert_eq!(rt.state.b.current().hue, 0);
 
-        rt.state.appearance.hex_input = TextEdit::new("#f2a");
-        rt.state.appearance.on_hex_edited();
+        rt.state.appearance.picked.typed = TextEdit::new("#f2a");
+        rt.state.appearance.picked.follow_typed();
         rt.frame(1.0);
-        assert!(!rt.state.appearance.error, "valid hex clears error");
+        assert!(!rt.state.appearance.picked.error, "valid hex clears error");
         assert_eq!(preview_colour(&rt.state).as_deref(), Some("#FF22AA"));
         click_el(&mut rt, "appearance-apply");
         assert!(!rt.state.appearance.open);
@@ -1664,7 +1119,7 @@ mod tests {
 
         // Outside click closes popover and discards draft.
         click_el(&mut rt, "swatch-own");
-        rt.state.appearance.sync_from_hex("#FF5500", true);
+        rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
         assert_eq!(preview_colour(&rt.state).as_deref(), Some("#FF5500"));
         rt.pointer_move(800.0, 400.0);
@@ -1679,7 +1134,7 @@ mod tests {
         // Space switch discards draft without leaking to either space.
         click_el(&mut rt, "appearance-button");
         click_el(&mut rt, "swatch-own");
-        rt.state.appearance.sync_from_hex("#FF5500", true);
+        rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
         click_el(&mut rt, &format!("space-{}", work.0));
         assert_eq!(rt.state.b.active_space, work);
@@ -1691,7 +1146,7 @@ mod tests {
         // Entering Private discards draft and hides swatches.
         click_el(&mut rt, &format!("space-{}", personal.0));
         click_el(&mut rt, "swatch-own");
-        rt.state.appearance.sync_from_hex("#FF5500", true);
+        rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
         rt.update(|s, _| s.open_private());
         rt.frame(1.0);
@@ -1704,7 +1159,7 @@ mod tests {
         rt.update(|s, _| s.end_private());
         rt.frame(1.0);
         click_el(&mut rt, "swatch-own");
-        rt.state.appearance.sync_from_hex("#FF5500", true);
+        rt.state.appearance.picked.set("#FF5500");
         rt.frame(1.0);
         rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
         rt.frame(1.0);
@@ -1725,12 +1180,12 @@ mod tests {
                         match mode {
                             "custom" => {
                                 s.appearance.open_for(s.b.active_space, "#C8C8C8");
-                                s.appearance.sync_from_hex("#6E9AE8", true);
+                                s.appearance.picked.set("#6E9AE8");
                             }
                             "error" => {
                                 s.appearance.open_for(s.b.active_space, "#C8C8C8");
-                                s.appearance.hex_input = TextEdit::new("#12");
-                                s.appearance.error = true;
+                                s.appearance.picked.typed = TextEdit::new("#12");
+                                s.appearance.picked.error = true;
                             }
                             "private" => {
                                 s.b.open_private("Private");

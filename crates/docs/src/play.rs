@@ -4,6 +4,7 @@
 use lointain_ui::bar::{self, ResultRow};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::card::{Card, ControlRow, EmptyState};
+use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
@@ -51,6 +52,8 @@ pub struct Play {
     pub side: &'static str,
     browser: String,
     typed: TextEdit,
+    pub colour: Picked,
+    pub kept: String,
     error: bool,
     pub presses: u32,
     pub bar: LiveBar,
@@ -278,6 +281,64 @@ pub fn field(s: &Docs, l: &Look) -> Shown {
             flip(l, "Error", p.error, |p| p.error = !p.error),
             flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
         ],
+    }
+}
+
+pub fn color_picker(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut c = ColorPicker::new(l, "play-live", "Colour", &p.colour).width(if p.stretch { 290.0 } else { 230.0 }).disabled(p.disabled);
+    if !p.keys {
+        c = c.apply("Apply", |s: &mut Docs, hex, _| s.play.kept = hex.into());
+    }
+    let live = c.on_escape(|s: &mut Docs, _| s.play.colour = Picked::default()).edit(|s: &mut Docs| &mut s.play.colour);
+    let said = match (p.keys, p.kept.as_str()) {
+        (true, _) => format!("Now {}", p.colour.hex()),
+        (_, "") => "Nothing applied".into(),
+        (_, hex) => format!("Applied {hex}"),
+    };
+    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted);
+    Shown {
+        live: col().gap(12.0).child(live).child(said),
+        code: chain("ColorPicker::new(l, \"colour\", \"Colour\", &s.colour)".into(), &[
+            (p.stretch, ".width(290.0)"),
+            (p.disabled, ".disabled(true)"),
+            (!p.keys, ".apply(\"Apply\", keep)"),
+            (true, ".on_escape(start_again)"),
+            (true, ".edit(|s| &mut s.colour)"),
+        ]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Apply", !p.keys, |p| p.keys = !p.keys),
+            flip(l, "Wider", p.stretch, |p| p.stretch = !p.stretch),
+            flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
+        ],
+    }
+}
+
+pub fn swatch(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let few = [("blue", "Blue", "#8FB3E6"), ("pink", "Pink", "#E7A3B1"), ("green", "Green", "#8CCB9B")];
+    let now = few.iter().any(|c| c.0 == p.side) || p.side == "any";
+    let now = if now { p.side } else { "blue" };
+    let one = |key: &'static str, b: Swatch| b.on(now == key).press(move |s: &mut Docs, _| s.play.side = key).key(format!("play-live-{key}"));
+    let mut live = few.iter().fold(row().role("radiogroup").label("Colour").gap(8.0), |r, &(key, name, hex)| r.child(one(key, Swatch::new(l, name, color(hex)))));
+    if !p.icon {
+        live = live.child(one("any", Swatch::new(l, "Any colour", color("#F2A65A")).any(true).open(p.open)));
+    }
+    let picked = few.iter().find(|c| c.0 == now).map_or("Any colour", |c| c.1);
+    let any = picked == "Any colour";
+    let mut switches = vec![flip(l, "Any", !p.icon, |p| {
+        p.icon = !p.icon;
+        p.side = "blue";
+    })];
+    if !p.icon {
+        switches.push(flip(l, "Open", p.open, |p| p.open = !p.open));
+    }
+    Shown {
+        live,
+        code: chain(format!("Swatch::new(l, {picked:?}, colour)"), &[(any, ".any(true)"), (any && p.open, ".open(true)"), (true, ".on(true)"), (true, ".press(pick)")]),
+        choices: vec![],
+        switches,
     }
 }
 
