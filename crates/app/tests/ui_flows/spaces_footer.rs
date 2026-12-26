@@ -947,8 +947,10 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
                 rt.pointer_move(x, y);
                 rt.frame(1.0 / 60.0);
                 assert_eq!(rt.state.drag.unwrap().over, Some(Spot::Space(id)), "{ctx}: a drop's target");
-                rt.frame(1.0);
-                rt.frame(1.0);
+                // Past the longest wait of a swipe whose end was never reported.
+                for _ in 0..5 {
+                    rt.frame(1.0);
+                }
                 assert_eq!(centre(&rt, id), (x, y), "{ctx}: the row stands still while a dot is aimed at");
                 rt.pointer_up(x, y);
                 rt.frame(1.0 / 60.0);
