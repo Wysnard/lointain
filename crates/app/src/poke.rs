@@ -297,6 +297,13 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
                 engine::move_real_pointer_to((x, y));
             }
         }
+        // The real cursor to the screen's top edge, X points from the window's left: what brings the
+        // menu bar in full screen. On a Mac with a notch that is above the window.
+        "point-top" => {
+            if let Ok(x) = arg.parse() {
+                engine::move_real_pointer_to_top(x);
+            }
+        }
         "scheme" => s.engine.send(lointain_engine::Command::SetColorScheme(match arg { "dark" => Some(true), "light" => Some(false), _ => None })),
         "quit" => s.run(lointain_core::commands::Action::Quit, tx),
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.

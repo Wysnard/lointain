@@ -16,6 +16,7 @@ const CARD: &str = include_str!("../../ui/src/card.rs");
 const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
+const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
@@ -63,7 +64,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {

@@ -18,6 +18,7 @@ pub mod menu;
 pub mod notice;
 pub mod popover;
 pub mod sidebar;
+pub mod window_buttons;
 
 pub use look::{Look, ModeTone};
 

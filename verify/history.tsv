@@ -6354,3 +6354,9 @@ ts	id	event	commit	hash	note	result
 2026-12-25T23:39:17Z	agent-words-kept	run	80b4cbc1	2f62cbebf0881235	exit 0, 5.5 s	holds
 2026-12-25T23:39:43Z	agent-pill-shape	sync	80b4cbc1	47273c352236b8b3	Added collapsed pill state for finished answers; exhaustive state-space test walks all 16 states and confirms endings stay over the page until closed.	holds
 2026-12-25T23:39:43Z	agent-words-kept	sync	80b4cbc1	2f62cbebf0881235	Replaced Open button with clickable pill and follow-up row and added collapse for finished answers; all ask_agent and agent_pages tests pass.	holds
+2026-12-26T06:34:04Z	waived-crates-ui-src-window-buttons-rs	waive	e3ea606c		drawing only: presses, names and sizes are checked by crates/docs behaviour::window_buttons and ui_flows full_screen	waived
+2026-12-26T06:34:04Z	waived-crates-ui-src-lib-rs	waive	e3ea606c		module list and colour helpers, no state	waived
+2026-12-26T06:34:04Z	waived-crates-engine-src-mac-full-screen-strip-rs	waive	e3ea606c		AppKit calls with no headless side; scripts/check-live-focus.sh run 9 checks them on a real window, and when they run is full-screen-strip	waived
+2026-12-26T06:34:04Z	full-screen-strip	add	e3ea606c	58a8d7a8914e3be6	macOS's full-screen strip is hidden only while the last word of entering or leaving full screen is that it was entered, so it is always back once full screen ends	unchecked
+2026-12-26T06:34:04Z	full-screen-strip	run	e3ea606c	58a8d7a8914e3be6	exit 0, 1.4 s	holds
+2026-12-26T06:34:17Z	waived-crates-docs-src-behaviour-rs	waive	e3ea606c		This file holds only tests of the shared components, so there is no product code in it to state a property of	waived

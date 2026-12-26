@@ -524,6 +524,12 @@ mark = "collapsed-strip"
 note = "The page takes the window. A thin strip keeps the address."
 
 [[journey.row.step]]
+name = "Full screen"
+scene = "full-screen"
+mark = "window-buttons"
+note = "The three buttons stay where they are in a window. The top edge brings only the menu bar."
+
+[[journey.row.step]]
 name = "Peek"
 scene = "peek-air"
 mark = "sidebar-peek"
@@ -1154,6 +1160,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "private-bar" = ["bar-private-command", "bar-private-search"]
 "private-ended" = ["downloads-private-ended"]
 "settings" = ["settings-private", "settings-split"]
+"full-screen" = ["full-screen-no-sidebar", "full-screen-private"]
 "settings-search" = ["sidebar-right", "settings-downloads"]
 "appearance" = ["appearance-custom", "appearance-preset-open", "appearance-error", "appearance-right", "appearance-private", "colour-own"]
 "bar-setting-edit" = ["bar-setting-search"]

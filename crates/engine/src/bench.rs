@@ -360,6 +360,19 @@ pub fn move_real_pointer_to(at: (f64, f64)) {
     }
 }
 
+/// Moves the real pointer to the top edge of the screen, `x` points from the browser window's left
+/// (live check only).
+pub fn move_real_pointer_to_top(x: f64) {
+    #[cfg(target_os = "macos")]
+    if let Some(p) = parent()
+        && let Some([_, top, ..]) = mac::frame_top_left(&p)
+    {
+        mac::post_real_move(&p, (x, -top));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = x;
+}
+
 /// Clicks a button of the newest visible untitled window that is neither the browser window nor a
 /// page (a Chromium dialog such as "Leave site?"), at `at` points from its top-left (live break
 /// checks). Returns the window's number, or `None` when no such window shows.

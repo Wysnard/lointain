@@ -15,6 +15,7 @@ use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::popover::Popover;
 use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};
+use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, bar, color, icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
 
@@ -65,6 +66,11 @@ examples! {
     /// Icon button
     fn plain_icon_button(l, _) {
         IconButton::new(l, &icons::RELOAD, "Reload").press(open)
+    }
+
+    /// Window buttons
+    fn plain_window_buttons(l, _) {
+        WindowButtons::new(l, open, open).view()
     }
 
     /// Switch
@@ -211,6 +217,14 @@ examples! {
             .child(IconButton::new(l, &icons::SEARCH, "Find in page").press(open))
             .child(IconButton::new(l, &icons::SEARCH, "Find in page").open(true).press(open))
             .child(IconButton::new(l, &icons::SEARCH, "Find in page").disabled(true).press(open))
+    }
+
+    /// Size
+    /// Small is what macOS had before version 26.
+    fn window_buttons_size(l, _) {
+        row().gap(32.0).center_y()
+            .child(WindowButtons::new(l, open, open).view())
+            .child(WindowButtons::new(l, open, open).small(true).view())
     }
 
     /// On and off

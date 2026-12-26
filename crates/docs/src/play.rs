@@ -13,6 +13,7 @@ use lointain_ui::menu::{self, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::popover::Popover;
 use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, icon, row, text};
 
@@ -172,6 +173,16 @@ pub fn icon_button(s: &Docs, l: &Look) -> Shown {
             flip(l, "Destructive", p.danger, |p| p.danger = !p.danger),
             flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
         ],
+    }
+}
+
+pub fn window_buttons(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    Shown {
+        live: counted(l, WindowButtons::new(l, press, press).small(p.small).view().key("play-live"), p.presses),
+        code: chain("WindowButtons::new(l, close, leave)".into(), &[(p.small, ".small(true)"), (true, ".view()")]),
+        choices: vec![],
+        switches: vec![flip(l, "Small", p.small, |p| p.small = !p.small)],
     }
 }
 

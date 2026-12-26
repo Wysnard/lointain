@@ -427,6 +427,11 @@ pub struct State {
     pub tab_numbers: crate::tab_numbers::TabNumbers,
     /// Hidden-sidebar auto-reveal ("peek") floating overlay state.
     pub peek: crate::sidebar_peek::SidebarPeek,
+    /// The window was in full screen when last drawn: its buttons stay until macOS has put its own
+    /// back (`view::window_buttons`).
+    pub full_screen: std::cell::Cell<bool>,
+    /// Draws the window as in full screen, for a scene: a headless run has no window to put there.
+    pub full_screen_scene: bool,
     /// Sleeping tabs: when each tab left view, and what the sleep rules wait for (`sleep.rs`).
     pub sleep: crate::sleep::Sleep,
     /// Session-only tab audio playback, per-tab mute, and isolated site-mute state (`audio.rs`).
@@ -696,6 +701,8 @@ impl State {
             sidebar_keys: Default::default(),
             tab_numbers: Default::default(),
             peek: Default::default(),
+            full_screen: Default::default(),
+            full_screen_scene: false,
             sleep: Default::default(),
             audio: Default::default(),
             zoom: HashMap::new(),

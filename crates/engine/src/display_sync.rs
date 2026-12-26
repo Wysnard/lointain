@@ -639,4 +639,21 @@ mod tests {
         assert!(!s.in_fullscreen_transition());
         assert_eq!(did, ResyncPlan::full());
     }
+
+    /// Every order of six events AppKit could send: the strip is hidden only from "entered" until
+    /// the next word of entering or leaving, so it is always back once full screen ends.
+    #[test]
+    fn the_strip_is_hidden_only_while_surely_in_full_screen() {
+        use DisplayTrigger::*;
+        const ALL: [DisplayTrigger; 6] = [WillEnterFullScreen, DidEnterFullScreen, WillExitFullScreen, DidExitFullScreen, MovedOrResized, ActiveSpaceChanged];
+        for n in 0..ALL.len().pow(6) {
+            let events: Vec<_> = (0..6).map(|i| ALL[n / ALL.len().pow(i) % ALL.len()]).collect();
+            let mut gate = StripGate::new();
+            for (i, e) in events.iter().enumerate() {
+                let hidden = gate.on_trigger(*e);
+                let last = events[..=i].iter().rev().find(|e| !matches!(e, MovedOrResized | ActiveSpaceChanged));
+                assert_eq!(hidden, last == Some(&DidEnterFullScreen), "{:?}", &events[..=i]);
+            }
+        }
+    }
 }

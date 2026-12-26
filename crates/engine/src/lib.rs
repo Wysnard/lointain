@@ -1414,8 +1414,16 @@ fn parent() -> Option<NsWindow> {
         PARENT_WINDOW_NUMBER.with(|n| n.set(Some(w.windowNumber())));
         let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut slot| slot.replace(w.clone())));
         mac::observe_parent_display(w);
+        SMALL_WINDOW_BUTTONS.store(mac::full_screen_strip::small_buttons(w), Ordering::Relaxed);
     }
     found
+}
+
+static SMALL_WINDOW_BUTTONS: AtomicBool = AtomicBool::new(false);
+
+/// Whether this Mac draws a window's three buttons in the size from before macOS 26.
+pub fn small_window_buttons() -> bool {
+    SMALL_WINDOW_BUTTONS.load(Ordering::Relaxed)
 }
 
 /// Uses `window` (the Rune window) as the parent of every tab window.

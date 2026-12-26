@@ -199,6 +199,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("sidebar-keys", |s| s.live_side(live_side::Show::Keys)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
+    ("window-buttons", |s| s.turn_to("window-buttons")),
     ("switch", |s| s.turn_to("switch")),
     ("checkbox", |s| s.turn_to("checkbox")),
     ("segmented-control", |s| s.turn_to("segmented-control")),

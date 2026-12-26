@@ -60,15 +60,30 @@ pub fn show() {
     }
 }
 
-/// What the live checks print: `none` while the buttons are in `w` itself, else whether the strip
-/// that holds them shows anything.
+/// Whether `w` has the three buttons as they were before macOS 26: smaller and closer together.
+pub fn small_buttons(w: &NSWindow) -> bool {
+    let x = |b| w.standardWindowButton(b).map(|b| b.frame().origin.x);
+    matches!((x(NSWindowButton::CloseButton), x(NSWindowButton::MiniaturizeButton)), (Some(a), Some(b)) if (b - a).abs() < 22.0)
+}
+
+/// What the live checks print: where the buttons are while they are in `w` itself, else whether the
+/// strip that holds them shows anything, and whether macOS has slid it down (`down`).
 pub fn describe(w: &NSWindow) -> String {
     match strip_of(w) {
-        None => "none".into(),
+        None => {
+            use NSWindowButton as B;
+            let x = [B::CloseButton, B::MiniaturizeButton, B::ZoomButton].map(|b| {
+                w.standardWindowButton(b).map(|b| {
+                    let r = b.convertRect_toView(b.bounds(), None);
+                    [r.origin.x, w.frame().size.height - r.origin.y - r.size.height, r.size.width, r.size.height]
+                })
+            });
+            format!("in window {x:?}")
+        }
         Some(s) => {
             let f = s.strip.frame();
-            let hidden = s.all.isHidden() || s.strip.alphaValue() <= 0.0;
-            format!("hidden={hidden} deaf={} alpha={} y={} h={}", s.strip.ignoresMouseEvents(), s.strip.alphaValue(), f.origin.y, f.size.height)
+            let down = s.strip.alphaValue() > 0.0;
+            format!("down={down} seen={} deaf={} y={} h={}", down && !s.all.isHidden(), s.strip.ignoresMouseEvents(), f.origin.y, f.size.height)
         }
     }
 }
