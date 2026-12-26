@@ -81,17 +81,17 @@ pub fn stage(w: Width, live: El, min_h: f32) -> El {
     row().w_full().min_h(min_h).px(pad).py(28.0).center().child(live)
 }
 
-/// Code with its Copy button. More than a few lines show their start, until asked for all. A
-/// browser that gets only the HTML has no buttons, so there all of it shows.
-pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+/// Code with its Copy button, for inside a frame. A browser that gets only the HTML has no use for
+/// the button, so there it has none.
+pub fn listing<'a>(s: &Docs, l: &'a Look, name: &'static str, code: String) -> CodeBlock<'a> {
     let block = CodeBlock::new(l, name, code).bare(true);
-    if crate::web::is_static_export() {
-        return block.view();
-    }
-    block
-        .fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name))
-        .copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name))
-        .view()
+    if crate::web::is_static_export() { block } else { block.copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name)) }
+}
+
+/// The same, and more than a few lines show their start, until asked for all. The HTML shows all.
+pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    let block = listing(s, l, name, code);
+    if crate::web::is_static_export() { block.view() } else { block.fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name)).view() }
 }
 
 /// The live component with the code that makes it, in one frame.

@@ -6399,3 +6399,11 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:17:17Z	code-block-copy	sync	6309b6a0	8a05958b550ea976	review round 1: shell redirections, every line break Rune draws, number column width, Copy named after the title; read the whole diff, both rows' tests extended and 17 of 17 planted defects caught	holds
 2026-12-26T08:17:17Z	docs-routing-cache	run	6309b6a0	1bf2cf65b9ab01f3	exit 0, 0.7 s	holds
 2026-12-26T08:17:18Z	docs-routing-cache	sync	6309b6a0	1bf2cf65b9ab01f3	review round 1: shell redirections, every line break Rune draws, number column width, Copy named after the title; read the whole diff, both rows' tests extended and 17 of 17 planted defects caught	holds
+2026-12-26T08:26:49Z	code-block-copy	mutate	9ecf0cb4	a872e4e637d9163f	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/code-block-copy.txt	killed 5 of 5
+2026-12-26T08:26:51Z	code-block-marks	mutate	9ecf0cb4	a872e4e637d9163f	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/code-block-marks.txt	killed 12 of 12
+2026-12-26T08:27:04Z	code-block-marks	run	9ecf0cb4	a872e4e637d9163f	exit 0, 1.5 s	holds
+2026-12-26T08:27:06Z	code-block-marks	sync	9ecf0cb4	a872e4e637d9163f	review round 2: Copy is an icon of one size, a number has the colour of a value and not of danger, names are quieter at night, and a preview lights the line its last change wrote; reader, fold and what Copy writes did not change	holds
+2026-12-26T08:27:06Z	code-block-copy	run	9ecf0cb4	a872e4e637d9163f	exit 0, 0.4 s	holds
+2026-12-26T08:27:06Z	code-block-copy	sync	9ecf0cb4	a872e4e637d9163f	review round 2: Copy is an icon of one size, a number has the colour of a value and not of danger, names are quieter at night, and a preview lights the line its last change wrote; reader, fold and what Copy writes did not change	holds
+2026-12-26T08:27:06Z	docs-routing-cache	run	9ecf0cb4	e8d7afdb9d051905	exit 0, 0.5 s	holds
+2026-12-26T08:27:07Z	docs-routing-cache	sync	9ecf0cb4	e8d7afdb9d051905	review round 2: Copy is an icon of one size, a number has the colour of a value and not of danger, names are quieter at night, and a preview lights the line its last change wrote; reader, fold and what Copy writes did not change	holds

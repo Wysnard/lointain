@@ -335,6 +335,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
                 "Clear search" => Some(("CLOSE", 14)),
                 "Delete" | "Remove from history" => Some(("TRASH", 16)),
                 "Copy link" => Some(("LINK", 15)),
+                "Copy" | "Copy config.toml" | "Copy tabs.rs" => Some(("COPY", 16)),
                 "Close tab" => Some(("CLOSE", 15)),
                 "Move to Space" => Some(("MOVE_SPACE", 15)),
                 "Split" | "Split with" => Some(("SPLIT", 15)),

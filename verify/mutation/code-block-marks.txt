@@ -13,15 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/ui/src/code.rs:269  edit: an escaped character of several bytes is cut. exit 101
-  killed    crates/ui/src/code.rs:232  edit: a character of several bytes is cut. exit 101
-  killed    crates/ui/src/code.rs:299  edit: a comment inside a comment ends both. exit 101
-  killed    crates/ui/src/code.rs:300  edit: a comment that never ends runs past the code. exit 101
-  killed    crates/ui/src/code.rs:197  edit: folded, one line too many shows. exit 101
-  killed    crates/ui/src/code.rs:196  edit: what shows is not the start of the code. exit 101
-  killed    crates/ui/src/code.rs:305  edit: an escaped quote ends the text. exit 101
-  killed    crates/ui/src/code.rs:312  edit: a lifetime starts a text. exit 101
-  killed    crates/ui/src/code.rs:359  edit: a list inside a list is taken for a table. exit 101
-  killed    crates/ui/src/code.rs:409  edit: a variable set before the command is taken for it. exit 101
-  killed    crates/ui/src/code.rs:405  edit: the 1 of 2>&1 is taken for a command. exit 101
-  killed    crates/ui/src/code.rs:185  edit: a Windows line end counts as two lines. exit 101
+  killed    crates/ui/src/code.rs:270  edit: an escaped character of several bytes is cut. exit 101
+  killed    crates/ui/src/code.rs:233  edit: a character of several bytes is cut. exit 101
+  killed    crates/ui/src/code.rs:300  edit: a comment inside a comment ends both. exit 101
+  killed    crates/ui/src/code.rs:301  edit: a comment that never ends runs past the code. exit 101
+  killed    crates/ui/src/code.rs:198  edit: folded, one line too many shows. exit 101
+  killed    crates/ui/src/code.rs:197  edit: what shows is not the start of the code. exit 101
+  killed    crates/ui/src/code.rs:306  edit: an escaped quote ends the text. exit 101
+  killed    crates/ui/src/code.rs:313  edit: a lifetime starts a text. exit 101
+  killed    crates/ui/src/code.rs:360  edit: a list inside a list is taken for a table. exit 101
+  killed    crates/ui/src/code.rs:410  edit: a variable set before the command is taken for it. exit 101
+  killed    crates/ui/src/code.rs:406  edit: the 1 of 2>&1 is taken for a command. exit 101
+  killed    crates/ui/src/code.rs:186  edit: a Windows line end counts as two lines. exit 101

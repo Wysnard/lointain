@@ -19,7 +19,7 @@ use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, color, icons};
 use rune::{El, TextEdit, Tx, col, icon, row, text};
 
-use crate::Docs;
+use crate::{Docs, pages};
 use crate::live_bar::{self, LiveBar};
 use crate::live_side::{self, LiveSide};
 use crate::parts::{self, Width};
@@ -58,6 +58,8 @@ pub struct Play {
     pub kept: String,
     error: bool,
     pub presses: u32,
+    /// The line of its code that the last change wrote.
+    pub lit: Option<usize>,
     pub bar: LiveBar,
     pub side_bar: LiveSide,
 }
@@ -74,8 +76,21 @@ fn named(l: &Look, name: &str, control: El) -> El {
     row().gap(12.0).h(34.0).center_y().child(words).child(control)
 }
 
+/// Changes the preview, and lights the line of its code that is new.
+fn change(s: &mut Docs, f: impl FnOnce(&mut Play)) {
+    let code = |s: &Docs| pages::ALL[s.page].play.map_or(String::new(), |shown| shown(s, &s.look()).code);
+    let before = code(s);
+    f(&mut s.play);
+    s.play.lit = new_line(&before, &code(s));
+}
+
+/// The first line of `after` that `before` does not have, counted from 1.
+fn new_line(before: &str, after: &str) -> Option<usize> {
+    after.lines().position(|line| !before.lines().any(|b| b == line)).map(|at| at + 1)
+}
+
 fn flip(l: &Look, name: &'static str, on: bool, f: fn(&mut Play)) -> El {
-    let control = Switch::new(l, name).on(on).press(move |s: &mut Docs, _: &mut Tx| f(&mut s.play));
+    let control = Switch::new(l, name).on(on).press(move |s: &mut Docs, _: &mut Tx| change(s, f));
     named(l, name, control.key(format!("play-{}", name.to_lowercase())))
 }
 
@@ -87,11 +102,12 @@ fn variant(l: &Look, now: Variant) -> El {
     };
     let options = [("primary", "Primary"), ("secondary", "Secondary"), ("quiet", "Quiet")];
     named(l, "Variant", Segmented::new(l, "play-variant").options(options).current(now).pick(|s: &mut Docs, v, _| {
-        s.play.variant = Some(match v {
+        let now = match v {
             "primary" => Variant::Primary,
             "quiet" => Variant::Quiet,
             _ => Variant::Secondary,
-        })
+        };
+        change(s, |p| p.variant = Some(now));
     }))
 }
 
@@ -231,11 +247,12 @@ fn sizes(l: &Look, now: Size) -> El {
         Size::Large => "large",
     };
     named(l, "Size", Segmented::new(l, "play-size").options([("small", "Small"), ("medium", "Medium"), ("large", "Large")]).current(word).pick(|s: &mut Docs, v, _| {
-        s.play.size = match v {
+        let now = match v {
             "small" => Size::Small,
             "large" => Size::Large,
             _ => Size::Medium,
-        }
+        };
+        change(s, |p| p.size = now);
     }))
 }
 
@@ -515,7 +532,7 @@ pub fn code_block(s: &Docs, l: &Look) -> Shown {
         b = b.copy(s.copied == Some(LIVE), |s: &mut Docs, done| s.copied = done.then_some(LIVE));
     }
     let (lang_call, title, lit) = (format!(".lang(Lang::{lang:?})"), format!(".title({name:?})"), format!(".lit(&[{line}])"));
-    let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| s.play.side = v);
+    let languages = Segmented::new(l, "play-language").options([("rust", "Rust"), ("toml", "TOML"), ("shell", "Shell")]).current(now).pick(|s: &mut Docs, v, _| change(s, |p| p.side = v));
     Shown {
         live: b.view(),
         code: chain("CodeBlock::new(l, \"open\", code)".into(), &[
@@ -860,6 +877,7 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
     if !still {
         inside.push(controls);
     }
-    inside.push(parts::code(s, l, NAME, code));
+    // Never folded: the line that changed is always in sight.
+    inside.push(parts::listing(s, l, NAME, code).lit(s.play.lit.as_slice()).view());
     parts::frame(l, NAME, inside).role("group").label("Try it")
 }

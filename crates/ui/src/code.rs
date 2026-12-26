@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use rune::{Color, El, Span, TextStyle, Tx, col, el, rich, row, text};
 
-use crate::button::Button;
+use crate::button::{Button, IconButton};
 use crate::card::hairline;
 use crate::inputs::{active_accent, muted_fg};
 use crate::{Look, icons, mix_oklab};
@@ -90,11 +90,11 @@ impl<'a> CodeBlock<'a> {
     }
 
     /// A button that copies all of it, folded or not. `done` hears whether it worked, and `copied`
-    /// says so on the button until the caller clears it.
+    /// turns it into a tick until the caller clears it.
     pub fn copy<S: 'static>(mut self, copied: bool, done: impl Fn(&mut S, bool) + Clone + 'static) -> Self {
         let code = self.code.clone();
-        let b = Button::new(self.l, if copied { "Copied" } else { "Copy" }).small().quiet();
-        let b = if copied { b.icon(&icons::CHECK) } else { b };
+        // An icon: a word would take its width from every line of the code, and change it once copied.
+        let b = IconButton::new(self.l, if copied { &icons::CHECK } else { &icons::COPY }, if copied { "Copied" } else { "Copy" });
         let b = b.press(move |_: &mut S, tx: &mut Tx| {
             let done = done.clone();
             tx.copy_then(code.clone(), move |s: &mut S, copied, _| done(s, copied.is_ok()));
@@ -168,13 +168,14 @@ fn lit(l: &Look) -> Color {
 }
 
 fn ink(l: &Look, mark: Mark) -> Color {
-    // Pulled towards the ink, so that code stays quieter than the page's own colours.
-    let pull = |c: Color| mix_oklab(c, l.ink, if l.dark { 0.10 } else { 0.12 });
+    // Pulled towards the ink, so that code stays quieter than the page's own colours, and the names,
+    // which are gold at night, quieter than the lit line.
+    let pull = |c: Color, night: f32| mix_oklab(c, l.ink, if l.dark { night } else { 0.12 });
     match mark {
         Mark::Comment => muted_fg(l),
-        Mark::Text => pull(l.query_tone().ink),
-        Mark::Name => pull(l.command_tone().ink),
-        Mark::Number => pull(l.danger_tone().ink),
+        // A number is a value as a text is. Red would say that it destroys something.
+        Mark::Text | Mark::Number => pull(l.query_tone().ink, 0.10),
+        Mark::Name => pull(l.command_tone().ink, 0.35),
     }
 }
 

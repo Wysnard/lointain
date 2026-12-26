@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-docs behaviour::code_block
 # defect: crates/ui/src/code.rs:95 edit: Copy takes only what shows
 # exit: 101
-# digest: 15485a795ca6ab3d
+# digest: 195865bb4234ac23
 FAIL  code-block-copy. a planted defect made the check fail at crates/ui/src/code.rs:95: edit: Copy takes only what shows (exit 101)
 running 1 test
 behaviour::code_block --- FAILED
@@ -11,7 +11,7 @@ failures:
 
 ---- behaviour::code_block stdout ----
 
-thread 'behaviour::code_block' (20659004) panicked at crates/docs/src/behaviour.rs:401:5:
+thread 'behaviour::code_block' (20801711) panicked at crates/docs/src/behaviour.rs:401:5:
 assertion `left == right` failed: a click
   left: Some("/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();")
  right: Some("/// Opens a page in a tab of its own.\npub fn open(&mut self, url: &str) -> TabId {\n    let id = self.next_id();\n    self.tabs.push(Tab::new(id, url));\n    self.active = Some(id); // the one on screen\n    id\n}")

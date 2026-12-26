@@ -426,6 +426,14 @@ fn code_block() {
     click(&mut rt, "play-folded");
     assert!(!rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("play-live-lit-4")), "a line that is folded away is not lit");
 
+    // The line of code that a switch wrote is lit, and none when it took one away.
+    click(&mut rt, "play-folded");
+    let lit = |rt: &Runtime<Docs>| rt.elements().iter().find(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("play-lit-"))).and_then(|e| e.key.clone());
+    assert_eq!(lit(&rt), None, "a line went away");
+    click(&mut rt, "play-folded");
+    let line = at(&rt, "play-code").text.unwrap().lines().position(|l| l.contains(".fold(")).unwrap() + 1;
+    assert_eq!(lit(&rt), Some(format!("play-lit-{line}")));
+
     // Another language, and no Copy button once it has none.
     click(&mut rt, "play-language-toml");
     assert!(shown(&rt).starts_with("# How long"));
