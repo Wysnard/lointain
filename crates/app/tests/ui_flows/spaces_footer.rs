@@ -981,6 +981,26 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
     }
 }
 
+/// Fingers landing on the row while it slides catch it where it is drawn.
+#[test]
+fn a_swipe_catches_a_sliding_row_where_it_is() {
+    for frames in [3, 6, 9, 14] {
+        let mut rt = runtime_for(make_spaces_state(10, 252.0, "left"), (1280.0, 1024.0));
+        let watched = format!("space-{}", rt.state.b.spaces[4].id.0);
+        let strip = rect_of(&rt, "spaces-strip").unwrap();
+        let (x, y) = (strip[0] + strip[2] * 0.5, strip[1] + strip[3] * 0.5);
+        click_key(&mut rt, "spaces-next");
+        for _ in 0..frames {
+            rt.frame(1.0 / 60.0);
+        }
+        let before = rect_of(&rt, &watched).unwrap()[0];
+        rt.wheel_event(WheelEvent::new(6.0, 0.0).at(x, y).precise(true).phase(GesturePhase::Began));
+        rt.frame(1.0 / 60.0);
+        let after = rect_of(&rt, &watched).unwrap()[0];
+        assert!((after - before - 6.0).abs() < 8.0, "{frames} frames into the slide, 6 points of finger: {before} to {after}");
+    }
+}
+
 /// A narrower sidebar holds fewer dots: the Space on screen is still one of them.
 #[test]
 fn the_active_dot_stays_in_view_when_the_sidebar_narrows() {

@@ -26,7 +26,8 @@ const SLIDE: f64 = 0.4;
 /// The furthest the row gives (points) when fingers pull it past an end.
 const GIVE: f32 = 14.0;
 /// How it slides: quick, so it feels like the end of the swipe and not a second move.
-const GLIDE: Spring = Spring::new(0.22, 0.0);
+const GLIDE: Spring = Spring::new(GLIDE_SECS as f32, 0.0);
+const GLIDE_SECS: f64 = 0.22;
 
 // ---- What fits ----------------------------------------------------------------------------------
 
@@ -102,6 +103,9 @@ pub struct ListScroll {
     wheel: f32,
     /// Under the fingers, or sliding.
     moving: bool,
+    /// How far (points) the row was from its rest when it began to slide, and when that was.
+    from: f32,
+    since: f64,
     /// Fingers are down on it.
     held: bool,
     /// When the row settles, or its slide is over.
@@ -141,24 +145,33 @@ impl ListScroll {
 
     /// Rests on whole items, now.
     pub fn settle(&mut self) {
-        (self.pull, self.over, self.wheel, self.moving, self.rest_at) = (0.0, 0.0, 0.0, false, None);
+        (self.pull, self.over, self.wheel, self.from, self.moving, self.rest_at) = (0.0, 0.0, 0.0, 0.0, false, None);
     }
 
-    /// The row slides to where it now rests. When that is over is worked out by the next `rest`,
-    /// which knows the time.
-    fn slide(&mut self) {
+    /// The row slides to where it now rests, from `from` points past it. The next `rest` knows the
+    /// time, and so when it began and when it is over.
+    fn slide(&mut self, from: f32) {
+        (self.from, self.since) = (from, f64::INFINITY);
         self.moving = true;
         self.rest_at = Some(f64::INFINITY);
+    }
+
+    /// How far (points) a sliding row still is from its rest: `GLIDE`, a spring with no bounce, so
+    /// fingers that land on it catch it where it is drawn.
+    fn left(&self, clock: f64) -> f32 {
+        let t = std::f64::consts::TAU / GLIDE_SECS * (clock - self.since).max(0.0);
+        self.from * ((1.0 + t) * (-t).exp()) as f32
     }
 
     /// Makes `first` the first item in view, as far as there are items. True when it moved.
     pub fn show(&mut self, fit: Fit, first: usize) -> bool {
         let before = self.range(fit).start;
+        let drawn = before as f32 * fit.pitch() + self.pull();
         self.settle();
         self.first = first.min(fit.last_first());
         let moved = self.first != before;
         if moved {
-            self.slide();
+            self.slide(drawn - self.first as f32 * fit.pitch());
         }
         moved
     }
@@ -182,32 +195,43 @@ impl ListScroll {
             self.settle();
             return false;
         }
+        let left = self.left(tx.clock());
         match what {
             Move::Page(dir) => {
                 if self.step(fit, dir * fit.visible as isize) {
+                    self.from += left;
                     self.glide(still, tx);
                 }
             }
-            Move::Wheel(ev) => self.wheel(fit, ev, still, tx),
+            Move::Wheel(ev) => self.wheel(fit, ev, left, still, tx),
         }
         true
     }
 
-    fn wheel(&mut self, fit: Fit, ev: WheelEvent, still: bool, tx: &mut Tx) {
+    fn wheel(&mut self, fit: Fit, ev: WheelEvent, left: f32, still: bool, tx: &mut Tx) {
         // Positive moves the content right or down, so negative goes on to later items.
-        let on = -if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };
         if !ev.precise {
+            // Most mice only turn up and down.
+            let on = -if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };
             self.wheel += on;
-            if ev.notch || self.wheel.abs() >= WHEEL_STEP {
-                let n = if on > 0.0 { 1 } else if on < 0.0 { -1 } else { 0 };
-                if self.step(fit, n) {
-                    self.glide(still, tx);
-                }
+            let n = if on > 0.0 { 1 } else if on < 0.0 { -1 } else { 0 };
+            if (ev.notch || self.wheel.abs() >= WHEEL_STEP) && self.step(fit, n) {
+                self.from += left;
+                self.glide(still, tx);
+            } else {
+                tx.live_only();
             }
             return;
         }
+        // Fingers move it sideways only.
+        let on = -ev.dx;
+        if on == 0.0 && left != 0.0 && ev.phase != GesturePhase::Began {
+            // The tail of a swipe the row already settles from.
+            return tx.live_only();
+        }
         self.still = still;
-        let was = (self.at(fit), self.over);
+        let was = (self.at(fit) + left, self.over);
+        self.from = 0.0;
         let to = was.0 + was.1 + on;
         let at = to.clamp(0.0, fit.last_first() as f32 * fit.pitch());
         self.first = (at / fit.pitch()).round() as usize;
@@ -241,16 +265,16 @@ impl ListScroll {
         let Some(mut due) = self.rest_at else { return false };
         if due == f64::INFINITY {
             due = clock + SLIDE;
-            self.rest_at = Some(due);
+            (self.since, self.rest_at) = (clock, Some(due));
         }
         if clock + 1e-6 < due {
             tx.wake_at(due);
             return false;
         }
-        let off = self.pull != 0.0 || self.over != 0.0;
+        let off = self.pull();
         self.settle();
-        if off {
-            self.slide();
+        if off != 0.0 {
+            self.slide(off);
             self.glide(self.still, tx);
         }
         true
@@ -597,6 +621,9 @@ mod tests {
         let mut s = ListScroll::default();
         let mut turn = |ev: WheelEvent| {
             s.go(fit, Move::Wheel(ev), false, &mut Tx::default());
+            // Its slide is over.
+            s.rest(0.0, &mut Tx::default());
+            s.rest(SLIDE, &mut Tx::default());
             s.first
         };
         assert_eq!(turn(WheelEvent::new(0.0, -3.0).notch(true)), 1, "a notch, however short");
@@ -606,6 +633,7 @@ mod tests {
         assert_eq!(turn(WheelEvent::new(0.0, -5.0)), 3, "15 points of a finely turning one");
         assert_eq!(turn(WheelEvent::new(0.0, 0.0)), 3);
         assert_eq!(turn(WheelEvent::new(30.0, 2.0)), 2, "sideways and back");
+        assert_eq!(turn(WheelEvent::new(-3.0, -90.0).precise(true)), 2, "fingers going up move it by their 3 points sideways only");
     }
 
     #[test]

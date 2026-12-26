@@ -43,8 +43,8 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let on = -if",
-  "replace": "let on = if",
+  "find": "let on = -ev.dx;",
+  "replace": "let on = ev.dx;",
   "why": "a swipe goes the other way"
  },
  {
@@ -61,8 +61,8 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let off = self.pull != 0.0 || self.over != 0.0;\n        self.settle();",
-  "replace": "let off = self.pull != 0.0 || self.over != 0.0;\n        self.rest_at = None;",
+  "find": "let off = self.pull();\n        self.settle();",
+  "replace": "let off = self.pull();\n        self.rest_at = None;",
   "why": "the row never comes to rest on whole items"
  },
  {
@@ -85,8 +85,8 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "if ev.notch || self.wheel.abs() >= WHEEL_STEP {",
-  "replace": "if self.wheel.abs() >= WHEEL_STEP {",
+  "find": "if (ev.notch || self.wheel.abs() >= WHEEL_STEP) &&",
+  "replace": "if self.wheel.abs() >= WHEEL_STEP &&",
   "why": "a short notch of the wheel does nothing"
  },
  {
@@ -106,5 +106,11 @@
   "find": "GesturePhase::Began => self.held = !ev.momentum,",
   "replace": "GesturePhase::Began => self.held = false,",
   "why": "fingers that rest lose the row"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "let on = -ev.dx;",
+  "replace": "let on = -if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };",
+  "why": "fingers going up and down move the row sideways"
  }
 ]

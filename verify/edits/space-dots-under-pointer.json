@@ -34,5 +34,11 @@
   "find": "fit.pitch() - scroll.pull())",
   "replace": "fit.pitch())",
   "why": "the row is not drawn where the swipe has it"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "let was = (self.at(fit) + left, self.over);",
+  "replace": "let was = (self.at(fit), self.over);",
+  "why": "fingers landing on a sliding row make it jump"
  }
 ]

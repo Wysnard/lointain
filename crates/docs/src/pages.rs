@@ -611,6 +611,7 @@ pub const ALL: &[Page] = &[
         prefix: "horizontal_list_",
         when: &[
             "Use it for things of one size that people know at a glance, in a place one line high: the dots of the Spaces, the icons of the extensions.",
+            "An arrow shows the next full set. A swipe slides the row under the fingers, which then rests on whole things, never on a cut one. Past an end it gives a little and springs back.",
             "It is for looking around. Give another way to go straight to one, such as a list with names or the command bar.",
             "Keep one `ListScroll` for each list, call its `rest` in the app’s `poll` so a swipe settles, and `reveal` an item when something else selects it.",
             "Everything fits: no arrows, nothing to scroll. It is then a plain row.",

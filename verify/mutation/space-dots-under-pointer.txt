@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows spaces_footer::
 mutate space-dots-under-pointer
 files crates/app/src/spaces_footer.rs, crates/ui/src/horizontal_list.rs
-planted 6 edits from the list you wrote.
-killed    6. The check failed on a planted defect.
+planted 7 edits from the list you wrote.
+killed    7. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     6 of 6 caught of the defects that ran, 100%.
+score     7 of 7 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -18,4 +18,5 @@ every defect
   killed    crates/app/src/spaces_footer.rs:309  edit: the row slides under a dragged tab. exit 101
   killed    crates/app/src/spaces_footer.rs:252  edit: the dots shown are not the dots aimed at after a change. exit 101
   killed    crates/app/src/spaces_footer.rs:1000  edit: a lifted dot is not under the pointer once the row is scrolled. exit 101
-  killed    crates/ui/src/horizontal_list.rs:333  edit: the row is not drawn where the swipe has it. exit 101
+  killed    crates/ui/src/horizontal_list.rs:357  edit: the row is not drawn where the swipe has it. exit 101
+  killed    crates/ui/src/horizontal_list.rs:233  edit: fingers landing on a sliding row make it jump. exit 101

@@ -6650,3 +6650,15 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:37:30Z	extensions-dock	sync	431a299e	07de0ab06e9714bc	Read the diff since the last sync: a give at the ends, a quicker settle, dots out of view not drawn at rest; 30 of 30 planted defects caught	holds
 2026-12-26T08:37:31Z	space-dots-under-pointer	run	431a299e	1d8f9da37ee7a0e8	exit 0, 1.1 s	holds
 2026-12-26T08:37:32Z	space-dots-under-pointer	sync	431a299e	1d8f9da37ee7a0e8	Read the diff since the last sync: a give at the ends, a quicker settle, dots out of view not drawn at rest; 30 of 30 planted defects caught	holds
+2026-12-26T08:38:53Z	horizontal-list	run	474c8757	9ad689e12db07cb8	exit 0, 0.3 s	holds
+2026-12-26T08:38:54Z	extensions-dock	run	474c8757	07de0ab06e9714bc	exit 0, 28.9 s	holds
+2026-12-26T08:39:23Z	space-dots-under-pointer	run	474c8757	1d8f9da37ee7a0e8	exit 0, 3.9 s	holds
+2026-12-26T08:48:06Z	horizontal-list	mutate	474c8757	766eb97741a791fc	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/horizontal-list.txt	killed 19 of 19
+2026-12-26T08:49:17Z	space-dots-under-pointer	mutate	474c8757	e1e584cb6602498e	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/space-dots-under-pointer.txt	killed 7 of 7
+2026-12-26T08:50:33Z	extensions-dock	mutate	474c8757	f07b6e578c1c7ad6	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/extensions-dock.txt	killed 6 of 6
+2026-12-26T08:50:43Z	horizontal-list	run	474c8757	766eb97741a791fc	exit 0, 0.2 s	holds
+2026-12-26T08:50:44Z	horizontal-list	sync	474c8757	766eb97741a791fc	Read the diff: trackpads move it sideways only, a sliding row is caught where it is drawn; 32 of 32 planted defects caught	holds
+2026-12-26T08:50:44Z	extensions-dock	run	474c8757	f07b6e578c1c7ad6	exit 0, 17 s	holds
+2026-12-26T08:51:01Z	extensions-dock	sync	474c8757	f07b6e578c1c7ad6	Read the diff: trackpads move it sideways only, a sliding row is caught where it is drawn; 32 of 32 planted defects caught	holds
+2026-12-26T08:51:01Z	space-dots-under-pointer	run	474c8757	e1e584cb6602498e	exit 0, 3.7 s	holds
+2026-12-26T08:51:05Z	space-dots-under-pointer	sync	474c8757	e1e584cb6602498e	Read the diff: trackpads move it sideways only, a sliding row is caught where it is drawn; 32 of 32 planted defects caught	holds
