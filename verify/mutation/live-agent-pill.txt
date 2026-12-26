@@ -1,0 +1,31 @@
+$ sh verify/cargo-test.sh -q -p lointain-docs live_pill
+mutate live-agent-pill
+files crates/docs/src/live_pill.rs
+planted 16 edits from the list you wrote.
+killed    16. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     16 of 16 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/docs/src/live_pill.rs:293  edit: an answer counts with no question open. exit 101
+  killed    crates/docs/src/live_pill.rs:296  edit: the card stays open after an answer. exit 101
+  killed    crates/docs/src/live_pill.rs:314  edit: minimizing leaves the card open. exit 101
+  killed    crates/docs/src/live_pill.rs:329  edit: collapse does nothing. exit 101
+  killed    crates/docs/src/live_pill.rs:341  edit: the next agent is shown over a question. exit 101
+  killed    crates/docs/src/live_pill.rs:322  edit: an agent at work stays behind one that is gone. exit 101
+  killed    crates/docs/src/live_pill.rs:424  edit: Escape does nothing. exit 101
+  killed    crates/docs/src/live_pill.rs:415  edit: ⌥↵ does not put the card away. exit 101
+  killed    crates/docs/src/live_pill.rs:301  edit: a card opens about nothing. exit 101
+  killed    crates/docs/src/live_pill.rs:287  edit: the run never asks, and never ends. exit 101
+  killed    crates/docs/src/live_pill.rs:283  edit: the run never ends. exit 101
+  killed    crates/docs/src/live_pill.rs:303  edit: a row that is not there is chosen. exit 101
+  killed    crates/docs/src/live_pill.rs:359  edit: Escape throws words away with the answer. exit 101
+  killed    crates/docs/src/live_pill.rs:377  edit: what was added is heard at once. exit 101
+  killed    crates/docs/src/live_pill.rs:379  edit: any words count as a yes. exit 101
+  killed    crates/docs/src/live_pill.rs:434  edit: ⌘0 answers a question. exit 101

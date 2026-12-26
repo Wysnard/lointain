@@ -588,3 +588,67 @@ fn sidebar() {
         assert!(x >= fx && x + bw <= fx + fw, "{w}: the window stays in its frame");
     }
 }
+
+/// The rules are checked in `live_pill.rs`; here, that the pointer and the keys reach them.
+#[test]
+fn agent_pill() {
+    let mut rt = open("agent-pill");
+    let has = |rt: &Runtime<Docs>, words: &str| rt.elements().iter().any(|e| !e.exiting && e.path.contains("pill-window") && e.text.as_deref() == Some(words));
+    let tall = |rt: &Runtime<Docs>| at(rt, "pill-box").rect[3];
+    let line = tall(&rt);
+    assert!(has(&rt, "“Comparing three huts”"));
+    click(&mut rt, "pill-next");
+    click(&mut rt, "pill-next");
+    assert!(has(&rt, "“Book Larch Hut for €148?”") && tall(&rt) > line + 60.0, "it grows for its question");
+    assert!(!at(&rt, "pill-next").focusable, "only the person can go on");
+    click(&mut rt, "pill-yes");
+    assert!(has(&rt, "Answered: “Book it”"));
+    rt.frame(2.0);
+    assert_eq!(tall(&rt), line, "and is one line again");
+    click(&mut rt, "pill-next");
+    click(&mut rt, "pill-next");
+    assert!(has(&rt, "Larch Hut is booked for two on 12 July."));
+    // Its card, by ⌥↵ from the window that the press gave the keys.
+    click(&mut rt, "pill-follow-up");
+    "why".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
+    assert_eq!(at(&rt, "pill-field").text.as_deref(), Some("why"), "the card takes the words");
+    press(&mut rt, Key::Enter);
+    assert!(has(&rt, "“Comparing three huts”"), "a follow-up is a new run");
+    let option_return = |rt: &mut Runtime<Docs>| {
+        rt.key(KeyEvent { key: Key::Enter, mods: Mods { alt: true, ..Mods::default() } });
+        rt.frame(1.0);
+        rt.frame(1.0);
+    };
+    option_return(&mut rt);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert_eq!(at(&rt, "pill-page").text.as_deref(), Some("Lake Hut"), "Return goes to the page the arrows chose");
+    option_return(&mut rt);
+    option_return(&mut rt);
+    assert!(at(&rt, "pill-minimized").rect[3] > 0.0, "twice more, and it is in the sidebar");
+    click(&mut rt, "pill-minimized");
+    press(&mut rt, Key::Escape);
+    assert!(at(&rt, "pill-minimized").rect[3] > 0.0, "Escape goes back to where it was");
+    // A press on the page beside the card closes it, and one on the card does not.
+    click(&mut rt, "pill-minimized");
+    click(&mut rt, "pill-now");
+    assert!(rt.presented("pill-field").is_some());
+    click(&mut rt, "pill-page");
+    assert!(rt.elements().iter().all(|e| e.exiting || e.key.as_deref() != Some("pill-field")), "back to the page");
+
+    // Whatever it shows, at any width, the box stays in its page and under its edge.
+    for w in [390.0, 700.0, 1000.0, 1600.0] {
+        for (show, words) in crate::live_pill::SHOWS {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.live_pill(show);
+            (0..3).for_each(|_| _ = rt.frame(1.0));
+            let ([fx, fy, fw, _], [x, y, bw, bh]) = (at(&rt, "live-frame").rect, at(&rt, "pill-window").rect);
+            assert!(x >= fx && x + bw <= fx + fw && y >= fy, "{words} at {w}: the window stays in its frame");
+            let Some(b) = rt.elements().into_iter().find(|e| !e.exiting && e.key.as_deref() == Some("pill-box")) else {
+                assert_eq!(words, "Minimized");
+                continue;
+            };
+            assert!(b.rect[0] >= x + 8.0 && b.rect[0] + b.rect[2] <= x + bw - 8.0 && b.rect[1] >= y && b.rect[1] + b.rect[3] <= y + bh, "{words} at {w}: {:?} in {:?}", b.rect, [x, y, bw, bh]);
+        }
+    }
+}
