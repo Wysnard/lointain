@@ -1,5 +1,5 @@
 //! What an agent's folder shows under its name (`agent_rows.rs`): the step or the question of a
-//! run that is going, or what a handed-back run found, with its two buttons.
+//! run that is going, or the two buttons of a handed-back one. What it found is in the bar, not here.
 
 use std::time::Duration;
 
@@ -198,7 +198,7 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
     let fid = f.id;
     let block = col().key(format!("folder-run-{}", fid.0)).w_full().pl(INDENT).pr(6.0).pt(1.0).pb(6.0).gap(6.0);
     let buttons = |first: El, second: El| row().w_full().gap(6.0).center_y().child(first).child(second);
-    if let Some((line, said)) = agent_rows::handed_back(f) {
+    if f.owner.as_ref().is_some_and(|o| o.done) {
         // A task's folder is one like any other once it is over: its menu keeps it or lets it go.
         if f.task.is_some() {
             let block = match ended(s, l, f) {
@@ -229,7 +229,6 @@ pub fn under(s: &State, l: &Look, f: &Folder, run: Option<Running>) -> Option<El
             s.let_go_folder(fid);
             tx.animated();
         });
-        let block = block.child(words(l, format!("folder-result-{}", fid.0), line, said));
         return Some(block.child(buttons(ready(keep), ready(let_go))));
     }
     // A kept folder keeps its task's answer, while it is open.

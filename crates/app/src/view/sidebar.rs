@@ -900,7 +900,10 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     let confirm = IconButton::new(l, &icons::CHECK, "Save folder").small().secondary().press(|s: &mut State, tx: &mut rune::Tx| {
         s.commit_folder_editor(tx);
     }).key("folder-editor-save");
-    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border)
+    let sp = s.b.current();
+    let renamed = ed.folder.and_then(|fid| sp.folder(fid));
+    let own = renamed.filter(|f| f.color.is_some()).map(|f| crate::look::color(f.color(sp, &s.theme)));
+    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border, own, renamed.is_some_and(|f| f.open))
         .key("folder-editor")
         .child(field)
         .child(confirm);
@@ -1206,7 +1209,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
 
         row_el = row_el.child(ui_sidebar::folder_body(l, f.name.clone(), own_color, is_open, hovered || chosen));
         // An agent's folder: the time and a spark while its run is on, a check once handed back.
-        // What it is doing, asking or found is under the header (`agent_row.rs`).
+        // What it is doing or asking is under the header (`agent_row.rs`).
         let run = crate::agent_rows::running(s, f);
         let going = run.is_some();
         if let Some(mark) = agent_row::mark(l, fid, f, run.as_ref()) {
@@ -1223,9 +1226,10 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 .press_on_return()
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx));
             row_el = row_el.child(more);
-        } else if !is_open && !going && member_count > 0 {
-            // An agent's mark is beside it: one icon fewer leaves the name its room.
-            let shown = member_count.min(ui_sidebar::PEEK_MAX - usize::from(f.owner.is_some()));
+        }
+        // After the menu's button, so the icons stay where they are when it comes, and still fold.
+        if !is_open && !going && member_count > 0 {
+            let shown = ui_sidebar::peek_shown(member_count, f.owner.is_some());
             let pages = f.tabs.iter().take(shown).map(|&t| favicon(s, l, t, ui_sidebar::PEEK_ICON)).collect();
             row_el = row_el.child(
                 ui_sidebar::folder_peek(l, pages, member_count - shown)

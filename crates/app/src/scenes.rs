@@ -1352,10 +1352,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_folders(s, true);
         demo_empty_bar(s);
     }),
-    ("agent-handed-back-quiet", |s| {
-        let (agent, _) = demo_folders(s, true);
-        let _ = s.b.set_folder_result(s.b.active_space, agent, "");
-    }),
     ("agent-asks-other-space", |s| {
         let (agent, _) = demo_folders(s, false);
         demo_question(s, agent);

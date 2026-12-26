@@ -1063,7 +1063,7 @@ note = "One question at a time, with two answers. The answer goes to the agent o
 name = "Handed back"
 scene = "agent-handed-back"
 mark = "folder-block-25"
-note = "When it is done, one sentence says what it found. Keep or let go of the whole folder."
+note = "When it is done, a check marks the folder, to keep or let go. What it found is in the command bar."
 
 [[journey.row.step]]
 name = "The folder's menu"
@@ -1181,7 +1181,6 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "folders-agent" = ["folders-agent-short", "agent-reading"]
 "agent-asks" = ["agent-asks-long", "agent-asks-keys", "agent-answered"]
 "agent-asks-other-space" = ["agent-asks-private"]
-"agent-handed-back" = ["agent-handed-back-quiet"]
 "drag-space" = ["drag-space-reading", "drag-space-right"]
 "selection-drag-space" = ["selection-drag-right"]
 "sidebar-command-held" = ["sidebar-command-held-split"]

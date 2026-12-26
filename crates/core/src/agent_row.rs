@@ -167,15 +167,6 @@ pub fn observed(agent: &str, loading: Option<&str>, last: Option<(Verb, &str, u6
     }
 }
 
-/// The line of a handed-back run that carried no sentence.
-pub fn handed_back(agent: &str, tabs: usize) -> String {
-    match tabs {
-        0 => format!("{agent} handed back no tabs"),
-        1 => format!("{agent} handed back 1 tab"),
-        n => format!("{agent} handed back {n} tabs"),
-    }
-}
-
 // ---- The time since a run started ----------------------------------------------------------------
 
 /// Under this long the seconds show; after it, whole minutes: a clock that ticks over a page draws

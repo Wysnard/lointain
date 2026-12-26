@@ -164,8 +164,9 @@ fn folder() -> Story<Shown> {
         let mut header = sidebar::tab_row_fill(shell(), l, fill).child(sidebar::folder_body(l, s.title, own, open, state > 0));
         if state > 0 {
             header = header.child(sidebar::folder_more(l));
-        } else if !open && !pages.is_empty() {
-            let shown = pages.len().min(sidebar::PEEK_MAX);
+        }
+        if !open && !pages.is_empty() {
+            let shown = sidebar::peek_shown(pages.len(), false);
             let icons = pages[..shown].iter().map(|_| icon(&icons::GLOBE, sidebar::PEEK_ICON).color(sidebar::icon_ink(l))).collect();
             header = header.child(sidebar::folder_peek(l, icons, pages.len() - shown));
         }

@@ -165,7 +165,8 @@ fn a_handed_back_row_keeps_its_two_buttons_and_shows_their_keys_only_when_they_a
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     let fid = folder(&rt.state);
     let (keep, let_go) = (format!("folder-keep-{}", fid.0), format!("folder-let-go-{}", fid.0));
-    assert_eq!(texts_in(&rt, &format!("folder-result-{}", fid.0)), ["Your agent: “2 of 3 huts have beds on 15 July. Averau is full.”"]);
+    // What it found is said in the bar, never in the folder.
+    assert!(!all_texts(&rt).iter().any(|t| t.contains("2 of 3 huts")), "{:?}", all_texts(&rt));
     // The tab on screen is elsewhere: ⌃D and ⌃W would act on another folder.
     assert_eq!((texts_in(&rt, &keep), texts_in(&rt, &let_go)), (vec!["Keep".to_string()], vec!["Let go".to_string()]));
     let inside = rt.state.b.current().folder(fid).unwrap().tabs[0];
@@ -176,7 +177,7 @@ fn a_handed_back_row_keeps_its_two_buttons_and_shows_their_keys_only_when_they_a
 
     click(&mut rt, &keep);
     assert_eq!(rt.state.b.current().folder(fid).map(|f| f.section), Some(Section::Kept));
-    assert!(!has_key(&rt, &keep), "answered: the buttons and the sentence are gone");
+    assert!(!has_key(&rt, &keep), "answered: the buttons are gone");
 
     let mut rt = run_scene("agent-handed-back", STANDARD, elsewhere);
     click(&mut rt, &let_go);
@@ -359,13 +360,14 @@ fn the_keys_on_one_question_do_not_answer_the_next() {
 #[test]
 fn a_click_meant_for_an_answer_never_lands_on_keep_or_let_go() {
     let (mut rt, fid, _rx) = asking(|_| {});
+    // At the end of a list that scrolls: what is above the end comes down when the question goes.
+    rt.set_viewport((STANDARD.0, 560.0), 1.0);
+    frames(&mut rt, 4, 1.0 / 60.0);
+    let last = rt.state.b.current().folder(fid).unwrap().tabs.last().unwrap().0;
+    rt.update(move |_, tx| tx.scroll_into_view(format!("tab-{last}")));
     frames(&mut rt, 120, 1.0 / 60.0);
     let answers = ["yes", "no"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
-    let sp = rt.state.b.active_space;
-    rt.update(|s, _| {
-        s.end_run(fid);
-        s.b.set_folder_result(sp, fid, "2 of 3 huts have beds on 15 July, Averau is full, and Nuvolau wants a deposit of 40 euros a head by Friday evening at the latest").unwrap();
-    });
+    rt.update(|s, _| s.end_run(fid));
     frames(&mut rt, 4, 1.0 / 60.0);
     let buttons = ["keep", "let-go"].map(|w| rect_of(&rt, &format!("folder-{w}-{}", fid.0)).unwrap());
     for b in buttons {

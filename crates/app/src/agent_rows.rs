@@ -129,15 +129,6 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
 }
 
-/// The line of a handed-back folder, and whether it is the agent's sentence.
-pub fn handed_back(f: &Folder) -> Option<(String, bool)> {
-    let o = f.owner.as_ref().filter(|o| o.done)?;
-    Some(match &o.result {
-        Some(words) => (agent_row::quoted(&name(f), "", words), true),
-        None => (agent_row::handed_back(&name(f), f.tabs.len()), false),
-    })
-}
-
 /// Whether Keep and Let go on folder `fid`'s row take a press at `clock`. They can appear right
 /// where a question's answers were, so after one that was on screen they wait as an answer does;
 /// with no question before them they are ready at once.

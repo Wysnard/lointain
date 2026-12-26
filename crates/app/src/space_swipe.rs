@@ -551,7 +551,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
             header = header.child(crate::icons::agent_el(l, &o.agent, 12.0).mr(6.0));
         }
         if !f.open && !f.tabs.is_empty() && f.owner.as_ref().is_none_or(|o| o.done) {
-            let shown = f.tabs.len().min(ui::PEEK_MAX - usize::from(f.owner.is_some()));
+            let shown = ui::peek_shown(f.tabs.len(), f.owner.is_some());
             let pages = f.tabs.iter().take(shown).map(|&t| crate::view::favicon(s, l, t, ui::PEEK_ICON)).collect();
             header = header.child(ui::folder_peek(l, pages, f.tabs.len() - shown));
         }

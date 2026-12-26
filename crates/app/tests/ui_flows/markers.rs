@@ -657,3 +657,81 @@ fn folder_lines_collapsed_peeks_and_reduced_motion() {
         }
     }
 }
+
+/// A closed folder draws the icon of each tab it shows and says how many more there are, and has no
+/// line. They stay as they were while the row is pointed at, and a press on them folds it too.
+#[test]
+fn a_closed_folder_shows_its_first_pages_and_folds_from_anywhere() {
+    let build = |tabs: usize, agent: bool| {
+        let mut fid = FolderId(0);
+        let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+            let sp = s.b.active_space;
+            open_tab(s, sp, "https://out.example/", "Outside");
+            if agent {
+                fid = s.b.create_agent_folder(sp, "Huts", "claude").unwrap();
+                for n in 0..tabs {
+                    s.b.new_tab_in_folder(sp, fid, &format!("https://huts.example/{n}")).unwrap();
+                }
+                s.b.hand_back_folder(sp, fid).unwrap();
+            } else {
+                let ids: Vec<TabId> = (0..tabs).map(|n| open_tab(s, sp, &format!("https://huts.example/{n}"), "Hut")).collect();
+                fid = s.b.create_folder(sp, "Huts", Section::Regular, &ids).unwrap();
+            }
+            s.b.set_folder_open(sp, fid, false).unwrap();
+        });
+        rt.pointer_move(700.0, 500.0);
+        rt.frame(0.5);
+        (rt, fid)
+    };
+    for (tabs, agent, icons, more) in [(1, false, 1, None), (3, false, 3, None), (5, false, 3, Some("+2")), (3, true, 3, None), (5, true, 2, Some("+3")), (0, false, 0, None)] {
+        let ctx = format!("{tabs} tabs, agent {agent}");
+        let (mut rt, fid) = build(tabs, agent);
+        let peek = format!("folder-peek-{}", fid.0);
+        assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("folder-line")), "{ctx}: no line");
+        if rect_of(&rt, &peek).is_none() {
+            assert_eq!(tabs, 0, "{ctx}: no icons");
+            continue;
+        }
+        // Each icon stands on a chip 20 pt square.
+        let chips = |rt: &rune::Runtime<lointain::state::State>| -> Vec<[f32; 4]> {
+            let direct = |path: &str| path.split_once(&format!("{peek}/")).is_some_and(|(_, rest)| !rest.contains('/'));
+            rt.elements().into_iter().filter(|e| !e.exiting && direct(&e.path) && (e.rect[2] - 20.0).abs() < 0.1).map(|e| e.rect).collect()
+        };
+        let at_rest = chips(&rt);
+        assert_eq!(at_rest.len(), icons, "{ctx}: icons {at_rest:?}");
+        assert_eq!(texts_in(&rt, &peek), more.map(str::to_string).into_iter().collect::<Vec<_>>(), "{ctx}");
+
+        // Pointed at, the menu's button comes and no icon moves; a press on the last one unfolds.
+        let last = at_rest.iter().copied().reduce(|a, b| if b[0] > a[0] { b } else { a }).unwrap();
+        let (x, y) = (last[0] + 10.0, last[1] + 10.0);
+        rt.pointer_move(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.5);
+        assert!(rect_of(&rt, &format!("folder-more-{}", fid.0)).is_some(), "{ctx}: the menu's button");
+        assert_eq!(chips(&rt), at_rest, "{ctx}: the icons stay");
+        click_point(&mut rt, x, y);
+        assert!(rt.state.b.current().folder(fid).unwrap().open && rt.state.tab_menu.is_none(), "{ctx}: it unfolds");
+    }
+}
+
+/// While its name is typed, a folder's icon keeps its place and its colour.
+#[test]
+fn renaming_keeps_the_folders_icon_in_place() {
+    let mut fid = FolderId(0);
+    let (mut rt, _) = harness(vec![], (1280.0, 860.0), |s| {
+        let sp = s.b.active_space;
+        let t = open_tab(s, sp, "https://huts.example/", "Hut");
+        fid = s.b.create_folder(sp, "Huts", Section::Regular, &[t]).unwrap();
+        s.b.set_folder_color(sp, fid, Some(lointain_core::SpaceColor::Palette(2))).unwrap();
+    });
+    rt.frame(0.5);
+    let icon = |rt: &rune::Runtime<lointain::state::State>, key: &str| {
+        let r = rect_of(rt, key).unwrap();
+        let e = rt.elements().into_iter().find(|e| !e.exiting && (e.rect[2] - 18.0).abs() < 0.1 && (e.rect[3] - 18.0).abs() < 0.1 && e.rect[1] >= r[1] && e.rect[1] + e.rect[3] <= r[1] + r[3]).expect("the folder's icon");
+        (e.rect, e.text_color)
+    };
+    let before = icon(&rt, &format!("folder-{}", fid.0));
+    rt.update(move |s, tx| s.double_click_rename_folder(fid, tx));
+    rt.frame(0.5);
+    assert_eq!(icon(&rt, "folder-editor"), before);
+}

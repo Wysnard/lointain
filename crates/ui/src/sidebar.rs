@@ -490,17 +490,22 @@ pub fn folder_tabs(l: &Look, rows: Vec<El>, colour: Option<Color>) -> El {
     col().w_full().child(line).children(rows)
 }
 
-/// The folder's icon, open or closed, and its name. `colour` is its own, pulled toward the ink so
-/// a pastel still reads; `lit` while it is pointed at or its menu is open.
-pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, open: bool, lit: bool) -> El {
+/// The folder's icon, open or closed. `colour` is its own, pulled toward the ink so a pastel still
+/// reads.
+fn folder_icon(l: &Look, colour: Option<Color>, open: bool) -> El {
     let rest = if l.dark { l.ink } else { ink(l) };
     let tint = colour.map_or(glyph_ink(l), |c| mix_oklab(c, rest, if l.dark { 0.10 } else { 0.22 }));
+    icon(if open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED }, 18.0).color(tint).shrink_by(0.0)
+}
+
+/// The folder's icon and its name; `lit` while it is pointed at or its menu is open.
+pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, open: bool, lit: bool) -> El {
+    let rest = if l.dark { l.ink } else { ink(l) };
     let ink = match lit {
         true => l.ink,
         false if l.dark => l.ink.alpha(0.86),
         false => rest,
     };
-    let glyph = if open { &icons::FOLDER_OPEN } else { &icons::FOLDER_CLOSED };
     // The icon and the name stand on the columns of New tab's plus and words.
     row()
         .grow(1.0)
@@ -508,7 +513,7 @@ pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, ope
         .pl(5.0)
         .gap(9.0)
         .center_y()
-        .child(icon(glyph, 18.0).color(tint).shrink_by(0.0))
+        .child(folder_icon(l, colour, open))
         .child(text(name.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0))
 }
 
@@ -516,6 +521,15 @@ pub fn folder_body(l: &Look, name: impl Into<String>, colour: Option<Color>, ope
 pub const PEEK_MAX: usize = 3;
 /// How large each of them is.
 pub const PEEK_ICON: f32 = 14.0;
+
+/// How many of a folder's `tabs` show their icon while it is closed. One fewer when an agent's
+/// `mark` is beside them, for the name's room, unless "+1" would take the place it frees.
+pub fn peek_shown(tabs: usize, mark: bool) -> usize {
+    match tabs {
+        0..=PEEK_MAX => tabs,
+        _ => PEEK_MAX - usize::from(mark),
+    }
+}
 
 /// What a closed folder holds: the icons of its first tabs, `PEEK_ICON` large and `PEEK_MAX` at
 /// most, and how many `more` there are.
@@ -549,8 +563,9 @@ pub fn folder_empty(l: &Look, over: bool) -> El {
     row().w_full().h(28.0).pl(36.0).center_y().radius(6.0).child(text("Drag tabs here").font(l.font(11.5, 440.0)).color(ink))
 }
 
-/// The box a folder's name is typed in, in its row's place: a text input and a button to save it.
-pub fn folder_box(l: &Look, height: f32, radius: f32, border: Color) -> El {
+/// The box a folder's name is typed in, in its row's place: its icon as `folder_body` draws it, then
+/// a text input and a button to save it.
+pub fn folder_box(l: &Look, height: f32, radius: f32, border: Color, colour: Option<Color>, open: bool) -> El {
     row()
         .w_full()
         .h(height)
@@ -561,7 +576,7 @@ pub fn folder_box(l: &Look, height: f32, radius: f32, border: Color) -> El {
         .radius(radius)
         .fill(l.surface)
         .border(1.0, border)
-        .child(icon(&icons::FOLDER_CLOSED, 18.0).color(glyph_ink(l)).shrink_by(0.0))
+        .child(folder_icon(l, colour, open))
 }
 
 // ---- Pinned tile --------------------------------------------------------------------------------
