@@ -16,7 +16,8 @@
 #      none, Escape gives the page its keys back, and so does a click in it
 #   8. ⌘2 pressed in the open bar runs its second row, not tab 2
 #   9. in macOS Full Screen, the pointer at the screen's top edge brings the menu bar and never the
-#      strip with macOS's own three buttons, and they are back in the window after it (moves the cursor)
+#      strip with macOS's own three buttons, and they are back in the window after it (moves the cursor
+#      and leaves it on the window; "seen" is the flag Lointain set, so look at the screen once too)
 # Needs LOINTAIN_E2E=1 from an agent's shell (see AGENTS.md). Stops a running Lointain first.
 # Usage: scripts/bundle.sh && LOINTAIN_E2E=1 scripts/check-live-focus.sh [run ...]   (e.g. 7 8)
 set -uo pipefail

@@ -7,6 +7,10 @@
 //! opaque again each time the pointer reaches the top edge, so what is hidden is the view that
 //! holds everything in it, which AppKit leaves alone. The menu bar is another window, so it still
 //! comes down.
+//!
+//! Two limits. On a screen with no notch the menu bar comes down over the window's top, so it covers
+//! Lointain's buttons while it is there. And a page's video in full screen covers the whole window:
+//! no buttons show over it, and Escape leaves it.
 
 use std::cell::RefCell;
 
@@ -20,7 +24,7 @@ struct Hidden {
 
 thread_local! {
     /// The strip hidden now, to be given back when full screen ends.
-    static HIDDEN: RefCell<Option<Hidden>> = const { RefCell::new(None) };
+    static STRIP: RefCell<Option<Hidden>> = const { RefCell::new(None) };
 }
 
 /// The window AppKit moved `w`'s title bar to, and the outermost view in it; `None` while the
@@ -43,18 +47,18 @@ fn strip_of(w: &NSWindow) -> Option<Hidden> {
 /// buttons.
 pub fn hide(w: &NSWindow) {
     let Some(now) = strip_of(w) else { return };
-    let same = HIDDEN.with(|h| h.borrow().as_ref().is_some_and(|had| Retained::as_ptr(&had.all) == Retained::as_ptr(&now.all)));
+    let same = STRIP.with(|h| h.borrow().as_ref().is_some_and(|had| Retained::as_ptr(&had.all) == Retained::as_ptr(&now.all)));
     if !same {
         show();
     }
     now.all.setHidden(true);
     now.strip.setIgnoresMouseEvents(true);
-    HIDDEN.with(|h| *h.borrow_mut() = Some(now));
+    STRIP.with(|h| *h.borrow_mut() = Some(now));
 }
 
 /// Gives the strip back as macOS had it.
 pub fn show() {
-    if let Some(had) = HIDDEN.with(|h| h.borrow_mut().take()) {
+    if let Some(had) = STRIP.with(|h| h.borrow_mut().take()) {
         had.all.setHidden(false);
         had.strip.setIgnoresMouseEvents(false);
     }

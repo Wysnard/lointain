@@ -306,7 +306,7 @@ fn main() {
     let mut app = App::new(lointain::spec())
         .on_quit(lointain::on_quit)
         .on_focus(lointain::on_focus)
-        .chrome(Chrome { full_size_content: true, traffic_lights: Some((16.0, 13.0)), drag_regions: true })
+        .chrome(Chrome { full_size_content: true, traffic_lights: Some(lointain_ui::window_buttons::AT), drag_regions: true })
         // Register Rune's shader-backed layer hooks up front (and warm the affine pass off-thread)
         // so animated scale transitions and overlays never prepare a shader-backed layer before
         // `LAYER_SHADER_EFFECTS_HOOK` is registered.

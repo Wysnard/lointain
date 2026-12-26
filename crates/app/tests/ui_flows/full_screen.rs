@@ -64,7 +64,7 @@ fn the_buttons_show_in_full_screen_only_and_never_move() {
     }
     assert!(places.windows(2).all(|p| p[0] == p[1]), "one place, whatever is around them: {places:?}");
     let [x, y, ..] = places[0][0];
-    assert_eq!((x, y), (16.0, 13.0), "where `main` puts macOS's own");
+    assert_eq!((x, y), lointain_ui::window_buttons::AT, "where `main` puts macOS's own");
 }
 
 /// Leaving takes macOS about half a second, and its buttons come back at the end of it.
