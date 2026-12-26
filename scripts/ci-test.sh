@@ -9,8 +9,7 @@ cd "$(dirname "$0")/.."
 export LOINTAIN_PERF_RANK_US="${LOINTAIN_PERF_RANK_US:-2500}"
 
 # Every target `cargo test --workspace` would run, read from cargo so a new test binary joins by
-# itself, except perf_gate: its budgets are wall-clock times, which a shared runner misses at
-# random. The pre-commit hook runs it.
+# itself, except perf_gate, which the pre-commit hook runs.
 targets=$(cargo metadata --no-deps --format-version 1 | jq -r '
   [.packages[].targets[] | select(.test and .name != "perf_gate")
     | if .kind == ["test"] then "--test " + .name

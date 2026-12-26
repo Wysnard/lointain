@@ -1,5 +1,5 @@
 //! The rest of the page: top bar, three features in the light Air look (one command bar, fast
-//! frame budgets, per-space colours & transparency) and the build-from-source footer. Every word
+//! work limits, per-space colours & transparency) and the build-from-source footer. Every word
 //! matches what the app does today.
 
 use lointain_core::commands::Action;
@@ -104,7 +104,7 @@ fn keys(look: &Look) -> El {
         .child(chip("key-enter", "⌘ ↵", "In the bar: open the choice in a new tab"))
 }
 
-/// The budgets every commit is held to (`crates/app/tests/perf_gate.rs`), laid out as three crisp
+/// The limits on the interface's work every commit is held to (`crates/app/tests/perf_gate.rs`), laid out as three crisp
 /// white metric cards across the wide showcase stage (stacking cleanly on phone).
 fn budgets(look: &Look, bp: Bp) -> El {
     let card = |key: &str, limit: &str, what: &str| {
@@ -117,12 +117,12 @@ fn budgets(look: &Look, bp: Bp) -> El {
         if bp.phone() { base.w_full() } else { base.w(0.0).min_w(0.0).grow(1.0) }
     };
     let grid = if bp.phone() { col().gap(10.0) } else { row().gap(12.0) };
-    col().key("budgets").role("figure").label("Frame budgets").w_full().gap(12.0)
-        .child(text("Per-commit limits · 16.6 ms frame at 60 fps").font(TextStyle::new(12.0, 500.0)).color(look.muted).wrap().px(2.0))
+    col().key("budgets").role("figure").label("Work limits").w_full().gap(12.0)
+        .child(text("Per-commit limits on the interface's work").font(TextStyle::new(12.0, 500.0)).color(look.muted).wrap().px(2.0))
         .child(grid.w_full()
             .child(card("budget-idle", "0", "Redraws and calls to Chromium while you only read"))
-            .child(card("budget-poll", "< 0.5 ms", "The interface's share of a frame, on average"))
-            .child(card("budget-redraw", "< 3 ms", "Redrawing the whole interface with 200 tabs open")))
+            .child(card("budget-switch", "1", "Command to Chromium when you switch tabs"))
+            .child(card("budget-title", "1", "Redraw when a page changes its title")))
 }
 
 /// Soft miniature desktop wallpaper behind Feature 03's four glass tiles so each transparency
@@ -228,7 +228,7 @@ pub fn features(s: &State, look: &Look, bp: Bp) -> El {
             keys(look), look, bp))
         .child(feature_wide("fast", "02 · Fast",
             "Smooth is a test, not a hope.",
-            "Changes to the browser are tested against limits on how much of a frame the interface may take, alongside a live scroll and video audit, so pages stay smooth.",
+            "Changes to the browser are tested against limits on how much work the interface may do, alongside a live scroll and video audit, so pages stay smooth.",
             budgets(look, bp), look, bp))
         .child(feature("appearance", "03 · Colour & glass",
             "One light look, tinted by each space.",
