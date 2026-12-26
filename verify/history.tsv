@@ -6372,3 +6372,4 @@ ts	id	event	commit	hash	note	result
 2026-12-26T06:37:04Z	private-jars	sync	994a6dd1	f50c262742020c5a	Read the diff in crates/engine: strip hiding on the full-screen triggers, button size, live-check helpers; no line of dialogs, jars, handlers or the seam changed	holds
 2026-12-26T06:37:28Z	leave-site-dialogs	run	994a6dd1	2b023b15a086f9e1	exit 0, 0.3 s	holds
 2026-12-26T06:37:29Z	leave-site-dialogs	sync	994a6dd1	2b023b15a086f9e1	Read the diff in crates/engine/src/mac/mod.rs: one new mod line; the app class and the dialog handlers are untouched	holds
+2026-12-26T06:43:29Z	full-screen-strip	run	ba7b11ba	58a8d7a8914e3be6	exit 0, 0.2 s	holds
