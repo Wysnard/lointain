@@ -25,8 +25,8 @@
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "    let used = s.ext_dock.scroll.go(w.list(), what, still, tx);\n    dock_moved(s, w);",
-  "replace": "    let used = s.ext_dock.scroll.go(w.list(), what, still, tx);",
+  "find": "    if dock_moved(s, w) {\n",
+  "replace": "    if false {\n",
   "why": "a popup points at a button an arrow took away"
  },
  {
@@ -34,5 +34,11 @@
   "find": "        Some(id) if popup_changed => Some(id),\n",
   "replace": "        Some(_) if popup_changed => None,\n",
   "why": "opening a popup does not scroll to its button"
+ },
+ {
+  "file": "crates/app/src/extensions.rs",
+  "find": "            .on_wheel(move |s: &mut State, ev: rune::WheelEvent, tx: &mut Tx| on_dock_move(s, Move::Wheel(ev), reduced_motion, tx))\n",
+  "replace": "",
+  "why": "a swipe on the dock's heading changes the Space"
  }
 ]

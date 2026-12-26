@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows spaces_footer::
-# defect: crates/app/src/spaces_footer.rs:1073 edit: a dot lifted mid-swipe is dragged from the wrong place
+# defect: crates/app/src/spaces_footer.rs:1083 edit: a dot lifted mid-swipe is dragged from the wrong place
 # exit: 101
-# digest: 9956e9b70572c5ed
-FAIL  space-dots-under-pointer. a planted defect made the check fail at crates/app/src/spaces_footer.rs:1073: edit: a dot lifted mid-swipe is dragged from the wrong place (exit 101)
+# digest: 377153efd7fe36e4
+FAIL  space-dots-under-pointer. a planted defect made the check fail at crates/app/src/spaces_footer.rs:1083: edit: a dot lifted mid-swipe is dragged from the wrong place (exit 101)
 running 17 tests
 .............. 14/17
 spaces_footer::a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- spaces_footer::a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe stdout ----
 
-thread 'spaces_footer::a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe' (21628539) panicked at crates/app/tests/ui_flows/spaces_footer.rs:1001:21:
+thread 'spaces_footer::a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe' (21939867) panicked at crates/app/tests/ui_flows/spaces_footer.rs:1001:21:
 swiped -6, dot 2: the dot stays under the pointer: 76, not 70
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     spaces_footer::a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe
 
-test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 463 filtered out; finished in 0.38s
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 478 filtered out; finished in 0.47s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

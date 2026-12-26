@@ -6692,3 +6692,6 @@ ts	id	event	commit	hash	note	result
 2026-12-26T09:40:23Z	horizontal-list	run	77ee303a	5775fcd0d7a22843	exit 0, 0.2 s	holds
 2026-12-26T09:40:23Z	extensions-dock	run	77ee303a	64bca3eccd888fdf	exit 0, 18.5 s	holds
 2026-12-26T09:40:42Z	space-dots-under-pointer	run	77ee303a	824c61e7f6b55dd3	exit 0, 3.7 s	holds
+2026-12-26T10:27:24Z	horizontal-list	mutate	a6595de3	62c2f1fa6bff0cef	killed 23, survived 0, invalid 0. 23 planted. Report in verify/mutation/horizontal-list.txt	killed 23 of 23
+2026-12-26T10:28:42Z	space-dots-under-pointer	mutate	a6595de3	1de4502b1c6cee4f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/space-dots-under-pointer.txt	killed 15 of 15
+2026-12-26T10:29:46Z	extensions-dock	mutate	a6595de3	fcb5dc7387b7084a	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/extensions-dock.txt	killed 7 of 7

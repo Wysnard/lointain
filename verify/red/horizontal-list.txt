@@ -1,19 +1,19 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib horizontal_list::
-# defect: crates/ui/src/horizontal_list.rs:228 edit: an arrow passes over an item
+# defect: crates/ui/src/horizontal_list.rs:234 edit: an arrow passes over an item
 # exit: 101
-# digest: 9d96858a25a718ff
-FAIL  horizontal-list. a planted defect made the check fail at crates/ui/src/horizontal_list.rs:228: edit: an arrow passes over an item (exit 101)
-running 13 tests
-......... 9/13
+# digest: 480509dcb645cbc1
+FAIL  horizontal-list. a planted defect made the check fail at crates/ui/src/horizontal_list.rs:234: edit: an arrow passes over an item (exit 101)
+running 14 tests
+........... 11/14
 horizontal_list::tests::it_does_not_slide_when_motion_is_reduced --- FAILED
 horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends --- FAILED
-..
+.
 failures:
 
 ---- horizontal_list::tests::it_does_not_slide_when_motion_is_reduced stdout ----
 
-thread 'horizontal_list::tests::it_does_not_slide_when_motion_is_reduced' (21617966) panicked at crates/ui/src/horizontal_list.rs:784:9:
+thread 'horizontal_list::tests::it_does_not_slide_when_motion_is_reduced' (21927235) panicked at crates/ui/src/horizontal_list.rs:827:9:
 assertion `left == right` failed
   left: (5, false, None)
  right: (4, false, None)
@@ -21,8 +21,8 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends stdout ----
 
-thread 'horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends' (21617964) panicked at crates/ui/src/horizontal_list.rs:612:21:
-assertion `left == right` failed: Fit { total: 3, visible: 1, side: 28.0, gap: 0.0, tall: 28.0 } ListScroll { first: 0, pull: 0.0, over: 0.0, wheel: 0.0, moving: false, from: 0.0, since: 0.0, held: false, rest_at: None, still: false, land: None, landed: false, pitch: 0.0 } 1
+thread 'horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends' (21927233) panicked at crates/ui/src/horizontal_list.rs:635:21:
+assertion `left == right` failed: Fit { total: 3, visible: 1, side: 28.0, gap: 0.0, tall: 28.0 } ListScroll { first: 0, pull: 0.0, over: 0.0, wheel: 0.0, moving: false, from: 0.0, since: 0.0, held: false, gone: [0.0, 0.0], upright: false, rest_at: None, still: false, land: None, landed: false, pitch: 0.0 } 1
   left: (2, 0.0)
  right: (1, 0.0)
 
@@ -31,6 +31,6 @@ failures:
     horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends
     horizontal_list::tests::it_does_not_slide_when_motion_is_reduced
 
-test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.01s
+test result: FAILED. 12 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

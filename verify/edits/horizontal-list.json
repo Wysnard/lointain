@@ -109,9 +109,9 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "let on = -ev.dx;",
-  "replace": "let on = -if ev.dx.abs() >= ev.dy.abs() { ev.dx } else { ev.dy };",
-  "why": "fingers going up and down move the row sideways"
+  "find": "let on = if self.upright { 0.0 } else { on };",
+  "replace": "",
+  "why": "a swipe up or down that drifts takes the row along"
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",

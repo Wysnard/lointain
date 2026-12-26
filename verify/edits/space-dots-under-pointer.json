@@ -82,5 +82,11 @@
   "find": "if dir < 0 { *i < range.start } else { *i >= range.end }",
   "replace": "if dir < 0 { *i >= range.end } else { *i < range.start }",
   "why": "the mark points away from the current Space"
+ },
+ {
+  "file": "crates/ui/src/horizontal_list.rs",
+  "find": "if let Some(i) = focused.filter(",
+  "replace": "if let Some(i) = focused.filter(|_| false).filter(",
+  "why": "a dot swiped away drops the keys"
  }
 ]
