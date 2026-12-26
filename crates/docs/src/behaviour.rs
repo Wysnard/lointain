@@ -126,6 +126,20 @@ fn button() {
     assert!(rt.state.night);
 }
 
+/// A change that writes several lines of the code lights them all, and nothing else.
+#[test]
+fn a_change_lights_the_code_it_wrote() {
+    let mut rt = open("button");
+    assert!(rt.state.play.lit.is_empty(), "nothing has changed yet");
+    click(&mut rt, "play-destructive");
+    let code = at(&rt, "play-code").text.unwrap();
+    let lit: Vec<&str> = rt.state.play.lit.iter().map(|n| code.lines().nth(n - 1).unwrap().trim()).collect();
+    assert_eq!(lit, ["Button::new(l, \"Delete\")", ".danger()"]);
+    click(&mut rt, "play-size-large");
+    let code = at(&rt, "play-code").text.unwrap();
+    assert_eq!(rt.state.play.lit.iter().map(|n| code.lines().nth(n - 1).unwrap().trim()).collect::<Vec<_>>(), [".large()"]);
+}
+
 #[test]
 fn icon_button() {
     let mut rt = open("icon-button");

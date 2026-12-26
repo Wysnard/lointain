@@ -6407,3 +6407,9 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:27:06Z	code-block-copy	sync	9ecf0cb4	a872e4e637d9163f	review round 2: Copy is an icon of one size, a number has the colour of a value and not of danger, names are quieter at night, and a preview lights the line its last change wrote; reader, fold and what Copy writes did not change	holds
 2026-12-26T08:27:06Z	docs-routing-cache	run	9ecf0cb4	e8d7afdb9d051905	exit 0, 0.5 s	holds
 2026-12-26T08:27:07Z	docs-routing-cache	sync	9ecf0cb4	e8d7afdb9d051905	review round 2: Copy is an icon of one size, a number has the colour of a value and not of danger, names are quieter at night, and a preview lights the line its last change wrote; reader, fold and what Copy writes did not change	holds
+2026-12-26T08:35:11Z	code-block-marks	run	cca02590	cf49792f3e96d27a	exit 0, 2.6 s	holds
+2026-12-26T08:35:14Z	code-block-marks	sync	cca02590	cf49792f3e96d27a	review round 3: the fold counts every kind of line break as the block does; a preview lights every line a change wrote; reader and Copy did not change	holds
+2026-12-26T08:35:14Z	code-block-copy	run	cca02590	cf49792f3e96d27a	exit 0, 0.3 s	holds
+2026-12-26T08:35:14Z	code-block-copy	sync	cca02590	cf49792f3e96d27a	review round 3: the fold counts every kind of line break as the block does; a preview lights every line a change wrote; reader and Copy did not change	holds
+2026-12-26T08:35:14Z	docs-routing-cache	run	cca02590	7e875a48d933dc8b	exit 0, 0.5 s	holds
+2026-12-26T08:35:15Z	docs-routing-cache	sync	cca02590	7e875a48d933dc8b	review round 3: the fold counts every kind of line break as the block does; a preview lights every line a change wrote; reader and Copy did not change	holds

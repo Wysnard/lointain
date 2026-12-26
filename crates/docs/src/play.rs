@@ -58,8 +58,8 @@ pub struct Play {
     pub kept: String,
     error: bool,
     pub presses: u32,
-    /// The line of its code that the last change wrote.
-    pub lit: Option<usize>,
+    /// The lines of its code that the last change wrote.
+    pub lit: Vec<usize>,
     pub bar: LiveBar,
     pub side_bar: LiveSide,
 }
@@ -76,17 +76,17 @@ fn named(l: &Look, name: &str, control: El) -> El {
     row().gap(12.0).h(34.0).center_y().child(words).child(control)
 }
 
-/// Changes the preview, and lights the line of its code that is new.
+/// Changes the preview, and lights the lines of its code that are new.
 fn change(s: &mut Docs, f: impl FnOnce(&mut Play)) {
     let code = |s: &Docs| pages::ALL[s.page].play.map_or(String::new(), |shown| shown(s, &s.look()).code);
     let before = code(s);
     f(&mut s.play);
-    s.play.lit = new_line(&before, &code(s));
+    s.play.lit = new_lines(&before, &code(s));
 }
 
-/// The first line of `after` that `before` does not have, counted from 1.
-fn new_line(before: &str, after: &str) -> Option<usize> {
-    after.lines().position(|line| !before.lines().any(|b| b == line)).map(|at| at + 1)
+/// The lines of `after` that `before` does not have, counted from 1.
+fn new_lines(before: &str, after: &str) -> Vec<usize> {
+    (1..).zip(after.lines()).filter(|(_, line)| !before.lines().any(|b| b == *line)).map(|(n, _)| n).collect()
 }
 
 fn flip(l: &Look, name: &'static str, on: bool, f: fn(&mut Play)) -> El {
@@ -878,6 +878,6 @@ pub fn view(s: &Docs, l: &Look, w: Width, shown: View) -> El {
         inside.push(controls);
     }
     // Never folded: the line that changed is always in sight.
-    inside.push(parts::listing(s, l, NAME, code).lit(s.play.lit.as_slice()).view());
+    inside.push(parts::listing(s, l, NAME, code).lit(&s.play.lit).view());
     parts::frame(l, NAME, inside).role("group").label("Try it")
 }

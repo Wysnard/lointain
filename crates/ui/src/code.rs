@@ -81,7 +81,7 @@ impl<'a> CodeBlock<'a> {
     /// Only its first `lines` until it is `open`, with a button that shows the rest. One or two
     /// lines more take no more room than the button, so they just show.
     pub fn fold<S: 'static>(mut self, lines: usize, open: bool, toggle: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        let all = rows(head(&self.code, usize::MAX));
+        let all = rows(head(&breaks(self.code.clone()), usize::MAX));
         if all > lines.saturating_add(2) {
             let words = if open { "Show less".to_string() } else { format!("Show all {all} lines") };
             self.fold = Some((lines.max(1), open, Button::new(self.l, words).small().quiet().press(toggle).key(format!("{}-more", self.key))));
@@ -501,6 +501,10 @@ mod tests {
         for code in ["a\nb\nc", "a\r\nb\r\nc", "a\rb\rc", "a\u{2028}b\u{2029}c", "a\r\nb\rc\n"] {
             let drawn = breaks(code.into());
             assert_eq!((head(&drawn, usize::MAX), head(&drawn, 2)), ("a\nb\nc", "a\nb"), "{code:?}");
+            let air = Theme::default_theme();
+            let folds = |lines| CodeBlock::new(&Look::new(&air, "#C8C8C8"), "k", code).fold(lines, false, |_: &mut (), _| ()).fold.is_some();
+            assert!(!folds(1), "{code:?} has 3 lines: a fold after one would hide only two");
+            assert!(folds(0), "{code:?}");
         }
     }
 
