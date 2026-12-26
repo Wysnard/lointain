@@ -249,6 +249,42 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "color-picker",
+        title: "Colour picker",
+        group: "Inputs",
+        lead: "Picks any colour, by eye or by its code.",
+        plain: "plain_color_picker",
+        import: "use lointain_ui::color_picker::{ColorPicker, Picked};",
+        item: "ColorPicker",
+        prefix: "color_picker_",
+        when: &[
+            "Use it for a colour that is the person’s own to choose, such as a Space’s. Offer a few good ones first, as swatches: most people want one of those.",
+            "Show what the colour does while it is being picked, on the thing it is for. Keep it when Apply is pressed, and go back on Escape.",
+            "Keep one `Picked` for each picker, and read the colour with `hex`. It keeps the hue while the colour is a grey, which a code alone would lose.",
+            "The arrow keys move the square and the strip by one, and with Shift by more.",
+        ],
+        play: Some(play::color_picker),
+        ..NONE
+    },
+    Page {
+        slug: "swatch",
+        title: "Swatch",
+        group: "Inputs",
+        lead: "One colour to pick, from a row of a few.",
+        plain: "plain_swatch",
+        import: "use lointain_ui::color_picker::Swatch;",
+        item: "Swatch",
+        prefix: "swatch_",
+        when: &[
+            "Use swatches when a few colours are known to look good. Seven in a row is about the most.",
+            "Give each one its colour’s name: a screen reader says it.",
+            "To let a person pick any colour, end the row with an `any` swatch that opens a colour picker.",
+            "To only show a colour, use a dot.",
+        ],
+        play: Some(play::swatch),
+        ..NONE
+    },
+    Page {
         slug: "card",
         title: "Card",
         group: "In the page",

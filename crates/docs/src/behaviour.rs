@@ -225,6 +225,101 @@ fn text_field() {
     assert_eq!((rt.state.name.text.as_str(), rt.state.fixed.text.as_str()), ("Travel", ""));
 }
 
+#[test]
+fn color_picker() {
+    let mut rt = open("color-picker");
+    let hex = |rt: &Runtime<Docs>| rt.state.play.colour.hex().to_string();
+    let hold = |rt: &mut Runtime<Docs>, key: &str, x: f32, y: f32| {
+        let [left, top, w, h] = at(rt, key).rect;
+        let (x, y) = (left + w * x, top + h * y);
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.frame(1.0);
+        (x, y)
+    };
+    // The square's top right corner is the hue at its strongest, and a drag past an edge stops there.
+    let (x, y) = hold(&mut rt, "play-live-field", 0.5, 0.5);
+    rt.pointer_move(x + 900.0, y - 900.0);
+    rt.pointer_up(x + 900.0, y - 900.0);
+    rt.frame(1.0);
+    assert_eq!((rt.state.play.colour.s, rt.state.play.colour.v), (1.0, 1.0));
+    assert_eq!(rt.state.play.colour.typed.text, hex(&rt), "the text field follows");
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Left);
+    assert!((rt.state.play.colour.s - 0.99).abs() < 1e-4 && (rt.state.play.colour.v - 0.99).abs() < 1e-4, "the drag gave it the keys");
+    let (x, y) = hold(&mut rt, "play-live-hue", 0.5, 0.5);
+    rt.pointer_up(x, y);
+    rt.frame(1.0);
+    assert!((rt.state.play.colour.h - 180.0).abs() < 1.0, "the middle of the strip");
+    press(&mut rt, Key::Home);
+    assert_eq!(rt.state.play.colour.h, 0.0);
+    rt.key(KeyEvent { key: Key::Right, mods: Mods { shift: true, ..Mods::default() } });
+    rt.frame(1.0);
+    assert_eq!(rt.state.play.colour.h, 15.0, "Shift goes further");
+    // The thumbs are drawn where the colour is.
+    let ([fx, _, fw, _], [tx, _, tw, _]) = (at(&rt, "play-live-field").rect, at(&rt, "play-live-field-thumb").rect);
+    assert!((tx + tw / 2.0 - fx - fw * rt.state.play.colour.s).abs() < 1.0);
+
+    // Typing: it counts once it is a colour, and is only kept by Return or Apply.
+    let retype = |rt: &mut Runtime<Docs>, words: &str| {
+        rt.state.play.colour.typed = rune::TextEdit::new("");
+        click(rt, "play-live-hex-input");
+        words.chars().for_each(|c| press(rt, Key::Text(c.to_string())));
+    };
+    let before = hex(&rt);
+    retype(&mut rt, "#f2");
+    assert_eq!(hex(&rt), before, "half a code changes nothing");
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.play.colour.error && rt.state.play.kept.is_empty());
+    assert_eq!(at(&rt, "play-live-error").text.as_deref(), Some("Enter 3 or 6 hex digits."));
+    press(&mut rt, Key::Text("a".into()));
+    assert_eq!((hex(&rt).as_str(), rt.state.play.colour.error), ("#FF22AA", false), "whole, it counts at once");
+    assert!(rt.state.play.kept.is_empty(), "but is only tried");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.play.kept, "#FF22AA", "Return keeps it");
+    retype(&mut rt, "8CCB9B");
+    click(&mut rt, "play-live-apply");
+    assert_eq!(rt.state.play.kept, "#8CCB9B", "and so does the button");
+
+    // Escape reaches the caller from each of its parts.
+    for part in ["field", "hue", "hex-input"] {
+        rt.state.play.colour.set("#FF22AA");
+        rt.frame(1.0);
+        click(&mut rt, &format!("play-live-{part}"));
+        assert_ne!(hex(&rt), "#C8C8C8");
+        press(&mut rt, Key::Escape);
+        assert_eq!(hex(&rt), "#C8C8C8", "{part}");
+    }
+
+    click(&mut rt, "play-disabled");
+    for part in ["field", "hue", "hex-input", "apply"] {
+        click(&mut rt, &format!("play-live-{part}"));
+        press(&mut rt, Key::Right);
+        press(&mut rt, Key::Text("a".into()));
+        assert_eq!((hex(&rt).as_str(), rt.state.play.kept.as_str()), ("#C8C8C8", "#8CCB9B"), "disabled, {part} does nothing");
+        assert!(!at(&rt, &format!("play-live-{part}")).focusable, "{part}");
+    }
+}
+
+#[test]
+fn swatch() {
+    let mut rt = open("swatch");
+    let ring = |rt: &Runtime<Docs>, key: &str| at(rt, key).border_color.is_some_and(|c| c.a > 0.5);
+    click(&mut rt, "play-live-pink");
+    assert_eq!(rt.state.play.side, "pink");
+    assert_eq!((ring(&rt, "play-live-pink"), ring(&rt, "play-live-blue")), (true, false), "a ring on the one picked");
+    for key in [Key::Enter, space()] {
+        rt.state.play.side = "blue";
+        press(&mut rt, key);
+        assert_eq!(rt.state.play.side, "pink", "Return and Space, after the click gave it the keys");
+    }
+    click(&mut rt, "play-live-any");
+    assert_eq!(rt.state.play.side, "any");
+    click(&mut rt, "play-named");
+    click(&mut rt, "play-live-green");
+    assert_eq!(rt.state.play.side, "green", "with its name, too");
+}
+
 // ---- Holding other components -------------------------------------------------------------------
 
 #[test]

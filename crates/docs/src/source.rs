@@ -8,6 +8,7 @@ const BUTTON: &str = include_str!("../../ui/src/button.rs");
 const INPUTS: &str = include_str!("../../ui/src/inputs.rs");
 const FIELD: &str = include_str!("../../ui/src/field.rs");
 const DROPDOWN: &str = include_str!("../../ui/src/dropdown.rs");
+const COLOR_PICKER: &str = include_str!("../../ui/src/color_picker.rs");
 const MENU: &str = include_str!("../../ui/src/menu.rs");
 const DIALOG: &str = include_str!("../../ui/src/dialog.rs");
 const NOTICE: &str = include_str!("../../ui/src/notice.rs");
@@ -63,7 +64,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, POPOVER, BAR, SIDEBAR].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {

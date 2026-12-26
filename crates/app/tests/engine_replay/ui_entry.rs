@@ -316,7 +316,7 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     click_key(&mut rt, "swatch-0");
     settle(&mut rt);
     assert!(rt.state.appearance.open, "clicking a swatch while open keeps picker open");
-    assert_eq!(rt.state.appearance.hex_input.text, "#8FB3E6");
+    assert_eq!(rt.state.appearance.picked.typed.text, "#8FB3E6");
     assert_eq!(rt.state.b.current().hue, 2, "preview does not mutate persisted space colour");
     assert_eq!(rt.state.b.current().color, None);
     key(&mut rt, Key::Escape, false);
@@ -332,8 +332,8 @@ fn the_palette_button_opens_appearance_panel_and_applies_choices() {
     settle(&mut rt);
     click_key(&mut rt, "appearance-hex-input");
     settle(&mut rt);
-    rt.update(|s, _| s.appearance.hex_input = rune::TextEdit::new("#f2a65a"));
-    rt.update(|s, _| s.appearance.on_hex_edited());
+    rt.update(|s, _| s.appearance.picked.typed = rune::TextEdit::new("#f2a65a"));
+    rt.update(|s, _| s.appearance.picked.follow_typed());
     settle(&mut rt);
     click_key(&mut rt, "appearance-apply");
     settle(&mut rt);

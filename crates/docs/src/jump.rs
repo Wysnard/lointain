@@ -90,9 +90,9 @@ mod tests {
         assert_eq!(pages::ALL[drop].slug, "dropdown");
         let btn = first_match("button").expect("button matches");
         assert_eq!(pages::ALL[btn].slug, "button");
-        // "sw" matches Switch in title/slug directly, so Dialog's hidden lead is not mixed in.
+        // "sw" matches Switch and Swatch in title/slug directly, so Dialog's hidden lead is not mixed in.
         let sw_hits: Vec<&str> = pages::ALL.iter().filter(|p| matches(p, "sw")).map(|p| p.slug).collect();
-        assert_eq!(sw_hits, vec!["switch"]);
+        assert_eq!(sw_hits, vec!["switch", "swatch"]);
         // "tab" appears in earlier pages' leads (e.g. Menu), so prefix preference must pick Tab row.
         let tab = first_match("tab").expect("tab row matches");
         assert_eq!(pages::ALL[tab].slug, "tab-row");
