@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Is this a conventional commit subject? `type(scope)!: description`, scope and ! optional
-# (https://www.conventionalcommits.org). release-please reads them on `main` to pick the next
-# version and write CHANGELOG.md, and silently leaves out any subject it cannot read.
+# (https://www.conventionalcommits.org). scripts/next-release.py reads them on `main` to pick
+# the next version and write CHANGELOG.md.
 #
 #   scripts/check-commit-message.sh --file FILE       a commit message (scripts/hooks/commit-msg)
 #   scripts/check-commit-message.sh --title "TITLE"   a pull request title (.github/workflows/pr-title.yml)
@@ -31,8 +31,8 @@ Not a conventional commit subject: "$subject"
   type(scope): description     the scope is optional; a ! before the colon marks a breaking change,
                               which makes the next version a major one (1.0.0)
 
-  In the changelog, and make a release:  ${releasing//|/, }
-  Neither, unless breaking:              ${quiet//|/, }
+  In the changelog of the next release:  ${releasing//|/, }
+  Not in it, unless breaking:            ${quiet//|/, }
 
   For example:  feat(bar): number the rows in view
                 fix: keep the crash screen until another page arrives

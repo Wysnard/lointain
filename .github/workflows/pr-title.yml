@@ -1,7 +1,7 @@
 name: PR title
 
-# A pull request's title becomes its commit on `main` when it is squashed, and release-please reads
-# that commit to decide the next version and the changelog (release.yml). So the title has to be a
+# A pull request's title becomes its commit on `main` when it is squashed, and the next release
+# reads that commit for its version and changelog (scripts/next-release.py). So the title has to be a
 # conventional commit: scripts/check-commit-message.sh, the same rule as the commit-msg hook.
 #
 # Apart from test.yml, so that fixing a title does not run the whole suite again. release.yml

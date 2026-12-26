@@ -56,7 +56,7 @@ scripts/bundle.sh && scripts/check-live.sh
 <details>
 <summary><strong>Updates, Chromium services, and release flow</strong></summary>
 
-- App updates: Packaged releases use Sparkle 2 (`appcast.xml`, Ed25519-verified) on GitHub Releases (in-app updates start once the first release is published). Releasable commits pushed to `main` automatically bump versions via `release-please`, update `CHANGELOG.md`, tag `vX.Y.Z`, build `Lointain.app`, sign `appcast.xml`, and update `Casks/lointain.rb`. `scripts/release.sh` does the same on demand, whatever the commits' type, and builds again a release whose build failed.
+- App updates: Packaged releases use Sparkle 2 (`appcast.xml`, Ed25519-verified) on GitHub Releases (in-app updates start once the first release is published). Merging to `main` releases nothing. `scripts/release.sh` does, on demand: it shows the next version and its notes, asks, then has GitHub update `CHANGELOG.md`, tag `vX.Y.Z`, build `Lointain.app`, sign `appcast.xml`, and update `Casks/lointain.rb`. The version follows what was merged since the last release: a breaking change makes it major, else a `feat` minor, else patch. Run again after a release whose build failed, it builds that version again.
 - Chromium updates: Pinned via `cef = "=158.1.1"` in `Cargo.toml`.
 - Stock Chromium services: Safe Browsing, component updates, Variations, and optimization hints stay on as in Chrome. Google sign-in and sync stay off (no Google API keys), and Lointain opens no remote debugging port.
 

@@ -5,9 +5,8 @@
     python3 -I scripts/next-release.py --write                also writes them: Cargo.toml, Cargo.lock,
                                                               CHANGELOG.md, .release-please-manifest.json
 
-scripts/release.sh shows it to the person; the `cut-release` job of release.yml writes it. It follows
-release-please (feat: minor, fix/perf/revert: patch, breaking: major, the same notes), and differs
-where release-please makes no release at all:
+scripts/release.sh shows it to the person; the `cut-release` job of release.yml writes it. A
+breaking change makes it a major version, else a feat a minor one, else a patch. Also:
 - a subject that is not a conventional commit, as before #151, counts when it touches what ships:
   "Fix ..." as a fix, anything else as a change (minor);
 - when nothing a person would notice changed, the release is a patch that says so.
