@@ -31,8 +31,8 @@
  },
  {
   "file": "crates/ui/src/horizontal_list.rs",
-  "find": "RING - scroll.at(fit)",
-  "replace": "RING - scroll.first as f32 * fit.pitch()",
+  "find": "fit.pitch() - scroll.pull())",
+  "replace": "fit.pitch())",
   "why": "the row is not drawn where the swipe has it"
  }
 ]

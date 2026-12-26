@@ -4,7 +4,7 @@
 //! row along with the fingers, and it always comes to rest on whole items. With everything in view it
 //! is a plain row. The browser's Space dots and its extensions are drawn with it.
 
-use rune::{Cursor, El, GesturePhase, Icon, Tx, WheelEvent, el, icon, row};
+use rune::{Curve, Cursor, El, GesturePhase, Icon, Spring, Tx, WheelEvent, el, icon, row};
 
 use crate::sidebar::{glyph_ink, hover};
 use crate::{Look, icons};
@@ -16,13 +16,17 @@ const RING: f32 = 4.0;
 const FADE: f32 = 7.0;
 /// Travel (points) of a finely turning mouse wheel for one item. A notch is one item too.
 const WHEEL_STEP: f32 = 12.0;
-/// How long after the last of a swipe (seconds) the row settles: longer than the wait between the
-/// fingers lifting and macOS's momentum, which arrives within 0.05.
-const REST: f64 = 0.09;
-/// The same while the fingers are down but still: they may never report lifting.
-const HELD_REST: f64 = 0.6;
+/// How long after the last of a swipe (seconds) the row settles: just past the 0.05 in which macOS's
+/// momentum follows the fingers lifting.
+const REST: f64 = 0.06;
+/// The same while the fingers are down: they may rest, but they may also never report lifting.
+const HELD_REST: f64 = 3.0;
 /// How long a slide takes (seconds), with a little to spare: the edge is soft until then.
-const SLIDE: f64 = 0.5;
+const SLIDE: f64 = 0.4;
+/// The furthest the row gives (points) when fingers pull it past an end.
+const GIVE: f32 = 14.0;
+/// How it slides: quick, so it feels like the end of the swipe and not a second move.
+const GLIDE: Spring = Spring::new(0.22, 0.0);
 
 // ---- What fits ----------------------------------------------------------------------------------
 
@@ -92,10 +96,14 @@ pub struct ListScroll {
     pub first: usize,
     /// How far (points) the row is past `first` under the fingers: at most half an item, 0 at rest.
     pull: f32,
+    /// How far the fingers went on past an end: the row gives a little, and springs back.
+    over: f32,
     /// Travel of a mouse wheel not yet spent on a step.
     wheel: f32,
     /// Under the fingers, or sliding.
     moving: bool,
+    /// Fingers are down on it.
+    held: bool,
     /// When the row settles, or its slide is over.
     rest_at: Option<f64>,
     /// Whether it settles without sliding (reduce motion).
@@ -121,9 +129,9 @@ impl ListScroll {
         (self.first as f32 * fit.pitch() + self.pull).clamp(0.0, end)
     }
 
-    /// How far (points) the row is from resting on whole items.
+    /// How far (points) the row is drawn from resting on whole items.
     pub fn pull(&self) -> f32 {
-        self.pull
+        self.pull + self.over.signum() * GIVE * (1.0 - 1.0 / (self.over.abs() * 0.55 / GIVE + 1.0))
     }
 
     /// Whether the row is moving: under the fingers, or sliding to where it rests.
@@ -133,18 +141,14 @@ impl ListScroll {
 
     /// Rests on whole items, now.
     pub fn settle(&mut self) {
-        (self.pull, self.wheel, self.moving, self.rest_at) = (0.0, 0.0, false, None);
+        (self.pull, self.over, self.wheel, self.moving, self.rest_at) = (0.0, 0.0, 0.0, false, None);
     }
 
-    /// The row slides to where it now rests.
-    fn slide(&mut self, clock: f64, still: bool, tx: &mut Tx) {
-        if still {
-            return tx.instant();
-        }
-        tx.animated();
+    /// The row slides to where it now rests. When that is over is worked out by the next `rest`,
+    /// which knows the time.
+    fn slide(&mut self) {
         self.moving = true;
-        self.rest_at = Some(clock + SLIDE);
-        tx.wake_at(clock + SLIDE);
+        self.rest_at = Some(f64::INFINITY);
     }
 
     /// Makes `first` the first item in view, as far as there are items. True when it moved.
@@ -152,7 +156,11 @@ impl ListScroll {
         let before = self.range(fit).start;
         self.settle();
         self.first = first.min(fit.last_first());
-        self.first != before
+        let moved = self.first != before;
+        if moved {
+            self.slide();
+        }
+        moved
     }
 
     /// Moves `n` items. True when it moved.
@@ -177,7 +185,7 @@ impl ListScroll {
         match what {
             Move::Page(dir) => {
                 if self.step(fit, dir * fit.visible as isize) {
-                    self.slide(tx.clock(), still, tx);
+                    self.glide(still, tx);
                 }
             }
             Move::Wheel(ev) => self.wheel(fit, ev, still, tx),
@@ -193,24 +201,34 @@ impl ListScroll {
             if ev.notch || self.wheel.abs() >= WHEEL_STEP {
                 let n = if on > 0.0 { 1 } else if on < 0.0 { -1 } else { 0 };
                 if self.step(fit, n) {
-                    self.slide(tx.clock(), still, tx);
+                    self.glide(still, tx);
                 }
             }
             return;
         }
         self.still = still;
-        let was = self.at(fit);
-        let at = (was + on).clamp(0.0, fit.last_first() as f32 * fit.pitch());
+        let was = (self.at(fit), self.over);
+        let to = was.0 + was.1 + on;
+        let at = to.clamp(0.0, fit.last_first() as f32 * fit.pitch());
         self.first = (at / fit.pitch()).round() as usize;
         self.pull = at - self.first as f32 * fit.pitch();
-        let held = !ev.momentum && ev.phase != GesturePhase::Ended;
-        let due = tx.clock() + if held { HELD_REST } else { REST };
-        self.moving = self.pull != 0.0;
+        match ev.phase {
+            GesturePhase::Began => self.held = !ev.momentum,
+            GesturePhase::Moved => self.held &= !ev.momentum,
+            GesturePhase::Ended => self.held = false,
+        }
+        if self.over != 0.0 && ev.momentum {
+            // Let go past an end: it springs back, whatever speed the fingers left behind.
+            return tx.live_only();
+        }
+        let due = tx.clock() + if self.held { HELD_REST } else { REST };
+        self.over = if self.held || ev.phase == GesturePhase::Ended { to - at } else { 0.0 };
+        self.moving = self.pull != 0.0 || self.over != 0.0;
         self.rest_at = self.moving.then_some(due);
         if self.moving {
             tx.wake_at(due);
         }
-        if at != was {
+        if (at, self.over) != was {
             tx.instant();
         } else {
             tx.live_only();
@@ -220,17 +238,32 @@ impl ListScroll {
     /// Settles the row on whole items a moment after a swipe. For the app's `poll`: true when
     /// there is something to draw. One check while nothing is scrolling.
     pub fn rest(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        let Some(due) = self.rest_at else { return false };
+        let Some(mut due) = self.rest_at else { return false };
+        if due == f64::INFINITY {
+            due = clock + SLIDE;
+            self.rest_at = Some(due);
+        }
         if clock + 1e-6 < due {
             tx.wake_at(due);
             return false;
         }
-        let off = self.pull != 0.0;
+        let off = self.pull != 0.0 || self.over != 0.0;
         self.settle();
         if off {
-            self.slide(clock, self.still, tx);
+            self.slide();
+            self.glide(self.still, tx);
         }
         true
+    }
+
+    fn glide(&mut self, still: bool, tx: &mut Tx) {
+        if still {
+            self.settle();
+            tx.instant();
+        } else {
+            tx.animated();
+            tx.wake_after(std::time::Duration::ZERO);
+        }
     }
 }
 
@@ -289,8 +322,18 @@ pub fn arrow(l: &Look, dir: isize, label: &str, look: ArrowLook) -> El {
 /// a focus ring.
 pub fn window(fit: Fit, scroll: &ListScroll, keep: Option<usize>, items: Vec<El>) -> El {
     let r = scroll.range(fit);
-    let items = items.into_iter().enumerate().map(|(i, item)| if r.contains(&i) || keep == Some(i) { item } else { item.inert().a11y_hidden() });
-    let strip = row().key("strip").pin(Some(RING - scroll.at(fit)), Some(0.0), None, None).h_full().center_y().gap(fit.gap).children(items.collect::<Vec<_>>());
+    let items = items.into_iter().enumerate().map(|(i, item)| {
+        if r.contains(&i) || keep == Some(i) {
+            return item.opacity_motion(Curve::Instant);
+        }
+        // At rest not drawn at all: a wide one would show in the room for the ring.
+        let shown = if scroll.moving { 1.0 } else { 0.0 };
+        item.opacity(shown).opacity_motion(Curve::Instant).inert().a11y_hidden()
+    });
+    let mut strip = row().key("strip").pin(Some(RING - scroll.range(fit).start as f32 * fit.pitch() - scroll.pull()), Some(0.0), None, None).h_full().center_y().gap(fit.gap).children(items.collect::<Vec<_>>());
+    if scroll.moving {
+        strip = strip.motion(GLIDE);
+    }
     // At rest the edge is hard: nothing is cut there, and a focus ring shows whole.
     let soft = if scroll.moving { FADE } else { 0.0 };
     // Over the arrows, whose hover would cover the room for the ring.
@@ -466,17 +509,69 @@ mod tests {
                         assert!((s.at(fit) - (from.at(fit) - dx).clamp(0.0, end)).abs() < 0.001, "{fit:?} {from:?} {dx}: point for point");
                         // Whatever came last, even with no word of the fingers lifting.
                         let first = s.first;
-                        let wait = if phase == Ended || momentum { REST } else { HELD_REST };
-                        let moving = s.pull != 0.0;
+                        let wait = if phase == Began { HELD_REST } else { REST };
+                        let moving = s.moving;
+                        assert_eq!(moving, s.pull() != 0.0);
                         assert!(!s.rest(wait - 0.01, &mut Tx::default()), "not while it may go on");
                         assert_eq!(s.rest(wait, &mut Tx::default()), moving);
                         assert_eq!((s.first, s.pull, s.moving), (first, 0.0, moving), "{fit:?} {from:?} {dx}: slides to whole items");
+                        assert!(!s.rest(wait, &mut Tx::default()) && !s.rest(wait + SLIDE - 0.01, &mut Tx::default()), "still sliding");
                         assert_eq!(s.rest(wait + SLIDE, &mut Tx::default()), moving);
                         assert_eq!((s.first, s.moving, s.rest_at), (first, false, None), "{fit:?} {from:?} {dx}: and is done");
                     }
                 }
             }
         }
+    }
+
+    /// Fingers that lie still keep the row where they have it, and lifting them settles it.
+    #[test]
+    fn resting_fingers_keep_the_row() {
+        use GesturePhase::{Began, Ended, Moved};
+        let fit = Fit::new(10, 4, SIDE, 0.0);
+        let mut s = ListScroll::default();
+        let mut tx = Tx::default();
+        s.go(fit, swipe(-20.0, Began, false), false, &mut tx);
+        s.go(fit, swipe(-2.0, Moved, false), false, &mut tx);
+        assert!(!s.rest(1.0, &mut tx) && s.at(fit) == 22.0);
+        s.go(fit, swipe(0.0, Ended, false), false, &mut tx);
+        assert!(s.rest(REST, &mut tx) && s.at(fit) == 28.0);
+    }
+
+    /// Past an end the row gives under the fingers, less and less, and the way back starts at once.
+    /// Momentum just stops there.
+    #[test]
+    fn the_ends_give_a_little() {
+        use GesturePhase::{Began, Ended, Moved};
+        let fit = Fit::new(6, 4, SIDE, 0.0);
+        let mut s = ListScroll::default();
+        let mut tx = Tx::default();
+        s.go(fit, swipe(10.0, Began, false), false, &mut tx);
+        let a = s.pull();
+        s.go(fit, swipe(30.0, Moved, false), false, &mut tx);
+        let b = s.pull();
+        assert!(-GIVE < b && b < a && a < 0.0 && (b - a).abs() < 30.0 && s.range(fit) == (0..4), "{a} {b}");
+        s.go(fit, swipe(-45.0, Moved, false), false, &mut tx);
+        assert_eq!(s.pull(), 5.0, "40 back to the end, and 5 on");
+        s.go(fit, swipe(500.0, Moved, false), false, &mut tx);
+        s.go(fit, swipe(0.0, Ended, false), false, &mut tx);
+        assert!(s.pull() < b, "it does not jump back as they lift");
+        s.go(fit, swipe(60.0, Moved, true), false, &mut tx);
+        assert!(s.rest(REST, &mut tx) && s.moving && s.pull() == 0.0 && s.first == 0, "it springs back, whatever comes after");
+        s.go(fit, swipe(-900.0, Moved, true), false, &mut tx);
+        assert_eq!((s.first, s.pull()), (2, 0.0));
+    }
+
+    /// Reduce motion: the row is on whole items at once, with nothing left to do.
+    #[test]
+    fn it_does_not_slide_when_motion_is_reduced() {
+        let fit = Fit::new(10, 4, SIDE, 0.0);
+        let mut s = ListScroll::default();
+        s.go(fit, Move::Page(1), true, &mut Tx::default());
+        assert_eq!((s.first, s.moving, s.rest_at), (4, false, None));
+        s.go(fit, swipe(-20.0, GesturePhase::Ended, false), true, &mut Tx::default());
+        assert!(s.rest(REST, &mut Tx::default()));
+        assert_eq!((s.first, s.pull, s.moving), (5, 0.0, false));
     }
 
     #[test]

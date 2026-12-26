@@ -279,6 +279,10 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     let x = rect_of(&rt, &watched).unwrap()[0];
     assert!((x - (x0 - 2.0 * DOT_SIZE)).abs() < 0.1, "at rest on whole dots: {x0} to {x}");
     assert_eq!(visible_space_ids(&rt), &ids[4..8]);
+    for id in &ids {
+        let e = info_of(&rt, &format!("space-{}", id.0)).unwrap();
+        assert_eq!(e.opacity, if e.inert { 0.0 } else { 1.0 }, "at rest nothing shows of a dot out of view");
+    }
 
     // 5. Manual scroll MUST stay put across unrelated UI activity (selecting tabs, idle frames).
     assert_eq!(rt.state.b.active_space, ids[0], "Space 0 is active while scrolled to offset 4");

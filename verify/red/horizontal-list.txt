@@ -1,27 +1,36 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib horizontal_list::
-# defect: crates/ui/src/horizontal_list.rs:179 edit: an arrow passes over an item
+# defect: crates/ui/src/horizontal_list.rs:187 edit: an arrow passes over an item
 # exit: 101
-# digest: e4cea590be0470fa
-FAIL  horizontal-list. a planted defect made the check fail at crates/ui/src/horizontal_list.rs:179: edit: an arrow passes over an item (exit 101)
-running 6 tests
-.... 4/6
+# digest: 780a6d62ce78d6fa
+FAIL  horizontal-list. a planted defect made the check fail at crates/ui/src/horizontal_list.rs:187: edit: an arrow passes over an item (exit 101)
+running 9 tests
+...... 6/9
+horizontal_list::tests::it_does_not_slide_when_motion_is_reduced --- FAILED
 horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends --- FAILED
 .
 failures:
 
+---- horizontal_list::tests::it_does_not_slide_when_motion_is_reduced stdout ----
+
+thread 'horizontal_list::tests::it_does_not_slide_when_motion_is_reduced' (20879729) panicked at crates/ui/src/horizontal_list.rs:571:9:
+assertion `left == right` failed
+  left: (5, false, None)
+ right: (4, false, None)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
 ---- horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends stdout ----
 
-thread 'horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends' (20649054) panicked at crates/ui/src/horizontal_list.rs:433:21:
-assertion `left == right` failed: Fit { total: 3, visible: 1, side: 28.0, gap: 0.0 } ListScroll { first: 0, pull: 0.0, wheel: 0.0, moving: false, rest_at: None, still: false } 1
+thread 'horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends' (20879727) panicked at crates/ui/src/horizontal_list.rs:477:21:
+assertion `left == right` failed: Fit { total: 3, visible: 1, side: 28.0, gap: 0.0 } ListScroll { first: 0, pull: 0.0, over: 0.0, wheel: 0.0, moving: false, held: false, rest_at: None, still: false } 1
   left: (2, 0.0)
  right: (1, 0.0)
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     horizontal_list::tests::arrows_and_steps_go_a_full_set_and_stop_at_the_ends
+    horizontal_list::tests::it_does_not_slide_when_motion_is_reduced
 
-test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`
