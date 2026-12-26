@@ -4,7 +4,7 @@
 
 The first build downloads the CEF binary distribution (~300 MB) into `/Users/Shared/lointain/cef-cache` (shared across checkouts). Debug builds (`scripts/run.sh`) use bundle ID `app.lointain.browser.dev` (`Lointain Dev`), skip Sparkle, and keep data in `~/Library/Application Support/Lointain-Dev` so you can run a dev build side by side with an installed release.
 
-To point the CLI at a running dev build:
+Debug builds have a command line, for driving and checking Lointain while you work on it (`lointain --help` lists it). The released app has none: it refuses every command, and its socket answers only the agent it started itself. To point it at a running dev build:
 
 ```sh
 LOINTAIN_HOME="$HOME/Library/Application Support/Lointain-Dev" \

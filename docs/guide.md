@@ -32,7 +32,6 @@ A Space is a context. Inside it, folders are the single way to group tabs.
 - **Kept vs. regular folders.** **Kept folders** hold links that stay, like bookmarks. **Regular folders** hold live tabs for a task you are doing now. Drag a regular folder into Kept to save every tab, or let it go when finished.
 - **Whole-folder actions.** Right-click a folder or open it in **⌘T** to colour it, split two of its tabs, duplicate it, close its tabs, or search inside it. **Keep** moves it above the line, and again moves it back. **Ungroup** leaves its tabs loose.
 - **Ask your agent.** Type a task in **⌘T** and press **⌥↵**: Lointain runs the [Claude Code](https://code.claude.com/docs/en/setup) you already have, and it works beside you, in a small pill over the page that you can put out of the way. See [Ask your agent](#ask-your-agent).
-- **Agent folders.** Agents can also open a scoped regular folder via the CLI without stealing focus. When the run finishes, the folder waits in your sidebar and **⌘T** for you to **Keep** or **Let go**.
 - **The shelf.** Folders and Spaces you let go of leave the sidebar whole and wait in **⌘T → Shelf**, in one list with the tabs you closed. Find them by name, tab title, or address; **Enter** restores, **⌘⌫** deletes for good. The Space's right-click menu opens it too. Folders and Spaces stay 30 days, or as long as you choose in Settings → General (`[shelf] keep_days`); closed tabs stay until you quit. A closed page with text typed in it comes back with the text for 10 minutes (the last five).
 
 ![Lointain command bar scoped to a folder alongside kept folders and a finished Claude agent folder](images/folders.png)
@@ -47,7 +46,7 @@ Type what you want done in **⌘T** and press **⌥↵** (or click **Ask your ag
 - **What you see.** A pill at the page's foot says what it is doing. Minimize it and it goes to a line in the sidebar (or the top strip, with the sidebar hidden); it grows back by itself with a question or its answer, and never takes the keyboard. **⌥↵** opens it: go to its tabs with **⌘1** to **⌘9**, stop it, answer in your own words, or type to add to the task while it works. A question waits for you, up to a day. The tabs it opens are in a folder named after the task; its icon marks the tab it is on. Its folder sits under your own tabs, and **⌘1** to **⌘9** in the sidebar never count its tabs. Close the answer and the folder goes to the shelf, with Undo; the tab you are looking at stays.
 - **Asking again.** While it works, **⌥↵** in the bar adds to its task and **⌥⇧↵** makes it the next one. What waits is lost if Lointain quits, and **Stop** drops it. Each request can contain up to 2,000 characters.
 - **Downloads.** Pages the run works in save nothing. A page it left behind saves again once you click or type in it, or send it somewhere yourself.
-- **Not in private browsing.** To switch it off: Settings → General, or `lointain config set agents.ask false`.
+- **Not in private browsing.** To switch it off: Settings → General.
 
 Lointain is not made or endorsed by Anthropic.
 
@@ -96,9 +95,9 @@ cd lointain
 scripts/install.sh
 ```
 
-`scripts/install.sh` builds a release copy into `/Applications/Lointain.app` (matching every CLI and config path in these docs). Update later with `git pull && scripts/install.sh`. Add the CLI to your `PATH` with `/Applications/Lointain.app/Contents/MacOS/lointain install-cli`. Pick Lointain in **System Settings → Desktop & Dock → Default web browser** to open links from other apps in Lointain. To try an isolated dev build without touching `/Applications`, run `scripts/run.sh` instead (see [Development](development.md)).
+`scripts/install.sh` builds a release copy into `/Applications/Lointain.app`. Update later with `git pull && scripts/install.sh`. Pick Lointain in **System Settings → Desktop & Dock → Default web browser** to open links from other apps in Lointain. To try an isolated dev build without touching `/Applications`, run `scripts/run.sh` instead (see [Development](development.md)).
 
-Homebrew (requires **macOS Sonoma 14+**) installs the app, strips quarantine, and links the `lointain` CLI:
+Homebrew (requires **macOS Sonoma 14+**) installs the app and strips quarantine:
 
 ```sh
 brew tap Wysnard/lointain https://github.com/Wysnard/lointain

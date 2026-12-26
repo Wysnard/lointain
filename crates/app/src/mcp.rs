@@ -42,7 +42,7 @@ pub fn token(file: Option<&str>, from_env: Option<RunToken>) -> Result<RunToken,
         None => from_env.unwrap_or_else(|| RunToken::from("")),
     };
     if token.is_empty() {
-        return Err("lointain mcp needs a run token: set LOINTAIN_RUN_TOKEN (from `lointain folders new <name> --agent <who>`) or pass --token-file PATH".into());
+        return Err("lointain mcp needs a run token: Lointain starts it for the agent you ask from the bar".into());
     }
     Ok(token)
 }

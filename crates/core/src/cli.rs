@@ -350,6 +350,24 @@ pub fn is_cli_invocation(args: &[String]) -> bool {
     true
 }
 
+/// Whether this is a development build, the only kind with the command line for people.
+pub const DEV: bool = cfg!(debug_assertions);
+
+/// What the released app says to a command.
+pub const NO_COMMAND_LINE: &str = "Lointain has no command line: open the app instead";
+
+/// Whether a build runs `cmd`. The released app runs only `lointain mcp`, which it starts itself
+/// for the agent asked from the bar; the rest is for working on Lointain.
+pub fn runs(cmd: &Cmd, dev: bool) -> bool {
+    dev || matches!(cmd, Cmd::Mcp { .. })
+}
+
+/// Whether a build's socket answers `req`. The released app answers only a run it started, by its
+/// token, so no other program drives the browser through it.
+pub fn answers(req: &IpcRequest, dev: bool) -> bool {
+    dev || matches!(req, IpcRequest::AsAgent { .. })
+}
+
 /// Parses CLI arguments (excluding argv[0]).
 pub fn parse_args(args: &[String]) -> Result<ParsedCli, String> {
     let mut global = GlobalOpts::with_defaults();
@@ -2076,6 +2094,24 @@ mod tests {
         assert!(is_cli_invocation(&s(&["tabs"])));
         assert!(is_cli_invocation(&s(&["--json", "status"])));
         assert!(is_cli_invocation(&s(&["--headless", "snapshot", "https://example.com"])));
+    }
+
+    #[test]
+    fn the_released_app_runs_only_its_own_agents_tools() {
+        let mcp = parse_args(&s(&["mcp", "--token-file", "/tmp/t"])).unwrap().cmd;
+        assert!(runs(&mcp, false) && runs(&mcp, true));
+        for args in [&["status"][..], &["--help"], &["mcp", "--help"], &["folders", "new", "x", "--agent", "claude"], &["install-cli"], &["--headless", "text", "https://example.com"]] {
+            let cmd = parse_args(&s(args)).unwrap().cmd;
+            assert!(!runs(&cmd, false), "{args:?}");
+            assert!(runs(&cmd, true), "{args:?}");
+        }
+        let tabs = || IpcRequest::Folder { cmd: FolderCmd::Tabs };
+        let agents = IpcRequest::AsAgent { token: "t".into(), req: Box::new(tabs()) };
+        assert!(answers(&agents, false) && answers(&agents, true));
+        for req in [IpcRequest::Status, IpcRequest::Shutdown, tabs()] {
+            assert!(!answers(&req, false), "{req:?}");
+            assert!(answers(&req, true), "{req:?}");
+        }
     }
 
     #[test]

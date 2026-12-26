@@ -64,7 +64,6 @@ Lointain is not made or endorsed by Anthropic.
 - [Everything it does](docs/guide.md): folders, split view, Link Preview, sleeping tabs, private browsing, extensions
 - [Keyboard shortcuts](docs/shortcuts.md)
 - [Settings, themes and Luau mods](docs/configuration.md)
-- [Command line, and folders for your own agents](docs/cli.md)
 - [Limits and roadmap](docs/limits.md)
 - [Development](docs/development.md): build, test, and the frame budgets every commit must meet
 - [Website](https://lointain.pages.dev/)
