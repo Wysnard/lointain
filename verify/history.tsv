@@ -6434,3 +6434,5 @@ ts	id	event	commit	hash	note	result
 2026-12-26T08:35:15Z	docs-routing-cache	sync	cca02590	7e875a48d933dc8b	review round 3: the fold counts every kind of line break as the block does; a preview lights every line a change wrote; reader and Copy did not change	holds
 2026-12-26T08:39:34Z	docs-routing-cache	run	9aa71ab4	71d15877600c8172	exit 0, 4.4 s	holds
 2026-12-26T08:39:39Z	docs-routing-cache	sync	9aa71ab4	71d15877600c8172	merged main (#169, #170): both sides' pages, scenes and sources are listed; routing and caches unchanged, 45 docs tests pass	holds
+2026-12-26T08:41:09Z	docs-routing-cache	run	444e3205	a48d1bd7ba24b4ca	exit 0, 4.5 s	holds
+2026-12-26T08:41:14Z	docs-routing-cache	sync	444e3205	a48d1bd7ba24b4ca	the export gives the copy icon only to a Copy button without words, with a test; routing and caches unchanged	holds

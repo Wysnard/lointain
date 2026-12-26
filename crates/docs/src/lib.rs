@@ -352,7 +352,8 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
                 "Clear search" => Some(("CLOSE", 14)),
                 "Delete" | "Remove from history" => Some(("TRASH", 16)),
                 "Copy link" => Some(("LINK", 15)),
-                "Copy" | "Copy config.toml" | "Copy tabs.rs" => Some(("COPY", 16)),
+                // A code block's, which is an icon alone: the agent's pill has one that is a word.
+                "Copy" | "Copy config.toml" | "Copy tabs.rs" if !rest[after_attr..].starts_with("><p") => Some(("COPY", 16)),
                 "Close tab" => Some(("CLOSE", 15)),
                 "Move to Space" => Some(("MOVE_SPACE", 15)),
                 "Split" | "Split with" => Some(("SPLIT", 15)),
@@ -752,6 +753,13 @@ mod tests {
     fn a_new_component_is_seen_however_it_is_written() {
         let src = "impl<'a, S: 'static> Slider<'a, S> {\n    pub fn new() -> Self {\n    }\n    pub fn view(self) -> El {\n    }\n}\nimpl Plain {\n    pub fn face(\n        self,\n    ) -> El {\n    }\n}\nimpl Quiet {\n    pub fn mark(self, draw: impl Fn() -> El) -> Self {\n    }\n    fn own(self) -> El {\n    }\n}\npub fn rule(\n    l: &Look,\n) -> El {\n}\npub fn ink(l: &Look) -> Color {\n}\nfn own() -> El {\n}\n";
         assert_eq!(drawn_in(src), (vec!["Slider".to_string(), "Plain".into()], vec!["rule".to_string()]));
+    }
+
+    #[test]
+    fn only_a_copy_button_without_words_gets_the_icon() {
+        let word = r#"<div class="a" aria-label="Copy"><p class="t">Copy</p></div><div class="b"></div>"#;
+        assert_eq!(inject_static_icons("agent-pill", word), word);
+        assert!(inject_static_icons("code-block", r#"<div class="a" aria-label="Copy"><div class="b"></div></div>"#).contains("<svg"));
     }
 
     #[test]
