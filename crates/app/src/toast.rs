@@ -115,6 +115,30 @@ fn on_control_focus_change(control: u8) -> impl Fn(&mut State, bool, &mut Tx) + 
     }
 }
 
+/// How what comes by itself over the page arrives: it rises from the page's bottom edge, `by`
+/// points, so it is seen to, and goes back down the same way; `still`, it is just there, then
+/// gone. It is solid all the way: Rune ends every exit with a fade, held here to the last
+/// hundredth, out of sight. For the layer that holds it, which leaves with it.
+pub(crate) fn rise(by: f32, still: bool) -> Transition {
+    let spring = rune::Spring::new(0.2, 0.0);
+    if still { Transition::none() } else { Transition::offset(0.0, by).fade_last(0.01).springs(rune::SpringPair::new(spring, spring)) }
+}
+
+/// How much further than out of sight it goes: the last points of a spring are its slowest.
+const BEYOND: f32 = 20.0;
+
+/// What the notice comes out of when it is not the page's edge, up from the window's: the upper
+/// edge of the agent's pill, or its card. It is cut there, as it is by its own window.
+pub fn edge(s: &State) -> Option<f32> {
+    let pill = crate::agent_pill::clearance(s);
+    (pill > 0.0).then(|| s.theme.layout.gutter + BOTTOM_INSET + pill - crate::agent_pill::GAP)
+}
+
+/// How tall the notice is, as last laid out.
+fn height(s: &State) -> f32 {
+    s.toast_measured_size.map_or(PILL_MIN_H, |m| m[1])
+}
+
 /// The toast pill element itself, shared by both the live overlay window (`inline: false`) and
 /// headless inline layer (`inline: true`). Shrink-wraps its true content width up to `max_w` so
 /// neither wide/CJK text nor narrow Latin text clips or leaves dead trailing space.
@@ -165,7 +189,6 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
         .with_dismiss(|b| b.on_focus_change(on_control_focus_change(1)));
     let p = n
         .view(if inline { None } else { Some(|p| p.system_material(rune::SystemMaterial::Glass)) })
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| {
             if s.toast.set_hovered_for(s.b.in_private(), inside) {
                 s.toast_last_clock = None;
@@ -180,7 +203,9 @@ fn pill(s: &State, l: &Look, pal: Colors, inline: bool, max_w: f32, reduced_moti
                 s.toast_measured_size = Some(sz);
             }
         });
-    Some(p)
+    // What is in it is there with it: left alone, Rune fades each of its parts in.
+    // It rides on the agent's box (`agent_pill::clearance`), on the same spring.
+    Some(p.instant_entrances().frame_motion(crate::agent_pill::GROW))
 }
 
 /// Inline bottom-center toast layer for headless snapshots and tests (`s.bar_inline`).
@@ -204,6 +229,7 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     Some(
         col()
             .key("toast-layer")
+            .transition(rise(height(s) + BOTTOM_INSET + g + BEYOND, cx.system_reduced_motion()))
             .w_full()
             .h_full()
             .pl(left + SIDE_MARGIN)
@@ -233,7 +259,9 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let Some(p) = pill(s, &l, pal, false, max_pill_width(card_w, cap(s)), reduced_motion) else {
         return el().w_full().h_full();
     };
-    col().w_full().h_full().justify_end().items_center().child(p)
+    // The window is no bigger than the notice, so it rises by its own height, out of the lower edge.
+    let layer = col().key("toast-layer").w_full().h_full().justify_end().items_center().child(p);
+    el().w_full().h_full().child(layer.transition(rise(height(s) + BEYOND, reduced_motion)))
 }
 
 #[cfg(test)]
@@ -263,6 +291,36 @@ mod tests {
         assert_eq!(tint.rect, pill.rect);
         let text = els.iter().position(|e| e.text.as_deref() == Some("Link copied")).expect("message");
         assert!(at("toast-tint") < text, "the tint draws under the message");
+    }
+
+    /// In its own window, no bigger than it is, the notice rises out of the lower edge, fills the
+    /// window, and is gone within the 220 ms the window stays up for (`place_toast`).
+    #[test]
+    fn in_its_own_window_the_notice_rises_to_fill_it_and_leaves_before_it_closes() {
+        use rune::{Env, Runtime};
+        let mut s = State::demo();
+        s.dismiss_toast();
+        let mut rt = Runtime::new(s, overlay_view, (202.0, 40.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0);
+        let top = |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("notice")).map(|e| (e.rect[1], e.opacity));
+        rt.update(|s, tx| {
+            s.notify_success("Link copied");
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+        let (first, solid) = top(&rt).expect("drawn");
+        assert!(first > 20.0 && solid > 0.99, "it starts under the edge: {first} {solid}");
+        rt.frame(0.5);
+        assert!(top(&rt).unwrap().0.abs() < 0.5, "at rest it fills the window: {:?}", top(&rt));
+        rt.update(|s, tx| {
+            s.dismiss_toast();
+            tx.animated();
+        });
+        for _ in 0..13 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(top(&rt).is_none_or(|(y, _)| y > 38.0), "out of the window by then: {:?}", top(&rt));
     }
 
     #[test]

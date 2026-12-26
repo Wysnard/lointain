@@ -18,7 +18,7 @@ use lointain_core::link_preview::is_web_url;
 use lointain_core::url;
 use lointain_engine::{Command, ContextMenuItem, PageContextMenu};
 use lointain_ui::menu::{self as kit, MenuItem};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Spring, Transition, Tx, el};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el};
 
 use crate::icons;
 use crate::state::State;
@@ -1577,7 +1577,7 @@ pub fn settle_focus(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
-    let root = el().w_full().h_full().key("page-menu-root");
+    let root = el().w_full().h_full().key("page-menu-root").transition(Transition::none());
     let Some(menu) = &s.page_menu else {
         return root;
     };
@@ -1588,7 +1588,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     let (win_w, win_h) = cx.window_size();
     let reduced_transparency = cx.system_reduced_transparency();
-    let reduced_motion = cx.system_reduced_motion();
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
 
     let w = menu_width(win_w);
@@ -1653,15 +1652,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         card = card.active_descendant(format!("page-menu-item-{}", menu.sel));
     }
 
-    let dur = s.theme.motion.bar;
-    if dur > 0.0 && !reduced_motion {
-        let enter = Transition::scale(0.975).combined(Transition::opacity());
-        card = card
-            .transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(Spring::new((dur * 0.65).max(0.08), 0.0), Spring::new(0.08, 0.0));
-    } else {
-        card = card.transition(Transition::none());
-    }
+    // There at once where it was asked for, and gone at once.
+    card = card.instant_changes().transition(Transition::none());
 
     root.on_press(|s: &mut State, tx: &mut rune::Tx| s.close_page_menu(tx)) // sweep: allow, paired with modal dismissal above
         .on_secondary_press(|s: &mut State, _, tx| s.close_page_menu(tx))

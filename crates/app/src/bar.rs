@@ -8,7 +8,7 @@ use lointain_core::commands::{Action, Item, Kind, Target};
 use lointain_core::TabId;
 use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Spring, Transition, Tx, col, el, icon, memo};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, memo};
 
 // How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
@@ -273,7 +273,8 @@ pub fn group_heading_keys(g: &str, occ: usize) -> (String, String) {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let l = look(s);
     cx.focus_ring(2.0, 2.0, l.accent);
-    let root = col().w_full().h_full().key("bar-root");
+    // Opened with a key, whatever is here is there at once, whole, and gone at once.
+    let root = col().w_full().h_full().key("bar-root").transition(Transition::none()).instant_entrances().child_exit(Transition::none());
     if !s.bar.open {
         if s.confirm.is_some() {
             return crate::confirm::view(s, cx);
@@ -294,9 +295,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             return root;
         }
         let (win_w, win_h) = cx.window_size();
-        return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency(), cx.system_reduced_motion()));
+        return root.child(crate::find::view(s, &l, win_w, win_h, cx.system_reduced_transparency()));
     }
     if s.bar.mode == BarMode::Agent {
+        // The card grows out of the pill (`agent_pill::grow`).
         return root.child(crate::agent_pill::card(s, &l, cx.window_size(), cx.system_reduced_motion()));
     }
     let scoped = s.bar.scope.as_ref();
@@ -741,7 +743,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let task = crate::agent_task::busy_in(s, s.b.active_space).and_then(|f| s.b.current().folder(f)).and_then(|f| f.task.as_ref()).map(|t| t.words.as_str());
         bar = bar.agent(ask_strip(&l, look_key, to_agent, if busy { task } else { to_agent.then_some(words) }, busy));
     }
-    let mut panel = bar.view()
+    let panel = bar.view()
         .on_press(|_s: &mut State| {})
         .on_layout(|s: &mut State, r: [f32; 4]| {
             s.bar.card_rect = Some(r);
@@ -749,15 +751,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // A modal, so its `autofocus` field takes the keys as the bar opens: type right away.
         // Clicking outside or Escape closes it.
         .modal_tx(true, |s: &mut State, tx| s.close_bar(tx)); // sweep: allow, one of a pair with the scrim's close below, both on a click outside: either alone still closes; a_click_outside_closes_the_bar checks the pair
-    let d = s.theme.motion.bar;
-    if d > 0.0 && !cx.system_reduced_motion() {
-        let enter = Transition::offset(0.0, -6.0).combined(Transition::scale(0.985)).combined(Transition::opacity());
-        panel = panel
-            .transition(Transition::asymmetric(enter, Transition::opacity()))
-            .transition_motion(Spring::new(d, 0.0), Spring::new((d * 0.6).max(0.01), 0.0));
-    } else {
-        panel = panel.transition(Transition::none());
-    }
 
     // Lighten the scrim while previewing a space colour or transparency row so the live frame
     // wash behind the bar is easy to judge before pressing Enter.
@@ -2216,32 +2209,17 @@ mod tests {
         assert!(rt_elems.iter().all(|e| e.backdrop_blur == 0.0), "reduced transparency disables backdrop blur");
         rt.set_system_reduced_transparency(false);
 
-        // 3. Restrained entrance transition under normal motion vs instant under reduced motion.
-        let mut s_anim = State::demo();
-        s_anim.bar_inline = true;
-        let mut rt_anim = Runtime::new(s_anim, view, (1320.0, 860.0), Env::new(true, 1.0));
-        rt_anim.frame(0.0);
-        rt_anim.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt_anim.frame(1.0 / 60.0);
-        let anim_bar = rt_anim.elements().into_iter().find(|e| e.key.as_deref() == Some("bar")).expect("animating bar");
-        assert!(anim_bar.opacity < 0.99 && anim_bar.scale < 0.999 && anim_bar.scale >= 0.984,
-            "normal motion uses restrained fade+scale entrance: opacity={} scale={}", anim_bar.opacity, anim_bar.scale);
-        assert!((anim_bar.rect[1] - anim_bar.target[1]).abs() <= 6.5,
-            "restrained vertical travel stays within 6pt: rect={:?} target={:?}", anim_bar.rect, anim_bar.target);
-
-        let mut s_rm = State::demo();
-        s_rm.bar_inline = true;
-        let mut rt_rm = Runtime::new(s_rm, view, (1320.0, 860.0), Env::new(true, 1.0));
-        rt_rm.set_system_reduced_motion(true);
-        rt_rm.frame(0.0);
-        rt_rm.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
-        rt_rm.frame(1.0 / 60.0);
-        let rm_elems = rt_rm.elements();
-        let rm_bar = rm_elems.iter().find(|e| e.key.as_deref() == Some("bar")).expect("reduced-motion bar");
-        assert!((rm_bar.opacity - 1.0).abs() < 1e-3, "reduced motion opens at full opacity: {}", rm_bar.opacity);
-        assert!((rm_bar.scale - 1.0).abs() < 1e-3, "reduced motion opens at scale 1.0: {}", rm_bar.scale);
-        assert_eq!(rm_bar.rect, rm_bar.target, "reduced motion opens with no y-offset travel");
-        assert!(rm_elems.iter().any(|e| e.focused && e.path.contains(INPUT)), "input still takes focus under reduced motion");
+        // 3. Opened with a key, it is there on the first frame, whole, with the caret in it.
+        let mut s_key = State::demo();
+        s_key.bar_inline = true;
+        let mut rt_key = Runtime::new(s_key, view, (1320.0, 860.0), Env::new(true, 1.0));
+        rt_key.frame(0.0);
+        rt_key.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        rt_key.frame(1.0 / 60.0);
+        let key_elems = rt_key.elements();
+        let first = key_elems.iter().find(|e| e.key.as_deref() == Some("bar")).expect("the bar on the first frame");
+        assert!(first.opacity > 0.99 && first.scale == 1.0 && first.rect == first.target, "it is just there: {first:?}");
+        assert!(key_elems.iter().any(|e| e.focused && e.path.contains(INPUT)), "and takes the keys");
 
         // 4. Private Night and Danger confirmation preserve contextual verbs and markers.
         let mut s_priv = State::demo();

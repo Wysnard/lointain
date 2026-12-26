@@ -7,7 +7,7 @@ use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::button::Button;
 use lointain_ui::dialog::Dialog;
-use rune::{App, AppSpec, ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{App, AppSpec, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, el};
 
 use crate::{Docs, app, live_bar, pages};
 
@@ -289,8 +289,12 @@ fn dialog() {
     struct Asked {
         closed: u32,
         answered: u32,
+        away: bool,
     }
-    let spec = AppSpec::new("dialog", (600.0, 400.0), Asked::default, |_: &Asked, _| {
+    let spec = AppSpec::new("dialog", (600.0, 400.0), Asked::default, |s: &Asked, _| {
+        if s.away {
+            return el().w_full().h_full();
+        }
         let t = Theme::default_theme();
         let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
         Dialog::new(&l, "ask", "Let go of Italy trip?")
@@ -308,6 +312,19 @@ fn dialog() {
     rt.pointer_up(5.0, 5.0);
     rt.frame(1.0);
     assert_eq!((rt.state.closed, rt.state.answered), (1, 1), "a press on the page closes it");
+
+    // Asked for, it is whole on its first frame and gone on the one that closes it.
+    let away = |rt: &mut Runtime<Asked>, on: bool| {
+        rt.update(|s, tx| {
+            s.away = on;
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+        rt.elements().into_iter().filter(|e| e.path.contains("ask-scrim") && e.opacity > 0.0).map(|e| e.opacity).collect::<Vec<_>>()
+    };
+    assert!(away(&mut rt, true).is_empty(), "nothing of it stays to fade");
+    let back = away(&mut rt, false);
+    assert!(!back.is_empty() && back.iter().all(|o| *o > 0.99), "{back:?}");
 }
 
 // ---- Messages -----------------------------------------------------------------------------------

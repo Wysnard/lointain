@@ -21,7 +21,7 @@
 //! Idle cost: `step` and `blend` are one `Option` check each; nothing is built while no swipe runs.
 
 use lointain_core::SpaceId;
-use rune::{El, GesturePhase, Tx, WheelEvent, col, el, row};
+use rune::{El, GesturePhase, Transition, Tx, WheelEvent, col, el, row};
 
 use crate::look::Look;
 use crate::state::State;
@@ -465,13 +465,16 @@ pub fn blend(s: &State) -> Option<String> {
 /// little, with the Space it uncovers beside it. At rest the wrapper draws nothing of its own.
 pub fn pane(s: &State, l: &Look, pane: El) -> El {
     let sw = &s.space_swipe;
-    let mut area = col().key("space-pane-area").w_full().min_h(0.0).grow(1.0);
+    // Each Space in a box of its own: a switch takes all of the old one away at once, with whatever
+    // was still leaving it, and the new one is there whole.
+    let mut area = col().key("space-pane-area").w_full().min_h(0.0).grow(1.0).child_exit(Transition::none());
+    let of = |pane: El| col().key(format!("space-of-{}", s.b.active_space.0)).w_full().min_h(0.0).grow(1.0).transition(Transition::none()).child(pane);
     if sw.dx == 0.0 {
-        return area.child(pane);
+        return area.child(of(pane));
     }
     let w = width(s);
     let p = (sw.dx.abs() / w).clamp(0.0, 1.0);
-    area = area.child(pane.offset(sw.dx, 0.0).opacity(1.0 - p * FADE));
+    area = area.child(of(pane.offset(sw.dx, 0.0).opacity(1.0 - p * FADE)));
     if let Some(id) = sw.toward.filter(|_| sw.dx.signum() == sw.side) {
         // Content padded 10 on each side: one sidebar width apart leaves the usual 20 between.
         let x = if sw.dx < 0.0 { sw.dx + w } else { sw.dx - w };

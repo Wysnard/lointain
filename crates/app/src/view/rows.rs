@@ -8,7 +8,8 @@ use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
 use crate::state::State;
 
 use super::pins::insert_line_color;
-use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover};
+use super::row_motion::{self, Arrival};
+use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover, sidebar_on_right};
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
@@ -252,7 +253,10 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.hover_preview.highlights(id)) << 19)
         | (u32::from(s.failed.contains(&id)) << 20)
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
-        | (u32::from(crate::agent_task::working(s, id)) << 22);
+        | (u32::from(crate::agent_task::working(s, id)) << 22)
+        | (u32::from(s.row_motion.borrow().beat_of_tab(id)) << 23)
+        | ((s.row_motion.borrow().arrival_of(id) as u32) << 26)
+        | (u32::from(s.row_motion.borrow().went_out(id)) << 28);
     let version = (
         look_key,
         s.theme.layout.row_height.to_bits(),
@@ -452,12 +456,23 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         // Dim every selected source tab in place during a multi-tab drag (`.moving .selected`).
         r = r.opacity(0.53);
     }
-    let r = drag::source(r, id);
+    // Its icon, title and buttons are there with it: left alone, Rune fades each of them in.
+    let mut r = drag::source(r, id).instant_entrances().child_exit(Transition::none());
+    if active || s.row_motion.borrow().went_out(id) {
+        r = r.motion(rune::Spring::NONE);
+    }
     let cell = ui_sidebar::tab_cell(r, is_first, nested);
     let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
-    // Only the tab a drop just landed slides in: a space switch or split merge snaps cleanly
-    // without cross-fading overlapping labels.
-    if s.landed == Some(id) { cell.transition(Transition::offset(0.0, -6.0).combined(Transition::opacity())) } else { cell.transition(Transition::none()) }
+    // A row sets off a beat after the one above it, and a new one arrives in its own way: a drop,
+    // a space switch and a split merge are simply there (`row_motion.rs`).
+    let motion = s.row_motion.borrow();
+    let arrival = if s.drag.is_some() { Arrival::Whole } else { motion.arrival_of(id) };
+    let cell = cell
+        .frame_motion(row_motion::after(motion.beat_of_tab(id)))
+        .transition(row_motion::arrive(arrival, s.theme.layout.sidebar_width, sidebar_on_right(s)));
+    // Moved to a folder or another section without the mouse, it travels there from its old
+    // place. A dragged row does not: the hand has already brought it.
+    if s.drag.is_some() { cell } else { cell.matched(format!("row-{}", id.0)).matched_motion(row_motion::ROW) }
 }
 
 /// The open row-height slot where a dragged tab will land in today's list: transparent room so

@@ -180,6 +180,31 @@ fn ordinary_click_navigates_one_page_immediately_even_when_open_with_no_stray_me
 }
 
 #[test]
+fn the_panel_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes_it() {
+    let (mut rt, _) = app_with((1280.0, 1024.0), |_| {});
+    let tab = rt.state.b.current().active.unwrap();
+    let panel = |rt: &Runtime<State>| -> Vec<(String, [f32; 4], f32)> {
+        let els = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && e.path.contains("nav-history-popover"));
+        els.map(|e| (e.path, e.rect, e.opacity)).collect()
+    };
+    rt.update(|s, tx| {
+        s.nav_history.seed_open(tab, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 3);
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    let first = panel(&rt);
+    advance(&mut rt, 0.5);
+    assert!(!first.is_empty());
+    assert_eq!(first, panel(&rt));
+    rt.update(|s, tx| {
+        s.close_nav_history();
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(panel(&rt).is_empty());
+}
+
+#[test]
 fn selecting_entry_jumps_directly_in_same_tab_preserving_stack() {
     let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
     let tab = rt.state.b.current().active.unwrap();

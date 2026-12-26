@@ -237,6 +237,8 @@ pub struct State {
     /// The tab the last drop landed, which alone animates in (a space switch redraws every
     /// row, and they must not slide or fade then).
     pub landed: Option<TabId>,
+    /// The sidebar's rows as last drawn, and when each sets off (`view/row_motion.rs`).
+    pub row_motion: std::cell::RefCell<crate::view::row_motion::RowMotion>,
     /// The last move to another space, while its note can still undo it.
     pub undo: Option<crate::drag::Undo>,
     /// Compact confirmation popup for letting a Space go or deleting something for good.
@@ -588,6 +590,7 @@ impl State {
             restore_focus: None,
             drag: None,
             landed: None,
+            row_motion: Default::default(),
             undo: None,
             confirm: None,
             pending_move: None,

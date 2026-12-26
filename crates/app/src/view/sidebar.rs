@@ -11,6 +11,7 @@ use crate::look::Look;
 use crate::state::{BarMode, State};
 
 use super::agent_row;
+use super::row_motion;
 use super::pins::{insert_line_color, landing, pin_slot_style, pin_zone, pins, space_dot_near_item};
 use super::rows::{kept_tab_row, row_slot, split_row};
 use super::{address_cow, hand, icon_button, nav_sidebar_button, sidebar_on_right};
@@ -23,6 +24,7 @@ pub(super) fn sidebar(s: &State, l: &Look, reduced_transparency: bool, win_h: f3
 
 pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, win_h: f32, reduced_motion: bool, peeking: bool) -> El {
     let active = s.b.current().active;
+    row_motion::look(s, reduced_motion);
     let nav = active.and_then(|t| s.nav.get(&t)).copied().unwrap_or_default();
     let loading = s.b.active_tab().is_some_and(|t| t.loading);
 
@@ -281,6 +283,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     } else {
         None
     };
+    let first_row = rendered_rows.first().map(|r| r.1);
     let mut row_els: Vec<El> = Vec::with_capacity(rendered_rows.len() + 1);
     for (vis, &(raw, id)) in rendered_rows.iter().enumerate() {
         if own_row == Some(vis) && slot_vis.is_some() {
@@ -333,7 +336,10 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         .grow(1.0)
         .min_h(rows_h)
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx))
-        .child(col().w_full().children(row_els));
+        .child({
+            let motion = s.row_motion.borrow();
+            motion.leaving(col().w_full().frame_motion(motion.loose(first_row))).children(row_els)
+        });
     let rest = drag::list_target(
         s,
         "tab-list",
@@ -423,13 +429,17 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // The Space's own part (title to tab list) in one pane, which a sideways swipe slides
     // aside to bring in the next Space (`space_swipe.rs`); what is profile-wide stays put.
     let mut pane = ui_sidebar::space_pane().key("space-pane");
-    pane = pane.child(header);
+    if s.row_motion.borrow().whole() {
+        pane = pane.instant_entrances();
+    }
+    pane = pane.child(header.instant_entrances().child_exit(Transition::none()));
     // Everything under the Space's name and pins is one list with one scroll: kept rows, New tab,
     // the folders and the loose tabs. No part has a height or a scroll of its own, so a short
     // window shows less of the list, never a folder cut down to a sliver. Its edges fade while
     // rows hide under them.
-    let mut list = ui_sidebar::list()
+    let mut list = s.row_motion.borrow().leaving(ui_sidebar::list())
         .key("sidebar-scroll")
+        .motion(row_motion::ROW)
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
             // Less room (Downloads opened, a shorter window) may hide the tab you are on: the
             // next poll reveals it again. The view itself reads none of this.
@@ -460,13 +470,16 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         }
         list = list.child(kept);
     }
-    list = list.child(divider).child(new_tab);
+    let above = s.row_motion.borrow().new_tab();
+    list = list.child(divider.frame_motion(above)).child(new_tab.frame_motion(above));
     if let Some(rf) = reg_folders_el {
-        list = list.child(rf);
+        let first = sp.own_folders().next().map(|f| s.row_motion.borrow().folder(f.id, f.open));
+        list = list.child(rf.frame_motion(first.unwrap_or(above)));
     }
-    list = list.child(rest);
+    list = list.child(rest.frame_motion(s.row_motion.borrow().loose(first_row)));
     if let Some(agents) = agent_folders_section(s, l, active, reduced_motion) {
-        list = list.child(agents);
+        let first = sp.agent_folders().next().map(|f| s.row_motion.borrow().folder(f.id, f.open));
+        list = list.child(agents.frame_motion(first.unwrap_or(above)));
     }
     pane = pane.child(list);
     c = c.space(crate::space_swipe::pane(s, l, pane));
@@ -479,23 +492,20 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     // shifting layout, while non-eligible areas return None so drops there go nowhere.
     // While the sidebar has the keys, its foot lists them.
     let spaces_el = if s.sidebar_keys.is_on() { crate::sidebar_keys::legend(s, l) } else { spaces_bar(s, l, reduced_motion, has_ext_dock) };
-    let dots = if s.drag.is_some() {
-        drag::item_target(
-            s,
-            el().key("spaces-zone").w_full().mt(-2.0).pt(2.0).mb(-6.0).pb(6.0).child(spaces_el),
-            |_, _| true,
-            |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
-        )
-    } else {
-        spaces_el
-    };
+    // In the same box with or without a drag, so that it stays where it is as one starts.
+    let dots = drag::item_target(
+        s,
+        el().key("spaces-zone").w_full().mt(-2.0).pt(2.0).mb(-6.0).pb(6.0).child(spaces_el),
+        |_, _| true,
+        |s, it, p| space_dot_near_item(s, it, p.window_x, p.window_y).map(Spot::Space),
+    );
     // The agent of this Space, out of the way.
     c = c.under(crate::agent_pill::line(s, l).map(|line| drag::nowhere(s, line)));
     let mut c = c
         .foot(dots)
-        .over(crate::appearance::panel(s, l, reduced_transparency, win_h, reduced_motion).map(|p| drag::nowhere(s, p)))
-        .over(crate::site_info::panel(s, l, win_h, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
-        .over(crate::zoom::panel(s, l, reduced_motion, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::appearance::panel(s, l, reduced_transparency, win_h).map(|p| drag::nowhere(s, p)))
+        .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
+        .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, reduced_motion, peeking))
         .over(crate::spaces_footer::reorder_tooltip(s, l, reduced_motion))
         .view()
@@ -1028,8 +1038,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
         children.push(folder_editor_row(s, l));
     }
 
-    let zone = col()
-        .key("kept-zone")
+    let zone = s.row_motion.borrow().leaving(col().key("kept-zone").transition(Transition::none()))
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
@@ -1063,7 +1072,7 @@ fn agent_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_mot
     let sp = s.b.current();
     let own = sp.own_folders().count();
     let blocks: Vec<El> = sp.agent_folders().enumerate().map(|(i, f)| folder_block(s, l, f.id, own + i, active, reduced_motion)).collect();
-    (!blocks.is_empty()).then(|| col().key("agent-folders").multiselectable(true).w_full().shrink_by(0.0).children(blocks))
+    (!blocks.is_empty()).then(|| s.row_motion.borrow().leaving(col().key("agent-folders").transition(Transition::none())).multiselectable(true).w_full().shrink_by(0.0).children(blocks))
 }
 
 /// Regular-section folders rendered between `New tab` and loose regular tabs.
@@ -1088,8 +1097,7 @@ fn regular_folders_section(s: &State, l: &Look, active: Option<TabId>, reduced_m
     if creating_reg {
         children.push(folder_editor_row(s, l));
     }
-    let zone = col()
-        .key("regular-folders")
+    let zone = s.row_motion.borrow().leaving(col().key("regular-folders").transition(Transition::none()))
         .multiselectable(true)
         .w_full()
         .shrink_by(0.0)
@@ -1231,7 +1239,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             row_el = row_el.child(
                 ui_sidebar::folder_count(l, member_count)
                     .key(format!("folder-count-{}", fid.0))
-                    .transition(if reduced_motion { Transition::none() } else { Transition::opacity() }),
+                    .transition(Transition::none()),
             );
         }
 
@@ -1277,8 +1285,17 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         );
         el().w_full().py(drag::ROW_PAD_Y).child(row_el)
     };
+    // The row and the field that renames it take each other's place on one frame.
+    let header = header.instant_entrances().child_exit(Transition::none());
 
-    let mut block = col().key(format!("folder-block-{}", fid.0)).w_full().child(header);
+    let motion = s.row_motion.borrow();
+    let mut block = col()
+        .key(format!("folder-block-{}", fid.0))
+        .w_full()
+        .frame_motion(motion.folder(fid, is_open))
+        .transition(if dragging { Transition::none() } else { motion.open() })
+        .child(header);
+    block = motion.leaving(block);
     if !renaming_this
         && let Some(under) = agent_row::under(s, l, f, crate::agent_rows::running(s, f))
     {
@@ -1387,14 +1404,16 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         let mut children_box = col()
             .key(format!("folder-children-{}", fid.0))
             .w_full()
-            .transition(if reduced_motion || dragging {
-                Transition::none()
-            } else {
-                Transition::offset(0.0, -4.0).combined(Transition::opacity())
-            })
+            .transition(if dragging { Transition::none() } else { motion.open() })
             .children(child_els);
+        children_box = motion.leaving(children_box);
+        if motion.opening(fid) {
+            // Opened again before it had closed, it is not uncovered but grows back: nothing of
+            // it shows past its lower edge. At rest a lit row's shadow does.
+            children_box = children_box.clip_rounded(0.0);
+        }
         if !f.tabs.is_empty() {
-            children_box = children_box.child(ui_sidebar::folder_guide(l, own_color).key(format!("folder-guide-{}", fid.0)));
+            children_box = children_box.child(ui_sidebar::folder_guide(l, own_color).key(format!("folder-guide-{}", fid.0)).transition(Transition::none()));
         }
         let children_box = drag::list_target(
             s,
@@ -1424,7 +1443,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         );
         block = block.child(children_box);
     }
-    block
+    // Moved to another section without the mouse, the folder travels there with its rows.
+    if dragging { block } else { block.matched(format!("folder-{}", fid.0)).matched_motion(row_motion::ROW) }
 }
 
 fn spaces_bar(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {

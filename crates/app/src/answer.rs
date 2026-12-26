@@ -81,7 +81,6 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
         .fill(pal.bg.alpha(1.0))
         .edge((1.0, pal.border))
         .shade(Some(pal.shadow))
-        .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
         .on_press(|_: &mut State| {})
         .child(header)
         .child(asked)
@@ -90,6 +89,9 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
 
     col()
         .key("confirm-scrim")
+        // Asked for: there at once and gone at once, as `Dialog::over` is.
+        .transition(Transition::none())
+        .instant_entrances()
         .w_full()
         .h_full()
         .center()

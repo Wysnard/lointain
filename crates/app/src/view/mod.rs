@@ -13,6 +13,7 @@ use crate::state::{BarMode, State};
 
 pub(crate) mod agent_row;
 mod pins;
+pub(crate) mod row_motion;
 mod rows;
 mod sidebar;
 
@@ -204,7 +205,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(rail);
     }
     if (s.nav_history.overlay_window.is_none() || !s.nav_history.overlay_attached)
-        && let Some(card) = crate::nav_history::panel(s, &l, (win_w, win_h), reduced_motion, true)
+        && let Some(card) = crate::nav_history::panel(s, &l, (win_w, win_h), true)
     {
         root = root.child(card);
     }

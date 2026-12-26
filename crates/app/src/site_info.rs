@@ -617,7 +617,7 @@ fn perm_icon(p: SitePermission) -> &'static rune::Icon {
 
 /// Renders the compact `232pt` Site Information & Permissions panel strictly inside the sidebar
 /// (`10pt` left/right inset, `6pt` below the address pill).
-pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: bool) -> Option<El> {
+pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
     let info = s.site_info.as_ref()?;
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP };
     // Reserve bottom clearance so compact 720×480 windows never overlap the sidebar space footer.
@@ -978,11 +978,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, reduced_motion: bool, peeking: boo
         .key("site-info")
         .pin(Some(PANEL_INSET_X), Some(panel_top), Some(PANEL_INSET_X), None)
         .on_background_press(|_: &mut State| {})
-        .transition(if reduced_motion {
-            Transition::none()
-        } else {
-            Transition::offset(0.0, -5.0).combined(Transition::opacity())
-        });
+        .transition(Transition::none());
 
     Some(card)
 }

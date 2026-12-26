@@ -69,6 +69,8 @@ mod pins;
 mod random_sequences;
 #[path = "ui_flows/recovery.rs"]
 mod recovery;
+#[path = "ui_flows/row_motion.rs"]
+mod row_motion;
 #[path = "ui_flows/selection_drag.rs"]
 mod selection_drag;
 #[path = "ui_flows/settings.rs"]

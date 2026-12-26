@@ -7,10 +7,34 @@ use lointain_engine::Event;
 use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
 
+fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
+    use lointain_engine::PageContextMenu;
+    PageContextMenu {
+        req,
+        tab,
+        pos: [300.0, 200.0],
+        page_x: 300,
+        page_y: 200,
+        private: false,
+        can_back: false,
+        can_forward: false,
+        is_loading: false,
+        zoom_percent: 100,
+        zoom_can_in: true,
+        zoom_can_out: true,
+        page_url: "https://example.com".into(),
+        link_url: String::new(),
+        source_url: String::new(),
+        selection_text: String::new(),
+        is_editable: false,
+        has_image: false,
+        media_type: 0,
+        native_items: vec![],
+    }
+}
+
 #[test]
 fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
-    use lointain_engine::PageContextMenu;
-
     let kinds = ["bar", "find", "confirm", "switcher", "tab_menu", "page_menu"];
     for a in kinds {
         for b in kinds {
@@ -45,28 +69,7 @@ fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
                         right_click_key(rt, &format!("tab-{}", active_tab.0));
                     }
                     "page_menu" => {
-                        let ctx = PageContextMenu {
-                            req,
-                            tab: active_tab.0,
-                            pos: [300.0, 200.0],
-                            page_x: 300,
-                            page_y: 200,
-                            private: false,
-                            can_back: false,
-                            can_forward: false,
-                            is_loading: false,
-                            zoom_percent: 100,
-                            zoom_can_in: true,
-                            zoom_can_out: true,
-                            page_url: "https://example.com".into(),
-                            link_url: String::new(),
-                            source_url: String::new(),
-                            selection_text: String::new(),
-                            is_editable: false,
-                            has_image: false,
-                            media_type: 0,
-                            native_items: vec![],
-                        };
+                        let ctx = page_menu_at(req, active_tab.0);
                         let _ = rt.state.open_page_menu(ctx, &mut tx);
                     }
                     _ => unreachable!(),
@@ -249,4 +252,377 @@ fn scenario_10_multi_overlay_teardown_race() {
     }
     assert!(rt2.state.queued_moves.is_empty(), "queued_moves must drain once Command Bar closes");
     assert_state_invariants(&rt2.state, "scenario_10 cmd+t bar not hijacked");
+}
+
+/// How far down `key` is and how solid, on each of `n` frames, while it is drawn.
+fn seen(rt: &mut rune::Runtime<lointain::state::State>, key: &str, n: usize) -> Vec<(f32, f32)> {
+    let mut out = vec![];
+    for _ in 0..n {
+        rt.frame(1.0 / 60.0);
+        out.extend(rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| (e.rect[1], e.opacity)));
+    }
+    out
+}
+
+/// Where `key` is and how large, on each of `n` frames; it must be solid on every one.
+fn boxes(rt: &mut rune::Runtime<lointain::state::State>, key: &str, n: usize) -> Vec<[f32; 4]> {
+    let mut out = vec![];
+    for _ in 0..n {
+        rt.frame(1.0 / 60.0);
+        out.extend(rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| {
+            assert!(e.opacity > 0.99, "{key} fades: {}", e.opacity);
+            e.rect
+        }));
+    }
+    out
+}
+
+#[test]
+fn a_notice_rises_from_the_pages_edge_and_goes_back_down_solid() {
+    let mut rt = crate::common::run_scene("demo", crate::common::STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    seen(&mut rt, "", 10);
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    let up = seen(&mut rt, "notice", 40);
+    let rest = up[39].0;
+    assert!(up[0].0 > rest + 20.0, "it comes from below: {up:?}");
+    assert!(up.windows(2).all(|w| w[1].0 <= w[0].0 + 0.01), "and stops where it lands: {up:?}");
+    assert!(up.iter().all(|f| f.1 > 0.99), "it does not fade in: {up:?}");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    let down = seen(&mut rt, "notice", 40);
+    assert!(down.len() < 30, "it is gone soon: {} frames", down.len());
+    assert!(down.iter().all(|f| f.1 > 0.99 || f.0 > rest + 55.0), "it does not fade in view: {down:?}");
+}
+
+#[test]
+fn the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_it() {
+    let mut rt = crate::common::run_scene("ask-bar", crate::common::STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    let option_return = |rt: &mut rune::Runtime<lointain::state::State>| {
+        crate::common::send_key(rt, rune::Key::Enter, rune::Mods { alt: true, ..Default::default() });
+    };
+    option_return(&mut rt);
+    let up = seen(&mut rt, "agent-pill", 60);
+    let rest = up[up.len() - 1].0;
+    assert!(up[0].0 > rest + 15.0 && up.iter().all(|f| f.1 > 0.99), "it rises, solid: {up:?}");
+    let pill = boxes(&mut rt, "agent-pill", 1)[0];
+    option_return(&mut rt);
+    let grown = boxes(&mut rt, "agent-card", 40);
+    let (first, card) = (grown[0], grown[39]);
+    assert!((first[2] - pill[2]).abs() < 60.0 && (first[3] - pill[3]).abs() < 40.0, "it opens from the pill: {pill:?} {first:?}");
+    assert!(card[2] > 500.0 && card[3] > 120.0, "to its own size: {card:?}");
+    assert!(grown.windows(2).all(|w| w[1][2] >= w[0][2] - 0.01 && w[1][3] >= w[0][3] - 0.01), "and only grows: {grown:?}");
+    crate::common::press(&mut rt, rune::Key::Escape);
+    assert!(!rt.state.bar.open, "the keys are the page's again at once");
+    let mut back = vec![];
+    for _ in 0..40 {
+        back.extend(boxes(&mut rt, "agent-pill", 1));
+        // Live, it shrinks in a window of its own, which must not cut it off.
+        let page = rt.state.slot.expect("the page is laid out");
+        let window = lointain::agent_pill::overlay_rect(&rt.state, page).expect("a window for it");
+        let b = back[back.len() - 1];
+        assert!(window[2] as f32 >= b[2] - 0.5 && window[3] as f32 >= b[3] - 0.5, "{window:?} cuts {b:?}");
+    }
+    assert!(back[0][2] > card[2] - 80.0 && back[0][3] > card[3] - 60.0, "it closes from the card: {card:?} {:?}", back[0]);
+    assert!(back.windows(2).all(|w| w[1][2] <= w[0][2] + 0.01 && w[1][3] <= w[0][3] + 0.01), "and only shrinks: {back:?}");
+    for (at, was) in back[39].iter().zip(pill) {
+        assert!((at - was).abs() < 1.0, "to where the pill was: {pill:?} {:?}", back[39]);
+    }
+    for b in grown.iter().chain(&back) {
+        assert!((b[1] + b[3] - pill[1] - pill[3]).abs() < 1.0 && (b[0] + b[2] / 2.0 - pill[0] - pill[2] / 2.0).abs() < 1.0, "about the middle of its lower edge: {b:?}");
+    }
+    assert!(boxes(&mut rt, "agent-card", 1).is_empty(), "and the card left nothing behind");
+}
+
+/// Every element of what `key` holds that shows: where it is and how solid.
+fn held(rt: &rune::Runtime<State>, key: &str) -> Vec<(String, [f32; 4], f32)> {
+    let els = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && e.path.split('/').any(|part| part == key));
+    els.map(|e| (e.path, e.rect.map(f32::round), (e.opacity * 100.0).round())).collect()
+}
+
+fn at_rest() -> rune::Runtime<State> {
+    let mut rt = main_runtime(|_| {}, (1320.0, 860.0));
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+#[test]
+fn what_is_asked_for_is_whole_on_its_first_frame_and_gone_on_the_one_that_closes_it() {
+    type Do = fn(&mut State, &mut Tx);
+    let all: [(&str, Do, Do); 9] = [
+        ("bar", |s, tx| s.open_bar(BarMode::NewTab, tx), |s, tx| s.close_bar(tx)),
+        ("find", |s, tx| lointain::find::open(s, tx), |s, tx| lointain::find::close(s, tx)),
+        ("switcher-panel", |s, tx| lointain::switcher::step(s, false, tx), |s, tx| lointain::switcher::cancel(s, tx)),
+        ("confirm-layer", |s, tx| _ = s.open_archive_space_popup(s.b.active_space, None, tx), |s, tx| _ = s.cancel_confirm(tx)),
+        (
+            "page-menu",
+            |s, tx| {
+                let tab = s.b.current().active.unwrap().0;
+                _ = s.open_page_menu(page_menu_at(1, tab), tx);
+            },
+            |s, tx| s.close_page_menu(tx),
+        ),
+        ("tab-menu", |_, _| (), |s, tx| s.close_tab_menu(tx, false)),
+        ("site-info", |s, tx| s.toggle_site_info(tx), |s, tx| s.toggle_site_info(tx)),
+        ("appearance", |s, _| s.appearance_open = true, |s, _| _ = s.close_appearance()),
+        ("zoom-popover", |s, tx| s.open_zoom_popover(s.b.current().active.unwrap(), false, tx), |s, _| _ = s.close_zoom_popover()),
+    ];
+    for (key, open, close) in all {
+        let mut rt = at_rest();
+        if key == "tab-menu" {
+            // A real right-click on the row, which says where the menu goes.
+            let r = rect_of(&rt, &format!("tab-{}", rt.state.b.current().active.unwrap().0)).unwrap();
+            let (x, y) = (r[0] + 40.0, r[1] + r[3] / 2.0);
+            rt.pointer_move(x, y);
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+        }
+        rt.update(|s, tx| {
+            open(s, tx);
+            tx.animated();
+        });
+        // The switcher waits a moment, for a quick ⌃Tab to show nothing.
+        let mut first = vec![];
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+            first = held(&rt, key);
+            if !first.is_empty() {
+                break;
+            }
+        }
+        assert!(!first.is_empty(), "{key} opens");
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        let rest = held(&rt, key);
+        let late: Vec<_> = first.iter().filter(|e| !rest.contains(e)).collect();
+        assert!(late.is_empty(), "{key} is still arriving after its first frame: {late:?}");
+        rt.update(|s, tx| {
+            close(s, tx);
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(held(&rt, key).is_empty(), "{key} stays after it closed");
+    }
+}
+
+/// The agent at work on its pill, and where that rests.
+fn working() -> (rune::Runtime<State>, [f32; 4]) {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    rt.set_system_reduced_motion(false);
+    seen(&mut rt, "", 40);
+    let pill = rect_of(&rt, "agent-pill").unwrap();
+    (rt, pill)
+}
+
+fn option_return(rt: &mut rune::Runtime<State>) {
+    send_key(rt, Key::Enter, Mods { alt: true, ..Default::default() });
+}
+
+fn click(rt: &mut rune::Runtime<State>, x: f32, y: f32) {
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+}
+
+/// Judge's round 1, F1.
+#[test]
+fn while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else() {
+    for after in [1, 3, 6, 10, 20] {
+        let (mut rt, pill) = working();
+        option_return(&mut rt);
+        seen(&mut rt, "", 40);
+        let card = rect_of(&rt, "agent-card").unwrap();
+        press(&mut rt, Key::Escape);
+        seen(&mut rt, "", after);
+        // On every line the pill's head passes, above where it will rest.
+        for down in 0..6 {
+            click(&mut rt, card[0] + card[2] * 0.5, card[1] + (pill[1] - card[1] - 8.0) * down as f32 / 5.0);
+            assert!(!rt.state.bar.open, "a press on the page opened the card, {after} frames in");
+        }
+        let (mut rt, pill) = working();
+        option_return(&mut rt);
+        seen(&mut rt, "", 40);
+        press(&mut rt, Key::Escape);
+        seen(&mut rt, "", after);
+        click(&mut rt, pill[0] + 60.0, pill[1] + pill[3] / 2.0);
+        assert!(lointain::agent_pill::card_open(&rt.state), "a press on the pill was lost, {after} frames in");
+    }
+}
+
+/// Judge's round 1, F4.
+#[test]
+fn a_card_closed_before_it_has_grown_shrinks_from_the_size_it_had() {
+    let (mut rt, pill) = working();
+    option_return(&mut rt);
+    let reached = *boxes(&mut rt, "agent-card", 6).last().unwrap();
+    press(&mut rt, Key::Escape);
+    let back = boxes(&mut rt, "agent-pill", 40);
+    assert!(reached[2] < 600.0, "caught on the way: {reached:?}");
+    assert!((back[0][2] - reached[2]).abs() < 50.0 && back[0][2] < 610.0, "no jump to full size: {reached:?} {:?}", back[0]);
+    assert!((back[39][2] - pill[2]).abs() < 1.0, "to the pill: {:?}", back[39]);
+}
+
+/// Judge's round 1, F3: a Space with pins, and one without.
+#[test]
+fn a_space_with_pins_is_left_and_come_back_to_at_once() {
+    for reduced in [false, true] {
+        let mut rt = at_rest();
+        rt.set_system_reduced_motion(reduced);
+        let here = rt.state.b.active_space;
+        assert!(!rt.state.b.current().pinned.is_empty(), "the demo's first Space has pins");
+        let next = rt.state.b.spaces.iter().find(|s| s.id != here && s.pinned.is_empty()).expect("one without").id;
+        for to in [next, here] {
+            rt.update(|s, tx| {
+                s.switch_space(to);
+                tx.animated();
+            });
+            rt.frame(1.0 / 60.0);
+            let first = held(&rt, "space-pane-area");
+            for _ in 0..40 {
+                rt.frame(1.0 / 60.0);
+            }
+            let rest = held(&rt, "space-pane-area");
+            let late: Vec<_> = first.iter().filter(|e| !rest.contains(e)).collect();
+            assert!(!first.is_empty() && late.is_empty(), "still on its way after a frame (reduced: {reduced}): {late:?}");
+        }
+    }
+}
+
+/// Judge's round 2, F2: it is cut at the pill's upper edge both ways, and never fades in sight.
+#[test]
+fn a_notice_over_the_agents_pill_comes_out_from_behind_it() {
+    let (mut rt, pill) = working();
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    let up = seen(&mut rt, "notice", 40);
+    let rest = up[39].0;
+    let tall = rect_of(&rt, "notice").unwrap()[3];
+    assert!(rest + tall < pill[1] && up[0].0 > rest + 20.0, "over the pill, from below: {up:?}");
+    let edge = rect_of(&rt, "notices").unwrap();
+    assert!((edge[1] + edge[3] - pill[1]).abs() < 1.0, "cut at the pill's upper edge: {edge:?} {pill:?}");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    let down = seen(&mut rt, "notice", 40);
+    assert!(down.iter().all(|f| f.1 > 0.99 || f.0 >= pill[1]), "it fades in sight: {down:?}");
+    assert!(down.iter().filter(|f| f.0 < pill[1] && f.0 > pill[1] - 5.0).count() <= 1, "its last points linger: {down:?}");
+}
+
+/// Judge's round 3, F1: the notice and the agent's box are one stack, whichever way the box goes.
+#[test]
+fn a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks() {
+    // `late`: the notice comes up while the box is on its way.
+    for late in [false, true] {
+        let (mut rt, _) = working();
+        let say = |rt: &mut rune::Runtime<State>| {
+            rt.update(|s, tx| {
+                s.notify_success("Link copied");
+                tx.animated();
+            });
+        };
+        if !late {
+            say(&mut rt);
+            seen(&mut rt, "", 40);
+        }
+        for grows in [true, false] {
+            if grows { option_return(&mut rt) } else { press(&mut rt, Key::Escape) }
+            for n in 0..40 {
+                if late && n == 2 {
+                    say(&mut rt);
+                }
+                rt.frame(1.0 / 60.0);
+                let els = rt.elements();
+                let at = |key: &str| els.iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
+                let Some(held) = at("agent-held") else { continue };
+                let (Some(notice), Some(cut)) = (at("notice"), at("notices")) else { continue };
+                // What shows of it ends where it does, or where it is cut.
+                let bottom = (notice[1] + notice[3]).min(cut[1] + cut[3]);
+                assert!(bottom <= held[1] + 1.0, "late {late}, grows {grows}, frame {n}: {notice:?} cut at {} over {held:?}", cut[1] + cut[3]);
+            }
+            if late {
+                rt.update(|s, tx| {
+                    s.dismiss_toast();
+                    tx.animated();
+                });
+                seen(&mut rt, "", 40);
+            }
+        }
+    }
+}
+
+/// Judge's round 3, F3. In the windows they have live: `agent_pill::tests`, `toast::tests`.
+#[test]
+fn under_reduce_motion_the_agents_box_and_a_notice_are_just_there() {
+    let mut rt = run_scene("ask-bar", STANDARD, |_| {});
+    let settled = |rt: &mut rune::Runtime<State>, key: &str| {
+        // One frame to be laid out, one to take its own size.
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let now = boxes(rt, key, 1);
+        assert_eq!(now, boxes(rt, key, 20)[19..], "{key} is still on its way");
+        assert!(!now.is_empty(), "{key} is there");
+    };
+    option_return(&mut rt);
+    settled(&mut rt, "agent-pill");
+    option_return(&mut rt);
+    settled(&mut rt, "agent-card");
+    rt.update(|s, tx| {
+        s.notify_success("Link copied");
+        tx.animated();
+    });
+    settled(&mut rt, "notice");
+    press(&mut rt, Key::Escape);
+    settled(&mut rt, "agent-pill");
+    settled(&mut rt, "notice");
+    rt.update(|s, tx| {
+        s.dismiss_toast();
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(held(&rt, "notice").is_empty());
+
+}
+
+/// Judge's round 3, F2: back in the agent's Space, its pill is there as it is in its own window.
+#[test]
+fn the_pill_is_whole_when_its_space_comes_back() {
+    let (mut rt, pill) = working();
+    let here = rt.state.b.active_space;
+    let next = rt.state.b.spaces.iter().map(|s| s.id).find(|&i| i != here).unwrap();
+    for to in [next, here] {
+        rt.update(|s, tx| {
+            s.switch_space(to);
+            tx.animated();
+        });
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(boxes(&mut rt, "agent-pill", 1), [pill]);
+}
+
+/// Judge's round 3, F5.
+#[test]
+fn the_sidebars_foot_stays_as_a_drag_starts() {
+    let mut rt = at_rest();
+    let tab = rt.state.b.current().active.unwrap();
+    let was = held(&rt, "spaces-zone");
+    rt.update(|s, tx| {
+        s.drag = Some(lointain::drag::Drag { item: lointain::drag::DragItem::Tab(tab), tab, over: None, last: None, at: Some([100.0, 300.0]), grab: [0.0, 0.0] });
+        tx.animated();
+    });
+    rt.frame(1.0 / 60.0);
+    let now = held(&rt, "spaces-zone");
+    assert!(!was.is_empty() && was.iter().all(|e| now.contains(e)), "it moved or faded");
 }

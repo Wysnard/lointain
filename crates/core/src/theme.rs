@@ -173,7 +173,8 @@ pub struct Layout {
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Motion {
-    /// Seconds for the command bar's spring; 0 turns motion off.
+    /// Seconds an extension's popup takes to come up, about twice over; 0 turns that off. The
+    /// command bar, which it was named for, is there at once.
     pub bar: f32,
     pub sidebar: f32,
 }
