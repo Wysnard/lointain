@@ -463,8 +463,7 @@ impl State {
         self.apply_config();
         self.apply_theme();
         if self.settings_active() {
-            let hex = self.b.current().color.clone();
-            self.settings.sync_preserving_drafts(&prev_config, &self.config, hex.as_deref());
+            self.settings.sync_preserving_drafts(&prev_config, &self.config);
         }
         if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
             eprintln!("lointain: files reloaded: transparency {:?}", self.config.transparency);

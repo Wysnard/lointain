@@ -14,7 +14,7 @@ const GREEN: &str = "#28C840";
 
 static CLOSE: Icon = Icon::svg(
     "window-close",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2"/></svg>"##,
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2"/></svg>"##,
 );
 /// Two corners that point at each other: back to a window.
 static LEAVE: Icon = Icon::svg(
@@ -60,6 +60,8 @@ impl<'a, S: 'static> WindowButtons<'a, S> {
         };
         row()
             .gap(gap)
+            // Anywhere over the three, the grey one and the gaps too.
+            .hit()
             .hover_group_pointer()
             .child(lit("window-close", "Close window", RED, &CLOSE, self.close))
             .child(button("window-minimize", "Minimize window").disabled(true).fill(l.wash(if l.dark { 0.22 } else { 0.16 })))

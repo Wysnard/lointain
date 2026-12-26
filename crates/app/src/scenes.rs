@@ -858,34 +858,28 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("appearance-custom", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.h = 217.0;
-        s.appearance.s = 0.43;
-        s.appearance.v = 0.91;
-        s.appearance.paint(true);
+        s.appearance.picked.set_hsv(217.0, 0.43, 0.91);
     }),
     // Inline custom picker open after clicking a recommended swatch (Pink): stays open, synced.
     ("appearance-preset-open", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         let pink = s.theme.space_color(1).to_string();
-        s.appearance.preview_swatch(s.b.active_space, &pink);
+        s.appearance.preview(s.b.active_space, &pink);
     }),
     // Inline custom picker showing inline hex validation error.
     ("appearance-error", |s| {
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.hex_input = rune::TextEdit::new("#12");
-        s.appearance.error = true;
+        s.appearance.picked.typed = rune::TextEdit::new("#12");
+        s.appearance.picked.error = true;
     }),
     // Right-side sidebar with the inline custom colour picker open.
     ("appearance-right", |s| {
         s.config.sidebar.side = "right".into();
         s.appearance_open = true;
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
-        s.appearance.h = 152.0;
-        s.appearance.s = 0.36;
-        s.appearance.v = 0.86;
-        s.appearance.paint(true);
+        s.appearance.picked.set_hsv(152.0, 0.36, 0.86);
     }),
     // The appearance panel inside private browsing: swatches hidden, only transparency shown.
     ("appearance-private", |s| {
@@ -981,6 +975,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.0;
     }),
+    ("full-screen-right", |s| {
+        s.full_screen_scene = true;
+        s.config.sidebar.side = "right".into();
+    }),
     ("full-screen-private", |s| {
         s.b.open_private("Private");
         s.full_screen_scene = true;
@@ -989,6 +987,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings", |s| {
         demo_extensions(s);
         s.open_settings();
+    }),
+    // The colour picker open under the swatches, on a colour that is only tried.
+    ("settings-colour", |s| {
+        demo_extensions(s);
+        s.open_settings();
+        s.settings.picker.open_for(s.b.active_space, "#6E9AE8");
+    }),
+    // The same with the swatches' names shown, on a colour of the space's own.
+    ("settings-colour-named", |s| {
+        s.config.icon_labels = true;
+        let id = s.b.active_space;
+        s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
+        s.open_settings();
+        s.settings.picker.open_for(id, "#F2A65A");
+        s.settings.picker.picked.typed = rune::TextEdit::new("#12");
+        s.settings.picker.picked.error = true;
     }),
     ("settings-search", |s| {
         s.open_settings();

@@ -189,8 +189,8 @@ fn active_and_background_space_dot_menus_preserve_targeting_without_accidental_s
     rt.frame(1.0 / 60.0);
     assert!(rt.state.appearance.open);
     assert_eq!(rt.state.appearance.space, Some(work));
-    rt.state.appearance.hex_input = rune::TextEdit::new("#3B82F6");
-    rt.state.appearance.on_hex_edited();
+    rt.state.appearance.picked.typed = rune::TextEdit::new("#3B82F6");
+    rt.state.appearance.picked.follow_typed();
     rt.frame(1.0 / 60.0);
     assert_eq!(
         appearance::preview_colour(&rt.state),

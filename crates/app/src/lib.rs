@@ -1404,8 +1404,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if ev.key == rune::Key::Escape && s.appearance_open {
         if s.appearance.open {
-            s.close_appearance_picker();
-            tx.focus("swatch-own", true);
+            appearance::Place::Panel.cancel(s, tx);
         } else {
             s.close_appearance();
             tx.focus("appearance-button", true);

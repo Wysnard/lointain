@@ -6,6 +6,7 @@
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
+use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
@@ -465,6 +466,85 @@ examples! {
         row().gap(16.0)
             .child(Checkbox::new(l, "Off").disabled(true).press(save))
             .child(Checkbox::new(l, "On").on(true).disabled(true).press(save))
+    }
+
+    /// Colour picker
+    fn plain_color_picker(l, s) {
+        ColorPicker::new(l, "tint", "Colour", &s.tint).edit(|s: &mut State| &mut s.tint)
+    }
+
+    /// Try, then apply
+    /// With `apply`, the colour is only tried until the button or Return keeps it. Here the dot is
+    /// what is kept.
+    fn color_picker_apply(l, s) {
+        row().gap(24.0).center_y().flex_wrap()
+            .child(ColorPicker::new(l, "tried", "Colour", &s.tried)
+                .apply("Apply", |s: &mut State, hex, _| s.kept = hex.into())
+                .edit(|s: &mut State| &mut s.tried))
+            .child(row().gap(8.0).center_y()
+                .child(Dot::new(l, color(&s.kept)).size(12.0).view())
+                .child(text("Italy trip").font(l.font(13.5, 500.0)).color(l.ink)))
+    }
+
+    /// Under swatches
+    /// The few good colours come first, and the last swatch opens the picker for any other. While it
+    /// is open, a press on a swatch is a place to start from.
+    fn color_picker_swatches(l, s) {
+        let few = [("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B"), ("Sand", "#E2C27F"), ("Lilac", "#B9A3E3")];
+        let own = few.iter().all(|c| c.1 != s.any.hex());
+        let all = few.iter().fold(row().role("radiogroup").label("Colour").justify_between(), |r, &(name, hex)| {
+            r.child(Swatch::new(l, name, color(hex)).on(s.any.hex() == hex).press(move |s: &mut State, _| _ = s.any.set(hex)))
+        });
+        let any = Swatch::new(l, "Any colour", color(s.any.hex())).any(true).on(own).open(s.any_open);
+        let all = col().w(230.0).gap(10.0).child(all.child(any.press(|s: &mut State, _| s.any_open = !s.any_open)));
+        if s.any_open { all.child(ColorPicker::new(l, "any", "Colour", &s.any).edit(|s: &mut State| &mut s.any)) } else { all }
+    }
+
+    /// Disabled
+    /// It shows its colour, and can't be changed or focused.
+    fn color_picker_disabled(l, s) {
+        ColorPicker::new(l, "fixed-tint", "Colour", &s.fixed_tint).disabled(true).edit(|s: &mut State| &mut s.fixed_tint)
+    }
+
+    /// Swatch
+    fn plain_swatch(l, s) {
+        Swatch::new(l, "Blue", color("#8FB3E6")).on(s.swipe).press(|s: &mut State, _| s.swipe = !s.swipe)
+    }
+
+    /// In a row
+    /// The one picked has a ring, a shade deeper than its colour.
+    fn swatch_row(l, s) {
+        let few = [("Grey", "#C8C8C8"), ("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B")];
+        few.iter().enumerate().fold(row().role("radiogroup").label("Colour").gap(8.0), |r, (i, &(name, hex))| {
+            r.child(Swatch::new(l, name, color(hex)).on(s.pick == i).press(move |s: &mut State, _| s.pick = i))
+        })
+    }
+
+    /// Large
+    /// For a page with room for it, such as Settings.
+    fn swatch_large(l, s) {
+        let few = [("Grey", "#C8C8C8"), ("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B")];
+        few.iter().enumerate().fold(row().role("radiogroup").label("Colour").gap(8.0), |r, (i, &(name, hex))| {
+            r.child(Swatch::new(l, name, color(hex)).large(true).on(s.pick == i).press(move |s: &mut State, _| s.pick = i))
+        })
+    }
+
+    /// With its name
+    /// For people who asked for labels on icons, or colours that are hard to tell apart.
+    fn swatch_named(l, s) {
+        let few = [("Grey", "#C8C8C8"), ("Blue", "#8FB3E6"), ("Pink", "#E7A3B1"), ("Green", "#8CCB9B")];
+        few.iter().enumerate().fold(row().role("radiogroup").label("Colour").gap(6.0).flex_wrap(), |r, (i, &(name, hex))| {
+            r.child(Swatch::new(l, name, color(hex)).named(true).on(s.pick == i).press(move |s: &mut State, _| s.pick = i))
+        })
+    }
+
+    /// Any colour
+    /// At rest, with its picker open, and picked: only then does it show its colour.
+    fn swatch_any(l, _) {
+        row().gap(8.0)
+            .child(Swatch::new(l, "Any colour", color("#F2A65A")).any(true).press(open))
+            .child(Swatch::new(l, "Any colour", color("#F2A65A")).any(true).open(true).press(open))
+            .child(Swatch::new(l, "Any colour", color("#F2A65A")).any(true).on(true).press(open))
     }
 
     /// Menu

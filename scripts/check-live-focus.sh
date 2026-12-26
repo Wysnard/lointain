@@ -44,7 +44,7 @@ launch() { # seconds poke [url]
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.2
   done
-  bad "the plan did not reach its end: the checks below read a log cut short"
+  [ -n "${ENDS_ITSELF:-}" ] || bad "the plan did not reach its end: the checks below read a log cut short"
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }
@@ -161,14 +161,16 @@ if want 9; then
 echo "run 9: in macOS Full Screen the top edge brings the menu bar, never macOS's strip with the three buttons"
 rm -rf "$home"
 edge() { echo "$1:point-at=700;300,$1.1:point-at=700;20,$1.2:point-top=700,$1.3:point-top=702,$1.5:point-top=704,$1.7:point-top=706"; }
-LOINTAIN_EXTENSIONS="" launch 15 "1:front,1.5:fs?,2:toggle-fs,$(edge 4),5.5:fs?,6:strip-back,$(edge 7),8.5:fs?,9:point-at=700;300,9.5:click-ui=69;20,12:fs?,12.3:toggle-fs,14.3:fs?,14.4:toggle-fs" "$fs_url"
+ENDS_ITSELF=1 LOINTAIN_EXTENSIONS="" launch 21 "1:front,1.5:fs?,2:toggle-fs,$(edge 4),5.5:fs?,6:strip-back,$(edge 7),8.5:fs?,9:point-at=700;300,9.5:click-ui=69;20,12:fs?,12.3:click-ui=69;20,14.8:fs?,15:click-ui=69;20,17.5:fs?,17.7:click-ui=23;20" "$fs_url"
 fs() { grep '\[poke\] fs parent_fs=' "$log" | sed -n "$1p"; }
 sees() { case "$(fs "$2")" in *"$3"*) ok "$1";; *) bad "$1: $(fs "$2")";; esac; }
 sees "macOS's own buttons are where Lointain draws its own" 1 'strip=(in window [Some([16.0, 13.0, 14.0, 14.0]), Some([39.0, 13.0, 14.0, 14.0]), Some([62.0, 13.0, 14.0, 14.0])])'
 sees "the strip comes down with nothing in it" 2 'strip=(down=true seen=false deaf=true'
 sees "and is seen once Lointain gives it back, so this check can tell" 3 'strip=(down=true seen=true'
 sees "a click on Lointain's green button leaves full screen, and macOS's buttons are back" 4 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
-sees "the strip is hidden again the next time" 5 'parent_fs=true html_fs=None lights=[true, true, true] strip=(down=false seen=false deaf=true'
+sees "a click on macOS's own green button goes back in, with the strip hidden again" 5 'parent_fs=true html_fs=None lights=[true, true, true] strip=(down=false seen=false deaf=true'
+sees "and out again" 6 'parent_fs=false html_fs=None lights=[true, true, true] strip=(in window'
+if grep -qxF '[poke] plan-end' "$log"; then bad "a click on macOS's own red button closes the window"; else ok "a click on macOS's own red button closes the window"; fi
 quit
 fi
 

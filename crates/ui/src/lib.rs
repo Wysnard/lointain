@@ -7,6 +7,7 @@
 pub mod bar;
 pub mod button;
 pub mod card;
+pub mod color_picker;
 pub mod dialog;
 pub mod dropdown;
 pub mod field;

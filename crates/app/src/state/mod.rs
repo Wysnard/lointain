@@ -515,7 +515,7 @@ impl State {
     pub fn with(dir: PathBuf, config: Config, theme: Theme, b: Browser, history: Vec<HistoryEntry>, mods: Mods, engine: Box<dyn engine::Engine>) -> State {
         let mod_commands = mods.commands();
         let mut settings = crate::settings::SettingsState::default();
-        settings.sync_from(&config, b.current().color.as_deref());
+        settings.sync_from(&config);
         let copy_hint_learned = files::read_copy_hint_learned(&dir);
         State {
             sidebar: config.sidebar.visible,
@@ -813,10 +813,10 @@ impl State {
         }
     }
 
-    /// Closes the inline custom picker and discards any transient draft, releasing mouse capture
-    /// if a picker drag was in flight.
+    /// Closes the custom-colour picker, the panel's or the one in Settings, and discards its draft,
+    /// releasing mouse capture if a picker drag was in flight.
     pub fn close_appearance_picker(&mut self) {
-        if self.appearance.close() {
+        if self.appearance.close() | self.settings.picker.close() {
             self.engine.host(Host::PagesIgnoreMouse(false));
         }
     }
