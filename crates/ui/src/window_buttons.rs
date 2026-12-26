@@ -14,12 +14,12 @@ const GREEN: &str = "#28C840";
 
 static CLOSE: Icon = Icon::svg(
     "window-close",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2"/></svg>"##,
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4.4 4.4l5.2 5.2M9.6 4.4l-5.2 5.2"/></svg>"##,
 );
-/// Two corners that point at each other: back to a window.
+/// Two corners that meet in the middle, as macOS draws it: back to a window.
 static LEAVE: Icon = Icon::svg(
     "window-leave-full-screen",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path d="M6.5 6.5H2.9L6.5 2.9zM7.5 7.5h3.6L7.5 11.1z"/></svg>"##,
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path d="M7 7H2L7 2zM7 7h5L7 12z"/></svg>"##,
 );
 
 /// Close, minimize and full screen for a window that is in full screen. Minimize is grey: macOS
