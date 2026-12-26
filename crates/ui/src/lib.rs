@@ -13,6 +13,7 @@ pub mod color_picker;
 pub mod dialog;
 pub mod dropdown;
 pub mod field;
+pub mod horizontal_list;
 pub mod icons;
 pub mod inputs;
 pub mod labels;

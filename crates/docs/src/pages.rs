@@ -601,6 +601,29 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "horizontal-list",
+        title: "Horizontal list",
+        group: "Lists",
+        lead: "One line of small things, with arrows and a swipe to reach those that don’t fit.",
+        plain: "plain_horizontal_list",
+        import: "use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};",
+        item: "HorizontalList",
+        prefix: "horizontal_list_",
+        when: &[
+            "Use it for things of one size that people know at a glance, in a place one line high: the dots of the Spaces, the icons of the extensions.",
+            "It is for looking around. Give another way to go straight to one, such as a list with names or the command bar.",
+            "Keep one `ListScroll` for each list, call its `rest` in the app’s `poll` so a swipe settles, and `reveal` an item when something else selects it.",
+            "Everything fits: no arrows, nothing to scroll. It is then a plain row.",
+        ],
+        pairs: &[[
+            ("do_known_at_a_glance", "Marks people know by their colour or shape, any number of them."),
+            ("dont_hide_a_choice", "A few named options, with one of them hidden. A segmented control shows them all."),
+        ]],
+        play: Some(play::horizontal_list),
+        pieces: &["arrow", "window"],
+        ..NONE
+    },
+    Page {
         slug: "result-row",
         title: "Result row",
         group: "Lists",

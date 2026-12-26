@@ -539,6 +539,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     {
         changed = true;
     }
+    changed |= spaces_footer::rest(s, clock, tx);
     if s.drag.is_some() {
         ensure_overlay(s, Overlay::Drag, tx);
     }

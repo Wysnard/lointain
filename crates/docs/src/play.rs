@@ -9,6 +9,7 @@ use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
+use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
 use lointain_ui::labels::{Badge, Dot, Message};
 use lointain_ui::menu::{self, MenuItem};
@@ -17,7 +18,7 @@ use lointain_ui::popover::Popover;
 use lointain_ui::sidebar::{self, RowFill, TitleInk};
 use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, color, icons};
-use rune::{El, TextEdit, Tx, col, icon, row, text};
+use rune::{Cursor, El, TextEdit, Tx, col, icon, row, text};
 
 use crate::{Docs, pages};
 use crate::live_bar::{self, LiveBar};
@@ -64,6 +65,7 @@ pub struct Play {
     pub bar: LiveBar,
     pub side_bar: LiveSide,
     pub pill: LivePill,
+    pub list: ListScroll,
 }
 
 /// A call chain, a line for each call that is on.
@@ -817,6 +819,43 @@ pub fn result_row(s: &Docs, l: &Look) -> Shown {
             flip(l, "Two lines", p.many, |p| p.many = !p.many),
             flip(l, "Shortcut", p.keys, |p| p.keys = !p.keys),
         ],
+    }
+}
+
+/// The preview's list: many or few, close together or with room between them.
+fn list_fit(p: &Play) -> Fit {
+    let gap = if p.stretch { 8.0 } else { 0.0 };
+    Fit::with_arrows(if p.small { 4 } else { 14 }, 208.0, sidebar::SPACE_SIDE, gap)
+}
+
+pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let fit = list_fit(p);
+    let picked = p.presses as usize;
+    let dots = (0..fit.total).map(|i| {
+        let c = l.t.space_color(i);
+        let c = color(c);
+        let on = i == picked;
+        let dot = sidebar::space_dot(l, c, on, false);
+        let dot = if on { sidebar::space_ring(sidebar::ring_ink(l, c), 20.0).child(dot) } else { dot };
+        sidebar::space_button(dot).hover_fill(sidebar::space_hover(l)).key(format!("play-dot-{i}")).role("button").label(format!("Dot {}", i + 1)).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(move |s: &mut Docs, _: &mut Tx| s.play.presses = i as u32)
+    });
+    let live = HorizontalList::new(l, "play-list", "dots", fit, &p.list).items(dots).on_move(|s: &mut Docs, what, tx| {
+        let fit = list_fit(&s.play);
+        s.play.list.go(fit, what, false, tx)
+    });
+    let r = p.list.range(fit);
+    let said = if fit.overflows() { format!("{} to {} of {}", r.start + 1, r.end, fit.total) } else { "All in view".into() };
+    let said = text(said).key("play-said").role("status").font(l.font(13.0, 400.0)).color(l.muted);
+    let line = if p.stretch { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 8.0);" } else { "let fit = Fit::with_arrows(dots.len(), 208.0, 28.0, 0.0);" };
+    Shown {
+        live: col().items_center().gap(14.0).child(live).child(said),
+        code: chain(format!("{line}\nHorizontalList::new(l, \"dots\", \"dots\", fit, &s.dots)"), &[
+            (true, ".items(dots)"),
+            (true, ".on_move(move |s, what, tx| s.dots.go(fit, what, false, tx))"),
+        ]),
+        choices: vec![],
+        switches: vec![flip(l, "Few", p.small, |p| p.small = !p.small), flip(l, "Apart", p.stretch, |p| p.stretch = !p.stretch)],
     }
 }
 

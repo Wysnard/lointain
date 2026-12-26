@@ -8,6 +8,7 @@
 use lointain_core::model::SpaceColor;
 use lointain_core::{Browser, Folder, FolderId, Section, Space, TabId, TabKind, url};
 use lointain_ui::button::IconButton;
+use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};
 use lointain_ui::{Look, icons};
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, col, el, row, spacer, text};
@@ -42,6 +43,8 @@ pub struct LiveSide {
     folder: Option<FolderId>,
     /// The row the keys are on, while the sidebar has them.
     keys: Option<Row>,
+    /// Where the dots of the Spaces are scrolled.
+    pub dots: ListScroll,
     /// Which of the page's buttons it came from, until something else is done.
     shown: Option<Show>,
     opened: usize,
@@ -53,11 +56,12 @@ pub enum Show {
     Everyday,
     Empty,
     Many,
+    Spaces,
     Numbers,
     Keys,
 }
 
-pub const SHOWS: [(Show, &str); 5] = [(Show::Everyday, "Everyday"), (Show::Empty, "New Space"), (Show::Many, "Many tabs"), (Show::Numbers, "While ⌘ is held"), (Show::Keys, "With the keys")];
+pub const SHOWS: [(Show, &str); 6] = [(Show::Everyday, "Everyday"), (Show::Empty, "New Space"), (Show::Many, "Many tabs"), (Show::Spaces, "Many Spaces"), (Show::Numbers, "While ⌘ is held"), (Show::Keys, "With the keys")];
 
 /// What New tab opens, one after the other.
 const NEXT: [(&str, &str); 3] =
@@ -97,7 +101,7 @@ impl Default for LiveSide {
         let _ = b.select_tab(huts);
         b.select_tab(rust).expect("it is there");
         debug_assert!(b.check().is_empty());
-        LiveSide { b, asleep: vec![tide, book], tab: None, folder: None, keys: None, shown: Some(Show::Everyday), opened: 0 }
+        LiveSide { b, asleep: vec![tide, book], tab: None, folder: None, keys: None, dots: ListScroll::default(), shown: Some(Show::Everyday), opened: 0 }
     }
 }
 
@@ -110,6 +114,12 @@ impl LiveSide {
             Show::Empty => {
                 let last = self.b.spaces[2].id;
                 let _ = self.b.switch_space(last);
+            }
+            Show::Spaces => {
+                for (i, name) in ["Work", "Studio", "Kyoto", "Garden", "Music", "Writing", "Cooking"].into_iter().enumerate() {
+                    let id = self.b.new_space_background(name);
+                    let _ = self.b.set_color(id, SpaceColor::Palette((i * 2 + 1) % 8));
+                }
             }
             Show::Many => {
                 let on = self.b.current().active;
@@ -487,18 +497,30 @@ fn space(v: &LiveSide, l: &Look) -> El {
     pane.child(list.child(col().w_full().shrink_by(0.0).children(loose)))
 }
 
+/// The dots there is room for beside the three buttons. With arrows they stand closer.
+fn dots_fit(v: &LiveSide) -> Fit {
+    const ROOM: f32 = 148.0;
+    let (n, side) = (v.b.spaces.len(), sidebar::SPACE_SIDE);
+    let all = Fit::within(n, ROOM, side, 4.0);
+    if all.overflows() { Fit::with_arrows(n, ROOM, side, 0.0) } else { all }
+}
+
 fn foot(v: &LiveSide, l: &Look) -> El {
     if let Some(r) = v.keys {
         return legend(v, l, r);
     }
-    let dots = v.b.spaces.iter().fold(row().gap(4.0).center_y(), |r, sp| {
+    let dots = v.b.spaces.iter().map(|sp| {
         let (id, on, c) = (sp.id, sp.id == v.b.active_space, l.space_of(sp));
         let dot = sidebar::space_dot(l, c, on, false);
         let dot = if on { sidebar::space_ring(sidebar::ring_ink(l, c), 20.0).child(dot) } else { dot };
         let b = does(sidebar::space_button(dot).hover_fill(sidebar::space_hover(l)), format!("side-go-{}", id.0), &format!("Space {}", sp.name), move |v| {
             let _ = v.b.switch_space(id);
         });
-        r.child(b.checked(on))
+        b.checked(on)
+    });
+    let dots = HorizontalList::new(l, "side-dots", "Spaces", dots_fit(v), &v.dots).items(dots).on_move(|s: &mut Docs, what, tx| {
+        let v = side(s);
+        v.dots.go(dots_fit(v), what, false, tx)
     });
     let rest = [(&icons::PLUS, "New space"), (&icons::PALETTE, "Colour and transparency"), (&icons::SETTINGS, "Settings")];
     sidebar::foot().key("side-foot").child(dots).child(spacer()).child(only_drawn(l, row().center_y(), &rest))

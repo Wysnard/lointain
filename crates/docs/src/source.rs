@@ -20,6 +20,7 @@ const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
 const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
 const AGENT_PILL: &str = include_str!("../../ui/src/agent_pill.rs");
+const HORIZONTAL_LIST: &str = include_str!("../../ui/src/horizontal_list.rs");
 const EXAMPLES: &str = include_str!("examples.rs");
 
 /// One thing a component can be told, as a row of its table.
@@ -67,7 +68,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS, AGENT_PILL].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS, AGENT_PILL, HORIZONTAL_LIST].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -176,7 +177,7 @@ pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
-        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD), ("agent_pill", AGENT_PILL)];
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST)];
         let (of, name) = name.split_once("::").map_or((None, name), |(file, name)| (Some(file), name));
         // One that holds what to run says so: `pub fn more<S: 'static>(`.
         let at = |src: &str| ["(", "<"].iter().find_map(|after| src.find(&format!("\npub fn {name}{after}")));

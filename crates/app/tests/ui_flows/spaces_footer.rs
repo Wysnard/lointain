@@ -58,6 +58,13 @@ fn settle(rt: &mut Runtime<State>) {
     }
 }
 
+/// Long enough for a swipe to come to rest and its slide to end.
+fn settle_long(rt: &mut Runtime<State>) {
+    for _ in 0..90 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
 fn texts_in(rt: &Runtime<State>, container_key: &str) -> Vec<String> {
     let Some(bounds) = rect_of(rt, container_key) else {
         return vec![];
@@ -76,12 +83,17 @@ fn texts_in(rt: &Runtime<State>, container_key: &str) -> Vec<String> {
         .collect()
 }
 
+/// Drawn in the footer's window, not one of the dots out of view that are there to slide in.
+fn in_reach(rt: &Runtime<State>, key: &str) -> bool {
+    info_of(rt, key).is_some_and(|e| !e.inert)
+}
+
 fn visible_space_ids(rt: &Runtime<State>) -> Vec<SpaceId> {
     rt.state
         .b
         .spaces
         .iter()
-        .filter(|sp| rect_of(rt, &format!("space-{}", sp.id.0)).is_some())
+        .filter(|sp| in_reach(rt, &format!("space-{}", sp.id.0)))
         .map(|sp| sp.id)
         .collect()
 }
@@ -168,7 +180,7 @@ fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar(
             let r = rect_of(&rt, &format!("space-{}", id.0)).unwrap();
             assert_eq!((r[2], r[3]), (DOT_SIZE, DOT_SIZE), "dots stay fixed 28×28 in overflow");
         }
-        assert!(!info_of(&rt, "spaces-prev").unwrap().focusable, "prev disabled at offset 0");
+        assert!(info_of(&rt, "spaces-prev").unwrap().disabled, "prev disabled at offset 0");
         assert!(info_of(&rt, "spaces-next").unwrap().focusable, "next enabled at offset 0");
     }
 
@@ -220,52 +232,60 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     assert!(tip_rect[1] + tip_rect[3] <= wr[1], "tooltip sits cleanly above Space dot: {tip_rect:?} vs {wr:?}");
 
     // 2. Chevron clicks advance window cleanly to right boundary, disabling Next at end.
-    for step in 1..=6 {
+    for first in [4, 6] {
         click_key(&mut rt, "spaces-next");
-        assert_eq!(rt.state.spaces_footer.offset, step);
-        assert_eq!(visible_space_ids(&rt), &ids[step..step + 4]);
+        assert_eq!(rt.state.spaces_footer.scroll.first, first, "a press shows the next full set");
+        assert_eq!(visible_space_ids(&rt), &ids[first..first + 4]);
     }
-    assert!(info_of(&rt, "spaces-prev").unwrap().focusable);
-    assert!(!info_of(&rt, "spaces-next").unwrap().focusable, "next disabled at right boundary");
+    assert!(!info_of(&rt, "spaces-prev").unwrap().disabled);
+    assert!(info_of(&rt, "spaces-next").unwrap().disabled, "next disabled at right boundary");
     // Clicking disabled next does nothing.
     click_key(&mut rt, "spaces-next");
-    assert_eq!(rt.state.spaces_footer.offset, 6);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 6);
 
-    // 3. Clicking prev steps back.
+    // 3. Clicking prev goes back a set.
     click_key(&mut rt, "spaces-prev");
-    assert_eq!(rt.state.spaces_footer.offset, 5);
-    assert_eq!(visible_space_ids(&rt), &ids[5..9]);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 2);
+    assert_eq!(visible_space_ids(&rt), &ids[2..6]);
+    settle(&mut rt);
 
     // 4. Horizontal wheel & precise trackpad scroll (and momentum guard) over the dot strip.
     let strip_r = rect_of(&rt, "spaces-strip").unwrap();
     let (sx, sy) = (strip_r[0] + strip_r[2] * 0.5, strip_r[1] + strip_r[3] * 0.5);
-    // Negative dx advances forward (+1 -> offset 6).
+    // Negative dx goes on by one, positive back by one.
     rt.wheel_xy(sx, sy, -28.0, 0.0);
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 6);
-    // Positive dx retreats (-1 -> offset 5).
+    assert_eq!(rt.state.spaces_footer.scroll.first, 3);
     rt.wheel_xy(sx, sy, 28.0, 0.0);
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 5);
-    // Precise trackpad swipe accumulates to 24pt per step; momentum events do not overshoot.
-    rt.wheel_event(WheelEvent::new(14.0, 0.0).at(sx, sy).precise(true).phase(GesturePhase::Began));
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 5, "partial trackpad gesture waits for threshold");
-    rt.wheel_event(WheelEvent::new(12.0, 0.0).at(sx, sy).precise(true).phase(GesturePhase::Moved));
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 4, "crossing 24pt steps by 1");
-    rt.wheel_event(WheelEvent::new(60.0, 0.0).at(sx, sy).precise(true).momentum(true).phase(GesturePhase::Moved));
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 4, "post-lift momentum does not overshoot");
-    rt.wheel_event(WheelEvent::new(0.0, 0.0).at(sx, sy).precise(true).phase(GesturePhase::Ended));
-    rt.frame(1.0 / 60.0);
+    settle_long(&mut rt);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 2);
+    // A swipe moves the dots with the fingers, point for point.
+    let watched = format!("space-{}", ids[4].0);
+    let x0 = rect_of(&rt, &watched).unwrap()[0];
+    let swipe = |rt: &mut Runtime<State>, dx: f32, momentum: bool, phase: GesturePhase| {
+        rt.wheel_event(WheelEvent::new(dx, 0.0).at(sx, sy).precise(true).momentum(momentum).phase(phase));
+        rt.frame(1.0 / 60.0);
+        rect_of(rt, &watched).unwrap()[0]
+    };
+    let x = swipe(&mut rt, -10.0, false, GesturePhase::Began);
+    assert!((x - (x0 - 10.0)).abs() < 0.6, "10 points left with the fingers: {x0} to {x}");
+    let x = swipe(&mut rt, -30.0, false, GesturePhase::Moved);
+    assert!((x - (x0 - 40.0)).abs() < 0.6, "40 points left with the fingers: {x0} to {x}");
+    // It goes on gliding after the fingers lift, and then rests on whole dots.
+    swipe(&mut rt, 0.0, false, GesturePhase::Ended);
+    let x = swipe(&mut rt, -20.0, true, GesturePhase::Moved);
+    assert!((x - (x0 - 60.0)).abs() < 0.6, "the momentum carries it: {x0} to {x}");
+    settle_long(&mut rt);
+    let x = rect_of(&rt, &watched).unwrap()[0];
+    assert!((x - (x0 - 2.0 * DOT_SIZE)).abs() < 0.1, "at rest on whole dots: {x0} to {x}");
+    assert_eq!(visible_space_ids(&rt), &ids[4..8]);
 
     // 5. Manual scroll MUST stay put across unrelated UI activity (selecting tabs, idle frames).
     assert_eq!(rt.state.b.active_space, ids[0], "Space 0 is active while scrolled to offset 4");
     let other_tab = rt.state.b.current().tabs[0];
     rt.update(|s, _| s.select(other_tab));
     settle(&mut rt);
-    assert_eq!(rt.state.spaces_footer.offset, 4, "selecting a tab preserves manual footer scroll");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 4, "selecting a tab preserves manual footer scroll");
     assert_eq!(visible_space_ids(&rt), &ids[4..8]);
 
     // 6. Keyboard Space navigation (⌥⌘→) reveals the newly selected Space immediately.
@@ -273,7 +293,7 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, ids[1]);
     assert!(visible_space_ids(&rt).contains(&ids[1]), "keyboard NextSpace reveals newly active Space 1");
-    assert_eq!(rt.state.spaces_footer.offset, 1);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 1);
 
     // Keyboard cycling backward wraps to the last Space and reveals it.
     rt.key(KeyEvent { key: Key::Left, mods: CMD_ALT });
@@ -286,7 +306,7 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     // 7. Opening a new Space via footer + opens inline naming (no phantom Space) and reveals it on Enter.
     rt.update(|s, _| s.switch_space(ids[0]));
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.offset, 0);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0);
     click_key(&mut rt, "new-space-button");
     assert!(rt.state.creating_space.is_some(), "footer + opens inline Space creation");
     assert_eq!(rt.state.b.spaces.len(), 10, "no phantom Space before Enter");
@@ -339,11 +359,11 @@ fn drag_over_arrow_autoscrolls_for_tab_kept_folder_and_history_with_undo_escape_
 
     // Before 450 ms: must NOT scroll yet.
     rt.frame(0.30);
-    assert_eq!(rt.state.spaces_footer.offset, 0, "does not scroll before 450ms");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0, "does not scroll before 450ms");
 
     // Past 450 ms: scrolls once to offset 1!
     rt.frame(0.20);
-    assert_eq!(rt.state.spaces_footer.offset, 1, "scrolls once after ~450ms");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 1, "scrolls once after ~450ms");
     assert!(!visible_space_ids(&rt).contains(&ids[0]), "Space 0 is now hidden");
     assert!(visible_space_ids(&rt).contains(&ids[4]), "Space 4 is now visible");
     assert!(
@@ -354,17 +374,17 @@ fn drag_over_arrow_autoscrolls_for_tab_kept_folder_and_history_with_undo_escape_
     // Repeat interval (~440 ms): scrolls repeatedly until hitting the right boundary (offset 6).
     for expected in 2..=6 {
         rt.frame(DRAG_ARROW_REPEAT_SECS + 0.02);
-        assert_eq!(rt.state.spaces_footer.offset, expected, "repeated auto-scroll step {expected}");
+        assert_eq!(rt.state.spaces_footer.scroll.first, expected, "repeated auto-scroll step {expected}");
     }
     assert_eq!(rt.state.spaces_footer.drag_arrow, None, "auto-scroll stops automatically at boundary");
     rt.frame(1.0);
-    assert_eq!(rt.state.spaces_footer.offset, 6, "stays clamped at boundary");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 6, "stays clamped at boundary");
 
     // Dropping directly on the Next arrow MUST NEVER move the tab!
     rt.pointer_up(nx, ny);
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.tab(reg_tab).unwrap().space, sp0, "dropping on arrow never drops tab");
-    assert_eq!(rt.state.spaces_footer.offset, 0, "ending drag after drag-scroll reveals active Space");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0, "ending drag after drag-scroll reveals active Space");
 
     // Lift regular tab again, scroll to offset 2, move pointer onto newly visible Space 5, drop & Undo!
     lift_key(&mut rt, &format!("tab-{}", reg_tab.0));
@@ -372,7 +392,7 @@ fn drag_over_arrow_autoscrolls_for_tab_kept_folder_and_history_with_undo_escape_
     rt.frame(1.0 / 60.0);
     rt.frame(DRAG_ARROW_HOLD_SECS + 0.02);
     rt.frame(DRAG_ARROW_REPEAT_SECS + 0.02);
-    assert_eq!(rt.state.spaces_footer.offset, 2);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 2);
     let sp5 = ids[5];
     let sp5_r = rect_of(&rt, &format!("space-{}", sp5.0)).expect("Space 5 visible after auto-scroll");
     let (x5, y5) = (sp5_r[0] + sp5_r[2] * 0.5, sp5_r[1] + sp5_r[3] * 0.5);
@@ -438,17 +458,17 @@ fn drag_over_arrow_autoscrolls_for_tab_kept_folder_and_history_with_undo_escape_
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.spaces_footer.drag_arrow, None, "leaving arrow clears hold timer");
     rt.frame(1.0);
-    assert_eq!(rt.state.spaces_footer.offset, 0, "no scroll after leaving arrow");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0, "no scroll after leaving arrow");
     // Re-enter arrow, auto-scroll once, then press Escape -> cancels drag, stops timer, reveals Space 0.
     rt.pointer_move(nx, ny);
     rt.frame(1.0 / 60.0);
     rt.frame(DRAG_ARROW_HOLD_SECS + 0.02);
-    assert_eq!(rt.state.spaces_footer.offset, 1);
+    assert_eq!(rt.state.spaces_footer.scroll.first, 1);
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.drag.is_none());
     assert_eq!(rt.state.spaces_footer.drag_arrow, None);
-    assert_eq!(rt.state.spaces_footer.offset, 0, "Escape cancel reveals active Space");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 0, "Escape cancel reveals active Space");
     assert_eq!(rt.state.b.tab(reg_tab).unwrap().space, sp0);
 }
 
@@ -474,7 +494,7 @@ fn history_row_drag_autoscrolls_keeps_in_far_space_and_respects_privacy_and_undo
     rt.pointer_move(nx, ny);
     rt.frame(1.0 / 60.0);
     rt.frame(DRAG_ARROW_HOLD_SECS + 0.02);
-    assert_eq!(rt.state.spaces_footer.offset, 1, "History drag auto-scrolls Space footer");
+    assert_eq!(rt.state.spaces_footer.scroll.first, 1, "History drag auto-scrolls Space footer");
 
     let sp4 = ids[4];
     let kept_before = rt.state.b.space(sp4).unwrap().kept.len();
@@ -787,7 +807,7 @@ fn space_dot_keyboard_option_arrows_overflow_edge_scroll_right_compact_peek_and_
     assert!(rt_ov.state.spaces_footer.is_reordering());
     assert_eq!(rt_ov.state.spaces_footer.reorder.unwrap().edge_dir, 1, "edge auto-scroll armed right");
     rt_ov.frame(DRAG_ARROW_HOLD_SECS + 0.02);
-    assert_eq!(rt_ov.state.spaces_footer.offset, 1, "overflow Space reorder auto-scrolled right");
+    assert_eq!(rt_ov.state.spaces_footer.scroll.first, 1, "overflow Space reorder auto-scrolled right");
     rt_ov.pointer_up(right_edge_x, wy);
     rt_ov.frame(1.0 / 60.0);
     let new_pos = rt_ov.state.b.normal_space_order().iter().position(|&id| id == ids10[1]).unwrap();
