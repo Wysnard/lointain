@@ -1,0 +1,26 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib the_strip_is_hidden_only
+# defect: crates/engine/src/display_sync.rs:61 edit: the strip is never hidden
+# exit: 101
+# digest: ec6284584aa86efe
+FAIL  full-screen-strip. a planted defect made the check fail at crates/engine/src/display_sync.rs:61: edit: the strip is never hidden (exit 101)
+running 1 test
+display_sync::tests::the_strip_is_hidden_only_while_surely_in_full_screen --- FAILED
+
+failures:
+
+---- display_sync::tests::the_strip_is_hidden_only_while_surely_in_full_screen stdout ----
+
+thread 'display_sync::tests::the_strip_is_hidden_only_while_surely_in_full_screen' (19785427) panicked at crates/engine/src/display_sync.rs:655:17:
+assertion `left == right` failed: [DidEnterFullScreen]
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    display_sync::tests::the_strip_is_hidden_only_while_surely_in_full_screen
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 104 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`
