@@ -1121,6 +1121,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let target = s.b.current().tabs[2];
         s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 311.0, 232.0, 34.0], format!("tab-{}", target.0), false);
     }),
+    // In a Space with a colour of its own, which the menu takes.
+    ("tab-menu-work", |s| {
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+        let target = s.b.current().tabs[0];
+        s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 260.0, 232.0, 34.0], format!("tab-{}", target.0), false);
+    }),
     ("tab-menu-pinned", |s| {
         let target = s.b.current().pinned[0];
         s.open_tab_menu_at(target, tab_menu::Section::Root, [10.0, 126.0, 113.0, 42.0], format!("pin-{}", target.0), false);

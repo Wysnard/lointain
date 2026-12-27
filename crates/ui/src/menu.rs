@@ -4,7 +4,7 @@
 use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Shadow, Transition, Tx, col, el, icon, row, text};
 
 use crate::behaviour::{List, ListKeys};
-use crate::{Edges, Look, color, contact_shadow, icons};
+use crate::{Edges, Look, color, contact_shadow, icons, mix_oklab};
 
 /// The height of a row, of the line between two groups with the room around it, and the room
 /// between the card's edge and its rows. A menu that must know its height before it is drawn adds
@@ -64,6 +64,20 @@ pub fn colors(l: &Look, glass: bool) -> Colors {
     }
 }
 
+/// The colours of a right-click menu: a menu's, tinted by the active Space as a notice is.
+pub fn colors_in_space(l: &Look, glass: bool) -> Colors {
+    let c = colors(l, glass);
+    let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, if l.dark { 0.14 } else { 0.34 }).alpha(on.a);
+    let fill = tint(c.fill);
+    if l.dark {
+        Colors { fill, lit: tint(c.lit), danger_lit: tint(c.danger_lit), ..c }
+    } else {
+        // A lit row is ink over the card, so it takes the tint from under it. The red one too: its
+        // pale red would not show on a pink card.
+        Colors { fill, danger_lit: c.danger_ink.alpha(0.13), ..c }
+    }
+}
+
 /// One row of a menu.
 pub struct MenuItem<'a> {
     l: &'a Look,
@@ -76,12 +90,13 @@ pub struct MenuItem<'a> {
     danger: bool,
     disabled: bool,
     lit: bool,
+    in_space: bool,
 }
 
 impl<'a> MenuItem<'a> {
     /// A row that says `words`.
     pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
-        MenuItem { l, words: words.into(), lead: None, glyph: None, keys: String::new(), checked: false, submenu: false, danger: false, disabled: false, lit: false }
+        MenuItem { l, words: words.into(), lead: None, glyph: None, keys: String::new(), checked: false, submenu: false, danger: false, disabled: false, lit: false, in_space: false }
     }
 
     /// An icon before the words.
@@ -132,10 +147,16 @@ impl<'a> MenuItem<'a> {
         self
     }
 
+    /// On a card tinted by the active Space.
+    fn in_space(mut self) -> Self {
+        self.in_space = true;
+        self
+    }
+
     /// Only what is seen, with its role and name: for a menu that has the keys itself.
     pub fn face(self) -> El {
         let MenuItem { l, .. } = self;
-        let c = colors(l, false);
+        let c = if self.in_space { colors_in_space(l, false) } else { colors(l, false) };
         let lit = self.lit && !self.disabled;
         let hot = if self.danger { c.danger_ink } else { c.ink };
         let shade = |rest: Color| if lit && self.danger { hot } else { rest };
@@ -189,8 +210,8 @@ impl<'a> MenuItem<'a> {
 /// Where a state keeps the keys of a menu, while it is open. The mouse is at the place given.
 pub type KeysOf<S> = fn(&mut S, [f32; 2]) -> Option<&mut ListKeys>;
 
-/// A menu that has the focus itself, with one row lit: a right-click menu, over a page or a tab. The
-/// caller keeps its `ListKeys`, places it, and closes it.
+/// A menu that has the focus itself, with one row lit: a right-click menu, over a page or a tab, in
+/// the active Space's colour. The caller keeps its `ListKeys`, places it, and closes it.
 pub struct Menu<'a, S> {
     l: &'a Look,
     key: &'static str,
@@ -234,7 +255,7 @@ impl<'a, S: 'static> Menu<'a, S> {
             return self;
         };
         let off = line.disabled;
-        let item = dress(MenuItem::new(self.l, line.words).disabled(off).submenu(line.submenu));
+        let item = dress(MenuItem::new(self.l, line.words).in_space().disabled(off).submenu(line.submenu));
         let row = item.lit(self.held == Some(i)).face().key(format!("{}-item-{i}", self.key));
         self.items += 1;
         self.rows.push(if off {
@@ -256,7 +277,7 @@ impl<'a, S: 'static> Menu<'a, S> {
     /// Escape and for a press outside.
     pub fn view(self, on_key: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         debug_assert!(self.list.item(self.items).is_none(), "{}: more lines than rows", self.key);
-        let card = card(self.l, self.rows, self.glass)
+        let card = card_in(colors_in_space(self.l, self.glass.is_some()), self.rows, self.glass)
             .key(self.key)
             .label(self.label)
             .focusable(true)
@@ -288,7 +309,10 @@ pub fn heading(l: &Look, words: &str) -> El {
 /// The card that floats, around `rows`. It scrolls when it is given less height than it needs.
 /// With `glass`, `behind` puts the blur on the layer under the rows.
 pub fn card(l: &Look, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
-    let c = colors(l, glass.is_some());
+    card_in(colors(l, glass.is_some()), rows, glass)
+}
+
+fn card_in(c: Colors, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
     let list = col().w_full().shrink().min_h(0.0).scroll(ScrollSpec::default()).child(col().w_full().children(rows));
     let layer = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).clip_rounded(RADIUS).fill(c.fill).border(1.0, c.rim).child(list)
         // The rows are there with it, and another list takes their place at once: left alone,
@@ -309,20 +333,38 @@ mod tests {
     use lointain_core::theme::{Theme, night};
 
     #[test]
-    fn a_menu_reads_in_both_looks() {
+    fn a_menu_reads_in_both_looks_and_in_every_space_colour() {
         let air = Theme::default_theme();
-        for (theme, page) in [(&air, Color::WHITE), (&night(&air), color("#12101A"))] {
-            let c = colors(&Look::new(theme, theme.space_color(0)), true);
-            let fill = blend(c.fill, page);
-            for (what, ink, on, least) in [
-                ("words", c.ink, fill, 7.0),
-                ("words when lit", c.ink, blend(c.lit, fill), 4.5),
-                ("keys", c.muted, fill, 4.5),
-                ("keys when lit", c.muted, blend(c.lit, fill), 4.5),
-                ("red words", c.danger_ink, blend(c.danger_lit, fill), 4.5),
-            ] {
-                assert!(wcag_contrast(ink, on) >= least, "{what}: {:.2}", wcag_contrast(ink, on));
+        const STEPS: [u8; 6] = [0, 51, 102, 153, 204, 255];
+        let mut spaces = air.spaces.clone();
+        spaces.extend(STEPS.iter().flat_map(|r| STEPS.iter().flat_map(move |g| STEPS.iter().map(move |b| format!("#{r:02X}{g:02X}{b:02X}")))));
+        let dark = night(&air);
+        let mut looks: Vec<_> = spaces.iter().map(|hex| (Look::new(&air, hex), Color::WHITE)).collect();
+        looks.push((Look::new(&dark, dark.space_color(0)), color("#12101A")));
+        for (l, page) in &looks {
+            for c in [colors(l, true), colors_in_space(l, true)] {
+                let fill = blend(c.fill, *page);
+                for (what, ink, on, least) in [
+                    ("words", c.ink, fill, 7.0),
+                    ("words when lit", c.ink, blend(c.lit, fill), 4.5),
+                    ("keys", c.muted, fill, 4.5),
+                    ("keys when lit", c.muted, blend(c.lit, fill), 4.5),
+                    ("red words", c.danger_ink, blend(c.danger_lit, fill), 4.5),
+                ] {
+                    assert!(wcag_contrast(ink, on) >= least, "{what} in {:?}: {:.2}", l.space, wcag_contrast(ink, on));
+                }
+                let seen = wcag_contrast(blend(c.danger_lit, fill), fill);
+                assert!(seen >= 1.1, "lit red row in {:?}: {seen:.2}", l.space);
             }
         }
+    }
+
+    #[test]
+    fn a_right_click_menu_takes_the_colour_of_its_space() {
+        let air = Theme::default_theme();
+        let fill = |i: usize| colors_in_space(&Look::new(&air, air.space_color(i)), false).fill;
+        let (blue, pink) = (fill(0), fill(1));
+        assert!(blue.b > blue.r + 0.03, "blue: {blue:?}");
+        assert!(pink.r > pink.g + 0.03, "pink: {pink:?}");
     }
 }
