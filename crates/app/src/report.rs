@@ -9,6 +9,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -48,6 +49,7 @@ fn unix_now() -> u64 {
 pub struct LastRun {
     log: Option<Log>,
     crash: Option<Receiver<String>>,
+    panicked: Arc<AtomicBool>,
 }
 
 /// Reads what the last run left, starts this run's own, and looks for proof of a crash on a thread
@@ -61,7 +63,8 @@ pub fn start(dir: &Path) -> LastRun {
     let _ = std::fs::remove_file(dir.join(PANIC));
     let _ = std::fs::remove_file(dir.join(RECENT));
     let _ = serde_json::to_vec(&me).map(|t| std::fs::write(dir.join(RUNNING), t));
-    hook_panics(dir.join(PANIC));
+    let panicked = Arc::new(AtomicBool::new(false));
+    hook_panics(dir.join(PANIC), panicked.clone());
     let crash = left.filter(|_| available()).map(|left| {
         let (tx, rx) = channel();
         let folder = std::env::home_dir().unwrap_or_default().join("Library/Logs/DiagnosticReports");
@@ -75,21 +78,19 @@ pub fn start(dir: &Path) -> LastRun {
         rx
     });
     // With nowhere to send a report, nothing is noted for one.
-    LastRun { log: available().then(|| Log::new(dir.join(RECENT))).flatten(), crash }
+    LastRun { log: available().then(|| Log::new(dir.join(RECENT))).flatten(), crash, panicked }
 }
 
-/// The main thread panicked, and may have lived on: much of what macOS calls catches it.
-static PANICKED: AtomicBool = AtomicBool::new(false);
-
 /// Writes where the main thread panicked, for the next start. A panic elsewhere ends no more than
-/// its thread. A frame loop that still runs takes the note back (`poll`).
-fn hook_panics(file: PathBuf) {
+/// its thread. `panicked` is set too: much of what macOS calls catches a panic and Lointain lives on,
+/// and then the frame loop takes the note back (`poll`).
+fn hook_panics(file: PathBuf, panicked: Arc<AtomicBool>) {
     let before = std::panic::take_hook();
     let main = std::thread::current().id();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == main {
             let at = info.location().map_or_else(|| "unknown".into(), |l| rules::code_place(l.file(), l.line()));
-            PANICKED.store(true, Ordering::Relaxed);
+            panicked.store(true, Ordering::Relaxed);
             let _ = serde_json::to_vec(&Panic { pid: std::process::id(), at, when: unix_now() }).map(|t| std::fs::write(&file, t));
         }
         before(info);
@@ -313,6 +314,8 @@ pub struct Reports {
     log: Option<Log>,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
+    /// The main thread panicked (`hook_panics`).
+    panicked: Arc<AtomicBool>,
     pub sender: Sender,
     pub window: Option<rune::WindowHandle>,
     pub excluded: bool,
@@ -329,7 +332,7 @@ pub struct Reports {
 impl Default for Reports {
     fn default() -> Self {
         Reports {
-            card: None, next: None, crash_aside: None, words_aside: None, log: None, crash: None, answer: None, sender: over_the_network, window: None, excluded: false, attached: false,
+            card: None, next: None, crash_aside: None, words_aside: None, log: None, crash: None, answer: None, panicked: Default::default(), sender: over_the_network, window: None, excluded: false, attached: false,
             overlay_rect: None, measured: None, keys: false, wants_keys: false, took_keys: None, nowhere: TextEdit::new(""),
         }
     }
@@ -337,7 +340,7 @@ impl Default for Reports {
 
 impl Reports {
     pub fn begin(&mut self, last: LastRun) {
-        (self.log, self.crash) = (last.log, last.crash);
+        (self.log, self.crash, self.panicked) = (last.log, last.crash, last.panicked);
     }
 
     /// Writes `word` in the log. Nothing is written while there is `private` browsing, on screen or
@@ -484,7 +487,7 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
 /// Takes what the threads found: a crash of the last run, the inbox's answer.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
-    if PANICKED.load(Ordering::Relaxed) && PANICKED.swap(false, Ordering::Relaxed) {
+    if s.reports.panicked.load(Ordering::Relaxed) && s.reports.panicked.swap(false, Ordering::Relaxed) {
         let _ = std::fs::remove_file(s.dir.join(PANIC));
     }
     // A press gives its window the keys. The offer has no use for them: once the press is over (Rune
@@ -845,7 +848,7 @@ mod tests {
         let mut s = State::demo();
         s.dir = folder("lived");
         std::fs::write(s.dir.join(PANIC), "{}").unwrap();
-        PANICKED.store(true, Ordering::Relaxed);
+        s.reports.panicked.store(true, Ordering::Relaxed);
         let mut rt = rune::Runtime::new(s, |_: &State, _: &mut Cx<State>| el(), (100.0, 100.0), rune::Env::new(true, 1.0));
         rt.update(|s, tx| {
             poll(s, tx);
