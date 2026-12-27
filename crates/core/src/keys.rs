@@ -596,9 +596,13 @@ impl Keymap {
     }
 
     /// The first chord for `id` in menu form (`⌘T`), or "" when it has none.
-    pub fn hint(&self, id: &str) -> String {
+    pub fn chord_for(&self, id: &str) -> Option<Chord> {
         let id = current_id(id);
-        self.binds.iter().find(|(_, b)| b == id).map(|(c, _)| c.glyphs()).unwrap_or_default()
+        self.binds.iter().find(|(_, b)| b == id).map(|(c, _)| *c)
+    }
+
+    pub fn hint(&self, id: &str) -> String {
+        self.chord_for(id).map(|c| c.glyphs()).unwrap_or_default()
     }
 
     /// The page side's table: (Windows key code, Chromium modifier bits, id).

@@ -7,7 +7,7 @@
 //! ending always shows, until the person closes it.
 
 /// What the run is at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Phase {
     Works,
     /// Question number so-and-so is open.

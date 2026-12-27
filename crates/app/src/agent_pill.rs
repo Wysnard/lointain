@@ -12,6 +12,51 @@
 //! `agent_rows.rs`; starting, adding to and ending a run is `agent_task.rs`.
 
 use std::collections::{BTreeMap, VecDeque};
+#[cfg(any(test, debug_assertions))]
+use std::cell::Cell;
+#[cfg(any(test, debug_assertions))]
+use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(any(test, debug_assertions))]
+use std::sync::OnceLock;
+
+#[cfg(any(test, debug_assertions))]
+thread_local! {
+    static VIEW_BUILDS: Cell<u64> = const { Cell::new(0) };
+}
+#[cfg(any(test, debug_assertions))]
+static MEMO_PLANT_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// How many times the agent pill's memoized view closures rebuilt on this thread (for `perf_gate`).
+pub fn view_builds() -> u64 {
+    #[cfg(any(test, debug_assertions))]
+    {
+        VIEW_BUILDS.with(Cell::get)
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        0
+    }
+}
+
+#[inline]
+fn count_view_build() {
+    #[cfg(any(test, debug_assertions))]
+    VIEW_BUILDS.with(|c| c.set(c.get() + 1));
+}
+
+/// Mutation check (debug/test only): `LOINTAIN_PERF_GATE_PLANT=pill-memo` busts every agent-pill
+/// memo key so `perf_gate` fails when memoization breaks. Compiled out in release builds.
+#[inline]
+fn memo_plant() -> u64 {
+    #[cfg(any(test, debug_assertions))]
+    {
+        static PLANTED: OnceLock<bool> = OnceLock::new();
+        if *PLANTED.get_or_init(|| std::env::var("LOINTAIN_PERF_GATE_PLANT").is_ok_and(|v| v == "pill-memo")) {
+            return MEMO_PLANT_SEQ.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    0
+}
 
 use lointain_core::agent_pill::{Phase, Pill, Shape};
 use lointain_core::agent_place::{self, Across, Down, Place};
@@ -150,7 +195,7 @@ pub struct Pills {
     pub attached: bool,
     pub overlay_rect: Option<[f64; 4]>,
     /// The size it was last laid out at.
-    measured: Option<[f32; 2]>,
+    pub(crate) measured: Option<[f32; 2]>,
     /// Whose ⌥↵ is, as the engine was last told.
     pub key: AgentKey,
     /// The frame loop's clock when it last ran, and when that was (`now`).
@@ -288,8 +333,34 @@ fn from_outside(f: &Folder) -> bool {
 
 /// Takes in the runs from outside that have begun, and says whether any had.
 fn take_in(s: &mut State) -> bool {
-    let new: Vec<(SpaceId, FolderId)> = s.b.spaces.iter().filter(|sp| !sp.private).flat_map(|sp| sp.folders.iter().map(move |f| (sp.id, f))).filter(|(_, f)| from_outside(f) && f.agent_running() && !s.pills.knows(f.id)).map(|(sp, f)| (sp, f.id)).collect();
-    for &(space, fid) in &new {
+    if s.runs.is_empty() {
+        return false;
+    }
+    let any = s.runs.folders().any(|fid| {
+        !s.pills.knows(fid)
+            && s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).is_some_and(|sp| !sp.private && sp.folder(fid).is_some_and(|f| from_outside(f) && f.agent_running()))
+    });
+    if !any {
+        return false;
+    }
+    let mut new: Vec<(usize, usize, SpaceId, FolderId)> = s
+        .runs
+        .folders()
+        .filter(|&fid| !s.pills.knows(fid))
+        .filter_map(|fid| {
+            let sp = s.b.folder_space(fid)?;
+            let si = s.b.spaces.iter().position(|x| x.id == sp)?;
+            let space = &s.b.spaces[si];
+            if space.private {
+                return None;
+            }
+            let fi = space.folders.iter().position(|f| f.id == fid)?;
+            let f = &space.folders[fi];
+            (from_outside(f) && f.agent_running()).then_some((si, fi, sp, fid))
+        })
+        .collect();
+    new.sort_unstable_by_key(|&(si, fi, _, _)| (si, fi));
+    for &(_, _, space, fid) in &new {
         meet(s, space, fid);
     }
     !new.is_empty()
@@ -345,16 +416,29 @@ fn choose_front(s: &mut State) -> bool {
         return false;
     }
     let mut changed = false;
-    for space in s.b.spaces.iter().map(|sp| sp.id).collect::<Vec<_>>() {
-        if has_keys(s) && s.b.active_space == space {
+    let keys_active = has_keys(s);
+    // Check each behind run directly (typically 1-2) rather than scanning every Space.
+    let mut i = 0;
+    while i < s.pills.behind.len() {
+        let fid = s.pills.behind[i].fid;
+        let Some(space) = s.b.folder_space(fid) else {
+            i += 1;
+            continue;
+        };
+        if keys_active && s.b.active_space == space {
+            i += 1;
             continue;
         }
         let front = s.pills.by_space.get(&space).map_or(0, |k| need(s, k));
         let best = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space)).map(|k| (need(s, k), k.fid)).fold(None, |best: Option<(u8, FolderId)>, k| if best.is_none_or(|b| k.0 > b.0) { Some(k) } else { best });
-        if let Some((_, fid)) = best.filter(|(need, _)| *need > front) {
-            s.pills.bring_forward(space, fid);
+        if let Some((_, best_fid)) = best.filter(|(n, _)| *n > front) {
+            s.pills.bring_forward(space, best_fid);
             changed = true;
+            // `behind` changed; restart scan from 0 (behind is tiny).
+            i = 0;
+            continue;
         }
+        i += 1;
     }
     changed
 }
@@ -1010,15 +1094,29 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = take_in(s);
     let now = s.agent_rows.now_ms.max(agent_rows::ms(clock));
     // A pill never outlives its folder, nor follows it to another Space.
-    let gone: Vec<SpaceId> = s.pills.by_space.iter().filter(|(sp, k)| s.b.folder_space(k.fid) != Some(**sp) || phase(s, k.fid).is_none()).map(|(sp, _)| *sp).collect();
-    for sp in gone {
-        s.pills.by_space.remove(&sp);
-        changed = true;
+    if s.pills.by_space.iter().any(|(sp, k)| s.b.folder_space(k.fid) != Some(*sp) || phase(s, k.fid).is_none()) {
+        let gone: Vec<SpaceId> = s.pills.by_space.iter().filter(|(sp, k)| s.b.folder_space(k.fid) != Some(**sp) || phase(s, k.fid).is_none()).map(|(sp, _)| *sp).collect();
+        for sp in gone {
+            s.pills.by_space.remove(&sp);
+            changed = true;
+        }
     }
-    let behind = std::mem::take(&mut s.pills.behind);
-    s.pills.behind = behind.into_iter().filter(|k| phase(s, k.fid).is_some_and(|p| k.pill.shape(p) != Shape::Hidden)).collect();
+    let mut i = 0;
+    while i < s.pills.behind.len() {
+        let keep = {
+            let k = &s.pills.behind[i];
+            phase(s, k.fid).is_some_and(|p| k.pill.shape(p) != Shape::Hidden)
+        };
+        if keep {
+            i += 1;
+        } else {
+            s.pills.behind.remove(i);
+        }
+    }
     changed |= choose_front(s);
-    s.pills.drafts.retain(|fid, _| s.b.folder_space(*fid).is_some());
+    if !s.pills.drafts.is_empty() {
+        s.pills.drafts.retain(|fid, _| s.b.folder_space(*fid).is_some());
+    }
     if s.bar_inline {
         // In the browser's own window, what has the keys is Rune's to say.
         // A press on one of its buttons is not a wish to type.
@@ -1034,9 +1132,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.focus_when_shown(FIELD, false);
         }
     }
-    settle_keys(s, tx);
+    let mut cur = here(s);
+    if !cur.is_some_and(|(.., shape)| shape == Shape::Card) {
+        give_back(s, tx);
+    }
     // An ending counts as in front of the person from when it is on screen.
-    let over = here(s).filter(|(_, p, _)| p.over()).map(|_| s.b.active_space);
+    let over = cur.filter(|(_, p, _)| p.over()).map(|_| s.b.active_space);
     for (sp, k) in &mut s.pills.by_space {
         k.over_ms = (over == Some(*sp)).then(|| k.over_ms.unwrap_or(now));
     }
@@ -1044,7 +1145,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         s.agent_rows.now_ms = now;
     }
     // What the card's rows are changed under the person's hand: nothing stays chosen.
-    let is = here(s).map(|h| h.1);
+    let is = cur.map(|h| h.1);
     if let Some(k) = front_mut(s).filter(|k| is.is_some() && k.was != is) {
         if k.was.is_some() {
             (k.answers, k.sel) = (None, usize::MAX);
@@ -1052,7 +1153,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         k.was = is;
         changed = true;
     }
-    changed |= agent_task::start_next(s, clock);
+    if agent_task::start_next(s, clock) {
+        changed = true;
+        cur = here(s);
+    }
     if let Some((g, (.., to))) = s.pills.from.as_mut().zip(s.pills.face) {
         // The next shape starts from there.
         g.at = g.size(to, clock);
@@ -1062,10 +1166,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     // Off the page (closed, or another Space), there is nothing to grow from.
-    if s.pills.face.is_some() && here(s).is_none() {
+    if s.pills.face.is_some() && cur.is_none() {
         s.pills.face = None;
     }
-    let drawn = here(s).map(|(f, _, shape)| (f, shape));
+    let drawn = cur.map(|(f, _, shape)| (f, shape));
     if s.pills.drawn != drawn {
         let was = std::mem::replace(&mut s.pills.drawn, drawn);
         s.pills.measured = None;
@@ -1085,13 +1189,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(std::time::Duration::from_secs_f64(until - clock));
         }
     }
-    sync_key(s);
+    sync_key(s, cur);
     changed
 }
 
 /// Tells the engine whose ⌥↵ is, when that changed.
-fn sync_key(s: &mut State) {
-    let key = match here(s) {
+fn sync_key(s: &mut State, cur: Option<(FolderId, Phase, Shape)>) {
+    let key = match cur {
         None => AgentKey::Page,
         Some((_, Phase::Works, _)) => AgentKey::PageFirst,
         // Until it can have been seen, the key is still for the page.
@@ -1164,10 +1268,6 @@ fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
 
 // ---- Drawing ------------------------------------------------------------------------------------
 
-fn mark(l: &Look, f: &Folder, size: f32) -> El {
-    icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), size)
-}
-
 /// What the run over `f` ended with, in a line, and whether it is the agent's own words.
 fn ending(f: &Folder) -> (String, bool) {
     match &f.task {
@@ -1179,12 +1279,19 @@ fn ending(f: &Folder) -> (String, bool) {
     }
 }
 
+/// How many other agents are at work in this Space (when the front one works).
+fn others_count(s: &State, phase: Phase) -> usize {
+    if phase != Phase::Works || s.pills.behind.is_empty() {
+        return 0;
+    }
+    let space = s.b.active_space;
+    s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).count()
+}
+
 /// How many other agents are at work in this Space, and a press to see the next one. Only while
 /// the one shown works: whatever needs the person is in front, and has the others after it.
-fn others(s: &State, l: &Look, phase: Phase) -> Option<El> {
-    let space = s.b.active_space;
-    let n = s.pills.behind.iter().filter(|k| s.b.folder_space(k.fid) == Some(space) && need(s, k) > 0).count();
-    (n > 0 && phase == Phase::Works).then(|| ui_pill::more(l, n, once_ready(next_agent)))
+fn others(l: &Look, n: usize) -> Option<El> {
+    (n > 0).then(|| ui_pill::more(l, n, once_ready(next_agent)))
 }
 
 /// Shows the next agent at work in this Space, in turn.
@@ -1233,17 +1340,71 @@ fn stop_run(fid: FolderId) -> impl Fn(&mut State, &mut Tx) {
     }
 }
 
+/// Whether `ending(f).1` is true (zero allocation).
+fn ending_copyable(f: &Folder) -> bool {
+    f.task.is_some() || f.owner.as_ref().is_some_and(|o| o.result.is_some())
+}
+
+/// Scrollable body height inside the card, leaving room for head and input.
+fn card_room(page_h: f32) -> f32 {
+    (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 96.0).clamp(90.0, 400.0)
+}
+
+/// Everything `head` draws from, hashed directly as its memo key (single source of truth).
+#[derive(Hash)]
+struct HeadInputs<'a> {
+    look: u64,
+    control_radius: u32,
+    fid: FolderId,
+    phase: Phase,
+    w_bits: u32,
+    agent_name: &'a str,
+    asked: &'a str,
+    time_secs: Option<u64>,
+    outside: bool,
+    copyable: bool,
+    more_n: usize,
+    grabbing: bool,
+    plant: u64,
+}
+
+impl<'a> HeadInputs<'a> {
+    fn of(s: &'a State, l: &Look, f: &'a Folder, phase: Phase, w: f32) -> Self {
+        let fid = f.id;
+        Self {
+            look: l.fingerprint(),
+            control_radius: s.theme.radius.control.to_bits(),
+            fid,
+            phase,
+            w_bits: w.to_bits(),
+            agent_name: f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()),
+            asked: f.task.as_ref().map_or(f.name.as_str(), |t| t.words.as_str()),
+            time_secs: f.agent_running().then(|| s.runs.log(fid).map(|log| (s.agent_rows.now_ms as i64 - log.started_ms).max(0) as u64 / 1000)).flatten(),
+            outside: from_outside(f),
+            copyable: phase == Phase::Answered && ending_copyable(f),
+            more_n: others_count(s, phase),
+            grabbing: s.pills.held.is_some_and(|h| h.moved),
+            plant: memo_plant(),
+        }
+    }
+}
+
 /// The mark, what was asked, and the ways out. The card is moved by it.
-fn head(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, time: Option<String>) -> El {
-    let Some(f) = folder(s, fid) else { return el() };
-    let asked = f.task.as_ref().map_or_else(|| f.name.clone(), |t| t.words.clone());
-    let button = match phase {
-        Phase::Works if from_outside(f) => Some(card.stop(stop_run(fid))),
-        Phase::Answered if ending(f).1 => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
-        _ => None,
-    };
-    let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    handle(card.head(mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(button).chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
+fn head(l: &Look, card: AgentCard, inp: &HeadInputs<'_>) -> El {
+    rune::memo("agent-head", inp, || {
+        count_view_build();
+        let fid = inp.fid;
+        let time = inp.time_secs.map(|secs| lointain_core::agent_row::elapsed(secs * 1000));
+        let button = match inp.phase {
+            Phase::Works if inp.outside => Some(card.stop(stop_run(fid))),
+            Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
+            _ => None,
+        };
+        let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(inp.phase.over().then(|| ui_pill::close(l, once_ready(close))));
+        let m = icons::agent_el(l, inp.agent_name, 18.0);
+        handle(card.head(m, inp.asked, time.as_deref(), others(l, inp.more_n).into_iter().chain(button).chain(ends)))
+            .cursor(if inp.grabbing { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
+    })
 }
 
 /// The answer: its sentence, then the rest of it.
@@ -1360,7 +1521,7 @@ impl First {
 /// and then gives it up as the box shrinks, so what is under it does not jump.
 fn rest_of(s: &State, l: &Look, fid: FolderId, w: f32, closing: bool) -> Option<El> {
     let first = if closing { First::Closing } else { First::Unsaid };
-    card_rest(s, l, folder(s, fid)?, phase(s, fid)?, w, page(s)[3], first)
+    card_rest(s, l, folder(s, fid)?, phase(s, fid)?, w, page(s)[3], first, None)
 }
 
 /// The pill rises at the page's foot when its run begins. Back from another Space, or where the
@@ -1370,25 +1531,120 @@ fn rise(s: &State, by: f32, reduced_motion: bool) -> Transition {
     crate::toast::rise(by, reduced_motion || risen || s.pills.place.is_some())
 }
 
+/// Fingerprint of the card's scroll pane (`said` + `rows`), shared by `card_rest`, `grow` and `layer`.
+fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room: f32, first: First) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let (fid, task) = (f.id, f.task.as_deref());
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    l.fingerprint().hash(&mut h);
+    s.theme.radius.control.to_bits().hash(&mut h);
+    fid.hash(&mut h);
+    phase.hash(&mut h);
+    w.to_bits().hash(&mut h);
+    room.to_bits().hash(&mut h);
+    (first as u8).hash(&mut h);
+    memo_plant().hash(&mut h);
+    let next_sig = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty()).map(|q| (q[0].as_str(), q.len()));
+    match phase {
+        Phase::Works => {
+            agent_rows::running_fingerprint(s, f).hash(&mut h);
+            task.map(|t| t.added.as_slice()).hash(&mut h);
+            task.is_some().then(|| agent_task::heard(s, fid)).hash(&mut h);
+            next_sig.hash(&mut h);
+        }
+        Phase::Asks(_) => {
+            front(s).map(|k| k.sel).hash(&mut h);
+            if let Some(q) = s.agent_rows.desk.on(fid) {
+                q.id.hash(&mut h);
+                q.ours.hash(&mut h);
+                q.text.hash(&mut h);
+                q.details.as_deref().hash(&mut h);
+                q.yes.hash(&mut h);
+                q.no.hash(&mut h);
+                q.armed(s.agent_rows.now_ms).hash(&mut h);
+            }
+            if let Some(log) = s.runs.log(fid) {
+                log.said.as_deref().hash(&mut h);
+                if let Some((_, tab_id, _)) = log.last {
+                    tab_id.hash(&mut h);
+                    if let Some(t) = s.b.tab(tab_id) {
+                        t.title.hash(&mut h);
+                        t.url.hash(&mut h);
+                        s.icon(tab_id).map(|px| px.signature()).hash(&mut h);
+                    }
+                }
+            }
+        }
+        Phase::Answered => {
+            if let Some(t) = task {
+                1u8.hash(&mut h);
+                t.sentence.as_deref().hash(&mut h);
+                t.has_more().hash(&mut h);
+                if t.has_more() {
+                    t.answer.as_deref().hash(&mut h);
+                }
+            } else {
+                0u8.hash(&mut h);
+                f.owner.as_ref().and_then(|o| o.result.as_deref()).hash(&mut h);
+                f.tabs.len().hash(&mut h);
+            }
+            next_sig.hash(&mut h);
+        }
+        Phase::Failed => {
+            agent_rows::unanswered(f).map(|v| std::mem::discriminant(&v)).hash(&mut h);
+            task.and_then(|t| t.detail.as_deref()).hash(&mut h);
+            for act in agent_rows::fixes(s, f) {
+                act.name().hash(&mut h);
+            }
+        }
+    }
+    h.finish()
+}
+
+/// Builds the one-line pill face.
+fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32) -> Option<El> {
+    let run = (phase == Phase::Works).then(|| agent_rows::running(s, f)).flatten();
+    let line = match (phase, &run) {
+        (Phase::Works, Some(run)) => step(s, fid, run),
+        (Phase::Works, None) => return None,
+        (Phase::Asks(_), _) => "Needs you".into(),
+        _ => Some(ending(f).0).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone()),
+    };
+    let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
+    let more_n = others_count(s, phase);
+    let hint = s.keymap.hint("agent.open");
+    let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
+    let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed))
+}
+
+/// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
+struct CardInputs<'a> {
+    head: HeadInputs<'a>,
+    scroll_hash: u64,
+}
+
 /// The pill or the card, over the page.
-fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: bool) -> Option<El> {
+fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: bool, pre: Option<&CardInputs<'_>>) -> Option<El> {
     let (fid, phase, shape) = here(s)?;
     let f = folder(s, fid)?;
     let w = width(shape, on[2]);
-    let run = agent_rows::running(s, f);
     let body = if shape == Shape::Pill {
-        let line = match (phase, &run) {
-            (Phase::Works, Some(run)) => step(s, fid, run),
-            (Phase::Works, None) => return None,
-            (Phase::Asks(_), _) => "Needs you".into(),
-            _ => Some(ending(f).0).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone()),
-        };
-        let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
-        let ends = others(s, l, phase).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-        handle(AgentPill::new(l, mark(l, f, 17.0).cursor(rune::Cursor::Grab), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
+        pill_face_el(s, l, f, fid, phase, w)?
     } else {
-        let time = run.map(|r| r.time);
-        col().w(w).child(head(s, l, AgentCard::new(l, phase, w), fid, phase, time)).child(card_rest(s, l, f, phase, w, on[3], First::Said)?)
+        match pre {
+            Some(CardInputs { head: h_inp, scroll_hash }) => col()
+                .w(w)
+                .child(head(l, AgentCard::new(l, phase, w), h_inp))
+                .child(card_rest(s, l, f, phase, w, on[3], First::Said, Some(*scroll_hash))?),
+            None => {
+                let h_inp = HeadInputs::of(s, l, f, phase, w);
+                col()
+                    .w(w)
+                    .child(head(l, AgentCard::new(l, phase, w), &h_inp))
+                    .child(card_rest(s, l, f, phase, w, on[3], First::Said, None)?)
+            }
+        }
     };
     let mut p = grow(s, l, body, fid, shape, reduced_motion);
     if inline {
@@ -1430,10 +1686,41 @@ fn laid(s: &State, inside: El, size: [f32; 2], on: [f32; 4], at: [f32; 2]) -> El
 
 /// The box and what catches a press while it closes, on the page `on` whose corner is at `at`.
 fn layer(s: &State, l: &Look, on: [f32; 4], at: [f32; 2], inline: bool, up: f32, reduced_motion: bool) -> Option<El> {
-    let (fid, _, shape) = here(s)?;
-    let p = floating(s, l, on, inline, reduced_motion)?;
+    let (fid, phase, shape) = here(s)?;
     // The size it is drawn at: the other shape's as it takes its place, or its own, last laid out.
     let own = s.pills.face.filter(|(f, is, _)| (*f, *is) == (fid, shape)).map(|f| f.2).or(s.pills.measured).unwrap_or([width(shape, on[2]), PILL_H]);
+    let was_transition = before(s, fid, shape).filter(|_| !reduced_motion);
+    if was_transition.is_none() {
+        let f = folder(s, fid)?;
+        let w = width(shape, on[2]);
+        let motion = !s.pills.held.is_some_and(|h| h.moved);
+        let to = place(s);
+        let risen = s.pills.risen == Some(fid);
+        let layout_ver = (
+            (inline, motion, memo_plant()),
+            (on.map(f32::to_bits), at.map(f32::to_bits), own.map(f32::to_bits), up.to_bits()),
+            (reduced_motion, risen, s.pills.place.is_some()),
+            (to.across as u8, to.x.to_bits(), to.down as u8, to.y.to_bits()),
+        );
+        if shape == Shape::Pill {
+            // Pill is one line with a 1s clock; draw directly without memo-store overhead on ticks.
+            let p = floating(s, l, on, inline, reduced_motion, None)?;
+            return Some(el().key("agent-layer").transition(rise(s, up, reduced_motion)).w_full().h_full().child(laid(s, p, own, on, at).key("agent-laid").transition(Transition::none())));
+        }
+        let h_inp = HeadInputs::of(s, l, f, phase, w);
+        let scroll_h = card_scroll_hash(s, l, f, phase, w, card_room(on[3]), First::Said);
+        let outside = from_outside(f);
+        let typed_opt = (!outside).then(|| front(s).map(|k| &k.typed)).flatten();
+        let pre = CardInputs { head: h_inp, scroll_hash: scroll_h };
+        let CardInputs { head: ref h_ref, scroll_hash } = pre;
+        return Some(rune::memo("agent-layer", (1u8, h_ref, scroll_hash, outside, s.pills.keys, typed_opt, layout_ver), || {
+            match floating(s, l, on, inline, reduced_motion, Some(&pre)) {
+                Some(p) => el().transition(rise(s, up, reduced_motion)).w_full().h_full().child(laid(s, p, own, on, at).key("agent-laid").transition(Transition::none())),
+                None => el(),
+            }
+        }));
+    }
+    let p = floating(s, l, on, inline, reduced_motion, None)?;
     let size = takes_over(s, fid, shape).filter(|_| !reduced_motion).map_or(own, |b| start_of(s, b));
     let all = el().key("agent-layer").transition(rise(s, up, reduced_motion)).w_full().h_full().child(laid(s, p, size, on, at).key("agent-laid").transition(Transition::none()));
     Some(match resting(s, fid, shape, reduced_motion) {
@@ -1470,46 +1757,56 @@ fn page_area(s: &State, (win_w, win_h): (f32, f32)) -> [f32; 4] {
 // ---- The card ---------------------------------------------------------------------------------
 
 /// The card, under its head, over a page `page_h` tall. With its first line not `Said`, it is only to be looked at.
-fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, first: First) -> Option<El> {
+fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32, first: First, scroll_hash: Option<u64>) -> Option<El> {
     let (task, outside) = (f.task.as_deref(), from_outside(f));
     let (fid, pal) = (f.id, ui_pill::colors(l));
     let live = first == First::Said;
-    let run = agent_rows::running(s, f);
-    let list = rows(s);
     let card = AgentCard::new(l, phase, w).typing(s.pills.keys);
 
     // What the head and the field leave: more than that scrolls.
-    let room = (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 96.0).clamp(90.0, 400.0);
-    let said: Vec<El> = match phase {
-        Phase::Works => {
-            let now = run.as_ref().map(|r| first.of(card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
-            let added = task.and_then(|t| card.added(&t.added, agent_task::heard(s, fid)));
-            now.into_iter().chain(added).chain(next_line(s, l, "Next")).collect()
-        }
-        Phase::Asks(_) => asked(s, fid).map(|(question, note)| card.asks(question, note)).into_iter().collect(),
-        Phase::Answered => [answer(card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
-        Phase::Failed => vec![failure(s, l, card, f)],
-    };
-    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, card, fid, i, *r)).collect();
-    let placeholder = card.prompt();
+    let room = card_room(page_h);
+    let scroll_version = scroll_hash.unwrap_or_else(|| card_scroll_hash(s, l, f, phase, w, room, first));
+    let scroll = rune::memo("agent-scroll", scroll_version, || {
+        count_view_build();
+        let said: Vec<El> = match phase {
+            Phase::Works => {
+                let run = agent_rows::running(s, f);
+                let now = run.as_ref().map(|r| first.of(card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
+                let added = task.and_then(|t| card.added(&t.added, agent_task::heard(s, fid)));
+                now.into_iter().chain(added).chain(next_line(s, l, "Next")).collect()
+            }
+            Phase::Asks(_) => asked(s, fid).map(|(question, note)| card.asks(question, note)).into_iter().collect(),
+            Phase::Answered => [answer(card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
+            Phase::Failed => vec![failure(s, l, card, f)],
+        };
+        let list = rows(s);
+        let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, card, fid, &list, i, *r)).collect();
+        card.scroll_pane(room, said, rows)
+    });
+
     let blank = TextEdit::new("");
     let typed = front(s).map_or(&blank, |k| &k.typed);
-    let field = if live {
-        card.field(typed, placeholder).key(FIELD).on_edit(field_of).on_input_change(|s: &mut State, tx| {
-            typed_for(s);
-            tx.instant();
-        }).on_input_key(on_key).on_focus_change(field_pressed)
-    } else {
-        let (words, ink) = if typed.text.is_empty() { (placeholder, pal.muted) } else { (typed.text.as_str(), pal.ink) };
-        text(words.to_string()).font(l.font(14.0, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0)
-    };
     let say = if outside && live {
         // It takes no words, so there is no field: the card itself has the keys.
         let said = if matches!(phase, Phase::Asks(_)) { "Arrows choose an answer, Return gives it" } else { "Your agent takes no words here" };
         Some(el().key(FIELD).role("group").label(said).absolute(0.0, 0.0).size(1.0, 1.0).focusable(true).on_key(on_key))
     } else if outside {
         None
+    } else if !live {
+        let placeholder = card.prompt();
+        let (words, ink) = if typed.text.is_empty() { (placeholder, pal.muted) } else { (typed.text.as_str(), pal.ink) };
+        let field = text(words.to_string()).font(l.font(14.0, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0);
+        Some(card.say(field, typed, once_ready(|s, tx| {
+            type_on(s, tx);
+            send(s, tx);
+            s.pills.changed = Some(now(s, tx));
+        }), stop_run(fid)))
     } else {
+        let placeholder = card.prompt();
+        let field = card.field(typed, placeholder).key(FIELD).on_edit(field_of).on_input_change(|s: &mut State, tx| {
+            typed_for(s);
+            tx.instant();
+        }).on_input_key(on_key).on_focus_change(field_pressed);
         Some(card.say(field, typed, once_ready(|s, tx| {
             type_on(s, tx);
             send(s, tx);
@@ -1517,7 +1814,7 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
             s.pills.changed = Some(now(s, tx));
         }), stop_run(fid)))
     };
-    Some(card.view(room, said, rows, say))
+    Some(card.view_with(scroll, say))
 }
 
 /// The field has the keys, or has lost them. A press on it is the person's word that the card is
@@ -1539,10 +1836,9 @@ fn row_key(list: &[CardRow], i: usize) -> String {
     }
 }
 
-fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, i: usize, r: CardRow) -> El {
+fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, list: &[CardRow], i: usize, r: CardRow) -> El {
     let on = front(s).is_some_and(|k| k.sel == i);
-    let list = rows(s);
-    let line = |title: &str, detail: &str, mark: El| card.choice(title, detail, mark, on).key(row_key(&list, i));
+    let line = |title: &str, detail: &str, mark: El| card.choice(title, detail, mark, on).key(row_key(list, i));
     let out = match r {
         CardRow::Answer(id, yes) => {
             let Some(q) = s.agent_rows.desk.on(fid).filter(|q| q.id == id) else { return el() };
@@ -1751,6 +2047,28 @@ mod tests {
         }
     }
 
+    /// Changing `[radius] control` in the theme updates buttons on an open card and on a settled
+    /// pill immediately (guards against stale memo keys missing `theme.radius.control`).
+    #[test]
+    fn theme_control_radius_change_updates_open_card_and_pill() {
+        for (scene, button_key) in [("agent-card-answered", "agent-shrink"), ("agent-pill-answered-collapsed", "agent-close")] {
+            let mut s = State::demo();
+            (crate::scenes::SCENES.iter().find(|(n, _)| *n == scene).unwrap().1)(&mut s);
+            s.theme.radius.control = 8.0;
+            let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            let r_before = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(button_key)).expect(button_key).radius;
+            rt.update(|s, tx| {
+                s.theme.radius.control = 20.0;
+                tx.instant();
+            });
+            rt.frame(1.0 / 60.0);
+            let r_after = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(button_key)).expect(button_key).radius;
+            assert!(r_after > r_before + 4.0, "{scene}/{button_key}: radius stayed stale ({r_before} -> {r_after})");
+        }
+    }
+
     #[test]
     fn under_reduce_motion_the_pills_own_window_shows_it_in_place() {
         let mut rt = own_window(true, |_| ());
@@ -1759,4 +2077,215 @@ mod tests {
         rt.frame(0.5);
         assert_eq!(first, drawn(&rt));
     }
+
+    /// Release benchmark harness for the agent pill hot paths. Run with:
+    /// `cargo test --release -p lointain --lib agent_pill::tests::bench_agent_pill -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bench_agent_pill() {
+        use std::time::Instant;
+
+        fn scene_state(name: &str) -> State {
+            let mut s = State::demo();
+            let (_, setup) = crate::scenes::SCENES.iter().find(|(n, _)| *n == name).unwrap_or_else(|| panic!("missing scene {name}"));
+            setup(&mut s);
+            s.bar_inline = false;
+            s
+        }
+
+        fn overlay_rt(name: &str) -> rune::Runtime<State> {
+            let mut s = scene_state(name);
+            s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+            let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+            rt.set_paint_keep_copies(true);
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            rt
+        }
+
+        fn report(name: &str, iters: u64, elapsed: std::time::Duration) {
+            let ns_per = elapsed.as_nanos() as f64 / iters as f64;
+            println!("BENCH {name:<32} iters={iters:<7} total_ms={:>8.2}  us/iter={:>8.3}", elapsed.as_secs_f64() * 1000.0, ns_per / 1000.0);
+        }
+
+        // 0. empty_frame (Rune baseline with a single static element)
+        {
+            let mut rt = rune::Runtime::new(0u64, |_, _| el().size(400.0, 42.0), (700.0, 480.0), rune::Env::new(true, 1.0));
+            rt.set_paint_keep_copies(true);
+            rt.frame(0.0);
+            let iters = 2_000u64;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                rt.update(|_, tx| tx.instant());
+                rt.frame(1.0 / 60.0);
+            }
+            report("empty_frame", iters, t0.elapsed());
+        }
+
+        // 1. poll_idle_no_agent
+        {
+            let mut rt = rune::Runtime::new(State::demo(), overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
+            rt.frame(0.0);
+            let iters = 100_000u64;
+            let t0 = Instant::now();
+            rt.update(|s, tx| {
+                let mut clock = 1.0;
+                for _ in 0..iters {
+                    clock += 1.0 / 120.0;
+                    std::hint::black_box(poll(s, clock, tx));
+                }
+                tx.live_only();
+            });
+            report("poll_idle_no_agent", iters, t0.elapsed());
+        }
+
+        // 2. poll_active_running (2 agents in same space, one in `behind`)
+        {
+            let mut rt = overlay_rt("agent-two");
+            let iters = 50_000u64;
+            let t0 = Instant::now();
+            rt.update(|s, tx| {
+                let mut clock = 1.0;
+                for _ in 0..iters {
+                    clock += 1.0 / 120.0;
+                    std::hint::black_box(crate::agent_rows::poll(s, clock, tx));
+                    std::hint::black_box(poll(s, clock, tx));
+                }
+                tx.live_only();
+            });
+            report("poll_active_running_2", iters, t0.elapsed());
+        }
+
+        // 3. overlay_view_pill_frame (working pill redraw)
+        {
+            let mut rt = overlay_rt("agent-pill");
+            let iters = 2_000u64;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                rt.update(|_, tx| tx.instant());
+                rt.frame(1.0 / 60.0);
+            }
+            report("overlay_view_pill_frame", iters, t0.elapsed());
+            
+        }
+
+        // 3b. pill_clock_tick_frame (working pill when elapsed clock ticks every frame)
+        {
+            let mut rt = overlay_rt("agent-pill");
+            let iters = 1_000u64;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                rt.update(|s, tx| {
+                    s.agent_rows.now_ms += 1_000;
+                    tx.instant();
+                });
+                rt.frame(1.0 / 60.0);
+            }
+            report("pill_clock_tick_frame", iters, t0.elapsed());
+        }
+
+        // 4. overlay_view_card_answered (rich card redraw)
+        {
+            let mut rt = overlay_rt("agent-card-answered");
+            let iters = 2_000u64;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                rt.update(|_, tx| tx.instant());
+                rt.frame(1.0 / 60.0);
+            }
+            report("overlay_view_card_answered", iters, t0.elapsed());
+            
+        }
+
+        // 5. overlay_view_card_asks (question + rows + input)
+        {
+            let mut rt = overlay_rt("agent-card-asks");
+            let iters = 2_000u64;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                rt.update(|_, tx| tx.instant());
+                rt.frame(1.0 / 60.0);
+            }
+            report("overlay_view_card_asks", iters, t0.elapsed());
+        }
+
+        // 6. transition_grow_shrink (open -> 18 frames -> shrink -> 18 frames)
+        {
+            let mut rt = overlay_rt("agent-pill");
+            let cycles = 80u64;
+            let frames_per_cycle = 36u64;
+            let t0 = Instant::now();
+            for _ in 0..cycles {
+                rt.update(|s, tx| open(s, tx));
+                for _ in 0..18 {
+                    rt.update(|s, tx| {
+                        let clock = tx.clock();
+                        poll(s, clock, tx);
+                        std::hint::black_box(overlay_rect(s, [240.0, 8.0, 1072.0, 844.0]));
+                        std::hint::black_box(clearance_at(s, clock));
+                        tx.live_only();
+                    });
+                    rt.frame(1.0 / 60.0);
+                }
+                rt.update(|s, tx| shrink(s, tx));
+                for _ in 0..18 {
+                    rt.update(|s, tx| {
+                        let clock = tx.clock();
+                        poll(s, clock, tx);
+                        std::hint::black_box(overlay_rect(s, [240.0, 8.0, 1072.0, 844.0]));
+                        std::hint::black_box(clearance_at(s, clock));
+                        tx.live_only();
+                    });
+                    rt.frame(1.0 / 60.0);
+                }
+            }
+            report("transition_grow_shrink_frame", cycles * frames_per_cycle, t0.elapsed());
+        }
+
+        // 7. drag_move_frame (dragging pill across the page)
+        {
+            let mut s = scene_state("agent-pill");
+            s.bar_inline = true;
+            s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+            let mut rt = rune::Runtime::new(s, overlay_view, (1320.0, 860.0), rune::Env::new(true, 1.0));
+            rt.set_paint_keep_copies(true);
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            let pill_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("agent-pill").rect;
+            let (sx, sy) = (pill_rect[0] + 40.0, pill_rect[1] + 20.0);
+            rt.pointer_move(sx, sy);
+            rt.pointer_down(sx, sy);
+            rt.frame(1.0 / 60.0);
+            let iters = 1_500u64;
+            let t0 = Instant::now();
+            for i in 0..iters {
+                let dx = ((i % 200) as f32) - 100.0;
+                let dy = -(((i % 120) as f32) + 10.0);
+                rt.pointer_move(sx + dx, sy + dy);
+                rt.frame(1.0 / 60.0);
+            }
+            report("drag_move_frame", iters, t0.elapsed());
+            rt.pointer_up(sx, sy);
+        }
+
+        // 8. card_typing_frame (typing characters into the open card's TextEdit)
+        {
+            let mut rt = overlay_rt("agent-card");
+            rt.update(|s, tx| open(s, tx));
+            rt.frame(1.0 / 60.0);
+            let iters = 1_000u64;
+            let t0 = Instant::now();
+            for i in 0..iters {
+                let k = if i % 40 == 39 {
+                    Key::Backspace
+                } else {
+                    Key::Text(((b'a' + (i % 26) as u8) as char).to_string())
+                };
+                rt.key(KeyEvent { key: k, mods: rune::Mods::default() });
+                rt.frame(1.0 / 60.0);
+            }
+            report("card_typing_frame", iters, t0.elapsed());
+        }
+    }
+
 }
