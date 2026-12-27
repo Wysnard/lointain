@@ -10,9 +10,10 @@ use lointain_core::commands::{HistoryEntry, Item, Kind, Sources, Target, rank};
 use rune::{Cursor, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, row, spacer, text};
 use rune_motion::{Animated, Spring};
 
-use lointain_ui::bar::{self as ui_bar, CommandBar, ResultRow};
+use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar};
 use lointain_ui::pin_tile::PinTile;
 use lointain_ui::sidebar as ui_sidebar;
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::space_dot::SpaceDot;
 use lointain_ui::tab_row::TabRow;
 
@@ -394,7 +395,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // export (where `autoplay == false` and no JS runs yet) renders the resting query + caret as
     // plain text so non-WebGPU browsers and first paint show "zoom|" cleanly.
     let field = if s.autoplay || b.interactive {
-        ui_bar::field(ul, &b.query, "Try the command bar", "Search tabs, history, commands", false, None)
+        BarParts::new(ul).field(&b.query, "Try the command bar", "Search tabs, history, commands")
             .font(look.ui_medium())
             .placeholder_font(look.ui_medium())
             .key(BAR_INPUT)
@@ -443,7 +444,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
         .child(field)
         .child(ui_bar::key_cap(ul, "⌘T").key("bar-hint").a11y_hidden());
 
-    let mut rows = ui_bar::list(false).px(0.0).py(5.0).gap(0.0).a11y_hidden();
+    let mut rows = BarParts::new(ul).list().px(0.0).py(5.0).gap(0.0).a11y_hidden();
     let sel_y = 5.0 + b.sel_now().min(items.len().saturating_sub(1) as f32) * row_h;
     // The browser's selected-row wash and leading marker, sliding between rows on a spring.
     rows = rows.child(
@@ -458,15 +459,8 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
         rows = rows.child(match items.get(i).cloned() {
             Some(item) => {
                 let pick = item.clone();
-                let mut r = ResultRow::new(ul, item.title.clone())
-                    .lead(kind_mark(&item, ul))
-                    .detail(&item.subtitle)
-                    .hits(&item.hits)
-                    .selected(i == selected)
-                    .slides(true)
-                    .height(row_h)
-                    .face()
-                    .key(format!("row-{i}"));
+                let r = ResultRow::new(ul, item.title.clone()).hits(&item.hits).selected(i == selected).slides(true).height(row_h);
+                let mut r = r.face([r.lead(kind_mark(&item, ul)), r.words(&item.subtitle)]).key(format!("row-{i}"));
                 if bp.narrow() {
                     r = r.px(10.0).gap(6.0);
                 }

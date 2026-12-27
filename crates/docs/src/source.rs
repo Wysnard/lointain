@@ -18,6 +18,7 @@ const CODE: &str = include_str!("../../ui/src/code.rs");
 const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
+const RESULT_ROW: &str = include_str!("../../ui/src/result_row.rs");
 const TAB_ROW: &str = include_str!("../../ui/src/tab_row.rs");
 const FOLDER_ROW: &str = include_str!("../../ui/src/folder_row.rs");
 const PIN_TILE: &str = include_str!("../../ui/src/pin_tile.rs");
@@ -72,7 +73,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, TAB_ROW, FOLDER_ROW, PIN_TILE, SPACE_DOT, WINDOW_BUTTONS, AGENT_PILL, HORIZONTAL_LIST].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, RESULT_ROW, SIDEBAR, TAB_ROW, FOLDER_ROW, PIN_TILE, SPACE_DOT, WINDOW_BUTTONS, AGENT_PILL, HORIZONTAL_LIST].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -158,7 +159,10 @@ pub fn options(item: &'static str) -> &'static [Opt] {
 /// The parts `item` hands out, each with what it is: a method that gives an element and leaves the
 /// component for the next. `view`, which puts them together, is not one.
 pub fn parts(item: &'static str) -> Vec<(String, String)> {
-    methods(item).into_iter().filter(|m| m.signature.contains("(&self") && m.signature.ends_with("-> El {") && m.name != "view").map(|m| (m.name.to_string(), m.doc)).collect()
+    if item.is_empty() {
+        return Vec::new();
+    }
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
 }
 
 /// The choices of an enum.

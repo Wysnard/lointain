@@ -484,7 +484,9 @@ fn still_card(html: &str) -> String {
         html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
     });
     let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
-    let words = lointain_ui::agent_pill::prompt(lointain_core::agent_pill::Phase::Works, 440.0);
+    let t = Theme::default_theme();
+    let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
+    let words = lointain_ui::agent_pill::AgentCard::new(&l, lointain_core::agent_pill::Phase::Works, 440.0).prompt();
     let words = format!(r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">{words}</p>"#);
     format!("{}{words}{}", &html[..at], &html[at..])
 }
@@ -704,6 +706,9 @@ mod tests {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
                 continue;
             }
+            for (name, about) in source::parts(p.item).into_iter().chain(source::parts(p.filled_by)) {
+                assert!(!about.is_empty(), "{}: the part {name} has no doc comment", p.slug);
+            }
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
@@ -774,7 +779,7 @@ mod tests {
             let file = path.file_stem().unwrap().to_str().unwrap();
             let (types, functions) = drawn_in(&std::fs::read_to_string(&path).unwrap());
             seen += types.len() + functions.len();
-            missing.extend(types.iter().filter(|t| !pages::ALL.iter().any(|p| p.item == t.as_str())).map(|t| format!("{file}::{t}: add a Page with `item: \"{t}\"`")));
+            missing.extend(types.iter().filter(|t| !pages::ALL.iter().any(|p| [p.item, p.filled_by].contains(&t.as_str()))).map(|t| format!("{file}::{t}: add a Page with `item: \"{t}\"`")));
             missing.extend(functions.iter().map(|f| format!("{file}::{f}")).filter(|f| !pieces.contains(&f.as_str()) && !shown.contains(&format!("{f}("))).map(|f| format!("{f}: list it in the `pieces` of a Page, or use it in an example")));
         }
         assert!(seen > 30, "the components are found in crates/ui: {seen}");

@@ -14,6 +14,7 @@ use lointain_ui::field::Field;
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::folder_row::{self, FolderRow};
 use lointain_ui::pin_tile::PinTile;
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::space_dot::{SPACE_SIDE, SpaceDot};
 use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::inputs::{Segmented, Switch};
@@ -241,8 +242,9 @@ fn result_row() -> Story<Shown> {
         let (selected, danger) = (s.on(&SELECTED), s.on(&DANGER));
         let tint = if danger { l.danger_tone().ink } else { bar::icon_ink(l) };
         let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
-        let r = bar::ResultRow::new(l, title).lead(icon(glyph, 16.0).color(tint)).detail(detail).selected(selected).danger(danger).verb(verb).number(Some(3));
-        on(l.surface, s.knobs.get(&BAR_W), r.view())
+        let r = ResultRow::new(l, title).selected(selected).danger(danger).number(Some(3));
+        let r = r.view([r.lead(icon(glyph, 16.0).color(tint)), r.words(detail), r.digit(), r.action(verb, None)]);
+        on(l.surface, s.knobs.get(&BAR_W), r)
     })
     .variant("Unselected", |_| {})
     .variant("Selected", set(&SELECTED, 1))

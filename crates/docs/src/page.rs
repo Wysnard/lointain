@@ -118,7 +118,7 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
     all.push(("when", "When to use it", false));
     if page.sections.is_none() {
         all.extend((!page.item.is_empty()).then_some(("options", "Options", false)));
-        all.extend((!page.item.is_empty() && !source::parts(page.item).is_empty()).then_some(("parts", "Its parts", false)));
+        all.extend((!parts_of(page).is_empty()).then_some(("parts", "Its parts", false)));
         all.extend((!page.pieces.is_empty()).then_some(("pieces", "Its pieces", false)));
     }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
@@ -187,13 +187,19 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     if !page.item.is_empty() {
         a = a.child(heading(l, "options", "Options", 2))
             .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
-            .child(parts::options(l, w, source::options(page.item)));
-        let own = source::parts(page.item);
-        if !own.is_empty() {
-            a = a.child(heading(l, "parts", "Its parts", 2))
-                .child(prose(l, "Each reads the options above, so they always agree. Give `view` the ones you want, in your order.", 15.5, l.muted).mt(6.0))
-                .child(parts::pieces(l, w, "parts", &own));
-        }
+            .child(parts::options(l, w, "options", source::options(page.item)));
+    }
+    let own = source::parts(parts_of(page));
+    if !own.is_empty() {
+        let one = |words: &str| prose(l, words, 15.5, l.muted).mt(6.0);
+        a = a.child(heading(l, "parts", "Its parts", 2));
+        a = if page.filled_by.is_empty() {
+            a.child(one("Each reads the options above, so they always agree. Give `view` the ones you want, in your order."))
+        } else {
+            a.child(one(&format!("They come from a `{}`, which is told once how things stand. Each part reads it, so they always agree.", page.filled_by)))
+                .child(parts::options(l, w, "parts-options", source::options(page.filled_by)))
+        };
+        a = a.child(parts::pieces(l, w, "parts", &own));
     }
     if page.pieces.is_empty() {
         return a;
@@ -201,6 +207,15 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     a.child(heading(l, "pieces", "Its pieces", 2))
         .child(prose(l, "It is put together from these. Leave out what you do not need.", 15.5, l.muted).mt(6.0))
         .child(parts::pieces(l, w, "pieces", source::pieces(page.pieces)))
+}
+
+/// The type that hands out the parts of `page`'s component, if one does.
+fn parts_of(page: &Page) -> &'static str {
+    match (page.filled_by, page.item) {
+        ("", item) if item.is_empty() || source::parts(item).is_empty() => "",
+        ("", item) => item,
+        (other, _) => other,
+    }
 }
 
 /// Adds when to use it, and the pairs to follow and to avoid.

@@ -24,6 +24,7 @@ pub mod menu;
 pub mod notice;
 pub mod pin_tile;
 pub mod popover;
+pub mod result_row;
 pub mod sidebar;
 pub mod space_dot;
 pub mod tab_row;

@@ -4,9 +4,9 @@
 //! pairs in "When to use it".
 
 use lointain_core::agent_pill::Phase;
-use lointain_ui::agent_pill::{self, AgentPill};
+use lointain_ui::agent_pill::{self, AgentCard, AgentPill};
 use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};
-use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
+use lointain_ui::bar::{BarParts, CommandBar, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::code::{CodeBlock, Lang};
@@ -22,6 +22,7 @@ use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::pin_tile::PinTile;
 use lointain_ui::popover::Popover;
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::sidebar::{self, Sidebar};
 use lointain_ui::space_dot::SpaceDot;
 use lointain_ui::tab_row::{self, TabRow};
@@ -1253,91 +1254,90 @@ examples! {
 
     /// Result row
     fn plain_result_row(l, _) {
-        ResultRow::new(l, "Rust async book")
-            .lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l)))
-            .detail("rust-lang.github.io")
-            .selected(true)
-            .verb("Switch")
-            .view()
-            .max_w(560.0)
+        let row = ResultRow::new(l, "Rust async book").selected(true);
+        let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+        row.view([row.lead(globe), row.words("rust-lang.github.io"), row.action("Switch", None)]).max_w(560.0)
     }
 
     /// At rest
-    /// Its number is the key that runs it: ⌘3 runs the third row.
+    /// Its number is the key that runs it: ⌘3 runs the third row. What Return does waits until the
+    /// row is selected: each part knows when it shows.
     fn result_row_rest(l, _) {
-        ResultRow::new(l, "Rust async book")
-            .lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l)))
-            .detail("rust-lang.github.io")
-            .verb("Switch")
-            .number(Some(3))
-            .view()
-            .max_w(560.0)
+        let row = ResultRow::new(l, "Rust async book").number(Some(3));
+        let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
+        row.view([row.lead(globe), row.words("rust-lang.github.io"), row.digit(), row.action("Switch", None)]).max_w(560.0)
     }
 
     /// Two lines
     /// The detail goes under the title. The rows of a scope look like this.
     fn result_row_two_lines(l, _) {
-        ResultRow::new(l, "Let go of Italy trip")
-            .two_lines(true)
-            .lead(icon(&icons::ARCHIVE, 16.0).color(bar::icon_ink(l)))
-            .detail("Its tabs wait on the shelf")
-            .selected(true)
-            .verb("Let go")
-            .view()
-            .max_w(560.0)
+        let row = ResultRow::new(l, "Let go of Italy trip").two_lines(true).selected(true);
+        let shelf = icon(&icons::ARCHIVE, 16.0).color(bar::icon_ink(l));
+        row.view([row.lead(shelf), row.words("Its tabs wait on the shelf"), row.action("Let go", None)]).max_w(560.0)
     }
 
     /// What is set now
     /// Return has nothing to change, so the row says so instead.
     fn result_row_current(l, _) {
-        let line = |name: &str| ResultRow::new(l, name).lead(icon(&icons::PALETTE, 16.0).color(bar::icon_ink(l)));
+        let line = |row: ResultRow| {
+            let palette = icon(&icons::PALETTE, 16.0).color(bar::icon_ink(l));
+            row.view([row.lead(palette), row.words(""), row.now(), row.action("Apply", None)])
+        };
         col().gap(2.0).w_full().max_w(560.0)
-            .child(line("Medium transparency").current(true).view())
-            .child(line("High transparency").selected(true).verb("Apply").view())
+            .child(line(ResultRow::new(l, "Medium transparency").current(true)))
+            .child(line(ResultRow::new(l, "High transparency").selected(true)))
     }
 
     /// While ⌘ is held
     /// The selected row says what ⌘↵ does, and the numbers of the others light up.
     fn result_row_held(l, _) {
-        let line = |title: &str| ResultRow::new(l, title).lead(icon(&icons::SEARCH, 16.0).color(bar::icon_ink(l)));
+        let line = |row: ResultRow| {
+            let glass = icon(&icons::SEARCH, 16.0).color(bar::icon_ink(l));
+            row.view([row.lead(glass), row.words(""), row.digit(), row.action("New tab", Some("⌘↵"))])
+        };
         col().gap(2.0).w_full().max_w(560.0)
-            .child(line("rust async").selected(true).verb("New tab").chord(Some("⌘↵")).view())
-            .child(line("rust async book").number(Some(2)).lit(true).view())
+            .child(line(ResultRow::new(l, "rust async").selected(true)))
+            .child(line(ResultRow::new(l, "rust async book").number(Some(2)).lit(true)))
+    }
+
+    /// Something of its own
+    /// Anything can go in, wherever it belongs: here a button at the very end.
+    fn result_row_button(l, _) {
+        let row = ResultRow::new(l, "Italy trip").two_lines(true).selected(true);
+        let shelf = icon(&icons::ARCHIVE, 16.0).color(bar::icon_ink(l));
+        let bin = IconButton::new(l, &icons::TRASH, "Delete Italy trip permanently").danger().press(delete);
+        row.view([row.lead(shelf), row.words("4 tabs"), row.action("Restore", None), Some(bin)]).max_w(560.0)
     }
 
     /// Destructive
     /// The whole row turns red once it is selected.
     fn result_row_danger(l, _) {
-        ResultRow::new(l, "Delete this space")
-            .lead(icon(&icons::TRASH, 16.0).color(l.danger_tone().ink))
-            .selected(true)
-            .danger(true)
-            .verb("Run command")
-            .view()
-            .max_w(560.0)
+        let row = ResultRow::new(l, "Delete this space").selected(true).danger(true);
+        let bin = icon(&icons::TRASH, 16.0).color(l.danger_tone().ink);
+        row.view([row.lead(bin), row.words(""), row.action("Run command", None)]).max_w(560.0)
     }
 
     /// Command bar
     fn plain_command_bar(l, s) {
-        let (scoped, danger, completion) = (false, None, None);
-        let hint = "Search, open a tab, or run a command";
-        let field = bar::field(l, &s.query, "Search", hint, scoped, danger)
+        let parts = BarParts::new(l);
+        let field = parts.field(&s.query, "Search", "Search, open a tab, or run a command")
             .key("query")
             .on_edit(|s: &mut State| &mut s.query);
         let head = bar::head()
-            .child(bar::lead(l, &icons::SEARCH, danger))
-            .child(bar::field_slot(field, completion))
+            .child(parts.lead(&icons::SEARCH))
+            .child(bar::field_slot(field, None))
             .child(bar::count(l, "2 results"));
-        let row = |title: &str, glyph| {
-            ResultRow::new(l, title).lead(icon(glyph, 16.0).color(bar::icon_ink(l)))
+        let row = |row: ResultRow, detail, glyph, verb| {
+            let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
+            row.view([row.lead(mark), row.words(detail), row.digit(), row.action(verb, None)])
         };
-        let search = row("rust", &icons::SEARCH).detail("Search DuckDuckGo");
-        let tab = row("Rust async book", &icons::GLOBE).detail("Personal");
-        let list = bar::list(scoped)
-            .child(search.selected(true).verb("Search").view())
-            .child(bar::divider(l, scoped))
-            .child(bar::heading(l, "Tabs and kept links", scoped))
-            .child(tab.number(Some(2)).view());
+        let search = ResultRow::new(l, "rust").selected(true);
+        let tab = ResultRow::new(l, "Rust async book").number(Some(2));
+        let list = parts.list()
+            .child(row(search, "Search DuckDuckGo", &icons::SEARCH, "Search"))
+            .child(parts.divider())
+            .child(parts.heading("Tabs and kept links"))
+            .child(row(tab, "Personal", &icons::GLOBE, "Switch"));
         let foot = bar::foot(l)
             .child(bar::hint(l, "↑↓", "Move"))
             .child(bar::hint(l, "↵", "Search"))
@@ -1351,10 +1351,9 @@ examples! {
     /// the arrows move, Return and a press open, and Escape starts again. Name the selected row to
     /// screen readers with `active_descendant`, and scroll to it when it moves.
     fn command_bar_keys(l, s) {
-        let (scoped, danger, completion) = (false, None, None);
         const PAGES: [&str; 3] = ["Hacker News", "Rust async book", "Tide"];
-        let hint = "Up, down, then Return";
-        let field = bar::field(l, &s.page_name, "Pages", hint, scoped, danger)
+        let parts = BarParts::new(l);
+        let field = parts.field(&s.page_name, "Pages", "Up, down, then Return")
             .key("pages")
             .active_descendant(format!("page-{}", s.pick))
             .on_edit(|s: &mut State| &mut s.page_name)
@@ -1370,71 +1369,69 @@ examples! {
                 true
             });
         let mut head = bar::head()
-            .child(bar::lead(l, &icons::SEARCH, danger))
-            .child(bar::field_slot(field, completion));
+            .child(parts.lead(&icons::SEARCH))
+            .child(bar::field_slot(field, None));
         if let Some(i) = s.opened {
             head = head.child(bar::count(l, format!("Opened {}", PAGES[i])));
         }
         let rows = PAGES.iter().enumerate().map(|(i, title)| {
+            let row = ResultRow::new(l, *title).selected(i == s.pick);
             let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
-            ResultRow::new(l, *title)
-                .lead(globe)
-                .selected(i == s.pick)
-                .verb("Open")
-                .view()
+            row.view([row.lead(globe), row.words(""), row.action("Open", None)])
                 .key(format!("page-{i}"))
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     (s.pick, s.opened) = (i, Some(i));
                     tx.focus("pages", false);
                 })
         });
-        let list = rows.fold(bar::list(scoped), |list, row| list.child(row));
-        CommandBar::new(l).head(head).list(list).view()
+        CommandBar::new(l).head(head).list(parts.list().children(rows)).view()
     }
 
     /// Groups
     /// The best match stands alone at the top. The rest are in groups, each with its heading and a
     /// line over it.
     fn command_bar_groups(l, _) {
-        let scoped = false;
-        let row = |title: &str, glyph| {
-            ResultRow::new(l, title).lead(icon(glyph, 16.0).color(bar::icon_ink(l)))
+        let parts = BarParts::new(l);
+        let row = |row: ResultRow, detail, glyph, keys| {
+            let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
+            row.view([row.lead(mark), row.words(detail), row.keys(keys), row.digit(), row.action("Search", None)])
         };
-        let search = row("zoom", &icons::SEARCH).detail("Search DuckDuckGo");
-        let page = row("Zoom Earth", &icons::HISTORY).detail("zoom.earth");
-        let list = bar::list(scoped)
-            .child(search.selected(true).verb("Search").view())
-            .child(bar::divider(l, scoped))
-            .child(bar::heading(l, "History", scoped))
-            .child(page.number(Some(2)).view())
-            .child(bar::divider(l, scoped))
-            .child(bar::heading(l, "Commands", scoped))
-            .child(row("Zoom in", &icons::ZOOM_IN).keys("⌘+").number(Some(3)).view())
-            .child(row("Zoom out", &icons::ZOOM_OUT).keys("⌘-").number(Some(4)).view());
+        let search = ResultRow::new(l, "zoom").selected(true);
+        let page = ResultRow::new(l, "Zoom Earth").number(Some(2));
+        let zoom_in = ResultRow::new(l, "Zoom in").number(Some(3));
+        let zoom_out = ResultRow::new(l, "Zoom out").number(Some(4));
+        let list = parts.list()
+            .child(row(search, "Search DuckDuckGo", &icons::SEARCH, ""))
+            .child(parts.divider())
+            .child(parts.heading("History"))
+            .child(row(page, "zoom.earth", &icons::HISTORY, ""))
+            .child(parts.divider())
+            .child(parts.heading("Commands"))
+            .child(row(zoom_in, "", &icons::ZOOM_IN, "⌘+"))
+            .child(row(zoom_out, "", &icons::ZOOM_OUT, "⌘-"));
         CommandBar::new(l).list(list).view()
     }
 
     /// Before anything is typed
     /// What to do with the tab on screen, then where the person was.
     fn command_bar_here(l, _) {
-        let scoped = false;
+        let parts = BarParts::new(l);
         let todo = |words: &str, glyph| Button::new(l, words).icon(glyph).press(open);
-        let recent = |title: &str| {
+        let recent = |row: ResultRow, site| {
             let globe = icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l));
-            ResultRow::new(l, title).lead(globe)
+            row.view([row.lead(globe), row.words(site), row.digit(), row.action("Switch", None)])
         };
-        let first = recent("Hacker News").detail("news.ycombinator.com");
-        let list = bar::list(scoped)
-            .child(bar::heading(l, "This tab", scoped))
+        let list = parts.list()
+            .child(parts.heading("This tab"))
             .child(bar::here([
                 todo("Keep", &icons::BOOKMARK),
                 todo("Split", &icons::SPLIT),
                 todo("Copy link", &icons::LINK),
             ]))
-            .child(bar::divider(l, scoped))
-            .child(bar::heading(l, "Recent", scoped))
-            .child(first.selected(true).verb("Switch").view())
-            .child(recent("Tide").detail("en.wikipedia.org").number(Some(2)).view());
+            .child(parts.divider())
+            .child(parts.heading("Recent"))
+            .child(recent(ResultRow::new(l, "Hacker News").selected(true), "news.ycombinator.com"))
+            .child(recent(ResultRow::new(l, "Tide").number(Some(2)), "en.wikipedia.org"));
         CommandBar::new(l).list(list).view()
     }
 
@@ -1442,25 +1439,23 @@ examples! {
     /// Right narrows the bar to one thing: a Space, a command, a site to search. The chip says
     /// which, the rows have two lines, and Escape goes back.
     fn command_bar_scope(l, s) {
-        let (scoped, danger, completion) = (true, None, None);
+        let parts = BarParts::new(l).scoped(true);
         let hint = "Find a page";
-        let field = bar::field(l, &s.filter_space, hint, hint, scoped, danger)
+        let field = parts.field(&s.filter_space, hint, hint)
             .key("filter-space")
             .on_edit(|s: &mut State| &mut s.filter_space);
-        let dot = ScopeLead::Dot(l.space);
         let head = bar::head()
-            .child(bar::scope_chip(l, l.quiet_tone(), dot, "Italy trip"))
-            .child(bar::field_slot(field, completion))
+            .child(parts.chip(ScopeLead::Dot(l.space), "Italy trip"))
+            .child(bar::field_slot(field, None))
             .child(IconButton::new(l, &icons::BACKSPACE, "Back").press(open));
-        let row = |title: &str, detail: &'static str, glyph| {
+        let row = |row: ResultRow, detail, glyph| {
+            let row = row.two_lines(true);
             let mark = icon(glyph, 16.0).color(bar::icon_ink(l));
-            ResultRow::new(l, title).two_lines(true).lead(mark).detail(detail)
+            row.view([row.lead(mark), row.words(detail), row.action("Switch", None)])
         };
-        let go = row("Switch to Italy trip", "2 open tabs", &icons::CHEVRON_RIGHT);
-        let rename = row("Rename", "Give it another name", &icons::PENCIL);
-        let list = bar::list(scoped)
-            .child(go.selected(true).verb("Switch").view())
-            .child(rename.view());
+        let list = parts.list()
+            .child(row(ResultRow::new(l, "Switch to Italy trip").selected(true), "2 open tabs", &icons::CHEVRON_RIGHT))
+            .child(row(ResultRow::new(l, "Rename"), "Give it another name", &icons::PENCIL));
         CommandBar::new(l).head(head).list(list).view()
     }
 
@@ -1468,28 +1463,20 @@ examples! {
     /// The only colour in the bar. The icon, the chip, the caret and the row are all red, and the
     /// way out is the next row.
     fn command_bar_danger(l, s) {
-        let red = l.danger_tone();
-        let (scoped, danger, completion) = (true, Some(red), None);
-        let hint = "Return resets";
-        let field = bar::field(l, &s.confirm, "Confirm", hint, scoped, danger)
+        let parts = BarParts::new(l).scoped(true).danger(true);
+        let field = parts.field(&s.confirm, "Confirm", "Return resets")
             .key("confirm")
             .on_edit(|s: &mut State| &mut s.confirm);
-        let trash = ScopeLead::Command(&icons::TRASH);
         let head = bar::head()
-            .child(bar::scope_chip(l, red, trash, "Reset settings"))
-            .child(bar::field_slot(field, completion));
-        let reset = ResultRow::new(l, "Reset all settings to defaults")
-            .two_lines(true)
-            .lead(icon(&icons::TRASH, 17.0).color(red.ink))
-            .detail("Your extensions stay")
-            .selected(true)
-            .danger(true)
-            .verb("Reset");
-        let cancel = ResultRow::new(l, "Cancel")
-            .two_lines(true)
-            .lead(icon(&icons::BACK, 16.0).color(l.muted))
-            .detail("Keep your current settings");
-        let list = bar::list(scoped).child(reset.view()).child(cancel.view());
+            .child(parts.chip(ScopeLead::Command(&icons::TRASH), "Reset settings"))
+            .child(bar::field_slot(field, None));
+        let reset = ResultRow::new(l, "Reset all settings to defaults").two_lines(true).selected(true).danger(true);
+        let bin = icon(&icons::TRASH, 17.0).color(l.danger_tone().ink);
+        let cancel = ResultRow::new(l, "Cancel").two_lines(true);
+        let back = icon(&icons::BACK, 16.0).color(l.muted);
+        let list = parts.list()
+            .child(reset.view([reset.lead(bin), reset.words("Your extensions stay"), reset.action("Reset", None)]))
+            .child(cancel.view([cancel.lead(back), cancel.words("Keep your current settings")]));
         CommandBar::new(l).head(head).list(list).view()
     }
 
@@ -1497,10 +1484,9 @@ examples! {
     /// A line under the rows hands the words to the person’s own agent. While ⌥ is held the rows
     /// fade and the line has the selection, so it is clear what Return does.
     fn command_bar_agent(l, _) {
-        let scoped = false;
         let mark = |glyph| icon(glyph, 16.0).color(bar::icon_ink(l));
-        let row = ResultRow::new(l, "Tre Cime huts").lead(mark(&icons::GLOBE));
-        let list = bar::list(scoped).opacity(0.45).child(row.view());
+        let row = ResultRow::new(l, "Tre Cime huts");
+        let list = BarParts::new(l).list().opacity(0.45).child(row.view([row.lead(mark(&icons::GLOBE)), row.words("")]));
         let words = Some("find a hut near Tre Cime");
         let (spark, lit) = (mark(&icons::SPARK), true);
         let line = bar::agent_line(l, spark, "Ask your agent", words, "⌥↵", lit);
@@ -1527,24 +1513,24 @@ examples! {
     /// It opens by itself, without the keyboard, and waits for as long as it takes. The two answers
     /// look alike.
     fn agent_pill_question(l, _) {
-        let width = 440.0;
+        let card = AgentCard::new(l, Phase::Asks(1), 440.0).keys("⌥↵");
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let answer = |words, glyph| {
             let lead = icon(glyph, 14.0).color(bar::icon_ink(l));
-            agent_pill::choice(l, words, "", lead, false, None).label(words)
+            card.choice(words, "", lead, false, None).label(words)
         };
         let yes = answer("Book it", &icons::CHECK).on_press(save);
         let no = answer("Not now", &icons::CLOSE).on_press(cancel);
         let (said, about) = ("“Book Larch Hut for €148?”", "“One night for two, with dinner.”");
-        let asks = agent_pill::asks(l, said, about);
-        let foot = agent_pill::card_foot(l, Phase::Asks(1), width, 0, None, None, "⌥↵", false);
+        let asks = card.asks(said, about);
+        let foot = card.foot(0, None, None);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
-            .max_w(width)
-            .child(agent_pill::head(l, mark, asked, Some("1 min"), [smaller]))
-            .child(agent_pill::card(width, 300.0, [asks], vec![yes, no], None, foot).max_w_full());
+            .max_w(440.0)
+            .child(card.head(mark, asked, Some("1 min"), [smaller]))
+            .child(card.view(300.0, [asks], vec![yes, no], None, foot).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 
@@ -1552,21 +1538,21 @@ examples! {
     /// A sentence first, then the rest of it. It stays until it is closed, and one press makes it
     /// a single line again.
     fn agent_pill_answer(l, _) {
-        let width = 440.0;
+        let card = AgentCard::new(l, Phase::Answered, 440.0).keys("⌥↵");
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let close = agent_pill::close(l, cancel);
-        let sentence = agent_pill::sentence(l, "Larch Hut is booked for two.");
+        let sentence = card.sentence("Larch Hut is booked for two.");
         let rest = "- €148 with dinner, paid when you arrive\n- Check in before 18:00";
-        let answer = agent_pill::answer(l, sentence, Some(rest));
-        let copy = agent_pill::copy(l, "", save);
-        let foot = agent_pill::card_foot(l, Phase::Answered, width, 0, Some(copy), None, "⌥↵", false);
+        let answer = card.answer(sentence, Some(rest));
+        let copy = card.copy(save);
+        let foot = card.foot(0, Some(copy), None);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
-            .max_w(width)
-            .child(agent_pill::head(l, mark, asked, None, [smaller, close]))
-            .child(agent_pill::card(width, 300.0, [answer], vec![], None, foot).max_w_full());
+            .max_w(440.0)
+            .child(card.head(mark, asked, None, [smaller, close]))
+            .child(card.view(300.0, [answer], vec![], None, foot).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 
@@ -1574,28 +1560,28 @@ examples! {
     /// The person opened it: what the agent is at, the pages it used, and a line to
     /// type in. The foot says what the keys do.
     fn agent_pill_card(l, s) {
-        let width = 440.0;
+        let card = AgentCard::new(l, Phase::Works, 440.0).keys("⌥↵").typing(true);
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let page = |title, said, n| {
             let lead = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            let row = agent_pill::choice(l, title, said, lead, n == 1, Some(n));
+            let row = card.choice(title, said, lead, n == 1, Some(n));
             row.label(title).on_press(open)
         };
         let pages = vec![page("Lake Hut", "“full on 12 July”", 1), page("Stone Hut", "“no dinner, €96”", 2)];
-        let field = agent_pill::field(l, &s.task, agent_pill::prompt(Phase::Works, width))
+        let field = card.field(&s.task, card.prompt())
             .key("task")
             .on_edit(|s: &mut State| &mut s.task);
-        let stop = agent_pill::stop(l, "⌘.", cancel);
-        let foot = agent_pill::card_foot(l, Phase::Works, width, 2, Some(stop), None, "⌥↵", true);
-        let now = agent_pill::sentence(l, "“Comparing three huts”");
+        let stop = card.stop(cancel);
+        let foot = card.foot(2, Some(stop), None);
+        let now = card.sentence("“Comparing three huts”");
         let asked = "Find a hut near the lakes for two";
-        let say = Some(agent_pill::say(l, field));
+        let say = Some(card.say(field));
         let inside = col()
             .w_full()
-            .max_w(width)
-            .child(agent_pill::head(l, mark, asked, Some("1 min"), [smaller]))
-            .child(agent_pill::card(width, 300.0, [now], pages, say, foot).max_w_full());
+            .max_w(440.0)
+            .child(card.head(mark, asked, Some("1 min"), [smaller]))
+            .child(card.view(300.0, [now], pages, say, foot).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 

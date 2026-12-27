@@ -1,7 +1,7 @@
 //! "Try it": the component with a control for each thing it can be, and the code that makes it as it
 //! is now.
 
-use lointain_ui::bar::{self, ResultRow};
+use lointain_ui::bar;
 use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::card::{Card, ControlRow, EmptyState};
@@ -18,6 +18,7 @@ use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::notice::Notice;
 use lointain_ui::pin_tile::PinTile;
 use lointain_ui::popover::Popover;
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::sidebar;
 use lointain_ui::space_dot::{self, SPACE_SIDE, SpaceDot};
 use lointain_ui::tab_row::TabRow;
@@ -869,28 +870,21 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
 pub fn result_row(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (words, detail, verb, glyph, code) = if p.danger {
-        ("Delete this space", "Its tabs go with it", "Run command", &icons::TRASH, ".lead(icon(&icons::TRASH, 16.0).color(l.danger_tone().ink))")
+        ("Delete this space", "Its tabs go with it", "Run command", &icons::TRASH, "icon(&icons::TRASH, 16.0).color(l.danger_tone().ink)")
     } else {
-        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, ".lead(icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l)))")
+        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, "icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))")
     };
     // Off by default here, on by default in a bar: Return needs a row to run.
     let selected = !p.on;
     let ink = if p.danger { l.danger_tone().ink } else { bar::icon_ink(l) };
-    let r = ResultRow::new(l, words).lead(icon(glyph, 16.0).color(ink)).detail(detail).selected(selected).danger(p.danger).two_lines(p.many).verb(verb).number(Some(3)).keys(if p.keys { "⇧⌘K" } else { "" });
-    let (detail, verb) = (format!(".detail({detail:?})"), format!(".verb({verb:?})"));
+    let r = ResultRow::new(l, words).selected(selected).danger(p.danger).two_lines(p.many).number(Some(3));
+    let keys = if p.keys { "⇧⌘K" } else { "" };
+    let live = r.view([r.lead(icon(glyph, 16.0).color(ink)), r.words(detail), r.keys(keys), r.digit(), r.action(verb, None)]);
+    let state = chain(format!("let row = ResultRow::new(l, {words:?})"), &[(selected, ".selected(true)"), (p.danger, ".danger(true)"), (p.many, ".two_lines(true)"), (true, ".number(Some(3))")]);
+    let keys = if p.keys { "\n    row.keys(\"⇧⌘K\")," } else { "" };
     Shown {
-        live: r.view().on_press(press).key("play-live").max_w(560.0),
-        code: chain(format!("ResultRow::new(l, {words:?})"), &[
-            (true, code),
-            (true, &detail),
-            (selected, ".selected(true)"),
-            (p.danger, ".danger(true)"),
-            (p.many, ".two_lines(true)"),
-            (true, &verb),
-            (true, ".number(Some(3))"),
-            (p.keys, ".keys(\"⇧⌘K\")"),
-            (true, ".view()"),
-        ]),
+        live: live.on_press(press).key("play-live").max_w(560.0),
+        code: format!("{state};\nrow.view([\n    row.lead({code}),\n    row.words({detail:?}),{keys}\n    row.digit(),\n    row.action({verb:?}, None),\n])"),
         choices: vec![],
         switches: vec![
             flip(l, "Selected", selected, |p| p.on = !p.on),

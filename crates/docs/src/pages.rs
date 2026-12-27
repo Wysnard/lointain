@@ -19,6 +19,9 @@ pub struct Page {
     pub import: &'static str,
     /// The component in `crates/ui`, whose options the page lists.
     pub item: &'static str,
+    /// A second one that hands out the parts which go in it, such as `BarParts`. The page lists its
+    /// options and its parts too.
+    pub filled_by: &'static str,
     /// The examples whose names start with this are its own.
     pub prefix: &'static str,
     pub when: &'static [&'static str],
@@ -45,6 +48,7 @@ const NONE: Page = Page {
     plain: "",
     import: "",
     item: "",
+    filled_by: "",
     prefix: "-",
     when: &[],
     pairs: &[],
@@ -61,20 +65,20 @@ pub const ALL: &[Page] = &[
         group: "Put together",
         lead: "One line to type in, for pages, tabs, searches and commands.",
         plain: "plain_command_bar",
-        import: "use lointain_ui::bar::{self, CommandBar, ResultRow};",
+        import: "use lointain_ui::bar::{self, BarParts, CommandBar};\nuse lointain_ui::result_row::ResultRow;",
         item: "CommandBar",
+        filled_by: "BarParts",
         prefix: "command_bar_",
         when: &[
             "Use it where a person knows what they want and can type a few letters of it. To look around, a list or a menu is better.",
             "Select the first row as soon as there is one, so typing and Return is all it takes.",
             "Say what the keys do in the foot, for the row that is selected, and nothing else.",
             "Escape always leads out: one scope back, then closed.",
-            "While ⌘ or ⌥ is held, say what Return does then: give the selected row its `verb` and `chord`, make the numbers `lit`, or light the agent’s line and fade the list. The field hears the keys go down with `on_physical_input`.",
+            "While ⌘ or ⌥ is held, say what Return does then: give the `action` of the selected row its verb and what is held, make the numbers `lit`, or light the agent’s line and fade the list. The field hears the keys go down with `on_physical_input`.",
         ],
         live: Some(play::command_bar),
         pieces: &[
-            "head", "lead", "scope_chip", "field", "completion", "field_slot", "count", "place_badge", "list", "scroller", "heading", "divider", "here", "empty",
-            "marker", "options_cue", "agent_strip", "agent_line", "foot", "hint",
+            "head", "field_slot", "count", "place_badge", "scroller", "here", "empty", "marker", "agent_strip", "agent_line", "foot", "hint",
         ],
         ..NONE
     },
@@ -107,8 +111,9 @@ pub const ALL: &[Page] = &[
         group: "Put together",
         lead: "How your agent is doing, in one line that opens into a card when it needs you.",
         plain: "plain_agent_pill",
-        import: "use lointain_ui::agent_pill::{self, AgentPill};",
+        import: "use lointain_ui::agent_pill::{self, AgentCard, AgentPill};",
         item: "AgentPill",
+        filled_by: "AgentCard",
         prefix: "agent_pill_",
         when: &[
             "Use it for work that goes on while the person does something else. For something that just happened, use a notice.",
@@ -125,9 +130,7 @@ pub const ALL: &[Page] = &[
         ],
         live: Some(play::agent_pill),
         pieces: &[
-            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close", "agent_pill::head", "agent_pill::body",
-            "agent_pill::asks", "agent_pill::answer", "agent_pill::failed", "agent_pill::copy", "agent_pill::card", "agent_pill::card_foot", "agent_pill::stop", "agent_pill::added", "agent_pill::question", "agent_pill::sentence", "agent_pill::rest", "agent_pill::note", "agent_pill::choice", "agent_pill::say",
-            "agent_pill::field", "agent_pill::foot",
+            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close",
         ],
         ..NONE
     },
@@ -683,12 +686,12 @@ pub const ALL: &[Page] = &[
         group: "Lists",
         lead: "One thing the command bar found, and what Return does with it.",
         plain: "plain_result_row",
-        import: "use lointain_ui::bar::{self, ResultRow};",
+        import: "use lointain_ui::result_row::ResultRow;",
         item: "ResultRow",
         prefix: "result_row_",
         when: &[
             "Use it for a list that is moved through with the arrow keys and answered with Return.",
-            "Only the selected row says what Return does.",
+            "Only the selected row says what Return does. Give it every part all the same: each knows when it shows.",
         ],
         play: Some(play::result_row),
         ..NONE

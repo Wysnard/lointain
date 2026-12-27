@@ -1,0 +1,248 @@
+//! One thing the command bar found. A `ResultRow` is told once how it stands, and hands out parts
+//! that each know when they show: what Return does on the selected row only, its number on the
+//! others. The caller gives `view` all of them, in its own order.
+
+use rune::{Color, Cursor, El, Span, col, el, icon, rich, row, text};
+
+use crate::bar::{RESULT_ROW, SCOPED_ROW, key_cap, line, marker, meta, return_cap, row_number, row_radius, selected_wash};
+use crate::{Look, icons};
+
+/// One thing the bar found, and what Return does with it.
+pub struct ResultRow<'a> {
+    l: &'a Look,
+    title: String,
+    hits: Option<&'a [usize]>,
+    selected: bool,
+    slides: bool,
+    danger: bool,
+    warned: bool,
+    current: bool,
+    leads_on: bool,
+    two_lines: bool,
+    number: Option<usize>,
+    lit: bool,
+    height: Option<f32>,
+    ink: Option<Color>,
+}
+
+impl<'a> ResultRow<'a> {
+    /// A row that says `title`, at rest.
+    pub fn new(l: &'a Look, title: impl Into<String>) -> Self {
+        ResultRow { l, title: title.into(), hits: None, selected: false, slides: false, danger: false, warned: false, current: false, leads_on: false, two_lines: false, number: None, lit: false, height: None, ink: None }
+    }
+
+    /// The letters that matched, by their place in the title. They stay dark and the rest fades.
+    pub fn hits(mut self, at: &'a [usize]) -> Self {
+        self.hits = Some(at);
+        self
+    }
+
+    /// Return runs this one: it has the wash and the mark at its edge, and says what Return does.
+    pub fn selected(mut self, on: bool) -> Self {
+        self.selected = on;
+        self
+    }
+
+    /// The caller draws the wash and the mark, as one that slides from row to row.
+    pub fn slides(mut self, on: bool) -> Self {
+        self.slides = on;
+        self
+    }
+
+    /// It destroys something: red once it is selected.
+    pub fn danger(mut self, on: bool) -> Self {
+        self.danger = on;
+        self
+    }
+
+    /// Only its wash is red: a harmless row in a scope that destroys something.
+    pub fn warned(mut self, on: bool) -> Self {
+        self.warned = on;
+        self
+    }
+
+    /// It is what is set now: it says so, and Return has nothing to do.
+    pub fn current(mut self, on: bool) -> Self {
+        self.current = on;
+        self
+    }
+
+    /// Right has more to do with it.
+    pub fn leads_on(mut self, on: bool) -> Self {
+        self.leads_on = on;
+        self
+    }
+
+    /// The detail goes under the title: the rows of a scope.
+    pub fn two_lines(mut self, on: bool) -> Self {
+        self.two_lines = on;
+        self
+    }
+
+    /// The digit that runs it with ⌘.
+    pub fn number(mut self, n: Option<usize>) -> Self {
+        self.number = n;
+        self
+    }
+
+    /// ⌘ is held: the digit is all that is left to press.
+    pub fn lit(mut self, on: bool) -> Self {
+        self.lit = on;
+        self
+    }
+
+    /// Another height, for a list that is not the bar's own.
+    pub fn height(mut self, h: f32) -> Self {
+        self.height = Some(h);
+        self
+    }
+
+    /// The title's colour on a card with colours of its own.
+    pub fn ink(mut self, c: Color) -> Self {
+        self.ink = Some(c);
+        self
+    }
+
+    /// What it is, before the title: an icon, a site's mark or a Space's dot.
+    pub fn lead(&self, mark: El) -> Option<El> {
+        Some(lead_slot(mark, if self.two_lines { 22.0 } else { 20.0 }))
+    }
+
+    /// The title, and more about it, fainter: a site's address. It gives way first.
+    pub fn words(&self, detail: &str) -> Option<El> {
+        let l = self.l;
+        let ink = if self.danger && self.selected { l.danger_tone().ink } else { self.ink.unwrap_or(l.ink) };
+        let font = l.font(14.0, if self.selected { 600.0 } else { 450.0 });
+        let title = match self.hits {
+            Some(at) => rich(self.title.clone(), spans(&self.title, at, l.ink)).font(font).color(l.muted),
+            None => text(self.title.clone()).font(font).color(ink),
+        };
+        let title = title.truncate();
+        let detail = (!detail.is_empty()).then(|| text(detail.to_string()).font(l.font(12.0, 400.0)).color(meta(l, self.selected)).truncate());
+        Some(if self.two_lines { col().grow(1.0).min_w(0.0).gap(1.0).child(title).children(detail) } else { one_line(title.min_w(0.0).shrink_by(1.0), detail) })
+    }
+
+    /// A word at its end until it is selected: "Switch to tab".
+    pub fn note(&self, words: Option<&str>) -> Option<El> {
+        let l = self.l;
+        let font = if self.two_lines { l.font(11.0, 500.0) } else { l.font(11.5, 480.0) };
+        words.filter(|_| !self.selected).map(|w| text(w.to_string()).font(font).color(l.muted).shrink_by(0.0))
+    }
+
+    /// Says that it is what is set now, when it is. The selected row of one line has a check where
+    /// its `action` would be.
+    pub fn now(&self) -> Option<El> {
+        (self.current && (self.two_lines || !self.selected)).then(|| current_pill(self.l))
+    }
+
+    /// The command's own shortcut, when there is one.
+    pub fn keys(&self, keys: &str) -> Option<El> {
+        (!keys.is_empty()).then(|| key_cap(self.l, keys).key("row-keys").shrink_by(0.0))
+    }
+
+    /// Its number, until it is selected: the row then says ↵ there.
+    pub fn digit(&self) -> Option<El> {
+        self.number.filter(|_| !self.selected).map(|n| row_number(self.l, n, self.lit))
+    }
+
+    /// What Right does, on a selected row that leads on. A button named `label`: a press on it does
+    /// the same.
+    pub fn options(&self, label: &str) -> Option<El> {
+        let l = self.l;
+        (self.selected && self.leads_on).then(|| {
+            row()
+                .role("button")
+                .label(label.to_string())
+                .shrink_by(0.0)
+                .gap(5.0)
+                .center_y()
+                .cursor(Cursor::Pointer)
+                .child(key_cap(l, "→"))
+                .child(text("Options").font(l.font(11.5, 450.0)).color(l.muted))
+        })
+    }
+
+    /// The line between what Right does and what Return does, on a row that says both.
+    pub fn rule(&self) -> Option<El> {
+        (self.selected && self.leads_on && !self.current).then(|| el().w(1.0).h(12.0).fill(line(self.l)).shrink_by(0.0))
+    }
+
+    /// What Return does, on the selected row: the verb, and its key. `chord` is what is held with
+    /// it ("⌘↵"), in place of its sign. An empty `verb` leaves the key alone, where there is no room.
+    pub fn action(&self, verb: &str, chord: Option<&str>) -> Option<El> {
+        let l = self.l;
+        if !self.selected {
+            return None;
+        }
+        if self.current {
+            return (!self.two_lines).then(|| icon(&icons::CHECK, 14.0).color(if l.dark { l.accent } else { l.ink.alpha(0.72) }));
+        }
+        let mut cue = row().key("row-action").shrink_by(0.0).gap(8.0).center_y();
+        if !verb.is_empty() {
+            let (weight, ink) = if self.danger { (600.0, l.danger_tone().ink) } else { (450.0, l.muted) };
+            cue = cue.child(text(verb.to_string()).font(l.font(12.0, weight)).color(ink));
+        }
+        Some(cue.child(return_cap(l, self.danger, chord)))
+    }
+
+    /// How it looks, for a caller that makes it something else than an option of a list: `parts` in
+    /// it from the start to the end. One that is `None` is left out.
+    pub fn face(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
+        let l = self.l;
+        let (h, px) = if self.two_lines { (SCOPED_ROW, 12.0) } else { (RESULT_ROW, 13.0) };
+        let h = self.height.unwrap_or(h);
+        let mut r = row().cursor(Cursor::Pointer).w_full().h(h).px(px).gap(12.0).center_y().radius(row_radius(l.t.radius.bar));
+        if self.selected && !self.slides {
+            let red = (self.danger || self.warned).then(|| l.danger_tone());
+            r = r.fill(red.map_or_else(|| selected_wash(l), |t| t.row_fill)).child(marker(l, red.map_or(l.accent, |t| t.ink), h));
+        }
+        if let Some(n) = self.number {
+            r = r.shortcut_hint(format!("⌘{n}"));
+        }
+        r.children(parts.into_iter().flatten().collect::<Vec<_>>())
+    }
+
+    /// The row, with `parts` in it: an option of the list. What a press does is the caller's.
+    pub fn view(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
+        self.face(parts).role("option").label(self.title.clone()).checked(self.selected)
+    }
+}
+
+/// The letters at `hits` of `title`, in `ink`, a span for each run of them.
+fn spans(title: &str, hits: &[usize], ink: Color) -> Vec<Span> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (i, (at, ch)) in title.char_indices().enumerate() {
+        if hits.contains(&i) {
+            match runs.last_mut() {
+                Some(run) if run.1 == at => run.1 = at + ch.len_utf8(),
+                _ => runs.push((at, at + ch.len_utf8())),
+            }
+        }
+    }
+    runs.into_iter().map(|(a, b)| Span::new(a, b).color(ink)).collect()
+}
+
+/// The square a row's mark sits in.
+pub(crate) fn lead_slot(mark: El, size: f32) -> El {
+    row().size(size, size).shrink_by(0.0).center().child(mark)
+}
+
+/// A title, and its detail beside it when there is one. The detail gives way first.
+pub(crate) fn one_line(title: El, detail: Option<El>) -> El {
+    match detail {
+        Some(d) => row().grow(1.0).min_w(0.0).gap(10.0).center_y().child(title).child(d.min_w(0.0).shrink_by(4.0)),
+        None => title.grow(1.0),
+    }
+}
+
+fn current_pill(l: &Look) -> El {
+    row()
+        .h(20.0)
+        .px(7.0)
+        .gap(4.0)
+        .center_y()
+        .radius(10.0)
+        .fill(l.wash(0.06))
+        .child(icon(&icons::CHECK, 11.0).color(l.muted))
+        .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted))
+}

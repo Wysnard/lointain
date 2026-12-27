@@ -12,7 +12,8 @@ use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, 
 
 // How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
-use lointain_ui::bar::{self as ui_bar, CommandBar, Glass, RESULT_ROW, ResultRow, SCOPED_ROW, ScopeLead, hint, icon_ink as bar_icon_color};
+use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint, icon_ink as bar_icon_color};
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::button::{Button, IconButton};
 
 use crate::bar_modifiers::{self as modifiers, Held};
@@ -316,6 +317,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let completion = (scoped.is_none() && sel == 0).then_some(raw_comp).flatten();
     let vmode = scope::visual_mode(scoped, items.get(sel), &s.bar.query.text, sel);
     let tone = tone_for(&l, vmode);
+    let parts = BarParts::new(&l).scoped(scoped.is_some()).danger(tone.is_some());
 
     let placeholder: &str = match scoped {
         Some(sc) => scope::placeholder(sc, !s.bar.saved_query.trim().is_empty()),
@@ -331,7 +333,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
 
     let active_row_key = (sel < count).then(|| if scoped.is_some() { followup_key(sel) } else { result_key(sel) });
-    let mut field = ui_bar::field(&l, &s.bar.query, &scope::field_label(scoped, s.b.in_private()),placeholder, scoped.is_some(), tone)
+    let mut field = parts.field(&s.bar.query, &scope::field_label(scoped, s.b.in_private()), placeholder)
         .key(INPUT)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.bar.query)
@@ -368,15 +370,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         field = field.active_descendant("bar-ask");
     }
 
-    let input_slot = ui_bar::field_slot(field, completion.as_ref().map(|c| ui_bar::completion(&l, &s.bar.query.text, &c.suffix)));
+    let input_slot = ui_bar::field_slot(field, completion.as_ref().map(|c| parts.completion(&s.bar.query.text, &c.suffix)));
 
     let look_key = bar_look_hash(s, &l);
 
     let mut head = ui_bar::head();
     if let Some(sc) = scoped {
-        head = head.child(scope_chip(s, &l, look_key, sc, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
+        head = head.child(scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
     } else {
-        let glyph = if for_agent { icons::agent_el(&l, lointain_core::claude_code::NAME, 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), tone) };
+        let glyph = if for_agent { icons::agent_el(&l, lointain_core::claude_code::NAME, 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
         head = head.child(glyph).child(input_slot);
     }
 
@@ -443,10 +445,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let busy = busy_here(s);
     let ask_h = ui_bar::agent_h(if asks.is_none() { 0 } else if busy { 2 } else { 1 });
     let room = (bottom - top - ui_bar::HEAD_H - 1.0 - 1.0 - ui_bar::FOOT_H - ask_h - 6.0).max(SCOPED_ROW * 2.0 + 12.0);
-    let row_h = if scoped.is_some() { SCOPED_ROW } else { RESULT_ROW };
-    let (list_py, list_gap) = ui_bar::list_spacing(scoped.is_some());
-    let mut list = ui_bar::list(scoped.is_some());
-    let mut extra_h: f32 = list_py * 2.0;
+    let space = parts.spacing();
+    let (list_gap, row_h) = (space.gap, space.row);
+    let mut list = parts.list();
+    let mut extra_h: f32 = space.pad * 2.0;
     let mut selected_destination = None;
     // Only rows that are tabs can say "Already open": with none, there is nothing to look up.
     let dup_tabs = if s.bar.mode != BarMode::SplitWith && items.iter().skip(usize::from(s.bar_top_hit())).any(|it| matches!(it.target, Target::Tab(_))) {
@@ -457,7 +459,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let here = items.iter().filter(|it| it.kind == Kind::Here).count();
     let here_h = if bar_w < 560.0 && here > 3 { ui_bar::HERE_H * 2.0 + 6.0 } else { ui_bar::HERE_H };
     // Where each row starts in the list, headings and all, to know which are in view.
-    let tops = row_tops(s, &items, &followups, &dup_tabs, list_py, list_gap, row_h, here_h);
+    let tops = row_tops(s, &items, &followups, &dup_tabs, space, here_h);
     let in_view = rows_in_view(&tops, row_h, s.bar.scrolled, room);
     let numbers = crate::bar_numbers::draw(s, &items, &followups, in_view);
     let numbered = numbers.iter().enumerate().any(|(i, n)| n.is_some() && i != sel);
@@ -486,11 +488,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 };
                 let (div_key, head_key) = group_heading_keys(g, occ);
                 if last_group.is_some() {
-                    list = list.child(ui_bar::divider(&l, true).key(div_key));
-                    extra_h += ui_bar::divider_h(true);
+                    list = list.child(parts.divider().key(div_key));
+                    extra_h += space.divider();
                 }
-                list = list.child(memo(head_key, (g, look_key), || ui_bar::heading(&l, g, true)));
-                extra_h += ui_bar::heading_h(true);
+                list = list.child(memo(head_key, (g, look_key), || parts.heading(g)));
+                extra_h += space.heading;
                 last_group = Some(g);
             }
             list = list.child(followup_row(s, &l, look_key, item, i, i == sel, tone, numbers[i], held, held_verb.filter(|_| i == sel)));
@@ -545,11 +547,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let label = label.as_ref();
             if (top_hit && i == 1) || last_section.as_deref() != Some(label) {
                 if i > 0 {
-                    list = list.child(ui_bar::divider(&l, false).key(section_div_key(label).as_ref()));
-                    extra_h += ui_bar::divider_h(false);
+                    list = list.child(parts.divider().key(section_div_key(label).as_ref()));
+                    extra_h += space.divider();
                 }
-                list = list.child(memo(section_key(label).as_ref(), (label, look_key), || ui_bar::heading(&l, label, false)));
-                extra_h += ui_bar::heading_h(false);
+                list = list.child(memo(section_key(label).as_ref(), (label, look_key), || parts.heading(label)));
+                extra_h += space.heading;
                 last_section = Some(Cow::Owned(label.to_string()));
             }
             if item.kind == Kind::Here {
@@ -789,15 +791,16 @@ fn busy_here(s: &State) -> bool {
 /// The top of each row in the list, as [`view`] lays it out: a heading over each new group, and a
 /// hairline over each but the first.
 #[allow(clippy::too_many_arguments)]
-fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[TabId], pad: f32, gap: f32, row_h: f32, here_h: f32) -> Vec<f32> {
-    let mut y = pad;
+fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[TabId], space: Spacing, here_h: f32) -> Vec<f32> {
+    let (gap, row_h) = (space.gap, space.row);
+    let mut y = space.pad;
     let mut tops = Vec::with_capacity(items.len().max(followups.len()));
     if s.bar.scope.is_some() {
         let unfiltered = s.bar.query.text.trim().is_empty();
         let mut last = None;
         for it in followups {
             if unfiltered && it.group.is_some() && it.group != last {
-                y += if last.is_some() { ui_bar::divider_h(true) + gap } else { 0.0 } + ui_bar::heading_h(true) + gap;
+                y += if last.is_some() { space.divider() + gap } else { 0.0 } + space.heading + gap;
                 last = it.group;
             }
             tops.push(y);
@@ -817,7 +820,7 @@ fn row_tops(s: &State, items: &[Item], followups: &[FollowupItem], dup_tabs: &[T
         // Suggestions and tabs already open at the typed address have headings of their own.
         let group = (it.kind, is_suggestion(s, it), matches!(it.target, Target::Tab(id) if dup_tabs.contains(&id)));
         if !(top_hit && i == 0) && last != Some(group) {
-            y += if i > 0 { ui_bar::divider_h(false) + gap } else { 0.0 } + ui_bar::heading_h(false) + gap;
+            y += if i > 0 { space.divider() + gap } else { 0.0 } + space.heading + gap;
             last = Some(group);
         }
         tops.push(y);
@@ -848,7 +851,7 @@ fn tone_for(l: &Look, mode: VisualMode) -> Option<ModeTone> {
     }
 }
 
-fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>, tone: Option<ModeTone>) -> El {
+fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>, parts: BarParts, tone: Option<ModeTone>) -> El {
     let glyph = match (mode, selected.map(|i| &i.target)) {
         (VisualMode::Query, _) => &icons::SEARCH,
         (VisualMode::Danger, Some(Target::Action(a))) => icons::for_action(*a),
@@ -866,10 +869,10 @@ fn leading_glyph(s: &State, l: &Look, mode: VisualMode, selected: Option<&Item>,
             }
         }
     };
-    memo("mode-glyph", (glyph.name, tone.map(tone_key), l.fingerprint()), || ui_bar::lead(l, glyph, tone))
+    memo("mode-glyph", (glyph.name, tone.map(tone_key), l.fingerprint()), || parts.lead(glyph))
 }
 
-fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTone) -> El {
+fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, parts: BarParts, tone: ModeTone) -> El {
     let (label, space_dot) = match scope {
         BarScope::Space(id) => match s.b.space(*id) {
             Some(sp) => (sp.name.clone(), Some(crate::look::color(sp.color(&s.theme)))),
@@ -934,7 +937,7 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, tone: ModeTo
             }),
         };
         let leaves = matches!(lead, ScopeLead::Dot(_) | ScopeLead::Place(_));
-        let chip = ui_bar::scope_chip(l, tone, lead, &label);
+        let chip = parts.chip(lead, &label);
         if !leaves {
             return chip;
         }
@@ -1084,30 +1087,16 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
         });
         let it = item.clone();
         // Right opens this command or space's follow-up; clicking the cap does the same.
-        let options = (selected && can_tab).then(|| {
-            ui_bar::options_cue(l, if item.kind == Kind::Space { "Space options" } else { "Command options" })
-                .key("mode-pill")
-                .on_press(|s: &mut State, tx: &mut rune::Tx| {
-                    if s.enter_bar_scope() {
-                        tx.instant();
-                    }
-                })
+        let r = ResultRow::new(l, item.title.clone()).selected(selected).danger(danger).current(current).leads_on(can_tab).number(number).lit(lit);
+        let options = r.options(if item.kind == Kind::Space { "Space options" } else { "Command options" }).map(|cue| {
+            cue.key("mode-pill").on_press(|s: &mut State, tx: &mut rune::Tx| {
+                if s.enter_bar_scope() {
+                    tx.instant();
+                }
+            })
         });
-        ResultRow::new(l, item.title.clone())
-            .lead(fav.build(l))
-            .detail(detail)
-            .selected(selected)
-            .danger(danger)
-            .verb(action)
-            .terse(!show_verb)
-            .chord(chord)
-            .keys(&keys)
-            .number(number)
-            .lit(lit)
-            .note(destination)
-            .current(current)
-            .options(options)
-            .view()
+        let verb = if show_verb { action } else { "" };
+        r.view([r.lead(fav.build(l)), r.words(detail), r.note(destination), r.now(), r.keys(&keys), r.digit(), options, r.rule(), r.action(verb, chord)])
             .on_pointer_move_local(select_under_pointer(i))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose(Some(it.clone()), false, tx))
     })
@@ -1272,32 +1261,22 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
     );
     memo(followup_key(i).as_ref(), row_version, || {
         let it = item.clone();
-        let mut r = ResultRow::new(l, item.title.clone())
-            .two_lines(true)
-            .lead(fav.build(l))
-            .detail(&item.subtitle)
-            .selected(selected)
-            .danger(item.danger)
-            .warned(tone.is_some())
-            .verb(held_verb.unwrap_or(item.action_label))
-            .chord(chord)
-            .number(number)
-            .lit(lit)
-            .note(item.badge.filter(|_| !current))
-            .current(current);
-        if let FollowupTarget::Restore(id) = item.target {
+        let r = ResultRow::new(l, item.title.clone()).two_lines(true).selected(selected).danger(item.danger).warned(tone.is_some()).current(current).number(number).lit(lit);
+        // What waits on the shelf can be deleted there for good.
+        let delete = if let FollowupTarget::Restore(id) = item.target {
             let which = match id {
                 ShelfId::Space(a) => format!("space-{}", a.0),
                 ShelfId::Folder(a) => format!("folder-{}", a.0),
                 ShelfId::Tab(n) => format!("tab-{n}"),
             };
-            r = r.extra(
-                IconButton::new(l, &icons::TRASH, format!("Delete {} permanently", item.title)).danger().press(move |s: &mut State, tx: &mut rune::Tx| {
-                    ask_delete(s, id, tx);
-                }).key(format!("shelf-delete-{which}")).help("Delete permanently…"),
-            );
-        }
-        r.view()
+            Some(IconButton::new(l, &icons::TRASH, format!("Delete {} permanently", item.title)).danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+                ask_delete(s, id, tx);
+            }).key(format!("shelf-delete-{which}")).help("Delete permanently…"))
+        } else {
+            None
+        };
+        let (note, verb) = (item.badge.filter(|_| !current), held_verb.unwrap_or(item.action_label));
+        r.view([r.lead(fav.build(l)), r.words(&item.subtitle), r.note(note), r.now(), r.digit(), r.action(verb, chord), delete])
             .on_pointer_move_local(select_under_pointer(i))
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_followup(Some(it.clone()), false, false, tx))
     })
@@ -1672,6 +1651,7 @@ pub fn sync_card_rect(s: &mut State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lointain_ui::bar::RESULT_ROW;
     use rune::{Env, Runtime};
 
     /// What has the keys once the bar is open: the field, so typing needs no click first.
