@@ -1956,25 +1956,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("space-reorder-drag", |s| {
         demo_spaces_overflow(s, 4);
         let work = s.b.spaces[1].id;
-        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
-            id: work,
-            orig_index: 1,
-            target_index: 3,
-            start_x: 56.0,
-            start_y: 834.0,
-            rail_left: 10.0,
-            sb_x: 0.0,
-            grab_x: 14.0,
-            cur_x: 115.0,
-            dx: 59.0,
-            dy: 0.0,
-            rail_x: 91.0,
-            active: true,
-            invalid: false,
-            edge_dir: 0,
-            edge_since: f64::NAN,
-            edge_repeated: false,
-        });
+        spaces_footer::pose_reorder(s, work, 10.0, [115.0, 834.0]);
     }),
     ("space-reorder-undo", |s| {
         demo_spaces_overflow(s, 4);
@@ -1987,73 +1969,19 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.theme.layout.sidebar_width = 208.0;
         spaces_footer::reveal_active(s);
         let work = s.b.spaces[1].id;
-        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
-            id: work,
-            orig_index: 1,
-            target_index: 2,
-            start_x: 60.0,
-            start_y: 454.0,
-            rail_left: 26.0,
-            sb_x: 0.0,
-            grab_x: 14.0,
-            cur_x: 88.0,
-            dx: 28.0,
-            dy: 0.0,
-            rail_x: 52.0,
-            active: true,
-            invalid: false,
-            edge_dir: 0,
-            edge_since: f64::NAN,
-            edge_repeated: false,
-        });
+        spaces_footer::pose_reorder(s, work, 26.0, [92.0, 454.0]);
     }),
     ("space-reorder-overflow", |s| {
         demo_spaces_overflow(s, 10);
         let work = s.b.spaces[1].id;
-        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
-            id: work,
-            orig_index: 1,
-            target_index: 3,
-            start_x: 70.0,
-            start_y: 834.0,
-            rail_left: 28.0,
-            sb_x: 0.0,
-            grab_x: 14.0,
-            cur_x: 122.0,
-            dx: 52.0,
-            dy: 0.0,
-            rail_x: 80.0,
-            active: true,
-            invalid: false,
-            edge_dir: 0,
-            edge_since: f64::NAN,
-            edge_repeated: false,
-        });
+        spaces_footer::pose_reorder(s, work, 28.0, [122.0, 834.0]);
     }),
     ("space-reorder-private", |s| {
         demo_spaces_overflow(s, 4);
         demo_private(s);
         spaces_footer::reveal_active(s);
         let work = s.b.spaces[1].id;
-        s.spaces_footer.reorder = Some(spaces_footer::SpaceReorderDrag {
-            id: work,
-            orig_index: 1,
-            target_index: 2,
-            start_x: 70.0,
-            start_y: 834.0,
-            rail_left: 28.0,
-            sb_x: 0.0,
-            grab_x: 14.0,
-            cur_x: 98.0,
-            dx: 28.0,
-            dy: 0.0,
-            rail_x: 56.0,
-            active: true,
-            invalid: false,
-            edge_dir: 0,
-            edge_since: f64::NAN,
-            edge_repeated: false,
-        });
+        spaces_footer::pose_reorder(s, work, 28.0, [98.0, 834.0]);
     }),
     // The shelf: letting a Space go (confirm, Undo toast), a Space let go staying out of ordinary
     // search, the one list (folders, Spaces and closed tabs, one with its text still there), found

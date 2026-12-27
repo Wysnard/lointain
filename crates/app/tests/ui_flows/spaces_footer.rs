@@ -673,6 +673,27 @@ fn space_dot_click_vs_horizontal_drag_reorder_tooltip_fixed_trailing_and_keyboar
     assert_eq!(rt.state.b.active_space, w);
 }
 
+/// A dot changes places with its neighbour half way there, both ways, when the row fits and when it
+/// overflows.
+#[test]
+fn a_dot_in_hand_takes_the_place_it_is_nearest_to() {
+    for total in 2..=10_usize {
+        let mut s = make_spaces_state(total, 252.0, "left");
+        let ids = s.b.normal_space_order();
+        assert_eq!(ids.len(), total);
+        let w = s.spaces_footer.window(&s.b, 252.0);
+        assert_eq!(w.offset, 0);
+        let (shown, stride) = (w.visible_count, w.stride());
+        for (from, &id) in ids.iter().enumerate().take(shown) {
+            for left in (0..=((shown - 1) as f32 * stride) as usize).map(|x| x as f32) {
+                spaces_footer::pose_reorder(&mut s, id, 10.0, [10.0 + DOT_SIZE * 0.5 + left, 834.0]);
+                let nearest = (left / stride).round() as usize;
+                assert_eq!(s.spaces_footer.reorder.unwrap().target_index, nearest, "{total} dots, dot {from} at {left}");
+            }
+        }
+    }
+}
+
 #[test]
 fn space_dot_reorder_cancellation_escape_invalid_drop_and_blur() {
     let mut rt = runtime_for(make_spaces_state(4, 252.0, "left"), (1280.0, 860.0));
@@ -714,6 +735,17 @@ fn space_dot_reorder_cancellation_escape_invalid_drop_and_blur() {
     assert!(!rt.state.spaces_footer.is_reordering());
     assert_eq!(rt.state.b.normal_space_order(), orig, "invalid drop never commits");
     assert!(rt.state.visible_toast().is_none());
+
+    // So does letting go off the sidebar's side, level with the row.
+    rt.pointer_move(wx, wy);
+    rt.pointer_down(wx, wy);
+    rt.pointer_move(tx, wy);
+    rt.pointer_move(wx + 400.0, wy);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.spaces_footer.reorder.unwrap().invalid, "off the sidebar's side marks invalid");
+    rt.pointer_up(wx + 400.0, wy);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.b.normal_space_order(), orig, "a drop off the side never commits");
 
     // 3. Window blur cancels cleanly without committing.
     rt.pointer_move(wx, wy);

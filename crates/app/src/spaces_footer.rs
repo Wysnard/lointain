@@ -474,18 +474,19 @@ fn visible_normal_count(s: &State, w: WindowSlice) -> usize {
 
 /// Updates a Space dot reorder drag's clamped rail position, live target slot, invalid-drop flag,
 /// and overflow edge auto-scroll arming from the current pointer coordinates (main-window space).
-fn update_reorder_from_point(s: &mut State, cur_x: f32, cur_y: f32, tx: &mut Tx) {
+/// True when the wait at an edge starts.
+fn update_reorder_from_point(s: &mut State, cur_x: f32, cur_y: f32) -> bool {
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     let stride = w.stride();
     let normal_count = s.b.normal_space_count();
     if normal_count <= 1 {
-        return;
+        return false;
     }
     let vis_normal = visible_normal_count(s, w).max(1);
     let max_rel_x = (vis_normal.saturating_sub(1)) as f32 * stride;
     let sb_w = s.theme.layout.sidebar_width;
 
-    let Some(r) = &mut s.spaces_footer.reorder else { return };
+    let Some(r) = &mut s.spaces_footer.reorder else { return false };
     r.cur_x = cur_x;
     r.dx = cur_x - r.start_x;
     r.dy = cur_y - r.start_y;
@@ -500,7 +501,7 @@ fn update_reorder_from_point(s: &mut State, cur_x: f32, cur_y: f32, tx: &mut Tx)
     if r.invalid {
         r.target_index = r.orig_index.min(normal_count - 1);
         r.edge_dir = 0;
-        return;
+        return false;
     }
 
     let vis_slot = if stride > 0.0 {
@@ -523,14 +524,43 @@ fn update_reorder_from_point(s: &mut State, cur_x: f32, cur_y: f32, tx: &mut Tx)
     } else {
         0
     };
-    if want_edge != r.edge_dir {
-        r.edge_dir = want_edge;
-        r.edge_since = f64::NAN;
-        r.edge_repeated = false;
-        if want_edge != 0 {
-            tx.wake_after(Duration::from_millis((DRAG_ARROW_HOLD_SECS * 1000.0) as u64));
-        }
+    if want_edge == r.edge_dir {
+        return false;
     }
+    r.edge_dir = want_edge;
+    r.edge_since = f64::NAN;
+    r.edge_repeated = false;
+    want_edge != 0
+}
+
+/// A dot held in the hand at `at`, taken by its middle (headless scenes and tests). `rail_left` is
+/// where the row's first dot in view starts.
+pub fn pose_reorder(s: &mut State, id: SpaceId, rail_left: f32, at: [f32; 2]) {
+    let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
+    let Some(orig_index) = s.b.spaces.iter().position(|sp| sp.id == id && !sp.private) else { return };
+    let grab_x = DOT_SIZE * 0.5;
+    let rail_x = orig_index.saturating_sub(w.offset) as f32 * w.stride();
+    let start_x = rail_left + rail_x + grab_x;
+    s.spaces_footer.reorder = Some(SpaceReorderDrag {
+        id,
+        orig_index,
+        target_index: orig_index,
+        start_x,
+        start_y: at[1],
+        rail_left,
+        sb_x: rail_left - 10.0 - w.dot_inset(),
+        grab_x,
+        cur_x: start_x,
+        dx: 0.0,
+        dy: 0.0,
+        rail_x,
+        active: true,
+        invalid: false,
+        edge_dir: 0,
+        edge_since: f64::NAN,
+        edge_repeated: false,
+    });
+    update_reorder_from_point(s, at[0], at[1]);
 }
 
 /// Advances overflow edge auto-scroll while dragging a Space dot near the left/right rail edge.
@@ -1118,7 +1148,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                         lointain_core::toast::ToastSource::MoveTab,
                                     );
                                 }
-                                update_reorder_from_point(s, main_pt[0], main_pt[1], tx);
+                                if update_reorder_from_point(s, main_pt[0], main_pt[1]) {
+                                    tx.wake_after(Duration::from_millis((DRAG_ARROW_HOLD_SECS * 1000.0) as u64));
+                                }
                                 if reduced_motion {
                                     tx.instant();
                                 } else {
