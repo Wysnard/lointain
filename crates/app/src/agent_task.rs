@@ -88,7 +88,7 @@ pub struct Tasks {
     refused: BTreeSet<TabId>,
     /// Endings whose notice waits for the person to read them, or for their pill to come into view.
     unseen: BTreeSet<FolderId>,
-    /// The sign-in script made last, when Terminal was not to be opened.
+    /// The sign-in or install script made last, when Terminal was not to be opened.
     pub sign_in: Option<PathBuf>,
 }
 
@@ -696,18 +696,37 @@ pub fn get_claude(s: &mut State) {
 /// Hands over to Claude Code's own sign-in, in Terminal, so the person sees who is asking.
 /// Lointain takes no part in it and reads nothing of it.
 pub fn sign_in(s: &mut State) {
-    let program = agent_proc::find(s.tasks.starter.as_ref().and_then(|x| x.program.as_deref()));
-    let Some(program) = program.filter(|_| s.tasks.starter.is_some()).or_else(|| s.tasks.starter.is_none().then(|| PathBuf::from("claude"))) else {
-        s.notify(Outcome::NotInstalled.line());
-        return;
+    if let Err(why) = open_sign_in(s) {
+        s.warn(why);
+    }
+}
+
+/// [`sign_in`], or why it could not be shown.
+pub fn open_sign_in(s: &mut State) -> Result<(), &'static str> {
+    let program = match &s.tasks.starter {
+        Some(x) => agent_proc::find(x.program.as_deref()).ok_or(Outcome::NotInstalled.line())?,
+        None => PathBuf::from("claude"),
     };
     let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
-    let script = claude_code::sign_in_script(&program, config.as_deref());
+    open_in_terminal(s, "Agent sign-in.command", &claude_code::sign_in_script(&program, config.as_deref()))
+        .map_err(|_| "Terminal did not open. Run “claude auth login” there yourself.")
+}
+
+/// Opens Terminal on Claude Code's own installer, which waits there for the person's Return, then
+/// on its sign-in. Or why it could not be shown.
+pub fn open_install(s: &mut State) -> Result<(), &'static str> {
+    let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
+    open_in_terminal(s, "Agent setup.command", &claude_code::install_script(config.as_deref()))
+        .map_err(|_| "Terminal did not open. See code.claude.com/docs/en/setup to install Claude Code yourself.")
+}
+
+/// Writes `script` where only this user can read it and has Terminal run it.
+fn open_in_terminal(s: &mut State, file: &str, script: &str) -> std::io::Result<()> {
     let written = || -> std::io::Result<PathBuf> {
         let name = crate::ipc::run_secret().map(|b| b[..6].iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
-        let dir = std::env::temp_dir().join(format!("lointain-sign-in-{name}"));
+        let dir = std::env::temp_dir().join(format!("{}{name}", claude_code::SCRIPT_DIR));
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        let path = dir.join("Agent sign-in.command");
+        let path = dir.join(file);
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
         std::io::Write::write_all(&mut file, script.as_bytes())?;
         drop(file);
@@ -718,20 +737,17 @@ pub fn sign_in(s: &mut State) {
     if s.tasks.starter.as_ref().is_none_or(|x| !x.terminal) {
         // Tests, scenes and background runs: the script is made, Terminal is not opened.
         s.tasks.sign_in = written().ok();
-        eprintln!("lointain: sign-in asked for; Terminal is not opened here");
-        return;
+        eprintln!("lointain: a script for Terminal was asked for; Terminal is not opened here");
+        return Ok(());
     }
     // Not waited for on this thread: `open` can take a while to bring Terminal up.
-    let opened = written().and_then(|path| std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(path).spawn()).map(|mut open| {
-        std::thread::spawn(move || {
-            if !open.wait().is_ok_and(|st| st.success()) {
-                eprintln!("lointain: Terminal did not open for the sign-in");
-            }
-        })
+    let mut open = std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(written()?).spawn()?;
+    std::thread::spawn(move || {
+        if !open.wait().is_ok_and(|st| st.success()) {
+            eprintln!("lointain: Terminal did not open for the agent's setup");
+        }
     });
-    if opened.is_err() {
-        s.warn("Terminal did not open. Run “claude auth login” there yourself.");
-    }
+    Ok(())
 }
 
 /// The bundle marks every file Lointain writes as downloaded (`LSFileQuarantineEnabled`), and

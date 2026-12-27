@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use lointain_core::agent_setup::Found;
 use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::{self, Event, Stream};
 
@@ -403,33 +404,8 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
     env.push((MARKER.into(), marker.clone()));
     let cwd = dir.0.join("work");
 
-    // Ask Claude Code itself whether it is signed in: nothing else of its answer is read.
-    let mut status_args: Vec<String> = settings.iter().flat_map(|s| ["--settings".to_string(), s.display().to_string()]).collect();
-    status_args.extend(["auth", "status", "--json"].map(String::from));
-    let mut status = command(&program, &status_args, &env, &cwd);
-    status.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    if let Ok(mut child) = start_unless_stopped(handle, status)? {
-        let out = child.stdout.take();
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            if let Some(mut out) = out {
-                let _ = std::io::Read::read_to_string(&mut out, &mut text);
-            }
-            let _ = tx.send(text);
-        });
-        let until = Instant::now() + STATUS_WAIT;
-        let text = loop {
-            match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(text) => break text,
-                Err(RecvTimeoutError::Timeout) if Instant::now() < until && !handle.stopped() => {}
-                Err(_) => break String::new(),
-            }
-        };
-        alive.extend(end(&mut child, &marker, &mut Family::new(), Duration::from_millis(500)));
-        if claude_code::signed_in(&text) == Some(false) {
-            return Err((Outcome::NotSignedIn, None));
-        }
+    if asked_signed_in(&program, settings.as_deref(), &env, &cwd, &marker, handle, alive)? == Some(false) {
+        return Err((Outcome::NotSignedIn, None));
     }
 
     let mut cmd = command(&program, &claude_code::args(&config, settings.as_deref()), &env, &cwd);
@@ -523,6 +499,52 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
     drop(stdin);
     alive.extend(end(&mut child, &marker, &mut family, grace));
     Ok(())
+}
+
+/// Asks Claude Code itself whether it is signed in: nothing else of its answer is read. `None` when
+/// it did not say. The processes that would not end are added to `alive`.
+fn asked_signed_in(program: &Path, settings: Option<&Path>, env: &[(String, String)], cwd: &Path, marker: &str, handle: &Handle, alive: &mut Vec<u32>) -> Result<Option<bool>, (Outcome, Option<String>)> {
+    let mut status_args: Vec<String> = settings.iter().flat_map(|s| ["--settings".to_string(), s.display().to_string()]).collect();
+    status_args.extend(["auth", "status", "--json"].map(String::from));
+    let mut status = command(program, &status_args, env, cwd);
+    status.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    if let Ok(mut child) = start_unless_stopped(handle, status)? {
+        let out = child.stdout.take();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut out) = out {
+                let _ = std::io::Read::read_to_string(&mut out, &mut text);
+            }
+            let _ = tx.send(text);
+        });
+        let until = Instant::now() + STATUS_WAIT;
+        let text = loop {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(text) => break text,
+                Err(RecvTimeoutError::Timeout) if Instant::now() < until && !handle.stopped() => {}
+                Err(_) => break String::new(),
+            }
+        };
+        alive.extend(end(&mut child, marker, &mut Family::new(), Duration::from_millis(500)));
+        return Ok(claude_code::signed_in(&text));
+    }
+    Ok(None)
+}
+
+/// Whether the person's agent is on this Mac and signed in, as a task would find it. It waits for
+/// Claude Code's answer, so never on the UI thread.
+pub fn check(given: Option<&Path>) -> Found {
+    let Some(program) = find(given) else { return Found::NotInstalled };
+    let ask = || -> Option<bool> {
+        let marker = random_name();
+        let dir = RunDir::new(&marker).ok()?;
+        let settings = carried_settings().and_then(|s| dir.private("settings.json", &s).ok());
+        let mut env = claude_code::env(&program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
+        env.push((MARKER.into(), marker.clone()));
+        asked_signed_in(&program, settings.as_deref(), &env, &dir.0.join("work"), &marker, &Handle::default(), &mut vec![]).ok()?
+    };
+    Found::of(true, ask())
 }
 
 /// Starts `cmd` unless the task was stopped, noting its process before anyone can ask to stop it.

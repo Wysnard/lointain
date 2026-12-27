@@ -1,5 +1,6 @@
 //! Named starting states for headless snapshots (`--scene NAME`) and the demo fixtures they build.
 
+use lointain_core::agent_setup::{Found, Setup};
 use lointain_core::agent_task::Outcome;
 use lointain_core::shelf::ShelfId;
 use lointain_ui::behaviour::ListKeys;
@@ -1079,6 +1080,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.welcome.seed_demo(welcome::Step::MakeItYours);
         s.open_menu.open("welcome-search");
     }),
+    // The agent's step: what is missing, the wait while the person is in Terminal, and done.
+    ("welcome-setup", |s| demo_agent_setup(s, Found::NotInstalled, false)),
+    ("welcome-setup-waiting", |s| demo_agent_setup(s, Found::NotInstalled, true)),
+    ("welcome-setup-sign-in", |s| demo_agent_setup(s, Found::SignedOut, false)),
+    ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
     }),
@@ -3832,6 +3838,11 @@ fn demo_card(s: &mut State) {
     s.bar_inline = true;
     crate::agent_pill::scene_met(s);
     crate::agent_pill::scene_card(s);
+}
+
+fn demo_agent_setup(s: &mut State, found: Found, waiting: bool) {
+    s.welcome.seed_demo(welcome::Step::Agent);
+    s.welcome.agent = Setup::seeded(Some(found), waiting);
 }
 
 fn demo_welcome_task(s: &mut State) {

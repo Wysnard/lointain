@@ -137,6 +137,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let article_body = match s.welcome.step {
         Step::Welcome => step_welcome(s, l, lay),
         Step::MakeItYours => step_make_it_yours(s, l, lay),
+        Step::Agent => step_agent(s, l, lay),
         Step::Ready => step_ready(s, l, lay),
     };
 
@@ -213,15 +214,14 @@ fn air() -> Look {
 }
 
 fn top_header(s: &State, l: &Look, lay: Layout) -> El {
-    let cur = s.welcome.step.index();
     let show_lines = lay.win_w > 550.0;
 
     let mut stepper = row().key("welcome-stepper").gap(10.0).center_y();
-    for (idx, step) in Step::ALL.into_iter().enumerate() {
+    for (idx, step) in Step::offered(s.config.agents.ask).enumerate() {
         if idx > 0 && show_lines {
             stepper = stepper.child(el().w(26.0).h(1.0).fill(color("#CCCCCC")));
         }
-        let active = idx == cur;
+        let active = step == s.welcome.step;
         let item = row()
             .key(format!("welcome-step-{idx}"))
             .h(28.0)
@@ -248,7 +248,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
         tx.animated();
     }).key("welcome-skip").w(SKIP_W);
 
-    // The left balance slot clears macOS traffic lights and keeps the 3-step stepper dead center.
+    // The left balance slot clears macOS traffic lights and keeps the stepper dead center.
     let left_slot = if lay.win_w > 550.0 { el().w(SKIP_W) } else { el().w(8.0) };
 
     row()
@@ -265,11 +265,11 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
         .child(skip_btn)
 }
 
-// ---- Fixed footer (zero button movement across steps 1..3) --------------------------------------
+// ---- Fixed footer (zero button movement across the steps) --------------------------------------
 
 fn step_footer(s: &State, lay: Layout) -> El {
     let step = s.welcome.step;
-    let back_slot = match step.prev() {
+    let back_slot = match step.prev(s.config.agents.ask) {
         Some(prev) => Button::new(&air(), "Back").large().icon(&ARROW_LEFT).press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx)).key("welcome-back").w(BACK_W),
         None => el().key("welcome-back-placeholder").w(BACK_W).h(42.0),
     };
@@ -280,7 +280,7 @@ fn step_footer(s: &State, lay: Layout) -> El {
         if is_finish {
             s.finish_welcome();
             tx.animated();
-        } else if let Some(next) = s.welcome.step.next() {
+        } else if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
             go_step(s, next, tx);
         }
     }).key("welcome-next").w(166.0);
@@ -727,7 +727,164 @@ fn import_note_for(
     }
 }
 
-// ---- Step 3: Ready to browse (real setup summary + explicit native default browser action) ------
+// ---- Step 3: Your agent (is it here, is it signed in, and the one thing left to do) --------------
+
+fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
+    let h1_sz = lay.h1_size();
+    let sub_sz = lay.subtitle_size();
+    let row_py = if lay.tiny_h {
+        8.0
+    } else if lay.short_h {
+        10.0
+    } else {
+        18.0
+    };
+    let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
+    let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
+    let grey = color("#68686C");
+    let setup = &s.welcome.agent;
+    let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
+
+    let heading = text(if ready { "Your agent is ready" } else { "Set up your agent" })
+        .key("welcome-setup-title")
+        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
+        .color(color("#171717"))
+        .wrap();
+    let subtitle = text("Lointain works with Claude Code, by Anthropic. It runs on your Mac, with your own Claude account.")
+        .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
+        .color(color("#646468"))
+        .wrap()
+        .w_full();
+
+    let line = |key: &'static str, label: &str, note: &str, end: Option<El>| {
+        col().key(key).w_full().child(el().w_full().h(1.0).fill(color("#EEEEEE"))).child(
+            row()
+                .w_full()
+                .py(row_py)
+                .gap(12.0)
+                .center_y()
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(text(label.to_string()).font(label_font.clone()).color(color("#171717")))
+                        .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().w_full()),
+                )
+                .children(end),
+        )
+    };
+    let done = || icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done");
+    let button = |words: &str, need: Need| {
+        Button::new(l, words)
+            .press(move |s: &mut State, tx: &mut rune::Tx| {
+                set_up_agent(s, need, tx.clock());
+                tx.animated();
+            })
+            .key("welcome-setup-btn")
+    };
+    let installed = found.is_some_and(|f| f != Found::NotInstalled);
+
+    let program = match found {
+        None => line("welcome-setup-program", "Claude Code", "Looking for it on this Mac…", None),
+        Some(Found::NotInstalled) => {
+            let end = button(if waiting { "Open Terminal again" } else { "Install…" }, Need::Install);
+            line("welcome-setup-program", "Claude Code", "Not on this Mac yet", Some(end))
+        }
+        Some(_) => line("welcome-setup-program", "Claude Code", "Installed", Some(done())),
+    };
+    let sign_in = match found {
+        Some(Found::Ready) => line("welcome-setup-account", "Your Claude account", "Signed in", Some(done())),
+        Some(f) if installed => {
+            let end = button(if waiting { "Open Terminal again" } else { "Sign in…" }, Need::SignIn);
+            let note = if f == Found::Unsure { "Claude Code did not say if it is signed in" } else { "Not signed in yet" };
+            line("welcome-setup-account", "Your Claude account", note, Some(end))
+        }
+        _ => line("welcome-setup-account", "Your Claude account", "You sign in right after installing", None),
+    };
+
+    // What happens now, in one place whatever the state.
+    let say = if let Some(why) = s.welcome.agent_trouble {
+        why.to_string()
+    } else if waiting {
+        "Finish in the Terminal window. This page updates by itself.".into()
+    } else {
+        match setup.need() {
+            Some(Need::Install) => "Terminal opens and asks before it installs anything. You can also do this later.".into(),
+            Some(Need::SignIn) => "Claude Code signs you in itself, from Terminal. Lointain never sees your login. You can also do this later.".into(),
+            None => String::new(),
+        }
+    };
+    let trouble = s.welcome.agent_trouble.is_some();
+    let mut foot = row().w_full().py(row_py).gap(12.0).child(
+        text(say)
+            .key("welcome-setup-say")
+            .role("status")
+            .font(note_font.clone())
+            .color(if trouble { l.danger_tone().ink } else if waiting { color("#171717") } else { grey })
+            .wrap()
+            .grow(1.0)
+            .min_w(0.0),
+    );
+    if setup.need().is_some() && !waiting {
+        let looking = setup.looking();
+        foot = foot.child(
+            Button::new(&air(), if looking { "Checking…" } else { "Check again" })
+                .small()
+                .quiet()
+                .disabled(looking)
+                .press(|s: &mut State, tx: &mut rune::Tx| {
+                    look_at_agent(s);
+                    tx.animated();
+                })
+                .key("welcome-setup-again")
+                .shrink_by(0.0),
+        );
+    }
+
+    // Ready, the last row is what to do with it.
+    let last = if ready {
+        let bar = s.keymap.hint("bar.open");
+        let bar = format_kbd_spaced(if bar.is_empty() { "⌘T" } else { &bar });
+        let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
+        line("welcome-setup-try", "Give it a task", "Open the bar, type it, then hand it over", Some(keys))
+    } else {
+        col().w_full().child(el().w_full().h(1.0).fill(color("#EEEEEE"))).child(foot)
+    };
+
+    col()
+        .key("welcome-setup")
+        .w_full()
+        .child(heading)
+        .child(
+            el().w_full()
+                .pt(if lay.short_h { 8.0 } else { 13.0 })
+                .pb(if lay.tiny_h {
+                    10.0
+                } else if lay.short_h {
+                    15.0
+                } else {
+                    29.0
+                })
+                .child(subtitle),
+        )
+        .child(program)
+        .child(sign_in)
+        .child(last)
+}
+
+/// What the last step's summary says of the agent.
+fn agent_summary(setup: &Setup) -> &'static str {
+    match setup.found() {
+        None if setup.looking() => "Checking…",
+        Some(Found::Ready) => "Ready",
+        Some(Found::Unsure) => "Installed",
+        Some(Found::SignedOut) => "Not signed in",
+        None | Some(Found::NotInstalled) => "Not set up",
+    }
+}
+
+// ---- Step 4: Ready to browse (real setup summary + explicit native default browser action) ------
 
 fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
     let h1_sz = lay.h1_size();
@@ -805,6 +962,10 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
         .child(summary_line(l, "welcome-summary-space", "Personal Space", colour_name, colour_dot, line_py, true));
     if let Some(imp) = imported_line {
         list = list.child(imp);
+    }
+    if s.config.agents.ask {
+        let mark = crate::icons::agent_el(l, lointain_core::claude_code::NAME, 18.0);
+        list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }
     list = list.child(summary_line(
         l,
@@ -966,6 +1127,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
             DemoView::Agent => asset_agent(),
         },
         Step::MakeItYours => asset_personal(),
+        Step::Agent => asset_agent(),
         Step::Ready => asset_active(),
     };
 

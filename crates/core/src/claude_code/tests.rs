@@ -293,6 +293,69 @@ fn the_sign_in_script_runs_claude_s_own_login_and_quotes_its_path() {
     assert!(!sign_in_script(Path::new("/bin/claude"), None).contains("export"));
 }
 
+/// The install script as Terminal runs it, with a stand-in `curl` in place of the network:
+/// what it printed, whether it said it went well, and the home it ran in.
+#[cfg(unix)]
+fn install(tag: &str, typed: &str, installer: Option<&str>) -> (String, bool, PathBuf) {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Stdio};
+    let root = std::env::temp_dir().join(format!("lointain-install-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, bin, here) = (root.join("home"), root.join("bin"), root.join(format!("{SCRIPT_DIR}x")));
+    for d in [&home, &bin, &here] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let program = |path: &Path, text: &str| {
+        std::fs::write(path, text).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    std::fs::write(root.join("installer"), installer.unwrap_or_default()).unwrap();
+    let curl = if installer.is_some() { "echo \"$2\" > \"$HOME/asked\"; cp \"$HOME/../installer\" \"$4\"" } else { "exit 22" };
+    program(&bin.join("curl"), &format!("#!/bin/sh\n{curl}\n"));
+    program(&here.join("setup.command"), &install_script(None));
+    let mut child = Command::new(here.join("setup.command"))
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _ = child.stdin.take().unwrap().write_all(typed.as_bytes());
+    let out = child.wait_with_output().unwrap();
+    assert!(!here.exists(), "{tag}: the script leaves nothing behind");
+    (String::from_utf8(out.stdout).unwrap(), out.status.success(), home)
+}
+
+#[test]
+#[cfg(unix)]
+fn the_install_script_asks_first_then_installs_then_signs_in() {
+    let good = "mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\necho \"$@\" > \"$HOME/ran\"\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\"";
+    let read = |home: &Path, name: &str| std::fs::read_to_string(home.join(name)).ok();
+
+    let (said, ok, home) = install("yes", "\n", Some(good));
+    assert!(ok, "{said}");
+    assert!(said.find(INSTALLER).unwrap() < said.find("Press Return").unwrap(), "it names what it runs before it asks: {said}");
+    assert_eq!(read(&home, "asked").as_deref(), Some("https://claude.ai/install.sh\n"));
+    assert_eq!(read(&home, "ran").as_deref(), Some("auth login\n"));
+
+    // The window closed instead of Return: nothing was fetched.
+    let (_, ok, home) = install("no", "", Some(good));
+    assert!(!ok && read(&home, "asked").is_none());
+
+    // No network, an installer that fails, one that installs nothing: it says so, and no sign-in.
+    for (tag, installer) in [("offline", None), ("fails", Some("exit 3")), ("nothing", Some("true"))] {
+        let (said, ok, home) = install(tag, "\n", installer);
+        assert!(!ok && said.contains("Claude Code was not installed") && said.contains(INSTALL_URL), "{tag}: {said}");
+        assert!(read(&home, "ran").is_none() && !said.contains("When you are signed in"), "{tag}");
+    }
+    for tag in ["yes", "no", "offline", "fails", "nothing"] {
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("lointain-install-{tag}-{}", std::process::id())));
+    }
+}
+
 #[test]
 fn claude_is_looked_for_where_finder_s_search_path_does_not_reach() {
     let at = places("/usr/bin:/bin:relative:", Path::new("/Users/p"));
