@@ -225,6 +225,10 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     let new_tab_hint = s.keymap.hint("bar.open");
     let build_new_tab = || {
+        // In the row's own place, so the list stays where it is as the drag begins.
+        if new_tab_keeps(s) {
+            return el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(keep_slot(s, l, s.theme.layout.row_height).key("new-tab"));
+        }
         let new_tab = ui_sidebar::new_tab(l, &new_tab_hint)
             .key("new-tab")
             .role("button")
@@ -234,7 +238,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             .on_secondary_press_local(|s: &mut State, p, tx| s.open_sidebar_menu(Some(Section::Regular), p, tx));
         el().key("new-tab-zone").w_full().my(-10.0).py(10.0).child(new_tab)
     };
-    // Dropped on the New tab row, a tab goes to the top of today's list; a dragged folder
+    // Dropped on the New tab row, a tab goes to the top of today's list, or is kept while the Space
+    // keeps nothing (dropped on the first row's upper half, it goes to the top); a dragged folder
     // converts into the Regular section at index 0.
     // With no drag it is no drop target and is built again only when something it draws changed.
     let new_tab = if s.drag.is_none() {
@@ -250,6 +255,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
                 _ => true,
             },
             |s, it, _| match it {
+                DragItem::Tab(_) if new_tab_keeps(s) => Some(Spot::KeptGap(0)),
                 DragItem::Tab(_) => Some(Spot::Gap { pinned: false, gap: 0 }),
                 DragItem::Tabs { .. } => {
                     let sp = s.b.current();
@@ -411,6 +417,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             _ => true,
         },
         |s, it, _| match it {
+            DragItem::Tab(_) if new_tab_keeps(s) => Some(Spot::KeptGap(0)),
             DragItem::Tab(_) => Some(Spot::Gap { pinned: false, gap: 0 }),
             DragItem::Tabs { .. } => {
                 let sp = s.b.current();
@@ -907,6 +914,31 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
 
 // ---- Kept & regular sections, folder blocks & the spaces bar ------------------------------------
 
+/// The dashed place that keeps what is dropped on it, `h` tall, while a Space keeps nothing yet.
+fn keep_slot(s: &State, l: &Look, h: f32) -> El {
+    let over = matches!(s.drag.and_then(|d| d.over), Some(Spot::KeptGap(_)));
+    let (fill, border) = pin_slot_style(s, l, over);
+    row()
+        .role("region")
+        .label("Keep in this Space")
+        .w_full()
+        .h(h)
+        .px(10.0)
+        .center()
+        .radius(s.theme.radius.control)
+        .fill(fill)
+        .border(1.0, border)
+        .border_dash(4.0, 3.0)
+        .transition(Transition::none())
+        .child(text("Drop to keep in this Space").font(l.font(11.5, 500.0)).color(if over { l.ink } else { l.muted }))
+}
+
+/// Whether the New tab row is that place: a tab is dragged, and there is no kept row to drop it by.
+fn new_tab_keeps(s: &State) -> bool {
+    let sp = s.b.current();
+    !sp.has_kept_content() && s.drag.and_then(|d| d.tab_id()).is_some_and(|t| s.b.is_private(t) == sp.private)
+}
+
 /// The Kept section between pinned tiles and the divider: loose kept links and kept folders.
 fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool) -> Option<El> {
     let sp = s.b.current();
@@ -914,26 +946,7 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
     let dragging_history = matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
     if !sp.has_kept_content() && !creating_kept {
         if dragging_history {
-            let over = matches!(s.drag.and_then(|d| d.over), Some(Spot::KeptGap(_)));
-            let (fill, border) = pin_slot_style(s, l, over);
-            let slot = row()
-                .key("history-kept-drop")
-                .role("region")
-                .label("Keep in this Space")
-                .w_full()
-                .h(34.0)
-                .px(10.0)
-                .center()
-                .radius(s.theme.radius.control)
-                .fill(fill)
-                .border(1.0, border)
-                .border_dash(4.0, 3.0)
-                .transition(Transition::none())
-                .child(
-                    text("Drop to keep in this Space")
-                        .font(l.font(11.5, 500.0))
-                        .color(if over { l.ink } else { l.muted }),
-                );
+            let slot = keep_slot(s, l, 34.0).key("history-kept-drop");
             return Some(drag::list_target(
                 s,
                 "history-kept-drop",

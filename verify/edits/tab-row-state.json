@@ -37,15 +37,15 @@
  },
  {
   "file": "crates/ui/src/tab_row.rs",
-  "find": "(true, true) => Mark::Back,",
-  "replace": "(true, true) => Mark::Release,",
-  "why": "a page that went away can't go back"
+  "find": "self.kept && self.away",
+  "replace": "self.kept",
+  "why": "a kept page at its own address shows the arrow back"
  },
  {
   "file": "crates/ui/src/tab_row.rs",
-  "find": "_ if self.lit() && !self.busy => Mark::Keep,",
-  "replace": "_ if self.lit() => Mark::Keep,",
-  "why": "a bookmark comes under a dragged tab"
+  "find": "self.kept && self.away",
+  "replace": "self.away",
+  "why": "a tab that is not kept shows the arrow back"
  },
  {
   "file": "crates/ui/src/tab_row.rs",

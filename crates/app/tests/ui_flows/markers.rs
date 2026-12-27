@@ -2,8 +2,8 @@
 //! - Stage 1: Space-local pinned tiles, kept links, regular tabs, original URL/title tracking,
 //!   Cmd+W / direct minus closing CEF page leaving muted reference, lazy reopen at original URL,
 //!   last open tab returning Start screen, lazy session restore.
-//! - Stage 2: Minimal Space header (dot + name only, no count or folder button), hover outline
-//!   bookmark & persistent filled bookmark, return arrow when navigated away, direct × and −,
+//! - Stage 2: Minimal Space header (dot + name only, no count or folder button), no button to keep
+//!   on a row, return arrow when navigated away, direct × and −,
 //!   collapsible single-level folders with collapsed count, double-click rename without collapsing,
 //!   drag reorder / convert / pair-to-folder / 480ms hover-expand / cross-Space moves retaining
 //!   type, tab/folder/blank context menus, bulk actions, Remove folder only, and Undo.
@@ -255,22 +255,18 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
         "space header must not contain a folder creation button"
     );
 
-    // Hover regular row `reg_a`: outline bookmark button appears; clicking it keeps the URL.
+    // No row has a button to keep it, pointed at or kept: a drag, the menu and ⌘D do that.
+    let mark = format!("tab-mark-{}", reg_a.0);
     let ra = rect_of(&rt, &format!("tab-{}", reg_a.0)).unwrap();
     rt.pointer_move(ra[0] + ra[2] * 0.5, ra[1] + ra[3] * 0.5);
     rt.frame(1.0 / 60.0);
-    let mark_info = info_of(&rt, &format!("tab-mark-{}", reg_a.0)).expect("hover outline bookmark shown");
-    assert_eq!(mark_info.label.as_deref(), Some("Keep"));
-    click_key(&mut rt, &format!("tab-mark-{}", reg_a.0));
-    assert_eq!(rt.state.b.current().tab_kind(reg_a), Some(TabKind::Kept));
-
-    // Move pointer away: kept row STILL shows its persistent filled bookmark mark!
-    rt.pointer_move(600.0, 500.0);
+    assert!(info_of(&rt, &mark).is_none(), "a regular row pointed at");
+    rt.update(|s, _| s.keep_tab(reg_a));
     rt.frame(1.0 / 60.0);
-    let kept_mark = info_of(&rt, &format!("tab-mark-{}", reg_a.0)).expect("persistent filled bookmark on kept row");
-    assert_eq!(kept_mark.label.as_deref(), Some("Stop keeping"));
+    assert_eq!(rt.state.b.current().tab_kind(reg_a), Some(TabKind::Kept));
+    assert!(info_of(&rt, &mark).is_none(), "a kept row at its own address");
 
-    // Navigate kept tab away via real engine event: mark becomes return arrow, clicking it navigates back to original URL.
+    // Navigate kept tab away via real engine event: a return arrow comes, clicking it navigates back to original URL.
     replay.borrow_mut().deliver(Event::Url(reg_a.0, "https://rifugi.example/lagazuoi/ridge".into()));
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);

@@ -14,7 +14,7 @@ doctest = false
 lointain-core = { workspace = true }
 # Rune at the workspace's pinned rev with no default features; the browser turns them on through its
 # own `rune` line (Cargo unifies the features).
-rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["text-edit"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "84c442d34776d0c3dd258e0d555aa613fba2e272", default-features = false, features = ["text-edit"] }
 # What Rune ships of behaviour with no look: `src/behaviour/` is built on it.
 # It turns on Rune's `text-full` and `virtual-list`: the site's download is about 2.8% larger for it.
-rune-headless = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75" }
+rune-headless = { git = "https://github.com/anomalyco/rune", rev = "84c442d34776d0c3dd258e0d555aa613fba2e272" }

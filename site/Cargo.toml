@@ -23,13 +23,13 @@ lointain-core = { workspace = true }
 lointain-ui = { workspace = true }
 # Rune at the workspace's pinned rev, but without its default features: a page needs no
 # spellcheck dictionaries, audio or video. `uber-shaders` stays: without it, words are not drawn while they fade or move. `--features full` puts them back for a comparison.
-rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["accessibility", "embedded-fonts", "text-edit", "uber-shaders"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "84c442d34776d0c3dd258e0d555aa613fba2e272", default-features = false, features = ["accessibility", "embedded-fonts", "text-edit", "uber-shaders"] }
 # The hero's bar runs on rune-motion's springs directly (Animated<f32>), at Rune's pinned rev.
-rune-motion = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75" }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "84c442d34776d0c3dd258e0d555aa613fba2e272" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Native builds run `--html` static export and `--snap`/`--tree` headless checks while wasm32 stays lean.
-rune = { git = "https://github.com/anomalyco/rune", rev = "0b316f3336fa9739366af44634b232ccf73a6a75", default-features = false, features = ["tooling", "metal-backend", "png"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "84c442d34776d0c3dd258e0d555aa613fba2e272", default-features = false, features = ["tooling", "metal-backend", "png"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"

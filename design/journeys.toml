@@ -779,6 +779,12 @@ name = "Keep and find again"
 name = "Keep a page and put it in order"
 
 [[journey.row.step]]
+name = "Drag to keep"
+scene = "drag-keep-empty"
+mark = "new-tab"
+note = "A tab dropped above the line is kept. With nothing kept yet, a place opens for it while the tab is dragged. A right-click on the tab keeps it too."
+
+[[journey.row.step]]
 name = "Kept links"
 scene = "markers-air"
 mark = "sidebar"
@@ -1134,7 +1140,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "bar-duplicate" = ["bar-duplicate-switch", "bar-duplicate-private"]
 "switcher" = ["switcher-private", "switcher-sleeping"]
 "drag-reorder" = ["drag-reorder-right", "drag-private", "drag-split-row"]
-"tab-menu" = ["tab-menu-space", "tab-menu-split", "tab-menu-private", "tab-menu-right"]
+"tab-menu" = ["tab-menu-work", "tab-menu-space", "tab-menu-split", "tab-menu-private", "tab-menu-right"]
 "confirm-tab-closed" = ["confirm-tab-closed-private", "toast-light-undo"]
 "selection-air" = ["selection-night", "selection-right", "selection-peek", "selection-mixed"]
 "selection-drag-folder" = ["selection-drag-reorder", "selection-drag-compact", "selection-drag-night"]

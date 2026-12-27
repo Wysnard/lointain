@@ -742,14 +742,13 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     // On screen to begin with. A tab on screen is never asleep.
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
     let line = TabRow::new(l).active(on).asleep(asleep).kept(p.icon);
-    let mark = line.mark().map(|m| if p.icon { m.label("Stop keeping") } else { m });
     let glyph = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
     let end = if p.keys { line.number("⌘3") } else { line.close().map(|b| b.label("Close tab")) };
     let state = chain("let row = TabRow::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.icon, ".kept(true)")]);
     let last = if p.keys { "row.number(\"⌘3\")" } else { "row.close()" };
     Shown {
-        live: line.view([mark, line.title(glyph, "Rust async book"), end]).key("play-live").w(248.0),
-        code: format!("{state};\nrow.view([\n    row.mark(),\n    row.title(icon, \"Rust async book\"),\n    {last},\n])"),
+        live: line.view([line.title(glyph, "Rust async book"), end]).key("play-live").w(248.0),
+        code: format!("{state};\nrow.view([\n    row.title(icon, \"Rust async book\"),\n    {last},\n])"),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
@@ -770,7 +769,7 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
     let under = p.open.then(|| {
         let tab = |title: &str| {
             let row = TabRow::new(l);
-            lointain_ui::tab_row::cell(row.view([row.mark(), row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
+            lointain_ui::tab_row::cell(row.view([row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
         };
         line.tabs(vec![tab("Trains"), tab("Huts")])
     });
@@ -964,7 +963,7 @@ pub fn sidebar(s: &Docs, l: &Look, w: Width) -> El {
     });
     let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_side::view(v, l, w), 0.0), shows]).role("group").label("A sidebar to use");
-    let limits = "Press a tab, keep it with the bookmark, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows and Escape leaves them. The wheel or a finger moves this page and not the list, so the end of a long list needs the arrows. The pages are made up. Dragging, menus and split tabs are only in the browser.";
+    let limits = "Press a tab, close it, fold the folder, change Space with the dots. After a press in it, the arrows walk the rows, K keeps one and Escape leaves them. The wheel or a finger moves this page and not the list, so the end of a long list needs the arrows. The pages are made up. Dragging, menus and split tabs are only in the browser.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

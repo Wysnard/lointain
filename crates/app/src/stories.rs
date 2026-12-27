@@ -144,7 +144,7 @@ fn tab_row() -> Story<Shown> {
         let active = state == 1;
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        let r = line.view([line.mark(), line.title(icon, s.title), line.close()]);
+        let r = line.view([line.title(icon, s.title), line.close()]);
         on(l.frame, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
@@ -181,7 +181,7 @@ fn folder() -> Story<Shown> {
         let page = |title: &&str| {
             let tab = TabRow::new(l);
             let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-            tab_row::cell(tab.view([tab.mark(), tab.title(icon, *title)]), false, true)
+            tab_row::cell(tab.view([tab.title(icon, *title)]), false, true)
         };
         let block = col().w_full().child(tab_row::cell(header, false, false));
         let block = match (open, pages.is_empty()) {

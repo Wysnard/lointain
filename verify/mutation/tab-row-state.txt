@@ -13,15 +13,15 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/ui/src/tab_row.rs:238  edit: a page that failed looks asleep. exit 101
-  killed    crates/ui/src/tab_row.rs:159  edit: a row the focus is in hides its buttons. exit 101
-  killed    crates/ui/src/tab_row.rs:242  edit: focus alone darkens the title. exit 101
-  killed    crates/ui/src/tab_row.rs:258  edit: a close button comes under a dragged tab. exit 101
-  killed    crates/ui/src/tab_row.rs:258  edit: a kept link with no page can be closed. exit 101
-  killed    crates/ui/src/tab_row.rs:258  edit: half a row shows its close button at rest. exit 101
-  killed    crates/ui/src/tab_row.rs:170  edit: a page that went away can't go back. exit 101
-  killed    crates/ui/src/tab_row.rs:172  edit: a bookmark comes under a dragged tab. exit 101
-  killed    crates/ui/src/tab_row.rs:164  edit: a kept link with no page looks awake. exit 101
+  killed    crates/ui/src/tab_row.rs:210  edit: a page that failed looks asleep. exit 101
+  killed    crates/ui/src/tab_row.rs:146  edit: a row the focus is in hides its buttons. exit 101
+  killed    crates/ui/src/tab_row.rs:214  edit: focus alone darkens the title. exit 101
+  killed    crates/ui/src/tab_row.rs:230  edit: a close button comes under a dragged tab. exit 101
+  killed    crates/ui/src/tab_row.rs:230  edit: a kept link with no page can be closed. exit 101
+  killed    crates/ui/src/tab_row.rs:230  edit: half a row shows its close button at rest. exit 101
+  killed    crates/ui/src/tab_row.rs:156  edit: a kept page at its own address shows the arrow back. exit 101
+  killed    crates/ui/src/tab_row.rs:156  edit: a tab that is not kept shows the arrow back. exit 101
+  killed    crates/ui/src/tab_row.rs:151  edit: a kept link with no page looks awake. exit 101
   killed    crates/ui/src/folder_row.rs:95  edit: a closed folder's menu button covers its icons. exit 101
   killed    crates/ui/src/folder_row.rs:129  edit: a folder's button comes under a dragged tab. exit 101
   killed    crates/ui/src/folder_row.rs:135  edit: an open folder still shows its pages' icons. exit 101
