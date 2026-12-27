@@ -156,6 +156,11 @@ fn digit(s: &State, ev: &KeyEvent, tx: &Tx) -> Option<usize> {
     if crate::chord_of(ev).is_some_and(|c| s.keymap.lookup(&c).is_some()) {
         return None;
     }
+    physical_digit(tx)
+}
+
+/// The digit, 1 to 9, of the key pressed, by where it sits.
+pub(crate) fn physical_digit(tx: &Tx) -> Option<usize> {
     use rune::PhysicalKeyCode as P;
     [P::Digit1, P::Digit2, P::Digit3, P::Digit4, P::Digit5, P::Digit6, P::Digit7, P::Digit8, P::Digit9].iter().position(|p| tx.physical_key() == Some(*p)).map(|i| i + 1)
 }

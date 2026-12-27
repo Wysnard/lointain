@@ -53,9 +53,9 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     assert_eq!(rt.state.b.tab(tab).unwrap().space, sp2, "Command Bar Move tab must move tab into Space 2");
     assert_eq!(rt.state.b.tab_jar(tab), Some(jar2));
 
-    // Switch to Space 2 via Opt+Cmd+Right so the rehomed tab is shown and recreated in jar2
+    // Switch to Space 2 via Ctrl+Cmd+Right so the rehomed tab is shown and recreated in jar2
     if rt.state.b.active_space != sp2 {
-        send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
+        send_key(&mut rt, Key::Right, Mods { cmd: true, ctrl: true, ..Mods::default() });
     }
     rt.state.select(tab);
     rt.frame(1.0 / 60.0);
@@ -70,9 +70,9 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
         );
     }
 
-    // Close the moved tab in Space 2, switch to Space 1 via Opt+Cmd+Left, reopen with Shift+Cmd+T
+    // Close the moved tab in Space 2, switch to Space 1 via Ctrl+Cmd+Left, reopen with Shift+Cmd+T
     send_key(&mut rt, Key::Command('w'), Mods { cmd: true, ..Mods::default() });
-    send_key(&mut rt, Key::Left, Mods { cmd: true, alt: true, ..Mods::default() });
+    send_key(&mut rt, Key::Left, Mods { cmd: true, ctrl: true, ..Mods::default() });
     assert_eq!(rt.state.b.active_space, sp1);
     let sent_before_reopen = replay.borrow().sent.len();
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, shift: true, ..Mods::default() });

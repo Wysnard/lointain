@@ -701,7 +701,7 @@ note = "With many Spaces, an arrow at each end shows the next set of dots, and a
 name = "Switch by swipe"
 scene = "space-swipe"
 mark = "sidebar"
-note = "Two fingers sideways on the sidebar slide the next Space in, and the window's colour blends into it."
+note = "Two fingers sideways on the sidebar slide the next Space in, and the window's colour blends into it. ⌃⌘← and ⌃⌘→ do it from the keyboard, and ⌃⌘1 to ⌃⌘9 go straight to one."
 
 [[journey.row]]
 name = "Spaces from the command bar"

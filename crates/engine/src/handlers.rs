@@ -1342,7 +1342,7 @@ wrap_keyboard_handler! {
                 }
             }
             // Ctrl+Tab / Ctrl+Shift+Tab invokes the lightweight MRU tab switcher when bound to
-            // tab.next / tab.prev (keeping Cmd+Opt+Down/Up as direct sidebar-order cycling).
+            // tab.next / tab.prev (keeping Ctrl+Cmd+Down/Up as direct sidebar-order cycling).
             if e.windows_key_code == 0x09
                 && (e.modifiers & CTRL) != 0
                 && (e.modifiers & (CMD | ALT)) == 0

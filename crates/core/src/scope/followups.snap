@@ -3491,12 +3491,21 @@ Command | Actual size | page.zoom_reset · ⌘0 | Rebind | EnterScope(ShortcutEd
 Command | Go to your agent or back to the page | agent.open · ⌥↵ | Rebind | EnterScope(ShortcutEdit("agent.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Show or hide the sidebar | sidebar.toggle · ⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.toggle")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move the keys to the sidebar | sidebar.focus · ⌥⌘S | Rebind | EnterScope(ShortcutEdit("sidebar.focus")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Next tab | tab.next · ⌥⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.next")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Previous tab | tab.prev · ⌥⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Next tab | tab.next · ⌃⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.next")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Previous tab | tab.prev · ⌃⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move tab down | tab.move_down · ⌥⇧⌘↓ | Rebind | EnterScope(ShortcutEdit("tab.move_down")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Move tab up | tab.move_up · ⌥⇧⌘↑ | Rebind | EnterScope(ShortcutEdit("tab.move_up")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Next space | space.next · ⌥⌘→ | Rebind | EnterScope(ShortcutEdit("space.next")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Previous space | space.prev · ⌥⌘← | Rebind | EnterScope(ShortcutEdit("space.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Next space | space.next · ⌃⌘→ | Rebind | EnterScope(ShortcutEdit("space.next")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Previous space | space.prev · ⌃⌘← | Rebind | EnterScope(ShortcutEdit("space.prev")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 1 | space.1 · ⌃⌘1 | Rebind | EnterScope(ShortcutEdit("space.1")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 2 | space.2 · ⌃⌘2 | Rebind | EnterScope(ShortcutEdit("space.2")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 3 | space.3 · ⌃⌘3 | Rebind | EnterScope(ShortcutEdit("space.3")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 4 | space.4 · ⌃⌘4 | Rebind | EnterScope(ShortcutEdit("space.4")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 5 | space.5 · ⌃⌘5 | Rebind | EnterScope(ShortcutEdit("space.5")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 6 | space.6 · ⌃⌘6 | Rebind | EnterScope(ShortcutEdit("space.6")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 7 | space.7 · ⌃⌘7 | Rebind | EnterScope(ShortcutEdit("space.7")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 8 | space.8 · ⌃⌘8 | Rebind | EnterScope(ShortcutEdit("space.8")) | None | Some("KEYBOARD SHORTCUTS") | false
+Command | Go to space 9 | space.9 · ⌃⌘9 | Rebind | EnterScope(ShortcutEdit("space.9")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New space | space.new · ⌘N | Rebind | EnterScope(ShortcutEdit("space.new")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Private browsing | private.open · ⇧⌘N | Rebind | EnterScope(ShortcutEdit("private.open")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | New tab in split | split.new_tab · ⌥⌘T | Rebind | EnterScope(ShortcutEdit("split.new_tab")) | None | Some("KEYBOARD SHORTCUTS") | false
@@ -3543,14 +3552,6 @@ Command | Passwords and privacy | chromium.settings · Unbound | Rebind | EnterS
 Command | Print | page.print · Unbound | Rebind | EnterScope(ShortcutEdit("page.print")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Developer tools | page.dev_tools · Unbound | Rebind | EnterScope(ShortcutEdit("page.dev_tools")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Split with… | split.with · Unbound | Rebind | EnterScope(ShortcutEdit("split.with")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Swap split sides | split.swap · Unbound | Rebind | EnterScope(ShortcutEdit("split.swap")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Focus other side of split | split.focus_other · Unbound | Rebind | EnterScope(ShortcutEdit("split.focus_other")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Separate split tabs | split.end · Unbound | Rebind | EnterScope(ShortcutEdit("split.end")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Sleep other tabs | tabs.sleep_others · Unbound | Rebind | EnterScope(ShortcutEdit("tabs.sleep_others")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Run notification action | toast.action · Unbound | Rebind | EnterScope(ShortcutEdit("toast.action")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Check for updates | app.check_updates · Unbound | Rebind | EnterScope(ShortcutEdit("app.check_updates")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Quit Lointain | app.quit · Unbound | Rebind | EnterScope(ShortcutEdit("app.quit")) | None | Some("KEYBOARD SHORTCUTS") | false
-Command | Reset all shortcuts to defaults | Removes all custom overrides from keys.toml | Reset all | ResetAllShortcuts | None | Some("RESET") | true
 ## shortcuts "reload"
 Command | Reload page | page.reload · ⌘R | Rebind | EnterScope(ShortcutEdit("page.reload")) | None | Some("KEYBOARD SHORTCUTS") | false
 Command | Reset this space's logins and site data | space.reset · Unbound | Rebind | EnterScope(ShortcutEdit("space.reset")) | None | Some("KEYBOARD SHORTCUTS") | false

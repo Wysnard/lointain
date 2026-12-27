@@ -19,7 +19,7 @@ use rune::{GesturePhase, Key, KeyEvent, Mods, Runtime, WheelEvent};
 
 use crate::common::{COMPACT, STANDARD, info_of, maybe_el, rect_of, redraws, runtime_for, settled_scene};
 
-const CMD_ALT: Mods = Mods { cmd: true, alt: true, ctrl: false, shift: false, logo: false };
+const CTRL_CMD: Mods = Mods { cmd: true, alt: false, ctrl: true, shift: false, logo: false };
 
 fn make_spaces_state(count: usize, sidebar_width: f32, side: &str) -> State {
     let mut s = State::demo();
@@ -295,17 +295,17 @@ fn arrows_wheel_trackpad_tooltips_and_manual_scroll_persistence_vs_reveal() {
     assert_eq!(rt.state.spaces_footer.scroll.first, 5, "selecting a tab preserves manual footer scroll");
     assert_eq!(visible_space_ids(&rt), &ids[5..9]);
 
-    // 6. Keyboard Space navigation (⌥⌘→) reveals the newly selected Space immediately.
-    rt.key(KeyEvent { key: Key::Right, mods: CMD_ALT });
+    // 6. Keyboard Space navigation (⌃⌘→) reveals the newly selected Space immediately.
+    rt.key(KeyEvent { key: Key::Right, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, ids[1]);
     assert!(visible_space_ids(&rt).contains(&ids[1]), "keyboard NextSpace reveals newly active Space 1");
     assert_eq!(rt.state.spaces_footer.scroll.first, 1);
 
     // Keyboard cycling backward wraps to the last Space and reveals it.
-    rt.key(KeyEvent { key: Key::Left, mods: CMD_ALT });
+    rt.key(KeyEvent { key: Key::Left, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
-    rt.key(KeyEvent { key: Key::Left, mods: CMD_ALT });
+    rt.key(KeyEvent { key: Key::Left, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, ids[9]);
     assert!(visible_space_ids(&rt).contains(&ids[9]), "wrapping PrevSpace reveals Space 9");
@@ -661,14 +661,14 @@ fn space_dot_click_vs_horizontal_drag_reorder_tooltip_fixed_trailing_and_keyboar
     assert_eq!(rt.state.b.space(w).unwrap().color.as_deref(), Some("#E7A3B1"), "colour preserved");
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Spaces reordered"));
 
-    // Keyboard cycling (⌥⌘→) follows the new visual order: Personal -> Dolomites -> Research -> Work.
-    rt.key(KeyEvent { key: Key::Right, mods: CMD_ALT });
+    // Keyboard cycling (⌃⌘→) follows the new visual order: Personal -> Dolomites -> Research -> Work.
+    rt.key(KeyEvent { key: Key::Right, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, r);
-    rt.key(KeyEvent { key: Key::Right, mods: CMD_ALT });
+    rt.key(KeyEvent { key: Key::Right, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, t);
-    rt.key(KeyEvent { key: Key::Right, mods: CMD_ALT });
+    rt.key(KeyEvent { key: Key::Right, mods: CTRL_CMD });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.active_space, w);
 }
@@ -1151,4 +1151,33 @@ fn the_active_dot_stays_in_view_when_the_sidebar_narrows() {
         settle(&mut rt);
         assert!(visible_space_ids(&rt).contains(&last_in_view), "sidebar {width}");
     }
+}
+
+/// ⌃⌘1 to ⌃⌘9 go to the Space at that place among the dots, also on a layout whose digits need
+/// shift (AZERTY types & where US types 1). A number past the last dot does nothing.
+#[test]
+fn control_command_and_a_number_goes_to_that_space() {
+    let mut rt = runtime_for(make_spaces_state(4, 252.0, "left"), (1280.0, 860.0));
+    let order: Vec<SpaceId> = rt.state.b.spaces.iter().map(|s| s.id).collect();
+    for (digit, want) in [('3', order[2]), ('4', order[3]), ('1', order[0]), ('1', order[0]), ('9', order[0])] {
+        rt.key(KeyEvent { key: Key::Command(digit), mods: CTRL_CMD });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.b.active_space, want, "⌃⌘{digit}");
+    }
+
+    let press = |rt: &mut Runtime<State>, code, typed, mods| {
+        let input = rune::PhysicalInput::Key { key: code, mods, pressed: true, repeat: false, text: None, consumed_mods: Mods::default() };
+        rt.physical_key_input(input, KeyEvent { key: Key::Command(typed), mods }, Some(typed));
+        rt.frame(1.0 / 60.0);
+    };
+    press(&mut rt, rune::PhysicalKeyCode::Digit2, 'é', CTRL_CMD);
+    assert_eq!(rt.state.b.active_space, order[1], "AZERTY's 2 key");
+    press(&mut rt, rune::PhysicalKeyCode::Digit4, '\'', CTRL_CMD);
+    assert_eq!(rt.state.b.active_space, order[3], "AZERTY's 4 key types a character keys.toml can name");
+    // What the key types has a command of its own: that one runs, not the digit's.
+    let keys = "\"sidebar.toggle\" = \"ctrl+cmd+'\"\n";
+    rt.update(|s, _| s.set_keymap(lointain_core::keys::Keymap::parse(keys, &[]).unwrap()));
+    rt.update(|s, _| s.switch_space(order[0]));
+    press(&mut rt, rune::PhysicalKeyCode::Digit4, '\'', CTRL_CMD);
+    assert_eq!((rt.state.b.active_space, rt.state.sidebar), (order[0], false));
 }

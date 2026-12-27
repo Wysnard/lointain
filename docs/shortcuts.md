@@ -2,7 +2,11 @@
 
 [← Lointain](../README.md)
 
-`⌘` acts on the tab, `⌃` on its folder, `⇧⌘` on the Space. The page gets `⌘D`, `⌃D` and `⌃W` first, so a web terminal or a web app keeps its own use of them, and `⌃D` still deletes forward in a text field. `⌃W` never lets go of a folder while you type in a text field. This stays true if you give these commands other keys.
+- **To go somewhere:** `⌃⌘` with `↑` `↓` for tabs, `←` `→` or a number for Spaces.
+- **To split the page:** `⌥⌘`.
+- **To keep or let go:** `⌘` for the tab, `⌃` for its folder, `⇧⌘` for the Space.
+
+The page gets `⌘D`, `⌃D` and `⌃W` first, so a web terminal or a web app keeps its own use of them, and `⌃D` still deletes forward in a text field. `⌃W` never lets go of a folder while you type in a text field. This stays true if you give these commands other keys.
 
 Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** or `keys.toml`. The command bar displays your current binding next to each command.
 
@@ -20,9 +24,10 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
 | `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
 | `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side. Tabs in a closed folder, or in one an agent works in, are skipped. Hold `⌘` to see the numbers) |
-| `⌃Tab` / `⌃⇧Tab`, `⌥⌘↓` / `⌥⌘↑` | Next / previous tab |
+| `⌃Tab` / `⌃⇧Tab`, `⌃⌘↓` / `⌃⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
-| `⌥⌘→` / `⌥⌘←` | Next / previous Space (or two-finger swipe on the sidebar, above the Space dots) |
+| `⌃⌘→` / `⌃⌘←` | Next / previous Space (or two-finger swipe on the sidebar, above the Space dots) |
+| `⌃⌘1`…`⌃⌘9` | Go to Space *n*, in the order of the dots |
 | `⌘N` / `⇧⌘N` | New Space / toggle Private browsing |
 | `⌥⌘T` / `⌥⌘\` | New tab in a split / toggle side-by-side vs. stacked split |
 | `⌘S` | Show or hide sidebar (pause at window edge to peek) |

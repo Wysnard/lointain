@@ -835,6 +835,15 @@ impl State {
         }
     }
 
+    /// ⌃⌘1–9: the Space at that place among the dots. Nothing where there is none, or in it already.
+    pub fn nth_space(&mut self, n: usize) {
+        if let Some(id) = n.checked_sub(1).and_then(|i| self.b.spaces.get(i)).map(|sp| sp.id)
+            && id != self.b.active_space
+        {
+            self.switch_space(id);
+        }
+    }
+
     pub fn cycle_space(&mut self, dir: isize) {
         self.b.cycle_space(dir);
         let id = self.b.active_space;

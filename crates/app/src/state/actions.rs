@@ -931,6 +931,7 @@ impl State {
                 tx.focus_when_shown("settings-search", false);
             }
             n if tab_number(n).is_some() => self.nth_tab(tab_number(n).unwrap()), // sweep: allow, the argument's type comes from the call, so it cannot be planted; three_tabs_next_previous_and_last checks ⌘1 and ⌘9
+            n if space_number(n).is_some() => self.nth_space(space_number(n).unwrap()),
             other => match Action::from_id(other) {
                 Some(a) => self.run(a, tx),
                 None => eprintln!("lointain: no command {other:?} for a key"),
@@ -1018,6 +1019,11 @@ impl State {
             (None, None) => {}
         }
     }
+}
+
+/// The number in `space.1` to `space.9`.
+fn space_number(id: &str) -> Option<usize> {
+    id.strip_prefix("space.")?.parse().ok().filter(|n| (1..=9).contains(n))
 }
 
 /// The number in `tab.1` to `tab.9`.

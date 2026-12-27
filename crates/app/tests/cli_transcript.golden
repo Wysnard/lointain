@@ -1381,12 +1381,21 @@ page.zoom_reset        ⌘0             Actual size
 agent.open             ⌥↵             Go to your agent or back to the page
 sidebar.toggle         ⌘S             Show or hide the sidebar
 sidebar.focus          ⌥⌘S            Move the keys to the sidebar
-tab.next               ⌥⌘↓            Next tab
-tab.prev               ⌥⌘↑            Previous tab
+tab.next               ⌃⌘↓            Next tab
+tab.prev               ⌃⌘↑            Previous tab
 tab.move_down          ⌥⇧⌘↓           Move tab down
 tab.move_up            ⌥⇧⌘↑           Move tab up
-space.next             ⌥⌘→            Next space
-space.prev             ⌥⌘←            Previous space
+space.next             ⌃⌘→            Next space
+space.prev             ⌃⌘←            Previous space
+space.1                ⌃⌘1            Go to space 1
+space.2                ⌃⌘2            Go to space 2
+space.3                ⌃⌘3            Go to space 3
+space.4                ⌃⌘4            Go to space 4
+space.5                ⌃⌘5            Go to space 5
+space.6                ⌃⌘6            Go to space 6
+space.7                ⌃⌘7            Go to space 7
+space.8                ⌃⌘8            Go to space 8
+space.9                ⌃⌘9            Go to space 9
 space.new              ⌘N             New space
 private.open           ⇧⌘N            Private browsing
 split.new_tab          ⌥⌘T            New tab in split
@@ -1601,19 +1610,19 @@ stdout:
   },
   {
     "chords": [
-      "alt+cmd+down",
+      "ctrl+cmd+down",
       "ctrl+tab"
     ],
-    "glyphs": "⌥⌘↓",
+    "glyphs": "⌃⌘↓",
     "id": "tab.next",
     "title": "Next tab"
   },
   {
     "chords": [
-      "alt+cmd+up",
+      "ctrl+cmd+up",
       "ctrl+shift+tab"
     ],
-    "glyphs": "⌥⌘↑",
+    "glyphs": "⌃⌘↑",
     "id": "tab.prev",
     "title": "Previous tab"
   },
@@ -1635,19 +1644,91 @@ stdout:
   },
   {
     "chords": [
-      "alt+cmd+right"
+      "ctrl+cmd+right"
     ],
-    "glyphs": "⌥⌘→",
+    "glyphs": "⌃⌘→",
     "id": "space.next",
     "title": "Next space"
   },
   {
     "chords": [
-      "alt+cmd+left"
+      "ctrl+cmd+left"
     ],
-    "glyphs": "⌥⌘←",
+    "glyphs": "⌃⌘←",
     "id": "space.prev",
     "title": "Previous space"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+1"
+    ],
+    "glyphs": "⌃⌘1",
+    "id": "space.1",
+    "title": "Go to space 1"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+2"
+    ],
+    "glyphs": "⌃⌘2",
+    "id": "space.2",
+    "title": "Go to space 2"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+3"
+    ],
+    "glyphs": "⌃⌘3",
+    "id": "space.3",
+    "title": "Go to space 3"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+4"
+    ],
+    "glyphs": "⌃⌘4",
+    "id": "space.4",
+    "title": "Go to space 4"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+5"
+    ],
+    "glyphs": "⌃⌘5",
+    "id": "space.5",
+    "title": "Go to space 5"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+6"
+    ],
+    "glyphs": "⌃⌘6",
+    "id": "space.6",
+    "title": "Go to space 6"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+7"
+    ],
+    "glyphs": "⌃⌘7",
+    "id": "space.7",
+    "title": "Go to space 7"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+8"
+    ],
+    "glyphs": "⌃⌘8",
+    "id": "space.8",
+    "title": "Go to space 8"
+  },
+  {
+    "chords": [
+      "ctrl+cmd+9"
+    ],
+    "glyphs": "⌃⌘9",
+    "id": "space.9",
+    "title": "Go to space 9"
   },
   {
     "chords": [

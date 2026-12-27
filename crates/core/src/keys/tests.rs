@@ -39,12 +39,13 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if cmd && !shift && code == 0xDD => "page.forward",
         _ if cmd && alt && shift && code == 0x28 => "tab.move_down",
         _ if cmd && alt && shift && code == 0x26 => "tab.move_up",
-        _ if cmd && alt && code == 0x28 => "tab.next",
-        _ if cmd && alt && code == 0x26 => "tab.prev",
+        _ if cmd && ctrl && !alt && !shift && code == 0x28 => "tab.next",
+        _ if cmd && ctrl && !alt && !shift && code == 0x26 => "tab.prev",
+        // Moved from ⌥⌘ on purpose (that is for splits): ⌃⌘ goes to a tab or a Space.
         _ if ctrl && code == 0x09 && !shift => "tab.next",
         _ if ctrl && code == 0x09 && shift => "tab.prev",
-        _ if cmd && alt && code == 0x27 => "space.next",
-        _ if cmd && alt && code == 0x25 => "space.prev",
+        _ if cmd && ctrl && !alt && !shift && code == 0x27 => "space.next",
+        _ if cmd && ctrl && !alt && !shift && code == 0x25 => "space.prev",
         // Added since, on purpose: ⇧⌘N (Chrome's incognito key) opens private browsing.
         _ if cmd && shift && !alt && !ctrl && key('N') => "private.open",
         // And ⌘N its normal counterpart: a new space.
@@ -54,6 +55,9 @@ fn old_page(code: i32, mods: u32) -> Option<&'static str> {
         _ if ctrl && !cmd && !shift && !alt && key('D') => "folder.keep",
         _ if ctrl && !cmd && !shift && !alt && key('W') => "folder.let_go",
         _ if cmd && shift && !alt && !ctrl && key('W') => "space.let_go",
+        _ if cmd && ctrl && !alt && !shift && (0x31..=0x39).contains(&code) => {
+            ["space.1", "space.2", "space.3", "space.4", "space.5", "space.6", "space.7", "space.8", "space.9"][(code - 0x31) as usize]
+        }
         _ if cmd && (0x31..=0x39).contains(&code) => ["tab.1", "tab.2", "tab.3", "tab.4", "tab.5", "tab.6", "tab.7", "tab.8", "tab.9"][(code - 0x31) as usize],
         _ => return None,
     })
@@ -243,8 +247,8 @@ fn every_default_chord_is_read_back_from_a_us_key_press() {
 fn mac_key_presses_read_as_chords() {
     let chord = |s: &str| Some(Chord::parse(s).unwrap());
     // Arrows by key code, whatever private character macOS sends for them.
-    assert_eq!(Chord::from_mac(0x7C, "\u{F703}", 128 | 8), chord("cmd+alt+right"));
-    assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 128 | 8), chord("cmd+alt+left"));
+    assert_eq!(Chord::from_mac(0x7C, "\u{F703}", 128 | 4), chord("ctrl+cmd+right"));
+    assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 128 | 4), chord("ctrl+cmd+left"));
     // ⌘← alone is still a chord (the page gets it unless keys.toml binds it).
     assert_eq!(Chord::from_mac(0x7B, "\u{F702}", 128), chord("cmd+left"));
     // Shifted characters read as their key with shift: ⇧⌘T, ⌘+ (⇧⌘=).
