@@ -185,6 +185,17 @@ fn a_long_note_stays_clear_of_the_address() {
     assert!(field[1] + field[3] < email[1], "{field:?} {email:?}");
 }
 
+/// A press on the box's empty lines, under the hint, is one on the field.
+#[test]
+fn a_press_anywhere_in_the_box_starts_typing() {
+    let mut rt = after_crash(accept);
+    let (note, email) = (rect_of(&rt, "report-note").unwrap(), rect_of(&rt, "report-email").unwrap());
+    click_point(&mut rt, note[0] + note[2] - 4.0, email[1] - 24.0);
+    frames(&mut rt);
+    type_text(&mut rt, "from below");
+    assert!(says(&rt, "from below"));
+}
+
 /// Once it goes it can't be called back: until it has an answer nothing says "Don't send".
 #[test]
 fn a_report_on_its_way_cannot_be_called_back() {

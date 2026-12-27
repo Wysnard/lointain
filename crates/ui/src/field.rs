@@ -1,7 +1,7 @@
 //! The text field: what a person types into, one line in the same two sizes as the buttons beside it,
 //! or a few lines.
 
-use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
+use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
 
 use crate::Look;
 use crate::button::{Size, danger_ink};
@@ -147,10 +147,19 @@ impl<'a, S: 'static> Field<'a, S> {
             .grow(1.0)
             .min_w(0.0)
             .align_y(if tall { Align::Start } else { Align::Center });
+        // A click anywhere in the box is one on its text, not only where there is some: the empty
+        // lines, the edges and the icon too. (A button after the text keeps its own.)
+        let side = size.pad() - 2.0;
         if !tall {
-            input = input.h(size.height() - 4.0);
+            let before = side + self.lead.map_or(0.0, |_| size.icon() + 7.0);
+            input = input.h(size.height() - 4.0).hit_slop_edges(2.0, side, 2.0, before);
         }
         let mut b = if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0);
+        if tall && !self.disabled {
+            // Its text is only as tall as its lines, and scrolls in a box that would cut a wider target.
+            let key = self.key.clone();
+            b = b.cursor(Cursor::Text).focusable(false).on_press(move |_: &mut S, tx: &mut Tx| tx.focus(key.clone(), false));
+        }
         if self.disabled {
             input = input.read_only(true).focusable(false).aria_disabled(true);
         } else {
