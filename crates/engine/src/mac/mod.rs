@@ -1979,10 +1979,14 @@ fn swipe_trace() -> bool {
 }
 
 /// Tells the browser window where the pointer is, when it rests over the browser UI (not a page,
-/// the peek or the history popover). Rune cancels the pointer when its window stops being key
-/// (a page took the keys: a click on a tab, a Space switched), and winit tells it again only on
-/// the next real move, so until the person moved the mouse a two-finger scroll over the sidebar
-/// had no position and went nowhere: a second swipe between Spaces, or the tab list's scroll.
+/// the peek or the history popover). Rune forgets the pointer when its window stops being key
+/// (a page took the keys: a click on a tab, a tab closed, a Space switched), and winit tells it
+/// again only on the next real move, so without this the row under a still pointer would lose its
+/// highlight and its × until the mouse moved.
+///
+/// Scrolling is no longer the reason: Rune looks the pointer up by itself when a scroll starts.
+/// So run 4 of `scripts/check-live-focus.sh`, which only swipes, can pass with this gone: it does
+/// not show that hover still works.
 pub(super) fn pointer_back_to(parent: &NSWindow) {
     use objc2_app_kit::{NSEventModifierFlags as M, NSEventType as T};
     let at = NSEvent::mouseLocation();

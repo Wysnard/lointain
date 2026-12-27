@@ -6932,3 +6932,5 @@ ts	id	event	commit	hash	note	result
 2026-12-27T19:54:15Z	report-sent-as-shown	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
 2026-12-27T19:54:15Z	report-send-ends	run	b367f0ca	102128edd2047613	exit 0, 0.3 s	holds
 2026-12-27T19:54:16Z	report-send-ends	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T20:01:20Z	leave-site-dialogs	run	6f385274	831c70aecefe0362	exit 0, 44.3 s	holds
+2026-12-27T20:02:04Z	leave-site-dialogs	sync	6f385274	831c70aecefe0362	Only the doc comment on pointer_back_to in mac/mod.rs changed; the app class and the dialog rule are as they were	holds
