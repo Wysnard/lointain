@@ -86,10 +86,31 @@ fn after_a_crash_a_report_is_offered_read_and_sent() {
 }
 
 #[test]
-fn not_now_ends_it() {
+fn not_now_is_not_never() {
+    let mut rt = after_crash(accept);
+    click(&mut rt, "report-look");
+    type_text(&mut rt, "later then");
+    click(&mut rt, "report-cancel");
+    assert!(!has_key(&rt, "report-card"));
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    type_text(&mut rt, "and an idea");
+    click(&mut rt, "report-kind-crash");
+    assert!(says(&rt, "Lointain crashed") && says(&rt, "later then"), "the crash is back, with their words");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    assert_eq!(sent("later then")[0].text, CRASH.trim_end());
+    // The feedback they had begun waits too, and a crash that was sent is not offered again.
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    assert!(says(&rt, "and an idea") && !has_key(&rt, "report-kind-crash"));
+}
+
+#[test]
+fn the_offer_closed_says_where_the_crash_went() {
     let mut rt = after_crash(accept);
     click(&mut rt, "report-not-now");
-    assert!(!has_key(&rt, "report-card"));
+    assert!(!has_key(&rt, "report-card") && says(&rt, "from Send feedback"));
 }
 
 #[test]
@@ -144,9 +165,12 @@ fn feedback_comes_from_the_command_and_from_settings() {
 fn a_long_note_stays_clear_of_the_address() {
     let mut rt = after_crash(accept);
     click(&mut rt, "report-look");
+    let field = |rt: &Runtime<State>| rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().unwrap();
+    let three = field(&rt)[3];
     type_text(&mut rt, &"it closed by itself ".repeat(30));
     frames(&mut rt);
-    let (email, field) = (rect_of(&rt, "report-email").unwrap(), rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().unwrap());
+    let (email, field) = (rect_of(&rt, "report-email").unwrap(), field(&rt));
+    assert!((field[3] - 2.0 * three).abs() < 1.0, "six lines are in sight, not three: {field:?}");
     assert!(field[1] + field[3] < email[1], "{field:?} {email:?}");
 }
 
@@ -181,6 +205,9 @@ fn a_wrong_address_is_named_before_anything_is_sent() {
     click(&mut rt, "report-send");
     assert!(says(&rt, "That email address does not look right.") && !says(&rt, "Try again"));
     assert!(sent("wrong address").is_empty());
+    // The keys are on the address, and it is no longer called wrong once it is being put right.
+    type_text(&mut rt, "here.fr");
+    assert!(says(&rt, "me@here.fr") && !says(&rt, "does not look right"));
 }
 
 #[test]

@@ -282,6 +282,17 @@ impl Card {
         Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
     }
 
+    pub(crate) fn demo_page() -> Self {
+        Self::new(Kind::Page, rules::page_text(Some(11), None, &Recent::read("5 page loaded\n26 space.next\n100 page crashed\n"), 100, &setup()))
+    }
+
+    /// As long as one can be.
+    pub(crate) fn demo_long() -> Self {
+        let mut c = Self::demo_crash();
+        c.text = c.text.lines().flat_map(|l| std::iter::repeat_n(l, if l.contains(" + ") { 12 } else if l.starts_with("  -") { 12 } else { 1 })).collect::<Vec<_>>().join("\n");
+        c
+    }
+
     pub fn report(&self) -> Report {
         Report { kind: self.kind, note: self.note.text.trim().into(), email: self.email.text.chars().filter(|c| rules::seen(*c)).collect::<String>().trim().into(), text: self.text.clone() }
     }
@@ -295,6 +306,10 @@ pub struct Reports {
     pub card: Option<Card>,
     /// A crash to offer once the card on screen is done.
     next: Option<Card>,
+    /// Closed, not sent: the last crash, and feedback with words on it. Kept until Lointain quits,
+    /// for "Send feedback" to bring back.
+    crash_aside: Option<Card>,
+    words_aside: Option<Card>,
     log: Option<Log>,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
@@ -314,7 +329,7 @@ pub struct Reports {
 impl Default for Reports {
     fn default() -> Self {
         Reports {
-            card: None, next: None, log: None, crash: None, answer: None, sender: over_the_network, window: None, excluded: false, attached: false,
+            card: None, next: None, crash_aside: None, words_aside: None, log: None, crash: None, answer: None, sender: over_the_network, window: None, excluded: false, attached: false,
             overlay_rect: None, measured: None, keys: false, wants_keys: false, took_keys: None, nowhere: TextEdit::new(""),
         }
     }
@@ -339,6 +354,11 @@ impl Reports {
         for f in [RUNNING, PANIC, RECENT] {
             let _ = std::fs::remove_file(dir.join(f));
         }
+    }
+
+    /// The scene of a crash put aside, and feedback begun.
+    pub(crate) fn put_aside_demo(&mut self) {
+        self.crash_aside = self.card.replace(Card::demo_feedback());
     }
 
     fn recent(&self) -> Recent {
@@ -374,7 +394,8 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
         return;
     }
     if !s.reports.card.as_ref().is_some_and(|c| c.kind.feedback()) {
-        s.reports.show(Card::new(Kind::Bug, rules::feedback_text(&setup())));
+        let card = s.reports.words_aside.take().unwrap_or_else(|| Card::new(Kind::Bug, rules::feedback_text(&setup())));
+        s.reports.show(card);
     }
     take_keys(s, tx);
     tx.animated();
@@ -405,7 +426,31 @@ pub(crate) fn describe(s: &State) -> String {
     format!("card={card:?} window={:?} shown={} measured={:?}", r.overlay_rect, r.attached, r.measured)
 }
 
+/// Closed, not sent. A crash can still be reported until Lointain quits, and the first time says so.
 fn close(s: &mut State, tx: &mut Tx) {
+    if let Some(c) = s.reports.card.take() {
+        if c.kind == Kind::Crash {
+            if c.small {
+                s.notify("You can still report the crash from Send feedback.");
+            }
+            s.reports.crash_aside = Some(c);
+        } else if c.kind.feedback() && c.written() {
+            s.reports.words_aside = Some(c);
+        }
+    }
+    end(s, tx);
+}
+
+/// From the feedback card to the crash that was put aside. What was written stays for later.
+fn back_to_crash(s: &mut State, tx: &mut Tx) {
+    if let Some(crash) = s.reports.crash_aside.take() {
+        s.reports.words_aside = s.reports.card.replace(crash).filter(Card::written);
+        s.reports.measured = None;
+        open_card(s, tx);
+    }
+}
+
+fn end(s: &mut State, tx: &mut Tx) {
     s.reports.card = s.reports.next.take();
     (s.reports.measured, s.reports.answer) = (None, None);
     give_back(s, tx);
@@ -419,6 +464,11 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
     let problem = report.problem();
     c.problem = problem.map(|(why, _)| why.into());
     c.fault = problem.map_or(Fault::Sending, |(_, email)| if email { Fault::Email } else { Fault::Note });
+    match c.fault {
+        Fault::Email => tx.focus_when_shown(EMAIL, false),
+        Fault::Note => tx.focus_when_shown(NOTE, false),
+        Fault::Sending => {}
+    }
     if c.problem.is_none() {
         c.sending = true;
         let (done, answer) = channel();
@@ -467,7 +517,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         changed = true;
         match answer {
             Ok(()) => {
-                close(s, tx);
+                end(s, tx);
                 s.notify_success("Sent. Thank you.");
             }
             Err(why) => {
@@ -483,6 +533,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
 // ---- Keys ---------------------------------------------------------------------------------------
 
 const NOTE: &str = "report-note";
+const EMAIL: &str = "report-email";
 /// A page that Chromium focuses by itself this soon after the card took the keys gives them back.
 const GRAB: Duration = Duration::from_secs(3);
 
@@ -602,7 +653,7 @@ pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     let page = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, crate::WINDOW));
     // From the lower corner: while its window grows to its size, the buttons stay in place.
     let Some(c) = shown(s) else { return el().w_full().h_full() };
-    el().w_full().h_full().child(face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, s.config.restore_session, false).pin(None, None, Some(0.0), Some(0.0)))
+    el().w_full().h_full().child(face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, around(s, false)).pin(None, None, Some(0.0), Some(0.0)))
 }
 
 /// The same inside the main window, for headless runs.
@@ -612,7 +663,7 @@ pub fn inline_layer(s: &State, cx: &Cx<State>) -> Option<El> {
     let (win_w, win_h) = cx.window_size();
     let page = s.slot.unwrap_or_else(|| crate::initial_card_rect(s, (win_w, win_h)));
     let lift = lift(s, page, s.reports.measured.unwrap_or(0.0));
-    let c = face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, s.config.restore_session, true);
+    let c = face(c, &l, width(page[2]), page[3] - 2.0 * EDGE, around(s, true));
     Some(el().key("report-layer").w_full().h_full().child(c.pin(None, None, Some(win_w - page[0] - page[2] + EDGE), Some(win_h - page[1] - page[3] + lift))))
 }
 
@@ -662,24 +713,38 @@ fn sent(c: &Card, l: &Look) -> El {
     b.child(hairline(l)).child(text(promise).font(l.font(11.5, 500.0)).color(muted_fg(l)).wrap()).view()
 }
 
-fn form(c: &Card, l: &Look) -> El {
+/// What was wrong with a field is no longer said once it is being put right.
+fn edited(field: Fault) -> impl Fn(&mut State, &mut Tx) {
+    move |s, tx| {
+        if let Some(c) = s.reports.card.as_mut().filter(|c| c.fault == field && c.problem.is_some()) {
+            (c.problem, c.fault) = (None, Fault::Sending);
+            tx.animated();
+        }
+    }
+}
+
+/// `crash`: one was put aside, and can be reported in place of this.
+fn form(c: &Card, l: &Look, crash: bool) -> El {
     let mut f = col().w_full().gap(10.0);
     if c.kind.feedback() {
         let pick = |s: &mut State, v: &'static str, tx: &mut Tx| {
+            if v == "crash" {
+                return back_to_crash(s, tx);
+            }
             if let Some(c) = &mut s.reports.card {
                 c.kind = if v == "idea" { Kind::Idea } else { Kind::Bug };
             }
             tx.animated();
         };
-        f = f.child(Segmented::new(l, "report-kind").options([("bug", "Something is broken"), ("idea", "An idea")]).current(if c.kind == Kind::Idea { "idea" } else { "bug" }).stretch(true).disabled(c.sending).pick(pick));
+        f = f.child(Segmented::new(l, "report-kind").options([("bug", if crash { "A problem" } else { "Something is broken" }), ("idea", "An idea")].into_iter().chain(crash.then_some(("crash", "The last crash")))).current(if c.kind == Kind::Idea { "idea" } else { "bug" }).stretch(true).disabled(c.sending).pick(pick));
     }
     let hint = match c.kind {
         Kind::Idea => "What would you like?",
         Kind::Bug => "What happened?",
         _ => "What were you doing? (optional)",
     };
-    f.child(Field::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| note_of(s)).w_full())
-        .child(Field::new(l, "report-email", "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| email_of(s)).w_full())
+    f.child(Field::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Note)).edit(|s: &mut State| note_of(s)).w_full())
+        .child(Field::new(l, EMAIL, "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Email)).edit(|s: &mut State| email_of(s)).w_full())
         .child(sent(c, l))
 }
 
@@ -694,8 +759,20 @@ fn email_of(s: &mut State) -> &mut TextEdit {
     card.as_mut().map_or(nowhere, |c| &mut c.email)
 }
 
-/// `back`: the last session was restored.
-fn face(c: &Card, l: &Look, w: f32, max_h: f32, back: bool, inline: bool) -> El {
+/// What the card says of the rest of Lointain.
+struct Around {
+    /// The last session was restored.
+    back: bool,
+    /// A crash was put aside.
+    crash: bool,
+    inline: bool,
+}
+
+fn around(s: &State, inline: bool) -> Around {
+    Around { back: s.config.restore_session, crash: s.reports.crash_aside.is_some(), inline }
+}
+
+fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, inline }: Around) -> El {
     let title = if c.kind.feedback() { "Send feedback" } else if c.kind == Kind::Page { "Send a report" } else { "Lointain crashed" };
     let head = row()
         .w_full()
@@ -731,8 +808,8 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, back: bool, inline: bool) -> El 
     }
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.
-    let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + if c.problem.is_some() { 66.0 } else { 0.0 };
-    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l)));
+    let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + c.problem.as_ref().map_or(0.0, |why| if why.len() < 48 { 46.0 } else { 66.0 });
+    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash)));
     if let Some(why) = &c.problem {
         b = b.child(Message::new(l, why.clone()).error(true).view().key("report-problem").shrink_by(0.0));
     }

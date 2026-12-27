@@ -187,7 +187,7 @@ impl<'a, S: 'static> Field<'a, S> {
             b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
         }
         input = input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
-        b = b.child(if tall { auto_grow(input.return_inserts_newline(true).grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0) } else { input });
+        b = b.child(if tall { auto_grow(input.return_inserts_newline(true).grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch() } else { input });
         if self.disabled { b.opacity(0.5) } else { b }
     }
 }

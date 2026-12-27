@@ -2582,6 +2582,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let c = s.reports.card.as_mut().unwrap();
         (c.small, c.reading) = (false, true);
     }),
+    ("report-read-long", |s| {
+        demo_crash(s);
+        let mut c = report::Card::demo_long();
+        (c.small, c.reading) = (false, true);
+        s.reports.card = Some(c);
+    }),
+    // A crash put aside with "Not now" can still be reported from the feedback card.
+    ("report-feedback-crash", |s| {
+        demo_crash(s);
+        s.reports.put_aside_demo();
+    }),
     ("report-failed", |s| {
         demo_crash(s);
         let c = s.reports.card.as_mut().unwrap();
@@ -2592,6 +2603,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-feedback", |s| {
         s.bar_inline = true;
         s.reports.card = Some(report::Card::demo_feedback());
+    }),
+    ("report-page", |s| {
+        SCENES.iter().find(|(n, _)| *n == "recovery-crashed").unwrap().1(s);
+        s.bar_inline = true;
+        s.reports.card = Some(report::Card::demo_page());
     }),
     ("report-private", |s| {
         demo_private(s);

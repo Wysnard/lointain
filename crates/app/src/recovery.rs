@@ -344,7 +344,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         tx.animated();
     }).key(format!("recovery-details-toggle-{}", id.0)).expanded(rec.details_open).controls(details_key.clone()).min_w(108.0);
 
-    let report_btn = (rec.kind == RecoveryKind::Crashed && crate::report::available()).then(|| {
+    let report_btn = (rec.kind == RecoveryKind::Crashed && crate::report::available() && s.reports.card.is_none()).then(|| {
         Button::new(l, "Send a report").quiet().press(move |s: &mut State, tx: &mut rune::Tx| crate::report::open_page(s, id, tx)).key(format!("recovery-report-{}", id.0))
     });
 
@@ -398,7 +398,9 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
             .key(format!("recovery-content-{}", id.0))
             .w_full()
             .grow(1.0)
-            .px(pad_x)
+            .pl(pad_x)
+            // Beside a report being written about it, not under it.
+            .pr(pad_x + crate::report::beside(s, w))
             .pb(lift)
             .items_center()
             .justify_center()
