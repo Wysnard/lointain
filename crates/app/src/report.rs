@@ -413,6 +413,15 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
 /// Takes what the threads found: a crash of the last run, the inbox's answer.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
+    // A press gives its window the keys. The offer has no use for them: once the press is over (Rune
+    // drops one whose window loses the keys under it) they are the page's again.
+    if s.reports.keys && s.reports.card.as_ref().is_none_or(|c| c.small) {
+        if s.engine.button_held() {
+            tx.wake_after(Duration::from_millis(30));
+        } else {
+            give_back(s, tx);
+        }
+    }
     if let Some(rx) = &s.reports.crash {
         match rx.try_recv() {
             Ok(text) => {
