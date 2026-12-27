@@ -863,7 +863,7 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
             (true, ".view(on_key, close)"),
         ]),
         choices: vec![],
-        switches: vec![flip(l, "Copy link disabled", p.disabled, |p| p.disabled = !p.disabled)],
+        switches: vec![flip(l, "One is off", p.disabled, |p| p.disabled = !p.disabled)],
     }
 }
 

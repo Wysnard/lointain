@@ -222,7 +222,7 @@ impl<'a, S: 'static> Menu<'a, S> {
         self
     }
 
-    /// One more row, which runs `f`.
+    /// One more row, a `MenuItem`, and what a press on it does.
     pub fn item(mut self, item: MenuItem, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let keys = self.keys;
         let (i, off) = (self.items, item.disabled);

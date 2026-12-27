@@ -505,7 +505,7 @@ fn right_click_menu() {
     rt.frame(1.0);
     assert_eq!((rt.state.play.presses, held(&rt)), (2, false));
     // A row that is disabled does nothing, and the keys step over it.
-    click_named(&mut rt, "Copy link disabled");
+    click_named(&mut rt, "One is off");
     start(&mut rt);
     click(&mut rt, "play-menu-item-1");
     assert_eq!((rt.state.play.presses, held(&rt)), (2, true));

@@ -812,6 +812,7 @@ mod tests {
         assert_eq!(find("IconButton", "variant").default, "Quiet", "each component has its own default");
         assert_eq!(find("Button", "size").default, "Medium");
         assert_eq!(find("Button", "danger").choices, "on, off");
+        assert_eq!((find("TabRow", "open").default.as_str(), find("TabRow", "kept").default.as_str()), ("on", "off"));
         assert_eq!((source::last("Button"), source::last("Segmented"), source::last("Field")), ("press", "pick", "edit"));
         assert_eq!(find("Dropdown", "placeholder").default, "“Choose…”");
         assert_eq!(find("Field", "on_enter").choices, "what to run");

@@ -131,6 +131,7 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
+            let default = if default == "off" && new.contains(&format!(" {}: true", m.name)) { "on" } else { default };
             // Words the component starts with, such as "Choose…".
             let words = new.split(&format!(" {}: \"", m.name)).nth(1).and_then(|w| w.split('"').next());
             // Or a number: `width: 398.0`.
