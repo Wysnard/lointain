@@ -1508,7 +1508,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         "Page context menu"
     };
-    let mut card = Menu::new(&l, "page-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, _| Some(&mut s.page_menu.as_mut()?.keys)).glass(crate::tab_menu::glass_behind(s, blur));
+    let mut card = Menu::new(&l, "page-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, _| Some(&mut s.page_menu.as_mut()?.keys)).glass(crate::tab_menu::glass_behind(s, blur), s.glass());
     for item in &list {
         if item.sep_before {
             card = card.line();

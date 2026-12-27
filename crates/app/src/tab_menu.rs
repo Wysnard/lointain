@@ -1697,7 +1697,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         m.pointer_pos = Some(pos);
         Some(&mut m.keys)
     })
-    .glass(glass_behind(s, blur));
+    .glass(glass_behind(s, blur), s.glass());
     for item in &list {
         if item.sep_before {
             card = card.line();
