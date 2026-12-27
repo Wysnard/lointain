@@ -33,6 +33,9 @@ rm -rf dist/.stage dist/Lointain.app
 app=$(./target/$profile/lointain-bundle "target/$profile" dist/.stage | tail -1)
 # A friendlier bundle name than the binary's (the filesystem ignores case, so stage it first).
 mv "$app" dist/Lointain.app
+# What turns the addresses in a crash report into lines of code (scripts/reports.sh decode).
+rm -rf dist/Lointain.dSYM
+if [[ "$profile" == "release" ]]; then ditto "$(python3 -Ic 'import os,sys; print(os.path.realpath(sys.argv[1]))' target/release/lointain.dSYM)" dist/Lointain.dSYM; fi
 # Which build this is (debug or release): the perf audit files its numbers under it.
 echo "$profile" > dist/build-profile
 git rev-parse --short HEAD > dist/build-sha 2>/dev/null || echo unknown > dist/build-sha

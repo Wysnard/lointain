@@ -684,6 +684,7 @@ impl State {
         let active_toast = self.visible_toast().cloned();
         commands::drop_idle(&mut items, &self.b);
         items.retain(|it| match &it.target {
+            Target::Action(Action::Feedback) => crate::report::available(),
             Target::Action(Action::DismissToast) => active_toast.is_some(),
             Target::Action(Action::ToastAction) => active_toast.as_ref().and_then(|t| t.action.as_ref()).is_some(),
             _ => true,

@@ -1,0 +1,31 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- report::a_failed report::after_a_crash
+# defect: crates/app/src/report.rs:463 edit: a failed send never ends
+# exit: 101
+# digest: 5cc9f1a94241f17e
+FAIL  report-send-ends. a planted defect made the check fail at crates/app/src/report.rs:463: edit: a failed send never ends (exit 101)
+running 2 tests
+. 1/2
+report::a_failed_send_keeps_the_words_and_can_be_tried_again --- FAILED
+
+failures:
+
+---- report::a_failed_send_keeps_the_words_and_can_be_tried_again stdout ----
+lointain: the last run crashed; a report is offered
+
+thread 'report::a_failed_send_keeps_the_words_and_can_be_tried_again' (4687576) panicked at crates/app/tests/ui_flows/report.rs:61:5:
+assertion failed: wait_for(Duration::from_secs(5),
+    ||
+        {
+            rt.frame(1.0 / 60.0);
+            !all_texts(rt).iter().any(|t| t == "Sending\u{2026}")
+        })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    report::a_failed_send_keeps_the_words_and_can_be_tried_again
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 512 filtered out; finished in 5.07s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

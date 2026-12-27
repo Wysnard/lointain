@@ -429,6 +429,16 @@ examples! {
             .child(Field::new(l, "name-medium", "Name", &s.street).placeholder("Medium").edit(|s: &mut State| &mut s.street).w(150.0))
     }
 
+    /// A few lines
+    /// For words of one's own, such as a message. It grows to twice its lines, then scrolls.
+    fn field_lines(l, s) {
+        Field::new(l, "note", "Your words", &s.note)
+            .placeholder("What happened?")
+            .lines(3)
+            .edit(|s: &mut State| &mut s.note)
+            .w(300.0)
+    }
+
     /// Disabled
     /// It can't be typed in or focused.
     fn field_disabled(l, s) {

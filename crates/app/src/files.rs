@@ -257,6 +257,7 @@ fn stamp(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
                         || n.starts_with("history.")
                         || n.starts_with("history-sweep.")
                         || n.starts_with("window.")
+                        || n.starts_with("last-run.")
                         || n.starts_with("agent-pill.")
                         || n.starts_with("auth.")
                         || n == ".theme-notice-shown"

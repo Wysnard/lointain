@@ -8,7 +8,7 @@
 
 ## One command bar for everything
 
-Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **62 built-in commands** as you type.
+Press **⌘T** anywhere and type a few letters. The bar ranks your open tabs, kept links, history, web search, extensions, Luau mods, and **63 built-in commands** as you type.
 
 - **Smart ranking and inline completion.** Queries without a strong tab or command match put web search first, with live suggestions underneath (off in private browsing). Pages from your history are ordered by how well they match and by how often and how recently you visited them, so this week's page comes before last year's. A page you pick a few times for the same letters comes first for them; the bar remembers that with your history, clears it with your history, and never learns in private browsing. Several words match in any order, in the title or the address (`booking ortisei`). Typing a visited host (`gi` → `github.com`) completes inline: press **→** to accept or **Enter** to open.
 - **Fast keyboard navigation.** Cycle results with **↓ / ↑** or **Tab / ⇧Tab**. Press **→** on a Space, command, or empty bar to open follow-up options: switch search engines, search in a split or private tab, move tabs, or preview Space colours live.
@@ -82,6 +82,13 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 - **Flexible sidebar.** Hide the sidebar with **⌘S** and pause at the window edge to peek. Place it left or right, hover inactive tabs for snapshots, and **⌘-click / ⇧-click** to multi-select tabs.
 - **Downloads and PDFs.** Drag finished files straight out of the Downloads drawer, and preview web or local PDFs inside a tab with find, zoom, and print.
 - **Page controls and import.** Mute tabs or entire sites, control zoom and site permissions from the address bar, and cycle tabs with **⌃Tab**. Import bookmarks and recent history from **Chrome, Arc, Brave, Safari, and Firefox** in the welcome flow (or bookmark folders later in **Settings → General**; Safari needs Full Disk Access or a bookmarks file).
+
+## When something goes wrong
+
+- **After a crash.** Lointain opens again with your tabs, and a card in the corner soon offers to send a report. Press **Send report**, or close it and carry on: it is offered once for each crash, and until you quit you can still report it from **Send feedback**. A tab that stopped working has **Send a report** too.
+- **Feedback.** Type *feedback* in **⌘T**, or use **Settings → General → Feedback**, to say what is broken or what you would like.
+- **You see what is sent.** Nothing leaves your Mac before you press Send. **Read it all** shows the exact text: where in Lointain it stopped, what Lointain was doing in the last minutes (such as `tab.close` or `page loaded`), and your Lointain, macOS and Mac versions. It holds no page addresses, no page titles, nothing typed in a page, and nothing from private browsing. What you write yourself, and your email address if you give one, go with it.
+- **Who reads it.** Only Lointain's maker, and the coding agent that helps them. Reports are deleted after 90 days.
 
 ## Install
 

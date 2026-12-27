@@ -25,6 +25,7 @@ pub mod link_status;
 pub mod mcp;
 pub mod model;
 pub mod picks;
+pub mod report;
 pub mod scope;
 pub mod session;
 pub mod shelf;

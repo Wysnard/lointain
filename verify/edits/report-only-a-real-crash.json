@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "panic.filter(|p| p.pid == running.pid)",
+  "replace": "panic.filter(|_| true)",
+  "why": "another run's panic counts"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "facts.filter(|f| f.pid == running.pid)",
+  "replace": "facts.filter(|_| true)",
+  "why": "another process's crash counts"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "(panic.is_some() || facts.is_some()).then(||",
+  "replace": "(true).then(||",
+  "why": "a force quit is called a crash"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "if at < left.started || meta.len()",
+  "replace": "if meta.len()",
+  "why": "an old crash file counts"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "        for f in [RUNNING, PANIC, RECENT] {",
+  "replace": "        for f in [PANIC, RECENT] {",
+  "why": "a quit leaves the mark of a run"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "        let _ = std::fs::remove_file(s.dir.join(PANIC));",
+  "replace": "",
+  "why": "a panic it lived through counts at the next start"
+ }
+]

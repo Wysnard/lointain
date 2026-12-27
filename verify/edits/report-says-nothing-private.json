@@ -1,0 +1,38 @@
+[
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "        let Some(word) = known(word) else { return false };\n        if self",
+  "replace": "        let word: &'static str = Box::leak(word.to_string().into_boxed_str());\n        if self",
+  "why": "the log takes any word"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "(Ok(at), Some(word)) = (at.parse(), known(word))",
+  "replace": "(Ok(at), Some(word)) = (at.parse(), Some(&*Box::leak(word.to_string().into_boxed_str())))",
+  "why": "the log is read back unchecked"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "(ours.contains(&name) || macos).then(||",
+  "replace": "(ours.contains(&name) || macos || true).then(||",
+  "why": "a stranger's library is named"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "let error = error.map(|e| token(&Value::from(e))).filter(|e| !e.is_empty());",
+  "replace": "let error = error.map(String::from);",
+  "why": "Chromium's error is sent unchecked"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "Some(\"lointain\") {",
+  "replace": "Some(\"lointain\") && false {",
+  "why": "a page process's file is read"
+ },
+ {
+  "file": "crates/core/src/report.rs",
+  "find": "parts.iter().rposition(|p| *p == \"src\").map_or(parts.len() - 1, |i| i.saturating_sub(1))",
+  "replace": "0usize.min(parts.iter().rposition(|p| *p == \"src\").unwrap_or(0))",
+  "why": "a panic names the builder's folder"
+ }
+]

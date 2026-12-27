@@ -1,6 +1,7 @@
-//! The text field: one line a person types into, in the same two sizes as the buttons beside it.
+//! The text field: what a person types into, one line in the same two sizes as the buttons beside it,
+//! or a few lines.
 
-use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, icon, row, text_input};
+use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
 
 use crate::Look;
 use crate::button::{Size, danger_ink};
@@ -11,8 +12,12 @@ type OnKey<S> = Box<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
 
 /// The box a field and a dropdown share: a faint fill and a hairline, at a button's height.
 pub(crate) fn frame(l: &Look, size: Size) -> El {
+    edges(l, size).h(size.height())
+}
+
+/// The same with the height left to what is in it.
+fn edges(l: &Look, size: Size) -> El {
     row()
-        .h(size.height())
         .px(size.pad() - 2.0)
         .gap(7.0)
         .center_y()
@@ -21,7 +26,7 @@ pub(crate) fn frame(l: &Look, size: Size) -> El {
         .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
 }
 
-/// One line of text to type into. The caller keeps what is typed (a `TextEdit`) and gives the
+/// Text to type into: one line, or a few ([`Field::lines`]). The caller keeps what is typed (a `TextEdit`) and gives the
 /// field its width.
 pub struct Field<'a, S> {
     l: &'a Look,
@@ -30,6 +35,7 @@ pub struct Field<'a, S> {
     value: &'a TextEdit,
     placeholder: String,
     size: Size,
+    lines: usize,
     lead: Option<&'static Icon>,
     mono: bool,
     error: bool,
@@ -44,7 +50,7 @@ impl<'a, S: 'static> Field<'a, S> {
     /// A medium field showing `value`. `key` names it on the page and `label` is its name for a
     /// screen reader.
     pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>, value: &'a TextEdit) -> Self {
-        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
+        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lines: 1, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
     }
 
     /// An example or a hint, shown while the field is empty.
@@ -62,6 +68,13 @@ impl<'a, S: 'static> Field<'a, S> {
     /// The small size.
     pub fn small(self) -> Self {
         self.size(Size::Small)
+    }
+
+    /// Room for `n` lines, wrapped. It grows with what is typed to twice that, then scrolls. Return
+    /// starts a new line.
+    pub fn lines(mut self, n: usize) -> Self {
+        self.lines = n.max(1);
+        self
     }
 
     /// An icon before the text.
@@ -120,18 +133,33 @@ impl<'a, S: 'static> Field<'a, S> {
         if self.mono {
             style = style.family(Family::SystemMono);
         }
-        let mut input = text_input(self.value, style)
-            .key(self.key.clone())
-            .single_line()
+        let tall = self.lines > 1;
+        let line = (size.text() * 1.45).round();
+        let mut input = text_input(self.value, if tall { style.lh(line) } else { style }).key(self.key.clone());
+        if !tall {
+            input = input.single_line();
+        }
+        input = input
             .label(self.label)
             .placeholder(self.placeholder, muted_fg(l))
             .color(l.ink)
             .caret(l.accent, l.accent.alpha(0.3))
             .grow(1.0)
             .min_w(0.0)
-            .h(size.height() - 4.0)
-            .align_y(Align::Center);
-        let mut b = frame(l, size).min_w(0.0);
+            .align_y(if tall { Align::Start } else { Align::Center });
+        // A click anywhere in the box is one on its text, not only where there is some: the empty
+        // lines, the edges and the icon too. (A button after the text keeps its own.)
+        let side = size.pad() - 2.0;
+        if !tall {
+            let before = side + self.lead.map_or(0.0, |_| size.icon() + 7.0);
+            input = input.h(size.height() - 4.0).hit_slop_edges(2.0, side, 2.0, before);
+        }
+        let mut b = if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0);
+        if tall && !self.disabled {
+            // Its text is only as tall as its lines, and scrolls in a box that would cut a wider target.
+            let key = self.key.clone();
+            b = b.cursor(Cursor::Text).focusable(false).on_press(move |_: &mut S, tx: &mut Tx| tx.focus(key.clone(), false));
+        }
         if self.disabled {
             input = input.read_only(true).focusable(false).aria_disabled(true);
         } else {
@@ -167,7 +195,8 @@ impl<'a, S: 'static> Field<'a, S> {
         if let Some(g) = self.lead {
             b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
         }
-        b = b.child(input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT));
+        input = input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
+        b = b.child(if tall { auto_grow(input.return_inserts_newline(true).grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0).self_stretch() } else { input });
         if self.disabled { b.opacity(0.5) } else { b }
     }
 }
