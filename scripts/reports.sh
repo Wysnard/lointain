@@ -41,14 +41,15 @@ show_py='
 import json, sys
 def clean(s): return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in s)
 # Each line of theirs is marked, so none can pass for a line of this script.
-def quote(s): return "\n".join("| " + line for line in clean(s).split("\n"))
+# Long ones are cut into rows, or a narrow window would wrap one onto a row with no mark.
+def quote(s): return "\n".join("| " + (line[i:i+76]) for line in clean(s).split("\n") for i in range(0, max(len(line), 1), 76))
 r = json.load(sys.stdin)
 mode = sys.argv[1]
 if mode == "list":
     if not r: print("Nothing new.")
     for x in r:
         # Ours first, theirs last and marked: a note cannot pass for one of these columns.
-        note = clean(x["note"]).replace("\n", " ")
+        note = " ".join(clean(x["note"]).split())
         print("%5d  %s  %-5s  %-7s  %-6s  | %s" % (x["id"], x["at"][:16].replace("T", " "), x["kind"], "handled" if x["handled_at"] else "new", "answer" if x["wants_answer"] else "", note))
         if x["handled_at"]: print("       outcome: " + clean(x["outcome"]))
 elif mode == "text": print(clean(r["text"]))

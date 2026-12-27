@@ -1,0 +1,28 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- report::
+# defect: crates/app/src/report.rs:277 edit: another text is sent
+# exit: 101
+# digest: cd6f86ae7a29dda4
+FAIL  report-sent-as-shown. a planted defect made the check fail at crates/app/src/report.rs:277: edit: another text is sent (exit 101)
+running 10 tests
+...... 6/10
+report::after_a_crash_a_report_is_offered_read_and_sent --- FAILED
+...
+failures:
+
+---- report::after_a_crash_a_report_is_offered_read_and_sent stdout ----
+lointain: the last run crashed; a report is offered
+
+thread 'report::after_a_crash_a_report_is_offered_read_and_sent' (4698177) panicked at crates/app/tests/ui_flows/report.rs:84:5:
+assertion `left == right` failed
+  left: [Report { kind: Crash, note: "closed a split", email: "", text: "THE CRASH\nlointain 0.7.0\nlointain + 0x10" }]
+ right: [Report { kind: Crash, note: "closed a split", email: "", text: "THE CRASH\nLointain 0.7.0\nlointain + 0x10" }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    report::after_a_crash_a_report_is_offered_read_and_sent
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 504 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

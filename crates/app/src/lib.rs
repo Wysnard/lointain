@@ -573,7 +573,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
         if let Some(word) = report::word(&e) {
-            s.reports.note(s.b.in_private(), word);
+            s.reports.note(s.b.private_space().is_some(), word);
         }
         changed |= s.on_engine(e, tx);
     }

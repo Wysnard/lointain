@@ -3,8 +3,9 @@
 //!
 //! - After a crash the next start offers a report, small, beside the page. Closed, it is not asked again.
 //! - "Read it all" shows the text itself, the same string that is sent. Nothing goes before Send.
-//! - The files, the wait for macOS's crash file and the sending are off the UI thread. A send that
-//!   fails says so in the card, which keeps what was written.
+//! - The wait for macOS's crash file and the sending are off the UI thread; the log is a few bytes, at
+//!   most once a word in five seconds. A send that fails says so in the card, which keeps what was
+//!   written. Once it goes it can't be called back, so no button says it can.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -82,7 +83,7 @@ fn hook_panics(file: PathBuf) {
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == main {
             let at = info.location().map_or_else(|| "unknown".into(), |l| rules::code_place(l.file(), l.line()));
-            let _ = serde_json::to_vec(&Panic { pid: std::process::id(), at }).map(|t| std::fs::write(&file, t));
+            let _ = serde_json::to_vec(&Panic { pid: std::process::id(), at, when: unix_now() }).map(|t| std::fs::write(&file, t));
         }
         before(info);
     }));
@@ -98,7 +99,8 @@ fn find_crash(left: &Running, panic: Option<Panic>, folder: &Path, patience: Dur
         }
         let (waited, left_to_wait) = (began.elapsed(), patience.saturating_sub(began.elapsed()));
         if left_to_wait.is_zero() {
-            return rules::crashed(left, panic, None).map(|c| (c, unix_now()));
+            let at = panic.as_ref().map(|p| p.when).filter(|w| *w > 0).unwrap_or_else(unix_now);
+            return rules::crashed(left, panic, None).map(|c| (c, at));
         }
         std::thread::sleep(left_to_wait.min(Duration::from_secs(if waited.as_secs() < 30 { 1 } else { 5 })));
     }
@@ -278,7 +280,7 @@ impl Card {
     }
 
     fn written(&self) -> bool {
-        !self.note.text.trim().is_empty()
+        !self.note.text.trim().is_empty() || !self.email.text.trim().is_empty()
     }
 }
 
@@ -316,7 +318,8 @@ impl Reports {
         (self.log, self.crash) = (last.log, last.crash);
     }
 
-    /// Writes `word` in the log. Nothing is written about private browsing.
+    /// Writes `word` in the log. Nothing is written while there is `private` browsing, on screen or
+    /// not: what a page out of view did would tell of it.
     pub fn note(&mut self, private: bool, word: &str) {
         if !private && let Some(log) = &mut self.log {
             log.add(word);
@@ -691,7 +694,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, back: bool, inline: bool) -> El 
         .center_y()
         .shrink_by(0.0)
         .child(text(title).key("report-title").role("heading").font(l.font(14.0, 620.0)).color(l.ink).grow(1.0))
-        .child(IconButton::new(l, &icons::CLOSE, "Close").small().press(close).key("report-close"));
+        .child(IconButton::new(l, &icons::CLOSE, "Close").small().disabled(c.sending).press(close).key("report-close"));
     let mut b = col()
         .key("report-card")
         .role("dialog")
@@ -730,7 +733,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, back: bool, inline: bool) -> El 
         .gap(8.0)
         .shrink_by(0.0)
         .child(el().grow(1.0))
-        .child(Button::new(l, if c.kind == Kind::Crash { "Don\u{2019}t send" } else { "Cancel" }).press(close).key("report-cancel"))
+        .child(Button::new(l, if c.kind == Kind::Crash { "Don\u{2019}t send" } else { "Cancel" }).disabled(c.sending).press(close).key("report-cancel"))
         .child(Button::new(l, label).primary().disabled(c.sending).press(submit).key("report-send"));
     b.child(bar)
 }

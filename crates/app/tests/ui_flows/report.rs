@@ -139,6 +139,27 @@ fn feedback_comes_from_the_command_and_from_settings() {
     assert!(!has_key(&rt, "report-card"), "with nothing written, Escape closes it");
 }
 
+/// Once it goes it can't be called back: until it has an answer nothing says "Don't send".
+#[test]
+fn a_report_on_its_way_cannot_be_called_back() {
+    fn slow(r: &Report) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(400));
+        accept(r)
+    }
+    let mut rt = after_crash(slow);
+    click(&mut rt, "report-look");
+    type_text(&mut rt, "on its way");
+    click(&mut rt, "report-send");
+    assert!(says(&rt, "Sending\u{2026}"));
+    for key in ["report-cancel", "report-close", "report-send"] {
+        click(&mut rt, key);
+    }
+    press(&mut rt, Key::Escape);
+    assert!(has_key(&rt, "report-card"));
+    answered(&mut rt);
+    assert!(sent("on its way").len() == 1 && says(&rt, "Sent. Thank you."));
+}
+
 #[test]
 fn a_wrong_address_is_named_before_anything_is_sent() {
     let mut rt = after_crash(accept);

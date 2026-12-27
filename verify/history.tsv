@@ -6852,3 +6852,21 @@ ts	id	event	commit	hash	note	result
 2026-12-27T16:35:16Z	seam-sweep	sync	1c77f991	984c27d28d1cc27e	verified on 100x/wrapup-20261227 after agent pill polling and card memo changes	holds
 2026-12-27T16:47:51Z	keys-defaults	run	8cfd04ec	2e5c7d7d131298a7	exit 0, 0.2 s	holds
 2026-12-27T16:48:24Z	keys-defaults	sync	8cfd04ec	2e5c7d7d131298a7	merged main (#185): hint now reads chord_for, same result; defaults moved to Ctrl+Cmd arrows, space.1 to space.9 added; keys::tests pass	holds
+2026-12-27T18:08:24Z	report-says-nothing-private	add	f53e116d	47ca1d4cc26bf1e8	Whatever a crash file, the log or the marks of the last run hold, a report's text has no page address, page title, folder, user name or other string outside the whitelist, and the log holds only words of the code, at most 60	unchecked
+2026-12-27T18:08:24Z	report-only-a-real-crash	add	f53e116d	3a7f585d695547de	A crash is offered only when macOS wrote a crash file for that very process since it started, or it panicked on its main thread; a quit, a force quit and another process's crash offer nothing	unchecked
+2026-12-27T18:08:24Z	report-sent-as-shown	add	f53e116d	250abd859689b206	Nothing is sent before Send, what is sent is the kind, the person's words and address and the very text the card shows, and a send that fails keeps their words	unchecked
+2026-12-27T18:08:24Z	report-send-ends	add	f53e116d	250abd859689b206	Every send ends: the card goes with a thank you, or it says why not and can be sent again (the request has a 20 s limit)	unchecked
+2026-12-27T18:08:24Z	reports-inbox-private	add	f53e116d	405c0e5881b291f2	The reports inbox is read, marked and emptied only with the key, takes only well-formed reports within its limits, keeps no network address, and deletes reports after 90 days	unchecked
+2026-12-27T18:08:24Z	waived-crates-ui-src-field-rs	waive	f53e116d		a text field's look and options; its behaviour is tested in crates/docs/src/behaviour.rs	waived
+2026-12-27T18:08:24Z	reports-inbox-private	run	f53e116d	405c0e5881b291f2	exit 0, 0.1 s	holds
+2026-12-27T18:08:26Z	reports-inbox-private	mutate	f53e116d	405c0e5881b291f2	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/reports-inbox-private.txt	killed 8 of 8
+2026-12-27T18:08:26Z	report-says-nothing-private	run	f53e116d	47ca1d4cc26bf1e8	exit 0, 0.4 s	holds
+2026-12-27T18:09:17Z	report-says-nothing-private	mutate	f53e116d	47ca1d4cc26bf1e8	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 6 of 6
+2026-12-27T18:10:41Z	report-only-a-real-crash	mutate	f53e116d	3a7f585d695547de	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/report-only-a-real-crash.txt	killed 5 of 5
+2026-12-27T18:11:30Z	report-send-ends	mutate	f53e116d	250abd859689b206	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/report-send-ends.txt	killed 2 of 2
+2026-12-27T18:13:21Z	report-sent-as-shown	mutate	f53e116d	250abd859689b206	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/report-sent-as-shown.txt	killed 4 of 4
+2026-12-27T18:13:21Z	report-says-nothing-private	run	f53e116d	47ca1d4cc26bf1e8	exit 0, 0.4 s	holds
+2026-12-27T18:13:22Z	report-only-a-real-crash	run	f53e116d	3a7f585d695547de	exit 0, 7.1 s	holds
+2026-12-27T18:13:29Z	report-sent-as-shown	run	f53e116d	250abd859689b206	exit 0, 0.5 s	holds
+2026-12-27T18:13:30Z	report-send-ends	run	f53e116d	250abd859689b206	exit 0, 0.3 s	holds
+2026-12-27T18:13:30Z	reports-inbox-private	run	f53e116d	405c0e5881b291f2	exit 0, 0.1 s	holds

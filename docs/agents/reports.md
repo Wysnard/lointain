@@ -27,7 +27,7 @@ It works on the Mac that set the inbox up: the key is in its keychain (`lointain
 - **A whitelist** (`crates/core/src/report.rs`): from macOS's crash file only the exception, the signal, the build and the stack; frames in a library that is neither Lointain's nor macOS's say `other`. The log takes only words of the code. To send one more thing, add it there, to the test that plants private words, to the card's list (`crates/app/src/report.rs`) and to `docs/guide.md`.
 - **What is shown is what is sent:** one string, made once.
 - **When a crash is claimed:** `last-run.json` is written once Chromium has started and removed at a quit. Found at a start, the last run did not quit. Only a crash file of that very process, or a note of a panic on the main thread, makes it a crash. A force quit leaves neither. macOS writes that file in seconds, or minutes on a busy Mac, so a thread looks for it for ten minutes and the card can come a little after the start.
-- Nothing is noted while in private browsing.
+- Nothing is noted while there is private browsing, on screen or not.
 - **The inbox keeps** the report and when it came, for 90 days, in a database in the European Union. It keeps no network address: that is only counted, for a minute, to stop a flood (5 a minute from one address, 300 a day in all).
 
 ## The inbox (`inbox/`)

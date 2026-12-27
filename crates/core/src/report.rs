@@ -22,12 +22,16 @@ pub const EVENTS: [&str; 9] = [
 
 /// How many lines are kept.
 pub const RECENT_LINES: usize = 60;
+/// What is older than this is not in a report: its heading says minutes.
+const LAST_SECS: u64 = 3600;
 /// The same word is written once in this many seconds.
 const REPEAT_SECS: u64 = 5;
 
-/// The log's own name for `word`, if it has one: the only way in.
+/// The log's own name for `word`, if it has one: the only way in. The commands that open and end
+/// private browsing have none.
 fn known(word: &str) -> Option<&'static str> {
-    EVENTS.into_iter().find(|e| *e == word).or_else(|| Action::from_id(word).map(Action::id))
+    let command = || Action::from_id(word).filter(|a| !matches!(a, Action::NewPrivate | Action::EndPrivate)).map(Action::id);
+    EVENTS.into_iter().find(|e| *e == word).or_else(command)
 }
 
 /// The last things Lointain did, each a time (Unix seconds) and a word of the code.
@@ -75,10 +79,10 @@ impl Recent {
     fn told(&self, end: u64) -> String {
         let line = |(at, w): &(u64, &str)| {
             let ago = end.saturating_sub(*at);
-            let ago = if ago >= 3600 { format!("{}h{:02}m", ago / 3600, ago % 3600 / 60) } else { format!("{}:{:02}", ago / 60, ago % 60) };
-            format!("{:>7}  {w}\n", format!("-{ago}"))
+            format!("{:>7}  {w}\n", format!("-{}:{:02}", ago / 60, ago % 60))
         };
-        self.0.iter().map(line).collect()
+        let told: String = self.0.iter().filter(|(at, _)| end.saturating_sub(*at) < LAST_SECS).map(line).collect();
+        if told.is_empty() { "nothing noted\n".into() } else { told }
     }
 }
 
@@ -100,6 +104,9 @@ pub struct Running {
 pub struct Panic {
     pub pid: u32,
     pub at: String,
+    /// Unix seconds.
+    #[serde(default)]
+    pub when: u64,
 }
 
 /// Where a panic was, with no folder of the Mac that built it.
@@ -359,7 +366,7 @@ mod tests {
             assert!(text.contains(s), "{s:?} not in {text}");
         }
         // What the last run left on disk is checked too.
-        let told = |at: &str, version: &str| crash_text(&crashed(&Running { version: version.into(), ..running() }, Some(Panic { pid: 7, at: at.into() }), None).unwrap(), &recent, 1000, &setup());
+        let told = |at: &str, version: &str| crash_text(&crashed(&Running { version: version.into(), ..running() }, Some(Panic { pid: 7, at: at.into(), when: 0 }), None).unwrap(), &recent, 1000, &setup());
         assert!(told("app/src/lib.rs:1", "0.7.0").contains("panic at app/src/lib.rs:1"));
         let odd = told("https://bank.example/?q=hunter2", "My diary");
         assert!(SECRETS.iter().all(|s| !odd.contains(s)), "{odd}");
@@ -370,7 +377,7 @@ mod tests {
     #[test]
     fn only_a_crash_there_is_proof_of_is_one() {
         let r = running();
-        let panic = |pid| Some(Panic { pid, at: "app/src/lib.rs:1".into() });
+        let panic = |pid| Some(Panic { pid, at: "app/src/lib.rs:1".into(), when: 0 });
         assert_eq!(crashed(&r, None, None), None, "a force quit or a power cut");
         assert_eq!(crashed(&r, panic(8), CrashFacts::read(&planted(9))), None, "another process");
         assert!(crashed(&r, panic(7), None).is_some());
@@ -395,8 +402,10 @@ mod tests {
         assert!(!r.add(12, "download"));
         assert!(r.add(12, "tab.close"));
         assert!(r.add(15, "download"));
-        assert!(!r.add(99, "https://bank.example"));
+        assert!(!r.add(99, "https://bank.example") && !r.add(99, "private.open") && !r.add(99, "private.end"));
         assert_eq!(Recent::read(&r.file()), r);
+        assert_eq!(r.told(20), "  -0:10  download\n  -0:08  tab.close\n  -0:05  download\n");
+        assert_eq!(r.told(9000), "nothing noted\n", "hours ago is not the last minutes");
     }
 
     #[test]

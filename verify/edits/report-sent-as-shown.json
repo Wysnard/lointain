@@ -7,8 +7,8 @@
  },
  {
   "file": "crates/app/src/report.rs",
-  "find": "    c.problem = report.problem().map(Into::into);",
-  "replace": "    c.problem = None; let _ = report.problem();",
+  "find": "    let problem = report.problem();",
+  "replace": "    let problem = report.problem().filter(|_| false);",
   "why": "an empty note goes out"
  },
  {

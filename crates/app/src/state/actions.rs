@@ -4,7 +4,7 @@ impl State {
     // ---- actions ----------------------------------------------------------------------------
 
     pub fn run(&mut self, a: Action, tx: &mut Tx) {
-        self.reports.note(self.b.in_private(), a.id());
+        self.reports.note(self.b.private_space().is_some(), a.id());
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
