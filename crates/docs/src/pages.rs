@@ -259,7 +259,7 @@ pub const ALL: &[Page] = &[
         group: "Inputs",
         lead: "Picks one option from a list that opens when it is pressed.",
         plain: "plain_dropdown",
-        import: "use lointain_ui::dropdown::{Dropdown, OpenMenu, MENUS};",
+        import: "use lointain_ui::behaviour::MENUS;\nuse lointain_ui::dropdown::{Dropdown, OpenMenu};",
         item: "Dropdown",
         prefix: "dropdown_",
         when: &[

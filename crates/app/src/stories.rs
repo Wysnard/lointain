@@ -8,7 +8,8 @@
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
-use lointain_ui::dropdown::{Choice, Dropdown, MENUS, OpenMenu};
+use lointain_ui::behaviour::MENUS;
+use lointain_ui::dropdown::{Choice, Dropdown, OpenMenu};
 use lointain_ui::field::Field;
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::sidebar::{RowFill, TitleInk};

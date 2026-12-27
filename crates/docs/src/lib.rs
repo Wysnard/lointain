@@ -739,7 +739,10 @@ mod tests {
     fn ui_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
         for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
             if path.is_dir() {
-                ui_files(&path, found);
+                // A behaviour has no look: the components made with it are documented.
+                if !path.ends_with("behaviour") {
+                    ui_files(&path, found);
+                }
             } else if path.extension().is_some_and(|e| e == "rs") {
                 found.push(path);
             }

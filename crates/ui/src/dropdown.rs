@@ -2,35 +2,36 @@
 
 use std::rc::Rc;
 
-use rune::{Align, Color, Cursor, El, Key, KeyEvent, OverlayTarget, Side, Transition, Tx, el, icon, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, Tx, el, icon, text};
 
+use crate::behaviour::{Hit, Item, List, ListKeys, Popup, Why};
 use crate::button::Size;
 use crate::field::frame;
 use crate::inputs::muted_fg;
 use crate::menu::{self, MenuItem};
 use crate::{Look, icons};
 
-/// Where a page lets menus float: the root of every window that has a dropdown is this target, so
-/// a menu is never cut off by the card it opens from.
-pub const MENUS: OverlayTarget = OverlayTarget::new("menus");
-
 /// Which menu is open: none, or one. A window keeps one of these for all its dropdowns, so opening
 /// one closes the other.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OpenMenu(Option<String>);
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpenMenu {
+    key: Option<String>,
+    /// The option the keys are on, while one is open.
+    keys: ListKeys,
+}
 
 impl OpenMenu {
     pub fn is(&self, key: &str) -> bool {
-        self.0.as_deref() == Some(key)
+        self.key.as_deref() == Some(key)
     }
 
     pub fn open(&mut self, key: impl Into<String>) {
-        self.0 = Some(key.into());
+        *self = OpenMenu { key: Some(key.into()), keys: ListKeys::default() };
     }
 
     /// Closes whatever is open, and says whether anything was.
     pub fn close(&mut self) -> bool {
-        self.0.take().is_some()
+        self.key.take().is_some()
     }
 }
 
@@ -146,9 +147,10 @@ impl<'a> Dropdown<'a> {
     /// open menu.
     pub fn pick<S: 'static>(self, open: impl for<'b> Fn(&'b mut S) -> &'b mut OpenMenu + Copy + 'static, f: impl Fn(&mut S, &str, &mut Tx) + Copy + 'static) -> El {
         let Dropdown { l, key, size, .. } = self;
-        let now = self.options.iter().find(|o| o.value == self.current);
-        let keys: Vec<String> = self.options.iter().map(|o| format!("{key}-{}", o.value)).collect();
-        let first = now.map(|o| format!("{key}-{}", o.value)).or_else(|| keys.first().cloned());
+        let picked = self.options.iter().position(|o| o.value == self.current);
+        let now = picked.map(|i| &self.options[i]);
+        let keys: Rc<[String]> = self.options.iter().map(|o| format!("{key}-{}", o.value)).collect();
+        let first = picked.unwrap_or(0);
 
         let words = now.map_or(&self.placeholder, |o| &o.words);
         let mut b = frame(l, size)
@@ -170,12 +172,13 @@ impl<'a> Dropdown<'a> {
         }
 
         let show = {
-            let key = key.clone();
+            let (key, keys) = (key.clone(), keys.clone());
             move |s: &mut S, tx: &mut Tx| {
                 open(s).open(key.clone());
-                if let Some(first) = &first {
-                    tx.focus_when_shown(first.clone(), tx.focus_visible());
-                    tx.scroll_into_view(first.clone());
+                if let Some(to) = keys.get(first) {
+                    open(s).keys.hold(first);
+                    tx.focus_when_shown(to.clone(), tx.focus_visible());
+                    tx.scroll_into_view(to.clone());
                 }
                 tx.instant();
             }
@@ -192,66 +195,50 @@ impl<'a> Dropdown<'a> {
             return b;
         }
 
-        let mut rows = Vec::new();
-        for (i, o) in self.options.into_iter().enumerate() {
+        let shut = move |s: &mut S, tx: &mut Tx| {
+            open(s).close();
+            tx.instant();
+        };
+        let words: Rc<[String]> = self.options.iter().map(|o| o.words.clone()).collect();
+        let rows = self.options.into_iter().enumerate().map(|(i, o)| {
             let picked = o.value == self.current;
-            let (keys, trigger, back, value) = (keys.clone(), key.clone(), key.clone(), o.value);
+            let (keys, words, row_key, trigger, back, value) = (keys.clone(), words.clone(), keys[i].clone(), key.clone(), key.clone(), o.value);
             let mut r = MenuItem::new(l, o.words).keys(o.note).checked(picked);
             if let Some(mark) = o.mark {
                 r = r.lead(mark().shrink_by(0.0));
             }
-            rows.push(r
-                .press(move |s: &mut S, tx: &mut Tx| {
-                    open(s).close();
-                    tx.focus(trigger.clone(), tx.focus_visible());
-                    f(s, &value, tx);
-                    tx.instant();
-                })
-                .key(keys[i].clone())
-                .role("option")
-                .checked(picked)
-                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    let last = keys.len() - 1;
-                    if ev.key == Key::Tab {
-                        // Back to the dropdown, as a menu does: the next Tab moves on from there.
-                        open(s).close();
-                        tx.focus(back.clone(), true);
-                        tx.instant();
-                        return true;
-                    }
-                    let to = match ev.key {
-                        Key::Down => (i + 1).min(last),
-                        Key::Up => i.saturating_sub(1),
-                        Key::Home => 0,
-                        Key::End => last,
-                        _ => return false,
-                    };
-                    tx.focus(keys[to].clone(), true);
-                    tx.scroll_into_view(keys[to].clone());
-                    true
-                }));
-        }
-        let card = menu::card(l, rows, None)
-            .key(format!("{key}-menu"))
-            .role("listbox")
-            .label(self.label)
-            .min_w(200.0)
-            .max_w(320.0)
-            .max_h(320.0)
-            .transition(Transition::none())
-            .anchored_fit(key.clone(), Side::Bottom, Align::Start, 4.0)
-            .focus_return(key.clone())
-            .on_escape(move |s: &mut S, tx: &mut Tx| {
+            r.press(move |s: &mut S, tx: &mut Tx| {
                 open(s).close();
+                tx.focus(trigger.clone(), tx.focus_visible());
+                f(s, &value, tx);
                 tx.instant();
-            });
-        let card = if self.within.is_empty() { card } else { card.anchored_in(self.within) };
-        // A press anywhere else only closes the menu.
-        let away = el().key(format!("{key}-away")).absolute(0.0, 0.0).w_full().h_full().anchored_backdrop(key).on_press(move |s: &mut S, tx: &mut Tx| {
-            open(s).close();
-            tx.instant();
+            })
+            .key(row_key)
+            .role("option")
+            .checked(picked)
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                let list = List::options(words.iter().map(|w| Item { words: w, ..Item::default() }));
+                let at = &mut open(s).keys;
+                at.hold(i);
+                match at.press(ev, tx.clock(), &list) {
+                    Hit::Moved(to) => {
+                        tx.focus(keys[to].clone(), true);
+                        tx.scroll_into_view(keys[to].clone());
+                        true
+                    }
+                    // Back to the dropdown, as a menu does: the next Tab moves on from there.
+                    Hit::Close if ev.key == Key::Tab => {
+                        shut(s, tx);
+                        tx.focus(back.clone(), true);
+                        true
+                    }
+                    // Return, Space and Escape are the row's own and the popup's.
+                    _ => false,
+                }
+            })
         });
-        b.portal(MENUS, away).portal(MENUS, card)
+        let card = menu::card(l, rows.collect(), None).role("listbox").label(self.label).min_w(200.0).max_w(320.0).max_h(320.0);
+        Popup::under(key).within(self.within).mount(b, card, move |s: &mut S, _: Why, tx: &mut Tx| shut(s, tx))
     }
 }
 

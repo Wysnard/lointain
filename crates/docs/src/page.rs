@@ -1,6 +1,6 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
-use lointain_ui::dropdown::MENUS;
+use lointain_ui::behaviour::MENUS;
 use lointain_ui::Look;
 use lointain_ui::inputs::Segmented;
 use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};

@@ -4,7 +4,8 @@ use lointain_core::history::{
 };
 use lointain_ui::card::{EmptyState, hairline};
 use lointain_ui::dialog::Dialog;
-use lointain_ui::dropdown::{Dropdown, MENUS};
+use lointain_ui::behaviour::MENUS;
+use lointain_ui::dropdown::Dropdown;
 use lointain_ui::field::Field;
 use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Badge;

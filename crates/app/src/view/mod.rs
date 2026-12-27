@@ -69,7 +69,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
     if s.welcome.open {
         let (win_w, win_h) = cx.window_size();
-        let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::dropdown::MENUS);
+        let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::behaviour::MENUS);
         return page.children(window_buttons(s, &l, cx));
     }
     let g = s.theme.layout.gutter;
@@ -81,7 +81,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // carries the material stands in for it instead of tinting it.
     let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
-    let mut root = row().w_full().h_full().overlay_target(lointain_ui::dropdown::MENUS);
+    let mut root = row().w_full().h_full().overlay_target(lointain_ui::behaviour::MENUS);
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand

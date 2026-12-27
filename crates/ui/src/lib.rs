@@ -6,6 +6,7 @@
 
 pub mod agent_pill;
 pub mod bar;
+pub mod behaviour;
 pub mod button;
 pub mod card;
 pub mod code;
