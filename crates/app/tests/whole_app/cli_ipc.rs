@@ -1203,9 +1203,10 @@ fn ask_endings() {
         let (code, said) = live.end_of(second);
         assert_eq!(code, Some(1), "{said}");
         assert!(said.contains("already has a question open"), "{said}");
-        let asked = live.rt.state.agent_rows.now_ms;
-        live.until("the guard", |s| s.agent_rows.now_ms > asked + 1600);
-        let clock = live.rt.state.agent_rows.now_ms as f64 / 1000.0;
+        // The app's own rule, not a time from here: the buttons may come into view after this.
+        live.until("the buttons to answer", |s| s.agent_rows.desk.on(fid).is_some_and(|q| q.armed(s.agent_rows.now_ms)));
+        // Half a millisecond more, so that going to seconds and back never loses one.
+        let clock = (live.rt.state.agent_rows.now_ms as f64 + 0.5) / 1000.0;
         assert!(lointain::agent_rows::answer(&mut live.rt.state, fid, id, yes, clock));
         assert_eq!(live.end_of(ask), (Some(0), word.to_string()));
     }
