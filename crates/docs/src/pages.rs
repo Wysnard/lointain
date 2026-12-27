@@ -477,6 +477,7 @@ pub const ALL: &[Page] = &[
         prefix: "right_click_menu_",
         when: &[
             "Use it for a menu that is asked for with a right click, over a tab, a page or a row.",
+            "It takes the colour of the active Space by itself. A dropdown, which sits on a white card, stays white.",
             "Everything in it must be possible another way too: nobody has to find a right click.",
             "Keep one `ListKeys` for as long as it is open. `ListKeys::press` says what a key means, and the caller runs it.",
             "Up, Down, Tab and Shift Tab go round it, Home and End go to its ends. A letter goes to the row that starts with it, the same letter again to the next one, and letters close together are one word.",
