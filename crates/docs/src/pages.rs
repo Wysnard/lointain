@@ -29,7 +29,7 @@ pub struct Page {
     pub pairs: &'static [[(&'static str, &'static str); 2]],
     pub play: Option<play::View>,
     /// The component to use, at the top of the page in place of `plain`: one with a life of its
-    /// own, which a picture and a few switches would not show. Every page of "Put together" has one.
+    /// own, which a picture and a few switches would not show. Every page of "Full examples" has one.
     pub live: Option<play::Live>,
     /// The functions it is put together from: all there is when `item` is empty.
     pub pieces: &'static [&'static str],
@@ -62,7 +62,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "command-bar",
         title: "Command bar",
-        group: "Put together",
+        group: "Full examples",
         lead: "One line to type in, for pages, tabs, searches and commands.",
         plain: "plain_command_bar",
         import: "use lointain_ui::bar::{self, BarParts, CommandBar};\nuse lointain_ui::result_row::ResultRow;",
@@ -85,7 +85,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "sidebar",
         title: "Sidebar",
-        group: "Put together",
+        group: "Full examples",
         lead: "Every open page of a Space, and the way to the other Spaces.",
         plain: "plain_sidebar",
         import: "use lointain_ui::sidebar::{self, Sidebar};\nuse lointain_ui::space_dot::SpaceDot;\nuse lointain_ui::tab_row::{self, TabRow};",
@@ -108,7 +108,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "agent-pill",
         title: "Agent pill",
-        group: "Put together",
+        group: "Full examples",
         lead: "How your agent is doing, in one line that opens into a card when it needs you.",
         plain: "plain_agent_pill",
         import: "use lointain_ui::agent_pill::{self, AgentCard, AgentPill};",
@@ -338,7 +338,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "card",
         title: "Card",
-        group: "In the page",
+        group: "Layout",
         lead: "A sheet that holds what belongs together.",
         plain: "plain_card",
         import: "use lointain_ui::card::{self, Card};",
@@ -360,7 +360,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "control-row",
         title: "Control row",
-        group: "In the page",
+        group: "Layout",
         lead: "What a control is for, with the control at the end of the line.",
         plain: "plain_control_row",
         import: "use lointain_ui::card::ControlRow;",
@@ -377,7 +377,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "divider",
         title: "Divider",
-        group: "In the page",
+        group: "Layout",
         lead: "A quiet line between two things.",
         plain: "plain_divider",
         import: "use lointain_ui::card;",
@@ -394,7 +394,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "empty-state",
         title: "Empty state",
-        group: "In the page",
+        group: "Layout",
         lead: "What stands where a list would be, when there is nothing to list.",
         plain: "plain_empty_state",
         import: "use lointain_ui::card::EmptyState;",
@@ -411,7 +411,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "code-block",
         title: "Code block",
-        group: "In the page",
+        group: "Layout",
         lead: "A few lines of code to read, and to copy.",
         plain: "plain_code_block",
         import: "use lointain_ui::code::{CodeBlock, Lang};",
@@ -434,7 +434,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "popover",
         title: "Popover",
-        group: "Over the page",
+        group: "Menus and dialogs",
         lead: "A small panel beside what opened it, to look at or change a few things.",
         plain: "plain_popover",
         import: "use lointain_ui::popover::{self, Popover};",
@@ -452,7 +452,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "menu",
         title: "Menu",
-        group: "Over the page",
+        group: "Menus and dialogs",
         lead: "A short list of things to do, which opens where it was asked for.",
         plain: "plain_menu",
         import: "use lointain_ui::menu::{self, MenuItem};",
@@ -469,7 +469,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "right-click-menu",
         title: "Right-click menu",
-        group: "Over the page",
+        group: "Menus and dialogs",
         lead: "What can be done to one thing, over it, with the keys while it is open.",
         plain: "plain_right_click_menu",
         import: "use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup, is_chord};\nuse lointain_ui::menu::Menu;",
@@ -488,7 +488,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "dialog",
         title: "Dialog",
-        group: "Over the page",
+        group: "Menus and dialogs",
         lead: "Asks a question that has to be answered first.",
         plain: "plain_dialog",
         import: "use lointain_ui::dialog::Dialog;",
@@ -509,7 +509,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "notice",
         title: "Notice",
-        group: "Over the page",
+        group: "Menus and dialogs",
         lead: "Says what just happened, offers to take it back, and goes away by itself.",
         plain: "plain_notice",
         import: "use lointain_ui::notice::Notice;",
@@ -597,7 +597,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "tab-row",
         title: "Tab row",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "One page in the sidebar’s list.",
         plain: "plain_tab_row",
         import: "use lointain_ui::tab_row::TabRow;",
@@ -615,7 +615,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "folder",
         title: "Folder",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "Pages that belong together, under one name.",
         plain: "plain_folder",
         import: "use lointain_ui::folder_row::FolderRow;",
@@ -632,7 +632,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "tile",
         title: "Tile",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "A page that is always there, as an icon only.",
         plain: "plain_tile",
         import: "use lointain_ui::pin_tile::PinTile;",
@@ -646,7 +646,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "space-dot",
         title: "Space dot",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "A Space, known by its colour.",
         plain: "plain_space_dot",
         import: "use lointain_ui::space_dot::SpaceDot;",
@@ -662,7 +662,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "horizontal-list",
         title: "Horizontal list",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "One line of small things, with arrows and a swipe to reach those that don’t fit.",
         plain: "plain_horizontal_list",
         import: "use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};",
@@ -687,7 +687,7 @@ pub const ALL: &[Page] = &[
     Page {
         slug: "result-row",
         title: "Result row",
-        group: "Lists",
+        group: "Tabs and lists",
         lead: "One thing the command bar found, and what Return does with it.",
         plain: "plain_result_row",
         import: "use lointain_ui::result_row::ResultRow;",
@@ -741,6 +741,13 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
 ];
+
+/// Every page with its place in `ALL`, in the order of the side menu: Foundations first. `ALL`
+/// itself starts with the page the docs open on.
+pub fn in_menu() -> impl Iterator<Item = (usize, &'static Page)> {
+    let part = |first: bool| ALL.iter().enumerate().filter(move |(_, p)| (p.group == "Foundations") == first);
+    part(true).chain(part(false))
+}
 
 /// The slug part of a path or full URL, with any query or fragment stripped.
 pub fn slug_from_url(url: &str) -> &str {

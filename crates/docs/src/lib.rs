@@ -721,7 +721,7 @@ mod tests {
             // The rules of crates/docs/AGENTS.md: a preview on every page about a component, and one
             // that really works on every page about a component put together from others.
             assert!(p.sections.is_some() || p.play.is_some() || p.live.is_some(), "{} has a preview to try: give its Page a `play`, or a `live`", p.slug);
-            assert!(p.group != "Put together" || p.live.is_some(), "{} is put together from other components: give its Page a `live` one, with its states and keys", p.slug);
+            assert!(p.group != "Full examples" || p.live.is_some(), "{} is put together from other components: give its Page a `live` one, with its states and keys", p.slug);
             assert!(p.sections.is_some() || !p.when.is_empty(), "{} says when to use it", p.slug);
             if p.item.is_empty() {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
