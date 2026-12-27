@@ -675,13 +675,6 @@ fn space_title(s: &State, l: &Look) -> El {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
         let next_color = crate::look::color(s.theme.space_color(next_hue));
         let empty = edit.text.trim().is_empty();
-        let border = if empty && s.creating_space_empty_tried {
-            l.danger_tone().ink
-        } else if l.dark {
-            l.accent.alpha(0.65)
-        } else {
-            crate::look::color("#81858A")
-        };
         let field = text_input(edit, l.font(12.5, 600.0))
             .key("space-create-input")
             .single_line()
@@ -722,7 +715,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Create space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_new_space(tx);
         }).key("space-create-save");
-        return ui_sidebar::name_box(l, border)
+        return ui_sidebar::name_box(l, empty && s.creating_space_empty_tried)
             .on_background_press(|_: &mut State| {})
             .child(Dot::new(l, next_color).view())
             .child(field)
@@ -736,13 +729,6 @@ fn space_title(s: &State, l: &Look) -> El {
         && *ren_id == sp.id
     {
         let empty = edit.text.trim().is_empty();
-        let border = if empty {
-            l.danger_tone().ink
-        } else if l.dark {
-            l.accent.alpha(0.65)
-        } else {
-            crate::look::color("#81858A")
-        };
         let field = text_input(edit, l.font(12.5, 600.0))
             .key("space-rename-input")
             .single_line()
@@ -780,7 +766,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Save Space name").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_space_rename(tx);
         }).key("space-rename-save");
-        return ui_sidebar::name_box(l, border)
+        return ui_sidebar::name_box(l, empty)
             .on_background_press(|_: &mut State| {})
             .on_focus_within_change(|s: &mut State, inside: bool, tx: &mut Tx| {
                 if inside {
@@ -857,15 +843,6 @@ fn thin_insert_line(s: &State, l: &Look, key: impl Into<String>, indent: f32) ->
 fn folder_editor_row(s: &State, l: &Look) -> El {
     let Some(ed) = &s.folder_editor else { return el() };
     let err = ed.error.as_deref();
-    let border = if err.is_some() {
-        l.danger_tone().ink
-    } else if s.b.in_private() {
-        crate::private::mark(l).alpha(0.75)
-    } else if l.dark {
-        l.accent.alpha(0.6)
-    } else {
-        crate::look::color("#606777")
-    };
     let field = text_input(&ed.input, l.body())
         .key("folder-editor-input")
         .single_line()
@@ -910,7 +887,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     let sp = s.b.current();
     let renamed = ed.folder.and_then(|fid| sp.folder(fid));
     let own = renamed.filter(|f| f.color.is_some()).map(|f| crate::look::color(f.color(sp, &s.theme)));
-    let bar = FolderRow::new(l).colour(own).open(renamed.is_some_and(|f| f.open)).naming(border)
+    let bar = FolderRow::new(l).colour(own).open(renamed.is_some_and(|f| f.open)).private(s.b.in_private()).naming(err.is_some())
         .key("folder-editor")
         .child(field)
         .child(confirm);
@@ -1135,7 +1112,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     );
 
     let own_color = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
-    let line = FolderRow::new(l).colour(own_color).open(is_open).pointed(hovered).chosen(chosen).has_keys(s.sidebar_keys.on_folder(fid));
+    let line = FolderRow::new(l).colour(own_color).open(is_open).pointed(hovered).chosen(chosen).has_keys(s.sidebar_keys.on_folder(fid)).private(s.b.in_private());
     let header = if renaming_this {
         folder_editor_row(s, l)
     } else {
@@ -1182,7 +1159,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 .transition(Transition::none()))
         });
         let (holds, peek) = peek.unzip();
-        let line = line.fill(drop_on_header.then(|| (if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }, Some(insert_line_color(s, l)))));
+        let line = line.over(drop_on_header);
         let mut row_el = line.view([Some(line.name(f.name.clone())), mark, more, peek])
             .key(format!("folder-{}", fid.0))
             .role("button")

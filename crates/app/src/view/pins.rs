@@ -59,13 +59,7 @@ pub(super) fn landing(s: &State, pinned: bool) -> Option<usize> {
 /// `horizontal.html`'s `#73767c` on Air neutral grey, harmonized on tinted Spaces and lavender in
 /// Private Night).
 pub(super) fn insert_line_color(s: &State, l: &Look) -> Color {
-    if s.b.in_private() {
-        crate::private::mark(l).alpha(if l.dark { 0.85 } else { 0.78 })
-    } else if l.dark {
-        l.muted.alpha(0.90)
-    } else {
-        crate::look::mix_oklab(l.muted, l.frame, 0.22)
-    }
+    lointain_ui::tab_row::insert_line(l, s.b.in_private())
 }
 
 /// Subtle dashed pin slot fill and border colour (matching `horizontal.html`'s `#17171704` fill
@@ -258,7 +252,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
     let hovered = s.hovered == Some(id);
     let focused = s.focused_tab == Some(id);
-    let look = PinTile::new(l).active(active).chosen(chosen).asleep(resting).has_keys(s.sidebar_keys.on_tab(id)).private(s.b.in_private().then(|| crate::private::mark(l)));
+    let look = PinTile::new(l).half(half).active(active).chosen(chosen).asleep(resting).has_keys(s.sidebar_keys.on_tab(id)).private(s.b.in_private());
     let audio_ind = s.audio.indicator(s, id);
     let center_el = if let Some(ind) = audio_ind {
         let (btn_sz, ic_sz) = if half { (20.0, 14.0) } else { (24.0, 15.0) };
@@ -277,12 +271,8 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
             .on_press(move |s: &mut State| s.close(id))
     });
     let parts = [Some(center_el), number, close];
-    let tile = if half {
-        let shell = row().center().children(parts.into_iter().flatten().collect::<Vec<_>>()).w(0.0).grow(1.0).h_full().radius((s.theme.radius.control - 1.0).max(2.0)).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
-        look.dress(shell, if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.52) })
-    } else {
-        look.view(parts)
-    };
+    let tile = look.view(parts);
+    let tile = if half { tile.focus_ring(2.0, 0.0, crate::split::focus_ring_color(l)) } else { tile };
     let mut tile = tile
         .key(format!("pin-{}", id.0))
         .role("tab")

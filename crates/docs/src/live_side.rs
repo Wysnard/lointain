@@ -13,7 +13,7 @@ use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::pin_tile::{self, PinTile};
 use lointain_ui::sidebar::{self, Sidebar};
 use lointain_ui::space_dot::{self, SpaceDot};
-use lointain_ui::tab_row::{self, TabRow};
+use lointain_ui::tab_row::{self, Mark, TabRow};
 use lointain_ui::{Look, icons};
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, col, el, row, spacer, text};
 
@@ -402,27 +402,22 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
     let (t, sp) = (v.b.tab(id)?, v.b.current());
     let (on, kept) = (sp.active == Some(id), sp.is_preserved(id));
     let name = t.label();
-    let line = TabRow::new(l).active(on).pointed(v.tab == Some(id)).kept(kept).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
-    let mark = if kept {
-        does(line.kept_mark(None), format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
-            let _ = v.b.release_tab(id);
-        })
-    } else if line.lit() {
-        does(line.keep_mark(), format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
+    let line = TabRow::new(l).active(on).pointed(v.tab == Some(id)).kept(kept).open(t.open).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
+    let mark = line.mark();
+    let mark = match line.marks() {
+        Mark::None => mark,
+        Mark::Keep => does(mark, format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
             let _ = v.b.keep_tab(id);
-        })
-    } else {
-        line.no_mark()
+        }),
+        Mark::Release | Mark::Back => does(mark, format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
+            let _ = v.b.release_tab(id);
+        }),
     };
-    let end = if let Some(keys) = v.number(id) {
-        Some(line.number(&keys))
-    } else {
-        (t.open && (on || line.lit())).then(|| {
-            does(line.close(), format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
-                let _ = v.b.close_page(id);
-            })
-        })
-    };
+    let end = v.number(id).map(|keys| line.number(&keys)).or_else(|| {
+        Some(does(line.close()?, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
+            let _ = v.b.close_page(id);
+        }))
+    });
     let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
     let r = line.view([Some(mark), Some(line.title(icon, name.clone())), end]);
     let said = if v.asleep(id) { format!("{name}, asleep") } else { name };

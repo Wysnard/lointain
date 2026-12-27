@@ -1,10 +1,11 @@
 //! The dot a Space is known by at the sidebar's foot, and the button around it.
 
-use rune::{Color, El, el, row};
+use rune::{Color, El, el, icon, row};
 
 use crate::labels::Dot;
 use crate::sidebar::hover;
-use crate::{Edges, Look, mix_oklab};
+use crate::tab_row::{private_ink, private_mark};
+use crate::{Edges, Look, icons, mix_oklab};
 
 /// A Space's button, across.
 pub const SPACE_SIDE: f32 = 28.0;
@@ -17,12 +18,13 @@ pub struct SpaceDot<'a> {
     current: bool,
     over: bool,
     asks: bool,
+    private: bool,
 }
 
 impl<'a> SpaceDot<'a> {
     /// The dot of a Space that is not on screen.
     pub fn new(l: &'a Look, colour: Color) -> Self {
-        SpaceDot { l, colour, key: None, current: false, over: false, asks: false }
+        SpaceDot { l, colour, key: None, current: false, over: false, asks: false, private: false }
     }
 
     /// Names its parts on the page: `space-dot-` and what is given, and the same for its ring and
@@ -50,6 +52,12 @@ impl<'a> SpaceDot<'a> {
         self
     }
 
+    /// It is the private Space: a mask, in that Space's own colour.
+    pub fn private(mut self, private: bool) -> Self {
+        self.private = private;
+        self
+    }
+
     fn named(&self, part: &str, e: El) -> El {
         match &self.key {
             Some(id) => e.key(format!("space-{part}-{id}")),
@@ -60,6 +68,16 @@ impl<'a> SpaceDot<'a> {
     /// The dot, in its ring when it is the one on screen.
     pub fn mark(&self) -> El {
         let (l, colour) = (self.l, self.colour);
+        if self.private {
+            let (m, ink) = (private_mark(l), private_ink(l));
+            let disc = row().size(18.0, 18.0).center().radius(9.0);
+            // Away from it, the session is still open: a filled disc and a ring say so.
+            return if self.current {
+                self.ring(m, 25.0).child(disc.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)))
+            } else {
+                disc.fill(m.alpha(if l.dark { 0.16 } else { 0.30 })).border(1.4, ink.alpha(0.8)).child(icon(&icons::MASK, 12.0).color(ink))
+            };
+        }
         if self.current {
             return self.ring(ring_ink(l, colour), 20.0).child(self.named("dot", Dot::new(l, colour).size(12.0).view()));
         }
@@ -72,9 +90,8 @@ impl<'a> SpaceDot<'a> {
         self.named("dot", dot)
     }
 
-    /// The ring of the Space on screen, `size` across, held off what is in it by a gap. For a mark
-    /// other than a dot, such as the private Space's.
-    pub fn ring(&self, ink: Color, size: f32) -> El {
+    /// The ring of the Space on screen, `size` across, held off what is in it by a gap.
+    fn ring(&self, ink: Color, size: f32) -> El {
         self.named("ring", row().size(size, size).radius(size * 0.5).center().shrink_by(0.0).edge((1.5, ink)))
     }
 

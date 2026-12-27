@@ -1,0 +1,5 @@
+[
+ { "file": "crates/ui/src/tab_row.rs", "find": "        if self.failed {\n            l.muted\n        } else if self.asleep {", "replace": "        if self.failed && !self.asleep {\n            l.muted\n        } else if self.asleep {", "why": "a page that failed looks asleep" },
+ { "file": "crates/ui/src/tab_row.rs", "find": "self.pointed || self.focused || self.chosen", "replace": "self.pointed || self.chosen", "why": "a row the focus is in hides its buttons" },
+ { "file": "crates/ui/src/tab_row.rs", "find": "(self.pointed || self.chosen)", "replace": "self.lit()", "why": "focus alone darkens the title" }
+]

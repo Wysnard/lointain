@@ -562,7 +562,7 @@ fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool,
 fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
     // The browser's tab row; shorter on phones, where the mark slot's room goes to the title.
     let line = TabRow::new(ul).active(active);
-    let r = line.view([if bp.phone() { el() } else { line.no_mark() }, line.title(site_mark(variant, tint, look, 16.0), title)]);
+    let r = line.view([if bp.phone() { el() } else { line.mark() }, line.title(site_mark(variant, tint, look, 16.0), title)]);
     let r = if bp.phone() { r.h(28.0) } else { r };
     r.key(key)
         .cursor(Cursor::Pointer)
@@ -834,8 +834,8 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         let active = i == s.active_space;
         let c = if active { space_tint } else { look.space(i) };
         let face = SpaceDot::new(&ul, c).current(active);
-        // Every dot is in a ring, so changing Space changes no element.
-        let dot = if active { face.mark() } else { face.ring(rune::Color::TRANSPARENT, 20.0).child(face.mark()) };
+        // Every dot is in a box as large as the ring, so changing Space changes no element.
+        let dot = if active { face.mark() } else { row().size(20.0, 20.0).center().child(face.mark()) };
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).role("button").label(format!("Space {}", sp.name))
                 .size(44.0, 44.0).radius(22.0).center()

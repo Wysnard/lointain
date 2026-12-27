@@ -965,6 +965,10 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
     }
     Popup::under("history-filters-btn").within("history-root").mount(button, menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
         s.history_ui.filters = None;
+        if tx.by_keys() {
+            // Opened with the mouse too: the keys go on from the button.
+            tx.focus("history-filters-btn", true);
+        }
         tx.animated();
     })
 }

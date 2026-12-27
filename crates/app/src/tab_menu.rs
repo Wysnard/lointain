@@ -777,8 +777,13 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
     }
 }
 
-fn first_enabled(items: &[Entry]) -> usize {
-    items.iter().position(|e| e.enabled).unwrap_or(0)
+/// `list` as the keys see it.
+fn lines(list: &[Entry]) -> List<'_> {
+    List::menu(list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu }))
+}
+
+fn first_enabled(list: &[Entry]) -> usize {
+    lines(list).first().unwrap_or(0)
 }
 
 // ---- Opening & closing menus --------------------------------------------------------------------
@@ -1559,8 +1564,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let list = entries(s, &l, &menu);
     let nested = menu.section != Section::Root
         && !(menu.target == MenuTarget::Selection && menu.return_key == "selection-move");
-    let items = list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu });
-    let hit = menu.keys.press(ev, tx.clock(), &List::menu(items).nested(nested));
+    let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(nested));
     s.tab_menu = Some(menu);
     match hit {
         Hit::Moved(i) => {

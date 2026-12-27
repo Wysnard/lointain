@@ -1,0 +1,12 @@
+[
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "(at + 1..self.items.len()).find(|&i| self.on(i))", "replace": "(at + 1..self.items.len()).find(|&i| i > at)", "why": "Down stops on a disabled line" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "if self.kind == Kind::Options { held } else { round }", "replace": "round", "why": "a dropdown goes round at its ends" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "if down { self.first() } else { self.last() }", "replace": "if down { self.last() } else { self.first() }", "why": "with nothing held, Down starts at the end" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "let held = self.held.filter(|&i| list.on(i));", "replace": "let held = self.held;", "why": "Return picks a line that was disabled since" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "list.first().filter(|_| menu)", "replace": "list.first()", "why": "Return beside a pull-down menu is no longer the button's" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "let out = if list.nested { Hit::Back } else { Hit::Close };", "replace": "let out = Hit::Close;", "why": "Escape in a submenu closes the whole menu" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "Key::Tab => self.go(list.step(held, !ev.mods.shift)),", "replace": "Key::Tab => self.go(list.step(held, ev.mods.shift)),", "why": "Tab goes up" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "if clock - self.typed_at > TOGETHER {", "replace": "if clock - self.typed_at > 1000.0 {", "why": "a pause does not start a new word" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "i + usize::from(same)", "replace": "i", "why": "one letter again stays on the same line" },
+ { "file": "crates/ui/src/behaviour/list_keys.rs", "find": "moved && self.hold(i)", "replace": "self.hold(i)", "why": "a mouse at rest takes the row from the keys" }
+]

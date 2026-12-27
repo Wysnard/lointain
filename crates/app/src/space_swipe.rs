@@ -516,16 +516,9 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
     let row_of = |tid: TabId, first: bool, nested: bool| -> Option<El> {
         let t = s.b.tab(tid)?;
         let active = sp.active == Some(tid);
-        let line = TabRow::new(l).active(active).kept(sp.is_preserved(tid)).asleep(resting(tid));
-        let mark = if sp.is_preserved(tid) && t.is_away() {
-            line.mark(rune::icon(&crate::icons::RETURN_ORIGIN, 13.5).color(if l.dark { l.ink } else { l.ink.alpha(0.85) }))
-        } else if sp.is_preserved(tid) {
-            line.kept_mark(None)
-        } else {
-            line.no_mark()
-        };
+        let line = TabRow::new(l).active(active).kept(sp.is_preserved(tid)).away(t.is_away()).open(t.open).asleep(resting(tid));
         let title = line.title(crate::view::favicon(s, l, tid, 16.0), t.label());
-        Some(tab_row::cell(line.view([Some(mark), Some(title), active.then(|| line.close())]), first, nested))
+        Some(tab_row::cell(line.view([Some(line.mark()), Some(title), line.close()]), first, nested))
     };
 
     // A folder as `folder_block` draws it at rest: its header (its first pages' icons when closed),

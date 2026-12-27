@@ -639,19 +639,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = s.nav_history.open.clone() else {
         return false;
     };
-    // Opened by the mouse, the list has only the arrows and Escape: letters and Tab are still for
-    // whatever has the focus.
-    let elsewhere = match &ev.key {
-        Key::Text(t) => t != " ",
-        Key::Tab | Key::Home | Key::End => true,
-        _ => false,
-    };
-    if elsewhere && !menu.keyboard_driven {
-        return false;
-    }
     let items = menu.items.iter().map(|i| ListItem { words: &i.title, ..ListItem::default() });
     let mut keys = menu.keys.clone();
-    let hit = keys.press(ev, tx.clock(), &List::pull_down(items));
+    let hit = keys.press(ev, tx.clock(), &List::pull_down(items).glanced(!menu.keyboard_driven));
     if let Some(m) = &mut s.nav_history.open {
         m.keys = keys;
     }

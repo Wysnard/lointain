@@ -144,7 +144,7 @@ fn tab_row() -> Story<Shown> {
         let active = state == 1;
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        let r = line.view([Some(line.no_mark()), Some(line.title(icon, s.title)), active.then(|| line.close())]);
+        let r = line.view([Some(line.mark()), Some(line.title(icon, s.title)), line.close()]);
         on(l.frame, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
@@ -184,7 +184,7 @@ fn folder() -> Story<Shown> {
         let page = |title: &&str| {
             let tab = TabRow::new(l);
             let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-            tab_row::cell(tab.view([tab.no_mark(), tab.title(icon, *title)]), false, true)
+            tab_row::cell(tab.view([tab.mark(), tab.title(icon, *title)]), false, true)
         };
         let block = col().w_full().child(tab_row::cell(header, false, false));
         let block = match (open, pages.is_empty()) {
@@ -220,7 +220,7 @@ fn tile() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Tile", "pinned-tile", &[TILE, KEYS_ON]), AROUND];
     story("Lists/Tile", "", GROUPS, |s, l| {
         let state = s.pick(&TILE);
-        let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark.then(|| crate::private::mark(l)));
+        let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark);
         let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
         on(l.frame, 72.0, tile)
     })

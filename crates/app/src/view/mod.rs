@@ -455,7 +455,7 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
 
 // Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
 // with the site (`lointain_ui::sidebar`).
-pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover as sidebar_hover, icon_ink as sidebar_icon};
+pub(crate) use lointain_ui::sidebar::{hover as sidebar_hover, icon_ink as sidebar_icon};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     // A click must not take the keys from the page.
@@ -817,7 +817,7 @@ mod tests {
             let addr_bg = blend(Color::WHITE.alpha(0.68), l.frame);
             let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(sidebar_active_fill(), l.frame);
+            let active_bg = blend(lointain_ui::sidebar::active_fill(), l.frame);
             assert!(contrast(l.ink, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
         }
     }

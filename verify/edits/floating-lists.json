@@ -1,0 +1,6 @@
+[
+ { "file": "crates/ui/src/dropdown.rs", "find": "at.hold(i);", "replace": "at.hold(0);", "why": "the keys start from the first option every time" },
+ { "file": "crates/ui/src/behaviour/popup.rs", "find": ".on_escape(close)", "replace": "", "why": "Escape leaves a dropdown open" },
+ { "file": "crates/ui/src/menu.rs", "find": "            .on_key(on_key)\n", "replace": "", "why": "a right-click menu hears no key" },
+ { "file": "crates/ui/src/menu.rs", "find": "self.rows.push(if off {", "replace": "self.rows.push(if false {", "why": "a disabled row runs" }
+]

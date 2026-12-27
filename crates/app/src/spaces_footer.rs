@@ -971,10 +971,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         } else {
             rune::Curve::tween_proportional(0.16, rune::Easing::EASE)
         };
-        let face = SpaceDot::new(l, c).key(id.0).current(current).over(over).asks(asks);
+        let face = SpaceDot::new(l, c).key(id.0).current(current).over(over).asks(asks).private(sp.private);
         let inner = if sp.private {
-            let d = crate::private::dot(l, current);
-            if current { face.ring(crate::private::mark(l), 25.0).child(d) } else { d }
+            face.mark()
         } else if is_lifted {
             let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             el().key(format!("space-dot-{}", id.0))

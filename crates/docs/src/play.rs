@@ -742,14 +742,14 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     // On screen to begin with. A tab on screen is never asleep.
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
     let line = TabRow::new(l).active(on).asleep(asleep).kept(p.icon);
-    let mark = if p.icon { line.kept_mark(None).label("Stop keeping") } else { line.no_mark() };
+    let mark = if p.icon { line.mark().label("Stop keeping") } else { line.mark() };
     let glyph = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-    let end = if p.keys { Some(line.number("⌘3")) } else { on.then(|| line.close().label("Close tab")) };
+    let end = if p.keys { Some(line.number("⌘3")) } else { line.close().map(|b| b.label("Close tab")) };
     let state = chain("let row = TabRow::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.icon, ".kept(true)")]);
-    let parts = [Some(if p.icon { "row.kept_mark(None)" } else { "row.no_mark()" }), Some("row.title(icon, \"Rust async book\")"), if p.keys { Some("row.number(\"⌘3\")") } else { on.then_some("row.close()") }];
+    let last = if p.keys { "Some(row.number(\"⌘3\"))" } else { "row.close()" };
     Shown {
         live: line.view([Some(mark), Some(line.title(glyph, "Rust async book")), end]).key("play-live").w(248.0),
-        code: format!("{state};\nrow.view([{}])", parts.into_iter().flatten().collect::<Vec<_>>().join(", ")),
+        code: format!("{state};\nrow.view([\n    Some(row.mark()),\n    Some(row.title(icon, \"Rust async book\")),\n    {last},\n])"),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
@@ -770,7 +770,7 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
     let under = p.open.then(|| {
         let tab = |title: &str| {
             let row = TabRow::new(l);
-            lointain_ui::tab_row::cell(row.view([row.no_mark(), row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
+            lointain_ui::tab_row::cell(row.view([row.mark(), row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
         };
         line.tabs(vec![tab("Trains"), tab("Huts")])
     });

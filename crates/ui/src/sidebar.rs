@@ -8,7 +8,7 @@
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
 use crate::labels::Dot;
-use crate::{Edges, Look, icons, mix_oklab};
+use crate::{Edges, Look, color, icons, mix_oklab};
 
 // ---- Tokens -------------------------------------------------------------------------------------
 
@@ -251,8 +251,13 @@ pub fn spaces_count(l: &Look, n: usize) -> El {
 }
 
 /// The box a Space's name is typed in, in the title's place: a `Dot`, a text input and a
-/// button to save it.
-pub fn name_box(l: &Look, border: Color) -> El {
+/// button to save it. `wrong`: the name can't be used.
+pub fn name_box(l: &Look, wrong: bool) -> El {
+    let border = match (wrong, l.dark) {
+        (true, _) => l.danger_tone().ink,
+        (_, true) => l.accent.alpha(0.65),
+        _ => color("#81858A"),
+    };
     let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border);
     if l.dark { b } else { b.shadow(1.0, 4.0, Color::BLACK.alpha(0.06)) }
 }

@@ -98,7 +98,7 @@ impl<'a> ResultRow<'a> {
     }
 
     /// The title's colour on a card with colours of its own.
-    pub fn ink(mut self, c: Color) -> Self {
+    pub(crate) fn ink(mut self, c: Color) -> Self {
         self.ink = Some(c);
         self
     }

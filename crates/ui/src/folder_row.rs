@@ -4,8 +4,8 @@
 use rune::{Color, Cursor, El, col, el, icon, row, text};
 
 use crate::sidebar::{button_hover, glyph_ink, icon_ink, ink};
-use crate::tab_row::{highlight, keys_on, page_colours, rest, shell};
-use crate::{Look, icons, mix_oklab};
+use crate::tab_row::{held_over, highlight, keys_on, page_colours, private_mark, rest, shell};
+use crate::{Look, color, icons, mix_oklab};
 
 /// The middle of the folder's icon, which the line under it hangs from.
 const LINE_X: f32 = 18.0;
@@ -25,13 +25,13 @@ pub struct FolderRow<'a> {
     chosen: bool,
     keys: bool,
     over: bool,
-    fill: Option<(Color, Option<Color>)>,
+    private: bool,
 }
 
 impl<'a> FolderRow<'a> {
     /// A closed folder at rest, in the sidebar's own ink.
     pub fn new(l: &'a Look) -> Self {
-        FolderRow { l, colour: None, open: false, lit: false, chosen: false, keys: false, over: false, fill: None }
+        FolderRow { l, colour: None, open: false, lit: false, chosen: false, keys: false, over: false, private: false }
     }
 
     /// Its own colour, on its icon and on the line of its tabs.
@@ -64,15 +64,15 @@ impl<'a> FolderRow<'a> {
         self
     }
 
-    /// A tab is held over it.
+    /// A tab is held over it, and would go in.
     pub fn over(mut self, over: bool) -> Self {
         self.over = over;
         self
     }
 
-    /// A fill of the caller's, and maybe an edge, over the one its state gives: a place to drop on.
-    pub fn fill(mut self, paint: Option<(Color, Option<Color>)>) -> Self {
-        self.fill = paint;
+    /// It is in the private Space.
+    pub fn private(mut self, private: bool) -> Self {
+        self.private = private;
         self
     }
 
@@ -151,9 +151,15 @@ impl<'a> FolderRow<'a> {
     }
 
     /// The box its name is typed in, in its row's place: the icon where the row has it, then a text
-    /// input and a button to save it.
-    pub fn naming(&self, border: Color) -> El {
+    /// input and a button to save it. `wrong`: the name can't be used.
+    pub fn naming(&self, wrong: bool) -> El {
         let l = self.l;
+        let border = match (wrong, self.private, l.dark) {
+            (true, ..) => l.danger_tone().ink,
+            (_, true, _) => private_mark(l).alpha(0.75),
+            (_, _, true) => l.accent.alpha(0.6),
+            _ => color("#606777"),
+        };
         row().w_full().h(l.t.layout.row_height).pl(9.0).pr(5.0).gap(9.0).center_y().radius(l.t.radius.control).fill(l.surface).border(1.0, border).child(self.icon())
     }
 
@@ -161,13 +167,12 @@ impl<'a> FolderRow<'a> {
     pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
         let l = self.l;
         let r = shell(l).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
-        let r = match self.fill {
-            Some((fill, edge)) => {
-                let r = r.fill(fill);
-                if let Some(c) = edge { r.border(1.0, c) } else { r }
-            }
-            None if self.chosen => r.fill(highlight(l)),
-            None => rest(l, r),
+        let r = if self.over {
+            held_over(l, r, if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }, self.private)
+        } else if self.chosen {
+            r.fill(highlight(l))
+        } else {
+            rest(l, r)
         };
         if self.keys { keys_on(r, l, false) } else { r }
     }

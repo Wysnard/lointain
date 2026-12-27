@@ -1,9 +1,8 @@
 //! The keys of a list that floats: a menu, or the options of a dropdown.
 
 use rune::{Key, KeyEvent};
-
-/// Letters typed closer together than this, in seconds, are one word.
-const TOGETHER: f64 = 1.0;
+use rune_headless::RovingFocus;
+use rune_headless::list_nav::{NavStep, TypeAhead, type_select};
 
 /// One line of a list, as far as the keys care.
 #[derive(Clone, Copy, Debug, Default)]
@@ -22,6 +21,7 @@ pub struct List<'a> {
     items: Vec<Item<'a>>,
     kind: Kind,
     nested: bool,
+    glanced: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,7 +33,7 @@ enum Kind {
 
 impl<'a> List<'a> {
     fn new(kind: Kind, items: impl IntoIterator<Item = Item<'a>>) -> Self {
-        List { items: items.into_iter().collect(), kind, nested: false }
+        List { items: items.into_iter().collect(), kind, nested: false, glanced: false }
     }
 
     /// A menu that has the focus, such as a right-click menu. The arrows and Tab go round, Right
@@ -60,36 +60,26 @@ impl<'a> List<'a> {
         self
     }
 
-    fn on(&self, i: usize) -> bool {
-        self.items.get(i).is_some_and(|item| !item.disabled)
+    /// It opened by itself, under the mouse, and nobody has taken a key to it yet: letters, Tab, Home
+    /// and End are still for whatever has the focus.
+    pub fn glanced(mut self, glanced: bool) -> Self {
+        self.glanced = glanced;
+        self
     }
 
-    fn first(&self) -> Option<usize> {
-        (0..self.items.len()).find(|&i| self.on(i))
+    /// The first line that can be picked.
+    pub fn first(&self) -> Option<usize> {
+        RovingFocus::first_enabled(self.items.len(), |i| self.off(i))
     }
 
-    fn last(&self) -> Option<usize> {
-        (0..self.items.len()).rfind(|&i| self.on(i))
-    }
-
-    /// The next line that can be picked after `held`, or before it.
-    fn step(&self, held: Option<usize>, down: bool) -> Option<usize> {
-        let round = if down { self.first() } else { self.last() };
-        let Some(at) = held else { return round };
-        let next = if down { (at + 1..self.items.len()).find(|&i| self.on(i)) } else { (0..at.min(self.items.len())).rfind(|&i| self.on(i)) };
-        // Past an end a menu goes round, and a field's options stay where they are.
-        next.or(if self.kind == Kind::Options { held } else { round })
+    fn off(&self, i: usize) -> bool {
+        self.items.get(i).is_none_or(|item| item.disabled)
     }
 
     /// The next line that starts with `typed`, from `held` on. One letter again and again goes
-    /// through every line that starts with it.
+    /// through every line that starts with it. A line that can't be picked says nothing here.
     fn find(&self, typed: &str, held: Option<usize>) -> Option<usize> {
-        let n = self.items.len();
-        let first = typed.chars().next()?;
-        let same = typed.chars().all(|c| c == first);
-        let look = if same { &typed[..first.len_utf8()] } else { typed };
-        let from = held.map_or(0, |i| i + usize::from(same));
-        (0..n).map(|k| (from + k) % n).find(|&i| self.on(i) && self.items[i].words.to_lowercase().starts_with(look))
+        type_select(typed, held, self.items.len(), |i| if self.off(i) { "" } else { self.items[i].words })
     }
 }
 
@@ -114,9 +104,8 @@ pub enum Hit {
 /// as long as the list is open.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ListKeys {
-    held: Option<usize>,
-    typed: String,
-    typed_at: f64,
+    at: RovingFocus,
+    typed: TypeAhead,
     /// Where the mouse was last seen over a line.
     mouse: Option<[f32; 2]>,
 }
@@ -124,19 +113,20 @@ pub struct ListKeys {
 impl ListKeys {
     /// The keys on line `i` to start with.
     pub fn on(i: usize) -> Self {
-        ListKeys { held: Some(i), ..ListKeys::default() }
+        ListKeys { at: RovingFocus::new().active(Some(i)), ..ListKeys::default() }
     }
 
     /// The line the keys, or the mouse, are on.
     pub fn held(&self) -> Option<usize> {
-        self.held
+        self.at.current()
     }
 
     /// Puts them on line `i`, where the focus has gone. True when that is news.
     pub fn hold(&mut self, i: usize) -> bool {
-        let news = self.held != Some(i);
+        let news = self.held() != Some(i);
         if news {
-            (self.held, self.typed) = (Some(i), String::new());
+            self.at.set_active(Some(i));
+            self.typed.reset();
         }
         news
     }
@@ -150,53 +140,59 @@ impl ListKeys {
         moved && self.hold(i)
     }
 
-    /// What `ev` means in `list`. `clock` is the time, in seconds.
+    /// What `ev` means in `list`. `clock` is the time, in seconds: letters typed close together are
+    /// one word.
     pub fn press(&mut self, ev: &KeyEvent, clock: f64, list: &List) -> Hit {
-        let command = ev.mods.cmd || ev.mods.alt || ev.mods.ctrl;
-        let plain = !command && !ev.mods.shift;
+        // A chord is a shortcut of something else.
+        if ev.mods.cmd || ev.mods.alt || ev.mods.ctrl {
+            return Hit::Nothing;
+        }
+        if list.glanced && (matches!(&ev.key, Key::Text(t) if t != " ") || matches!(ev.key, Key::Tab | Key::Home | Key::End)) {
+            return Hit::Nothing;
+        }
+        let plain = !ev.mods.shift;
         let menu = list.kind == Kind::Menu;
-        let held = self.held.filter(|&i| list.on(i));
-        let pick = held.or_else(|| list.first().filter(|_| menu)).map_or(Hit::Nothing, Hit::Pick);
+        let held = self.held().filter(|&i| !list.off(i));
+        if let Key::Text(t) = &ev.key {
+            // A space starts no word, but goes on with one: "Last 7 days".
+            let word = !t.trim().is_empty();
+            let mut typed = self.typed.clone();
+            let found = if word || typed != TypeAhead::Idle { list.find(&typed.step(t, clock), held) } else { None };
+            if word || found.is_some() {
+                self.typed = typed;
+                return self.go(found);
+            }
+        }
+        self.typed.reset();
         let out = if list.nested { Hit::Back } else { Hit::Close };
-        if let Key::Text(t) = &ev.key
-            && !command
-            && !t.trim().is_empty()
-        {
-            if clock - self.typed_at > TOGETHER {
-                self.typed.clear();
-            }
-            self.typed.push_str(&t.to_lowercase());
-            self.typed_at = clock;
-            return self.go(list.find(&self.typed, held));
-        }
-        // A space that goes on with a word being typed is part of it: "Last 7 days".
-        if matches!(&ev.key, Key::Text(t) if t == " ") && plain && !self.typed.is_empty() && clock - self.typed_at <= TOGETHER {
-            let more = format!("{} ", self.typed);
-            if let Some(i) = list.find(&more, held) {
-                self.typed = more;
-                return self.go(Some(i));
-            }
-        }
-        self.typed.clear();
-        match &ev.key {
-            Key::Escape => out,
-            Key::Left if menu && plain => out,
-            Key::Right if menu && plain => held.filter(|&i| list.items[i].submenu).map_or(Hit::Nothing, Hit::Into),
-            Key::Enter => pick,
-            Key::Text(t) if t == " " && plain => pick,
-            Key::Tab if list.kind == Kind::Options => Hit::Close,
-            Key::Tab => self.go(list.step(held, !ev.mods.shift)),
-            Key::Down => self.go(list.step(held, true)),
-            Key::Up => self.go(list.step(held, false)),
-            Key::Home => self.go(list.first()),
-            Key::End => self.go(list.last()),
-            _ => Hit::Nothing,
-        }
+        let step = match &ev.key {
+            Key::Escape => return out,
+            Key::Left if menu && plain => return out,
+            Key::Right if menu && plain => return held.filter(|&i| list.items[i].submenu).map_or(Hit::Nothing, Hit::Into),
+            Key::Enter => return self.pick(held, list),
+            Key::Text(t) if t == " " && plain => return self.pick(held, list),
+            Key::Tab if list.kind == Kind::Options => return Hit::Close,
+            Key::Tab if ev.mods.shift => NavStep::Up,
+            Key::Tab | Key::Down => NavStep::Down,
+            Key::Up => NavStep::Up,
+            Key::Home => NavStep::Home,
+            Key::End => NavStep::End,
+            _ => return Hit::Nothing,
+        };
+        // Past an end a menu goes round, and a field's options stay where they are.
+        self.at = std::mem::take(&mut self.at).wrap(list.kind != Kind::Options);
+        let to = self.at.step(step, list.items.len(), |i| list.off(i));
+        self.go(to)
+    }
+
+    fn pick(&self, held: Option<usize>, list: &List) -> Hit {
+        let first = || list.first().filter(|_| list.kind == Kind::Menu);
+        held.or_else(first).map_or(Hit::Nothing, Hit::Pick)
     }
 
     fn go(&mut self, to: Option<usize>) -> Hit {
         let Some(i) = to else { return Hit::Nothing };
-        self.held = Some(i);
+        self.at.set_active(Some(i));
         Hit::Moved(i)
     }
 }
@@ -327,9 +323,19 @@ mod tests {
         assert_eq!((typed(&mut keys, "mu", 9.0), typed(&mut keys, "zz", 20.0), keys.held()), (Hit::Nothing, Hit::Nothing, Some(2)));
         // A space that goes on with no word picks, as it always did.
         assert_eq!((typed(&mut keys, "m", 30.0), typed(&mut keys, " ", 30.1)), (Hit::Moved(2), Hit::Pick(2)));
-        // With ⌘ held it is a shortcut, not a letter.
-        let cmd = KeyEvent { key: Key::Text("l".into()), mods: Mods { cmd: true, ..Mods::default() } };
-        assert_eq!(ListKeys::default().press(&cmd, 0.0, &list()), Hit::Nothing);
+    }
+
+    #[test]
+    fn a_chord_means_nothing_and_a_list_glanced_at_has_only_the_arrows() {
+        let list = || List::pull_down([Item { words: "a", ..Item::default() }]);
+        for mods in [Mods { cmd: true, ..Mods::default() }, Mods { alt: true, ..Mods::default() }, Mods { ctrl: true, ..Mods::default() }] {
+            for key in [Key::Down, Key::Enter, Key::Escape, Key::Text("a".into())] {
+                assert_eq!(ListKeys::on(0).press(&KeyEvent { key, mods }, 0.0, &list()), Hit::Nothing);
+            }
+        }
+        for (key, hit) in [(Key::Down, Hit::Moved(0)), (Key::Enter, Hit::Pick(0)), (Key::Escape, Hit::Close), (Key::Tab, Hit::Nothing), (Key::Home, Hit::Nothing), (Key::Text("a".into()), Hit::Nothing)] {
+            assert_eq!(ListKeys::on(0).press(&ev(key), 0.0, &list().glanced(true)), hit);
+        }
     }
 
     #[test]

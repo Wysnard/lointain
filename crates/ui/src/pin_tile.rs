@@ -4,7 +4,7 @@
 use rune::{Color, El, el, icon, row};
 
 use crate::sidebar::{PAD, active_fill, hover, pin_fill};
-use crate::tab_row::{keys_on, number_text};
+use crate::tab_row::{keys_on, number_text, private_mark};
 use crate::{Edges, Look, icons};
 
 /// The least a tile's cell is wide, its room included: how many fit in a row follows from it.
@@ -20,13 +20,14 @@ pub struct PinTile<'a> {
     chosen: bool,
     asleep: bool,
     keys: bool,
-    private: Option<Color>,
+    private: bool,
+    half: bool,
 }
 
 impl<'a> PinTile<'a> {
     /// A tile at rest.
     pub fn new(l: &'a Look) -> Self {
-        PinTile { l, active: false, chosen: false, asleep: false, keys: false, private: None }
+        PinTile { l, active: false, chosen: false, asleep: false, keys: false, private: false, half: false }
     }
 
     /// Its page is on screen: lifted white, or ringed in the Space's colour in the dark.
@@ -53,9 +54,15 @@ impl<'a> PinTile<'a> {
         self
     }
 
-    /// The private Space's colour, while it is the one on screen: its tile is ringed in it.
-    pub fn private(mut self, mark: Option<Color>) -> Self {
-        self.private = mark;
+    /// It is in the private Space: on screen, it is ringed in that Space's colour.
+    pub fn private(mut self, private: bool) -> Self {
+        self.private = private;
+        self
+    }
+
+    /// Half of the tile of a pair that is on screen together, on the pair's own tray.
+    pub fn half(mut self, half: bool) -> Self {
+        self.half = half;
         self
     }
 
@@ -79,33 +86,34 @@ impl<'a> PinTile<'a> {
         row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted))
     }
 
-    /// The tile's look on a shell of the caller's, such as half of a pair. `rest` is the wash when
-    /// it is pointed at.
-    pub fn dress(&self, shell: El, rest: Color) -> El {
-        let l = self.l;
-        let t = match (self.active, self.chosen) {
-            (true, _) if l.dark || self.private.is_some() => {
-                let m = self.private.unwrap_or(l.space);
-                shell.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7))
-            }
-            (true, _) => shell.fill(active_fill()).shade(l.shadow_tab).edge(l.border_tab),
-            (_, true) => shell.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) }),
-            _ => shell.hover_fill(rest),
-        };
-        if self.keys { keys_on(t, l, self.active) } else { t }
-    }
-
     /// The tile, with `parts` in it. One that is `None` is left out.
     pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
         let l = self.l;
-        let fill = match (self.asleep, l.dark) {
-            (true, true) => l.wash(0.03),
-            (true, false) => pin_fill(l).alpha(pin_fill(l).a * 0.45),
-            (false, true) => l.wash(0.06),
-            (false, false) => pin_fill(l),
+        let t = row().center().children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
+        let t = if self.half {
+            t.w(0.0).grow(1.0).h_full().radius((l.t.radius.control - 1.0).max(2.0))
+        } else {
+            t.h(PIN_H).w_full().radius(l.t.radius.control).fill(match (self.asleep, l.dark) {
+                (true, true) => l.wash(0.03),
+                (true, false) => pin_fill(l).alpha(pin_fill(l).a * 0.45),
+                (false, true) => l.wash(0.06),
+                (false, false) => pin_fill(l),
+            })
         };
-        let shell = row().center().children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>()).h(PIN_H).w_full().radius(l.t.radius.control).fill(fill);
-        self.dress(shell, if l.dark { l.wash(0.10) } else { hover(l) })
+        let t = match (self.active, self.chosen) {
+            (true, _) if l.dark || self.private => {
+                let m = if self.private { private_mark(l) } else { l.space };
+                t.fill(m.alpha(0.22)).border(1.5, m.alpha(0.7))
+            }
+            (true, _) => t.fill(active_fill()).shade(l.shadow_tab).edge(l.border_tab),
+            (_, true) => t.fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }).border(1.0, if l.dark { l.accent.alpha(0.55) } else { l.ink.alpha(0.14) }),
+            _ => t.hover_fill(match (l.dark, self.half) {
+                (true, _) => l.wash(0.10),
+                (false, true) => Color::WHITE.alpha(0.52),
+                (false, false) => hover(l),
+            }),
+        };
+        if self.keys { keys_on(t, l, self.active) } else { t }
     }
 }
 

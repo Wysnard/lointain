@@ -1029,8 +1029,9 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
 
 // ---- Stepping & placement -----------------------------------------------------------------------
 
-fn first_enabled(list: &[Entry]) -> usize {
-    list.iter().position(|e| e.enabled).unwrap_or(0)
+/// `list` as the keys see it.
+fn lines(list: &[Entry]) -> List<'_> {
+    List::menu(list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu }))
 }
 
 pub fn menu_width(win_w: f32) -> f32 {
@@ -1194,7 +1195,7 @@ impl State {
         let Some(mut menu) = self.page_menu.take() else { return };
         menu.section = section;
         let list = entries(self, &menu);
-        menu.keys = ListKeys::on(first_enabled(&list));
+        menu.keys = ListKeys::on(lines(&list).first().unwrap_or(0));
         self.page_menu = Some(menu);
         tx.animated();
     }
@@ -1414,8 +1415,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_page_menu(tx);
         return true;
     }
-    let items = list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu });
-    let hit = menu.keys.press(ev, tx.clock(), &List::menu(items).nested(menu.section != Section::Root));
+    let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(menu.section != Section::Root));
     s.page_menu = Some(menu);
     match hit {
         Hit::Moved(i) => {
