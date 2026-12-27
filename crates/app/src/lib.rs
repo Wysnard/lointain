@@ -1524,9 +1524,11 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Main window focus changes: cancels any pending peek reveal or hides a visible peek card when
-/// Lointain loses app activation.
+/// Lointain loses app activation. The welcome looks at the person's agent when they come back.
 pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
-    if !focused {
+    if focused {
+        welcome::came_back(s);
+    } else {
         sidebar_keys::on_window_blur(s, tx);
         if s.link_status.clear() {
             tx.instant();

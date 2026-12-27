@@ -1084,6 +1084,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-setup", |s| demo_agent_setup(s, Found::NotInstalled, false)),
     ("welcome-setup-waiting", |s| demo_agent_setup(s, Found::NotInstalled, true)),
     ("welcome-setup-sign-in", |s| demo_agent_setup(s, Found::SignedOut, false)),
+    ("welcome-setup-looking", |s| {
+        demo_agent_setup(s, Found::Ready, false);
+        s.welcome.agent = Setup::default();
+    }),
+    ("welcome-setup-unsure", |s| demo_agent_setup(s, Found::Unsure, false)),
+    ("welcome-setup-trouble", |s| {
+        demo_agent_setup(s, Found::NotInstalled, false);
+        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+    }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);

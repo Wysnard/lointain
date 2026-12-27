@@ -542,7 +542,12 @@ pub fn check(given: Option<&Path>) -> Found {
         let settings = carried_settings().and_then(|s| dir.private("settings.json", &s).ok());
         let mut env = claude_code::env(&program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
         env.push((MARKER.into(), marker.clone()));
-        asked_signed_in(&program, settings.as_deref(), &env, &dir.0.join("work"), &marker, &Handle::default(), &mut vec![]).ok()?
+        let mut alive = vec![];
+        let said = asked_signed_in(&program, settings.as_deref(), &env, &dir.0.join("work"), &marker, &Handle::default(), &mut alive);
+        if !alive.is_empty() {
+            eprintln!("lointain: processes of a look at the agent would not end: {alive:?}");
+        }
+        said.ok()?
     };
     Found::of(true, ask())
 }

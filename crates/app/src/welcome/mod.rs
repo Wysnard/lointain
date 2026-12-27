@@ -164,7 +164,7 @@ impl DemoView {
 }
 
 /// What statement the welcome makes about the person's own agent, wherever it offers it.
-pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to the agent you already have. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. It is told to ask before it pays, books or sends.";
+pub const AGENT_STATEMENT: &str = "Type a task and press ⌥↵ to hand it to your own agent. It works in your Space, with the accounts you are signed in to there. It can read and act on those pages, and send what it reads to other sites. It is told to ask before it pays, books or sends.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RevealKind {
@@ -634,6 +634,9 @@ impl State {
         self.welcome.open = true;
         self.welcome.step = Step::Welcome;
         self.welcome.demo = DemoView::Command;
+        // What it knew may be long past: a sign-out since then would still read as ready.
+        self.welcome.agent = Setup::default();
+        self.welcome.agent_trouble = None;
         self.open_menu.close();
         self.welcome.trigger_reveal(RevealKind::Command);
         self.engine.send(lointain_engine::Command::ClosePopover);
@@ -788,8 +791,13 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
         BgMessage::Agent(found) => {
+            let news = s.welcome.agent.waiting() && found == Found::Ready;
             if found == Found::Ready {
                 s.welcome.agent_trouble = None;
+            }
+            if news && s.welcome.step == Step::Agent {
+                // The person is back from Terminal: the picture moves too.
+                s.welcome.trigger_reveal(RevealKind::StepCard);
             }
             return s.welcome.agent.answered(found);
         }
@@ -860,8 +868,9 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     if step == Step::Ready && !s.welcome.checked_default_browser && s.dir.as_os_str() != "/nonexistent" {
         start_default_browser_check(s);
     }
-    // Asked a step early, so the agent's own step opens with the answer.
-    if matches!(step, Step::MakeItYours | Step::Agent) && s.config.agents.ask && !s.welcome.agent.ready() {
+    // From a step early, so the agent's own step opens with the answer; and each time, because a
+    // sign-in or a sign-out happens elsewhere.
+    if step != Step::Welcome {
         look_at_agent(s);
     }
     if prev != step {
@@ -894,9 +903,16 @@ fn select_demo(s: &mut State, demo: DemoView, tx: &mut Tx) {
     commit_motion(s, tx);
 }
 
+/// Lointain has the keys again: the person may have set their agent up meanwhile.
+pub(crate) fn came_back(s: &mut State) {
+    if s.welcome.open && matches!(s.welcome.step, Step::Agent | Step::Ready) {
+        look_at_agent(s);
+    }
+}
+
 /// Looks at the person's agent unless a look is under way. Previews and tests have no agent.
 fn look_at_agent(s: &mut State) {
-    if s.tasks.starter.is_some() && s.welcome.agent.look() {
+    if s.config.agents.ask && s.tasks.starter.is_some() && s.welcome.agent.look() {
         start_agent_look(s);
     }
 }
@@ -1192,6 +1208,28 @@ mod tests {
                 footer_rects.push(footer);
                 next_rects.push(next);
                 panel_rects.push(panel);
+            }
+
+            // Every state of the agent's step fits its page, with the footer where it was.
+            let mut states: Vec<(Setup, Option<&'static str>)> = vec![(Setup::default(), None)];
+            for f in [Found::NotInstalled, Found::SignedOut, Found::Unsure, Found::Ready] {
+                states.extend([(Setup::seeded(Some(f), false), None), (Setup::seeded(Some(f), f != Found::Ready), None)]);
+            }
+            states.push((Setup::seeded(Some(Found::NotInstalled), false), Some(crate::agent_task::NO_TERMINAL_INSTALL)));
+            for (agent, trouble) in states {
+                let mut s = State::demo();
+                s.welcome.seed_demo(Step::Agent);
+                (s.welcome.agent, s.welcome.agent_trouble) = (agent.clone(), trouble);
+                crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+                let mut rt = App::new(crate::spec()).headless_runtime(size, Env::new(true, 1.0));
+                rt.frame(0.0);
+                rt.frame(1.0 / 60.0);
+                let (body, article) = (rect_of(&rt, "welcome-setup").unwrap(), rect_of(&rt, "welcome-article").unwrap());
+                assert!(body[1] + body[3] <= article[1] + article[3] + 0.5, "{agent:?} {size:?}: {body:?} in {article:?}");
+                assert_eq!(rect_of(&rt, "welcome-footer").unwrap(), footer_rects[0], "{agent:?} {size:?}");
+                let title = text_of(&rt, "welcome-setup-title").unwrap();
+                assert_eq!(title == "Your agent is ready", agent.ready());
+                assert_eq!(rect_of(&rt, "welcome-setup-btn").is_some(), agent.need().is_some(), "one button while something is missing");
             }
 
             // Fixed footer invariant: zero movement between Welcome, Make it yours, and Ready to browse.
@@ -1592,6 +1630,15 @@ mod tests {
         panic!("the look never ended");
     }
 
+    /// Goes to `step` by its name in the header, and waits for the look that starts.
+    fn go(rt: &mut Runtime<State>, step: Step) {
+        let i = Step::ALL.iter().position(|s| *s == step).unwrap();
+        rt.frame(1.0 / 60.0);
+        click_key(rt, &format!("welcome-step-{i}"));
+        looked(rt);
+        assert_eq!(rt.state.welcome.step, step);
+    }
+
     /// The script the button had made, checked and thrown away.
     fn script(rt: &mut Runtime<State>, has: &str) {
         let path = rt.state.tasks.sign_in.take().expect("a script, and no Terminal in a test");
@@ -1624,7 +1671,7 @@ mod tests {
         assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
         assert!(rt.state.welcome.agent.waiting(), "the sign-in comes in the same window");
         click_key(&mut rt, "welcome-setup-btn");
-        script(&mut rt, " auth login\n");
+        script(&mut rt, " auth login;");
         rt.frame(3.1);
         looked(&mut rt);
         assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Set up your agent"), "still signed out, whatever was pressed");
@@ -1654,6 +1701,17 @@ mod tests {
         looked(&mut rt);
         assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
 
+        // The last page tells what is so, not what was hoped.
+        click_key(&mut rt, "welcome-next");
+        looked(&mut rt);
+        let said = |rt: &Runtime<State>| ["Ready", "Installed", "Not signed in", "Not set up"].into_iter().filter(|w| all_texts(rt).iter().any(|t| t == w)).collect::<Vec<_>>();
+        assert_eq!(said(&rt), ["Not signed in"]);
+        for (found, word) in [(Found::NotInstalled, "Not set up"), (Found::Unsure, "Installed"), (Found::Ready, "Ready"), (Found::SignedOut, "Not signed in")] {
+            assert_eq!(view::agent_summary(&Setup::seeded(Some(found), false)), word);
+        }
+        click_key(&mut rt, "welcome-back");
+        looked(&mut rt);
+
         // Nobody waits: no process and no redraw.
         let asked = stub.asked();
         for _ in 0..40 {
@@ -1665,22 +1723,33 @@ mod tests {
         assert_eq!(stub.asked(), asked);
 
         click_key(&mut rt, "welcome-setup-btn");
-        script(&mut rt, " auth login\n");
-        assert!(rect_of(&rt, "welcome-setup-again").is_none());
+        script(&mut rt, " auth login;");
         rt.frame(lointain_core::agent_setup::WAIT + 1.0);
         looked(&mut rt);
         assert!(!rt.state.welcome.agent.waiting(), "it gives up");
-        // They signed in after that, and say so.
+        // They signed in after that: it looks as soon as they are back in its window.
         std::fs::write(stub.0.join("in"), "").unwrap();
-        click_key(&mut rt, "welcome-setup-again");
+        rt.update(|s, tx| crate::on_focus(s, false, tx));
+        assert!(!rt.state.welcome.agent.looking());
+        rt.update(|s, tx| crate::on_focus(s, true, tx));
         looked(&mut rt);
+        assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Your agent is ready"));
+
+        // Signed out since: opened again, it does not go by what it knew.
+        std::fs::remove_file(stub.0.join("in")).unwrap();
+        rt.state.open_welcome();
+        assert_eq!(rt.state.welcome.agent.found(), None);
+        go(&mut rt, Step::Agent);
+        assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
+        // And signed in, then out, with the page open: entering a step looks again.
+        std::fs::write(stub.0.join("in"), "").unwrap();
+        go(&mut rt, Step::Ready);
         assert!(rt.state.welcome.agent.ready());
+        std::fs::remove_file(stub.0.join("in")).unwrap();
+        go(&mut rt, Step::Agent);
+        assert!(!rt.state.welcome.agent.ready());
 
         // Closing the welcome in the middle of a wait ends it.
-        rt.state.welcome.agent = Setup::default();
-        std::fs::remove_file(stub.0.join("in")).unwrap();
-        look_at_agent(&mut rt.state);
-        looked(&mut rt);
         rt.state.welcome.agent.sent(0.0);
         click_key(&mut rt, "welcome-skip");
         assert!(!rt.state.welcome.agent.waiting() && rt.state.welcome.bg_jobs.is_empty());

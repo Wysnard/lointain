@@ -289,7 +289,7 @@ fn the_sign_in_script_runs_claude_s_own_login_and_quotes_its_path() {
     let s = sign_in_script(Path::new("/Users/o'k/.local/bin/claude"), Some("/c d"));
     assert!(s.starts_with("#!/bin/sh\n"));
     assert!(s.contains("export CLAUDE_CONFIG_DIR='/c d'\n"));
-    assert!(s.contains("'/Users/o'\\''k/.local/bin/claude' auth login\n"), "{s}");
+    assert!(s.contains("'/Users/o'\\''k/.local/bin/claude' auth login;"), "{s}");
     assert!(!sign_in_script(Path::new("/bin/claude"), None).contains("export"));
 }
 
@@ -341,17 +341,26 @@ fn the_install_script_asks_first_then_installs_then_signs_in() {
     assert_eq!(read(&home, "asked").as_deref(), Some("https://claude.ai/install.sh\n"));
     assert_eq!(read(&home, "ran").as_deref(), Some("auth login\n"));
 
-    // The window closed instead of Return: nothing was fetched.
-    let (_, ok, home) = install("no", "", Some(good));
-    assert!(!ok && read(&home, "asked").is_none());
+    // The window closed, or any word instead of Return: nothing was fetched.
+    for typed in ["", "n\n", "no\n", "y\n"] {
+        let (_, ok, home) = install("no", typed, Some(good));
+        assert!(!ok && read(&home, "asked").is_none(), "{typed:?}");
+    }
+
+    // It installed and then complained: what is there is what counts.
+    let (_, ok, home) = install("grumbles", "\n", Some(&format!("{good}; exit 1")));
+    assert!(ok && read(&home, "ran").as_deref() == Some("auth login\n"));
+    // A sign-in that failed is not told as done.
+    let (said, ok, _) = install("refused", "\n", Some("mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\nexit 1\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\""));
+    assert!(!ok && said.contains("did not finish") && !said.contains("All done"), "{said}");
 
     // No network, an installer that fails, one that installs nothing: it says so, and no sign-in.
     for (tag, installer) in [("offline", None), ("fails", Some("exit 3")), ("nothing", Some("true"))] {
         let (said, ok, home) = install(tag, "\n", installer);
         assert!(!ok && said.contains("Claude Code was not installed") && said.contains(INSTALL_URL), "{tag}: {said}");
-        assert!(read(&home, "ran").is_none() && !said.contains("When you are signed in"), "{tag}");
+        assert!(read(&home, "ran").is_none() && !said.contains("All done"), "{tag}");
     }
-    for tag in ["yes", "no", "offline", "fails", "nothing"] {
+    for tag in ["yes", "no", "grumbles", "refused", "offline", "fails", "nothing"] {
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("lointain-install-{tag}-{}", std::process::id())));
     }
 }

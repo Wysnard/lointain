@@ -712,12 +712,15 @@ pub fn open_sign_in(s: &mut State) -> Result<(), &'static str> {
         .map_err(|_| "Terminal did not open. Run “claude auth login” there yourself.")
 }
 
+/// Said when Terminal could not be opened for the installer.
+pub const NO_TERMINAL_INSTALL: &str = "Terminal did not open. See code.claude.com/docs/en/setup to install Claude Code yourself.";
+
 /// Opens Terminal on Claude Code's own installer, which waits there for the person's Return, then
 /// on its sign-in. Or why it could not be shown.
 pub fn open_install(s: &mut State) -> Result<(), &'static str> {
     let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
     open_in_terminal(s, "Agent setup.command", &claude_code::install_script(config.as_deref()))
-        .map_err(|_| "Terminal did not open. See code.claude.com/docs/en/setup to install Claude Code yourself.")
+        .map_err(|_| NO_TERMINAL_INSTALL)
 }
 
 /// Writes `script` where only this user can read it and has Terminal run it.

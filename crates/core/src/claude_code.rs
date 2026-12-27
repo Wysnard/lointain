@@ -220,10 +220,14 @@ fn script_head(what: &str, config_dir: Option<&str>) -> String {
     format!("#!/bin/sh\n# Opened by Lointain: {what}.\nhere=$(dirname \"$0\")\ntrap 'case \"$here\" in */{SCRIPT_DIR}*) rm -rf -- \"$here\" ;; esac' EXIT\ntrap 'exit 1' HUP INT TERM\n{export}")
 }
 
-const SCRIPT_END: &str = "echo\necho 'When you are signed in, close this window and go back to Lointain.'\n";
+/// Claude Code's own sign-in, and what to do once it ends.
+fn script_sign_in(program: &str) -> String {
+    format!("if {program} auth login; then\n  echo\n  echo 'All done. Close this window and go back to Lointain.'\nelse\n  echo\n  echo 'The sign-in did not finish. Start it again from Lointain.'\n  exit 1\nfi\n")
+}
 
 /// A script Terminal runs to install Claude Code with its own installer, then show its own sign-in.
-/// It says what it is about to run and waits for Return: nothing is downloaded before that.
+/// It says what it is about to run and waits for Return: nothing is downloaded before that, nor after
+/// any other answer.
 pub fn install_script(config_dir: Option<&str>) -> String {
     let head = script_head("Claude Code's own installer, then its own sign-in", config_dir);
     format!(
@@ -231,26 +235,29 @@ pub fn install_script(config_dir: Option<&str>) -> String {
 echo 'It downloads and runs the official installer: {INSTALLER}'
 echo
 printf 'Press Return to install it, or close this window to leave it. '
-read -r _ || exit 1
-echo
-if curl -fsSL {INSTALLER} -o \"$here/install.sh\" && [ -s \"$here/install.sh\" ] && bash \"$here/install.sh\"; then
-  claude=\"$HOME/.local/bin/claude\"
-  [ -x \"$claude\" ] || claude=$(command -v claude)
+read -r answer || exit 1
+if [ -n \"$answer\" ]; then
+  echo 'Nothing was installed. You can close this window.'
+  exit 1
 fi
+echo
+curl -fsSL {INSTALLER} -o \"$here/install.sh\" && [ -s \"$here/install.sh\" ] && bash \"$here/install.sh\"
+claude=\"$HOME/.local/bin/claude\"
+[ -x \"$claude\" ] || claude=$(command -v claude)
 if [ -z \"$claude\" ]; then
   echo
   echo 'Claude Code was not installed. Other ways to install it: {INSTALL_URL}'
   exit 1
 fi
 echo
-\"$claude\" auth login
-{SCRIPT_END}"
+{}",
+        script_sign_in("\"$claude\"")
     )
 }
 
 /// A script Terminal runs to show Claude Code's own sign-in.
 pub fn sign_in_script(program: &Path, config_dir: Option<&str>) -> String {
-    format!("{}{} auth login\n{SCRIPT_END}", script_head("Claude Code's own sign-in", config_dir), quote(&program.display().to_string()))
+    script_head("Claude Code's own sign-in", config_dir) + &script_sign_in(&quote(&program.display().to_string()))
 }
 
 /// The task as the first and only message.

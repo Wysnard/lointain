@@ -57,13 +57,13 @@ note = "The picture takes the colour at once, so people see what a Space's colou
 name = "Set up the agent"
 scene = "welcome-setup"
 mark = "welcome-setup-btn"
-note = "It looks for Claude Code on this Mac and says what is missing. One button opens Terminal, which asks before it installs anything and then signs the person in. Continue goes on without it."
+note = "It looks for Claude Code on this Mac and says what is missing. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
 
 [[journey.row.step]]
 name = "Finish in Terminal"
 scene = "welcome-setup-waiting"
 mark = "welcome-setup-say"
-note = "Claude Code installs and signs in by itself, in Terminal. Lointain never sees the login and looks every three seconds, for ten minutes at most."
+note = "Claude Code installs and signs in by itself, in Terminal. Lointain never sees the login and looks every three seconds, for ten minutes at most, and whenever the person comes back to its window."
 
 [[journey.row.step]]
 name = "The agent is ready"
@@ -1137,7 +1137,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
-"welcome-setup" = ["welcome-setup-sign-in"]
+"welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "bar-complete" = ["bar", "bar-pdf"]
 "bar-suggest" = ["bar-search", "bar-command", "bar-command-held", "bar-keys", "bar-scope-search", "bar-scope-search-carried", "bar-scope-search-query", "bar-long-scoped"]

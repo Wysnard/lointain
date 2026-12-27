@@ -275,8 +275,14 @@ fn step_footer(s: &State, lay: Layout) -> El {
     };
 
     let is_finish = step == Step::Ready;
-    let next_label = if is_finish { "Start browsing" } else { "Continue" };
-    let next_btn = Button::new(&air(), next_label).large().primary().trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
+    // While the agent's step has something to do, that is the page's black button, not going on.
+    let to_do = step == Step::Agent && s.welcome.agent.need().is_some();
+    let next_label = match () {
+        () if is_finish => "Start browsing",
+        () if to_do && !s.welcome.agent.waiting() => "Set up later",
+        () => "Continue",
+    };
+    let next_btn = Button::new(&air(), next_label).large().primary_if(!to_do).trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
         if is_finish {
             s.finish_welcome();
             tx.animated();
@@ -750,7 +756,11 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
         .color(color("#171717"))
         .wrap();
-    let subtitle = text("Lointain works with Claude Code, by Anthropic. It runs on your Mac, with your own Claude account.")
+    let subtitle = text(if ready {
+        "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
+    } else {
+        "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account."
+    })
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
         .color(color("#646468"))
         .wrap()
@@ -779,7 +789,8 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         None => None,
         Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done")),
         Some(_) => Some(
-            Button::new(l, if waiting { "Open Terminal again" } else { "Set up…" })
+            Button::new(&air(), if waiting { "Open Terminal again" } else { "Set up…" })
+                .primary_if(!waiting)
                 .press(|s: &mut State, tx: &mut rune::Tx| {
                     set_up_agent(s, tx.clock());
                     tx.animated();
@@ -789,7 +800,9 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     };
     let note = match found {
         None => "Looking for it on this Mac…",
+        Some(Found::NotInstalled) if waiting => "Setting up in Terminal…",
         Some(Found::NotInstalled) => "Not on this Mac yet",
+        Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
         Some(Found::SignedOut) => "Installed, not signed in yet",
         Some(Found::Unsure) => "Installed, but it did not say if it is signed in",
         Some(Found::Ready) => "Installed and signed in",
@@ -803,37 +816,21 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         "Finish in the Terminal window. This page updates by itself.".into()
     } else {
         match setup.need() {
-            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in. You can also do this later.".into(),
-            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login. You can also do this later.".into(),
+            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.".into(),
+            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login.".into(),
             None => String::new(),
         }
     };
     let trouble = s.welcome.agent_trouble.is_some();
-    let mut foot = row().w_full().py(row_py).gap(12.0).child(
+    let foot = el().w_full().py(row_py).child(
         text(say)
             .key("welcome-setup-say")
             .role("status")
             .font(note_font.clone())
             .color(if trouble { l.danger_tone().ink } else if waiting { color("#171717") } else { grey })
             .wrap()
-            .grow(1.0)
-            .min_w(0.0),
+            .w_full(),
     );
-    if setup.need().is_some() && !waiting {
-        let looking = setup.looking();
-        foot = foot.child(
-            Button::new(&air(), if looking { "Checking…" } else { "Check again" })
-                .small()
-                .quiet()
-                .disabled(looking)
-                .press(|s: &mut State, tx: &mut rune::Tx| {
-                    look_at_agent(s);
-                    tx.animated();
-                })
-                .key("welcome-setup-again")
-                .shrink_by(0.0),
-        );
-    }
 
     // Ready, the last row is what to do with it.
     let last = if ready {
@@ -866,7 +863,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
 }
 
 /// What the last step's summary says of the agent.
-fn agent_summary(setup: &Setup) -> &'static str {
+pub(super) fn agent_summary(setup: &Setup) -> &'static str {
     match setup.found() {
         None if setup.looking() => "Checking…",
         Some(Found::Ready) => "Ready",
@@ -956,7 +953,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
         list = list.child(imp);
     }
     if s.config.agents.ask {
-        let mark = crate::icons::agent_el(l, lointain_core::claude_code::NAME, 18.0);
+        let mark = crate::icons::agent_el(l, lointain_core::claude_code::NAME, 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
         list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }
     list = list.child(summary_line(
