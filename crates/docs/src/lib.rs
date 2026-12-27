@@ -502,7 +502,7 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
     match slug {
         "sidebar" => [
             // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
-            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
+            &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
             // Usage, then the addresses.
             &["LOCK", "PLUS", GLOBE, GLOBE],
             &["LOCK", "SEARCH"],
@@ -518,8 +518,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         ]
         .concat(),
         "tab-row" => [
-            // Usage, the states, then a kept tab.
-            &[GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "MINUS"][..],
+            // Usage, the states, then a kept tab, and one that wandered off.
+            &[GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, "MINUS", GLOBE, "RETURN_ORIGIN", "MINUS"][..],
             // With ⌘ held, asleep, and the one to try, whose close button has a name.
             &[GLOBE; 3],
         ]

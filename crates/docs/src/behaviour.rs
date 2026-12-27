@@ -746,8 +746,6 @@ fn sidebar() {
     assert!(named(&rt, "Tide").is_none() && page(&rt) != "Tide");
     click(&mut rt, "Recipes");
     assert!(named(&rt, "Mushroom risotto").is_none(), "folded");
-    click(&mut rt, "Stop keeping Hacker News");
-    assert!(named(&rt, "Stop keeping Hacker News").is_none());
     click(&mut rt, "New tab");
     assert_eq!(page(&rt), "Zoom Earth");
     click(&mut rt, "Space Italy trip");

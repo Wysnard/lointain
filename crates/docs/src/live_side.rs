@@ -13,7 +13,7 @@ use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::pin_tile::{self, PinTile};
 use lointain_ui::sidebar::{self, Sidebar};
 use lointain_ui::space_dot::{self, SpaceDot};
-use lointain_ui::tab_row::{self, Mark, TabRow};
+use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::{Look, icons};
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, col, el, row, spacer, text};
 
@@ -403,22 +403,13 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
     let (on, kept) = (sp.active == Some(id), sp.is_preserved(id));
     let name = t.label();
     let line = TabRow::new(l).active(on).pointed(v.tab == Some(id)).kept(kept).open(t.open).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
-    let mark = line.mark().map(|mark| match line.mark_does() {
-        Mark::None => mark,
-        Mark::Keep => does(mark, format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
-            let _ = v.b.keep_tab(id);
-        }),
-        Mark::Release | Mark::Back => does(mark, format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
-            let _ = v.b.release_tab(id);
-        }),
-    });
     let end = v.number(id).and_then(|keys| line.number(&keys)).or_else(|| {
         Some(does(line.close()?, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
             let _ = v.b.close_page(id);
         }))
     });
     let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-    let r = line.view([mark, line.title(icon, name.clone()), end]);
+    let r = line.view([line.title(icon, name.clone()), end]);
     let said = if v.asleep(id) { format!("{name}, asleep") } else { name };
     Some(tab_row::cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
 }

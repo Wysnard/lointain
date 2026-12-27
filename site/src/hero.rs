@@ -560,9 +560,9 @@ fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool,
 
 /// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
 fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
-    // The browser's tab row; shorter on phones, where the mark slot's room goes to the title.
+    // The browser's tab row; shorter on phones.
     let line = TabRow::new(ul).active(active);
-    let r = line.view([if bp.phone() { Some(el()) } else { line.mark() }, line.title(site_mark(variant, tint, look, 16.0), title)]);
+    let r = line.view([line.title(site_mark(variant, tint, look, 16.0), title)]);
     let r = if bp.phone() { r.h(28.0) } else { r };
     r.key(key)
         .cursor(Cursor::Pointer)
