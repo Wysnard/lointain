@@ -41,6 +41,8 @@ async function read(request) {
 }
 
 async function take(request, env) {
+  // Lointain names no origin, and a browser always does: no web page can have its visitors write here.
+  if (request.headers.has("Origin")) return no(403, "not from a page");
   // The address is only counted, for a minute, and never stored.
   const from = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (!(await env.SENDER.limit({ key: from })).success) return no(429, "too many reports");

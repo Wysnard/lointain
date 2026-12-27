@@ -106,6 +106,16 @@ fn not_now_is_not_never() {
     assert!(says(&rt, "and an idea") && !has_key(&rt, "report-kind-crash"));
 }
 
+/// With the offer still on screen, the keys reach the crash by way of the command.
+#[test]
+fn the_command_reaches_a_crash_on_offer() {
+    let mut rt = after_crash(accept);
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    click(&mut rt, "report-kind-crash");
+    assert!(says(&rt, "Lointain crashed") && has_key(&rt, "report-note"));
+}
+
 #[test]
 fn the_offer_closed_says_where_the_crash_went() {
     let mut rt = after_crash(accept);
@@ -239,6 +249,9 @@ fn a_crashed_tab_offers_a_report_that_names_no_page() {
     let key = rt.elements().iter().find_map(|e| e.key.clone().filter(|k| k.starts_with("recovery-report-"))).expect("the button");
     click(&mut rt, &key);
     type_text(&mut rt, "the page went");
+    click(&mut rt, "report-cancel");
+    click(&mut rt, &key);
+    assert!(says(&rt, "the page went"), "closed with words on it, they wait on its tab");
     click(&mut rt, "report-send");
     answered(&mut rt);
     let r = &sent("the page went")[0];

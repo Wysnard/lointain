@@ -1,28 +1,40 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- report::
-# defect: crates/app/src/report.rs:277 edit: another text is sent
+# defect: crates/app/src/report.rs:298 edit: another text is sent
 # exit: 101
-# digest: cd6f86ae7a29dda4
-FAIL  report-sent-as-shown. a planted defect made the check fail at crates/app/src/report.rs:277: edit: another text is sent (exit 101)
-running 10 tests
-...... 6/10
+# digest: 5529ca5fc61ce16e
+FAIL  report-sent-as-shown. a planted defect made the check fail at crates/app/src/report.rs:298: edit: another text is sent (exit 101)
+running 13 tests
+..... 5/13
 report::after_a_crash_a_report_is_offered_read_and_sent --- FAILED
+rune: unkeyed sibling shift under "inline-root/report-layer/report-card/report-form/#0" (4 -> 3 unkeyed children; reused "inline-root/report-layer/report-card/report-form/#0/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+... 9/13
+report::not_now_is_not_never --- FAILED
 ...
 failures:
 
 ---- report::after_a_crash_a_report_is_offered_read_and_sent stdout ----
 lointain: the last run crashed; a report is offered
 
-thread 'report::after_a_crash_a_report_is_offered_read_and_sent' (4698177) panicked at crates/app/tests/ui_flows/report.rs:84:5:
+thread 'report::after_a_crash_a_report_is_offered_read_and_sent' (4936565) panicked at crates/app/tests/ui_flows/report.rs:84:5:
 assertion `left == right` failed
   left: [Report { kind: Crash, note: "closed a split", email: "", text: "THE CRASH\nlointain 0.7.0\nlointain + 0x10" }]
  right: [Report { kind: Crash, note: "closed a split", email: "", text: "THE CRASH\nLointain 0.7.0\nlointain + 0x10" }]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
+---- report::not_now_is_not_never stdout ----
+lointain: the last run crashed; a report is offered
+
+thread 'report::not_now_is_not_never' (4936567) panicked at crates/app/tests/ui_flows/report.rs:102:5:
+assertion `left == right` failed
+  left: "THE CRASH\nlointain 0.7.0\nlointain + 0x10"
+ right: "THE CRASH\nLointain 0.7.0\nlointain + 0x10"
+
 
 failures:
     report::after_a_crash_a_report_is_offered_read_and_sent
+    report::not_now_is_not_never
 
-test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 504 filtered out; finished in 0.10s
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 504 filtered out; finished in 0.50s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -25,8 +25,14 @@
  },
  {
   "file": "crates/app/src/report.rs",
-  "find": "            for f in [RUNNING, PANIC, RECENT] {",
-  "replace": "            for f in [PANIC, RECENT] {",
+  "find": "        for f in [RUNNING, PANIC, RECENT] {",
+  "replace": "        for f in [PANIC, RECENT] {",
   "why": "a quit leaves the mark of a run"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "        let _ = std::fs::remove_file(s.dir.join(PANIC));",
+  "replace": "",
+  "why": "a panic it lived through counts at the next start"
  }
 ]

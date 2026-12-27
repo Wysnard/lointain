@@ -19,7 +19,7 @@
  },
  {
   "file": "crates/app/src/report.rs",
-  "find": "                close(s, tx);\n                s.notify_success",
+  "find": "                end(s, tx);\n                s.notify_success",
   "replace": "                s.notify_success",
   "why": "a sent report stays"
  }

@@ -311,6 +311,8 @@ pub struct Reports {
     /// for "Send feedback" to bring back.
     crash_aside: Option<Card>,
     words_aside: Option<Card>,
+    /// The same for a page that stopped working, for "Send a report" on its tab.
+    page_aside: Option<Card>,
     log: Option<Log>,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
@@ -332,7 +334,7 @@ pub struct Reports {
 impl Default for Reports {
     fn default() -> Self {
         Reports {
-            card: None, next: None, crash_aside: None, words_aside: None, log: None, crash: None, answer: None, panicked: Default::default(), sender: over_the_network, window: None, excluded: false, attached: false,
+            card: None, next: None, crash_aside: None, words_aside: None, page_aside: None, log: None, crash: None, answer: None, panicked: Default::default(), sender: over_the_network, window: None, excluded: false, attached: false,
             overlay_rect: None, measured: None, keys: false, wants_keys: false, took_keys: None, nowhere: TextEdit::new(""),
         }
     }
@@ -377,6 +379,8 @@ impl Reports {
                     self.next = Some(card);
                 }
             }
+            // The offer waits where one that was closed does: feedback can be about it.
+            Some(on) if on.kind == Kind::Crash && on.small => self.crash_aside = self.card.replace(card),
             Some(on) if on.kind == Kind::Crash => self.next = self.card.replace(card),
             _ => self.card = Some(card),
         }
@@ -396,7 +400,8 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
         s.notify("This build of Lointain cannot send feedback.");
         return;
     }
-    if !s.reports.card.as_ref().is_some_and(|c| c.kind.feedback()) {
+    // A card with words on it stays: closing it is the person's to do.
+    if !s.reports.card.as_ref().is_some_and(|c| c.kind.feedback() || c.written() || c.sending) {
         let card = s.reports.words_aside.take().unwrap_or_else(|| Card::new(Kind::Bug, rules::feedback_text(&setup())));
         s.reports.show(card);
     }
@@ -408,7 +413,11 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
 pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
     let Some(rec) = s.recovery.get(&id) else { return };
     let text = rules::page_text(rec.code, rec.error_name.as_deref(), &s.reports.recent(), unix_now(), &setup());
-    s.reports.show(Card::new(Kind::Page, text));
+    let mut card = Card::new(Kind::Page, text);
+    if let Some(c) = s.reports.page_aside.take() {
+        (card.note, card.email) = (c.note, c.email);
+    }
+    s.reports.show(card);
     take_keys(s, tx);
     tx.animated();
 }
@@ -439,6 +448,8 @@ fn close(s: &mut State, tx: &mut Tx) {
             s.reports.crash_aside = Some(c);
         } else if c.kind.feedback() && c.written() {
             s.reports.words_aside = Some(c);
+        } else if c.written() {
+            s.reports.page_aside = Some(c);
         }
     }
     end(s, tx);

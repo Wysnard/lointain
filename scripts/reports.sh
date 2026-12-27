@@ -25,7 +25,7 @@ url() {
 
 call() { # METHOD PATH [JSON]: the answer's body
   local base key out code
-  base=$(url)
+  base=$(url) || exit 1
   key=${LOINTAIN_REPORTS_KEY:-$(security find-generic-password -s "$item" -w 2>/dev/null || true)}
   [ -n "$key" ] || die "no key in the keychain ($item): only the Mac that ran setup can read the inbox"
   # The key goes in on a file descriptor, not on the command line, where any process could see it.
@@ -40,7 +40,7 @@ call() { # METHOD PATH [JSON]: the answer's body
 show_py='
 import json, sys, unicodedata
 from datetime import datetime
-def clean(s): return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in s)
+def clean(s): return "".join("    " if c == "\t" else c if c == "\n" or c.isprintable() else "?" for c in s)
 # Each line of theirs is marked, so none can pass for a line of this script.
 # Long ones are cut into rows, or a narrow window would wrap one onto a row with no mark.
 def rows(line, room=74):
@@ -159,6 +159,7 @@ case "$cmd" in
   delete)
     from=${1%%-*} to=${1##*-}; id "$from"; id "$to"
     # One of a range may be gone already: that is no reason to stop.
+    ((10#$from <= 10#$to)) || die "from the lower number to the higher"
     for ((n = 10#$from; n <= 10#$to; n++)); do
       if [ "$from" = "$to" ]; then call DELETE "/$n" >/dev/null; else (call DELETE "/$n" >/dev/null 2>&1) || { echo "Report $n was not there, or did not go." >&2; continue; }; fi
       echo "Report $n is gone."

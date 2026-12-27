@@ -71,6 +71,12 @@ test("what is not a report is refused", async () => {
   for (const path of ["/", "/reports/1/handled/x", "/reports/1%20OR%201", "/other"]) assert.equal((await call("GET", path, { key: KEY })).status, 404, path);
 });
 
+test("a web page cannot have its visitors write", async () => {
+  const { env } = setup();
+  const r = await inbox.fetch(new Request("https://x/reports", { method: "POST", headers: { Origin: "https://other.example" }, body: JSON.stringify(good) }), env);
+  assert.equal(r.status, 403);
+});
+
 test("a flood stops, by sender and by day", async () => {
   const { call, db, env } = setup();
   env.calm = false;
