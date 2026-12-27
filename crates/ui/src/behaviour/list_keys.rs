@@ -167,8 +167,11 @@ impl ListKeys {
             // A space starts no word, but goes on with one: "Last 7 days".
             let word = !t.trim().is_empty();
             let mut typed = self.typed.clone();
-            let found = if word || typed != TypeAhead::Idle { list.find(&typed.step(t, clock), held) } else { None };
-            if word || found.is_some() {
+            let so_far = if word || typed != TypeAhead::Idle { typed.step(t, clock) } else { String::new() };
+            let found = if so_far.is_empty() { None } else { list.find(&so_far, held) };
+            // In the middle of words no line starts with, it is not Return either.
+            let missed = !so_far.trim().is_empty() && list.find(so_far.trim_end(), held).is_none();
+            if word || found.is_some() || missed {
                 self.typed = typed;
                 return self.go(found);
             }
@@ -335,6 +338,9 @@ mod tests {
         // An arrow ends the word: the next letter starts another.
         let mut keys = ListKeys::default();
         assert_eq!((typed(&mut keys, "l", 0.0), keys.press(&ev(Key::Down), 0.1, &list()), typed(&mut keys, "m", 0.2)), (Hit::Moved(0), Hit::Moved(1), Hit::Moved(2)));
+        // In words that find nothing a space does nothing: "new tab" does not pick what is lit.
+        assert_eq!((typed(&mut keys, "new", 26.0), typed(&mut keys, " ", 26.1), typed(&mut keys, "tab", 26.2)), (Hit::Nothing, Hit::Nothing, Hit::Nothing));
+        assert_eq!(typed(&mut keys, " ", 28.0), Hit::Pick(2), "after a pause it is Return again");
         // A space that goes on with no word picks, as it always did.
         assert_eq!((typed(&mut keys, "m", 30.0), typed(&mut keys, " ", 30.1)), (Hit::Moved(2), Hit::Pick(2)));
     }

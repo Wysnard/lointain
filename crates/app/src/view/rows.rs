@@ -26,36 +26,45 @@ pub(super) fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: O
     tab_row::cell(group, is_first, false).key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes()
 }
 
+/// How a tab stands, for its row and for its half of a split's.
+fn tab_state<'a>(s: &State, l: &'a Look, id: TabId, active: bool) -> TabRow<'a> {
+    let row = TabRow::new(l).active(active);
+    let Some(t) = s.b.tab(id) else { return row };
+    let (kept, still) = (s.b.current().is_preserved(id), s.drag.is_none());
+    row.pointed(s.hovered == Some(id) && still)
+        .focused(s.focused_tab == Some(id) && still)
+        .chosen(s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)))
+        .previewed(s.hover_preview.highlights(id))
+        .has_keys(s.sidebar_keys.on_tab(id))
+        .kept(kept)
+        .away(kept && t.is_away())
+        .open(t.open)
+        .busy(!still)
+        // Open, out of view, and with no page: it dims as a kept link at rest does. Each half of a
+        // pair that is not on screen can be, on its own.
+        .asleep(!active && s.is_asleep(id))
+        .loading(t.loading)
+        .failed(s.failed.contains(&id))
+        .picked(s.is_tab_selected(id))
+        .over(s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id)))
+        .private(s.b.in_private())
+}
+
+/// What a screen reader says for it.
+fn tab_label(s: &State, id: TabId, active: bool) -> String {
+    let name = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+    let asleep = if !active && s.is_asleep(id) { ", asleep" } else { "" };
+    let picked = if s.is_tab_selected(id) { ", selected" } else { "" };
+    format!("{name}{asleep}{picked}")
+}
+
 /// One tab's half of a split row.
 fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
-    let dragging = s.dragging();
-    let hovered = s.hovered == Some(id) && dragging.is_none();
-    let focused = s.focused_tab == Some(id) && dragging.is_none();
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
-    let selected = s.is_tab_selected(id);
-    let preserved = s.b.current().is_preserved(id);
     let number = crate::tab_numbers::of(s, id);
-    // A pair that is not on screen can be asleep, each half on its own.
-    let asleep = !active && s.is_asleep(id);
-    let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
-    let row_label = if selected { format!("{base_label}, selected") } else { base_label };
-    let line = TabRow::new(l)
-        .half(true)
-        .active(active)
-        .pointed(hovered)
-        .focused(focused)
-        .chosen(chosen)
-        .previewed(s.hover_preview.highlights(id))
-        .has_keys(s.sidebar_keys.on_tab(id))
-        .kept(preserved)
-        .open(t.open)
-        .busy(dragging.is_some())
-        .asleep(asleep)
-        .loading(t.loading)
-        .failed(s.failed.contains(&id))
-        .picked(selected)
-        .private(s.b.in_private());
+    let row_label = tab_label(s, id, active);
+    let line = tab_state(s, l, id, active).half(true);
     let title = if crate::agent_task::working(s, id) {
         line.title_after(icons::agent_el(l, lointain_core::claude_code::NAME, 14.0), t.label())
     } else if let Some(ind) = s.audio.indicator(s, id) {
@@ -78,7 +87,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
             }
         });
     }
-    if dragging == Some(id) {
+    if s.dragging() == Some(id) {
         r = r.opacity(0.4);
     } else if s.is_in_drag_selection(id) {
         r = r.opacity(0.53);
@@ -198,39 +207,11 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
-    let sp = s.b.current();
-    let preserved = sp.is_preserved(id);
-    let away = preserved && t.is_away();
-    // Asleep (open, out of view, no page) dims as a resting link does: dim means no page is
-    // running, and the bookmark glyph alone means kept.
-    let asleep = !active && s.is_asleep(id);
     let dragging = s.dragging();
-    let hovered = s.hovered == Some(id) && s.drag.is_none();
-    let focused = s.focused_tab == Some(id) && s.drag.is_none();
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
-    let selected = s.is_tab_selected(id);
-    let pairing_over = s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id));
-
-    let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
-    let row_label = if selected { format!("{base_label}, selected") } else { base_label };
     let failed = s.failed.contains(&id);
-    let line = TabRow::new(l)
-        .active(active)
-        .pointed(hovered)
-        .focused(focused)
-        .chosen(chosen)
-        .previewed(s.hover_preview.highlights(id))
-        .has_keys(s.sidebar_keys.on_tab(id))
-        .kept(preserved)
-        .away(away)
-        .open(t.open)
-        .busy(s.drag.is_some())
-        .asleep(asleep)
-        .loading(t.loading)
-        .failed(failed)
-        .picked(selected)
-        .over(pairing_over)
-        .private(s.b.in_private());
+    let row_label = tab_label(s, id, active);
+    let line = tab_state(s, l, id, active);
 
     let does = |e: El, label: &str| e.key(format!("tab-mark-{}", id.0)).label(label.to_string());
     let mark = line.mark().map(|mark| match line.mark_does() {

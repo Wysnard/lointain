@@ -133,10 +133,8 @@ fn run_context(s: &mut State, act: ContextAct, tx: &mut Tx) {
             if urls.len() > 1 {
                 s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
             } else {
-                if tx.by_keys()
-                    && let Some(next) = s.history_ui.row_beside(&ctx.primary_url)
-                {
-                    tx.focus_when_shown(next, true);
+                if tx.by_keys() {
+                    tx.focus_when_shown(s.history_ui.row_beside(&ctx.primary_url).unwrap_or(SEARCH_KEY.into()), true);
                 }
                 s.remove_history_urls(urls);
             }

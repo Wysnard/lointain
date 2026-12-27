@@ -638,6 +638,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     let url_ctx = item.url.clone();
     let title_ctx = item.title.clone();
     let url_remove = item.url.clone();
+    let key_menu = key.clone();
     let url_drag_payload = item.url.clone();
     let url_drag_start = item.url.clone();
     let title_drag_start = item.title.clone();
@@ -699,8 +700,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 entries,
                 primary_url: url_ctx.clone(),
                 pos,
-                row: None,
-                keys: ListKeys::default(),
+                row: tx.by_keys().then(|| key_menu.clone()),
+                keys: if tx.by_keys() { ListKeys::on(0) } else { ListKeys::default() },
             });
             tx.animated();
         });

@@ -766,6 +766,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .label(row_label)
             .focusable(true)
             .press_on_return()
+            // Inside the row: the list would cut it.
+            .focus_ring(2.0, -2.0, l.accent)
             .w_full()
             .h(ROW_HEIGHT)
             .px(10.0)

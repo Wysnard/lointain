@@ -5,7 +5,7 @@
 
 use lointain_core::agent_pill::Phase;
 use lointain_ui::agent_pill::{self, AgentCard, AgentPill};
-use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};
+use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup, is_chord};
 use lointain_ui::bar::{BarParts, CommandBar, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
@@ -612,6 +612,10 @@ examples! {
         let list = || List::menu(["Open page", "Copy link", "Remove"].map(|words| Item { words, ..Item::default() }));
         let on_key = move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             let Some(keys) = &mut s.tools else { return false };
+            // With ⌘, ⌥ or ⌃ held it is a shortcut of the window, but for Escape.
+            if is_chord(ev) && ev.key != Key::Escape {
+                return false;
+            }
             match keys.press(ev, tx.clock(), &list()) {
                 // What was picked would run here.
                 Hit::Pick(_) | Hit::Close => s.tools = None,

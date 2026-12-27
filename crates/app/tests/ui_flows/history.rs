@@ -1119,6 +1119,17 @@ fn a_page_removed_with_the_keys_leaves_the_focus_on_the_next_row() {
         assert!(rt.presented(&rows[1]).is_none(), "it is gone");
         assert!(find_el(&rt.elements(), &rows[2]).focused);
     }
+    // The only one left of a search leaves them in the search.
+    let left = rt.state.history_ui.listing.shown.as_ref().unwrap().rows[0].title.clone();
+    rt.update(move |s, _| s.history_ui.search = TextEdit::new(&left));
+    settle(&mut rt, &mut t);
+    let rows: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone().filter(|k| k.starts_with("history-row-") && e.focusable)).collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    rt.state.history_ui.focused_row = Some(rows[0].clone());
+    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+    press_key(&mut rt, Key::Text("r".into()), Mods::default(), &mut t);
+    press_key(&mut rt, Key::Enter, Mods::default(), &mut t);
+    assert!(rt.presented(&rows[0]).is_none() && find_el(&rt.elements(), "history-search").focused);
 }
 
 /// Near an edge it stays whole inside the page, by its real size.

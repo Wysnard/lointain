@@ -471,7 +471,7 @@ pub const ALL: &[Page] = &[
         group: "Over the page",
         lead: "What can be done to one thing, over it, with the keys while it is open.",
         plain: "plain_right_click_menu",
-        import: "use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};\nuse lointain_ui::menu::Menu;",
+        import: "use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup, is_chord};\nuse lointain_ui::menu::Menu;",
         item: "Menu",
         prefix: "right_click_menu_",
         when: &[

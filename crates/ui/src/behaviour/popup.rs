@@ -107,6 +107,14 @@ mod tests {
             rt.pointer_up(380.0, 280.0);
             rt.frame(0.1);
             assert!(!rt.state.open, "a press elsewhere");
+
+            let mut rt = shown(at);
+            rt.pointer_move(380.0, 280.0);
+            rt.secondary_down(380.0, 280.0);
+            rt.frame(0.1);
+            rt.secondary_up(380.0, 280.0);
+            rt.frame(0.1);
+            assert!(!rt.state.open, "a right press elsewhere, as in a menu of the Mac");
         }
     }
 }

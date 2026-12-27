@@ -76,5 +76,11 @@
   "find": "if list.glanced && (",
   "replace": "if false && (",
   "why": "a list nobody took a key to eats letters"
+ },
+ {
+  "file": "crates/ui/src/behaviour/list_keys.rs",
+  "find": "if word || found.is_some() || missed {",
+  "replace": "if word || found.is_some() {",
+  "why": "a space in words that find nothing picks the lit line"
  }
 ]
