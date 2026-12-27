@@ -785,6 +785,42 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
     assert!(rt.elements().iter().any(|e| e.path.contains(&row) && e.text.as_deref() == Some(name.as_str())));
 }
 
+/// Select, and a fold, move the lines under them in one glide: none jumps to its place or past it,
+/// going or coming back, and the pieces of a row keep to themselves while a tick box comes in.
+#[test]
+fn select_and_folds_glide_the_lines_to_their_place() {
+    let mut s = State::demo();
+    seed_demo_scene(&mut s);
+    s.open_history();
+    seed_busy_scene(&mut s);
+    lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
+    let mut rt = App::new(lointain::spec()).headless_runtime(lointain::WINDOW, Env::new(true, 1.0));
+    rt.set_system_reduced_motion(false);
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let under = row(&rt, "Trip notes · December");
+    let y = |rt: &Runtime<State>| rt.presented(&under).unwrap().0[1];
+    for press in ["history-select-btn", "history-select-btn", BUSY_FOLD, BUSY_FOLD] {
+        let from = y(&rt);
+        rt.click(press);
+        let mut at = vec![from];
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+            at.push(y(&rt));
+        }
+        let to = at[60];
+        assert!((to - from).abs() > 100.0, "{press} moved it from {from} to {to}");
+        let way = (to - from).signum();
+        for w in at.windows(2) {
+            let step = (w[1] - w[0]) * way;
+            assert!((-8.0..0.3 * (to - from).abs()).contains(&step), "{press}: a step of {step} on the way from {from} to {to}: {at:?}");
+        }
+        let twenty = at[20];
+        assert!((twenty - to).abs() < 6.0, "{press}: there in a third of a second, not {twenty} of {to}");
+    }
+}
+
 /// The heading of the day on screen stays at the top while its rows pass under it, and the next
 /// day's takes its place.
 #[test]

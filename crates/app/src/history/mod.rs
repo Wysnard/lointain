@@ -31,7 +31,7 @@ use lointain_core::session::Gone;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
-use rune::{Key, KeyEvent, TextEdit, Tx};
+use rune::{Key, KeyEvent, Live, TextEdit, Tx};
 
 use crate::drag::{Undo, UndoKind};
 use crate::history_store::{Answer, Reach, take};
@@ -274,6 +274,13 @@ impl Shown {
         self.rows.iter().any(|r| r.jar.is_some())
     }
 
+    /// Whether `row` is in one of the folds that just opened.
+    fn is_unfolding(&self, row: usize, now: &Unfolding) -> bool {
+        let folds = &self.timeline.folds;
+        let next = folds.partition_point(|f| f.start <= row);
+        next.checked_sub(1).map(|i| &folds[i]).is_some_and(|f| row < f.start + f.count && now.folds.contains(&f.start))
+    }
+
     /// Where the group headings are.
     pub fn headings(&self) -> Vec<usize> {
         let at = |i: usize| matches!(self.lines[i], TimelineItem::Heading(_)).then_some(i);
@@ -328,6 +335,19 @@ impl Shown {
 /// it stays so when some of its rows go, or new ones come.
 pub type OpenFolds = HashMap<String, HashSet<i64>>;
 
+/// Rows that show since a fold opened, or Select opened them all: they come in from no height, as
+/// the list puts a new line in at its full one.
+pub struct Unfolding {
+    /// Where their folds start.
+    folds: HashSet<usize>,
+    /// The height of each: nothing in the frame they come in, then a row's.
+    pub height: Live<f32>,
+    /// How much of each is seen, with it.
+    pub seen: Live<f32>,
+    /// They were drawn once, at no height.
+    drawn: bool,
+}
+
 /// How far the open Clear history dialog reaches.
 pub struct ClearCount {
     range: ClearRange,
@@ -376,6 +396,7 @@ pub struct HistoryUi {
     /// By the key of its row: a page on two days is picked on the one clicked.
     pub selected: HashMap<String, Picked>,
     pub open_folds: OpenFolds,
+    pub unfolding: Option<Unfolding>,
     pub listing: Listing,
     pub clear_count: Option<ClearCount>,
     /// The Filters menu of a narrow pane, while it is open.
@@ -409,6 +430,7 @@ impl Default for HistoryUi {
             multi: false,
             selected: HashMap::new(),
             open_folds: OpenFolds::new(),
+            unfolding: None,
             listing: Listing::default(),
             clear_count: None,
             filters: None,
@@ -499,7 +521,14 @@ impl HistoryUi {
     /// Works out the list's lines again, after what they follow changed.
     pub fn lay_out(&mut self) {
         if let Some(shown) = &mut self.listing.shown {
+            let closed = |shown: &Shown| -> HashSet<usize> {
+                let start = |l: &TimelineItem| if let TimelineItem::Fold { fold, open: false } = l { Some(shown.timeline.folds[*fold].start) } else { None };
+                shown.lines.iter().filter_map(start).collect()
+            };
+            let before = closed(shown);
             shown.lay_out(self.multi, &self.open_folds);
+            let folds: HashSet<usize> = before.difference(&closed(shown)).copied().collect();
+            self.unfolding = (!folds.is_empty()).then(|| Unfolding { folds, height: Live::new(0.0), seen: Live::new(0.0), drawn: false });
             shown.version += 1;
         }
     }
@@ -832,6 +861,13 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // This runs before each frame is drawn: the first has them at no height.
+    if let Some(u) = &mut s.history_ui.unfolding
+        && std::mem::replace(&mut u.drawn, true)
+    {
+        u.height.set(view::ROW_H);
+        u.seen.set(1.0);
+    }
     let mut changed = ask_and_take(s);
     changed |= count_clear(s);
     let ui = &mut s.history_ui;
@@ -866,6 +902,8 @@ fn ask_and_take(s: &mut State) -> bool {
         let mut shown = Shown { query, timeline, rows, lines: vec![], version };
         shown.lay_out(s.history_ui.multi, &s.history_ui.open_folds);
         l.shown = Some(shown);
+        s.history_ui.unfolding = None;
+        let l = &mut s.history_ui.listing;
         (l.more, l.more_from) = (None, 0);
         if another {
             // Picked in a list that is gone.

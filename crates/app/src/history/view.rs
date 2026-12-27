@@ -518,12 +518,18 @@ fn private_notice(l: &Look, compact: bool) -> El {
 fn list_item(s: &State, l: &Look, i: usize, fit: Fit) -> El {
     let Some(shown) = &s.history_ui.listing.shown else { return el() };
     // The list names what it is given after the line: a line keeps its own key inside.
-    let whole = |line: El| col().w_full().min_w(0.0).child(line);
+    // One that comes or goes (a fold, Select) opens or shuts on one spring, the lines under it with
+    // it: left to itself the list keeps the place of what left until it has faded, then closes.
+    let whole = |line: El| col().w_full().min_w(0.0).fold_glide(FOLD).child(line);
     match shown.line(i) {
         Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.page).sticky_top(0.0),
         Some(TimelineItem::Row { row, folded, .. }) => {
             let item = &shown.rows[row];
-            whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit))
+            let line = whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit));
+            match &s.history_ui.unfolding {
+                Some(u) if shown.is_unfolding(row, u) => line.live_height(u.height.smooth(FOLD)).live_opacity(u.seen.smooth(FOLD)).clip_rounded(0.0),
+                _ => line,
+            }
         }
         Some(TimelineItem::Fold { fold, open }) => whole(fold_line(s, l, shown, fold, open, fit)),
         None => el(),
@@ -571,6 +577,8 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
         let mut h = row()
             .key(format!("history-group-{}", sec.key))
             .w_full()
+            // The same with and without its button: Select moves no row.
+            .h(38.0)
             .pt(14.0)
             .pb(8.0)
             .px(4.0)
@@ -615,7 +623,9 @@ impl Fit {
     }
 }
 
-const ROW_H: f32 = 38.0;
+pub(super) const ROW_H: f32 = 38.0;
+/// How lines make room for others, and close over them.
+const FOLD: rune::Spring = rune::Spring::new(0.24, 0.0);
 /// The Space's column, with room for its name.
 const SPACE_W: f32 = 128.0;
 /// How wide the list gets: past it the columns would stand too far from their titles.
@@ -649,7 +659,7 @@ fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -
         }
         None => String::new(),
     };
-    let mut out = row().shrink_by(0.0).gap(16.0).center_y().child(row().key("site").w(fit.site).shrink_by(0.0).child(quiet(first)));
+    let mut out = row().key("columns").shrink_by(0.0).gap(16.0).center_y().child(row().key("site").w(fit.site).shrink_by(0.0).child(quiet(first)));
     if fit.space > 0.0 {
         let spaces = spaces_of(s, items);
         let mut space = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
@@ -670,7 +680,7 @@ fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -
 /// The time at the start of a line.
 fn time_of(l: &Look, item: &HistoryRow) -> El {
     let words = item.stamp.map(|st| st.time_hhmm()).unwrap_or_default();
-    row().w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
+    row().key("time").w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
 }
 
 /// Where a right click fell, in points of the History card.
@@ -787,6 +797,9 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         .key(key.clone())
         .role("button")
         .label(said(s, item, by_date))
+        // Each piece has its name: the tick box of Select mode comes in before them, and they
+        // slide over for it.
+        .animate_layout()
         .focusable(true)
         .press_on_return()
         .w_full()
@@ -858,10 +871,11 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     // 3. Site glyph / cached favicon (20×20 desktop, 18×18 compact).
     let glyph_sz = if compact { 18.0 } else { 20.0 };
-    r = r.child(site_glyph(s, &item.host, glyph_sz));
+    r = r.child(site_glyph(s, &item.host, glyph_sz).key("icon"));
 
     // 4. The title, then the columns. NO bookmark icon!
     let link = row()
+        .key("title")
         .grow(1.0)
         .min_w(0.0)
         .gap(9.0)

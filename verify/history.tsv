@@ -6876,3 +6876,5 @@ ts	id	event	commit	hash	note	result
 2026-12-27T20:42:24Z	history-store	sync	6c38a86f	42c936c55b8e7386	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
 2026-12-27T20:42:25Z	history-rows	run	6c38a86f	183b45488ae70eb7	exit 0, 24.5 s	holds
 2026-12-27T20:42:49Z	history-rows	sync	6c38a86f	183b45488ae70eb7	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
+2026-12-27T21:00:52Z	history-rows	run	bbdfa320	e996deb12992ceab	exit 0, 41 s	holds
+2026-12-27T21:01:33Z	history-rows	sync	bbdfa320	e996deb12992ceab	Select and folds glide; what a row stands for is unchanged	holds
