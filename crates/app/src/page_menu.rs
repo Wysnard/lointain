@@ -17,8 +17,9 @@ use lointain_core::TabId;
 use lointain_core::link_preview::is_web_url;
 use lointain_core::url;
 use lointain_engine::{Command, ContextMenuItem, PageContextMenu};
-use lointain_ui::menu::{self as kit, MenuItem};
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
+use lointain_ui::menu::{self as kit, Menu};
+use rune::{Cx, El, Key, KeyEvent, Transition, Tx, el};
 
 use crate::icons;
 use crate::state::State;
@@ -136,14 +137,10 @@ pub struct PageMenu {
     pub ctx: PageContextMenu,
     pub tab: TabId,
     pub section: Section,
-    /// Highlighted row index within the active section's entry list.
-    pub sel: usize,
-    /// Whether `sel` is actively highlighted (pointer hover or keyboard navigation).
-    pub highlight: bool,
+    /// The row the keys or the pointer are on, within the active section's list.
+    pub keys: ListKeys,
     /// Window blur timestamp on the app clock (seconds), settled in [`settle_focus`].
     pub blurred: Option<f64>,
-    /// Last pointer position seen over menu rows so a motionless cursor never steals keyboard nav.
-    pub last_pointer: Option<[f32; 2]>,
 }
 
 impl PageMenu {
@@ -1032,22 +1029,9 @@ fn root_entries(s: &State, menu: &PageMenu) -> Vec<Entry> {
 
 // ---- Stepping & placement -----------------------------------------------------------------------
 
-fn first_enabled(list: &[Entry]) -> usize {
-    list.iter().position(|e| e.enabled).unwrap_or(0)
-}
-
-fn step_enabled(list: &[Entry], cur: usize, dir: isize) -> usize {
-    if list.is_empty() {
-        return 0;
-    }
-    let len = list.len();
-    for step in 1..=len {
-        let idx = ((cur as isize + dir * step as isize).rem_euclid(len as isize)) as usize;
-        if list[idx].enabled {
-            return idx;
-        }
-    }
-    cur
+/// `list` as the keys see it.
+fn lines(list: &[Entry]) -> List<'_> {
+    List::menu(list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu }))
 }
 
 pub fn menu_width(win_w: f32) -> f32 {
@@ -1127,17 +1111,13 @@ impl State {
             );
         }
 
-        let mut menu = PageMenu {
+        let menu = PageMenu {
             ctx,
             tab,
             section: Section::Root,
-            sel: 0,
-            highlight: false,
+            keys: ListKeys::default(),
             blurred: None,
-            last_pointer: None,
         };
-        let list = entries(self, &menu);
-        menu.sel = first_enabled(&list);
         self.page_menu = Some(menu);
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
@@ -1215,9 +1195,7 @@ impl State {
         let Some(mut menu) = self.page_menu.take() else { return };
         menu.section = section;
         let list = entries(self, &menu);
-        menu.sel = first_enabled(&list);
-        menu.highlight = true;
-        menu.last_pointer = None;
+        menu.keys = ListKeys::on(lines(&list).first().unwrap_or(0));
         self.page_menu = Some(menu);
         tx.animated();
     }
@@ -1429,7 +1407,7 @@ impl State {
 
 /// Keyboard navigation inside the open page context menu.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(menu) = s.page_menu.clone() else {
+    let Some(mut menu) = s.page_menu.clone() else {
         return false;
     };
     let list = entries(s, &menu);
@@ -1437,93 +1415,24 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_page_menu(tx);
         return true;
     }
-    match ev.key {
-        Key::Escape => {
-            if menu.section != Section::Root {
-                s.pop_page_menu_section(tx);
-            } else {
-                s.close_page_menu(tx);
-            }
-            true
-        }
-        Key::Down => {
-            let next = if menu.highlight {
-                step_enabled(&list, menu.sel, 1)
-            } else {
-                first_enabled(&list)
-            };
-            if let Some(m) = &mut s.page_menu {
-                m.sel = next;
-                m.highlight = true;
-            }
-            tx.instant();
-            true
-        }
-        Key::Up => {
-            let next = if menu.highlight {
-                step_enabled(&list, menu.sel, -1)
-            } else {
-                list.iter().rposition(|e| e.enabled).unwrap_or(0)
-            };
-            if let Some(m) = &mut s.page_menu {
-                m.sel = next;
-                m.highlight = true;
-            }
-            tx.instant();
-            true
-        }
-        Key::Home => {
-            if let Some(m) = &mut s.page_menu {
-                m.sel = first_enabled(&list);
-                m.highlight = true;
-            }
-            tx.instant();
-            true
-        }
-        Key::End => {
-            if let Some(m) = &mut s.page_menu {
-                m.sel = list.iter().rposition(|e| e.enabled).unwrap_or(0);
-                m.highlight = true;
-            }
-            tx.instant();
-            true
-        }
-        Key::Right => {
-            if let Some(item) = list.get(menu.sel)
-                && item.enabled
-                && item.submenu
-            {
-                s.run_page_menu_action(item.action.clone(), tx);
-                return true;
-            }
-            true
-        }
-        Key::Left => {
-            if menu.section != Section::Root {
-                s.pop_page_menu_section(tx);
-            } else {
-                s.close_page_menu(tx);
-            }
-            true
-        }
-        Key::Enter => {
-            if let Some(item) = list.get(menu.sel)
-                && item.enabled
-            {
-                s.run_page_menu_action(item.action.clone(), tx);
-            }
-            true
-        }
-        Key::Text(ref t) if t == " " => {
-            if let Some(item) = list.get(menu.sel)
-                && item.enabled
-            {
-                s.run_page_menu_action(item.action.clone(), tx);
-            }
-            true
-        }
-        _ => false,
+    if ev.key == Key::Tab && is_chord(ev) {
+        // The tab switcher's.
+        return false;
     }
+    let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(menu.section != Section::Root));
+    s.page_menu = Some(menu);
+    match hit {
+        Hit::Moved(i) => {
+            tx.scroll_into_view(format!("page-menu-item-{i}"));
+            tx.instant();
+        }
+        Hit::Pick(i) | Hit::Into(i) => s.run_page_menu_action(list[i].action.clone(), tx),
+        Hit::Back => s.pop_page_menu_section(tx),
+        Hit::Close => s.close_page_menu(tx),
+        // Right is the menu's on a row that leads nowhere too: ⌥⌘→ is the next tab only without one.
+        Hit::Nothing => return ev.key == Key::Right,
+    }
+    true
 }
 
 /// Overlay window focus changes while the page menu is open.
@@ -1594,66 +1503,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let h = menu_height(&list, win_h);
     let [left, top, _, _] = card_rect(menu.ctx.pos, w, h, win_w, win_h);
 
-    let mut rows = Vec::new();
-    for (idx, item) in list.iter().enumerate() {
-        if item.sep_before {
-            rows.push(kit::line(&l).key(format!("page-menu-sep-{idx}")));
-        }
-        let mut r = MenuItem::new(&l, item.label.clone())
-            .icon(item.icon)
-            .keys(item.shortcut.clone())
-            .checked(item.checked && !item.submenu)
-            .submenu(item.submenu)
-            .disabled(!item.enabled)
-            .lit(menu.highlight && menu.sel == idx)
-            .face()
-            .key(format!("page-menu-item-{idx}"));
-        if item.enabled {
-            let act = item.action.clone();
-            r = r
-                .cursor(Cursor::Pointer)
-                .on_pointer_move_local(move |s: &mut State, ev: PointerEvent, tx: &mut Tx| {
-                    let pos = [ev.window_x, ev.window_y];
-                    if let Some(m) = &mut s.page_menu
-                        && m.last_pointer != Some(pos)
-                    {
-                        m.last_pointer = Some(pos);
-                        if !m.highlight || m.sel != idx {
-                            m.sel = idx;
-                            m.highlight = true;
-                            tx.instant();
-                        }
-                    }
-                })
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.run_page_menu_action(act.clone(), tx));
-        }
-        rows.push(r);
-    }
-
     let menu_label = if !menu.ctx.link_url.is_empty() {
         "Link context menu"
     } else {
         "Page context menu"
     };
-    let mut card = kit::card(&l, rows, crate::tab_menu::glass_behind(s, blur))
-        .key("page-menu")
-        .label(menu_label)
-        .w(w)
-        .max_h(h)
-        .focusable(true)
-        .autofocus()
-        .focus_ring(0.0, 0.0, Color::TRANSPARENT)
-        .on_key(on_key)
-        .on_press(|_s: &mut State| {})
-        .on_secondary_press(|_s: &mut State, _, _| {})
-        .modal_tx(true, |s: &mut State, tx| s.close_page_menu(tx)); // sweep: allow, paired with backdrop click dismissal below
-
-    if menu.highlight {
-        card = card.active_descendant(format!("page-menu-item-{}", menu.sel));
+    let mut card = Menu::new(&l, "page-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, _| Some(&mut s.page_menu.as_mut()?.keys)).glass(crate::tab_menu::glass_behind(s, blur));
+    for item in &list {
+        if item.sep_before {
+            card = card.line();
+        }
+        let act = item.action.clone();
+        card = card.item(|r| r.icon(item.icon).keys(item.shortcut.clone()).checked(item.checked && !item.submenu), move |s: &mut State, tx: &mut rune::Tx| s.run_page_menu_action(act.clone(), tx));
     }
-
-    // There at once where it was asked for, and gone at once.
-    card = card.instant_changes().transition(Transition::none());
+    let card = card.view(on_key, |s: &mut State, tx| s.close_page_menu(tx)).w(w).max_h(h); // sweep: allow, paired with backdrop click dismissal below
 
     root.on_press(|s: &mut State, tx: &mut rune::Tx| s.close_page_menu(tx)) // sweep: allow, paired with modal dismissal above
         .on_secondary_press(|s: &mut State, _, tx| s.close_page_menu(tx))

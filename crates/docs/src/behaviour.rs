@@ -14,7 +14,7 @@ use crate::{Docs, app, live_bar, pages};
 
 /// Only drawn: nothing in them answers a press or a key by itself. A tab row's and a tile's presses
 /// are tested where they work, in `sidebar`.
-const STILL: &[&str] = &["badge", "divider", "dot", "key-cap", "tab-row", "tile"];
+const STILL: &[&str] = &["badge", "divider", "dot", "key-cap", "space-dot", "tab-row", "tile"];
 
 #[test]
 fn every_component_has_its_behaviour_test() {
@@ -228,6 +228,15 @@ fn dropdown() {
     press(&mut rt, Key::Enter);
     rt.frame(1.0);
     assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
+
+    // Each key goes on from the option the last one came to, and the menu opens on the picked one.
+    for (keys, to) in [(&[Key::Up, Key::Up][..], "home"), (&[Key::Up], "work"), (&[Key::Down, Key::Down], "reading"), (&[Key::End], "trips")] {
+        press(&mut rt, Key::Down);
+        keys.iter().for_each(|key| press(&mut rt, key.clone()));
+        press(&mut rt, Key::Enter);
+        rt.frame(1.0);
+        assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), (to, false));
+    }
 
     // Tab, Escape, and a press elsewhere, close it and pick nothing.
     press(&mut rt, Key::Down);
@@ -474,6 +483,59 @@ fn menu() {
     pressed_every_way(&mut rt);
     click_named(&mut rt, "Copy link");
     assert_eq!(rt.state.play.presses, 4, "the other row still works");
+}
+
+#[test]
+fn right_click_menu() {
+    let mut rt = open("right-click-menu");
+    let held = |rt: &Runtime<Docs>| rt.elements().iter().any(|e| e.key.as_deref() == Some("play-menu") && !e.exiting);
+    let start = |rt: &mut Runtime<Docs>| {
+        click(rt, "play-live");
+        assert!(held(rt), "it opens");
+    };
+    // The keys are its own from the start: the second is one Down past the first.
+    start(&mut rt);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert_eq!((rt.state.play.presses, held(&rt)), (1, false), "Return picks and closes");
+    // A letter goes to the row that starts with it, Escape and a press elsewhere only close.
+    start(&mut rt);
+    press(&mut rt, Key::Text("r".into()));
+    press(&mut rt, Key::Text(" ".into()));
+    assert_eq!((rt.state.play.presses, held(&rt)), (2, false));
+    start(&mut rt);
+    press(&mut rt, Key::Escape);
+    assert_eq!((rt.state.play.presses, held(&rt)), (2, false));
+    start(&mut rt);
+    rt.pointer_move(5.0, 900.0);
+    rt.pointer_down(5.0, 900.0);
+    rt.pointer_up(5.0, 900.0);
+    rt.frame(1.0);
+    assert_eq!((rt.state.play.presses, held(&rt)), (2, false));
+    // A click runs a row, but one that is disabled, which the keys step over too.
+    start(&mut rt);
+    click(&mut rt, "play-menu-item-1");
+    assert_eq!((rt.state.play.presses, held(&rt)), (3, false));
+    click_named(&mut rt, "Row disabled");
+    start(&mut rt);
+    click(&mut rt, "play-menu-item-1");
+    assert_eq!((rt.state.play.presses, held(&rt)), (3, true));
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Enter);
+    assert_eq!((rt.state.play.presses, held(&rt)), (4, false));
+}
+
+#[test]
+fn folder() {
+    let mut rt = open("folder");
+    let shown = |rt: &Runtime<Docs>| at(rt, "play-live").expanded;
+    assert_eq!(shown(&rt), Some(false));
+    click(&mut rt, "play-live");
+    assert_eq!(shown(&rt), Some(true), "a press opens it");
+    press(&mut rt, Key::Enter);
+    assert_eq!(shown(&rt), Some(false), "and Return closes it");
 }
 
 #[test]

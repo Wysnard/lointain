@@ -1,6 +1,6 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
-use lointain_ui::dropdown::MENUS;
+use lointain_ui::behaviour::MENUS;
 use lointain_ui::Look;
 use lointain_ui::inputs::Segmented;
 use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
@@ -118,7 +118,8 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
     all.push(("when", "When to use it", false));
     if page.sections.is_none() {
         all.extend((!page.item.is_empty()).then_some(("options", "Options", false)));
-        all.extend((!page.pieces.is_empty()).then_some(("pieces", "Its pieces", false)));
+        all.extend((!parts_of(page).is_empty()).then_some(("parts", "Its parts", false)));
+        all.extend((!page.pieces.is_empty()).then_some(("pieces", pieces_heading(page).0, false)));
     }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
     for (id, words, inside) in all {
@@ -186,14 +187,54 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     if !page.item.is_empty() {
         a = a.child(heading(l, "options", "Options", 2))
             .child(prose(l, &format!("Start with `new`, add any of these, and finish with `{}`.", source::last(page.item)), 15.5, l.muted).mt(6.0))
-            .child(parts::options(l, w, source::options(page.item)));
+            .child(parts::options(l, w, "options", source::options(page.item)));
+    }
+    let own = source::parts(parts_of(page));
+    if !own.is_empty() {
+        let one = |words: &str| prose(l, words, 15.5, l.muted).mt(6.0);
+        a = a.child(heading(l, "parts", "Its parts", 2));
+        a = if page.filled_by.is_empty() {
+            let names: Vec<String> = source::fills(page.item).iter().map(|name| format!("`{name}`")).collect();
+            let fills = match names.split_last() {
+                Some((last, first)) => format!(" Give `view` any of {} and {last}, in your order: each knows when it shows.", first.join(", ")),
+                None => String::new(),
+            };
+            a.child(one(&format!("Each reads the options above, so they always agree.{fills}")))
+        } else {
+            a.child(one(&format!("They come from a `{}`, which is told once how things stand. Each part reads it, so they always agree.", page.filled_by)))
+                .child(parts::options(l, w, "parts-options", source::options(page.filled_by)))
+        };
+        a = a.child(parts::pieces(l, w, "parts", &own));
+        let tells = source::tells(parts_of(page));
+        if !tells.is_empty() {
+            a = a.child(one("What it says of itself, for what a press on a part does:").mt(20.0)).child(parts::pieces(l, w, "tells", &tells));
+        }
     }
     if page.pieces.is_empty() {
         return a;
     }
-    a.child(heading(l, "pieces", "Its pieces", 2))
-        .child(prose(l, "It is put together from these. Leave out what you do not need.", 15.5, l.muted).mt(6.0))
-        .child(parts::pieces(l, w, source::pieces(page.pieces)))
+    let (title, words) = pieces_heading(page);
+    a.child(heading(l, "pieces", title, 2))
+        .child(prose(l, words, 15.5, l.muted).mt(6.0))
+        .child(parts::pieces(l, w, "pieces", source::pieces(page.pieces)))
+}
+
+/// What the functions of `page` are called: a component with parts of its own has them beside it.
+fn pieces_heading(page: &Page) -> (&'static str, &'static str) {
+    if parts_of(page).is_empty() {
+        ("Its pieces", "It is put together from these. Leave out what you do not need.")
+    } else {
+        ("Around it", "Functions that go with it. None of them reads its options.")
+    }
+}
+
+/// The type that hands out the parts of `page`'s component, if one does.
+fn parts_of(page: &Page) -> &'static str {
+    match (page.filled_by, page.item) {
+        ("", item) if item.is_empty() || source::parts(item).is_empty() => "",
+        ("", item) => item,
+        (other, _) => other,
+    }
 }
 
 /// Adds when to use it, and the pairs to follow and to avoid.

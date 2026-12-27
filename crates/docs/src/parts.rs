@@ -100,7 +100,7 @@ pub fn example(s: &Docs, l: &Look, w: Width, name: &'static str, label: &str, li
 }
 
 /// What a component can be told, a row each.
-pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
+pub fn options(l: &Look, w: Width, name: &str, rows: &[source::Opt]) -> El {
     let small = l.font(13.5, 400.0).lh(21.0);
     let line = |key: String, [name, choices, default, about]: [El; 4]| {
         let r = if w == Width::Phone {
@@ -112,7 +112,7 @@ pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
         };
         col().key(key).role("row").w_full().child(r.w_full().py(10.0)).child(rule(l))
     };
-    let mut t = col().key("options-table").role("table").label("Options").w_full().mt(12.0);
+    let mut t = col().key(format!("{name}-table")).role("table").label("Options").w_full().mt(12.0);
     if w != Width::Phone {
         t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(small).color(l.muted).role("columnheader"))));
     }
@@ -125,8 +125,8 @@ pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
 }
 
 /// The functions a component is put together from, a row each.
-pub fn pieces(l: &Look, w: Width, rows: &[(String, String)]) -> El {
-    let mut table = col().key("pieces-table").w_full().mt(16.0);
+pub fn pieces(l: &Look, w: Width, name: &str, rows: &[(String, String)]) -> El {
+    let mut table = col().key(format!("{name}-table")).w_full().mt(16.0);
     for (name, about) in rows {
         let name = text(name.clone()).key(format!("piece-{name}")).font(TextStyle::new(13.0, 500.0).mono()).color(l.ink).selectable(true);
         let about = prose(l, about, 14.0, l.ink);

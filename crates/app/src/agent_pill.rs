@@ -23,7 +23,7 @@ use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
 use lointain_engine::Command;
 use lointain_engine::seam::Host;
-use lointain_ui::agent_pill::{self as ui_pill, AgentPill, CARD_W, GROW_SPRING, HEAD_H, MIN_H as PILL_H, PILL_W};
+use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, GROW_SPRING, HEAD_H, MIN_H as PILL_H, PILL_W};
 use lointain_ui::bar as ui_bar;
 use lointain_ui::button::{Button, IconButton};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, icon, row, text};
@@ -1262,34 +1262,30 @@ fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
 }
 
 /// The mark, what was asked, and the ways out. The card is moved by it.
-fn head(s: &State, l: &Look, fid: FolderId, phase: Phase, time: Option<String>) -> El {
+fn head(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, time: Option<String>) -> El {
     let Some(f) = folder(s, fid) else { return el() };
     let asked = f.task.as_ref().map_or_else(|| f.name.clone(), |t| t.words.clone());
     let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    handle(ui_pill::head(l, mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
+    handle(card.head(mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
 }
 
 /// The answer: its sentence, then the rest of it.
-fn answer(l: &Look, f: &Folder, first: First) -> El {
+fn answer(card: AgentCard, f: &Folder, first: First) -> El {
     let sentence = ending(f).0;
     let all = f.task.as_deref().filter(|t| t.has_more()).map(agent_task::answer_text);
     let rest = all.as_deref().map(|all| all.trim_start().strip_prefix(&sentence).map_or(all, str::trim_start));
-    ui_pill::answer(l, first.of(ui_pill::sentence(l, sentence.clone())), rest)
-}
-
-fn copy(l: &Look, fid: FolderId, keys: &str) -> El {
-    ui_pill::copy(l, keys, once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))
+    card.answer(first.of(card.sentence(sentence.clone())), rest)
 }
 
 /// Why it has no answer, and what to do about it.
-fn failure(s: &State, l: &Look, f: &Folder) -> El {
+fn failure(s: &State, l: &Look, card: AgentCard, f: &Folder) -> El {
     let fid = f.id;
     let Some((task, outcome)) = f.task.as_deref().zip(agent_rows::unanswered(f)) else { return el() };
     let detail = task.detail.as_deref().filter(|_| matches!(outcome, Outcome::Failed | Outcome::PlanLimit | Outcome::Crashed));
     let buttons = agent_rows::fixes(s, f).into_iter().enumerate().map(|(i, act)| {
         Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx))).key(format!("agent-{}", act.name()))
     });
-    ui_pill::failed(l, outcome.line(), outcome.next(), detail, buttons)
+    card.failed(outcome.line(), outcome.next(), detail, buttons)
 }
 
 /// The shape `is` is about to take the place of: not laid out yet, it is drawn at that one's size.
@@ -1415,7 +1411,7 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
         handle(AgentPill::new(l, mark(l, f, 17.0).cursor(rune::Cursor::Grab), line).time(time).keys(&s.keymap.hint("agent.open")).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
     } else {
         let time = run.map(|r| r.time);
-        col().w(w).child(head(s, l, fid, phase, time)).child(card_rest(s, l, f, phase, w, on[3], First::Said)?)
+        col().w(w).child(head(s, l, AgentCard::new(l, phase, w), fid, phase, time)).child(card_rest(s, l, f, phase, w, on[3], First::Said)?)
     };
     let mut p = grow(s, l, body, fid, shape, reduced_motion);
     if inline {
@@ -1503,25 +1499,27 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     let live = first == First::Said;
     let run = agent_rows::running(s, f);
     let list = rows(s);
+    let open = s.keymap.hint("agent.open");
+    let card = AgentCard::new(l, phase, w).keys(&open).typing(s.pills.keys);
 
     // What the head, the field and the foot leave: more than that scrolls.
     let room = (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 400.0);
     let said: Vec<El> = match phase {
         Phase::Works => {
-            let now = run.as_ref().map(|r| first.of(ui_pill::sentence(l, step(s, fid, r)).key("agent-now").max_lines(2)));
-            let added = task.and_then(|t| ui_pill::added(l, &t.added, agent_task::heard(s, fid)));
+            let now = run.as_ref().map(|r| first.of(card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
+            let added = task.and_then(|t| card.added(&t.added, agent_task::heard(s, fid)));
             now.into_iter().chain(added).chain(next_line(s, l, "Next")).collect()
         }
-        Phase::Asks(_) => asked(s, fid).map(|(question, note)| ui_pill::asks(l, question, note)).into_iter().collect(),
-        Phase::Answered => [answer(l, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
-        Phase::Failed => vec![failure(s, l, f)],
+        Phase::Asks(_) => asked(s, fid).map(|(question, note)| card.asks(question, note)).into_iter().collect(),
+        Phase::Answered => [answer(card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
+        Phase::Failed => vec![failure(s, l, card, f)],
     };
-    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, fid, phase, i, *r)).collect();
-    let placeholder = ui_pill::prompt(phase, w);
+    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, card, fid, phase, i, *r)).collect();
+    let placeholder = card.prompt();
     let blank = TextEdit::new("");
     let (typed, chosen, answers) = front(s).map_or((&blank, usize::MAX, None), |k| (&k.typed, k.sel, k.answers));
     let field = if live {
-        ui_pill::field(l, typed, placeholder).key(FIELD).on_edit(field_of).on_input_change(|s: &mut State, tx| {
+        card.field(typed, placeholder).key(FIELD).on_edit(field_of).on_input_change(|s: &mut State, tx| {
             typed_for(s);
             tx.instant();
         }).on_input_key(on_key).on_focus_change(field_pressed)
@@ -1536,17 +1534,17 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     } else if outside {
         None
     } else {
-        Some(ui_pill::say(l, field))
+        Some(card.say(field))
     };
 
     let button = match phase {
-        Phase::Works => Some(ui_pill::stop(l, if s.pills.keys { "⌘." } else { "" }, move |s: &mut State, tx: &mut Tx| {
+        Phase::Works => Some(card.stop(move |s: &mut State, tx: &mut Tx| {
             if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {
                 return type_on(s, tx);
             }
             press(s, fid, Act::Stop, tx)
         })),
-        Phase::Answered if ending(f).1 => Some(copy(l, fid, if s.pills.keys { "⌘C" } else { "" })),
+        Phase::Answered if ending(f).1 => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
         _ => None,
     };
     let enter = match (phase, list.get(chosen)) {
@@ -1556,8 +1554,8 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         (Phase::Failed, _) => agent_rows::fixes(s, f).first().map(|act| act.words()),
         _ => None,
     };
-    let foot = ui_pill::card_foot(l, phase, w, list.len(), button, enter, &s.keymap.hint("agent.open"), s.pills.keys);
-    Some(ui_pill::card(w, room, said, rows, say, foot))
+    let foot = card.foot(list.len(), button, enter);
+    Some(card.view(room, said, rows, say, foot))
 }
 
 /// The field has the keys, or has lost them. A press on it is the person's word that the card is
@@ -1579,11 +1577,11 @@ fn row_key(list: &[CardRow], i: usize) -> String {
     }
 }
 
-fn card_row(s: &State, l: &Look, fid: FolderId, phase: Phase, i: usize, r: CardRow) -> El {
+fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, i: usize, r: CardRow) -> El {
     let on = front(s).is_some_and(|k| k.sel == i);
     let list = rows(s);
     // ⌘1 to ⌘9 are the card's while it has the keys, and the sidebar's otherwise.
-    let line = |title: &str, detail: &str, mark: El| ui_pill::choice(l, title, detail, mark, on, number(&list, i).filter(|_| s.pills.keys)).key(row_key(&list, i));
+    let line = |title: &str, detail: &str, mark: El| card.choice(title, detail, mark, on, number(&list, i)).key(row_key(&list, i));
     let out = match r {
         CardRow::Answer(id, yes) => {
             let Some(q) = s.agent_rows.desk.on(fid).filter(|q| q.id == id) else { return el() };

@@ -6,6 +6,7 @@
 
 pub mod agent_pill;
 pub mod bar;
+pub mod behaviour;
 pub mod button;
 pub mod card;
 pub mod code;
@@ -13,6 +14,7 @@ pub mod color_picker;
 pub mod dialog;
 pub mod dropdown;
 pub mod field;
+pub mod folder_row;
 pub mod horizontal_list;
 pub mod icons;
 pub mod inputs;
@@ -20,8 +22,12 @@ pub mod labels;
 mod look;
 pub mod menu;
 pub mod notice;
+pub mod pin_tile;
 pub mod popover;
+pub mod result_row;
 pub mod sidebar;
+pub mod space_dot;
+pub mod tab_row;
 pub mod window_buttons;
 
 pub use look::{Look, ModeTone};

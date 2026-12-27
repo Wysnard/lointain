@@ -20,12 +20,13 @@ use crate::drag::{self, DragItem, Spot};
 use crate::icons;
 use crate::look::{Edges, Look, color};
 use lointain_ui::sidebar as ui_sidebar;
+use lointain_ui::space_dot::{self, SpaceDot};
 use crate::state::State;
 
 // ---- Sizes & timings ----------------------------------------------------------------------------
 
 /// Fixed circular Space dot target diameter (never shrinks or stacks).
-pub const DOT_SIZE: f32 = lointain_ui::sidebar::SPACE_SIDE;
+pub const DOT_SIZE: f32 = space_dot::SPACE_SIDE;
 /// Gap between Space dots when all Spaces fit without overflow arrows.
 pub const DOT_GAP_FIT: f32 = 4.0;
 /// Gap between Space dots inside the overflowing dot strip (matches `overflow.html`).
@@ -777,12 +778,6 @@ pub fn help_look(l: &Look, reduced_motion: bool) -> HelpLook {
 
 // ---- Footer view --------------------------------------------------------------------------------
 
-/// The active Space's selection ring, like the colour picker's swatch ring: 1.5pt, with a clear
-/// gap between it and the dot it holds. `size` is the ring's outer diameter.
-fn selection_ring(id: SpaceId, ring: Color, size: f32) -> El {
-    ui_sidebar::space_ring(ring, size).key(format!("space-ring-{}", id.0))
-}
-
 fn footer_icon_button(
     l: &Look,
     key: &'static str,
@@ -976,13 +971,9 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         } else {
             rune::Curve::tween_proportional(0.16, rune::Easing::EASE)
         };
+        let face = SpaceDot::new(l, c).key(id.0).current(current).over(over).asks(asks).private(sp.private);
         let inner = if sp.private {
-            let d = crate::private::dot(l, current);
-            if current {
-                selection_ring(id, crate::private::mark(l), 25.0).child(d)
-            } else {
-                d
-            }
+            face.mark()
         } else if is_lifted {
             let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.ink, 0.34) };
             el().key(format!("space-dot-{}", id.0))
@@ -991,26 +982,18 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                 .fill(c)
                 .border(1.0, ring)
                 .scale_motion(motion)
-        } else if current {
-            // The colour picker's selection: a ring a shade deeper than the colour, held off the
-            // dot by a gap. Keyboard focus draws its accent ring outside the 28pt button, so the
-            // two never merge.
-            selection_ring(id, ui_sidebar::ring_ink(l, c), 20.0)
-                .scale(if over { 1.22 } else { 1.0 })
-                .scale_motion(motion)
-                .child(ui_sidebar::space_dot(l, c, true, over).key(format!("space-dot-{}", id.0)))
         } else {
-            ui_sidebar::space_dot(l, c, false, over)
-                .key(format!("space-dot-{}", id.0))
-                .scale(if over { 1.32 } else { 1.0 })
+            // Keyboard focus draws its accent ring outside the 28pt button, so it and the ring of
+            // the Space on screen never merge.
+            face.mark()
+                .scale(match (over, current) {
+                    (false, _) => 1.0,
+                    (true, true) => 1.22,
+                    (true, false) => 1.32,
+                })
                 .scale_motion(motion)
         };
-        let inner = if asks {
-            ui_sidebar::space_asks(l, inner).key(format!("space-asks-{}", id.0))
-        } else {
-            inner
-        };
-        let mut dot = ui_sidebar::space_button(inner)
+        let mut dot = face.button(inner)
             .key(format!("space-{}", id.0))
             .transition(Transition::none())
             .instant_changes()
@@ -1173,13 +1156,10 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                     });
             }
         }
-        if over {
-            let halo_ring = if l.dark { c.alpha(0.78) } else { crate::look::mix_oklab(c, l.ink, 0.20).alpha(0.74) };
-            dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
-        } else if !any_drag {
+        if !over && !any_drag {
             // While the row slides under a still pointer, no dot is pointed at.
             dot = hint(
-                if w.scroll.moving() { dot } else { dot.hover_fill(ui_sidebar::space_hover(l)) },
+                if w.scroll.moving() { dot } else { dot.hover_fill(space_dot::space_hover(l)) },
                 tip,
                 Some(crate::extensions::Hint::Space(id)),
                 dock_above,
@@ -1212,7 +1192,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         active_reorder.filter(|r| !r.invalid).map(|r| r.edge_dir)
     };
     let here = s.b.spaces.iter().position(|sp| sp.id == s.b.active_space);
-    let here_ink = if s.b.in_private() { crate::private::mark(l) } else { ui_sidebar::ring_ink(l, l.space) };
+    let here_ink = if s.b.in_private() { crate::private::mark(l) } else { space_dot::ring_ink(l, l.space) };
     let strip = HorizontalList::new(l, "spaces", "Spaces", w.fit(), &w.scroll)
         .items(dots)
         .keep(active_reorder.map(|r| r.orig_index))

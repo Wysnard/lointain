@@ -1,0 +1,29 @@
+$ sh verify/cargo-test.sh -q -p lointain-ui --lib behaviour::
+mutate list-keys
+files crates/ui/src/behaviour/list_keys.rs
+planted 14 edits from the list you wrote.
+killed    14. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     14 of 14 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/ui/src/behaviour/list_keys.rs:188  edit: Shift Tab goes down. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:196  edit: a dropdown goes round at its ends. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:163  edit: Return picks a line that was disabled since. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:202  edit: Return beside a pull-down menu is no longer the button's. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:180  edit: Escape in a submenu closes the whole menu. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:197  edit: the arrows stop on a disabled line. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:87  edit: letters find a disabled line. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:165  edit: a shortcut with Command types a letter. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:150  edit: a mouse at rest takes the row from the keys. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:179  edit: an arrow does not end the word being typed. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:187  edit: Tab stays in a dropdown. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:184  edit: Right goes into a line with no menu of its own. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:159  edit: a list nobody took a key to eats letters. exit 101
+  killed    crates/ui/src/behaviour/list_keys.rs:174  edit: a space in words that find nothing picks the lit line. exit 101

@@ -18,6 +18,11 @@ const CODE: &str = include_str!("../../ui/src/code.rs");
 const POPOVER: &str = include_str!("../../ui/src/popover.rs");
 const BAR: &str = include_str!("../../ui/src/bar.rs");
 const SIDEBAR: &str = include_str!("../../ui/src/sidebar.rs");
+const RESULT_ROW: &str = include_str!("../../ui/src/result_row.rs");
+const TAB_ROW: &str = include_str!("../../ui/src/tab_row.rs");
+const FOLDER_ROW: &str = include_str!("../../ui/src/folder_row.rs");
+const PIN_TILE: &str = include_str!("../../ui/src/pin_tile.rs");
+const SPACE_DOT: &str = include_str!("../../ui/src/space_dot.rs");
 const WINDOW_BUTTONS: &str = include_str!("../../ui/src/window_buttons.rs");
 const AGENT_PILL: &str = include_str!("../../ui/src/agent_pill.rs");
 const HORIZONTAL_LIST: &str = include_str!("../../ui/src/horizontal_list.rs");
@@ -68,7 +73,7 @@ fn plain(doc: &str) -> String {
 /// The file a component is in.
 fn file(item: &str) -> &'static str {
     let opening = format!("pub struct {item}<");
-    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, SIDEBAR, WINDOW_BUTTONS, AGENT_PILL, HORIZONTAL_LIST].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
+    [BUTTON, INPUTS, FIELD, DROPDOWN, COLOR_PICKER, MENU, DIALOG, NOTICE, LABELS, CARD, CODE, POPOVER, BAR, RESULT_ROW, SIDEBAR, TAB_ROW, FOLDER_ROW, PIN_TILE, SPACE_DOT, WINDOW_BUTTONS, AGENT_PILL, HORIZONTAL_LIST].into_iter().find(|f| f.contains(&opening)).unwrap_or_else(|| panic!("no component {item}"))
 }
 
 fn methods(item: &str) -> Vec<Method> {
@@ -109,7 +114,7 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
     let new = all.iter().find(|m| m.name == "new").expect("a component starts with `new`").body;
     let mut short: Vec<(&str, &str)> = Vec::new();
     let mut rows: Vec<Opt> = Vec::new();
-    for m in all.iter().filter(|m| m.name != "new" && m.signature.contains("-> Self") && !m.signature.contains("FnOnce")) {
+    for m in all.iter().filter(|m| m.name != "new" && m.signature.contains("-> Self") && (!m.signature.contains("FnOnce") || m.signature.contains("FnOnce(MenuItem"))) {
         let calls = m.body.split("self.").nth(1).and_then(|c| c.split_once('(')).map(|c| c.0).and_then(|c| all.iter().find(|o| o.name == c));
         if let Some(of) = calls {
             // `primary_if` says `primary`, which says `variant`.
@@ -122,10 +127,11 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("lines: usize", ("lines, what to run", "none")), ("copied: bool", ("on, what to run", "none")), ("lines: &[usize]", ("lines", "none")), ("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("Option<usize>", ("an item’s place", "none")), ("isize", ("-1 or 1", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Option<Color>", ("a colour", "none")), ("ToString", ("text", "none")), ("fn(El)", ("the blur to put there", "none")), ("FnOnce(MenuItem", ("the rest of its look, what to run", "none")), ("line(mut self)", ("nothing to choose", "none")), ("lines: usize", ("lines, what to run", "none")), ("copied: bool", ("on, what to run", "none")), ("lines: &[usize]", ("lines", "none")), ("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("Option<usize>", ("an item’s place", "none")), ("isize", ("-1 or 1", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
+            let default = if default == "off" && new.contains(&format!(" {}: true", m.name)) { "on" } else { default };
             // Words the component starts with, such as "Choose…".
             let words = new.split(&format!(" {}: \"", m.name)).nth(1).and_then(|w| w.split('"').next());
             // Or a number: `width: 398.0`.
@@ -149,6 +155,33 @@ pub fn options(item: &'static str) -> &'static [Opt] {
     static CACHE: OnceLock<Mutex<HashMap<&'static str, &'static [Opt]>>> = OnceLock::new();
     let mut map = CACHE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
     map.entry(item).or_insert_with(|| Box::leak(parse_options(item).into_boxed_slice()))
+}
+
+/// The parts of `item` that go in its `view`, in the order of the code. None for one whose `view` is
+/// given nothing.
+pub fn fills(item: &'static str) -> Vec<String> {
+    let all = methods(item);
+    if !all.iter().any(|m| m.name == "view" && m.signature.contains("parts: ")) {
+        return Vec::new();
+    }
+    all.into_iter().filter(|m| m.signature.contains("&self") && m.signature.ends_with("-> Option<El> {")).map(|m| m.name.to_string()).collect()
+}
+
+/// The parts `item` hands out, each with what it is: a method that gives an element and leaves the
+/// component for the next. `view`, which puts them together, is not one.
+pub fn parts(item: &'static str) -> Vec<(String, String)> {
+    if item.is_empty() {
+        return Vec::new();
+    }
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
+}
+
+/// What `item` says of its state, for the caller that gives a part something to do.
+pub fn tells(item: &'static str) -> Vec<(String, String)> {
+    if item.is_empty() {
+        return Vec::new();
+    }
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> Mark {") || m.signature.ends_with("-> bool {"))).map(|m| (m.name.to_string(), m.doc)).collect()
 }
 
 /// The choices of an enum.
@@ -177,7 +210,7 @@ pub fn parse_pieces(names: &[&str]) -> Vec<(String, String)> {
     let find = |name: &str| {
         // At the start of a line: a method of the same name is inside an `impl`.
         // Two files may have a function of the same name: `sidebar::list` says which.
-        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST)];
+        let all = [("bar", BAR), ("sidebar", SIDEBAR), ("tab_row", TAB_ROW), ("folder_row", FOLDER_ROW), ("pin_tile", PIN_TILE), ("space_dot", SPACE_DOT), ("card", CARD), ("agent_pill", AGENT_PILL), ("horizontal_list", HORIZONTAL_LIST)];
         let (of, name) = name.split_once("::").map_or((None, name), |(file, name)| (Some(file), name));
         // One that holds what to run says so: `pub fn more<S: 'static>(`.
         let at = |src: &str| ["(", "<"].iter().find_map(|after| src.find(&format!("\npub fn {name}{after}")));

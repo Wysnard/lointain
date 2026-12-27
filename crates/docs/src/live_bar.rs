@@ -10,8 +10,9 @@ use lointain_core::config::Config;
 use lointain_core::keys::Keymap;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, PickSearchOutcome, VisualMode};
 use lointain_core::{Browser, url};
-use lointain_ui::bar::{self, CommandBar, ResultRow, ScopeLead};
+use lointain_ui::bar::{self, BarParts, CommandBar, ScopeLead, Spacing};
 use lointain_ui::button::{Button, IconButton};
+use lointain_ui::result_row::ResultRow;
 use lointain_ui::notice::Notice;
 use lointain_ui::{Look, icons};
 use rune::{El, Icon, Key, KeyEvent, Mods, PhysicalInput, PointerEvent, TextEdit, Tx, col, el, icon, text};
@@ -545,21 +546,20 @@ fn glyph_of(it: &Item) -> &'static Icon {
 
 /// How many of `rows` fit in the room there is, with the headings over them.
 fn fits(rows: &Rows, empty: bool) -> usize {
-    let scoped = matches!(rows, Rows::Scoped(_));
-    let ((pad, gap), row_h) = (bar::list_spacing(scoped), if scoped { bar::SCOPED_ROW } else { bar::RESULT_ROW });
-    let (mut y, mut last) = (2.0 * pad - gap, None);
+    let room = Spacing::of(matches!(rows, Rows::Scoped(_)));
+    let (mut y, mut last) = (2.0 * room.pad - room.gap, None);
     for i in 0..rows.len() {
         let (group, h) = match rows {
             Rows::Found(r) if r[i].kind == Kind::Here && i > 0 => continue,
             Rows::Found(r) if r[i].kind == Kind::Here => (Some(r[i].kind.section()), bar::HERE_H),
-            Rows::Found(r) => ((empty || i > 0).then(|| r[i].kind.section()), row_h),
-            Rows::Scoped(r) => (r[i].group.filter(|_| empty), row_h),
+            Rows::Found(r) => ((empty || i > 0).then(|| r[i].kind.section()), room.row),
+            Rows::Scoped(r) => (r[i].group.filter(|_| empty), room.row),
         };
         if group.is_some() && group != last {
-            y += if i > 0 { bar::divider_h(scoped) + gap } else { 0.0 } + bar::heading_h(scoped) + gap;
+            y += if i > 0 { room.divider() + room.gap } else { 0.0 } + room.heading + room.gap;
             last = group;
         }
-        y += h + gap;
+        y += h + room.gap;
         if y > ROOM {
             return i;
         }
@@ -577,7 +577,8 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         Rows::Found(items) => scope::visual_mode(None, sel.and_then(|s| items.get(s)), &b.typed.text, sel.unwrap_or(0)),
         Rows::Scoped(_) => scope::visual_mode(b.scope.as_ref(), None, &b.typed.text, 0),
     };
-    let red = (mode == VisualMode::Danger).then(|| l.danger_tone());
+    let red = mode == VisualMode::Danger;
+    let parts = BarParts::new(l).scoped(scoped).danger(red);
 
     // The line you type in.
     let placeholder = match &b.scope {
@@ -589,7 +590,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         None => "Search, open a tab, or run a command",
     };
     let completion = b.completion();
-    let mut field = bar::field(l, &b.typed, &scope::field_label(b.scope.as_ref(), false), placeholder, scoped, red)
+    let mut field = parts.field(&b.typed, &scope::field_label(b.scope.as_ref(), false), placeholder)
         .key("live-bar")
         .on_edit(|s: &mut Docs| &mut s.play.bar.typed)
         .on_input_change(|s: &mut Docs, tx: &mut Tx| {
@@ -611,7 +612,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     if let Some(i) = sel {
         field = field.active_descendant(format!("live-row-{i}"));
     }
-    let slot = bar::field_slot(field, completion.as_ref().map(|c| bar::completion(l, &b.typed.text, &c.suffix)));
+    let slot = bar::field_slot(field, completion.as_ref().map(|c| parts.completion(&b.typed.text, &c.suffix)));
     let mut head = bar::head();
     head = match &b.scope {
         Some(sc) => {
@@ -623,14 +624,14 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 BarScope::Space(id) => ScopeLead::Dot(world(|w| w.browser.space(*id).map_or(l.muted, |sp| l.space_of(sp)))),
                 BarScope::SearchPicker => ScopeLead::Picker { words: !b.carried.trim().is_empty() },
                 BarScope::SearchQuery { .. } => ScopeLead::Search(None),
-                _ if red.is_some() => ScopeLead::Command(&icons::TRASH),
+                _ if red => ScopeLead::Command(&icons::TRASH),
                 _ => ScopeLead::Command(&icons::COMMAND),
             };
             let leaves = matches!(lead, ScopeLead::Dot(_));
             let back = |s: &mut Docs, _: &mut Tx| {
                 bar_of(s).leave();
             };
-            let chip = bar::scope_chip(l, red.unwrap_or_else(|| l.quiet_tone()), lead, &name).key("live-scope");
+            let chip = parts.chip(lead, &name).key("live-scope");
             let chip = if leaves { chip.on_press(back) } else { chip };
             head.child(chip).child(slot).child(IconButton::new(l, &icons::BACKSPACE, "Back").secondary().press(back).key("live-back"))
         }
@@ -641,14 +642,14 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 VisualMode::Command => &icons::COMMAND,
                 _ => &icons::SEARCH,
             };
-            let head = head.child(bar::lead(l, glyph, red)).child(slot);
+            let head = head.child(parts.lead(glyph)).child(slot);
             let n = rows.len();
             if b.typed.text.trim().is_empty() || n == 0 || b.agent { head } else { head.child(bar::count(l, if n < all { format!("{n} of {all} results") } else { format!("{n} result{}", if n == 1 { "" } else { "s" }) })) }
         }
     };
 
     // What was found.
-    let mut list = bar::list(scoped);
+    let mut list = parts.list();
     let mut does = "Open";
     let mut keys_held = None;
     let more = b.more(&rows).is_some() && !b.typed.text.trim().is_empty();
@@ -666,9 +667,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                         kind => kind.section(),
                     };
                     if i > 0 {
-                        list = list.child(bar::divider(l, false).key(format!("live-rule-{words}")));
+                        list = list.child(parts.divider().key(format!("live-rule-{words}")));
                     }
-                    list = list.child(bar::heading(l, words, false).key(format!("live-group-{words}")));
+                    list = list.child(parts.heading(words).key(format!("live-group-{words}")));
                     last = Some(it.kind);
                 }
                 let keys = match &it.target {
@@ -702,16 +703,17 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 };
                 // A phone has room for the title.
                 let detail = if phone && it.kind != Kind::Search { "" } else { it.detail(on, here(it)) };
-                let options = (on && more).then(|| {
-                    bar::options_cue(l, if it.kind == Kind::Space { "Space options" } else { "Command options" }).key("live-options").on_press(|s: &mut Docs, _: &mut Tx| {
+                let row = ResultRow::new(l, it.title.clone()).selected(on).danger(destroys(it)).leads_on(on && more);
+                let options = row.options(if it.kind == Kind::Space { "Space options" } else { "Command options" }).map(|cue| {
+                    cue.key("live-options").on_press(|s: &mut Docs, _: &mut Tx| {
                         let b = bar_of(s);
                         if let Some((sc, carried)) = b.more(&b.rows()) {
                             b.enter(sc, carried);
                         }
                     })
                 });
-                let row = ResultRow::new(l, it.title.clone()).lead(mark).detail(detail).selected(on).danger(destroys(it)).verb(act).chord(cue.map(|c| c.0)).terse(phone).keys(if phone { "" } else { &keys }).options(options);
-                list = list.child(row.view().key(format!("live-row-{i}")).on_pointer_move_local(point_at(i)).on_press(press_row(i)));
+                let row = row.view([row.lead(mark), row.words(detail), row.keys(if phone { "" } else { &keys }), options, row.rule(), row.action(if phone { "" } else { act }, cue.map(|c| c.0))]);
+                list = list.child(row.key(format!("live-row-{i}")).on_pointer_move_local(point_at(i)).on_press(press_row(i)));
             }
         }
         Rows::Scoped(items) => {
@@ -720,9 +722,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 let on = sel == Some(i);
                 if b.typed.text.trim().is_empty() && it.group != group && let Some(g) = it.group {
                     if group.is_some() {
-                        list = list.child(bar::divider(l, true).key(format!("live-rule-{i}")));
+                        list = list.child(parts.divider().key(format!("live-rule-{i}")));
                     }
-                    list = list.child(bar::heading(l, g, true).key(format!("live-group-{i}")));
+                    list = list.child(parts.heading(g).key(format!("live-group-{i}")));
                     group = Some(g);
                 }
                 if on {
@@ -743,8 +745,9 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                     _ => icon(icons::for_kind(it.kind), 17.0).color(ink),
                 };
                 let current = it.action_label == "Current";
-                let row = ResultRow::new(l, it.title.clone()).two_lines(true).lead(mark).detail(&it.subtitle).selected(on).danger(it.danger).verb(it.action_label).terse(phone).note(it.badge.filter(|_| !current)).current(current);
-                list = list.child(row.view().key(format!("live-row-{i}")).on_pointer_move_local(point_at(i)).on_press(press_row(i)));
+                let row = ResultRow::new(l, it.title.clone()).two_lines(true).selected(on).danger(it.danger).current(current);
+                let row = row.view([row.lead(mark), row.words(&it.subtitle), row.note(it.badge.filter(|_| !current)), row.now(), row.action(if phone { "" } else { it.action_label }, None)]);
+                list = list.child(row.key(format!("live-row-{i}")).on_pointer_move_local(point_at(i)).on_press(press_row(i)));
             }
             if items.is_empty() {
                 let words = b.scope.as_ref().and_then(|sc| scope::empty_prompt(sc, &world(|w| w.config.search.name.clone())));

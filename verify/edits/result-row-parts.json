@@ -1,0 +1,32 @@
+[
+ {
+  "file": "crates/ui/src/result_row.rs",
+  "find": "self.number.filter(|_| !self.selected)",
+  "replace": "self.number",
+  "why": "the selected row shows its number and the Return key"
+ },
+ {
+  "file": "crates/ui/src/result_row.rs",
+  "find": "(self.selected && self.leads_on && !self.current)",
+  "replace": "(self.selected && self.leads_on)",
+  "why": "a line with nothing after it"
+ },
+ {
+  "file": "crates/ui/src/result_row.rs",
+  "find": "(self.current && (self.two_lines || !self.selected))",
+  "replace": "self.current",
+  "why": "Current is said twice"
+ },
+ {
+  "file": "crates/ui/src/result_row.rs",
+  "find": "words.filter(|_| !self.selected)",
+  "replace": "words",
+  "why": "a note stays beside the verb"
+ },
+ {
+  "file": "crates/ui/src/result_row.rs",
+  "find": "        if !self.selected {\n            return None;\n        }",
+  "replace": "",
+  "why": "every row says what Return does"
+ }
+]

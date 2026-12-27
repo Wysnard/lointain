@@ -8,8 +8,12 @@
 use lointain_core::model::SpaceColor;
 use lointain_core::{Browser, Folder, FolderId, Section, Space, TabId, TabKind, url};
 use lointain_ui::button::IconButton;
+use lointain_ui::folder_row::{self, FolderRow};
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
-use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};
+use lointain_ui::pin_tile::{self, PinTile};
+use lointain_ui::sidebar::{self, Sidebar};
+use lointain_ui::space_dot::{self, SpaceDot};
+use lointain_ui::tab_row::{self, Mark, TabRow};
 use lointain_ui::{Look, icons};
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, col, el, row, spacer, text};
 
@@ -374,86 +378,58 @@ fn does(e: El, key: String, name: &str, f: impl Fn(&mut LiveSide) + 'static) -> 
     })
 }
 
-/// A row or a tile that opens its tab, lit while the keys are on it.
+/// A row or a tile that opens its tab.
 fn opens(e: El, v: &LiveSide, l: &Look, id: TabId, said: String) -> El {
     let on = v.b.current().active == Some(id);
-    let e = if v.keys == Some(Row::Tab(id)) { sidebar::keys_on(e, l, on) } else { e };
     let e = does(e, Row::Tab(id).key(), &said, move |v| v.select(id)).role("tab").focus_ring(0.0, 0.0, l.accent.alpha(0.0));
     e.checked(on).on_hover_change(on_tab(id))
 }
 
-fn page_icon(l: &Look, colour: rune::Color, size: f32, resting: bool) -> El {
-    let e = sidebar::page_icon(l, &icons::GLOBE, colour, size);
-    if resting { e.opacity(0.48) } else { e }
-}
-
 fn tile(v: &LiveSide, l: &Look, id: TabId) -> El {
     let sp = v.b.current();
-    let (on, resting) = (sp.active == Some(id), v.resting(id));
     let name = v.b.tab(id).map(|t| t.label()).unwrap_or_default();
-    let mut t = sidebar::pin_tile(row().center().child(page_icon(l, l.space, 20.0, resting)), l, l.t.radius.control, resting);
-    t = if on { sidebar::pin_active(t, l, None) } else { t.hover_fill(sidebar::pin_hover(l)) };
-    if let Some(keys) = v.number(id) {
-        t = t.child(sidebar::pin_number(l, &keys));
-    }
-    if v.tab == Some(id) && v.b.tab(id).is_some_and(|t| t.open) {
-        t = t.child(does(sidebar::pin_close(l), format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
+    let look = PinTile::new(l).active(sp.active == Some(id)).pointed(v.tab == Some(id)).asleep(v.resting(id)).open(v.b.tab(id).is_some_and(|t| t.open)).has_keys(v.keys == Some(Row::Tab(id)));
+    let close = look.close().map(|close| {
+        does(close, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
             let _ = v.b.close_page(id);
-        }));
-    }
-    sidebar::pin_cell(opens(t, v, l, id, name))
+        })
+    });
+    let icon = look.icon(tab_row::page_icon(l, &icons::GLOBE, l.space, 20.0));
+    pin_tile::pin_cell(opens(look.view([icon, v.number(id).and_then(|keys| look.number(&keys)), close]), v, l, id, name))
 }
 
 fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<El> {
     let (t, sp) = (v.b.tab(id)?, v.b.current());
-    let (on, kept, resting, lit) = (sp.active == Some(id), sp.is_preserved(id), v.resting(id), v.tab == Some(id));
+    let (on, kept) = (sp.active == Some(id), sp.is_preserved(id));
     let name = t.label();
-    let mark = if kept {
-        let m = sidebar::mark_button(l, sidebar::kept_glyph(l, sidebar::glyph_ink(l), lit, resting)).hover_group();
-        does(m, format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
-            let _ = v.b.release_tab(id);
-        })
-    } else if lit {
-        does(sidebar::mark_button(l, sidebar::keep_glyph(l)).hover_group(), format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
+    let line = TabRow::new(l).active(on).pointed(v.tab == Some(id)).kept(kept).open(t.open).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
+    let mark = line.mark().map(|mark| match line.mark_does() {
+        Mark::None => mark,
+        Mark::Keep => does(mark, format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
             let _ = v.b.keep_tab(id);
-        })
-    } else {
-        sidebar::mark_spacer()
-    };
-    let ink = match () {
-        _ if resting => TitleInk::Dim,
-        _ if on || lit && !l.dark => TitleInk::Strong,
-        _ => TitleInk::Rest,
-    };
-    let mut r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control)
-        .child(mark)
-        .child(sidebar::tab_body(page_icon(l, l.space, 16.0, resting), name.clone(), sidebar::title_font(l, on), sidebar::title_ink(l, ink)));
-    r = sidebar::tab_row_fill(r, l, if on { RowFill::Active } else { RowFill::Rest });
-    if let Some(keys) = v.number(id) {
-        r = r.child(sidebar::tab_number(l, &keys));
-    } else if t.open && (on || lit) {
-        let glyph = if kept { &icons::MINUS } else { &icons::CLOSE };
-        r = r.child(does(sidebar::close_button(l, glyph, !lit), format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
+        }),
+        Mark::Release | Mark::Back => does(mark, format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
+            let _ = v.b.release_tab(id);
+        }),
+    });
+    let end = v.number(id).and_then(|keys| line.number(&keys)).or_else(|| {
+        Some(does(line.close()?, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
             let _ = v.b.close_page(id);
-        }));
-    }
+        }))
+    });
+    let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
+    let r = line.view([mark, line.title(icon, name.clone()), end]);
     let said = if v.asleep(id) { format!("{name}, asleep") } else { name };
-    Some(sidebar::tab_cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
+    Some(tab_row::cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
 }
 
 fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
-    let (id, lit) = (f.id, v.folder == Some(f.id));
+    let id = f.id;
     let own = f.color.as_ref().map(|_| lointain_ui::color(f.color(sp, &l.t)));
-    let mut r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_body(l, f.name.clone(), own, f.open, lit));
-    if !f.open && !f.tabs.is_empty() {
-        let shown = sidebar::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
-        let pages = f.tabs[..shown].iter().map(|t| sidebar::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, sidebar::PEEK_ICON)).collect();
-        r = r.child(sidebar::folder_peek(l, pages, f.tabs.len() - shown));
-    }
-    let mut r = sidebar::tab_row_fill(r, l, RowFill::Rest);
-    if v.keys == Some(Row::Folder(id)) {
-        r = sidebar::keys_on(r, l, false);
-    }
+    let line = FolderRow::new(l).colour(own).open(f.open).pointed(v.folder == Some(id)).has_keys(v.keys == Some(Row::Folder(id)));
+    let shown = folder_row::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
+    let pages = f.tabs[..shown].iter().map(|t| folder_row::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, folder_row::PEEK_ICON));
+    let r = line.view([line.name(f.name.clone()), line.peek(pages, f.tabs.len() - shown)]);
     let r = does(r, Row::Folder(id).key(), &f.name, move |v| v.fold(id)).focus_ring(0.0, 0.0, l.accent.alpha(0.0));
     let r = r.expanded(f.open).on_hover_change(move |s: &mut Docs, inside: bool, _: &mut Tx| {
         let now = &mut side(s).folder;
@@ -463,11 +439,11 @@ fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
             *now = None;
         }
     });
-    let block = col().key(format!("side-block-{}", id.0)).w_full().child(sidebar::tab_cell(r, false, false));
+    let block = col().key(format!("side-block-{}", id.0)).w_full().child(tab_row::cell(r, false, false));
     match (f.open, f.tabs.is_empty()) {
         (false, _) => block,
-        (true, true) => block.child(sidebar::folder_empty(l, false)),
-        (true, false) => block.child(sidebar::folder_tabs(l, f.tabs.iter().filter_map(|t| tab(v, l, *t, false, true)).collect(), own)),
+        (true, true) => block.child(line.empty()),
+        (true, false) => block.child(line.tabs(f.tabs.iter().filter_map(|t| tab(v, l, *t, false, true)).collect())),
     }
 }
 
@@ -476,7 +452,7 @@ fn space(v: &LiveSide, l: &Look) -> El {
     let sp = v.b.current();
     let mut pane = sidebar::space_pane().key("side-space").child(sidebar::space_title(l, l.space).child(sidebar::space_name(l, &sp.name)));
     if !sp.pinned.is_empty() {
-        pane = pane.child(sidebar::pins(l.t.layout.sidebar_width).children(sp.pinned.iter().map(|t| tile(v, l, *t)).collect::<Vec<_>>()));
+        pane = pane.child(pin_tile::pins(l.t.layout.sidebar_width).children(sp.pinned.iter().map(|t| tile(v, l, *t)).collect::<Vec<_>>()));
     }
     let folders = |section| sp.folders_in(section).map(|f| folder(v, l, sp, f)).collect::<Vec<_>>();
     let mut list = sidebar::list().key("side-list");
@@ -487,7 +463,7 @@ fn space(v: &LiveSide, l: &Look) -> El {
         let kept = sp.kept.iter().filter_map(|t| tab(v, l, *t, false, false)).chain(folders(Section::Kept)).collect::<Vec<_>>();
         list = list.child(col().w_full().shrink_by(0.0).children(kept));
     }
-    let new = does(sidebar::new_tab(l, l.t.layout.row_height, l.t.radius.control, "⌘T"), "side-new-tab".into(), "New tab", LiveSide::new_tab);
+    let new = does(sidebar::new_tab(l, "⌘T"), "side-new-tab".into(), "New tab", LiveSide::new_tab);
     list = list.child(sidebar::rule(l).shrink_by(0.0)).child(new.shrink_by(0.0));
     let regular = folders(Section::Regular);
     if !regular.is_empty() {
@@ -500,7 +476,7 @@ fn space(v: &LiveSide, l: &Look) -> El {
 /// The dots there is room for beside the three buttons. With arrows they stand closer.
 fn dots_fit(v: &LiveSide) -> Fit {
     const ROOM: f32 = 160.0;
-    let (n, side) = (v.b.spaces.len(), sidebar::SPACE_SIDE);
+    let (n, side) = (v.b.spaces.len(), space_dot::SPACE_SIDE);
     let all = Fit::within(n, ROOM, side, 4.0);
     if all.overflows() { Fit::with_arrows(n, ROOM, side, 0.0) } else { all }
 }
@@ -511,15 +487,13 @@ fn foot(v: &LiveSide, l: &Look) -> El {
     }
     let dots = v.b.spaces.iter().map(|sp| {
         let (id, on, c) = (sp.id, sp.id == v.b.active_space, l.space_of(sp));
-        let dot = sidebar::space_dot(l, c, on, false);
-        let dot = if on { sidebar::space_ring(sidebar::ring_ink(l, c), 20.0).child(dot) } else { dot };
-        let b = does(sidebar::space_button(dot).hover_fill(sidebar::space_hover(l)), format!("side-go-{}", id.0), &format!("Space {}", sp.name), move |v| {
+        let b = does(SpaceDot::new(l, c).current(on).view().hover_fill(space_dot::space_hover(l)), format!("side-go-{}", id.0), &format!("Space {}", sp.name), move |v| {
             let _ = v.b.switch_space(id);
         });
         b.checked(on)
     });
     let here = v.b.spaces.iter().position(|sp| sp.id == v.b.active_space);
-    let dots = HorizontalList::new(l, "side-dots", "Spaces", dots_fit(v), &v.dots).items(dots).here(here, sidebar::ring_ink(l, l.space)).on_move(|s: &mut Docs, what, tx| {
+    let dots = HorizontalList::new(l, "side-dots", "Spaces", dots_fit(v), &v.dots).items(dots).here(here, space_dot::ring_ink(l, l.space)).on_move(|s: &mut Docs, what, tx| {
         let v = side(s);
         v.dots.go(dots_fit(v), what, false, tx)
     });
@@ -547,10 +521,10 @@ pub fn view(v: &LiveSide, l: &Look, w: Width) -> El {
     let page = v.b.active_tab();
     let shown = page.map(|t| url::host(&t.url).unwrap_or_else(|| t.url.clone()));
     let address = match &shown {
-        Some(host) => sidebar::address(l, l.t.radius.control, true, false)
-            .child(sidebar::site_button(l, l.t.radius.control, sidebar::address_icon(l, &icons::LOCK), false))
+        Some(host) => sidebar::address(l, true, false)
+            .child(sidebar::site_button(l, sidebar::address_icon(l, &icons::LOCK), false))
             .child(sidebar::address_words(l, host, true)),
-        None => sidebar::address(l, l.t.radius.control, false, false)
+        None => sidebar::address(l, false, false)
             .child(sidebar::address_icon(l, &icons::SEARCH))
             .child(sidebar::address_words(l, "Search or type a URL", false)),
     };

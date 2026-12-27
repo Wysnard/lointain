@@ -1,0 +1,86 @@
+[
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "        if self.failed {\n            l.muted\n        } else if self.rests() {",
+  "replace": "        if self.failed && !self.rests() {\n            l.muted\n        } else if self.rests() {",
+  "why": "a page that failed looks asleep"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "self.pointed || self.focused || self.chosen",
+  "replace": "self.pointed || self.chosen",
+  "why": "a row the focus is in hides its buttons"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "(self.pointed || self.chosen)",
+  "replace": "self.lit()",
+  "why": "focus alone darkens the title"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "if self.busy || !self.open ||",
+  "replace": "if !self.open ||",
+  "why": "a close button comes under a dragged tab"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "if self.busy || !self.open ||",
+  "replace": "if self.busy ||",
+  "why": "a kept link with no page can be closed"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "self.active && !self.half",
+  "replace": "self.active",
+  "why": "half a row shows its close button at rest"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "(true, true) => Mark::Back,",
+  "replace": "(true, true) => Mark::Release,",
+  "why": "a page that went away can't go back"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "_ if self.lit() && !self.busy => Mark::Keep,",
+  "replace": "_ if self.lit() => Mark::Keep,",
+  "why": "a bookmark comes under a dragged tab"
+ },
+ {
+  "file": "crates/ui/src/tab_row.rs",
+  "find": "self.asleep || self.kept && !self.open",
+  "replace": "self.asleep",
+  "why": "a kept link with no page looks awake"
+ },
+ {
+  "file": "crates/ui/src/folder_row.rs",
+  "find": "self.pointed || self.chosen || self.focused && self.open",
+  "replace": "self.pointed || self.chosen || self.focused",
+  "why": "a closed folder's menu button covers its icons"
+ },
+ {
+  "file": "crates/ui/src/folder_row.rs",
+  "find": "(self.lit() && !self.busy)",
+  "replace": "self.lit()",
+  "why": "a folder's button comes under a dragged tab"
+ },
+ {
+  "file": "crates/ui/src/folder_row.rs",
+  "find": "        if self.open {\n            return None;\n        }",
+  "replace": "",
+  "why": "an open folder still shows its pages' icons"
+ },
+ {
+  "file": "crates/ui/src/pin_tile.rs",
+  "find": "if self.half || self.busy || !self.open ||",
+  "replace": "if self.busy || !self.open ||",
+  "why": "half a tile has a close button"
+ },
+ {
+  "file": "crates/ui/src/pin_tile.rs",
+  "find": "self.pointed || self.focused || self.chosen",
+  "replace": "self.pointed || self.chosen",
+  "why": "a tile hides its close button from the keyboard"
+ }
+]

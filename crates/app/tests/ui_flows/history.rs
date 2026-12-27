@@ -321,14 +321,14 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
     // Shift+F10 on focused history row opens context menu.
     rt.state.history_ui.focused_row = Some(row(&rt, sample_title));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
-    assert!(rt.state.history_ui.context.is_some(), "Shift+F10 opens row context menu");
+    assert_eq!(rt.state.history_ui.context.as_ref().map(|c| c.keys.held()), Some(Some(0)), "Shift+F10 opens row context menu on its first item");
     let ctx_texts = all_texts(&rt);
     assert!(ctx_texts.iter().any(|x| x == "Open page"));
     assert!(ctx_texts.iter().any(|x| x == "Keep in Space…"));
     assert!(ctx_texts.iter().any(|x| x == "Remove from history"));
 
     // Click "Keep in Space…" -> opens Keep modal.
-    click_key(&mut rt, "history-ctx-keep", &mut t);
+    click_key(&mut rt, "history-menu-item-1", &mut t);
     assert!(matches!(rt.state.history_ui.modal, Some(HistoryModal::KeepInSpace { .. })));
 
     // Keep in Personal -> adds kept link, shows toast, and re-opening modal shows "Kept" badge.
@@ -366,10 +366,12 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
             entries: vec![(sample_url.into(), sample_title.into())],
             primary_url: sample_url.into(),
             pos: [240.0, 180.0],
+            row: None,
+            keys: Default::default(),
         });
     });
     settle(&mut rt, &mut t);
-    click_key(&mut rt, "history-ctx-remove", &mut t);
+    click_key(&mut rt, "history-menu-item-2", &mut t);
     assert_eq!(rt.state.history.len(), before - 1);
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(!rt.state.history.iter().any(|h| h.url == sample_url));
@@ -777,7 +779,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         }
         assert!(reached, "{size:?}: Tab must reach history-filters-btn");
         press_key_at(&mut rt, Key::Enter, &mut t);
-        assert!(rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_some());
         // Opening via keyboard focuses the first menu option immediately; Down moves to "Today".
         assert_eq!(
             rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.as_deref()),
@@ -790,7 +792,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         );
         press_key_at(&mut rt, Key::Enter, &mut t);
         assert_eq!(rt.state.history_ui.date, DateFilter::Today);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
         // Count badge now shows "1".
         let badge_txt = rt
             .elements()
@@ -800,7 +802,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         assert_eq!(badge_txt.as_deref(), Some("1"));
         // Reopen with Enter, navigate with Tab, then Escape closes it cleanly.
         press_key_at(&mut rt, Key::Enter, &mut t);
-        assert!(rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_some());
         press_key_at(&mut rt, Key::Tab, &mut t);
         assert!(
             rt.elements()
@@ -811,7 +813,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
             "{size:?}: Tab inside open Filters menu must step across menu options"
         );
         press_key_at(&mut rt, Key::Escape, &mut t);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
 
         // Now test with all 3 longest filter values active (badge = "3").
         let mut rt = run_scene("history-split", size, |s| {
@@ -853,14 +855,14 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         // Open Filters menu and verify Date, Sort, Group options & BOTH X/Y bounds.
         click_key_at(&mut rt, "history-filters-btn", &mut t);
         let els = rt.elements();
-        let menu = find_el(&els, "history-toolbar-menu").rect;
+        let menu = find_el(&els, "history-filters-btn-menu").rect;
         assert_inside(&format!("{size:?} filters-menu"), root, menu);
         assert!(maybe_el(&els, "history-date-opt-Last 7 days").is_some());
         assert!(maybe_el(&els, "history-sort-opt-A–Z").is_some());
         assert!(maybe_el(&els, "history-group-opt-By date").is_some());
         click_key_at(&mut rt, "history-sort-opt-A–Z", &mut t);
         assert_eq!(rt.state.history_ui.sort, HistorySort::AZ);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
 
         // Select mode with ByWebsite: narrow by-site headings must stay legible (>= 90pt wide) beside page count, not truncated to "github.c…".
         click_key_at(&mut rt, "history-select-btn", &mut t);
@@ -1079,4 +1081,124 @@ fn private_history_names_its_scope_and_the_dialog_does_too() {
         assert!(summary.contains("of regular browsing history"), "{size:?}: {summary}");
         assert!(summary.contains("Private visits aren’t saved."), "{size:?}: {summary}");
     }
+}
+
+/// The right-click menu of a row has the keys: arrows, letters, Return and Escape.
+#[test]
+fn the_context_menu_is_used_with_the_keys() {
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    let mut t = 0.1;
+    let held = |rt: &Runtime<State>| rt.state.history_ui.context.as_ref().and_then(|c| c.keys.held());
+    settle(&mut rt, &mut t);
+    press_key_at(&mut rt, Key::Down, &mut t);
+    assert_eq!(held(&rt), Some(0));
+    press_key_at(&mut rt, Key::Up, &mut t);
+    assert_eq!(held(&rt), Some(2), "it goes round");
+    press_key_at(&mut rt, Key::Text("k".into()), &mut t);
+    assert_eq!(held(&rt), Some(1), "Keep in Space…");
+    press_key_at(&mut rt, Key::Enter, &mut t);
+    assert!(rt.state.history_ui.context.is_none() && matches!(rt.state.history_ui.modal, Some(HistoryModal::KeepInSpace { .. })));
+
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key_at(&mut rt, Key::Escape, &mut t);
+    assert!(rt.state.history_ui.context.is_none() && rt.state.history_active());
+}
+
+/// A page removed with the keys leaves them on the row that takes its place.
+#[test]
+fn a_page_removed_with_the_keys_leaves_the_focus_on_the_next_row() {
+    let mut rt = demo_rt((1320.0, 860.0), |_| {});
+    let mut t = 1.0;
+    for _ in 0..2 {
+        let rows: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone().filter(|k| k.starts_with("history-row-") && e.focusable)).collect();
+        rt.state.history_ui.focused_row = Some(rows[1].clone());
+        press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+        press_key(&mut rt, Key::Text("r".into()), Mods::default(), &mut t);
+        press_key(&mut rt, Key::Enter, Mods::default(), &mut t);
+        assert!(rt.presented(&rows[1]).is_none(), "it is gone");
+        assert!(find_el(&rt.elements(), &rows[2]).focused);
+    }
+    // The only one left of a search leaves them in the search.
+    let left = rt.state.history_ui.listing.shown.as_ref().unwrap().rows[0].title.clone();
+    rt.update(move |s, _| s.history_ui.search = TextEdit::new(&left));
+    settle(&mut rt, &mut t);
+    let rows: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone().filter(|k| k.starts_with("history-row-") && e.focusable)).collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    rt.state.history_ui.focused_row = Some(rows[0].clone());
+    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+    press_key(&mut rt, Key::Text("r".into()), Mods::default(), &mut t);
+    press_key(&mut rt, Key::Enter, Mods::default(), &mut t);
+    assert!(rt.presented(&rows[0]).is_none() && find_el(&rt.elements(), "history-search").focused);
+}
+
+/// Near an edge it stays whole inside the page, by its real size.
+#[test]
+fn the_context_menu_stays_inside_the_page() {
+    for size in [(1320.0, 860.0), (720.0, 480.0)] {
+        for one in [true, false] {
+            // The corner of the page, which is where a right click can be at most.
+            let page = find_el(&run_scene("history-context", size, |_| {}).elements(), "history-root").rect;
+            let mut rt = run_scene("history-context", size, |s| {
+                let ctx = s.history_ui.context.as_mut().unwrap();
+                ctx.pos = [page[2] - 2.0, page[3] - 2.0];
+                if !one {
+                    ctx.entries.push(("https://a.example/".into(), "A".into()));
+                }
+            });
+            let mut t = 0.1;
+            settle(&mut rt, &mut t);
+            let els = rt.elements();
+            assert_inside(&format!("{size:?} one: {one}"), find_el(&els, "history-root").rect, find_el(&els, "history-menu").rect);
+        }
+    }
+}
+
+/// A shortcut of the browser goes past the context menu, and Escape closes it with anything held.
+#[test]
+fn the_context_menu_leaves_the_shortcuts_alone() {
+    let held = |rt: &Runtime<State>| rt.state.history_ui.context.as_ref().map(|c| c.keys.held());
+    let cmd = Mods { cmd: true, ..Mods::default() };
+    let mut t = 0.1;
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key(&mut rt, Key::Down, cmd, &mut t);
+    assert_eq!(held(&rt), Some(None), "nothing is lit");
+    // So does a key with nothing held that it has no use for.
+    rt.state.history_ui.focused_row = Some(row(&rt, "The Dolomites — Fieldwork"));
+    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+    assert_eq!(held(&rt), Some(Some(0)), "Shift F10 opens the menu of the row with the focus");
+    let (menu, on) = (rt.presented("history-menu").unwrap().0, rt.presented(rt.state.history_ui.focused_row.as_deref().unwrap()).unwrap().0);
+    assert!(menu[1] >= on[1] + on[3] && menu[1] < on[1] + on[3] + 12.0, "under that row: {menu:?}, {on:?}");
+    // ⌘F goes to the search, and ⌘W to the tab.
+    press_cmd(&mut rt, 'f', false, &mut t);
+    assert!(held(&rt).is_none() && find_el(&rt.elements(), "history-search").focused);
+    press_cmd(&mut rt, 'w', false, &mut t);
+    assert!(!rt.state.history_active(), "the tab closes");
+
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key(&mut rt, Key::Escape, cmd, &mut t);
+    assert_eq!(held(&rt), None);
+}
+
+/// The Filters menu, where the keys go round, Tab too, from the button and from its rows.
+#[test]
+fn the_filters_menu_goes_round_with_the_arrows_and_tab() {
+    let mut rt = run_scene("history-split", (720.0, 480.0), |_| {});
+    let mut t = 0.1;
+    let held = |rt: &Runtime<State>| rt.state.history_ui.filters.as_ref().and_then(|k| k.held());
+    let (none, shift) = (Mods::default(), Mods { shift: true, ..Mods::default() });
+    click_key(&mut rt, "history-filters-btn", &mut t);
+    press_key(&mut rt, Key::Tab, none, &mut t);
+    press_key(&mut rt, Key::Tab, none, &mut t);
+    assert_eq!(held(&rt), Some(1), "Tab, from the button and from a row");
+    press_key(&mut rt, Key::Up, none, &mut t);
+    press_key(&mut rt, Key::Tab, shift, &mut t);
+    let last = held(&rt).expect("it goes round and not out of the menu");
+    press_key(&mut rt, Key::Down, none, &mut t);
+    assert_eq!((held(&rt), last > 5), (Some(0), true));
+    press_key(&mut rt, Key::Enter, none, &mut t);
+    assert!(rt.state.history_ui.filters.is_none());
+    assert!(find_el(&rt.elements(), "history-filters-btn").focused, "the focus is back on the button");
 }

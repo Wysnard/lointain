@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- history:: nav_history:: site_info:: page_menu:: && sh verify/cargo-test.sh -q -p lointain --lib tab_menu:: && sh verify/cargo-test.sh -q -p lointain-ui --lib behaviour::
+# defect: crates/app/src/nav_history.rs:647 edit: a Back list under the mouse takes letters from the page
+# exit: 101
+# digest: 592a3ec74ae63866
+FAIL  list-wiring. a planted defect made the check fail at crates/app/src/nav_history.rs:647: edit: a Back list under the mouse takes letters from the page (exit 101)
+running 53 tests
+........ 8/53
+nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone --- FAILED
+............................................
+failures:
+
+---- nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone stdout ----
+
+thread 'nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone' (2189528) panicked at crates/app/tests/ui_flows/nav_history.rs:367:9:
+assertion `left == right` failed: Text("b")
+  left: Some(1)
+ right: None
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone
+
+test result: FAILED. 52 passed; 1 failed; 0 ignored; 0 measured; 448 filtered out; finished in 1.58s
+
+error: test failed, to rerun pass `-p lointain --test ui_flows`

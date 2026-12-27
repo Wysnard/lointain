@@ -4,19 +4,21 @@ use lointain_core::history::{
 };
 use lointain_ui::card::{EmptyState, hairline};
 use lointain_ui::dialog::Dialog;
-use lointain_ui::dropdown::{Dropdown, MENUS};
+use lointain_ui::behaviour::{ListKeys, MENUS, Popup};
+use lointain_ui::dropdown::Dropdown;
 use lointain_ui::field::Field;
 use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Badge;
-use lointain_ui::menu::{self, MenuItem};
+use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use rune::{
-    Align, Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, Side, TextEdit, Transition, Tx, col, el,
+    Color, Cursor, El, GrowthSpec, Key, PointerEvent, ScrollSpec, TextEdit, Tx, col, el,
     icon, row, spacer, text,
 };
 
 use super::{
-    HistoryModal, LIST_KEY, RowContextMenu, MenuEntry, SEARCH_KEY, Shown, apply_menu_entry, ensure_history_active, filter_entries,
+    ContextAct, HistoryModal, LIST_KEY, MenuEntry, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, ensure_history_active, filter_entries, on_context_key,
+    pick_filter, run_context,
 };
 use crate::drag::{Drag, DragItem};
 use crate::icons;
@@ -186,7 +188,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 
     // Floating overlays inside the History card: toolbar dropdown, row context menu, modals.
     if let Some(ctx) = &s.history_ui.context {
-        root = root.child(context_menu_layer(s, l, ctx));
+        root = context_menu(root, l, ctx);
     }
     if let Some(modal) = &s.history_ui.modal {
         root = root.child(modal_layer(s, l, modal, card_w, card_h));
@@ -250,8 +252,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
 
     let clear = |s: &mut State, tx: &mut Tx| {
         ensure_history_active(s);
-        s.history_ui.filters_open = false;
-        s.history_ui.menu_sel = None;
+        s.history_ui.filters = None;
         s.history_ui.context = None;
         s.history_ui.modal = Some(HistoryModal::ClearHistory { range: ClearRange::LastHour });
         tx.animated();
@@ -315,8 +316,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         .variant(variant)
         .press(|s: &mut State, tx: &mut Tx| {
             ensure_history_active(s);
-            s.history_ui.filters_open = false;
-            s.history_ui.menu_sel = None;
+            s.history_ui.filters = None;
             s.history_ui.context = None;
             s.history_ui.multi = !s.history_ui.multi;
             s.history_ui.selected.clear();
@@ -325,7 +325,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         .key("history-select-btn");
 
     if stacked {
-        let open = s.history_ui.filters_open;
+        let open = s.history_ui.filters.is_some();
         let active_count = usize::from(s.history_ui.date != DateFilter::All)
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
@@ -360,12 +360,14 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
                 ensure_history_active(s);
                 s.history_ui.context = None;
-                s.history_ui.filters_open = !s.history_ui.filters_open;
-                s.history_ui.menu_sel = None;
-                if s.history_ui.filters_open && tx.focus_visible() {
-                    s.history_ui.menu_sel = Some(0);
-                    tx.focus_when_shown(filter_entries()[0].key(), true);
-                }
+                s.history_ui.filters = match s.history_ui.filters {
+                    Some(_) => None,
+                    None if tx.focus_visible() => {
+                        tx.focus_when_shown(filter_entries()[0].key(), true);
+                        Some(ListKeys::on(0))
+                    }
+                    None => Some(ListKeys::default()),
+                };
                 tx.animated();
             })
             .child(text("Filters").font(l.font(11.5, 500.0)).color(l.ink));
@@ -374,8 +376,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
         }
         filters_btn = filters_btn.child(icon(&icons::CHEVRON_DOWN, 12.0).color(muted_ink(l)));
         if open {
-            let [away, card] = filters_menu(s, l);
-            filters_btn = filters_btn.portal(MENUS, away).portal(MENUS, card);
+            filters_btn = filters_menu(s, l, filters_btn);
         }
 
         return row()
@@ -637,6 +638,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     let url_ctx = item.url.clone();
     let title_ctx = item.title.clone();
     let url_remove = item.url.clone();
+    let key_menu = key.clone();
     let url_drag_payload = item.url.clone();
     let url_drag_start = item.url.clone();
     let title_drag_start = item.title.clone();
@@ -675,7 +677,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             ensure_history_active(s);
-            s.history_ui.filters_open = false;
+            s.history_ui.filters = None;
             s.history_ui.context = None;
             if s.history_ui.multi {
                 if s.history_ui.selected.remove(&clicked.url).is_none() {
@@ -690,7 +692,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .on_secondary_press_local(move |s: &mut State, p: PointerEvent, tx: &mut Tx| {
             ensure_history_active(s);
-            s.history_ui.filters_open = false;
+            s.history_ui.filters = None;
             let entries = s.history_batch_for(&url_ctx, &title_ctx);
             let card_origin = s.slot.map(|r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
             let pos = [(p.window_x - card_origin[0]).max(8.0), (p.window_y - card_origin[1]).max(8.0)];
@@ -698,6 +700,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 entries,
                 primary_url: url_ctx.clone(),
                 pos,
+                row: tx.by_keys().then(|| key_menu.clone()),
+                keys: if tx.by_keys() { ListKeys::on(0) } else { ListKeys::default() },
             });
             tx.animated();
         });
@@ -802,7 +806,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 grab,
             });
             s.history_ui.context = None;
-            s.history_ui.filters_open = false;
+            s.history_ui.filters = None;
             s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
             s.dismiss_tab_menu_quiet();
             s.space_dot_rects.clear();
@@ -941,8 +945,8 @@ fn empty_state(s: &State, l: &Look) -> El {
 
 // ---- Floating overlays: toolbar dropdown & context menu -----------------------------------------
 
-/// The three choices in one menu, for a narrow pane, and what closes it.
-fn filters_menu(s: &State, l: &Look) -> [El; 2] {
+/// The Filters button with its menu open: the three choices in one, for a narrow pane.
+fn filters_menu(s: &State, l: &Look, button: El) -> El {
     let h = &s.history_ui;
     let mut rows = Vec::new();
     let mut group = "";
@@ -959,111 +963,43 @@ fn filters_menu(s: &State, l: &Look) -> [El; 2] {
             rows.push(menu::heading(l, words));
             group = words;
         }
-        let pick = move |s: &mut State, tx: &mut Tx| {
-            apply_menu_entry(s, e);
-            s.history_ui.filters_open = false;
-            s.history_ui.menu_sel = None;
-            tx.focus("history-filters-btn", tx.focus_visible());
-            tx.animated();
-        };
-        rows.push(MenuItem::new(l, e.label()).checked(picked).press(pick).key(e.key()));
+        rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()));
     }
-    let card = menu::card(l, rows, None)
-        .key("history-toolbar-menu")
-        .w(210.0)
-        .transition(Transition::none())
-        .anchored_fit("history-filters-btn", Side::Bottom, Align::Start, 4.0)
-        .anchored_in("history-root");
-    let away = el().key("history-filters-away").absolute(0.0, 0.0).w_full().h_full().anchored_backdrop("history-filters-btn").on_press(|s: &mut State, tx: &mut Tx| {
-        s.history_ui.filters_open = false;
-        s.history_ui.menu_sel = None;
+    Popup::under("history-filters-btn").within("history-root").mount(button.on_key(super::on_key), menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
+        s.history_ui.filters = None;
+        if tx.by_keys() {
+            // Opened with the mouse too: the keys go on from the button.
+            tx.focus("history-filters-btn", true);
+        }
         tx.animated();
-    });
-    [away, card]
+    })
 }
 
-fn context_menu_layer(s: &State, l: &Look, ctx: &RowContextMenu) -> El {
-    let menu_w = 208.0f32;
-    let count = ctx.entries.len();
-    let single = count == 1;
-    let est_h = if single { 118.0 } else { 86.0 };
-    let [cw, ch] = s.history_ui.card_size.get();
-    let left = ctx.pos[0].clamp(6.0, (cw - menu_w - 6.0).max(6.0));
-    let top = ctx.pos[1].clamp(6.0, (ch - est_h - 6.0).max(6.0));
-
-    let open_url = ctx.primary_url.clone();
-    let keep_entries = ctx.entries.clone();
-    let remove_urls: Vec<String> = ctx.entries.iter().map(|(u, _)| u.clone()).collect();
-
-    let mut items: Vec<El> = Vec::new();
-    if single {
-        items.push(context_item(
-            l,
-            "history-ctx-open",
-            "Open page",
-            &icons::CHEVRON_RIGHT,
-            false,
-            move |s, tx| {
-                s.history_ui.context = None;
-                s.open_new_tab(&open_url);
-                tx.animated();
-            },
-        ));
+/// The right-click menu of a row, at the point that was pressed, or under the row the keys were on.
+fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
+    let said = ctx.said();
+    let mut card = Menu::new(l, "history-menu", "Page options", context_lines(&said), &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
+    for &act in ctx.acts() {
+        let glyph = match act {
+            ContextAct::Open => &icons::CHEVRON_RIGHT,
+            ContextAct::Keep => &icons::PLUS,
+            ContextAct::Remove => &icons::TRASH,
+        };
+        if act == ContextAct::Remove {
+            card = card.line();
+        }
+        card = card.item(|r| r.icon(glyph).danger(act == ContextAct::Remove), move |s: &mut State, tx: &mut Tx| run_context(s, act, tx));
     }
-    let keep_label = if count > 1 {
-        format!("Keep {count} in Space…")
-    } else {
-        "Keep in Space…".to_string()
+    let close = |s: &mut State, tx: &mut Tx| {
+        s.history_ui.context = None;
+        tx.animated();
     };
-    items.push(context_item(
-        l,
-        "history-ctx-keep",
-        &keep_label,
-        &icons::PLUS,
-        false,
-        move |s, tx| {
-            s.history_ui.context = None;
-            s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries: keep_entries.clone() });
-            tx.animated();
-        },
-    ));
-    items.push(menu::line(l));
-    items.push(context_item(
-        l,
-        "history-ctx-remove",
-        "Remove from history",
-        &icons::TRASH,
-        true,
-        move |s, tx| {
-            s.history_ui.context = None;
-            if remove_urls.len() > 1 {
-                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls: remove_urls.clone() });
-            } else {
-                s.remove_history_urls(remove_urls.clone());
-            }
-            tx.animated();
-        },
-    ));
-
-    let card = menu::card(l, items, None)
-        .key("history-context-menu")
-        .w(menu_w)
-        .transition(Transition::none())
-        .pin(Some(left), Some(top), None, None);
-
-    el().key("history-context-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .on_press(|s: &mut State, tx: &mut rune::Tx| {
-            s.history_ui.context = None;
-            tx.animated();
-        })
-        .child(card)
-}
-
-fn context_item(l: &Look, key: &'static str, label: &str, glyph: &'static rune::Icon, danger: bool, on_press: impl Fn(&mut State, &mut Tx) + 'static) -> El {
-    MenuItem::new(l, label).icon(glyph).danger(danger).press(on_press).key(key)
+    let card = card.view(on_context_key, close).modal_scope("history-root").w(208.0);
+    if let Some(row) = &ctx.row {
+        return root.portal(MENUS, Popup::under(row.clone()).within("history-root").place(card));
+    }
+    let at = el().key("history-menu-at").pin(Some(ctx.pos[0]), Some(ctx.pos[1]), None, None).size(0.0, 0.0);
+    root.child(at).portal(MENUS, Popup::at("history-menu-at").within("history-root").place(card))
 }
 
 // ---- Modals & dialogs ---------------------------------------------------------------------------

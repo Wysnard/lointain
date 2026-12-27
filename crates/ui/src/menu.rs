@@ -1,8 +1,9 @@
 //! Menus: the card that floats, its rows, the line between groups and the word over one. The tab
 //! and page menus, a dropdown's options and the lists behind a toolbar button are all made of these.
 
-use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Shadow, Transition, Tx, col, el, icon, row, text};
 
+use crate::behaviour::{List, ListKeys};
 use crate::{Edges, Look, color, contact_shadow, icons};
 
 /// The height of a row, of the line between two groups with the room around it, and the room
@@ -182,6 +183,95 @@ impl<'a> MenuItem<'a> {
         let (hover, disabled) = (if self.danger { c.danger_lit } else { c.lit }, self.disabled);
         let r = self.face().focusable(!disabled);
         if disabled { r } else { r.hover_group().press_on_return().hover_fill(hover).cursor(Cursor::Pointer).on_press(f) }
+    }
+}
+
+/// Where a state keeps the keys of a menu, while it is open. The mouse is at the place given.
+pub type KeysOf<S> = fn(&mut S, [f32; 2]) -> Option<&mut ListKeys>;
+
+/// A menu that has the focus itself, with one row lit: a right-click menu, over a page or a tab. The
+/// caller keeps its `ListKeys`, places it, and closes it.
+pub struct Menu<'a, S> {
+    l: &'a Look,
+    key: &'static str,
+    label: String,
+    list: List<'a>,
+    held: Option<usize>,
+    keys: KeysOf<S>,
+    glass: Option<fn(El) -> El>,
+    items: usize,
+    rows: Vec<El>,
+}
+
+impl<'a, S: 'static> Menu<'a, S> {
+    /// An empty menu for the lines of `list`, which the caller's keys go through too, with the one
+    /// that `now` holds lit. `key` names it on the page, and its rows are `key-item-0` and on. A
+    /// screen reader says `label`. `keys` says where the caller keeps them, and is told where the
+    /// mouse is.
+    pub fn new(l: &'a Look, key: &'static str, label: impl Into<String>, list: List<'a>, now: &ListKeys, keys: KeysOf<S>) -> Self {
+        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, items: 0, rows: Vec::new() }
+    }
+
+    /// Puts the system's blur on the layer under the rows.
+    pub fn glass(mut self, behind: Option<fn(El) -> El>) -> Self {
+        self.glass = behind;
+        self
+    }
+
+    /// The line between two groups, before the next row.
+    pub fn line(mut self) -> Self {
+        self.rows.push(line(self.l).key(format!("{}-sep-{}", self.key, self.items)));
+        self
+    }
+
+    /// The row of the next line, and what a press on it does. What it says, and whether it can be
+    /// picked or leads on, is the line's; `dress` adds the rest: an icon, the keys at its end.
+    pub fn item(mut self, dress: impl FnOnce(MenuItem<'a>) -> MenuItem<'a>, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        let keys = self.keys;
+        let i = self.items;
+        let Some(line) = self.list.item(i) else {
+            debug_assert!(false, "{}: more rows than lines", self.key);
+            return self;
+        };
+        let off = line.disabled;
+        let item = dress(MenuItem::new(self.l, line.words).disabled(off).submenu(line.submenu));
+        let row = item.lit(self.held == Some(i)).face().key(format!("{}-item-{i}", self.key));
+        self.items += 1;
+        self.rows.push(if off {
+            row
+        } else {
+            row.cursor(Cursor::Pointer)
+                .on_pointer_move_local(move |s: &mut S, ev: PointerEvent, tx: &mut Tx| {
+                    let pos = [ev.window_x, ev.window_y];
+                    if keys(s, pos).is_some_and(|keys| keys.point(i, pos)) {
+                        tx.instant();
+                    }
+                })
+                .on_press(f)
+        });
+        self
+    }
+
+    /// The menu, there at once and gone at once. `on_key` hears every key, and `close` runs for
+    /// Escape and for a press outside.
+    pub fn view(self, on_key: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        debug_assert!(self.list.item(self.items).is_none(), "{}: more lines than rows", self.key);
+        let card = card(self.l, self.rows, self.glass)
+            .key(self.key)
+            .label(self.label)
+            .focusable(true)
+            .autofocus()
+            .focus_ring(0.0, 0.0, Color::TRANSPARENT)
+            .on_key(on_key)
+            .on_press(|_: &mut S| {})
+            .on_secondary_press(|_: &mut S, _, _| {})
+            .modal_tx(true, close)
+            .instant_changes()
+            .transition(Transition::none());
+        match self.held {
+            Some(i) => card.active_descendant(format!("{}-item-{i}", self.key)),
+            None => card,
+        }
     }
 }
 

@@ -253,16 +253,7 @@ pub fn look(s: &State) -> Look {
     }
 }
 
-/// The private mark's colour: the night accent, or a fixed lavender over a theme's colours.
-pub fn mark(l: &Look) -> Color {
-    if l.t.name == "Private" { l.accent } else { color("#8E74F0") }
-}
-
-/// The mark's colour for text and icons: on a light theme's own colours the lavender is too
-/// pale to read, so it goes to a deep violet (the fills and edges keep the lavender).
-pub fn mark_ink(l: &Look) -> Color {
-    if l.t.name != "Private" && !l.dark { color("#4B32B8") } else { mark(l) }
-}
+pub use lointain_ui::tab_row::{private_ink as mark_ink, private_mark as mark};
 
 /// The frame behind the private space: a faint violet dawn at the top, falling to the night.
 pub fn frame(l: &Look) -> El {
@@ -343,14 +334,6 @@ fn end_button(s: &State, l: &Look) -> El {
         .child(icon(&icons::CLOSE, 11.0).color(ink))
         .child(text(label).font(l.font(11.5, 650.0)).color(ink))
         .child(if hint.is_empty() { el() } else { text(hint).font(l.font(11.0, 600.0)).color(l.muted) })
-}
-
-/// The private space's dot in the spaces bar: the mask itself.
-pub fn dot(l: &Look, current: bool) -> El {
-    let m = mark(l);
-    let r = row().size(18.0, 18.0).center().radius(9.0);
-    // Away from it, the session is still open: a filled disc and a ring say so.
-    if current { r.fill(m.alpha(0.22)).child(icon(&icons::MASK, 13.0).color(m)) } else { r.fill(m.alpha(if l.dark { 0.16 } else { 0.30 })).border(1.4, mark_ink(l).alpha(0.8)).child(icon(&icons::MASK, 12.0).color(mark_ink(l))) }
 }
 
 /// The private space with no page: Private Night Alpine Dusk — subtle violet Alps fading up from

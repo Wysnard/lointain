@@ -19,6 +19,9 @@ pub struct Page {
     pub import: &'static str,
     /// The component in `crates/ui`, whose options the page lists.
     pub item: &'static str,
+    /// A second one that hands out the parts which go in it, such as `BarParts`. The page lists its
+    /// options and its parts too.
+    pub filled_by: &'static str,
     /// The examples whose names start with this are its own.
     pub prefix: &'static str,
     pub when: &'static [&'static str],
@@ -45,6 +48,7 @@ const NONE: Page = Page {
     plain: "",
     import: "",
     item: "",
+    filled_by: "",
     prefix: "-",
     when: &[],
     pairs: &[],
@@ -61,20 +65,20 @@ pub const ALL: &[Page] = &[
         group: "Put together",
         lead: "One line to type in, for pages, tabs, searches and commands.",
         plain: "plain_command_bar",
-        import: "use lointain_ui::bar::{self, CommandBar, ResultRow};",
+        import: "use lointain_ui::bar::{self, BarParts, CommandBar};\nuse lointain_ui::result_row::ResultRow;",
         item: "CommandBar",
+        filled_by: "BarParts",
         prefix: "command_bar_",
         when: &[
             "Use it where a person knows what they want and can type a few letters of it. To look around, a list or a menu is better.",
             "Select the first row as soon as there is one, so typing and Return is all it takes.",
             "Say what the keys do in the foot, for the row that is selected, and nothing else.",
             "Escape always leads out: one scope back, then closed.",
-            "While ⌘ or ⌥ is held, say what Return does then: give the selected row its `verb` and `chord`, make the numbers `lit`, or light the agent’s line and fade the list. The field hears the keys go down with `on_physical_input`.",
+            "While ⌘ or ⌥ is held, say what Return does then: give the `action` of the selected row its verb and what is held, make the numbers `lit`, or light the agent’s line and fade the list. The field hears the keys go down with `on_physical_input`.",
         ],
         live: Some(play::command_bar),
         pieces: &[
-            "head", "lead", "scope_chip", "field", "completion", "field_slot", "count", "place_badge", "list", "scroller", "heading", "divider", "here", "empty",
-            "marker", "options_cue", "agent_strip", "agent_line", "foot", "hint",
+            "head", "field_slot", "count", "place_badge", "scroller", "here", "empty", "marker", "agent_strip", "agent_line", "foot", "hint",
         ],
         ..NONE
     },
@@ -84,7 +88,7 @@ pub const ALL: &[Page] = &[
         group: "Put together",
         lead: "Every open page of a Space, and the way to the other Spaces.",
         plain: "plain_sidebar",
-        import: "use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};",
+        import: "use lointain_ui::sidebar::{self, Sidebar};\nuse lointain_ui::space_dot::SpaceDot;\nuse lointain_ui::tab_row::{self, TabRow};",
         item: "Sidebar",
         prefix: "sidebar_",
         when: &[
@@ -96,9 +100,8 @@ pub const ALL: &[Page] = &[
         ],
         live: Some(play::sidebar),
         pieces: &[
-            "toolbar", "address", "address_icon", "address_words", "site_button", "space_pane", "space_title", "space_name", "spaces_count", "name_box", "pins", "pin_cell",
-            "pin_close", "sidebar::list", "rule", "new_tab", "chord", "tab_cell", "page_icon", "page_letter", "kept_glyph", "keep_glyph", "folder_tabs", "folder_body", "folder_peek", "folder_more",
-            "folder_empty", "folder_box", "foot", "space_button", "space_dot", "space_ring", "space_asks", "foot_open", "keys_foot", "key_hint",
+            "toolbar", "address", "address_icon", "address_words", "site_button", "space_pane", "space_title", "space_name", "spaces_count", "name_box", "sidebar::list", "rule", "new_tab",
+            "chord", "foot", "foot_open", "keys_foot", "key_hint",
         ],
         ..NONE
     },
@@ -108,8 +111,9 @@ pub const ALL: &[Page] = &[
         group: "Put together",
         lead: "How your agent is doing, in one line that opens into a card when it needs you.",
         plain: "plain_agent_pill",
-        import: "use lointain_ui::agent_pill::{self, AgentPill};",
+        import: "use lointain_ui::agent_pill::{self, AgentCard, AgentPill};",
         item: "AgentPill",
+        filled_by: "AgentCard",
         prefix: "agent_pill_",
         when: &[
             "Use it for work that goes on while the person does something else. For something that just happened, use a notice.",
@@ -126,9 +130,7 @@ pub const ALL: &[Page] = &[
         ],
         live: Some(play::agent_pill),
         pieces: &[
-            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close", "agent_pill::head", "agent_pill::body",
-            "agent_pill::asks", "agent_pill::answer", "agent_pill::failed", "agent_pill::copy", "agent_pill::card", "agent_pill::card_foot", "agent_pill::stop", "agent_pill::added", "agent_pill::question", "agent_pill::sentence", "agent_pill::rest", "agent_pill::note", "agent_pill::choice", "agent_pill::say",
-            "agent_pill::field", "agent_pill::foot",
+            "agent_pill::shell", "agent_pill::lifted", "agent_pill::spark", "agent_pill::more", "agent_pill::shrink", "agent_pill::close",
         ],
         ..NONE
     },
@@ -259,12 +261,13 @@ pub const ALL: &[Page] = &[
         group: "Inputs",
         lead: "Picks one option from a list that opens when it is pressed.",
         plain: "plain_dropdown",
-        import: "use lointain_ui::dropdown::{Dropdown, OpenMenu, MENUS};",
+        import: "use lointain_ui::behaviour::MENUS;\nuse lointain_ui::dropdown::{Dropdown, OpenMenu};",
         item: "Dropdown",
         prefix: "dropdown_",
         when: &[
             "Use a dropdown for more than five options, for long names, or for a list that can grow, such as Spaces.",
             "For two to five short options, use a segmented control: nothing is hidden.",
+            "Down and Up open it. In it they stop at the ends, where a menu goes round, Home and End go there, and a letter goes to the option that starts with it. Return and Space pick, Escape and Tab close it and pick nothing.",
             "Keep one `OpenMenu` for the whole window, so opening one dropdown closes the other. Give the window's root `.overlay_target(MENUS)`, where the menu floats.",
         ],
         pairs: &[[
@@ -463,6 +466,25 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "right-click-menu",
+        title: "Right-click menu",
+        group: "Over the page",
+        lead: "What can be done to one thing, over it, with the keys while it is open.",
+        plain: "plain_right_click_menu",
+        import: "use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup, is_chord};\nuse lointain_ui::menu::Menu;",
+        item: "Menu",
+        prefix: "right_click_menu_",
+        when: &[
+            "Use it for a menu that is asked for with a right click, over a tab, a page or a row.",
+            "Everything in it must be possible another way too: nobody has to find a right click.",
+            "Keep one `ListKeys` for as long as it is open. `ListKeys::press` says what a key means, and the caller runs it.",
+            "Up, Down, Tab and Shift Tab go round it, Home and End go to its ends. A letter goes to the row that starts with it, the same letter again to the next one, and letters close together are one word.",
+            "Return and Space pick the lit row. Right goes into a row’s own menu, Left and Escape go back out.",
+        ],
+        play: Some(play::right_click_menu),
+        ..NONE
+    },
+    Page {
         slug: "dialog",
         title: "Dialog",
         group: "Over the page",
@@ -577,14 +599,33 @@ pub const ALL: &[Page] = &[
         group: "Lists",
         lead: "One page in the sidebar’s list.",
         plain: "plain_tab_row",
-        import: "use lointain_ui::sidebar;",
+        import: "use lointain_ui::tab_row::TabRow;",
+        item: "TabRow",
         prefix: "tab_row_",
         when: &[
             "Use it for anything that sits in the sidebar’s list: a tab, a kept link, a finished download.",
             "The row on screen is lifted. Only one is.",
+            "Say how the page stands once, on the row. Its parts follow, and none can disagree with another.",
         ],
         play: Some(play::tab_row),
-        pieces: &["tab_row", "tab_row_fill", "tab_body", "title_ink", "mark_button", "mark_spacer", "close_button", "tab_number", "keys_on"],
+        pieces: &["tab_row::cell", "tab_row::pair", "page_icon", "keys_on"],
+        ..NONE
+    },
+    Page {
+        slug: "folder",
+        title: "Folder",
+        group: "Lists",
+        lead: "Pages that belong together, under one name.",
+        plain: "plain_folder",
+        import: "use lointain_ui::folder_row::FolderRow;",
+        item: "FolderRow",
+        prefix: "folder_",
+        when: &[
+            "Use it for what is one errand: a trip, a recipe, a task given to an agent.",
+            "Closed, it still says what it holds: the icons of its first pages, then how many more.",
+        ],
+        play: Some(play::folder),
+        pieces: &["page_letter"],
         ..NONE
     },
     Page {
@@ -593,11 +634,28 @@ pub const ALL: &[Page] = &[
         group: "Lists",
         lead: "A page that is always there, as an icon only.",
         plain: "plain_tile",
-        import: "use lointain_ui::sidebar;",
+        import: "use lointain_ui::pin_tile::PinTile;",
+        item: "PinTile",
         prefix: "tile_",
         when: &["Use tiles for a handful of pages people know by their icon. With more than eight, a list is quicker to read."],
         play: Some(play::tile),
-        pieces: &["pin_tile", "pin_active", "pin_chosen", "pin_number", "pin_hover"],
+        pieces: &["pins", "pin_cell", "pin_tile::pair"],
+        ..NONE
+    },
+    Page {
+        slug: "space-dot",
+        title: "Space dot",
+        group: "Lists",
+        lead: "A Space, known by its colour.",
+        plain: "plain_space_dot",
+        import: "use lointain_ui::space_dot::SpaceDot;",
+        item: "SpaceDot",
+        prefix: "space_dot_",
+        when: &[
+            "Use it where the Spaces stand side by side, in a horizontal list. Beside a Space’s name, a plain dot is enough.",
+            "Give its button the Space’s name: a colour says nothing to a screen reader.",
+        ],
+        play: Some(play::space_dot),
         ..NONE
     },
     Page {
@@ -631,12 +689,12 @@ pub const ALL: &[Page] = &[
         group: "Lists",
         lead: "One thing the command bar found, and what Return does with it.",
         plain: "plain_result_row",
-        import: "use lointain_ui::bar::{self, ResultRow};",
+        import: "use lointain_ui::result_row::ResultRow;",
         item: "ResultRow",
         prefix: "result_row_",
         when: &[
             "Use it for a list that is moved through with the arrow keys and answered with Return.",
-            "Only the selected row says what Return does.",
+            "Only the selected row says what Return does. Give it every part all the same: each knows when it shows.",
         ],
         play: Some(play::result_row),
         ..NONE

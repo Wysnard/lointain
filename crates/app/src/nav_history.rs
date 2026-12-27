@@ -19,6 +19,7 @@ use std::time::Duration;
 use lointain_core::TabId;
 use lointain_core::commands::Action;
 use lointain_core::url;
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_engine::seam::Host;
 use lointain_engine::{Command, NavHistoryEntry};
 use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
@@ -115,7 +116,7 @@ pub struct OpenNavMenu {
     pub strip: bool,
     pub items: Vec<NavItem>,
     pub loading: bool,
-    pub selected: Option<usize>,
+    pub keys: ListKeys,
     pub keyboard_driven: bool,
     pub popover_hovered: bool,
     pub arrow_hovered: Option<NavDirection>,
@@ -225,7 +226,7 @@ impl NavHistoryState {
             strip,
             items,
             loading: false,
-            selected: None,
+            keys: ListKeys::default(),
             keyboard_driven: false,
             popover_hovered: false,
             arrow_hovered: Some(dir),
@@ -419,7 +420,7 @@ impl State {
             open.items = items;
             open.loading = false;
             if open.keyboard_driven {
-                open.selected = Some(0);
+                open.keys = ListKeys::on(0);
             }
         }
         self.sync_nav_history_host();
@@ -459,7 +460,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         strip,
         items: Vec::new(),
         loading: true,
-        selected: if keyboard_driven { Some(0) } else { None },
+        keys: if keyboard_driven { ListKeys::on(0) } else { ListKeys::default() },
         keyboard_driven,
         popover_hovered: false,
         arrow_hovered: if keyboard_driven { None } else { Some(dir) },
@@ -638,63 +639,36 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = s.nav_history.open.clone() else {
         return false;
     };
-    if ev.key == Key::Escape {
-        let restore = menu.keyboard_driven;
-        let btn_key = menu.dir.button_key(menu.strip);
-        s.close_nav_history();
-        if restore {
-            tx.focus(btn_key, true);
-        }
-        return true;
-    }
-    if menu.loading || menu.items.is_empty() {
+    if is_chord(ev) && matches!(ev.key, Key::Tab | Key::Home | Key::End) {
         return false;
     }
-    let count = menu.items.len();
-    match ev.key {
-        Key::Down => {
-            let next = match menu.selected {
-                None => 0,
-                Some(i) => (i + 1) % count,
-            };
+    let items = menu.items.iter().map(|i| ListItem { words: &i.title, ..ListItem::default() });
+    let mut keys = menu.keys.clone();
+    let hit = keys.press(ev, tx.clock(), &List::pull_down(items).glanced(!menu.keyboard_driven));
+    if let Some(m) = &mut s.nav_history.open {
+        m.keys = keys;
+    }
+    match hit {
+        Hit::Moved(i) => {
             if let Some(m) = &mut s.nav_history.open {
-                m.selected = Some(next);
                 m.keyboard_driven = true;
             }
             s.nav_history.leave_due = None;
-            let row_key = format!("nav-history-row-{next}");
+            let row_key = format!("nav-history-row-{i}");
             tx.focus(row_key.clone(), true);
             tx.scroll_into_view(row_key);
             true
         }
-        Key::Up => {
-            let next = match menu.selected {
-                None => count - 1,
-                Some(i) => (i + count - 1) % count,
-            };
-            if let Some(m) = &mut s.nav_history.open {
-                m.selected = Some(next);
-                m.keyboard_driven = true;
-            }
-            s.nav_history.leave_due = None;
-            let row_key = format!("nav-history-row-{next}");
-            tx.focus(row_key.clone(), true);
-            tx.scroll_into_view(row_key);
+        Hit::Pick(i) => {
+            select_entry(s, i, tx);
             true
         }
-        Key::Enter => {
-            if let Some(i) = menu.selected {
-                select_entry(s, i, tx);
-                return true;
+        Hit::Close => {
+            s.close_nav_history();
+            if menu.keyboard_driven {
+                tx.focus(menu.dir.button_key(menu.strip), true);
             }
-            false
-        }
-        Key::Text(ref t) if t == " " => {
-            if let Some(i) = menu.selected {
-                select_entry(s, i, tx);
-                return true;
-            }
-            false
+            true
         }
         _ => false,
     }
@@ -750,7 +724,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
 
     let mut rows = col().w_full();
     for (idx, item) in menu.items.iter().enumerate() {
-        let selected = menu.selected == Some(idx);
+        let selected = menu.keys.held() == Some(idx);
         let badge = match item_favicon(s, menu.tab, item) {
             Some(px) => el().size(18.0, 18.0).radius(5.0).shrink_by(0.0).pixels(&px),
             None => row()
@@ -792,6 +766,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .label(row_label)
             .focusable(true)
             .press_on_return()
+            // Inside the row: the list would cut it.
+            .focus_ring(2.0, -2.0, l.accent)
             .w_full()
             .h(ROW_HEIGHT)
             .px(10.0)
@@ -802,7 +778,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
             .cursor(Cursor::Pointer)
             .on_hover_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
                 if inside && let Some(m) = &mut s.nav_history.open {
-                    m.selected = Some(idx);
+                    m.keys.hold(idx);
                 }
             })
             .on_press(move |s: &mut State, tx: &mut Tx| select_entry(s, idx, tx))
@@ -831,6 +807,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
         .fill(bg)
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| on_popover_hover(s, inside, tx))
         .on_background_press(|_: &mut State| {})
+        // Before Rune's own Tab, which would go on to the sidebar.
+        .on_key(on_key)
         .transition(Transition::none())
         .child(caption.instant_entrances())
         .child(list.instant_entrances());

@@ -15,11 +15,11 @@ use std::collections::{BTreeMap, HashSet};
 
 use lointain_core::{Browser, CloseOutcome, Placement, Section, Space, SpaceId, Split, TabId, TabKind};
 use lointain_ui::button::IconButton;
-use rune::{Color, El, Mods, Transition, Tx, el, row, spacer, text};
+use rune::{Color, El, Mods, Transition, Tx, row, spacer, text};
 
 use crate::drag::{ClosedTabRestore, MovedTabOrigin, Undo, UndoKind};
 use crate::icons;
-use crate::look::{Edges, Look, color, mix_oklab};
+use crate::look::{Edges, Look, color};
 use crate::state::State;
 use crate::tab_menu::{Section as MenuSection, space_move_targets};
 
@@ -137,41 +137,6 @@ pub fn closable_count(b: &Browser, ordered: &[TabId]) -> usize {
             !preserved || t.open
         })
         .count()
-}
-
-/// Subtle grey selected row fill distinct from the active white tab on Air and lavender active
-/// highlight on Private Night.
-pub fn selected_row_fill(s: &State, l: &Look) -> Color {
-    if s.b.in_private() && l.dark {
-        Color::WHITE.alpha(0.095)
-    } else if l.dark {
-        l.ink.alpha(0.11)
-    } else {
-        mix_oklab(color("#DEE2E5"), l.frame, 0.22)
-    }
-}
-
-/// Short 2pt left selection marker colour (`#596570` on Air, muted lavender on Private Night).
-pub fn selected_marker_color(s: &State, l: &Look) -> Color {
-    if s.b.in_private() {
-        crate::private::mark(l).alpha(0.82)
-    } else if l.dark {
-        l.ink.alpha(0.64)
-    } else {
-        color("#596570")
-    }
-}
-
-/// Short 2×16pt rounded left edge marker for selected sidebar tab rows (positioned absolutely so
-/// row icons and titles never shift horizontally).
-pub fn selected_marker(s: &State, l: &Look, row_h: f32) -> El {
-    let h = 16.0_f32.min((row_h - 4.0).max(8.0));
-    el().w(2.0)
-        .h(h)
-        .radius(1.5)
-        .fill(selected_marker_color(s, l))
-        .absolute(0.0, ((row_h - h) * 0.5).max(0.0))
-        .transition(Transition::none())
 }
 
 fn tray_button(

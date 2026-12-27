@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use lointain_core::{FolderId, Section as FolderSection, Side, SpaceId, TabId, TabKind};
 use lointain_engine::Command;
-use lointain_ui::menu::{self as kit, MenuItem};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::labels::Dot;
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el, row};
+use lointain_ui::menu::{self as kit, Menu};
+use rune::{Color, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el, row};
 
 use crate::icons;
 use crate::look::Look;
@@ -69,10 +70,8 @@ pub struct TabMenu {
     pub tab: TabId,
     /// Current menu page: root actions or an in-place submenu.
     pub section: Section,
-    /// Highlighted item index within the current section's item list.
-    pub sel: usize,
-    /// Whether `sel` is actively highlighted (true on keyboard open/navigation or pointer hover).
-    pub highlight: bool,
+    /// The item the keys or the pointer are on, within the current section's list.
+    pub keys: ListKeys,
     /// Anchor rect `[x, y, w, h]` (window points) of the triggering sidebar element.
     pub anchor: [f32; 4],
     /// Element key (`"tab-N"`, `"pin-N"`, `"folder-N"`) to restore keyboard focus to on Escape.
@@ -81,8 +80,6 @@ pub struct TabMenu {
     pub keyboard: bool,
     /// Window blur timestamp on the app clock (seconds), settled in [`settle_focus`].
     pub blurred: Option<f64>,
-    /// Last pointer position seen over menu rows so a motionless cursor never steals keyboard nav.
-    pub last_pointer: Option<[f32; 2]>,
     /// Last pointer position seen anywhere in the open menu overlay (not cleared on submenu switch),
     /// used on Escape/close to distinguish a stationary cursor on the anchor tab from a pointer
     /// that moved elsewhere before closing.
@@ -90,6 +87,11 @@ pub struct TabMenu {
 }
 
 impl TabMenu {
+    /// Opened with the keyboard, its first item is lit from the start.
+    fn hold_first(&mut self, list: &[Entry]) {
+        self.keys = if self.keyboard { ListKeys::on(first_enabled(list)) } else { ListKeys::default() };
+    }
+
     pub fn pointer_over_anchor(&self) -> bool {
         match self.pointer_pos {
             None => true,
@@ -775,21 +777,13 @@ fn tab_entries(s: &State, l: &Look, m: &TabMenu, tab_id: TabId) -> Vec<Entry> {
     }
 }
 
-fn first_enabled(items: &[Entry]) -> usize {
-    items.iter().position(|e| e.enabled).unwrap_or(0)
+/// `list` as the keys see it.
+fn lines(list: &[Entry]) -> List<'_> {
+    List::menu(list.iter().map(|e| ListItem { words: &e.label, disabled: !e.enabled, submenu: e.submenu }))
 }
 
-fn step_enabled(items: &[Entry], cur: usize, highlight: bool, dir: isize) -> Option<usize> {
-    let enabled: Vec<usize> = items.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
-    if enabled.is_empty() {
-        return None;
-    }
-    if !highlight {
-        return Some(if dir >= 0 { enabled[0] } else { *enabled.last().unwrap() });
-    }
-    let pos = enabled.iter().position(|&i| i == cur).unwrap_or(0) as isize;
-    let next = (pos + dir).rem_euclid(enabled.len() as isize) as usize;
-    Some(enabled[next])
+fn first_enabled(list: &[Entry]) -> usize {
+    lines(list).first().unwrap_or(0)
 }
 
 // ---- Opening & closing menus --------------------------------------------------------------------
@@ -832,18 +826,16 @@ impl State {
             target,
             tab,
             section: Section::Root,
-            sel: 0,
-            highlight: keyboard,
+            keys: ListKeys::default(),
             anchor,
             return_key,
             keyboard,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
         let list = entries(self, &l, &menu);
-        menu.sel = first_enabled(&list);
+        menu.hold_first(&list);
         self.tab_menu = Some(menu);
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
@@ -900,13 +892,11 @@ impl State {
             target: MenuTarget::Selection,
             tab: TabId(0),
             section,
-            sel: 0,
-            highlight: keyboard,
+            keys: ListKeys::default(),
             anchor,
             return_key: return_key.into(),
             keyboard,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
@@ -914,7 +904,7 @@ impl State {
         if list.is_empty() {
             return;
         }
-        menu.sel = first_enabled(&list);
+        menu.hold_first(&list);
         self.tab_menu = Some(menu);
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
@@ -1002,18 +992,16 @@ impl State {
             target: MenuTarget::Sidebar(section),
             tab: TabId(0),
             section: Section::Root,
-            sel: 0,
-            highlight: false,
+            keys: ListKeys::default(),
             anchor,
             return_key: String::new(),
             keyboard: false,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
         let list = entries(self, &l, &menu);
-        menu.sel = first_enabled(&list);
+        menu.hold_first(&list);
         self.tab_menu = Some(menu);
         crate::sync_bar_overlay(self, None, false, tx);
         tx.animated();
@@ -1029,24 +1017,20 @@ impl State {
             target: MenuTarget::Tab(id),
             tab: id,
             section,
-            sel: 0,
-            highlight: keyboard,
+            keys: ListKeys::default(),
             anchor,
             return_key: return_key.into(),
             keyboard,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
         let list = entries(self, &l, &menu);
-        menu.sel = if section == Section::Root {
-            first_enabled(&list)
-        } else if list.len() > 1 {
-            1
+        if section != Section::Root && list.len() > 1 && keyboard {
+            menu.keys = ListKeys::on(1);
         } else {
-            0
-        };
+            menu.hold_first(&list);
+        }
         self.tab_menu = Some(menu);
     }
 
@@ -1060,18 +1044,16 @@ impl State {
             target: MenuTarget::Folder(fid),
             tab: TabId(0),
             section,
-            sel: 0,
-            highlight: keyboard,
+            keys: ListKeys::default(),
             anchor,
             return_key: return_key.into(),
             keyboard,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
         let list = entries(self, &l, &menu);
-        menu.sel = first_enabled(&list);
+        menu.hold_first(&list);
         self.tab_menu = Some(menu);
     }
 
@@ -1085,13 +1067,11 @@ impl State {
             target: MenuTarget::Space(sid),
             tab: TabId(0),
             section: Section::Root,
-            sel: 0,
-            highlight: keyboard,
+            keys: ListKeys::default(),
             anchor,
             return_key: return_key.into(),
             keyboard,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let l = look(self);
@@ -1099,7 +1079,7 @@ impl State {
         if list.is_empty() {
             return;
         }
-        menu.sel = first_enabled(&list);
+        menu.hold_first(&list);
         self.tab_menu = Some(menu);
     }
 
@@ -1160,10 +1140,9 @@ impl State {
         let prev = self.tab_menu.as_ref().map(|m| m.section);
         let Some(mut m) = self.tab_menu.clone() else { return };
         m.section = section;
-        m.last_pointer = None;
         let l = look(self);
         let list = entries(self, &l, &m);
-        m.sel = match (prev, section) {
+        m.keys = ListKeys::on(match (prev, section) {
             (Some(Section::MoveToFolder), Section::Root) => list
                 .iter()
                 .position(|e| e.action == Action::OpenMoveToFolder && e.enabled)
@@ -1188,8 +1167,7 @@ impl State {
                 list.iter().enumerate().skip(1).find(|(_, e)| e.enabled).map(|(i, _)| i).unwrap_or_else(|| first_enabled(&list))
             }
             _ => first_enabled(&list),
-        };
-        m.highlight = true;
+        });
         self.tab_menu = Some(m);
         tx.instant();
     }
@@ -1579,116 +1557,30 @@ impl State {
 
 // ---- Keys & focus -------------------------------------------------------------------------------
 
-/// Handles keyboard navigation inside an open tab context menu.
+/// Every key while the tab context menu is open: none goes past it.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(menu) = s.tab_menu.clone() else { return false };
+    let Some(mut menu) = s.tab_menu.clone() else { return false };
     let l = look(s);
     let list = entries(s, &l, &menu);
-    let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
-
-    let has_back = menu.section != Section::Root
+    let nested = menu.section != Section::Root
         && !(menu.target == MenuTarget::Selection && menu.return_key == "selection-move");
-
-    match ev.key {
-        Key::Escape => {
-            if has_back {
-                s.set_tab_menu_section(Section::Root, tx);
-            } else {
-                s.close_tab_menu(tx, true);
-            }
-            true
-        }
-        Key::Left if plain => {
-            if has_back {
-                s.set_tab_menu_section(Section::Root, tx);
-            } else {
-                s.close_tab_menu(tx, true);
-            }
-            true
-        }
-        Key::Right if plain => {
-            if menu.highlight
-                && let Some(item) = list.get(menu.sel)
-                && item.enabled
-                && item.submenu
-            {
-                s.run_tab_menu_action(item.action, tx);
-            }
-            true
-        }
-        Key::Down => {
-            if let Some(next) = step_enabled(&list, menu.sel, menu.highlight, 1)
-                && let Some(m) = &mut s.tab_menu
-            {
-                m.sel = next;
-                m.highlight = true;
-                tx.scroll_into_view(format!("tab-menu-item-{next}"));
-                tx.instant();
-            }
-            true
-        }
-        Key::Up => {
-            if let Some(next) = step_enabled(&list, menu.sel, menu.highlight, -1)
-                && let Some(m) = &mut s.tab_menu
-            {
-                m.sel = next;
-                m.highlight = true;
-                tx.scroll_into_view(format!("tab-menu-item-{next}"));
-                tx.instant();
-            }
-            true
-        }
-        Key::Home => {
-            let next = first_enabled(&list);
-            if let Some(m) = &mut s.tab_menu {
-                m.sel = next;
-                m.highlight = true;
-                tx.scroll_into_view(format!("tab-menu-item-{next}"));
-                tx.instant();
-            }
-            true
-        }
-        Key::End => {
-            if let Some(last) = list.iter().rposition(|e| e.enabled)
-                && let Some(m) = &mut s.tab_menu
-            {
-                m.sel = last;
-                m.highlight = true;
-                tx.scroll_into_view(format!("tab-menu-item-{last}"));
-                tx.instant();
-            }
-            true
-        }
-        Key::Tab => {
-            let dir = if ev.mods.shift { -1 } else { 1 };
-            if let Some(next) = step_enabled(&list, menu.sel, menu.highlight, dir)
-                && let Some(m) = &mut s.tab_menu
-            {
-                m.sel = next;
-                m.highlight = true;
-                tx.scroll_into_view(format!("tab-menu-item-{next}"));
-                tx.instant();
-            }
-            true
-        }
-        Key::Enter => {
-            if let Some(item) = list.get(menu.sel)
-                && item.enabled
-            {
-                s.run_tab_menu_action(item.action, tx);
-            }
-            true
-        }
-        Key::Text(ref t) if t == " " && plain => {
-            if let Some(item) = list.get(menu.sel)
-                && item.enabled
-            {
-                s.run_tab_menu_action(item.action, tx);
-            }
-            true
-        }
-        _ => true,
+    let held = ev.mods.shift || is_chord(ev);
+    if held && (matches!(ev.key, Key::Left | Key::Right) || ev.key == Key::Text(" ".into())) {
+        return true;
     }
+    let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(nested));
+    s.tab_menu = Some(menu);
+    match hit {
+        Hit::Moved(i) => {
+            tx.scroll_into_view(format!("tab-menu-item-{i}"));
+            tx.instant();
+        }
+        Hit::Pick(i) | Hit::Into(i) => s.run_tab_menu_action(list[i].action, tx),
+        Hit::Back => s.set_tab_menu_section(Section::Root, tx),
+        Hit::Close => s.close_tab_menu(tx, true),
+        Hit::Nothing => {}
+    }
+    true
 }
 
 /// Overlay window focus changes while the tab menu is open.
@@ -1800,66 +1692,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let h = menu_height(&list, win_h);
     let [left, top, _, _] = card_rect(menu.anchor, sidebar_on_right(s), w, h, win_w, win_h);
 
-    let mut rows = Vec::new();
-    for (idx, item) in list.iter().enumerate() {
+    let mut card = Menu::new(&l, "tab-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, pos| {
+        let m = s.tab_menu.as_mut()?;
+        m.pointer_pos = Some(pos);
+        Some(&mut m.keys)
+    })
+    .glass(glass_behind(s, blur));
+    for item in &list {
         if item.sep_before {
-            rows.push(kit::line(&l).key(format!("tab-menu-sep-{idx}")));
+            card = card.line();
         }
-        let mut r = MenuItem::new(&l, item.label.clone())
-            .keys(if item.submenu { "" } else { &item.shortcut })
-            .checked(item.checked && !item.submenu)
-            .submenu(item.submenu)
-            .danger(item.danger)
-            .disabled(!item.enabled)
-            .lit(menu.highlight && menu.sel == idx);
-        r = match &item.lead {
-            Lead::Icon(ic) => r.icon(ic),
-            Lead::SpaceDot(c) => r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(Dot::new(&l, *c).size(9.0).view())),
-            Lead::TabFavicon(tid) => r.lead(favicon(s, &l, *tid, 15.0).shrink_by(0.0)),
-        };
-        let mut r = r.face().key(format!("tab-menu-item-{idx}"));
-        if item.enabled {
-            let act = item.action;
-            r = r
-                .cursor(Cursor::Pointer)
-                .on_pointer_move_local(move |s: &mut State, ev: PointerEvent, tx: &mut Tx| {
-                    let pos = [ev.window_x, ev.window_y];
-                    if let Some(m) = &mut s.tab_menu {
-                        m.pointer_pos = Some(pos);
-                        if m.last_pointer != Some(pos) {
-                            m.last_pointer = Some(pos);
-                            if !m.highlight || m.sel != idx {
-                                m.sel = idx;
-                                m.highlight = true;
-                                tx.instant();
-                            }
-                        }
-                    }
-                })
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
-        }
-        rows.push(r);
+        let act = item.action;
+        card = card.item(|r| {
+            let r = r.keys(if item.submenu { "" } else { &item.shortcut }).checked(item.checked && !item.submenu).danger(item.danger);
+            match &item.lead {
+                Lead::Icon(ic) => r.icon(ic),
+                Lead::SpaceDot(c) => r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(Dot::new(&l, *c).size(9.0).view())),
+                Lead::TabFavicon(tid) => r.lead(favicon(s, &l, *tid, 15.0).shrink_by(0.0)),
+            }
+        }, move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
     }
-
-    let mut card = kit::card(&l, rows, glass_behind(s, blur))
-        .key("tab-menu")
-        .label(menu_label)
-        .w(w)
-        .max_h(h)
-        .focusable(true)
-        .autofocus()
-        .focus_ring(0.0, 0.0, Color::TRANSPARENT)
-        .on_key(on_key)
-        .on_press(|_s: &mut State| {})
-        .on_secondary_press(|_s: &mut State, _, _| {})
-        .modal_tx(true, |s: &mut State, tx| s.close_tab_menu(tx, true)); // sweep: allow, paired with backdrop outside-click dismissal below
-
-    if menu.highlight {
-        card = card.active_descendant(format!("tab-menu-item-{}", menu.sel));
-    }
-
-    // There at once where it was asked for, and gone at once.
-    card = card.instant_changes().transition(Transition::none());
+    let card = card.view(on_key, |s: &mut State, tx| s.close_tab_menu(tx, true)).w(w).max_h(h); // sweep: allow, paired with backdrop outside-click dismissal below
 
     root.on_pointer_move_local(|s: &mut State, ev: PointerEvent, _| {
             if let Some(m) = &mut s.tab_menu {
@@ -1876,6 +1729,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     #[test]
     fn card_rect_places_beside_both_sidebar_sides_and_clamps_small_windows() {
@@ -1910,13 +1764,11 @@ mod tests {
             target: MenuTarget::Tab(bg),
             tab: bg,
             section: Section::Root,
-            sel: 0,
-            highlight: false,
+            keys: ListKeys::default(),
             anchor: [10.0, 200.0, 232.0, 34.0],
             return_key: format!("tab-{}", bg.0),
             keyboard: false,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
 
@@ -2000,13 +1852,11 @@ mod tests {
             target: MenuTarget::Tab(target),
             tab: target,
             section: Section::Root,
-            sel: 0,
-            highlight: false,
+            keys: ListKeys::default(),
             anchor: [10.0, 200.0, 232.0, 34.0],
             return_key: format!("tab-{}", target.0),
             keyboard: false,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         };
         let list = entries(&s, &l, &m);
@@ -2103,6 +1953,70 @@ mod tests {
         assert_eq!(rt.state.b.current().active, Some(active), "active page stayed active");
         assert!(replay.borrow().sent.contains(&Command::CloseTab(bg.0)));
         assert!(!replay.borrow().sent.contains(&Command::FocusPage(bg.0)));
+    }
+
+    /// From wherever a menu is, Escape again and again closes it, one level at a time, and no key
+    /// goes past it.
+    #[test]
+    fn escape_closes_a_menu_from_any_of_its_levels() {
+        for section in [Section::Root, Section::MoveToFolder, Section::MoveToSpace, Section::SplitWith, Section::MoreAudio] {
+            for key in [Key::Escape, Key::Left] {
+                let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+                let bg = rt.state.b.current().tabs[2];
+                rt.update(move |s, _| s.open_tab_menu_at(bg, section, [10.0, 260.0, 232.0, 34.0], format!("tab-{}", bg.0), true));
+                rt.frame(0.1);
+                let levels = if section == Section::Root { 1 } else { 2 };
+                for n in 1..=levels {
+                    let open = rt.state.tab_menu.as_ref().expect("still open").section;
+                    assert_eq!(open == Section::Root, n == levels, "{section:?} after {} presses", n - 1);
+                    // Escape closes with anything held, as when ⌃ and a click opened it; Left does not.
+                    let ctrl = rune::Mods { ctrl: true, ..Default::default() };
+                    if key == Key::Left {
+                        send_key(&mut rt, key.clone(), ctrl);
+                        assert_eq!(rt.state.tab_menu.as_ref().expect("still open").section, open);
+                    }
+                    send_key(&mut rt, key.clone(), if key == Key::Escape { ctrl } else { rune::Mods::default() });
+                }
+                assert!(rt.state.tab_menu.is_none(), "{section:?}: {levels} presses close it");
+            }
+        }
+    }
+
+    #[test]
+    fn a_mouse_at_rest_takes_nothing_from_the_keys() {
+        let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+        let bg = rt.state.b.current().tabs[2];
+        rclick_key(&mut rt, &format!("tab-{}", bg.0));
+        let held = |rt: &rune::Runtime<State>| rt.state.tab_menu.as_ref().unwrap().keys.held();
+        let [x, y, w, h] = rt.presented("tab-menu-item-2").expect("a third item").0;
+        let over = |rt: &mut rune::Runtime<State>, dx: f32| {
+            rt.pointer_move(x + w / 2.0 + dx, y + h / 2.0);
+            rt.frame(0.1);
+        };
+        over(&mut rt, 0.0);
+        assert_eq!(held(&rt), Some(2));
+        send_key(&mut rt, Key::Down, rune::Mods::default());
+        let on = held(&rt);
+        over(&mut rt, 0.0);
+        assert_eq!((held(&rt), on != Some(2)), (on, true), "it has not moved");
+        over(&mut rt, 1.0);
+        assert_eq!(held(&rt), Some(2));
+    }
+
+    #[test]
+    fn letters_go_to_the_item_that_starts_with_them() {
+        let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+        let bg = rt.state.b.current().tabs[2];
+        rclick_key(&mut rt, &format!("tab-{}", bg.0));
+        let l = look(&rt.state);
+        let labels: Vec<String> = entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap()).into_iter().map(|e| e.label).collect();
+        for c in ["p", "i"] {
+            send_key(&mut rt, Key::Text(c.into()), rune::Mods::default());
+        }
+        let held = rt.state.tab_menu.as_ref().unwrap().keys.held().expect("an item is lit");
+        assert_eq!(labels[held], "Pin tab");
+        send_key(&mut rt, Key::Enter, rune::Mods::default());
+        assert!(rt.state.b.current().pinned.contains(&bg));
     }
 
     #[test]
@@ -2207,23 +2121,23 @@ mod tests {
         for _ in 0..5 {
             send_key(&mut rt, Key::Down, rune::Mods::default());
         }
-        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 5);
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().keys.held(), Some(5));
         send_key(&mut rt, Key::Right, rune::Mods::default());
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::MoveToSpace);
         send_key(&mut rt, Key::Left, rune::Mods::default());
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::Root);
-        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 5, "returning from submenu keeps trigger selected");
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().keys.held(), Some(5), "returning from submenu keeps trigger selected");
 
         // Navigate Down to More audio options (index 8), press Right to enter submenu, Left to return to root.
         for _ in 0..3 {
             send_key(&mut rt, Key::Down, rune::Mods::default());
         }
-        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 8);
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().keys.held(), Some(8));
         send_key(&mut rt, Key::Right, rune::Mods::default());
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::MoreAudio);
         send_key(&mut rt, Key::Left, rune::Mods::default());
         assert_eq!(rt.state.tab_menu.as_ref().unwrap().section, Section::Root);
-        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 8, "returning from More audio options keeps trigger selected");
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().keys.held(), Some(8), "returning from More audio options keeps trigger selected");
 
         // Escape dismisses root menu and restores focus to triggering tab!
         send_key(&mut rt, Key::Escape, rune::Mods::default());
@@ -2297,10 +2211,9 @@ mod tests {
         assert!(menu_r[1] >= EDGE_PAD && menu_r[1] + menu_r[3] <= 480.0 - EDGE_PAD + 0.5);
 
         // Keyboard Down from Move to folder (4) skips disabled Move to Space (5) and lands on Split with (6).
-        rt.state.tab_menu.as_mut().unwrap().sel = 4;
-        rt.state.tab_menu.as_mut().unwrap().highlight = true;
+        rt.state.tab_menu.as_mut().unwrap().keys = ListKeys::on(4);
         send_key(&mut rt, Key::Down, rune::Mods::default());
-        assert_eq!(rt.state.tab_menu.as_ref().unwrap().sel, 6, "disabled Move to Space skipped in private space");
+        assert_eq!(rt.state.tab_menu.as_ref().unwrap().keys.held(), Some(6), "disabled Move to Space skipped in private space");
 
         // Opening Split with lists ONLY the other private tab (p1), never normal-space tabs.
         send_key(&mut rt, Key::Right, rune::Mods::default());

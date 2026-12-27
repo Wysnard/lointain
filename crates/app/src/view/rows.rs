@@ -1,84 +1,106 @@
 use lointain_core::TabId;
-use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
+use rune::{Cursor, El, Transition, Tx, el, row};
 
 use crate::drag::{self, Spot};
 use crate::icons;
-use crate::look::{Edges, Look};
-use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
+use crate::look::Look;
+use lointain_ui::tab_row::{self, Mark, TabRow};
 use crate::state::State;
 
 use super::pins::insert_line_color;
 use super::row_motion::{self, Arrival};
-use super::{audio_button, favicon, hand, sidebar_active_fill, sidebar_hover, sidebar_on_right};
+use super::{audio_button, favicon, hand, sidebar_on_right};
 
 /// A split's two tabs as one row, like the pair on screen: left (or top) page first, each half
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
 pub(super) fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, is_first: bool) -> El {
     let pair_active = active.is_some_and(|a| sp.has(a));
-    let (fill, edge) = if s.b.in_private() {
-        let m = crate::private::mark(l);
-        (m.alpha(if l.dark { 0.08 } else { 0.07 }), if pair_active { (1.0, m.alpha(0.40)) } else { (1.0, l.line) })
-    } else if l.dark {
-        (l.wash(0.05), if pair_active { (1.0, l.space.alpha(0.38)) } else { (1.0, l.line) })
-    } else {
-        (crate::split::tray_fill(l), (0.0, Color::TRANSPARENT))
-    };
-    let mut group = row()
-        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
-        .role("group")
-        .label("Split view")
-        .w_full()
-        .h(s.theme.layout.row_height)
-        .padding(2.0)
-        .gap(2.0)
-        .center_y()
-        .radius(s.theme.radius.control + 1.0)
-        .fill(fill)
-        .edge(edge)
-        .child(tab_half(s, l, sp.a, active == Some(sp.a)));
-    if !pair_active {
-        group = group.child(el().w(1.0).h(16.0).fill(l.line.alpha(0.7)));
-    }
-    let mut group = group.child(tab_half(s, l, sp.b, active == Some(sp.b)));
+    let halves = [sp.a, sp.b].map(|id| tab_half(s, l, id, active == Some(id)));
+    let mut group = tab_row::pair(l, s.b.in_private(), pair_active, halves).key(format!("split-{}-{}", sp.a.0, sp.b.0)).role("group").label("Split view");
     if s.hover_preview.needs_anchor(sp.a) {
         group = group.on_layout(move |s: &mut State, rect: [f32; 4]| {
             s.hover_preview.set_anchor(sp.a, crate::sidebar_peek::to_main_rect(s, rect));
         });
     }
     // No cross-fade transition so merging two tab rows into a split row never overlaps their labels.
-    ui_sidebar::tab_cell(group, is_first, false).key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes()
+    tab_row::cell(group, is_first, false).key(format!("tab-cell-{}", sp.a.0)).transition(Transition::none()).instant_changes()
+}
+
+/// How a tab stands, for its row and for its half of a split's.
+fn tab_state<'a>(s: &State, l: &'a Look, id: TabId, active: bool) -> TabRow<'a> {
+    let row = TabRow::new(l).active(active);
+    let Some(t) = s.b.tab(id) else { return row };
+    let (kept, still) = (s.b.current().is_preserved(id), s.drag.is_none());
+    row.pointed(s.hovered == Some(id) && still)
+        .focused(s.focused_tab == Some(id) && still)
+        .chosen(s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)))
+        .previewed(s.hover_preview.highlights(id))
+        .has_keys(s.sidebar_keys.on_tab(id))
+        .kept(kept)
+        .away(kept && t.is_away())
+        .open(t.open)
+        .busy(!still)
+        // Open, out of view, and with no page: it dims as a kept link at rest does. Each half of a
+        // pair that is not on screen can be, on its own.
+        .asleep(!active && s.is_asleep(id))
+        .loading(t.loading)
+        .failed(s.failed.contains(&id))
+        .picked(s.is_tab_selected(id))
+        .over(s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id)))
+        .private(s.b.in_private())
+}
+
+/// What a screen reader says for it.
+fn tab_label(s: &State, id: TabId, active: bool) -> String {
+    let name = s.b.tab(id).map(|t| t.label()).unwrap_or_default();
+    let asleep = if !active && s.is_asleep(id) { ", asleep" } else { "" };
+    let picked = if s.is_tab_selected(id) { ", selected" } else { "" };
+    format!("{name}{asleep}{picked}")
 }
 
 /// One tab's half of a split row.
 fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
-    let dragging = s.dragging();
-    let hovered = s.hovered == Some(id) && dragging.is_none();
-    let focused = s.focused_tab == Some(id) && dragging.is_none();
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
-    let selected = s.is_tab_selected(id);
-    let preserved = s.b.current().is_preserved(id);
     let number = crate::tab_numbers::of(s, id);
-    let show_close = number.is_none() && t.open && (hovered || focused || chosen) && dragging.is_none();
-    // A pair that is not on screen can be asleep, each half on its own.
-    let asleep = !active && s.is_asleep(id);
-    let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
-    let row_label = if selected { format!("{base_label}, selected") } else { base_label };
-    let mut r = row()
-        .key(format!("tab-{}", id.0))
+    let row_label = tab_label(s, id, active);
+    let line = tab_state(s, l, id, active).half(true);
+    let title = if crate::agent_task::working(s, id) {
+        line.title_after(icons::agent_el(l, lointain_core::claude_code::NAME, 14.0), t.label())
+    } else if let Some(ind) = s.audio.indicator(s, id) {
+        line.title_after(audio_button(s, l, id, ind, 20.0, 14.0, format!("tab-audio-{}", id.0)), t.label())
+    } else {
+        line.title(favicon(s, l, id, 15.0), t.label())
+    };
+    let close = if number.is_some() { None } else { line.close() };
+    let close = close.map(|b| b.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)));
+    let end = if close.is_some() { 3.0 } else { 7.0 };
+    let r = line.view([title, number.and_then(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
+    let mut r = opens_tab(s, r, id).label(row_label);
+    if chosen {
+        r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
+            if let Some(m) = &mut s.tab_menu
+                && m.tab == id
+                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)
+            {
+                m.anchor = rect;
+            }
+        });
+    }
+    if s.dragging() == Some(id) {
+        r = r.opacity(0.4);
+    } else if s.is_in_drag_selection(id) {
+        r = r.opacity(0.53);
+    }
+    drag::source(r, id)
+}
+
+/// What pointing at a tab's row, moving the focus to it and pressing it do, whole or half.
+fn opens_tab(s: &State, r: El, id: TabId) -> El {
+    r.key(format!("tab-{}", id.0))
         .role("tab")
-        .label(row_label)
         .focusable(true)
         .press_on_return()
-        .w(0.0)
-        .grow(1.0)
-        .h_full()
-        .pl(7.0)
-        .pr(if show_close { 3.0 } else { 7.0 })
-        .gap(6.0)
-        .center_y()
-        .radius((s.theme.radius.control - 1.0).max(2.0))
-        .focus_ring(2.0, 0.0, crate::split::focus_ring_color(l))
         .cursor(hand(s, Cursor::Pointer))
         .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
             if inside {
@@ -103,98 +125,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
             }
         })
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.click_sidebar_tab(id, tx.mods(), tx))
-        .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("tab-{}", id.0), tx));
-    if selected {
-        r = r.checked(true);
-    }
-    if chosen {
-        r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
-            if let Some(m) = &mut s.tab_menu
-                && m.tab == id
-                && m.anchor.iter().zip(rect).any(|(a, b)| (a - b).abs() > 0.5)
-            {
-                m.anchor = rect;
-            }
-        });
-    }
-    r = if active && s.b.in_private() {
-        let m = crate::private::mark(l);
-        r.fill(m.alpha(if l.dark { 0.22 } else { 0.16 })).border(1.0, m.alpha(0.45))
-    } else if active {
-        r.fill(if l.dark { l.ink.alpha(0.14) } else { sidebar_active_fill() }).shade(l.shadow_tab).edge(l.border_tab)
-    } else if selected {
-        r.fill(crate::tab_selection::selected_row_fill(s, l))
-    } else if chosen {
-        r.fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.55) })
-    } else if s.hover_preview.highlights(id) {
-        r.fill(if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.75) })
-    } else {
-        r.hover_fill(if l.dark { l.wash(0.08) } else { Color::WHITE.alpha(0.52) })
-    };
-    if s.sidebar_keys.on_tab(id) {
-        r = ui_sidebar::keys_on(r, l, active);
-    }
-    if selected {
-        r = r.child(crate::tab_selection::selected_marker(s, l, (s.theme.layout.row_height - 4.0).max(20.0)));
-    }
-    let failed = s.failed.contains(&id);
-    let audio_ind = s.audio.indicator(s, id);
-    let lead = if let Some(ind) = audio_ind {
-        audio_button(s, l, id, ind, 20.0, 14.0, format!("tab-audio-{}", id.0))
-    } else {
-        let mut fav = favicon(s, l, id, 15.0);
-        if t.loading || failed || asleep {
-            fav = fav.opacity(if asleep { 0.48 } else { 0.45 });
-        }
-        fav
-    };
-    let lead = if crate::agent_task::working(s, id) { icons::agent_el(l, lointain_core::claude_code::NAME, 14.0) } else { lead };
-    // Both pages are on screen: both titles read clearly, the one with the keys in semibold.
-    let half_font = if active { l.font(12.0, 600.0) } else { l.font(12.0, 450.0) };
-    let half_ink = if failed {
-        l.muted
-    } else if asleep {
-        if l.dark { l.muted.alpha(0.76) } else { l.muted.alpha(0.84) }
-    } else if active || (!l.dark && (hovered || chosen)) {
-        if l.dark { l.ink.alpha(0.96) } else { l.ink }
-    } else if l.dark {
-        l.ink.alpha(0.78)
-    } else {
-        crate::split::tray_ink(l)
-    };
-    r = r.child(lead).child(text(t.label()).font(half_font).color(half_ink).truncate().grow(1.0));
-    if let Some(keys) = &number {
-        r = r.child(ui_sidebar::tab_number(l, keys));
-    }
-    if show_close {
-        let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
-        let close_lbl = "Close tab";
-        let mut close_glyph = icon(close_ic, 11.0).color(l.muted);
-        if !l.dark {
-            close_glyph = close_glyph.group_color(l.ink);
-        }
-        r = r.child(
-            row()
-                .key(format!("tab-close-{}", id.0))
-                .size(18.0, 18.0)
-                .center()
-                .radius(5.0)
-                .role("button")
-                .label(close_lbl)
-                .focusable(true)
-                .press_on_return()
-                .hover_group()
-                .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
-                .on_press(move |s: &mut State| s.close(id))
-                .child(close_glyph),
-        );
-    }
-    if dragging == Some(id) {
-        r = r.opacity(0.4);
-    } else if s.is_in_drag_selection(id) {
-        r = r.opacity(0.53);
-    }
-    drag::source(r, id)
+        .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("tab-{}", id.0), tx))
 }
 
 fn tab_cell_key(id: u64) -> std::borrow::Cow<'static, str> {
@@ -276,57 +207,34 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
 
 fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested: bool) -> El {
     let Some(t) = s.b.tab(id) else { return el() };
-    let sp = s.b.current();
-    let preserved = sp.is_preserved(id);
-    let away = preserved && t.is_away();
-    let resting = preserved && !t.open;
-    // Asleep (open, out of view, no page) dims as a resting link does: dim means no page is
-    // running, and the bookmark glyph alone means kept.
-    let asleep = !active && s.is_asleep(id);
-    let dim = resting || asleep;
     let dragging = s.dragging();
-    let hovered = s.hovered == Some(id) && s.drag.is_none();
-    let focused = s.focused_tab == Some(id) && s.drag.is_none();
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
-    let selected = s.is_tab_selected(id);
-    let pairing_over = s.drag.and_then(|d| d.over) == Some(Spot::PairKept(id));
+    let failed = s.failed.contains(&id);
+    let row_label = tab_label(s, id, active);
+    let line = tab_state(s, l, id, active);
 
-    let base_label = if asleep { format!("{}, asleep", t.label()) } else { t.label() };
-    let row_label = if selected { format!("{base_label}, selected") } else { base_label };
-    let mut r = ui_sidebar::tab_row(s.theme.layout.row_height, s.theme.radius.control)
-        .key(format!("tab-{}", id.0))
-        .role("tab")
-        .label(row_label)
-        .focusable(true)
-        .press_on_return()
-        .cursor(hand(s, Cursor::Pointer))
-        .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
-            if inside {
-                s.hovered = Some(id);
-                crate::hover_preview::on_enter(s, id, tx);
-            } else {
-                if s.hovered == Some(id) {
-                    s.hovered = None;
-                }
-                crate::hover_preview::on_leave(s, id, tx);
-            }
-        })
-        .on_focus_within_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
-            if inside {
-                if s.focused_tab != Some(id) {
-                    s.focused_tab = Some(id);
-                    tx.instant();
-                }
-            } else if s.focused_tab == Some(id) {
-                s.focused_tab = None;
-                tx.instant();
-            }
-        })
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.click_sidebar_tab(id, tx.mods(), tx))
-        .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("tab-{}", id.0), tx));
-    if selected {
-        r = r.checked(true);
-    }
+    let does = |e: El, label: &str| e.key(format!("tab-mark-{}", id.0)).label(label.to_string());
+    let mark = line.mark().map(|mark| match line.mark_does() {
+        Mark::Back => does(mark, "Return to original URL").on_press(move |s: &mut State| s.return_to_original(id)),
+        Mark::Release => does(mark, "Stop keeping").on_press(move |s: &mut State| s.release_tab(id)),
+        Mark::Keep => does(mark, "Keep").on_press(move |s: &mut State| s.keep_tab(id)),
+        Mark::None => mark,
+    });
+    let audio = s.audio.indicator(s, id).map(|ind| audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
+    let end = if let Some(keys) = crate::tab_numbers::of(s, id) {
+        line.number(&keys)
+    } else if crate::agent_task::working(s, id) && !line.lit() {
+        // The agent is on this page: its mark, in the close button's place until that is wanted.
+        Some(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, lointain_core::claude_code::NAME, 12.0)))
+    } else if let Some(close) = line.close() {
+        Some(close.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)))
+    } else {
+        // With a speaker shown, the button's room stays, so pointing at the row never shifts it.
+        audio.as_ref().and_then(|_| line.no_close())
+    };
+
+    let r = line.view([mark, line.title(favicon(s, l, id, 16.0), t.label()), audio, end]);
+    let mut r = opens_tab(s, r, id).label(row_label);
     let needs_hover_anchor = s.hover_preview.needs_anchor(id);
     if chosen || needs_hover_anchor {
         r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
@@ -340,114 +248,8 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
             s.hover_preview.set_anchor(id, rect);
         });
     }
-    if pairing_over {
-        r = r
-            .fill(if l.dark { l.wash(0.11) } else { l.ink.alpha(0.06) })
-            .border(1.0, insert_line_color(s, l));
-    } else if active && s.b.in_private() {
-        let m = crate::private::mark(l);
-        r = r.fill(m.alpha(0.16)).border(1.0, m.alpha(0.35));
-    } else if active {
-        r = ui_sidebar::tab_row_fill(r, l, RowFill::Active);
-    } else if selected {
-        r = r.fill(crate::tab_selection::selected_row_fill(s, l));
-    } else if chosen {
-        r = ui_sidebar::tab_row_fill(r, l, RowFill::Chosen);
-    } else if s.hover_preview.highlights(id) {
-        r = ui_sidebar::tab_row_fill(r, l, RowFill::Highlighted);
-    } else {
-        r = ui_sidebar::tab_row_fill(r, l, RowFill::Rest);
-    }
-    if s.sidebar_keys.on_tab(id) {
-        r = ui_sidebar::keys_on(r, l, active);
-    }
-    if selected {
-        r = r.child(crate::tab_selection::selected_marker(s, l, s.theme.layout.row_height));
-    }
-
-    // Left 21×23 marker slot:
-    // - Kept navigated away: return arrow (`RETURN_ORIGIN`), click returns to original URL.
-    // - Kept at original (open or muted): persistent small filled bookmark (`BOOKMARK_FILLED`), click releases to regular.
-    // - Regular: outline bookmark (`BOOKMARK`) on hover/focus/chosen only (zero-cost spacer at rest for 200-tab perf).
-    let mark_el = if away {
-        let c = if s.b.in_private() {
-            crate::private::mark_ink(l)
-        } else if l.dark {
-            l.ink
-        } else {
-            l.ink.alpha(0.85)
-        };
-        ui_sidebar::mark_button(l, icon(&icons::RETURN_ORIGIN, 13.5).color(c))
-            .key(format!("tab-mark-{}", id.0))
-            .label("Return to original URL")
-            .on_press(move |s: &mut State| s.return_to_original(id))
-    } else if preserved {
-        let ink = if s.b.in_private() { crate::private::mark_ink(l) } else { ui_sidebar::glyph_ink(l) };
-        ui_sidebar::mark_button(l, ui_sidebar::kept_glyph(l, ink, hovered || focused || chosen, dim))
-            .key(format!("tab-mark-{}", id.0))
-            .label("Stop keeping")
-            .hover_group()
-            .on_press(move |s: &mut State| s.release_tab(id))
-    } else if (hovered || focused || chosen) && s.drag.is_none() {
-        ui_sidebar::mark_button(l, ui_sidebar::keep_glyph(l))
-            .key(format!("tab-mark-{}", id.0))
-            .label("Keep")
-            .hover_group()
-            .on_press(move |s: &mut State| s.keep_tab(id))
-    } else {
-        ui_sidebar::mark_spacer()
-    };
-
-    let failed = s.failed.contains(&id);
-    let mut fav = if failed {
-        // The page didn't load: say so where the icon would be.
-        row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(0.2)).child(text("!").font(l.font(11.0, 800.0)).color(l.accent))
-    } else {
-        favicon(s, l, id, 16.0)
-    };
-    if t.loading || dim {
-        fav = fav.opacity(if dim { 0.48 } else { 0.45 });
-    }
-    let ink = ui_sidebar::title_ink(
-        l,
-        if failed {
-            TitleInk::Failed
-        } else if dim {
-            TitleInk::Dim
-        } else if active || (!l.dark && (hovered || chosen)) {
-            TitleInk::Strong
-        } else {
-            TitleInk::Rest
-        },
-    );
-    r = r.child(mark_el).child(ui_sidebar::tab_body(fav, t.label(), ui_sidebar::title_font(l, active), ink));
     if failed {
         r = r.label(format!("{} (did not load)", t.label()));
-    }
-    let audio_ind = s.audio.indicator(s, id);
-    let show_close = t.open && (hovered || active || focused || chosen) && s.drag.is_none();
-    if let Some(ind) = audio_ind {
-        r = r.child(audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
-    }
-    // The agent is on this page: its mark, in the close button's place until that is wanted.
-    let agent_here = crate::agent_task::working(s, id) && !hovered && !focused && !chosen;
-    if let Some(keys) = crate::tab_numbers::of(s, id) {
-        r = r.child(ui_sidebar::tab_number(l, &keys));
-    } else if agent_here {
-        r = r.child(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, lointain_core::claude_code::NAME, 12.0)));
-    } else if show_close {
-        let close_ic = if preserved { &icons::MINUS } else { &icons::CLOSE };
-        let close_lbl = "Close tab";
-        r = r.child(
-            ui_sidebar::close_button(l, close_ic, !hovered && !focused && !chosen)
-                .key(format!("tab-close-{}", id.0))
-                .label(close_lbl)
-                .on_press(move |s: &mut State| s.close(id)),
-        );
-    } else if audio_ind.is_some() {
-        // Reserve the close button's width when a speaker is shown so hovering the row never
-        // shifts the speaker horizontally (silent unmuted rows have zero trailing gutter).
-        r = r.child(el().size(22.0, 23.0).shrink_by(0.0));
     }
     if dragging == Some(id) {
         // Its place stays, faint, so the list does not jump while the tab is lifted.
@@ -461,7 +263,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     if active || s.row_motion.borrow().went_out(id) {
         r = r.motion(rune::Spring::NONE);
     }
-    let cell = ui_sidebar::tab_cell(r, is_first, nested);
+    let cell = tab_row::cell(r, is_first, nested);
     let cell = if s.drag.is_some() { cell.instant_changes() } else { cell };
     // A row sets off a beat after the one above it, and a new one arrives in its own way: a drop,
     // a space switch and a split merge are simply there (`row_motion.rs`).
@@ -503,5 +305,5 @@ pub(super) fn row_slot(s: &State, l: &Look, is_first: bool) -> El {
         .transition(Transition::none())
         .child(line)
         .child(dot);
-    ui_sidebar::tab_cell(box_el, is_first, false).key("row-slot").transition(Transition::none())
+    tab_row::cell(box_el, is_first, false).key("row-slot").transition(Transition::none())
 }

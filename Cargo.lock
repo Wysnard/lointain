@@ -1027,6 +1027,7 @@ version = "0.6.0"
 dependencies = [
  "lointain-core",
  "rune",
+ "rune-headless",
 ]
 
 [[package]]
@@ -1778,6 +1779,14 @@ dependencies = [
  "rune-win32",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=0b316f3336fa9739366af44634b232ccf73a6a75#0b316f3336fa9739366af44634b232ccf73a6a75"
+dependencies = [
+ "rune",
 ]
 
 [[package]]

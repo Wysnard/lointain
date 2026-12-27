@@ -8,9 +8,10 @@
 use lointain_core::agent_pill::{Phase, Pill, Shape};
 use lointain_core::agent_row::elapsed;
 use lointain_core::agent_task::Outcome;
-use lointain_ui::agent_pill::{self, AgentPill};
+use lointain_ui::agent_pill::{self, AgentCard, AgentPill};
 use lointain_ui::button::Button;
-use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::folder_row::FolderRow;
+use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::{Look, bar, icons};
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, row, text};
 
@@ -530,39 +531,40 @@ fn number(rows: &[Row], i: usize) -> usize {
     rows[..=i].iter().filter(|r| matches!(r, Row::Page(_))).count()
 }
 
-fn failure(l: &Look) -> El {
+fn failure(l: &Look, card: AgentCard) -> El {
     let o = Outcome::NotSignedIn;
     let sign_in = Button::new(l, "Sign in").primary().press(act(LivePill::again)).key("pill-sign-in");
     let again = Button::new(l, "Run again").press(act(LivePill::again)).key("pill-again");
-    agent_pill::failed(l, o.line(), o.next(), None, [sign_in, again])
+    card.failed(o.line(), o.next(), None, [sign_in, again])
 }
 
 /// The card, with the keys on its field or without.
 fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let (r, sc, rows) = (v.front(), v.front().script(), v.rows());
+    // A phone has room for a few words, and for one way out.
+    let narrow = w < 380.0;
+    let card = AgentCard::new(l, phase, w).keys(if narrow { "" } else { OPEN }).typing(v.keys);
     let said: Vec<El> = match phase {
-        Phase::Works => [agent_pill::sentence(l, r.doing()).key("pill-now").max_lines(2)].into_iter().chain(agent_pill::added(l, &r.added, r.heard)).collect(),
-        Phase::Asks(_) => vec![agent_pill::asks(l, format!("“{}”", sc.question), format!("“{}”", sc.details))],
+        Phase::Works => [card.sentence(r.doing()).key("pill-now").max_lines(2)].into_iter().chain(card.added(&r.added, r.heard)).collect(),
+        Phase::Asks(_) => vec![card.asks(format!("“{}”", sc.question), format!("“{}”", sc.details))],
         Phase::Answered => {
             let (sentence, rest) = r.ending();
-            vec![agent_pill::answer(l, agent_pill::sentence(l, sentence), Some(rest))]
+            vec![card.answer(card.sentence(sentence), Some(rest))]
         }
-        Phase::Failed => vec![failure(l)],
+        Phase::Failed => vec![failure(l, card)],
     };
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
             Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(bar::icon_ink(l))),
-            Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", page_icon(l)),
-            Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, page_icon(l)),
+            Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
+            Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
         let number = matches!(row, Row::Page(_)).then(|| number(&rows, i));
         let row = *row;
-        agent_pill::choice(l, title, detail, mark, v.sel == Some(i), number.filter(|_| v.keys)).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
+        card.choice(title, detail, mark, v.sel == Some(i), number).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
     });
-    // A phone has room for a few words, and for one way out.
-    let narrow = w < 380.0;
-    let placeholder = if narrow && phase == Phase::Works { "Add something" } else { agent_pill::prompt(phase, w) };
-    let field = agent_pill::field(l, &v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {
+    let placeholder = if narrow && phase == Phase::Works { "Add something" } else { card.prompt() };
+    let field = card.field(&v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {
         // What is typed now is the choice.
         pill(s).sel = None;
         tx.instant();
@@ -575,8 +577,8 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
         }
     });
     let button = match phase {
-        Phase::Works => Some(agent_pill::stop(l, if v.keys { "⌘." } else { "" }, act(LivePill::stop))),
-        Phase::Answered => Some(agent_pill::copy(l, if v.keys { "⌘C" } else { "" }, copy)),
+        Phase::Works => Some(card.stop(act(LivePill::stop))),
+        Phase::Answered => Some(card.copy(copy)),
         _ => None,
     };
     let enter = match (phase, v.sel.and_then(|i| rows.get(i))) {
@@ -586,11 +588,11 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
         (Phase::Failed, _) => Some("Sign in"),
         _ => None,
     };
-    let foot = agent_pill::card_foot(l, phase, w, rows.len(), button, enter, if narrow { "" } else { OPEN }, v.keys);
+    let foot = card.foot(rows.len(), button, enter);
     let time = (!phase.over()).then(|| r.time());
     col().w(w)
-        .child(agent_pill::head(l, agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), end_buttons(v, l, phase)))
-        .child(agent_pill::card(w, HEIGHT - 170.0, said, list.collect(), Some(agent_pill::say(l, field)), foot))
+        .child(card.head(agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), end_buttons(v, l, phase)))
+        .child(card.view(HEIGHT - 170.0, said, list.collect(), Some(card.say(field)), foot))
 }
 
 /// The one box over the page: it grows and shrinks from one shape to the next.
@@ -623,18 +625,13 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
     Some(agent_pill::lifted(l, agent_pill::shell(l, held), shape == Shape::Card).key("pill-box").role(role).label("Your agent").on_press(|_: &mut Docs, tx: &mut Tx| tx.live_only()))
 }
 
-fn page_icon(l: &Look) -> El {
-    sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0)
-}
-
 fn tab(v: &LivePill, l: &Look, title: &str, page: Option<usize>) -> El {
     let on = v.page == page;
-    let r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control)
-        .child(sidebar::tab_body(page_icon(l), title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, if on { TitleInk::Strong } else { TitleInk::Rest })).pl(6.0));
-    let r = sidebar::tab_row_fill(r, l, if on { RowFill::Active } else { RowFill::Rest });
+    let line = TabRow::new(l).active(on);
+    let r = line.view([line.title(tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0), title).map(|t| t.pl(6.0))]);
     let key = page.map_or("pill-tab-yours".to_string(), |p| format!("pill-tab-{p}"));
     let r = r.key(key).role("tab").label(title.to_string()).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.page = page));
-    sidebar::tab_cell(r, false, page.is_some())
+    tab_row::cell(r, false, page.is_some())
 }
 
 /// The tabs, the agent's in its folder.
@@ -644,8 +641,8 @@ fn side(v: &LivePill, l: &Look) -> El {
     if v.front().phase.is_none() || v.here().is_some() {
         let sc = v.front().script();
         let tabs = sc.pages[..v.seen()].iter().enumerate().map(|(i, p)| tab(v, l, p.0, Some(i))).collect();
-        let name = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_body(l, sc.folder, None, true, false));
-        c = c.child(sidebar::tab_cell(name, false, false)).child(sidebar::folder_tabs(l, tabs, None));
+        let folder = FolderRow::new(l).open(true);
+        c = c.child(tab_row::cell(folder.view([folder.name(sc.folder)]), false, false)).child(folder.tabs(tabs));
     }
     c
 }

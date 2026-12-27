@@ -3,7 +3,9 @@ use lointain_core::{FolderId, Section, TabId};
 use lointain_ui::button::IconButton;
 use lointain_ui::horizontal_list::Move;
 use lointain_ui::labels::Dot;
-use lointain_ui::sidebar::{self as ui_sidebar, RowFill, Sidebar};
+use lointain_ui::folder_row::FolderRow;
+use lointain_ui::sidebar::{self as ui_sidebar, Sidebar};
+use lointain_ui::tab_row;
 use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text, text_input};
 
 use crate::drag::{self, DragItem, Spot};
@@ -105,7 +107,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             } else {
                 icon(&icons::ALERT_TRIANGLE, 14.0).color(warn_icon_color).label("Connection is not secure")
             };
-            ui_sidebar::site_button(l, s.theme.radius.control, glyph, site_open)
+            ui_sidebar::site_button(l, glyph, site_open)
                 .key("site-info-button")
                 .role("button")
                 .label(btn_label)
@@ -154,7 +156,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         if s.copy_hint.is_visible() {
             domain_hit = domain_hit.described_by(crate::copy_hint::TOOLTIP_KEY);
         }
-        let mut address = ui_sidebar::address(l, s.theme.radius.control, has_site_trigger, has_trailing)
+        let mut address = ui_sidebar::address(l, has_site_trigger, has_trailing)
             .key("address")
             .role("group")
             .label("Address")
@@ -223,7 +225,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
 
     let new_tab_hint = s.keymap.hint("bar.open");
     let build_new_tab = || {
-        let new_tab = ui_sidebar::new_tab(l, s.theme.layout.row_height, s.theme.radius.control, &new_tab_hint)
+        let new_tab = ui_sidebar::new_tab(l, &new_tab_hint)
             .key("new-tab")
             .role("button")
             .label("New tab")
@@ -673,13 +675,6 @@ fn space_title(s: &State, l: &Look) -> El {
         let next_hue = s.b.spaces.iter().filter(|sp| !sp.private).count();
         let next_color = crate::look::color(s.theme.space_color(next_hue));
         let empty = edit.text.trim().is_empty();
-        let border = if empty && s.creating_space_empty_tried {
-            l.danger_tone().ink
-        } else if l.dark {
-            l.accent.alpha(0.65)
-        } else {
-            crate::look::color("#81858A")
-        };
         let field = text_input(edit, l.font(12.5, 600.0))
             .key("space-create-input")
             .single_line()
@@ -720,7 +715,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Create space").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_new_space(tx);
         }).key("space-create-save");
-        return ui_sidebar::name_box(l, s.theme.radius.control, border)
+        return ui_sidebar::name_box(l, empty && s.creating_space_empty_tried)
             .on_background_press(|_: &mut State| {})
             .child(Dot::new(l, next_color).view())
             .child(field)
@@ -734,13 +729,6 @@ fn space_title(s: &State, l: &Look) -> El {
         && *ren_id == sp.id
     {
         let empty = edit.text.trim().is_empty();
-        let border = if empty {
-            l.danger_tone().ink
-        } else if l.dark {
-            l.accent.alpha(0.65)
-        } else {
-            crate::look::color("#81858A")
-        };
         let field = text_input(edit, l.font(12.5, 600.0))
             .key("space-rename-input")
             .single_line()
@@ -778,7 +766,7 @@ fn space_title(s: &State, l: &Look) -> El {
         let save = IconButton::new(l, &icons::CHECK, "Save Space name").small().secondary().disabled(empty).press(|s: &mut State, tx: &mut rune::Tx| {
             s.commit_space_rename(tx);
         }).key("space-rename-save");
-        return ui_sidebar::name_box(l, s.theme.radius.control, border)
+        return ui_sidebar::name_box(l, empty)
             .on_background_press(|_: &mut State| {})
             .on_focus_within_change(|s: &mut State, inside: bool, tx: &mut Tx| {
                 if inside {
@@ -855,15 +843,6 @@ fn thin_insert_line(s: &State, l: &Look, key: impl Into<String>, indent: f32) ->
 fn folder_editor_row(s: &State, l: &Look) -> El {
     let Some(ed) = &s.folder_editor else { return el() };
     let err = ed.error.as_deref();
-    let border = if err.is_some() {
-        l.danger_tone().ink
-    } else if s.b.in_private() {
-        crate::private::mark(l).alpha(0.75)
-    } else if l.dark {
-        l.accent.alpha(0.6)
-    } else {
-        crate::look::color("#606777")
-    };
     let field = text_input(&ed.input, l.body())
         .key("folder-editor-input")
         .single_line()
@@ -908,7 +887,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
     let sp = s.b.current();
     let renamed = ed.folder.and_then(|fid| sp.folder(fid));
     let own = renamed.filter(|f| f.color.is_some()).map(|f| crate::look::color(f.color(sp, &s.theme)));
-    let bar = ui_sidebar::folder_box(l, s.theme.layout.row_height, s.theme.radius.control, border, own, renamed.is_some_and(|f| f.open))
+    let bar = FolderRow::new(l).colour(own).open(renamed.is_some_and(|f| f.open)).private(s.b.in_private()).naming(err.is_some())
         .key("folder-editor")
         .child(field)
         .child(confirm);
@@ -1133,6 +1112,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     );
 
     let own_color = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
+    let line = FolderRow::new(l).colour(own_color).open(is_open).pointed(hovered).focused(focused).chosen(chosen).busy(dragging).has_keys(s.sidebar_keys.on_folder(fid)).private(s.b.in_private());
     let header = if renaming_this {
         folder_editor_row(s, l)
     } else {
@@ -1152,7 +1132,31 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             Some(o) => format!("{}, {} is working in it", f.name, called_within(&o.agent)),
             None => f.name.clone(),
         };
-        let mut row_el = ui_sidebar::tab_row(s.theme.layout.row_height, s.theme.radius.control)
+        // An agent's folder: the time and a spark while its run is on, a check once handed back.
+        // What it does, asks and found is its pill's (`agent_pill.rs`).
+        let run = crate::agent_rows::running(s, f);
+        let going = run.is_some();
+        let mark = agent_row::mark(l, fid, f, run.as_ref()).map(|mark| mark.mr(if is_open && line.lit() { 0.0 } else { 6.0 }));
+        let more = line.more().map(|more| {
+            more.key(format!("folder-more-{}", fid.0))
+                .role("button")
+                .label("Folder options")
+                .focusable(true)
+                .press_on_return()
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx))
+        });
+        // After the menu's button, so the icons stay where they are when it comes, and still fold.
+        let room = s.theme.layout.sidebar_width - 2.0 * ui_sidebar::PAD - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
+        let peek = (!going).then(|| folder_peek(s, l, f, line, room)).flatten().map(|peek| {
+            let holds = folder_holds(s, f);
+            (holds.clone(), peek.key(format!("folder-peek-{}", fid.0))
+                .label(if member_count == 1 { "1 tab".to_string() } else { format!("{member_count} tabs") })
+                .help(holds)
+                .transition(Transition::none()))
+        });
+        let (holds, peek) = peek.unzip();
+        let line = line.over(drop_on_header);
+        let mut row_el = line.view([line.name(f.name.clone()), mark, more, peek])
             .key(format!("folder-{}", fid.0))
             .role("button")
             .label(label)
@@ -1196,52 +1200,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             });
         }
 
-        if drop_on_header {
-            row_el = row_el
-                .fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) })
-                .border(1.0, insert_line_color(s, l));
-            if s.is_multi_tab_drag() {
-                row_el = row_el.border_dash(4.0, 3.0);
-            }
-        } else if chosen {
-            row_el = ui_sidebar::tab_row_fill(row_el, l, RowFill::Highlighted);
-        } else {
-            row_el = ui_sidebar::tab_row_fill(row_el, l, RowFill::Rest);
+        if drop_on_header && s.is_multi_tab_drag() {
+            row_el = row_el.border_dash(4.0, 3.0);
         }
-        if s.sidebar_keys.on_folder(fid) {
-            row_el = ui_sidebar::keys_on(row_el, l, false);
-        }
-
-        row_el = row_el.child(ui_sidebar::folder_body(l, f.name.clone(), own_color, is_open, hovered || chosen));
-        // An agent's folder: the time and a spark while its run is on, a check once handed back.
-        // What it does, asks and found is its pill's (`agent_pill.rs`).
-        let run = crate::agent_rows::running(s, f);
-        let going = run.is_some();
-        if let Some(mark) = agent_row::mark(l, fid, f, run.as_ref()) {
-            let edge = if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 };
-            row_el = row_el.child(mark.mr(if is_open { edge } else { 6.0 }));
-        }
-
-        if (hovered || chosen || (focused && is_open)) && !dragging {
-            let more = ui_sidebar::folder_more(l)
-                .key(format!("folder-more-{}", fid.0))
-                .role("button")
-                .label("Folder options")
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_folder_menu_button(fid, format!("folder-{}", fid.0), tx));
-            row_el = row_el.child(more);
-        }
-        // After the menu's button, so the icons stay where they are when it comes, and still fold.
-        let room = s.theme.layout.sidebar_width - 2.0 * ui_sidebar::PAD - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
-        if !is_open && !going && let Some(peek) = folder_peek(s, l, f, room) {
-            let holds = folder_holds(s, f);
-            row_el = row_el.description(holds.clone()).child(
-                peek.key(format!("folder-peek-{}", fid.0))
-                    .label(if member_count == 1 { "1 tab".to_string() } else { format!("{member_count} tabs") })
-                    .help(holds)
-                    .transition(Transition::none()),
-            );
+        if let Some(holds) = holds {
+            row_el = row_el.description(holds);
         }
 
         if dragging_this {
@@ -1284,7 +1247,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                 }
             },
         );
-        ui_sidebar::tab_cell(row_el, false, false)
+        tab_row::cell(row_el, false, false)
     };
     // The row and the field that renames it take each other's place on one frame.
     let header = header.instant_entrances().child_exit(Transition::none());
@@ -1303,7 +1266,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         if f.tabs.is_empty() {
             let empty_over = matches!(drag_over, Some(Spot::FolderTab { folder, .. }) if folder == fid);
             let empty_body_over = matches!(drag_over, Some(Spot::FolderTab { folder, on_header: false, .. }) if folder == fid);
-            let mut empty = ui_sidebar::folder_empty(l, empty_over).key(format!("folder-empty-{}", fid.0));
+            let mut empty = line.over(empty_over).empty().key(format!("folder-empty-{}", fid.0));
             if empty_body_over {
                 empty = empty
                     .fill(if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) })
@@ -1327,7 +1290,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                     && matches!(drag_over, Some(Spot::FolderTab { folder, gap, on_header: false }) if folder == fid && gap == c_idx)
                     && s.dragging() != Some(tid)
                 {
-                    child_els.push(thin_insert_line(s, l, format!("fline-{}-{c_idx}", fid.0), ui_sidebar::NESTED));
+                    child_els.push(thin_insert_line(s, l, format!("fline-{}-{c_idx}", fid.0), tab_row::NESTED));
                 }
                 let mut r = kept_tab_row(s, l, look_key, tid, active == Some(tid), false, true);
                 if multi_drag {
@@ -1335,7 +1298,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         r = r.child(crate::selection_drag::reorder_insert_guide(
                             insert_line_color(s, l),
                             format!("fmulti-{}-{c_idx}", fid.0),
-                            ui_sidebar::NESTED,
+                            tab_row::NESTED,
                             false,
                         ));
                     } else if c_idx + 1 == f.tabs.len()
@@ -1344,7 +1307,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         r = r.child(crate::selection_drag::reorder_insert_guide(
                             insert_line_color(s, l),
                             format!("fmulti-{}-end", fid.0),
-                            ui_sidebar::NESTED,
+                            tab_row::NESTED,
                             true,
                         ));
                     }
@@ -1393,11 +1356,11 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             if !multi_drag
                 && matches!(drag_over, Some(Spot::FolderTab { folder, gap, on_header: false }) if folder == fid && gap == f.tabs.len())
             {
-                child_els.push(thin_insert_line(s, l, format!("fline-{}-end", fid.0), ui_sidebar::NESTED));
+                child_els.push(thin_insert_line(s, l, format!("fline-{}-end", fid.0), tab_row::NESTED));
             }
         }
         let len = f.tabs.len();
-        let children_box = if f.tabs.is_empty() { col().w_full().children(child_els) } else { ui_sidebar::folder_tabs(l, child_els, own_color) };
+        let children_box = if f.tabs.is_empty() { col().w_full().children(child_els) } else { line.tabs(child_els) };
         let children_box = children_box
             .key(format!("folder-children-{}", fid.0))
             .transition(if dragging { Transition::none() } else { motion.open() });

@@ -1,0 +1,21 @@
+$ sh verify/cargo-test.sh -q -p lointain-docs --lib -- behaviour::dropdown behaviour::right_click
+mutate floating-lists
+files crates/ui/src/dropdown.rs, crates/ui/src/behaviour/popup.rs, crates/ui/src/menu.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/ui/src/dropdown.rs:178  edit: it opens on the first option and not on the picked one. exit 101
+  killed    crates/ui/src/dropdown.rs:221  edit: each key counts from the first option. exit 101
+  killed    crates/ui/src/behaviour/popup.rs:49  edit: a press elsewhere leaves a dropdown open. exit 101
+  killed    crates/ui/src/behaviour/popup.rs:21  edit: a dropdown opens over its button. exit 101
+  killed    crates/ui/src/menu.rs:265  edit: a right-click menu hears no key. exit 101
+  killed    crates/ui/src/menu.rs:268  edit: a press elsewhere leaves a menu open. exit 101

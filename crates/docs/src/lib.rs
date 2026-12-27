@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
+use lointain_ui::behaviour::ListKeys;
 use lointain_ui::color_picker::Picked;
 use lointain_ui::dropdown::OpenMenu;
 use lointain_ui::horizontal_list::ListScroll;
@@ -59,6 +60,8 @@ pub struct Docs {
     glass: &'static str,
     keep: &'static str,
     menu: OpenMenu,
+    /// The right-click menu's keys, while it is open.
+    tools: Option<ListKeys>,
     space: String,
     browser: String,
     // Each field its own text: two that share one take the keys from each other.
@@ -103,6 +106,7 @@ impl Default for Docs {
             glass: "medium",
             keep: "30",
             menu: OpenMenu::default(),
+            tools: None,
             space: "personal".into(),
             browser: "safari".into(),
             name: TextEdit::new(""),
@@ -264,6 +268,11 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("code-block", |s| s.turn_to("code-block")),
     ("popover", |s| s.turn_to("popover")),
     ("menu", |s| s.turn_to("menu")),
+    ("right-click-menu", |s| s.turn_to("right-click-menu")),
+    ("right-click-menu-open", |s| {
+        s.turn_to("right-click-menu");
+        s.tools = Some(ListKeys::on(1));
+    }),
     ("dialog", |s| s.turn_to("dialog")),
     ("notice", |s| s.turn_to("notice")),
     ("message", |s| s.turn_to("message")),
@@ -271,7 +280,9 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("dot", |s| s.turn_to("dot")),
     ("key-cap", |s| s.turn_to("key-cap")),
     ("tab-row", |s| s.turn_to("tab-row")),
+    ("folder", |s| s.turn_to("folder")),
     ("tile", |s| s.turn_to("tile")),
+    ("space-dot", |s| s.turn_to("space-dot")),
     ("horizontal-list", |s| s.turn_to("horizontal-list")),
     ("result-row", |s| s.turn_to("result-row")),
     ("colour", |s| s.turn_to("colour")),
@@ -364,7 +375,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
             Some((name, 16))
         } else {
             match label {
-                "Minimize" | "Collapse" => Some(("MINUS", 16)),
+                "Make it small" => Some(("MINUS", 16)),
                 "Close and let its folder go" => Some(("CLOSE", 16)),
                 "Reload" => Some(("RELOAD", 16)),
                 "Back" => Some(("BACK", 16)),
@@ -374,6 +385,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
                 "Clear search" => Some(("CLOSE", 14)),
                 "Delete" | "Remove from history" => Some(("TRASH", 16)),
                 "Copy link" => Some(("LINK", 15)),
+                "Open page" => Some(("GLOBE", 15)),
                 // A code block's, which is an icon alone: the agent's pill has one that is a word.
                 "Copy" | "Copy config.toml" | "Copy tabs.rs" if !rest[after_attr..].starts_with("><p") => Some(("COPY", 16)),
                 "Close tab" => Some(("CLOSE", 15)),
@@ -473,7 +485,9 @@ fn still_card(html: &str) -> String {
         html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
     });
     let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
-    let words = lointain_ui::agent_pill::prompt(lointain_core::agent_pill::Phase::Works, 440.0);
+    let t = Theme::default_theme();
+    let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
+    let words = lointain_ui::agent_pill::AgentCard::new(&l, lointain_core::agent_pill::Phase::Works, 440.0).prompt();
     let words = format!(r#"<p style="margin:0;font:450 14px/30px var(--rune-sans);white-space:nowrap;overflow:hidden;opacity:.75">{words}</p>"#);
     format!("{}{words}{}", &html[..at], &html[at..])
 }
@@ -486,22 +500,37 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         "sidebar" => [
             // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
             &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
-            // Usage, then the folders.
+            // Usage, then the addresses.
             &["LOCK", "PLUS", GLOBE, GLOBE],
-            &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"],
+            &["LOCK", "SEARCH"],
         ]
         .concat(),
         "agent-pill" => [
             // The live one: its tabs, the folder and the pill.
             &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
             // Usage, a question, an answer and its field, then the card.
-            &["SPARK", "SPARK", "SPARK", "RETURN", "SPARK", GLOBE, GLOBE, "RETURN"],
+            &["SPARK", "SPARK", "CHECK", "CLOSE", "SPARK", "SPARK", GLOBE, GLOBE, "RETURN"],
             // A question made small, and with several agents.
             &["SPARK"; 2],
         ]
         .concat(),
-        "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],
+        "tab-row" => [
+            // Usage, the states, then a kept tab.
+            &[GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "MINUS"][..],
+            // With ⌘ held, asleep, and the one to try, whose close button has a name.
+            &[GLOBE; 3],
+        ]
+        .concat(),
+        "folder" => [
+            // Usage, one open with its tabs, and one closed.
+            &["FOLDER_CLOSED", "FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"][..],
+            // Empty, with its menu, then the one to try.
+            &["FOLDER_OPEN", "MORE_HORIZONTAL", "FOLDER_CLOSED"],
+        ]
+        .concat(),
         "tile" => vec![GLOBE; 7],
+        // What is set now, then a row of the shelf and its bin.
+        "result-row" => vec!["CHECK", "ARCHIVE", "TRASH"],
         "key-cap" => vec!["RETURN"; 2],
         _ => vec![],
     }
@@ -605,15 +634,17 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        let mut html = still_icons(p.slug, &return_keys(&inject_static_icons(p.slug, &raw)));
+                        let mut html = return_keys(&inject_static_icons(p.slug, &raw));
+                        // Before `still_icons`, which would count the signs too.
+                        if p.slug == "result-row" {
+                            html = return_signs(&html);
+                        }
+                        html = still_icons(p.slug, &html);
                         if p.slug == "command-bar" {
-                            html = still_bars(&html);
+                            html = return_signs(&still_bars(&html));
                         }
                         if p.slug == "agent-pill" {
                             html = still_card(&html);
-                        }
-                        if matches!(p.slug, "command-bar" | "result-row") {
-                            html = return_signs(&html);
                         }
                         let _ = std::fs::write(&dest, html);
                     }
@@ -693,6 +724,9 @@ mod tests {
                 assert!(p.sections.is_some() || !p.pieces.is_empty(), "{} says what it is made of", p.slug);
                 continue;
             }
+            for (name, about) in source::parts(p.item).into_iter().chain(source::parts(p.filled_by)) {
+                assert!(!about.is_empty(), "{}: the part {name} has no doc comment", p.slug);
+            }
             for o in source::options(p.item) {
                 assert!(!o.about.is_empty(), "{}::{} has no doc comment", p.item, o.name);
             }
@@ -739,7 +773,10 @@ mod tests {
     fn ui_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
         for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
             if path.is_dir() {
-                ui_files(&path, found);
+                // A behaviour has no look: the components made with it are documented.
+                if !path.ends_with("behaviour") {
+                    ui_files(&path, found);
+                }
             } else if path.extension().is_some_and(|e| e == "rs") {
                 found.push(path);
             }
@@ -760,7 +797,7 @@ mod tests {
             let file = path.file_stem().unwrap().to_str().unwrap();
             let (types, functions) = drawn_in(&std::fs::read_to_string(&path).unwrap());
             seen += types.len() + functions.len();
-            missing.extend(types.iter().filter(|t| !pages::ALL.iter().any(|p| p.item == t.as_str())).map(|t| format!("{file}::{t}: add a Page with `item: \"{t}\"`")));
+            missing.extend(types.iter().filter(|t| !pages::ALL.iter().any(|p| [p.item, p.filled_by].contains(&t.as_str()))).map(|t| format!("{file}::{t}: add a Page with `item: \"{t}\"`")));
             missing.extend(functions.iter().map(|f| format!("{file}::{f}")).filter(|f| !pieces.contains(&f.as_str()) && !shown.contains(&format!("{f}("))).map(|f| format!("{f}: list it in the `pieces` of a Page, or use it in an example")));
         }
         assert!(seen > 30, "the components are found in crates/ui: {seen}");
@@ -793,6 +830,7 @@ mod tests {
         assert_eq!(find("IconButton", "variant").default, "Quiet", "each component has its own default");
         assert_eq!(find("Button", "size").default, "Medium");
         assert_eq!(find("Button", "danger").choices, "on, off");
+        assert_eq!((find("TabRow", "open").default.as_str(), find("TabRow", "kept").default.as_str()), ("on", "off"));
         assert_eq!((source::last("Button"), source::last("Segmented"), source::last("Field")), ("press", "pick", "edit"));
         assert_eq!(find("Dropdown", "placeholder").default, "“Choose…”");
         assert_eq!(find("Field", "on_enter").choices, "what to run");

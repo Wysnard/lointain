@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use lointain_core::{Axis, Side, Split, TabId};
 
+use lointain_ui::tab_row::{space_tone, tray_ink};
 use rune::{Color, Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -475,31 +476,6 @@ fn half(e: El, axis: Axis) -> El {
         Axis::Row => e.w(0.0).grow(1.0).h_full(),
         Axis::Column => e.h(0.0).grow(1.0).w_full(),
     }
-}
-
-/// Derives a space-harmonized colour at calibrated OKLab lightness `target_l` with chroma
-/// clamped to `max_c`, preserving the active space's hue without going muddy on dark/neon picks
-/// or tinting achromatic spaces.
-fn space_tone(space: Color, target_l: f32, max_c: f32) -> Color {
-    let mut lab = space.to_oklab();
-    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    if chroma > max_c && chroma > 1e-5 {
-        let scale = max_c / chroma;
-        lab[1] *= scale;
-        lab[2] *= scale;
-    }
-    lab[0] = target_l;
-    Color::from_oklab(lab)
-}
-
-/// Recessed space-tinted tray fill for the sidebar paired tab row.
-pub(crate) fn tray_fill(l: &Look) -> Color {
-    if l.dark { l.wash(0.06) } else { space_tone(l.space, 0.289, 0.060).alpha(0.055) }
-}
-
-/// Space-harmonized slate ink for `split::controls` and inactive halves of a paired tab row.
-pub(crate) fn tray_ink(l: &Look) -> Color {
-    if l.dark { l.ink.alpha(0.88) } else { space_tone(l.space, 0.328, 0.034) }
 }
 
 /// Stronger keyboard focus cue (`:focus-visible` ring) for split panes and controls.
@@ -1169,7 +1145,7 @@ mod tests {
         // Every Air space and extreme custom hex preserves WCAG AA/AAA legibility for split controls & drop preview.
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#FFFFFF", "#1B2A4A", "#F2A65A", "#FF0000"]) {
             let l = Look::new(&theme, hex);
-            let tray_bg = blend(tray_fill(&l), l.frame);
+            let tray_bg = blend(lointain_ui::tab_row::tray_fill(&l), l.frame);
             assert!(contrast(tray_ink(&l), tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
             let drop_bg = blend(Color::WHITE.alpha(0.35), l.frame);
             let drop_ink = space_tone(l.space, 0.411, 0.070);

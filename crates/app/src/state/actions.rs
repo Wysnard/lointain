@@ -905,7 +905,9 @@ impl State {
                 if self.settings_active() {
                     tx.focus("settings-search", false);
                 } else if self.history_active() {
-                    tx.focus(crate::history::SEARCH_KEY, false);
+                    // Its right-click menu holds the focus for as long as it is open.
+                    self.history_ui.context = None;
+                    tx.focus_when_shown(crate::history::SEARCH_KEY, false);
                 } else {
                     crate::find::open(self, tx);
                 }

@@ -4,6 +4,7 @@
 use lointain_core::url;
 use lointain_core::TabId;
 use lointain_ui::button::IconButton;
+use lointain_ui::folder_row::{FolderRow, PEEK_ICON, page_letter, peek_shown};
 use lointain_ui::window_buttons::{self, WindowButtons};
 use rune::{Color, Cursor, Cx, El, Tx, col, el, icon, row, spacer, text};
 
@@ -69,7 +70,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.help_look(crate::spaces_footer::help_look(&l, reduced_motion));
     if s.welcome.open {
         let (win_w, win_h) = cx.window_size();
-        let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::dropdown::MENUS);
+        let page = crate::welcome::view(s, &l, win_w, win_h, reduced_transparency, reduced_motion).overlay_target(lointain_ui::behaviour::MENUS);
         return page.children(window_buttons(s, &l, cx));
     }
     let g = s.theme.layout.gutter;
@@ -81,7 +82,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // carries the material stands in for it instead of tinting it.
     let raw_glass = crate::appearance::preview_glass(s).unwrap_or_else(|| s.glass());
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
-    let mut root = row().w_full().h_full().overlay_target(lointain_ui::dropdown::MENUS);
+    let mut root = row().w_full().h_full().overlay_target(lointain_ui::behaviour::MENUS);
     root = if glass > 0.0 {
         if rune::tooling::headless_run().is_some() {
             // Headless snaps have no AppKit glass view behind a transparent window; stand
@@ -454,7 +455,7 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
 
 // Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
 // with the site (`lointain_ui::sidebar`).
-pub(crate) use lointain_ui::sidebar::{active_fill as sidebar_active_fill, hover as sidebar_hover, icon_ink as sidebar_icon};
+pub(crate) use lointain_ui::sidebar::{hover as sidebar_hover, icon_ink as sidebar_icon};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     // A click must not take the keys from the page.
@@ -539,16 +540,12 @@ fn nav_sidebar_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::na
 
 /// A page's icon, or a globe on the space colour when it gave none.
 pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
-    own_icon(s, l, id, size).unwrap_or_else(|| lointain_ui::sidebar::page_icon(l, &icons::GLOBE, page_colour(s, l, id), size))
+    own_icon(s, l, id, size).unwrap_or_else(|| lointain_ui::tab_row::page_icon(l, &icons::GLOBE, page_colour(s, l, id), size))
 }
 
 /// The end of a closed folder's row: its first pages' icons, as many as leave the name its room in a
-/// row `room` wide, and how many more there are. `None` for a folder with no tab.
-pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, room: f32) -> Option<El> {
-    use lointain_ui::sidebar::{PEEK_ICON, folder_peek, page_letter, peek_shown};
-    if f.tabs.is_empty() {
-        return None;
-    }
+/// row `room` wide, and how many more there are. `None` for an open one, or one with no tab.
+pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, line: FolderRow, room: f32) -> Option<El> {
     let shown = peek_shown(&f.name, f.tabs.len(), room);
     let icon = |&id: &TabId| {
         own_icon(s, l, id, PEEK_ICON).unwrap_or_else(|| {
@@ -556,7 +553,7 @@ pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, room: 
             page_letter(l, &site, page_colour(s, l, id), PEEK_ICON)
         })
     };
-    Some(folder_peek(l, f.tabs[..shown].iter().map(icon).collect(), f.tabs.len() - shown))
+    line.peek(f.tabs[..shown].iter().map(icon), f.tabs.len() - shown)
 }
 
 /// What a closed folder holds, in words: "Dolomites, Alta Via 1 maps and 3 more".
@@ -817,7 +814,7 @@ mod tests {
             let addr_bg = blend(Color::WHITE.alpha(0.68), l.frame);
             let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(sidebar_active_fill(), l.frame);
+            let active_bg = blend(lointain_ui::sidebar::active_fill(), l.frame);
             assert!(contrast(l.ink, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
         }
     }
