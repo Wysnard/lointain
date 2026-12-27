@@ -271,13 +271,6 @@ pub trait Engine {
     fn overlay_visible(&self, _window_number: u32) -> bool {
         true
     }
-    /// How many times fingers have touched down on the trackpad to scroll (a scroll's own phase
-    /// beginning, never its coasting), or None where the platform does not say. Rune drops
-    /// macOS's momentum phase, so the sidebar swipe tells the trackpad's coasting after a swipe
-    /// (no touchdown since) from the next swipe (a touchdown) by this.
-    fn finger_touchdowns(&self) -> Option<u64> {
-        None
-    }
     /// Seconds since a mouse button last went down in one of the app's windows, or None when none
     /// has. It tells a page that took the keys because the person clicked it from one Chromium
     /// focused by itself.
@@ -455,10 +448,6 @@ impl Engine for Cef {
         crate::overlay_visible(window_number)
     }
 
-    fn finger_touchdowns(&self) -> Option<u64> {
-        crate::finger_touchdowns()
-    }
-
     fn pressed_ago(&self) -> Option<f64> {
         crate::pressed_ago()
     }
@@ -586,8 +575,6 @@ pub struct World {
     pub popover_opens: bool,
     /// Whether the host OS is in dark appearance (default false).
     pub system_dark: bool,
-    /// What [`Engine::finger_touchdowns`] answers (default None: not known).
-    pub finger_touchdowns: Option<u64>,
     /// What [`Engine::pressed_ago`] answers (default None: no button pressed).
     pub pressed_ago: Option<f64>,
     /// What [`Engine::button_held`] answers (default no).
@@ -596,7 +583,7 @@ pub struct World {
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, finger_touchdowns: None, pressed_ago: None, button_held: false }
+        World { app_active: true, key_page: None, window_frame: None, screens: vec![], popover_opens: true, system_dark: false, pressed_ago: None, button_held: false }
     }
 }
 
@@ -700,10 +687,6 @@ impl Engine for SharedReplay {
         self.0.borrow().page_is_key(tab)
     }
 
-    fn finger_touchdowns(&self) -> Option<u64> {
-        self.0.borrow().finger_touchdowns()
-    }
-
     fn pressed_ago(&self) -> Option<f64> {
         self.0.borrow().pressed_ago()
     }
@@ -781,10 +764,6 @@ impl Engine for Replay {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         self.world.key_page == Some(tab)
-    }
-
-    fn finger_touchdowns(&self) -> Option<u64> {
-        self.world.finger_touchdowns
     }
 
     fn pressed_ago(&self) -> Option<f64> {
@@ -877,10 +856,6 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn page_is_key(&self, tab: TabKey) -> bool {
         self.inner.page_is_key(tab)
-    }
-
-    fn finger_touchdowns(&self) -> Option<u64> {
-        self.inner.finger_touchdowns()
     }
 
     fn pressed_ago(&self) -> Option<f64> {
