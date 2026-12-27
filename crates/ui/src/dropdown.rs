@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, el, icon, text};
 
-use crate::behaviour::{Hit, Item, List, ListKeys, Popup, Why};
+use crate::behaviour::{Hit, Item, List, ListKeys, Popup};
 use crate::button::Size;
 use crate::field::frame;
 use crate::inputs::muted_fg;
@@ -238,7 +238,7 @@ impl<'a> Dropdown<'a> {
             })
         });
         let card = menu::card(l, rows.collect(), None).role("listbox").label(self.label).min_w(200.0).max_w(320.0).max_h(320.0);
-        Popup::under(key).within(self.within).mount(b, card, move |s: &mut S, _: Why, tx: &mut Tx| shut(s, tx))
+        Popup::under(key).within(self.within).mount(b, card, shut)
     }
 }
 

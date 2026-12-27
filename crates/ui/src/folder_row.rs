@@ -160,7 +160,7 @@ impl<'a> FolderRow<'a> {
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.
     pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
         let l = self.l;
-        let r = shell(l, l.t.layout.row_height).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
+        let r = shell(l).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
         let r = match self.fill {
             Some((fill, edge)) => {
                 let r = r.fill(fill);

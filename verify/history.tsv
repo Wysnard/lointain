@@ -6730,3 +6730,7 @@ ts	id	event	commit	hash	note	result
 2026-12-26T10:33:47Z	horizontal-list	run	7a6951f5	62c2f1fa6bff0cef	exit 0, 0.3 s	holds
 2026-12-26T10:33:47Z	extensions-dock	run	7a6951f5	fcb5dc7387b7084a	exit 0, 1.8 s	holds
 2026-12-26T10:33:49Z	space-dots-under-pointer	run	7a6951f5	1de4502b1c6cee4f	exit 0, 1.7 s	holds
+2026-12-27T10:41:13Z	waived-crates-ui-src-behaviour-mod-rs	waive	130b1ad8		names and re-exports only	waived
+2026-12-27T10:41:14Z	waived-crates-ui-src-folder-row-rs	waive	130b1ad8		drawing from one private state: the browser's 404 scenes compared byte for byte, and the docs behaviour test folder	waived
+2026-12-27T10:41:14Z	waived-crates-ui-src-pin-tile-rs	waive	130b1ad8		drawing from one private state: the browser's scenes compared byte for byte	waived
+2026-12-27T10:41:14Z	waived-crates-ui-src-space-dot-rs	waive	130b1ad8		drawing from one private state: the browser's scenes compared byte for byte	waived

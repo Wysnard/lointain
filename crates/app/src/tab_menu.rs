@@ -1951,6 +1951,27 @@ mod tests {
         assert!(!replay.borrow().sent.contains(&Command::FocusPage(bg.0)));
     }
 
+    /// From wherever a menu is, Escape again and again closes it, one level at a time, and no key
+    /// goes past it.
+    #[test]
+    fn escape_closes_a_menu_from_any_of_its_levels() {
+        for section in [Section::Root, Section::MoveToFolder, Section::MoveToSpace, Section::SplitWith, Section::MoreAudio] {
+            for key in [Key::Escape, Key::Left] {
+                let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+                let bg = rt.state.b.current().tabs[2];
+                rt.update(move |s, _| s.open_tab_menu_at(bg, section, [10.0, 260.0, 232.0, 34.0], format!("tab-{}", bg.0), true));
+                rt.frame(0.1);
+                let levels = if section == Section::Root { 1 } else { 2 };
+                for n in 1..=levels {
+                    let open = rt.state.tab_menu.as_ref().expect("still open").section;
+                    assert_eq!(open == Section::Root, n == levels, "{section:?} after {} presses", n - 1);
+                    send_key(&mut rt, key.clone(), rune::Mods::default());
+                }
+                assert!(rt.state.tab_menu.is_none(), "{section:?}: {levels} presses close it");
+            }
+        }
+    }
+
     #[test]
     fn letters_go_to_the_item_that_starts_with_them() {
         let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});

@@ -963,7 +963,7 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
         }
         rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()));
     }
-    Popup::under("history-filters-btn").within("history-root").mount(button, menu::card(l, rows, None).w(210.0), |s: &mut State, _, tx: &mut Tx| {
+    Popup::under("history-filters-btn").within("history-root").mount(button, menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
         s.history_ui.filters = None;
         tx.animated();
     })
@@ -990,7 +990,7 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
     };
     let card = card.view(on_context_key, close).modal_scope("history-root").w(208.0);
     let at = el().key("history-menu-at").pin(Some(ctx.pos[0]), Some(ctx.pos[1]), None, None).size(0.0, 0.0);
-    root.child(at).portal(MENUS, Popup::under("history-menu-at").touching().margin(6.0).within("history-root").place(card))
+    root.child(at).portal(MENUS, Popup::at("history-menu-at").within("history-root").place(card))
 }
 
 // ---- Modals & dialogs ---------------------------------------------------------------------------

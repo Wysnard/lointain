@@ -246,3 +246,33 @@ fn current_pill(l: &Look) -> El {
         .child(icon(&icons::CHECK, 11.0).color(l.muted))
         .child(text("Current").font(l.font(11.0, 600.0)).color(l.muted))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lointain_core::theme::Theme;
+
+    /// Each part knows when it shows, whatever else is true of the row: a caller gives all of them.
+    #[test]
+    fn what_shows_follows_the_state() {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(0));
+        for bits in 0..64u32 {
+            let [selected, danger, current, leads_on, two_lines, numbered] = [0, 1, 2, 3, 4, 5].map(|i| bits >> i & 1 == 1);
+            let r = ResultRow::new(&l, "A").selected(selected).danger(danger).current(current).leads_on(leads_on).two_lines(two_lines).number(numbered.then_some(3));
+            let shows = |e: Option<El>| e.is_some();
+            // What Return does, or that there is nothing to do, is said on the selected row only.
+            assert_eq!(shows(r.action("Open", None)), selected && !(current && two_lines), "{bits:06b}");
+            // Its number is where the row says ↵ once it is selected, and a note gives way to the verb.
+            assert_eq!(shows(r.digit()), numbered && !selected);
+            assert_eq!(shows(r.note(Some("Switch to tab"))), !selected);
+            // What is set now is said once: by the pill, or by the check in place of the action.
+            assert_eq!(shows(r.now()), current && (two_lines || !selected));
+            assert_eq!(usize::from(shows(r.now())) + usize::from(current && shows(r.action("", None))), usize::from(current));
+            // Right's part, and the line after it only when Return has something to say too.
+            assert_eq!(shows(r.options("Options")), selected && leads_on);
+            assert_eq!(shows(r.rule()), shows(r.options("Options")) && !current);
+            assert!(!shows(r.keys("")) && shows(r.keys("⌘K")) && !shows(r.note(None)));
+        }
+    }
+}

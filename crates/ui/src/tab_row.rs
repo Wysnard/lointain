@@ -23,14 +23,13 @@ pub struct TabRow<'a> {
     asleep: bool,
     loading: bool,
     failed: bool,
-    height: f32,
     fill: Option<(Color, Option<Color>)>,
 }
 
 impl<'a> TabRow<'a> {
-    /// A row at rest, as tall as the theme's rows.
+    /// A row at rest.
     pub fn new(l: &'a Look) -> Self {
-        TabRow { l, active: false, pointed: false, focused: false, chosen: false, previewed: false, keys: false, kept: false, asleep: false, loading: false, failed: false, height: l.t.layout.row_height, fill: None }
+        TabRow { l, active: false, pointed: false, focused: false, chosen: false, previewed: false, keys: false, kept: false, asleep: false, loading: false, failed: false, fill: None }
     }
 
     /// Its page is on screen: the row is lifted and its title semibold.
@@ -91,12 +90,6 @@ impl<'a> TabRow<'a> {
     /// Its page did not load.
     pub fn failed(mut self, failed: bool) -> Self {
         self.failed = failed;
-        self
-    }
-
-    /// Another height than the theme's, for a narrow page.
-    pub fn height(mut self, points: f32) -> Self {
-        self.height = points;
         self
     }
 
@@ -207,7 +200,7 @@ impl<'a> TabRow<'a> {
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.
     pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
         let l = self.l;
-        let r = shell(l, self.height).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
+        let r = shell(l).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
         let r = match self.fill {
             Some((fill, edge)) => {
                 let r = r.fill(fill);
@@ -223,8 +216,8 @@ impl<'a> TabRow<'a> {
 }
 
 /// The shell of a row in the list, a folder's too.
-pub(crate) fn shell(l: &Look, height: f32) -> El {
-    row().w_full().h(height).pl(4.0).pr(5.0).gap(3.0).center_y().radius(l.t.radius.control)
+pub(crate) fn shell(l: &Look) -> El {
+    row().w_full().h(l.t.layout.row_height).pl(4.0).pr(5.0).gap(3.0).center_y().radius(l.t.radius.control)
 }
 
 /// A row that stands out a little.
@@ -270,4 +263,32 @@ pub fn page_icon(l: &Look, glyph: &'static Icon, colour: Color, size: f32) -> El
 /// The fill and the ink of a page's stand-in icon.
 pub(crate) fn page_colours(l: &Look, colour: Color) -> (Color, Color) {
     if l.dark { (colour.alpha(0.24), colour) } else { (crate::mix_oklab(l.surface, colour, 0.30).alpha(0.88), crate::mix_oklab(colour, l.ink, 0.58)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lointain_core::theme::{Theme, night};
+
+    /// In every state a row can be in, its title has the ink the browser's rows had when each caller
+    /// worked it out: not loaded, then no page, then on screen or pointed at, then the rest.
+    #[test]
+    fn the_title_follows_the_state() {
+        let air = Theme::default_theme();
+        for theme in [air.clone(), night(&air)] {
+            let l = Look::new(&theme, theme.space_color(0));
+            for bits in 0..256u32 {
+                let [active, pointed, focused, chosen, asleep, failed, kept, loading] = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| bits >> i & 1 == 1);
+                let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).asleep(asleep).failed(failed).kept(kept).loading(loading);
+                let expect = match (failed, asleep) {
+                    (true, _) => l.muted,
+                    (_, true) => l.muted.alpha(if l.dark { 0.76 } else { 0.84 }),
+                    _ if active || !l.dark && (pointed || chosen) => l.ink,
+                    _ => if l.dark { l.ink.alpha(0.78) } else { ink(&l) },
+                };
+                assert_eq!(r.title_ink(), expect, "{bits:08b}");
+                assert_eq!(r.lit(), pointed || focused || chosen);
+            }
+        }
+    }
 }

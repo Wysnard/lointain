@@ -8,4 +8,4 @@ mod list_keys;
 mod popup;
 
 pub use list_keys::{Hit, Item, List, ListKeys};
-pub use popup::{MENUS, Popup, Why};
+pub use popup::{MENUS, Popup};
