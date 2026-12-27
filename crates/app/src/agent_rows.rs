@@ -239,7 +239,6 @@ pub(crate) fn settle_buttons(s: &mut State) {
 pub fn note(s: &mut State, fid: FolderId, tab: TabId, verb: Verb, clock: f64) {
     if let Some(log) = s.runs.log_mut(fid) {
         log.did(verb, tab, ms(clock));
-        s.pills.learn(fid, &log.pages);
     }
 }
 
@@ -250,7 +249,6 @@ pub fn say(s: &mut State, fid: FolderId, words: &str) -> Option<String> {
     s.agent_rows.answered.remove(&fid);
     if let Some(log) = s.runs.log_mut(fid) {
         log.say(said.clone());
-        s.pills.learn(fid, &log.pages);
     }
     said
 }

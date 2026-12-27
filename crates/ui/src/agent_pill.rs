@@ -4,9 +4,9 @@
 //! this is how each is drawn. Either is moved by its line or its head.
 
 use lointain_core::agent_pill::Phase;
-use rune::{Align, Cursor, El, ScrollSpec, Spring, TextEdit, Tx, col, icon, row, spacer, text, text_input};
+use rune::{Align, Cursor, El, ScrollSpec, Spring, TextEdit, Tx, col, icon, row, text, text_input};
 
-use crate::button::{Button, IconButton};
+use crate::button::{Button, IconButton, Variant};
 use crate::result_row::ResultRow;
 use crate::{Look, bar, icons, notice};
 
@@ -86,8 +86,11 @@ impl<'a> AgentPill<'a> {
         if let Some(t) = self.time {
             r = r.child(clock(l, t, 12.0).key("agent-time").color(c.muted));
         }
-        if !self.keys.is_empty() {
-            r = r.child(shortcut(l, self.keys));
+        if !self.keys.is_empty() && self.width >= 300.0 {
+            r = r.child(bar::key_cap(l, self.keys));
+        }
+        if self.buttons.is_empty() {
+            r = r.child(icon(&icons::CHEVRON_UP, 15.0).color(c.muted).shrink_by(0.0));
         }
         r.children(self.buttons)
     }
@@ -101,10 +104,6 @@ impl<'a> AgentPill<'a> {
 
 fn clock(l: &Look, time: &str, size: f32) -> El {
     text(time.to_string()).font(l.font(size, 450.0).features("'tnum' 1")).shrink_by(0.0)
-}
-
-fn shortcut(l: &Look, keys: &str) -> El {
-    text(keys.to_string()).font(l.font(11.5, 500.0)).color(colors(l).muted).shrink_by(0.0)
 }
 
 // ---- What every shape shares --------------------------------------------------------------------
@@ -156,23 +155,16 @@ pub struct AgentCard<'a> {
     l: &'a Look,
     phase: Phase,
     width: f32,
-    keys: &'a str,
     typing: bool,
 }
 
 impl<'a> AgentCard<'a> {
     /// The card of a task at `phase`, `width` points wide, without the keyboard.
     pub fn new(l: &'a Look, phase: Phase, width: f32) -> Self {
-        AgentCard { l, phase, width, keys: "", typing: false }
+        AgentCard { l, phase, width, typing: false }
     }
 
-    /// The shortcut that goes between the card and the page.
-    pub fn keys(mut self, keys: &'a str) -> Self {
-        self.keys = keys;
-        self
-    }
-
-    /// It has the keyboard. Without it no key but `keys` is the card's, so none is shown.
+    /// Highlight the field while the card has the keyboard.
     pub fn typing(mut self, typing: bool) -> Self {
         self.typing = typing;
         self
@@ -192,7 +184,7 @@ impl<'a> AgentCard<'a> {
     /// has worked, and the buttons.
     pub fn head(&self, mark: El, asked: impl Into<String>, time: Option<&str>, buttons: impl IntoIterator<Item = El>) -> El {
         let (l, c) = (self.l, colors(self.l));
-        let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(12.0).center_y().child(mark);
+        let mut r = row().w_full().pl(16.0).pr(10.0).pt(12.0).gap(8.0).center_y().child(mark);
         r = r.child(text(asked.into()).key("agent-asked").font(l.font(13.0, 450.0)).color(c.muted).truncate().grow(1.0).min_w(0.0));
         if let Some(t) = time {
             r = r.child(clock(l, t, 12.0).color(c.muted));
@@ -215,8 +207,8 @@ impl<'a> AgentCard<'a> {
     pub fn added(&self, added: &[String], heard: bool) -> Option<El> {
         let last = added.last()?;
         let more = if added.len() > 1 { format!(" and {} more", added.len() - 1) } else { String::new() };
-        let heard = if heard { "It has this" } else { "It hears this at its next step" };
-        Some(self.note(format!("You added: “{last}”{more}. {heard}"), 13.0).key("agent-added").max_lines(2))
+        let status = if heard { "Received" } else { "Queued for next step" };
+        Some(self.note(format!("{status} · “{last}”{more}"), 13.0).key("agent-added").max_lines(2))
     }
 
     /// The question, and what there is to know about it. Its answers are rows (`choice`).
@@ -244,19 +236,17 @@ impl<'a> AgentCard<'a> {
             .child(row().w_full().pt(8.0).gap(8.0).center_y().children(buttons))
     }
 
-    /// One thing to choose: an answer, or a page the agent used, with the `number` that goes to it.
-    pub fn choice(&self, title: &str, detail: &str, mark: El, selected: bool, number: Option<usize>) -> El {
+    /// One thing to choose: an answer, or a page the agent used.
+    pub fn choice(&self, title: &str, detail: &str, mark: El, selected: bool) -> El {
         let l = self.l;
         let r = ResultRow::new(l, title).selected(selected).ink(colors(l).ink).height(38.0);
-        let number = number.filter(|_| self.typing).map(|n| bar::row_number(l, n, false));
-        r.face([r.lead(mark), r.words(detail), number]).radius(bar::row_radius(RADIUS)).role("button").hover_fill(l.ink.alpha(0.05))
+        r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).role("button").hover_fill(l.ink.alpha(0.05))
     }
 
     /// What typing here does, for its empty field.
     pub fn prompt(&self) -> &'static str {
         match self.phase {
-            Phase::Works if self.width < 400.0 => "Add or change something",
-            Phase::Works => "Add or change something: it keeps working",
+            Phase::Works => "Add instructions",
             Phase::Asks(_) => "Or answer in your own words",
             Phase::Answered => "Ask a follow-up",
             Phase::Failed => "Or ask something else",
@@ -270,58 +260,41 @@ impl<'a> AgentCard<'a> {
             .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(Align::Center)
     }
 
-    /// The line to type in, around its `field`.
-    pub fn say(&self, field: El) -> El {
+    /// Stop ongoing work from an empty field. A draft always gets the send arrow.
+    pub fn say<S: 'static>(&self, field: El, draft: &TextEdit, send: impl Fn(&mut S, &mut Tx) + 'static, stop: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let l = self.l;
-        row().w_full().h(46.0).pl(17.0).pr(14.0).gap(12.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], bar::line(l))
-            .child(icon(&icons::RETURN, 14.0).color(colors(l).muted).shrink_by(0.0))
-            .child(field)
+        let button = if self.phase == Phase::Works && draft.text.is_empty() && draft.preedit().is_none() {
+            self.stop(stop)
+        } else {
+            let disabled = draft.text.trim().is_empty() || draft.preedit().is_some();
+            IconButton::new(l, &icons::ARROW_UP, "Send message").variant(Variant::Primary)
+                .disabled(disabled).press(send).key("agent-send").radius(IconButton::SIDE / 2.0).help("Send message")
+        };
+        let edge = if self.typing { l.accent.alpha(0.48) } else { colors(l).edge };
+        let input = row().w_full().h(40.0).pl(12.0).pr(6.0).gap(8.0).center_y()
+            .fill(l.surface).border(1.0, edge).radius(11.0).child(field).child(button);
+        col().w_full().h(50.0).px(10.0).child(input)
     }
 
     /// Copies the answer.
     pub fn copy<S: 'static>(&self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        Button::new(self.l, "Copy").small().quiet().keys(if self.typing { "⌘C" } else { "" }).press(f).key("agent-copy")
+        IconButton::new(self.l, &icons::COPY, "Copy answer").press(f).key("agent-copy").help("Copy answer")
     }
 
     /// Stops the agent.
     pub fn stop<S: 'static>(&self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-        Button::new(self.l, "Stop").small().quiet().keys(if self.typing { "⌘." } else { "" }).press(f).key("agent-stop")
+        IconButton::new(self.l, &icons::STOP_SQUARE, "Stop agent").variant(Variant::Primary)
+            .press(f).key("agent-stop").radius(IconButton::SIDE / 2.0).help("Stop agent")
     }
 
-    /// The last line: its `button`, how to go to one of its `tabs`, what Return does now (`enter`),
-    /// and the ways out. Without the keyboard the button stays where it was.
-    pub fn foot(&self, tabs: usize, button: Option<El>, enter: Option<&'static str>) -> El {
-        let (l, width) = (self.l, self.width);
-        let (roomy, asks) = (width >= 520.0, matches!(self.phase, Phase::Asks(_)));
-        let mut f = row().w_full().h(36.0).px(16.0).gap(16.0).center_y().border_sides([1.0, 0.0, 0.0, 0.0], bar::line(l)).children(button);
-        let go = |f: El, what: &str| if self.keys.is_empty() { f } else { f.child(bar::hint(l, self.keys, what)) };
-        if !self.typing {
-            return go(f.child(spacer()), if asks { "Answer with the keyboard" } else { "Type here" });
-        }
-        if self.phase == Phase::Works && tabs > 0 && roomy {
-            f = f.child(bar::hint(l, &if tabs == 1 { "⌘1".to_string() } else { format!("⌘1–{tabs}") }, "Go to a tab"));
-        }
-        if asks {
-            f = f.child(bar::hint(l, "↑↓", "Choose"));
-        }
-        f = f.children(enter.map(|what| bar::hint(l, "↵", what))).child(spacer());
-        // A question's own keys are what matters on it.
-        let words = width >= 420.0;
-        if !asks {
-            f = go(f, if words { "Back to the page" } else { "Page" });
-        }
-        f.child(bar::hint(l, "esc", if asks { "Later" } else if words { "Make it small" } else { "Small" }))
-    }
-
-    /// The card under its head, over what it may scroll in (`room`): what it says, the rows to
-    /// choose from, the line to type in and the foot.
-    pub fn view(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>, foot: El) -> El {
+    /// Scroll the message and choices above the input.
+    pub fn view(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>) -> El {
         // In line with the words of the head.
-        let said = col().w_full().pl(46.0).pr(18.0).pt(3.0).pb(8.0).gap(4.0).children(said);
+        let said = col().w_full().pl(42.0).pr(18.0).pt(3.0).pb(8.0).gap(4.0).children(said);
         let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).scroll_edge_fade(12.0).child(said);
         if !rows.is_empty() {
             inside = inside.child(col().w_full().px(8.0).pb(6.0).children(rows));
         }
-        col().w(self.width).child(inside).children(say).child(foot)
+        col().w(self.width).child(inside).children(say)
     }
 }

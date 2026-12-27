@@ -1481,6 +1481,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         crate::agent_task::add(s, fid, "only ones with parking");
         demo_card(s);
     }),
+    ("agent-card-draft", |s| {
+        demo_agent(s);
+        demo_card(s);
+        crate::agent_pill::scene_draft(s, "only ones with parking");
+    }),
     ("agent-card-asks", |s| {
         demo_agent_asks(s);
         demo_card(s);
