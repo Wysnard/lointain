@@ -57,7 +57,7 @@ note = "The picture takes the colour at once, so people see what a Space's colou
 name = "Set up the agent"
 scene = "welcome-setup"
 mark = "welcome-setup-btn"
-note = "It looks for Claude Code on this Mac and says what is missing. Install opens Terminal, which asks before it installs anything. Continue goes on without it."
+note = "It looks for Claude Code on this Mac and says what is missing. One button opens Terminal, which asks before it installs anything and then signs the person in. Continue goes on without it."
 
 [[journey.row.step]]
 name = "Finish in Terminal"

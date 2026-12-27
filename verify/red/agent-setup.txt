@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_setup::
+# defect: crates/core/src/agent_setup.rs:30 edit: an agent that said nothing counts as ready
+# exit: 101
+# digest: fec106b764404cea
+FAIL  agent-setup. a planted defect made the check fail at crates/core/src/agent_setup.rs:30: edit: an agent that said nothing counts as ready (exit 101)
+running 3 tests
+. 1/3
+agent_setup::tests::only_the_agent_s_own_yes_is_ready --- FAILED
+.
+failures:
+
+---- agent_setup::tests::only_the_agent_s_own_yes_is_ready stdout ----
+
+thread 'agent_setup::tests::only_the_agent_s_own_yes_is_ready' (5634146) panicked at crates/core/src/agent_setup.rs:153:9:
+assertion `left == right` failed
+  left: Ready
+ right: Unsure
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_setup::tests::only_the_agent_s_own_yes_is_ready
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 332 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-core --lib`

@@ -1,0 +1,31 @@
+$ sh verify/cargo-test.sh -q -p lointain-core --lib agent_setup::
+mutate agent-setup
+files crates/core/src/agent_setup.rs
+planted 16 edits from the list you wrote.
+killed    16. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     16 of 16 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/agent_setup.rs:30  edit: an agent that said nothing counts as ready. exit 101
+  killed    crates/core/src/agent_setup.rs:27  edit: a missing program counts as signed out. exit 101
+  killed    crates/core/src/agent_setup.rs:78  edit: any answer is ready. exit 101
+  killed    crates/core/src/agent_setup.rs:92  edit: a missing program asks for a sign-in. exit 101
+  killed    crates/core/src/agent_setup.rs:100  edit: looks pile up. exit 101
+  killed    crates/core/src/agent_setup.rs:105  edit: a ready agent is waited for. exit 101
+  killed    crates/core/src/agent_setup.rs:106  edit: the wait never ends. exit 101
+  killed    crates/core/src/agent_setup.rs:114  edit: only the first answer counts. exit 101
+  killed    crates/core/src/agent_setup.rs:115  edit: the wait ends on the wrong answer. exit 101
+  killed    crates/core/src/agent_setup.rs:113  edit: a look never ends. exit 101
+  killed    crates/core/src/agent_setup.rs:118  edit: a new answer is not drawn. exit 101
+  killed    crates/core/src/agent_setup.rs:128  edit: a frame starts a second look. exit 101
+  killed    crates/core/src/agent_setup.rs:130  edit: it looks on every frame. exit 101
+  killed    crates/core/src/agent_setup.rs:126  edit: the end of the wait is not drawn. exit 101
+  killed    crates/core/src/agent_setup.rs:133  edit: it comes back only at the deadline. exit 101
+  killed    crates/core/src/agent_setup.rs:137  edit: closing the welcome leaves it looking. exit 101

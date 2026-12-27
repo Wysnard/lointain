@@ -6854,3 +6854,6 @@ ts	id	event	commit	hash	note	result
 2026-12-27T16:48:24Z	keys-defaults	sync	8cfd04ec	2e5c7d7d131298a7	merged main (#185): hint now reads chord_for, same result; defaults moved to Ctrl+Cmd arrows, space.1 to space.9 added; keys::tests pass	holds
 2026-12-27T20:01:20Z	leave-site-dialogs	run	6f385274	831c70aecefe0362	exit 0, 44.3 s	holds
 2026-12-27T20:02:04Z	leave-site-dialogs	sync	6f385274	831c70aecefe0362	Only the doc comment on pointer_back_to in mac/mod.rs changed; the app class and the dialog rule are as they were	holds
+2026-12-27T20:15:23Z	agent-setup	add	c55ceec7	3b97f677857f121f	The welcome says the agent is ready only when the agent itself last said it is signed in; one look runs at a time; only that answer, the deadline or closing the welcome ends the wait in Terminal, and with no wait nothing is asked for	unchecked
+2026-12-27T20:16:45Z	agent-setup	mutate	c55ceec7	3b97f677857f121f	killed 16, survived 0, invalid 0. 16 planted. Report in verify/mutation/agent-setup.txt	killed 16 of 16
+2026-12-27T20:17:01Z	agent-setup	run	c55ceec7	3b97f677857f121f	exit 0, 0.2 s	holds

@@ -911,7 +911,8 @@ fn start_agent_look(s: &mut State) {
 
 /// The step's one button: sends the person to Terminal for what is missing, and looks for it from
 /// then on. What they do there is theirs; only the agent's own answer changes the step.
-fn set_up_agent(s: &mut State, need: Need, clock: f64) {
+fn set_up_agent(s: &mut State, clock: f64) {
+    let Some(need) = s.welcome.agent.need() else { return };
     let opened = match need {
         Need::Install => crate::agent_task::open_install(s),
         Need::SignIn => crate::agent_task::open_sign_in(s),

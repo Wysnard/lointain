@@ -774,34 +774,27 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                 .children(end),
         )
     };
-    let done = || icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done");
-    let button = |words: &str, need: Need| {
-        Button::new(l, words)
-            .press(move |s: &mut State, tx: &mut rune::Tx| {
-                set_up_agent(s, need, tx.clock());
-                tx.animated();
-            })
-            .key("welcome-setup-btn")
+    // One button in one place: it does whatever is left, and the words under it say what.
+    let end = match found {
+        None => None,
+        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done")),
+        Some(_) => Some(
+            Button::new(l, if waiting { "Open Terminal again" } else { "Set up…" })
+                .press(|s: &mut State, tx: &mut rune::Tx| {
+                    set_up_agent(s, tx.clock());
+                    tx.animated();
+                })
+                .key("welcome-setup-btn"),
+        ),
     };
-    let installed = found.is_some_and(|f| f != Found::NotInstalled);
-
-    let program = match found {
-        None => line("welcome-setup-program", "Claude Code", "Looking for it on this Mac…", None),
-        Some(Found::NotInstalled) => {
-            let end = button(if waiting { "Open Terminal again" } else { "Install…" }, Need::Install);
-            line("welcome-setup-program", "Claude Code", "Not on this Mac yet", Some(end))
-        }
-        Some(_) => line("welcome-setup-program", "Claude Code", "Installed", Some(done())),
+    let note = match found {
+        None => "Looking for it on this Mac…",
+        Some(Found::NotInstalled) => "Not on this Mac yet",
+        Some(Found::SignedOut) => "Installed, not signed in yet",
+        Some(Found::Unsure) => "Installed, but it did not say if it is signed in",
+        Some(Found::Ready) => "Installed and signed in",
     };
-    let sign_in = match found {
-        Some(Found::Ready) => line("welcome-setup-account", "Your Claude account", "Signed in", Some(done())),
-        Some(f) if installed => {
-            let end = button(if waiting { "Open Terminal again" } else { "Sign in…" }, Need::SignIn);
-            let note = if f == Found::Unsure { "Claude Code did not say if it is signed in" } else { "Not signed in yet" };
-            line("welcome-setup-account", "Your Claude account", note, Some(end))
-        }
-        _ => line("welcome-setup-account", "Your Claude account", "You sign in right after installing", None),
-    };
+    let program = line("welcome-setup-program", "Claude Code", note, end);
 
     // What happens now, in one place whatever the state.
     let say = if let Some(why) = s.welcome.agent_trouble {
@@ -810,8 +803,8 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         "Finish in the Terminal window. This page updates by itself.".into()
     } else {
         match setup.need() {
-            Some(Need::Install) => "Terminal opens and asks before it installs anything. You can also do this later.".into(),
-            Some(Need::SignIn) => "Claude Code signs you in itself, from Terminal. Lointain never sees your login. You can also do this later.".into(),
+            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in. You can also do this later.".into(),
+            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login. You can also do this later.".into(),
             None => String::new(),
         }
     };
@@ -869,7 +862,6 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                 .child(subtitle),
         )
         .child(program)
-        .child(sign_in)
         .child(last)
 }
 
