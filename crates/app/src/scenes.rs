@@ -1632,26 +1632,25 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // custom range, by-site grouping, context menu, modals, drag-to-keep, and split view.
     ("history", |s| {
         demo_history(s);
-        history::seed_busy_scene(s);
     }),
     // Back-to-back visits to one site are one line each; one of those lines is open.
     ("history-folds", |s| {
         demo_history(s);
-        history::seed_busy_scene(s);
-        s.history_ui.open_folds = history::busy_fold_open();
+        s.history_ui.toggle_fold(history::BUSY_FOLD);
     }),
     ("history-private", |s| {
         demo_markers_private(s);
         history::seed_demo_scene(s);
+        history::seed_busy_scene(s);
         s.hovered = None;
         s.open_history();
     }),
     ("history-select", |s| {
         demo_history(s);
-        s.history_ui.multi = true;
-        for n in [1, 3] {
-            let (key, row) = history::demo_row(n);
-            s.history_ui.selected.insert(key, row);
+        s.history_ui.select_mode(true);
+        for title in ["The Dolomites — Fieldwork", "Lago di Braies loop"] {
+            let row = s.history_ui.listing.shown.as_ref().and_then(|l| l.rows.iter().find(|r| r.title == title).cloned());
+            s.history_ui.pick(&row.expect("a page of the demo's today"));
         }
     }),
     ("history-custom-range", |s| {
@@ -1667,20 +1666,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("history-context", |s| {
         demo_history(s);
-        s.history_ui.context = Some(history::RowContextMenu {
-            rows: vec![history::demo_row(1).1],
-            on: history::demo_row(1).0,
-            other_visits: true,
-            pos: [260.0, 178.0],
-            row: None,
-            keys: ListKeys::default(),
-        });
+        // Its page is on another day too.
+        let key = demo_history_row(s);
+        s.history_ui.open_menu(&key, [260.0, 178.0], false);
     }),
     ("history-keep-modal", |s| {
         demo_history(s);
         s.history_ui.modal = Some(history::HistoryModal::KeepInSpace {
             entries: vec![(
-                "https://fieldwork.press/the-dolomites-fieldwork".into(),
+                "https://fieldwork.press/dolomites".into(),
                 "The Dolomites — Fieldwork".into(),
             )],
         });
@@ -1703,10 +1697,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_history(s);
         let work = s.b.spaces[1].id;
         s.history_drag = vec![(
-            "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            "https://fieldwork.press/dolomites".into(),
             "The Dolomites — Fieldwork".into(),
         )];
-        s.history_ui.dragged = Some(history::demo_row(1).0);
+        s.history_ui.dragged = Some(demo_history_row(s));
         s.drag = Some(drag::Drag {
             at: Some([60.0, 834.0]),
             ..drag::Drag::history_at(1, drag::Spot::Space(work))
@@ -1715,10 +1709,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-drag-kept", |s| {
         demo_history(s);
         s.history_drag = vec![(
-            "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            "https://fieldwork.press/dolomites".into(),
             "The Dolomites — Fieldwork".into(),
         )];
-        s.history_ui.dragged = Some(history::demo_row(1).0);
+        s.history_ui.dragged = Some(demo_history_row(s));
         s.drag = Some(drag::Drag {
             at: Some([126.0, 210.0]),
             ..drag::Drag::history_at(1, drag::Spot::KeptGap(1))
@@ -1727,6 +1721,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-split", |s| {
         let (_, _, reg) = demo_markers(s);
         history::seed_demo_scene(s);
+        history::seed_busy_scene(s);
         s.hovered = None;
         s.open_history();
         let hist = s.b.current().active.unwrap();
@@ -3645,11 +3640,18 @@ fn demo_space_bar(s: &mut State) -> lointain_core::SpaceId {
     work
 }
 
+/// The key of the newest row of [`demo_history`].
+fn demo_history_row(s: &State) -> String {
+    s.history_ui.listing.shown.as_ref().and_then(|l| Some(l.row_key(l.rows.first()?))).expect("the demo's history is read")
+}
+
 fn demo_history(s: &mut State) {
     demo_markers(s);
     history::seed_demo_scene(s);
+    history::seed_busy_scene(s);
     s.hovered = None;
     s.open_history();
+    history::read_now(s);
 }
 
 fn demo_markers(s: &mut State) -> (lointain_core::TabId, lointain_core::FolderId, lointain_core::TabId) {

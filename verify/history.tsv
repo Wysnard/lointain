@@ -6868,3 +6868,11 @@ ts	id	event	commit	hash	note	result
 2026-12-27T20:20:33Z	history-timeline	run	b4673519	2de46db090171244	exit 0, 0.5 s	holds
 2026-12-27T20:20:33Z	history-rows	run	b4673519	e4f91d8e23584bfb	exit 0, 25.2 s	holds
 2026-12-27T20:20:59Z	history-rows	sync	b4673519	e4f91d8e23584bfb	review round 2: menu words, keys on the lines (Delete removes the row as its x does); what a row stands for is unchanged	holds
+2026-12-27T20:38:59Z	history-rows	amend	6c38a86f	183b45488ae70eb7	was {"property":"Ticking a row of the History tab ticks that row only; its x, the menu's Remove and bulk removal take the visits it stands for (that page on that day, or by website those listed) and no other, Remove all visits takes every day, and Undo returns exactly what went; a fold acts on all of its rows","covers":"crates/app/src/history/mod.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows -- history::a_page_is_on_each_day history::removing_a_row_of history::a_fold_opens history::bulk_selection","level":"sampled"} evidence: judge round 3 F1	unchecked
+2026-12-27T20:41:33Z	history-rows	mutate	6c38a86f	183b45488ae70eb7	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/history-rows.txt	killed 6 of 6
+2026-12-27T20:42:15Z	history-timeline	run	6c38a86f	c8cf2fe7409e181b	exit 0, 0.6 s	holds
+2026-12-27T20:42:16Z	history-timeline	sync	6c38a86f	c8cf2fe7409e181b	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
+2026-12-27T20:42:16Z	history-store	run	6c38a86f	42c936c55b8e7386	exit 0, 8.7 s	holds
+2026-12-27T20:42:24Z	history-store	sync	6c38a86f	42c936c55b8e7386	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
+2026-12-27T20:42:25Z	history-rows	run	6c38a86f	183b45488ae70eb7	exit 0, 24.5 s	holds
+2026-12-27T20:42:49Z	history-rows	sync	6c38a86f	183b45488ae70eb7	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds

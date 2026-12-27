@@ -82,6 +82,20 @@ impl LocalDate {
         Self { year, month: m as u8, day: d as u8 }
     }
 
+    /// As [`Self::day_heading`], short: `Today`, `10 Dec`, or `10 Dec 2025` for a prior year.
+    pub fn day_short(self, today: LocalDate) -> String {
+        let long = self.day_heading(today);
+        match long.split_once(", ") {
+            Some((_, date)) => {
+                let mut words = date.split(' ');
+                let (day, month) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let year = words.next().map(|y| format!(" {y}")).unwrap_or_default();
+                format!("{day} {}{year}", month.get(..3).unwrap_or(month))
+            }
+            None => long,
+        }
+    }
+
     /// Subtracts `days` calendar days.
     pub fn sub_days(self, days: i64) -> Self {
         Self::from_days_since_epoch(self.days_since_epoch() - days)
@@ -423,21 +437,22 @@ pub enum TimelineItem {
 }
 
 impl Timeline {
-    /// What the list shows, in order. `open` says of each fold whether its rows show; with
-    /// `folds` off there are none, only rows.
-    pub fn lines(&self, folds: bool, open: impl Fn(&Fold) -> bool) -> Vec<TimelineItem> {
-        let mut out = Vec::with_capacity(self.groups.len() + self.rows.len());
+    /// What the list shows, in order, while its first `read` rows are read: the lines about one of
+    /// those. `open` says of each fold whether its rows show; with `folds` off there are none, only
+    /// rows. Takes as long as `read`, however long the timeline is.
+    pub fn lines(&self, read: usize, folds: bool, open: impl Fn(&Fold) -> bool) -> Vec<TimelineItem> {
+        let mut out = Vec::with_capacity(read + read / 8);
         let mut next = if folds { self.folds.iter().enumerate().peekable() } else { [].iter().enumerate().peekable() };
-        for (group, g) in self.groups.iter().enumerate() {
+        for (group, g) in self.groups.iter().enumerate().take_while(|(_, g)| g.start < read) {
             out.push(TimelineItem::Heading(group));
             let mut row = g.start;
-            while row < g.start + g.count {
+            while row < (g.start + g.count).min(read) {
                 match next.next_if(|(_, f)| f.start == row) {
                     Some((fold, f)) => {
                         let open = open(f);
                         out.push(TimelineItem::Fold { fold, open });
                         if open {
-                            out.extend((row..row + f.count).map(|row| TimelineItem::Row { group, row, folded: true }));
+                            out.extend((row..(row + f.count).min(read)).map(|row| TimelineItem::Row { group, row, folded: true }));
                         }
                         row += f.count;
                     }
@@ -702,6 +717,8 @@ mod tests {
         assert_eq!(today.sub_days(1).day_heading(today), "Yesterday");
         assert_eq!(today.sub_days(2).day_heading(today), "Friday, 11 December");
         assert_eq!(LocalDate::new(2025, 12, 11).unwrap().day_heading(today), "Thursday, 11 December 2025");
+        let short = |back| today.sub_days(back).day_short(today);
+        assert_eq!([short(0), short(1), short(3), short(367)], ["Today", "Yesterday", "10 Dec", "11 Dec 2025"]);
     }
 
     /// Pages (address, title, visits counted) with their visits; ids go by place, from 1.
@@ -790,9 +807,13 @@ mod tests {
         let row = |group, row, folded| Row { group, row, folded };
         let rest = [Heading(1), row(1, 2, false), row(1, 3, false), row(1, 4, false), Heading(2), row(2, 5, false), row(2, 6, false)];
         let with = |first: &[TimelineItem]| [first, &rest].concat();
-        assert_eq!(t.lines(true, |_| false), with(&[Heading(0), Folded { fold: 0, open: false }]));
-        assert_eq!(t.lines(true, |_| true), with(&[Heading(0), Folded { fold: 0, open: true }, row(0, 0, true), row(0, 1, true)]));
-        assert_eq!(t.lines(false, |_| true), with(&[Heading(0), row(0, 0, false), row(0, 1, false)]));
+        assert_eq!(t.lines(7, true, |_| false), with(&[Heading(0), Folded { fold: 0, open: false }]));
+        assert_eq!(t.lines(7, true, |_| true), with(&[Heading(0), Folded { fold: 0, open: true }, row(0, 0, true), row(0, 1, true)]));
+        assert_eq!(t.lines(7, false, |_| true), with(&[Heading(0), row(0, 0, false), row(0, 1, false)]));
+
+        assert_eq!(t.lines(1, true, |_| true), [Heading(0), Folded { fold: 0, open: true }, row(0, 0, true)], "only what is read");
+        assert_eq!(t.lines(3, true, |_| false), [Heading(0), Folded { fold: 0, open: false }, Heading(1), row(1, 2, false)]);
+        assert_eq!(t.lines(0, true, |_| true), []);
 
         for q in [HistoryQuery { search: "a".into(), ..q.clone() }, HistoryQuery { sort: HistorySort::AZ, ..q.clone() }, HistoryQuery { group: HistoryGroup::ByWebsite, ..q }] {
             assert_eq!(timeline(pages, &q, today, utc).folds, [], "{q:?}");

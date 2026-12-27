@@ -38,7 +38,7 @@ use crate::history_store::{Answer, Reach, take};
 use crate::state::State;
 
 pub(crate) use view::site_glyph;
-pub use view::{BUSY_FOLD, busy_fold_open, demo_row, seed_busy_scene, seed_demo_scene, view};
+pub use view::{BUSY_FOLD, seed_busy_scene, seed_demo_scene, view};
 
 /// Element key for the History search field (`⌘F` focuses it while History is active).
 pub const SEARCH_KEY: &str = "history-search";
@@ -124,11 +124,15 @@ impl RowContextMenu {
     fn words(&self, act: ContextAct) -> String {
         match act {
             ContextAct::Open => "Open page".into(),
-            ContextAct::Keep if self.rows.len() > 1 => format!("Keep {} in Space…", links(&self.rows).len()),
+            ContextAct::Keep if self.rows.len() > 1 => match links(&self.rows).len() {
+                1 => "Keep in Space…".into(),
+                n => format!("Keep {n} pages in Space…"),
+            },
             ContextAct::Keep => "Keep in Space…".into(),
             ContextAct::Remove if self.rows.len() > 1 => format!("Remove {} pages from history", self.rows.len()),
             ContextAct::Remove if self.rows[0].day.is_none() && !self.other_visits => "Remove all visits to this page".into(),
-            ContextAct::Remove if self.other_visits && self.rows[0].day.is_some() => "Remove this day’s visit".into(),
+            ContextAct::Remove if self.other_visits && self.rows[0].day.is_some() => "Remove this day’s visits".into(),
+            ContextAct::Remove if self.other_visits => "Remove the visits listed".into(),
             ContextAct::Remove => "Remove from history".into(),
             ContextAct::RemovePage => "Remove all visits to this page".into(),
         }
@@ -219,7 +223,7 @@ pub struct Shown {
     pub timeline: Timeline,
     /// The first rows of `timeline`, as far as they are read.
     pub rows: Vec<HistoryRow>,
-    /// What the list shows, in order, once it is all read ([`Self::lay_out`]).
+    /// What the list shows, in order, of the rows read ([`Self::lay_out`]).
     lines: Vec<TimelineItem>,
     /// One more for every answer, and for a fold opened or closed: the list's lines are not the
     /// ones before.
@@ -227,28 +231,27 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// Works out the lines again: with no folds in Select mode, where every row can be ticked.
+    /// Works out the lines again, after rows were read or a fold or Select changed: with no folds in Select mode, where every row can be ticked.
     fn lay_out(&mut self, multi: bool, open: &OpenFolds) {
         let t = &self.timeline;
-        self.lines = t.lines(!multi, |f| {
+        self.lines = t.lines(self.rows.len(), !multi, |f| {
             let day = open.get(&t.groups[f.group].key);
             day.is_some_and(|pages| t.rows[f.start..f.start + f.count].iter().any(|(page, _)| pages.contains(page)))
         });
-        self.version += 1;
     }
 
-    /// How many lines the list has while only some rows are read: those that show a read row.
+    /// How many lines the list has.
     pub fn len(&self) -> usize {
-        self.lines.partition_point(|&l| self.timeline.first_row(l) < self.rows.len())
+        self.lines.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.lines.is_empty()
     }
 
-    /// What the list shows at `i`, once the row it is about is read.
+    /// What the list shows at `i`.
     pub fn line(&self, i: usize) -> Option<TimelineItem> {
-        self.lines.get(i).copied().filter(|&l| self.timeline.first_row(l) < self.rows.len())
+        self.lines.get(i).copied()
     }
 
     /// The row at `i`, and its group.
@@ -269,13 +272,6 @@ impl Shown {
     /// Whether any row read was visited in a Space: imported ones were not.
     pub fn has_spaces(&self) -> bool {
         self.rows.iter().any(|r| r.jar.is_some())
-    }
-
-    /// The rows read of the fold `row` is in.
-    fn fold_around(&self, row: usize) -> &[HistoryRow] {
-        let folds = &self.timeline.folds;
-        let next = folds.partition_point(|f| f.start <= row);
-        next.checked_sub(1).map_or(&[], |i| self.of_fold(&folds[i]))
     }
 
     /// Where the group headings are.
@@ -302,7 +298,7 @@ impl Shown {
     fn rows_to(&self, line: usize) -> usize {
         match self.lines.get(line) {
             Some(&l) => self.timeline.first_row(l),
-            None => self.timeline.rows.len(),
+            None => self.rows.len(),
         }
     }
 
@@ -486,7 +482,7 @@ impl HistoryUi {
     pub fn toggle_fold(&mut self, key: &str) {
         let Some(shown) = &self.listing.shown else { return };
         let t = &shown.timeline;
-        let Some((fold, f)) = t.folds.iter().enumerate().find(|(_, f)| f.key == key) else { return };
+        let Some((fold, f)) = t.folds.iter().enumerate().take_while(|(_, f)| f.start < shown.rows.len()).find(|(_, f)| f.key == key) else { return };
         let pages = t.rows[f.start..f.start + f.count].iter().map(|r| r.0);
         let open = shown.lines.contains(&TimelineItem::Fold { fold, open: true });
         let day = self.open_folds.entry(t.groups[f.group].key.clone()).or_default();
@@ -504,6 +500,7 @@ impl HistoryUi {
     pub fn lay_out(&mut self) {
         if let Some(shown) = &mut self.listing.shown {
             shown.lay_out(self.multi, &self.open_folds);
+            shown.version += 1;
         }
     }
 
@@ -539,7 +536,7 @@ impl HistoryUi {
     }
 
     /// Opens the menu of the line called `key`, at `pos`, or under the line when `by_keys` asked.
-    fn open_menu(&mut self, key: &str, pos: [f32; 2], by_keys: bool) {
+    pub fn open_menu(&mut self, key: &str, pos: [f32; 2], by_keys: bool) {
         let rows = self.batch(key);
         if rows.is_empty() {
             return;
@@ -885,6 +882,8 @@ fn ask_and_take(s: &mut State) -> bool {
         // Fewer when a page went meanwhile: the whole list is on its way again then.
         if rows.iter().map(|r| (r.page, r.at)).eq(wanted.copied()) {
             shown.rows.extend(rows);
+            // The lines before are as they were: the list only grows.
+            shown.lay_out(s.history_ui.multi, &s.history_ui.open_folds);
             changed = true;
         }
     }
@@ -1011,9 +1010,11 @@ fn on_line_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.animated();
             return true;
         }
-        Key::Delete | Key::Backspace if open.is_none() && !ui.multi => {
+        // Only where the person sees the focus is: a dialog that closes can leave it on any row.
+        Key::Delete | Key::Backspace if open.is_none() && !ui.multi && tx.focus_visible() => {
             let rows = shown.rows_of(&on);
-            tx.focus_when_shown(ui.row_beside(&on, None).unwrap_or(SEARCH_KEY.into()), true);
+            let next = ui.row_beside(&on, None);
+            tx.focus_when_shown(next.unwrap_or(SEARCH_KEY.into()), true);
             s.remove_history_rows(&rows);
             tx.animated();
             return true;
@@ -1026,6 +1027,11 @@ fn on_line_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
     }
     true
+}
+
+/// Reads the list at once, for a scene over a database in memory to pose it as a person would.
+pub fn read_now(s: &mut State) {
+    ask_and_take(s);
 }
 
 fn ensure_history_active(s: &mut State) {
