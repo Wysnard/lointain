@@ -132,7 +132,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
                     s.history_ui.listing.seen = seen.end;
                     false
                 });
-            col().w_full().min_w(0.0).px(list_pad_x).pb(16.0).child(list)
+            col().w_full().max_w(LIST_MAX_W).min_w(0.0).px(list_pad_x).pb(16.0).child(list)
         }
     };
 
@@ -523,7 +523,8 @@ fn list_item(s: &State, l: &Look, i: usize, fit: Fit) -> El {
         Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.page).sticky_top(0.0),
         Some(TimelineItem::Row { row, folded, .. }) => {
             let item = &shown.rows[row];
-            whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit))
+            let under = folded.then(|| shown.fold_around(row));
+            whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, under, fit))
         }
         Some(TimelineItem::Fold { fold, open }) => whole(fold_line(s, l, shown, fold, open, fit)),
         None => el(),
@@ -609,48 +610,61 @@ impl Fit {
             compact: card_w < 580.0,
             narrow: card_w < 440.0,
             stacked: card_w < 410.0,
-            site: if card_w >= 900.0 { 200.0 } else if card_w >= 580.0 { 150.0 } else { 0.0 },
+            site: if card_w >= 900.0 { 200.0 } else if card_w >= 580.0 { 150.0 } else if card_w >= 440.0 { 110.0 } else { 0.0 },
             space: if card_w >= 740.0 { 128.0 } else { 0.0 },
         }
     }
 }
 
 const ROW_H: f32 = 38.0;
+/// How wide the list gets: past it the columns would stand too far from their titles.
+const LIST_MAX_W: f32 = 1060.0;
 /// The room of the × at the end of a row, which a fold's line leaves empty.
 const END_W: f32 = 28.0;
 
 /// The Spaces these visits were made in, that are still there: name and colour, each once.
-fn spaces_of(s: &State, l: &Look, items: &[HistoryRow]) -> Vec<(String, Color)> {
+fn spaces_of(s: &State, items: &[HistoryRow]) -> Vec<(String, Color)> {
     let of = |jar| s.b.spaces.iter().find(|sp| !sp.private && Some(sp.jar) == jar);
     let mut jars: Vec<_> = items.iter().filter_map(|r| r.jar).collect();
     jars.dedup();
     let mut out: Vec<(String, Color)> = vec![];
     for sp in jars.into_iter().filter_map(|j| of(Some(j))) {
         if !out.iter().any(|(name, _)| *name == sp.name) {
-            out.push((sp.name.clone(), color(sp.color(&l.t))));
+            out.push((sp.name.clone(), color(sp.color(&s.theme))));
         }
     }
     out
 }
 
-/// The columns at the right of a line: the site (By website, the day), and the Space.
-fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -> El {
+/// The columns at the right of a line: the site (By website, when it was), and the Space. A row of
+/// a fold leaves them to the fold's line, but for a Space of its own.
+fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, under: Option<&[HistoryRow]>, fit: Fit) -> El {
     let quiet = |words: String| text(words).font(l.font(11.5, 400.0)).color(muted_ink(l)).truncate().shrink();
-    let first = if by_date {
-        items[0].host.clone()
-    } else {
-        let (_, today) = super::now_and_today(s.history_ui.fixed_clock);
-        items[0].stamp.map(|st| st.date.day_heading(today)).unwrap_or_default()
+    let first = match items[0].stamp {
+        _ if under.is_some() => String::new(),
+        _ if by_date => items[0].host.clone(),
+        Some(st) => {
+            let (_, today) = super::now_and_today(s.history_ui.fixed_clock);
+            let day = st.date.day_heading(today);
+            if fit.site < 200.0 { day } else { format!("{day}, {}", st.time_hhmm()) }
+        }
+        None => String::new(),
     };
     let mut out = row().shrink_by(0.0).gap(16.0).center_y().child(row().key("site").w(fit.site).shrink_by(0.0).child(quiet(first)));
     if fit.space > 0.0 {
-        let spaces = spaces_of(s, l, items);
+        let mut spaces = spaces_of(s, items);
+        let said = under.is_some_and(|all| spaces_of(s, all) == spaces);
+        if said {
+            spaces.clear();
+        }
         let mut space = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
         for (_, ink) in spaces.iter().take(3) {
             space = space.child(Dot::new(l, *ink).view());
         }
         out = out.child(match &spaces[..] {
-            [] => space,
+            [] if said => space,
+            // Imported, or its Space is gone.
+            [] => space.child(quiet("—".into())),
             [(name, _)] => space.child(quiet(name.clone())),
             many => space.child(quiet(format!("{} Spaces", many.len()))),
         });
@@ -661,7 +675,7 @@ fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -
 /// The time at the start of a line.
 fn time_of(l: &Look, item: &HistoryRow) -> El {
     let words = item.stamp.map(|st| st.time_hhmm()).unwrap_or_default();
-    row().w(41.0).center().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
+    row().w(41.0).pr(5.0).center_y().justify_end().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
 }
 
 /// Where a right click fell, in points of the History card.
@@ -670,13 +684,14 @@ fn in_card(s: &State, p: &PointerEvent) -> [f32; 2] {
     [(p.window_x - origin[0]).max(8.0), (p.window_y - origin[1]).max(8.0)]
 }
 
-/// Back-to-back visits to one site, as one line: how many, and their titles. A press shows them
-/// under it, or puts them away.
+/// Back-to-back visits to one site, as one line: how many, then their titles, quieter than a
+/// page's own. A press shows them under it, or puts them away.
 fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: Fit) -> El {
     let f = &shown.timeline.folds[fold];
     let key = f.key.clone();
     let rows = shown.of_fold(f);
-    let words = if open { "pages".to_string() } else { rows.iter().take(8).map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ") };
+    let count = if fit.site > 0.0 { format!("{} pages", f.count) } else { format!("{} · {} pages", rows[0].host, f.count) };
+    let titles = rows.iter().take(8).map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ");
     let (on_press, on_menu, on_focus) = (key.clone(), key.clone(), key.clone());
     let mut r = row()
         .key(key.clone())
@@ -717,23 +732,42 @@ fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: F
     if !fit.narrow {
         r = r.child(time_of(l, &rows[0]));
     }
-    let link = row()
+    let size = if fit.compact { 12.0 } else { 12.5 };
+    let mut link = row()
         .grow(1.0)
         .min_w(0.0)
-        .gap(7.0)
+        .gap(6.0)
         .center_y()
-        .child(Badge::new(l, f.count.to_string()).view().shrink_by(0.0))
-        .child(text(words).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 480.0)).color(if open { muted_ink(l) } else { l.ink }).truncate().shrink())
-        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(muted_ink(l)).shrink_by(0.0));
+        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(muted_ink(l)).shrink_by(0.0))
+        .child(text(count).font(l.font(size, 560.0)).color(l.ink).truncate().shrink_by(if fit.site > 0.0 { 0.0 } else { 0.2 }));
+    if !open {
+        link = link.child(text(titles).key("fold-titles").font(l.font(size, 420.0)).color(muted_ink(l)).truncate().shrink().ml(3.0));
+    }
     r = r.child(site_glyph(s, &rows[0].host, if fit.compact { 18.0 } else { 20.0 })).child(link);
     if fit.site > 0.0 {
-        r = r.child(columns(s, l, rows, true, fit));
+        r = r.child(columns(s, l, rows, true, None, fit));
     }
     r.child(el().w(END_W).shrink_by(0.0))
 }
 
+/// What a screen reader says of a row: all that stands on it.
+fn said(s: &State, item: &HistoryRow, by_date: bool) -> String {
+    let mut out = format!("{} — {}", item.title, item.host);
+    if let Some(st) = item.stamp {
+        if !by_date {
+            let (_, today) = super::now_and_today(s.history_ui.fixed_clock);
+            out += &format!(", {}", st.date.day_heading(today));
+        }
+        out += &format!(", {}", st.time_hhmm());
+    }
+    for (space, _) in spaces_of(s, std::slice::from_ref(item)) {
+        out += &format!(", {space}");
+    }
+    out
+}
+
 /// A row. One of an open fold stands in from the fold's line.
-fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, folded: bool, fit: Fit) -> El {
+fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, under: Option<&[HistoryRow]>, fit: Fit) -> El {
     let Fit { compact, narrow, .. } = fit;
     let multi = s.history_ui.multi;
     let checked = multi && s.history_ui.selected.contains_key(&key);
@@ -751,7 +785,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     let mut r = row()
         .key(key.clone())
         .role("button")
-        .label(format!("{} — {}", item.title, item.host))
+        .label(said(s, item, by_date))
         .focusable(true)
         .press_on_return()
         .w_full()
@@ -816,8 +850,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         r = r.child(cb);
     }
 
-    // 2. The time.
-    if !narrow {
+    // 2. The time. By website it stands with the day, where there is room for both.
+    if !narrow && (by_date || fit.site < 200.0) {
         r = r.child(time_of(l, item));
     }
 
@@ -840,7 +874,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         );
     r = r.child(link);
     if fit.site > 0.0 {
-        r = r.child(columns(s, l, std::slice::from_ref(item), by_date, fit));
+        r = r.child(columns(s, l, std::slice::from_ref(item), by_date, under, fit));
     }
 
     // 5. Direct remove `×` action (hidden at rest, revealed on hover/focus/context-target like prototype).
@@ -850,14 +884,14 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         let rows = s.history_ui.listing.shown.as_ref().map(|sh| sh.rows_of(&key_remove)).unwrap_or_default();
         s.remove_history_rows(&rows);
         tx.animated();
-    }).key(format!("history-remove-{key}")).opacity(if show_remove { 1.0 } else { 0.0 });
+    }).key(format!("history-remove-{key}")).focusable(false).opacity(if show_remove { 1.0 } else { 0.0 });
     r = r.child(remove_btn);
 
     if dragging_this {
         r = r.opacity(0.45);
     }
-    if folded {
-        // Under the fold's badge.
+    if under.is_some() {
+        // In from the fold's line.
         r = r.pl(if narrow { 23.0 } else { 32.0 });
     }
 
@@ -1066,7 +1100,7 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu, card_w: f32) -> El {
     let mut card = Menu::new(l, "history-menu", "Page options", context_lines(&said), &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
     for &act in ctx.acts() {
         let glyph = match act {
-            ContextAct::Open => &icons::CHEVRON_RIGHT,
+            ContextAct::Open => &icons::OPEN_IN_TAB,
             ContextAct::Keep => &icons::PLUS,
             ContextAct::Remove | ContextAct::RemovePage => &icons::TRASH,
         };
@@ -1416,6 +1450,11 @@ pub fn demo_row(n: i64) -> (String, Picked) {
     (format!("history-row-{n}-day-2026-12-13"), Picked { url: url.into(), title: title.into(), at: 0, day: LocalDate::new(2026, 12, 13) })
 }
 
+/// What a press on [`BUSY_FOLD`] leaves in `open_folds`: its four pages.
+pub fn busy_fold_open() -> super::OpenFolds {
+    [("day-2026-12-13".to_string(), [4, 5, 23, 24].into())].into()
+}
+
 /// The first fold of [`seed_busy_scene`]: four pages of one site.
 pub const BUSY_FOLD: &str = "fold-day-2026-12-13-komoot.com-1";
 
@@ -1442,6 +1481,9 @@ pub fn seed_busy_scene(s: &mut State) {
         ("https://github.com/lointain/issues", "Lointain · Issues", at(1, 11, 16), b),
         ("https://github.com/lointain/pull/190", "Right-click menus take the sidebar’s colour", at(1, 11, 12), b),
         ("https://github.com/lointain/pull/189", "Show the agent pill alone", at(1, 11, 8), b),
+        ("https://github.com/lointain/pull/188", "Wait for an agent’s question", at(1, 11, 7), b),
+        ("https://github.com/lointain/pull/186", "Move Space switching", at(1, 11, 6), b),
+        ("https://github.com/lointain/actions", "Lointain · Actions", at(1, 11, 5), b),
         ("https://notion.so/spatial", "Spatial browsing notes", at(1, 11, 3), b),
         ("https://are.na/sidebar", "Sidebar patterns", at(1, 10, 52), c),
         ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", at(1, 9, 40), a),

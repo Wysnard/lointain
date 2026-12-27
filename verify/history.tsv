@@ -6865,3 +6865,6 @@ ts	id	event	commit	hash	note	result
 2026-12-27T20:08:07Z	history-timeline	sync	9f35c6db	2de46db090171244	review round 1: folds are named by day and site and stay open by their pages; menu wording; rows and removal unchanged	holds
 2026-12-27T20:08:07Z	history-rows	run	9f35c6db	7f1578ed1af3ae42	exit 0, 16.9 s	holds
 2026-12-27T20:08:24Z	history-rows	sync	9f35c6db	7f1578ed1af3ae42	review round 1: folds are named by day and site and stay open by their pages; menu wording; rows and removal unchanged	holds
+2026-12-27T20:20:33Z	history-timeline	run	b4673519	2de46db090171244	exit 0, 0.5 s	holds
+2026-12-27T20:20:33Z	history-rows	run	b4673519	e4f91d8e23584bfb	exit 0, 25.2 s	holds
+2026-12-27T20:20:59Z	history-rows	sync	b4673519	e4f91d8e23584bfb	review round 2: menu words, keys on the lines (Delete removes the row as its x does); what a row stands for is unchanged	holds

@@ -38,7 +38,7 @@ use crate::history_store::{Answer, Reach, take};
 use crate::state::State;
 
 pub(crate) use view::site_glyph;
-pub use view::{BUSY_FOLD, demo_row, seed_busy_scene, seed_demo_scene, view};
+pub use view::{BUSY_FOLD, busy_fold_open, demo_row, seed_busy_scene, seed_demo_scene, view};
 
 /// Element key for the History search field (`⌘F` focuses it while History is active).
 pub const SEARCH_KEY: &str = "history-search";
@@ -126,8 +126,9 @@ impl RowContextMenu {
             ContextAct::Open => "Open page".into(),
             ContextAct::Keep if self.rows.len() > 1 => format!("Keep {} in Space…", links(&self.rows).len()),
             ContextAct::Keep => "Keep in Space…".into(),
-            ContextAct::Remove if self.rows.len() > 1 => format!("Remove {} from history", self.rows.len()),
+            ContextAct::Remove if self.rows.len() > 1 => format!("Remove {} pages from history", self.rows.len()),
             ContextAct::Remove if self.rows[0].day.is_none() && !self.other_visits => "Remove all visits to this page".into(),
+            ContextAct::Remove if self.other_visits && self.rows[0].day.is_some() => "Remove this day’s visit".into(),
             ContextAct::Remove => "Remove from history".into(),
             ContextAct::RemovePage => "Remove all visits to this page".into(),
         }
@@ -268,6 +269,13 @@ impl Shown {
     /// Whether any row read was visited in a Space: imported ones were not.
     pub fn has_spaces(&self) -> bool {
         self.rows.iter().any(|r| r.jar.is_some())
+    }
+
+    /// The rows read of the fold `row` is in.
+    fn fold_around(&self, row: usize) -> &[HistoryRow] {
+        let folds = &self.timeline.folds;
+        let next = folds.partition_point(|f| f.start <= row);
+        next.checked_sub(1).map_or(&[], |i| self.of_fold(&folds[i]))
     }
 
     /// Where the group headings are.
@@ -968,6 +976,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
+    if on_line_key(s, ev, tx) {
+        return true;
+    }
     if ev.mods.shift && ev.key == Key::Function(10)
         && let Some(key) = s.history_ui.focused_row.clone()
     {
@@ -976,6 +987,45 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     false
+}
+
+/// The keys of the line that has the focus: Up and Down go to the next line, Right opens a fold and
+/// Left closes it, Delete removes a row as its × does.
+fn on_line_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let ui = &mut s.history_ui;
+    if is_chord(ev) || ev.mods.shift || ui.context.is_some() || ui.modal.is_some() || ui.filters.is_some() {
+        return false;
+    }
+    let (Some(on), Some(shown)) = (ui.focused_row.clone(), &ui.listing.shown) else { return false };
+    let Some(at) = (0..shown.len()).find(|&i| shown.line_key(i).as_ref() == Some(&on)) else { return false };
+    let open = match shown.line(at) {
+        Some(TimelineItem::Fold { open, .. }) => Some(open),
+        _ => None,
+    };
+    let is_heading = |i: &usize| matches!(shown.line(*i), Some(TimelineItem::Heading(_)));
+    let to = match ev.key {
+        Key::Down => (at + 1..shown.len()).find(|i| !is_heading(i)),
+        Key::Up => (0..at).rev().find(|i| !is_heading(i)),
+        Key::Right | Key::Left if open == Some(ev.key == Key::Left) => {
+            ui.toggle_fold(&on);
+            tx.animated();
+            return true;
+        }
+        Key::Delete | Key::Backspace if open.is_none() && !ui.multi => {
+            let rows = shown.rows_of(&on);
+            tx.focus_when_shown(ui.row_beside(&on, None).unwrap_or(SEARCH_KEY.into()), true);
+            s.remove_history_rows(&rows);
+            tx.animated();
+            return true;
+        }
+        _ => return false,
+    };
+    if let Some(key) = to.and_then(|i| shown.line_key(i)) {
+        tx.scroll_into_view(key.clone());
+        tx.focus_when_shown(key, true);
+        tx.instant();
+    }
+    true
 }
 
 fn ensure_history_active(s: &mut State) {

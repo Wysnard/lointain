@@ -1632,13 +1632,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // custom range, by-site grouping, context menu, modals, drag-to-keep, and split view.
     ("history", |s| {
         demo_history(s);
+        history::seed_busy_scene(s);
     }),
     // Back-to-back visits to one site are one line each; one of those lines is open.
     ("history-folds", |s| {
         demo_history(s);
         history::seed_busy_scene(s);
-        // Seceda ridgeline, the oldest of the four: page 20 of that history.
-        s.history_ui.open_folds.insert("day-2026-12-13".into(), [20].into());
+        s.history_ui.open_folds = history::busy_fold_open();
     }),
     ("history-private", |s| {
         demo_markers_private(s);

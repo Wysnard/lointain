@@ -645,7 +645,7 @@ fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
     let seceda = row(&rt, "Seceda ridgeline");
     let at = closed.iter().position(|k| k == BUSY_FOLD).expect("the fold is on screen");
     assert!(!closed.contains(&seceda));
-    assert!(all_texts(&rt).iter().any(|x| x.starts_with("Lago di Braies loop, Tre Cime di Lavaredo")), "it names what is in it");
+    assert!(all_texts(&rt).iter().any(|x| x == "4 pages") && all_texts(&rt).iter().any(|x| x.starts_with("Lago di Braies loop, Tre Cime di Lavaredo")), "it says how many and names them");
 
     let place = find_el(&rt.elements(), BUSY_FOLD).rect[1];
     click_key(&mut rt, BUSY_FOLD, &mut t);
@@ -686,7 +686,7 @@ fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
     let before = listed(&rt);
     rt.state.history_ui.focused_row = Some(BUSY_FOLD.into());
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 from history"));
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 pages from history"));
     click_key(&mut rt, "history-menu-item-1", &mut t);
     assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 pages?"));
     click_key(&mut rt, "history-confirm-remove", &mut t);
@@ -696,11 +696,42 @@ fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
     assert_eq!(listed(&rt), before);
 }
 
+/// The lines have the keys: Up and Down past the headings, Right and Left for a fold, Delete for a
+/// row. A line is one Tab stop.
+#[test]
+fn the_lines_are_walked_opened_and_removed_with_the_keys() {
+    let mut rt = busy_rt(lointain::WINDOW);
+    let mut t = 1.0;
+    let on = |rt: &Runtime<State>| rt.state.history_ui.focused_row.clone().unwrap_or_default();
+    let mut press = |rt: &mut Runtime<State>, key: Key| press_key(rt, key, Mods::default(), &mut t);
+    let closed = lines(&rt);
+    let first = closed[0].clone();
+    rt.update(move |_, tx| tx.focus(first.clone(), true));
+    rt.frame(1.1);
+    for want in &closed[1..9] {
+        press(&mut rt, Key::Down);
+        assert_eq!(on(&rt), *want, "over the next day's heading too");
+    }
+    for _ in 0..6 {
+        press(&mut rt, Key::Up);
+    }
+    assert_eq!(on(&rt), BUSY_FOLD);
+    press(&mut rt, Key::Left);
+    assert_eq!(lines(&rt), closed, "it is closed already");
+    press(&mut rt, Key::Right);
+    assert_eq!(lines(&rt)[3], row(&rt, "Lago di Braies loop"));
+    press(&mut rt, Key::Down);
+    press(&mut rt, Key::Delete);
+    assert_eq!(on(&rt), row(&rt, "Tre Cime di Lavaredo"));
+    assert!(!listed(&rt)[0].contains("Lago di Braies"));
+    assert!(!rt.elements().iter().any(|e| e.focusable && e.key.as_deref().is_some_and(|k| k.starts_with("history-remove-"))));
+}
+
 /// The site and the Space stand in line on every row, folds and their open rows too; a narrower
 /// pane drops the Space first, then the site. The Space is the one the visit was made in.
 #[test]
 fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
-    for (width, columns) in [(1320.0, vec!["site", "space"]), (960.0, vec!["site"]), (700.0, vec![])] {
+    for (width, columns) in [(1320.0, vec!["site", "space"]), (960.0, vec!["site"]), (760.0, vec!["site"]), (680.0, vec![])] {
         let mut rt = busy_rt((width, 860.0));
         let mut t = 1.0;
         click_key(&mut rt, BUSY_FOLD, &mut t);
@@ -709,6 +740,9 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
             assert_eq!(!at.is_empty(), columns.contains(&name), "{name} at {width}");
             assert!(at.windows(2).all(|w| w[0] == w[1]), "{name} at {width}: {at:?}");
         }
+        // However long the titles after it are, how many there are is never cut.
+        let counts: Vec<_> = rt.elements().iter().filter(|e| e.text.as_deref().is_some_and(|x| x.ends_with(" pages") && x.len() == 7)).filter(|e| e.path.contains("fold-")).map(|e| e.rect[2].round()).collect();
+        assert!(counts.iter().all(|w| *w >= 40.0), "{counts:?} at {width}");
         let root = find_el(&rt.elements(), "history-root").rect;
         for e in rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("history-row-"))) {
             assert!(e.rect[0] >= root[0] && e.rect[0] + e.rect[2] <= root[0] + root[2], "{:?} at {width}", e.key);
@@ -717,6 +751,8 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
     // Imported visits were made in no Space: no empty column for them.
     let rt = demo_rt(lointain::WINDOW, |s| s.use_history(HistoryStore::in_memory(&[HistoryEntry { url: "https://a.example/".into(), title: "A".into(), visits: 1, last: 1_797_177_000 }])));
     assert!(maybe_el(&rt.elements(), "site").is_some() && maybe_el(&rt.elements(), "space").is_none());
+    // Where it has no column, a fold's line names the site.
+    assert!(all_texts(&busy_rt((680.0, 860.0))).iter().any(|x| x == "komoot.com · 4 pages"));
     let rt = busy_rt(lointain::WINDOW);
     let (row, name) = (row(&rt, "Air · Component library"), rt.state.b.spaces[1].name.clone());
     assert!(rt.elements().iter().any(|e| e.path.contains(&row) && e.text.as_deref() == Some(name.as_str())));
