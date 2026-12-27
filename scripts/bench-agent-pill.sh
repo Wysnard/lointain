@@ -37,15 +37,16 @@ head_src = Path(sys.argv[1]).read_text()
 base_path = Path(sys.argv[2])
 base_src = base_path.read_text()
 
-marker = "    /// Release benchmark harness for the agent pill hot paths."
-i = head_src.index(marker)
-# Strip trailing closing brace of `mod tests`
-bench_block = head_src[i:].rstrip()
-assert bench_block.endswith("}")
-bench_block = bench_block[:-1]
+if "fn bench_agent_pill(" not in base_src:
+    marker = "    /// Release benchmark harness for the agent pill hot paths."
+    i = head_src.index(marker)
+    # Strip trailing closing brace of `mod tests`
+    bench_block = head_src[i:].rstrip()
+    assert bench_block.endswith("}")
+    bench_block = bench_block[:-1]
 
-idx = base_src.rfind("}")
-base_path.write_text(base_src[:idx] + "\n" + bench_block + "}\n")
+    idx = base_src.rfind("}")
+    base_path.write_text(base_src[:idx] + "\n" + bench_block + "}\n")
 PY
 
 echo "Building and running $REV ($RUNS runs)..."

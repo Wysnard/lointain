@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[cfg(any(test, debug_assertions))]
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -103,13 +104,27 @@ fn host(s: &State, id: TabId) -> Option<String> {
     s.b.tab(id).map(|t| url::host(&t.url).unwrap_or_default())
 }
 
+#[cfg(any(test, debug_assertions))]
 thread_local! {
     static POLL_FORMATS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// How many times `poll` formatted a running folder's clock and status line on this thread (for perf_gate).
 pub fn poll_formats() -> u64 {
-    POLL_FORMATS.with(Cell::get)
+    #[cfg(any(test, debug_assertions))]
+    {
+        POLL_FORMATS.with(Cell::get)
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        0
+    }
+}
+
+#[inline]
+fn count_poll_format() {
+    #[cfg(any(test, debug_assertions))]
+    POLL_FORMATS.with(|c| c.set(c.get() + 1));
 }
 
 /// Only the run's own tabs speak for it: `(count, last loading tab, newest tab)`.
@@ -587,7 +602,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         if s.agent_rows.drawn_sig.get(&fid) == Some(&sig) {
             continue;
         }
-        POLL_FORMATS.with(|c| c.set(c.get() + 1));
+        count_poll_format();
         let time = agent_row::elapsed(age(now, log.started_ms));
         let agent = name(f);
         let line = match s.agent_rows.desk.on(fid) {
