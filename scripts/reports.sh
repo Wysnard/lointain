@@ -79,21 +79,36 @@ symbols() { # VERSION BUILD: the file with that build's symbols
 }
 
 decode() {
-  local text version build dsym line offset
+  local text version build dsym dwarf
   if [[ -f "${1:-}" ]]; then text=$(< "$1"); else id "${1:-}"; text=$(print_as text "/$1") || exit 1; fi
   version=$(sed -n '/^THE CRASH/,/^$/s/^Lointain //p' <<< "$text" | head -1)
   build=$(sed -n 's/^build \([0-9a-f-]\{36\}\)$/\1/p' <<< "$text" | head -1)
   [ -n "$build" ] || die "this report has no crash of Lointain's own to decode"
-  dsym=$(symbols "$version" "$build")
-  while IFS= read -r line; do
-    offset=$(sed -n 's/^[0-9]* *lointain + 0x\([0-9a-f]\{1,12\}\).*/\1/p' <<< "$line")
-    echo "$line"
-    # Functions built into one another all stand at one address: each is on a line of its own.
-    if [ -n "$offset" ]; then
-      atos -arch arm64 -i -fullPath -o "$dsym"/Contents/Resources/DWARF/lointain -l 0x100000000 "$(printf '0x%x' $((0x100000000 + 16#$offset)))" | sed '/^$/d; s/^/     /'
-    fi
-  done < <(sed -n '/^THE CRASH/,/^$/p' <<< "$text")
+  dsym=$(symbols "$version" "$build") || exit 1
+  dwarf=("$dsym"/Contents/Resources/DWARF/*) # cargo names it lointain-HASH
+  sed -n '/^THE CRASH/,/^$/p' <<< "$text" | python3 -Ic "$decode_py" "${dwarf[0]}" | c++filt
 }
+# Each step of Lointain's own, with the functions built into one another there, the innermost first.
+decode_py='
+import re, subprocess, sys
+lines = sys.stdin.read().rstrip().split("\n")
+step = re.compile(r"(\d+) +lointain \+ 0x([0-9a-f]{1,12})\b")
+at = {}
+for n, line in enumerate(lines):
+    if m := step.match(line):
+        # All but the first are where a call returns to: the call itself is just before.
+        at[n] = 0x100000000 + int(m[2], 16) - (m[1] != "0")
+out = subprocess.run(["atos", "-arch", "arm64", "-i", "-fullPath", "-o", sys.argv[1], "-l", "0x100000000", *map(hex, at.values())], capture_output=True, text=True, check=True).stdout
+found = dict(zip(at, out.rstrip().split("\n\n"))) if at else {}
+def short(l):
+    l = re.sub(r" \(in lointain[^)]*\)", "", l)
+    m = re.match(r"(.*) \((?:.*?/)?((?:crates|library)/.*|[^/]+/src/.*|[^/]*):(\d+)\)$", l)
+    return f"{m[2]}:{m[3]}  {m[1]}" if m else l
+for n, line in enumerate(lines):
+    print("".join(c if c.isprintable() else "?" for c in line))
+    for l in found.get(n, "").split("\n"):
+        if l.strip(): print("       " + short(l))
+'
 
 setup() {
   [[ "${1:-}" == --yes ]] || die "this makes a public address and a database on your Cloudflare account: scripts/reports.sh setup --yes"
