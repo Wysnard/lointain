@@ -328,7 +328,7 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
     assert!(ctx_texts.iter().any(|x| x == "Remove from history"));
 
     // Click "Keep in Space…" -> opens Keep modal.
-    click_key(&mut rt, "history-ctx-keep", &mut t);
+    click_key(&mut rt, "history-menu-item-1", &mut t);
     assert!(matches!(rt.state.history_ui.modal, Some(HistoryModal::KeepInSpace { .. })));
 
     // Keep in Personal -> adds kept link, shows toast, and re-opening modal shows "Kept" badge.
@@ -366,10 +366,11 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
             entries: vec![(sample_url.into(), sample_title.into())],
             primary_url: sample_url.into(),
             pos: [240.0, 180.0],
+            keys: Default::default(),
         });
     });
     settle(&mut rt, &mut t);
-    click_key(&mut rt, "history-ctx-remove", &mut t);
+    click_key(&mut rt, "history-menu-item-2", &mut t);
     assert_eq!(rt.state.history.len(), before - 1);
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert!(!rt.state.history.iter().any(|h| h.url == sample_url));
@@ -777,7 +778,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         }
         assert!(reached, "{size:?}: Tab must reach history-filters-btn");
         press_key_at(&mut rt, Key::Enter, &mut t);
-        assert!(rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_some());
         // Opening via keyboard focuses the first menu option immediately; Down moves to "Today".
         assert_eq!(
             rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.as_deref()),
@@ -790,7 +791,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         );
         press_key_at(&mut rt, Key::Enter, &mut t);
         assert_eq!(rt.state.history_ui.date, DateFilter::Today);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
         // Count badge now shows "1".
         let badge_txt = rt
             .elements()
@@ -800,7 +801,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         assert_eq!(badge_txt.as_deref(), Some("1"));
         // Reopen with Enter, navigate with Tab, then Escape closes it cleanly.
         press_key_at(&mut rt, Key::Enter, &mut t);
-        assert!(rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_some());
         press_key_at(&mut rt, Key::Tab, &mut t);
         assert!(
             rt.elements()
@@ -811,7 +812,7 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
             "{size:?}: Tab inside open Filters menu must step across menu options"
         );
         press_key_at(&mut rt, Key::Escape, &mut t);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
 
         // Now test with all 3 longest filter values active (badge = "3").
         let mut rt = run_scene("history-split", size, |s| {
@@ -853,14 +854,14 @@ fn history_split_and_single_pane_keep_all_controls_unclipped_across_widths() {
         // Open Filters menu and verify Date, Sort, Group options & BOTH X/Y bounds.
         click_key_at(&mut rt, "history-filters-btn", &mut t);
         let els = rt.elements();
-        let menu = find_el(&els, "history-toolbar-menu").rect;
+        let menu = find_el(&els, "history-filters-btn-menu").rect;
         assert_inside(&format!("{size:?} filters-menu"), root, menu);
         assert!(maybe_el(&els, "history-date-opt-Last 7 days").is_some());
         assert!(maybe_el(&els, "history-sort-opt-A–Z").is_some());
         assert!(maybe_el(&els, "history-group-opt-By date").is_some());
         click_key_at(&mut rt, "history-sort-opt-A–Z", &mut t);
         assert_eq!(rt.state.history_ui.sort, HistorySort::AZ);
-        assert!(!rt.state.history_ui.filters_open);
+        assert!(rt.state.history_ui.filters.is_none());
 
         // Select mode with ByWebsite: narrow by-site headings must stay legible (>= 90pt wide) beside page count, not truncated to "github.c…".
         click_key_at(&mut rt, "history-select-btn", &mut t);
@@ -1078,5 +1079,49 @@ fn private_history_names_its_scope_and_the_dialog_does_too() {
         let summary = maybe_el(&rt.elements(), "history-clear-summary").and_then(|e| e.text.clone()).expect("summary");
         assert!(summary.contains("of regular browsing history"), "{size:?}: {summary}");
         assert!(summary.contains("Private visits aren’t saved."), "{size:?}: {summary}");
+    }
+}
+
+/// The right-click menu of a row has the keys: arrows, letters, Return and Escape.
+#[test]
+fn the_context_menu_is_used_with_the_keys() {
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    let mut t = 0.1;
+    let held = |rt: &Runtime<State>| rt.state.history_ui.context.as_ref().and_then(|c| c.keys.held());
+    settle(&mut rt, &mut t);
+    press_key_at(&mut rt, Key::Down, &mut t);
+    assert_eq!(held(&rt), Some(0));
+    press_key_at(&mut rt, Key::Up, &mut t);
+    assert_eq!(held(&rt), Some(2), "it goes round");
+    press_key_at(&mut rt, Key::Text("k".into()), &mut t);
+    assert_eq!(held(&rt), Some(1), "Keep in Space…");
+    press_key_at(&mut rt, Key::Enter, &mut t);
+    assert!(rt.state.history_ui.context.is_none() && matches!(rt.state.history_ui.modal, Some(HistoryModal::KeepInSpace { .. })));
+
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key_at(&mut rt, Key::Escape, &mut t);
+    assert!(rt.state.history_ui.context.is_none() && rt.state.history_active());
+}
+
+/// Near an edge it stays whole inside the page, by its real size.
+#[test]
+fn the_context_menu_stays_inside_the_page() {
+    for size in [(1320.0, 860.0), (720.0, 480.0)] {
+        for one in [true, false] {
+            // The corner of the page, which is where a right click can be at most.
+            let page = find_el(&run_scene("history-context", size, |_| {}).elements(), "history-root").rect;
+            let mut rt = run_scene("history-context", size, |s| {
+                let ctx = s.history_ui.context.as_mut().unwrap();
+                ctx.pos = [page[2] - 2.0, page[3] - 2.0];
+                if !one {
+                    ctx.entries.push(("https://a.example/".into(), "A".into()));
+                }
+            });
+            let mut t = 0.1;
+            settle(&mut rt, &mut t);
+            let els = rt.elements();
+            assert_inside(&format!("{size:?} one: {one}"), find_el(&els, "history-root").rect, find_el(&els, "history-menu").rect);
+        }
     }
 }

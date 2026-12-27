@@ -432,7 +432,7 @@ fn keyboard_escape_layering_and_outside_click_dismiss() {
     click_key(&mut rt, "site-perm-camera");
     assert_eq!(rt.state.site_info.as_ref().unwrap().open_perm, Some(SitePermission::Camera));
     press_key(&mut rt, Key::Down);
-    assert_eq!(rt.state.site_info.as_ref().unwrap().opt_sel, 1);
+    assert_eq!(rt.state.site_info.as_ref().unwrap().options.held(), Some(1));
     press_key(&mut rt, Key::Escape);
     assert!(rt.state.site_info.is_some(), "first Escape closes selector only");
     assert_eq!(rt.state.site_info.as_ref().unwrap().open_perm, None);

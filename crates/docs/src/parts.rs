@@ -125,8 +125,8 @@ pub fn options(l: &Look, w: Width, rows: &[source::Opt]) -> El {
 }
 
 /// The functions a component is put together from, a row each.
-pub fn pieces(l: &Look, w: Width, rows: &[(String, String)]) -> El {
-    let mut table = col().key("pieces-table").w_full().mt(16.0);
+pub fn pieces(l: &Look, w: Width, name: &str, rows: &[(String, String)]) -> El {
+    let mut table = col().key(format!("{name}-table")).w_full().mt(16.0);
     for (name, about) in rows {
         let name = text(name.clone()).key(format!("piece-{name}")).font(TextStyle::new(13.0, 500.0).mono()).color(l.ink).selectable(true);
         let about = prose(l, about, 14.0, l.ink);

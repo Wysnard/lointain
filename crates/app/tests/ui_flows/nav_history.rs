@@ -316,7 +316,7 @@ fn keyboard_arrow_down_navigation_enter_escape_and_a11y_roles() {
     });
     advance(&mut rt, 0.05);
     assert!(rect_of(&rt, "nav-history-popover").is_some());
-    assert_eq!(rt.state.nav_history.open.as_ref().unwrap().selected, Some(0));
+    assert_eq!(rt.state.nav_history.open.as_ref().unwrap().keys.held(), Some(0));
 
     // Verify a11y roles in element tree.
     let els = rt.elements();
@@ -328,7 +328,7 @@ fn keyboard_arrow_down_navigation_enter_escape_and_a11y_roles() {
     // ArrowDown moves selection to row 1, Enter jumps directly to entry 20.
     rt.key(KeyEvent { key: Key::Down, mods: Mods::default() });
     advance(&mut rt, 0.02);
-    assert_eq!(rt.state.nav_history.open.as_ref().unwrap().selected, Some(1));
+    assert_eq!(rt.state.nav_history.open.as_ref().unwrap().keys.held(), Some(1));
     rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
     advance(&mut rt, 0.05);
     assert!(replay.borrow().sent.contains(&Command::NavHistoryJump { tab: tab.0, entry_id: 20 }));

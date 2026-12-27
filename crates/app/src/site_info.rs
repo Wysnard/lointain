@@ -12,6 +12,7 @@
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::menu::MenuItem;
 use lointain_ui::popover::{self, Popover};
@@ -39,7 +40,7 @@ pub enum Step {
 
 /// Live state for an open Site Information & Permissions panel, bound to one tab, one origin,
 /// one privacy boundary, and one monotonic request generation (`req`) to reject stale updates.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SiteInfo {
     pub tab: TabId,
     pub origin: String,
@@ -51,8 +52,8 @@ pub struct SiteInfo {
     pub step: Step,
     /// Permission whose inline `Ask / Allow / Block` selector is currently expanded.
     pub open_perm: Option<SitePermission>,
-    /// Highlighted option index (`0 = Ask`, `1 = Allow`, `2 = Block`) while `open_perm` is open.
-    pub opt_sel: usize,
+    /// The option the keys are on (`0 = Ask`, `1 = Allow`, `2 = Block`) while `open_perm` is open.
+    pub options: ListKeys,
     /// Real permissions reported by CEF (`None` while waiting or if unsupported).
     pub permissions: Option<SitePermissions>,
     /// Real cookie count reported by CEF: `None` = checking, `Some(Some(n))` = count, `Some(None)` = unavailable.
@@ -256,7 +257,7 @@ impl State {
             req,
             step: Step::Overview,
             open_perm: None,
-            opt_sel: 0,
+            options: ListKeys::default(),
             permissions: None,
             cookies: None,
             storage_bytes: None,
@@ -504,7 +505,7 @@ impl State {
         let Some(site) = active_site(self) else { return };
         self.secure.insert(site.tab, secure);
         self.site_info_req = self.site_info_req.wrapping_add(1).max(1);
-        let opt_sel = open_perm
+        let option = open_perm
             .and_then(|p| permissions.map(|ps| ps.get(p)))
             .and_then(|v| PermissionSetting::ALL.iter().position(|&x| x == v))
             .unwrap_or(0);
@@ -518,7 +519,7 @@ impl State {
             req: self.site_info_req,
             step,
             open_perm,
-            opt_sel,
+            options: ListKeys::on(option),
             permissions,
             cookies,
             storage_bytes,
@@ -532,78 +533,52 @@ impl State {
 
 /// Handles keyboard navigation & Escape dismissal while Site Information is open.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(info) = s.site_info.clone() else { return false };
+    let Some(info) = &mut s.site_info else { return false };
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
 
-    match ev.key {
-        Key::Escape => {
-            if let Some(perm) = info.open_perm {
-                if let Some(st) = &mut s.site_info {
-                    st.open_perm = None;
-                }
+    if let Some(perm) = info.open_perm {
+        let items = PermissionSetting::ALL.iter().map(|o| ListItem { words: o.label(), ..ListItem::default() });
+        return match info.options.press(ev, tx.clock(), &List::pull_down(items)) {
+            Hit::Moved(i) => {
+                tx.focus(option_key(PermissionSetting::ALL[i]), true);
+                tx.instant();
+                true
+            }
+            Hit::Pick(i) => {
+                s.set_site_permission(perm, PermissionSetting::ALL[i], tx);
+                tx.focus(format!("site-perm-{}", perm.id()), true);
+                true
+            }
+            Hit::Close => {
+                info.open_perm = None;
                 tx.focus(format!("site-perm-{}", perm.id()), true);
                 tx.animated();
-            } else if info.step == Step::SiteData {
-                if let Some(st) = &mut s.site_info {
-                    st.step = Step::Overview;
-                    st.error = None;
-                }
-                tx.focus("site-data-row", true);
-                tx.animated();
-            } else {
-                s.close_site_info();
-                tx.focus("site-info-button", true);
-                tx.animated();
+                true
             }
-            true
-        }
-        Key::Left if plain && info.open_perm.is_none() && info.step == Step::SiteData => {
-            if let Some(st) = &mut s.site_info {
-                st.step = Step::Overview;
-                st.error = None;
-            }
+            _ => false,
+        };
+    }
+    match ev.key {
+        Key::Escape | Key::Left if info.step == Step::SiteData && (plain || ev.key == Key::Escape) => {
+            info.step = Step::Overview;
+            info.error = None;
             tx.focus("site-data-row", true);
             tx.animated();
             true
         }
-        Key::Down if plain && info.open_perm.is_some() => {
-            let next = (info.opt_sel + 1) % PermissionSetting::ALL.len();
-            if let Some(st) = &mut s.site_info {
-                st.opt_sel = next;
-            }
-            let opt = PermissionSetting::ALL[next];
-            tx.focus(format!("site-perm-opt-{}", opt.label().to_ascii_lowercase()), true);
-            tx.instant();
-            true
-        }
-        Key::Up if plain && info.open_perm.is_some() => {
-            let next = (info.opt_sel + PermissionSetting::ALL.len() - 1) % PermissionSetting::ALL.len();
-            if let Some(st) = &mut s.site_info {
-                st.opt_sel = next;
-            }
-            let opt = PermissionSetting::ALL[next];
-            tx.focus(format!("site-perm-opt-{}", opt.label().to_ascii_lowercase()), true);
-            tx.instant();
-            true
-        }
-        Key::Enter if plain && info.open_perm.is_some() => {
-            if let Some(perm) = info.open_perm {
-                let setting = PermissionSetting::ALL[info.opt_sel % PermissionSetting::ALL.len()];
-                s.set_site_permission(perm, setting, tx);
-                tx.focus(format!("site-perm-{}", perm.id()), true);
-            }
-            true
-        }
-        Key::Text(ref t) if t == " " && plain && info.open_perm.is_some() => {
-            if let Some(perm) = info.open_perm {
-                let setting = PermissionSetting::ALL[info.opt_sel % PermissionSetting::ALL.len()];
-                s.set_site_permission(perm, setting, tx);
-                tx.focus(format!("site-perm-{}", perm.id()), true);
-            }
+        Key::Escape => {
+            s.close_site_info();
+            tx.focus("site-info-button", true);
+            tx.animated();
             true
         }
         _ => false,
     }
+}
+
+/// The key of one choice in a permission's list.
+fn option_key(o: PermissionSetting) -> String {
+    format!("site-perm-opt-{}", o.label().to_ascii_lowercase())
 }
 
 fn perm_icon(p: SitePermission) -> &'static rune::Icon {
@@ -767,10 +742,10 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                                         .permissions
                                         .and_then(|ps| PermissionSetting::ALL.iter().position(|&v| v == ps.get(p)))
                                         .unwrap_or(0);
-                                    st.opt_sel = idx;
+                                    st.options = ListKeys::on(idx);
                                     let opt = PermissionSetting::ALL[idx];
                                     if tx.focus_visible() {
-                                        tx.focus_when_shown(format!("site-perm-opt-{}", opt.label().to_ascii_lowercase()), true);
+                                        tx.focus_when_shown(option_key(opt), true);
                                     }
                                 }
                                 tx.instant();
@@ -830,7 +805,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .border(1.0, l.line);
                     for (idx, opt) in PermissionSetting::ALL.into_iter().enumerate() {
                         let selected = cur == opt;
-                        let highlighted = info.opt_sel == idx;
+                        let highlighted = info.options.held() == Some(idx);
                         // As high as the panel counts on: its window is sized before it is drawn.
                         let opt_row = MenuItem::new(l, opt.label())
                             .checked(selected)
@@ -839,7 +814,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                                 s.set_site_permission(p, opt, tx);
                                 tx.focus(format!("site-perm-{}", p.id()), tx.focus_visible());
                             })
-                            .key(format!("site-perm-opt-{}", opt.label().to_ascii_lowercase()))
+                            .key(option_key(opt))
                             .role("menuitemradio")
                             .checked(selected)
                             .label(format!("{} {}", p.label(), opt.label()))
@@ -1009,7 +984,7 @@ mod tests {
             req: 1,
             step: Step::Overview,
             open_perm: None,
-            opt_sel: 0,
+            options: ListKeys::default(),
             permissions: Some(SitePermissions::default()),
             cookies: None,
             storage_bytes: None,

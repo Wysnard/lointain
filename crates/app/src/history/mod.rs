@@ -26,6 +26,7 @@ use lointain_core::history_sweep::Sweep;
 use lointain_core::session::Gone;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use crate::drag::{Undo, UndoKind};
@@ -83,6 +84,70 @@ pub struct RowContextMenu {
     pub primary_url: String,
     /// Anchor position `[x, y]` in card-local points.
     pub pos: [f32; 2],
+    /// The item the keys or the pointer are on.
+    pub keys: ListKeys,
+}
+
+/// What the context menu offers, in order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ContextAct {
+    Open,
+    Keep,
+    Remove,
+}
+
+impl RowContextMenu {
+    /// Opening is for one page only.
+    fn acts(&self) -> &'static [ContextAct] {
+        use ContextAct::*;
+        if self.entries.len() == 1 { &[Open, Keep, Remove] } else { &[Keep, Remove] }
+    }
+
+    fn words(&self, act: ContextAct) -> String {
+        match act {
+            ContextAct::Open => "Open page".into(),
+            ContextAct::Keep if self.entries.len() > 1 => format!("Keep {} in Space…", self.entries.len()),
+            ContextAct::Keep => "Keep in Space…".into(),
+            ContextAct::Remove => "Remove from history".into(),
+        }
+    }
+}
+
+/// Runs one item of the open context menu, which closes.
+fn run_context(s: &mut State, act: ContextAct, tx: &mut Tx) {
+    let Some(ctx) = s.history_ui.context.take() else { return };
+    match act {
+        ContextAct::Open => {
+            s.open_new_tab(&ctx.primary_url);
+        }
+        ContextAct::Keep => s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries: ctx.entries }),
+        ContextAct::Remove => {
+            let urls: Vec<String> = ctx.entries.into_iter().map(|(url, _)| url).collect();
+            if urls.len() > 1 {
+                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
+            } else {
+                s.remove_history_urls(urls);
+            }
+        }
+    }
+    tx.animated();
+}
+
+/// Every key while the context menu is open.
+fn on_context_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(ctx) = &mut s.history_ui.context else { return false };
+    let acts = ctx.acts();
+    let words: Vec<String> = acts.iter().map(|a| ctx.words(*a)).collect();
+    match ctx.keys.press(ev, tx.clock(), &List::menu(words.iter().map(|w| ListItem { words: w, ..ListItem::default() }))) {
+        Hit::Moved(_) => tx.instant(),
+        Hit::Pick(i) => run_context(s, acts[i], tx),
+        Hit::Close => {
+            s.history_ui.context = None;
+            tx.animated();
+        }
+        _ => {}
+    }
+    true
 }
 
 /// Active modal dialog inside the History tab.
@@ -177,9 +242,8 @@ pub struct HistoryUi {
     pub selected: HashMap<String, Picked>,
     pub listing: Listing,
     pub clear_count: Option<ClearCount>,
-    pub filters_open: bool,
-    /// Keyboard-highlighted option index inside the open toolbar dropdown menu.
-    pub menu_sel: Option<usize>,
+    /// The Filters menu of a narrow pane, while it is open.
+    pub filters: Option<ListKeys>,
     pub context: Option<RowContextMenu>,
     pub modal: Option<HistoryModal>,
     /// The rows under the pointer and with the keyboard, by element key.
@@ -208,8 +272,7 @@ impl Default for HistoryUi {
             selected: HashMap::new(),
             listing: Listing::default(),
             clear_count: None,
-            filters_open: false,
-            menu_sel: None,
+            filters: None,
             context: None,
             modal: None,
             hovered_row: None,
@@ -230,8 +293,7 @@ impl HistoryUi {
         self.sort = HistorySort::MostRecent;
         self.group = HistoryGroup::ByDate;
         self.selected.clear();
-        self.filters_open = false;
-        self.menu_sel = None;
+        self.filters = None;
         self.context = None;
         self.scroll_y.set(0.0);
         self.pending_scroll = Some(0.0);
@@ -435,7 +497,7 @@ impl State {
         let removed = self.take_history(gone);
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.filters_open = false;
+        self.history_ui.filters = None;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         let note = "Removed from history".to_string();
@@ -485,7 +547,7 @@ impl State {
         }
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.filters_open = false;
+        self.history_ui.filters = None;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         if added_any {
@@ -516,7 +578,7 @@ impl State {
         }
         self.history_ui.modal = None;
         self.history_ui.context = None;
-        self.history_ui.filters_open = false;
+        self.history_ui.filters = None;
         self.history_ui.selected.clear();
         self.history_ui.multi = false;
         self.undo = Some(snap);
@@ -644,106 +706,30 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.history_active() {
         return false;
     }
-    if s.history_ui.filters_open {
+    if let Some(keys) = &mut s.history_ui.filters {
         let entries = filter_entries();
-        let count = entries.len();
-        match ev.key {
-            Key::Escape => {
-                s.history_ui.filters_open = false;
-                s.history_ui.menu_sel = None;
+        let items = entries.iter().map(|e| ListItem { words: e.label(), ..ListItem::default() });
+        match keys.press(ev, tx.clock(), &List::pull_down(items)) {
+            Hit::Moved(i) => {
+                tx.focus(entries[i].key(), true);
+                tx.scroll_into_view(entries[i].key());
+                tx.instant();
+                return true;
+            }
+            Hit::Pick(i) => {
+                pick_filter(s, entries[i], tx);
+                return true;
+            }
+            Hit::Close => {
+                s.history_ui.filters = None;
                 tx.focus("history-filters-btn", true);
                 tx.animated();
                 return true;
-            }
-            Key::Down if count > 0 => {
-                let next = match s.history_ui.menu_sel {
-                    None => 0,
-                    Some(i) => (i + 1) % count,
-                };
-                s.history_ui.menu_sel = Some(next);
-                let key = entries[next].key();
-                tx.focus(key.clone(), true);
-                tx.scroll_into_view(key);
-                tx.instant();
-                return true;
-            }
-            Key::Up if count > 0 => {
-                let next = match s.history_ui.menu_sel {
-                    None => count - 1,
-                    Some(i) => (i + count - 1) % count,
-                };
-                s.history_ui.menu_sel = Some(next);
-                let key = entries[next].key();
-                tx.focus(key.clone(), true);
-                tx.scroll_into_view(key);
-                tx.instant();
-                return true;
-            }
-            Key::Tab if count > 0 => {
-                let next = if ev.mods.shift {
-                    match s.history_ui.menu_sel {
-                        None => count - 1,
-                        Some(i) => (i + count - 1) % count,
-                    }
-                } else {
-                    match s.history_ui.menu_sel {
-                        None => 0,
-                        Some(i) => (i + 1) % count,
-                    }
-                };
-                s.history_ui.menu_sel = Some(next);
-                let key = entries[next].key();
-                tx.focus(key.clone(), true);
-                tx.scroll_into_view(key);
-                tx.instant();
-                return true;
-            }
-            Key::Home if count > 0 => {
-                s.history_ui.menu_sel = Some(0);
-                let key = entries[0].key();
-                tx.focus(key.clone(), true);
-                tx.scroll_into_view(key);
-                tx.instant();
-                return true;
-            }
-            Key::End if count > 0 => {
-                let last = count - 1;
-                s.history_ui.menu_sel = Some(last);
-                let key = entries[last].key();
-                tx.focus(key.clone(), true);
-                tx.scroll_into_view(key);
-                tx.instant();
-                return true;
-            }
-            Key::Enter => {
-                if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
-                    apply_menu_entry(s, entries[i]);
-                    s.history_ui.filters_open = false;
-                    s.history_ui.menu_sel = None;
-                    tx.focus("history-filters-btn", true);
-                    tx.animated();
-                    return true;
-                }
-            }
-            Key::Text(ref t) if t == " " => {
-                if let Some(i) = s.history_ui.menu_sel.filter(|&i| i < count) {
-                    apply_menu_entry(s, entries[i]);
-                    s.history_ui.filters_open = false;
-                    s.history_ui.menu_sel = None;
-                    tx.focus("history-filters-btn", true);
-                    tx.animated();
-                    return true;
-                }
             }
             _ => {}
         }
     }
     if ev.key == Key::Escape {
-        if std::mem::take(&mut s.history_ui.filters_open) {
-            s.history_ui.menu_sel = None;
-            tx.animated();
-            return true;
-        }
         if s.history_ui.context.take().is_some() {
             tx.animated();
             return true;
@@ -769,11 +755,12 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         && let Some((url, title)) = s.history_ui.focused()
     {
         let entries = s.history_batch_for(&url, &title);
-        s.history_ui.filters_open = false;
+        s.history_ui.filters = None;
         s.history_ui.context = Some(RowContextMenu {
             entries,
             primary_url: url,
             pos: [220.0, 148.0],
+            keys: ListKeys::on(0),
         });
         tx.animated();
         return true;
@@ -788,6 +775,14 @@ fn ensure_history_active(s: &mut State) {
             s.select(id);
         }
     }
+}
+
+/// Picks a filter in the open menu, which closes.
+fn pick_filter(s: &mut State, entry: MenuEntry, tx: &mut Tx) {
+    apply_menu_entry(s, entry);
+    s.history_ui.filters = None;
+    tx.focus("history-filters-btn", tx.focus_visible());
+    tx.animated();
 }
 
 fn apply_menu_entry(s: &mut State, entry: MenuEntry) {

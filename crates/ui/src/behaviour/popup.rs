@@ -52,27 +52,32 @@ impl Popup {
         self
     }
 
+    /// `card` in its place, there at once and gone at once. Mounting and closing it is the
+    /// caller's: for a card that takes every press itself, such as a `Menu`.
+    pub fn place(self, card: El) -> El {
+        let card = card.transition(Transition::none()).anchored_fit(self.anchor, Side::Bottom, Align::Start, self.gap);
+        let card = if self.within.is_empty() { card } else { card.anchored_in(self.within) };
+        match self.margin {
+            Some(m) => card.anchored_margin(m),
+            None => card,
+        }
+    }
+
     /// `opener` with `card` floating by it. `close` runs for Escape and for a press elsewhere. The
     /// focus goes back to the opener when the card goes with the focus in it.
     pub fn mount<S: 'static>(self, opener: El, card: El, close: impl Fn(&mut S, Why, &mut Tx) + Copy + 'static) -> El {
-        let card = card
-            .key(format!("{}-menu", self.key))
-            // It is asked for, so it is there at once and gone at once.
-            .transition(Transition::none())
-            .anchored_fit(self.anchor.clone(), Side::Bottom, Align::Start, self.gap)
-            .focus_return(self.anchor.clone())
+        let (key, anchor) = (self.key.clone(), self.anchor.clone());
+        let card = self
+            .place(card)
+            .key(format!("{key}-menu"))
+            .focus_return(anchor.clone())
             .on_escape(move |s: &mut S, tx: &mut Tx| close(s, Why::Escape, tx));
-        let card = if self.within.is_empty() { card } else { card.anchored_in(self.within) };
-        let card = match self.margin {
-            Some(m) => card.anchored_margin(m),
-            None => card,
-        };
         let away = el()
-            .key(format!("{}-away", self.key))
+            .key(format!("{key}-away"))
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .anchored_backdrop(self.anchor)
+            .anchored_backdrop(anchor)
             .on_press(move |s: &mut S, tx: &mut Tx| close(s, Why::Away, tx));
         opener.portal(MENUS, away).portal(MENUS, card)
     }

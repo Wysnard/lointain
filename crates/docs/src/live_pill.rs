@@ -10,7 +10,8 @@ use lointain_core::agent_row::elapsed;
 use lointain_core::agent_task::Outcome;
 use lointain_ui::agent_pill::{self, AgentPill};
 use lointain_ui::button::Button;
-use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::folder_row::FolderRow;
+use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::{Look, bar, icons};
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, row, text};
 
@@ -552,8 +553,8 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
             Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(bar::icon_ink(l))),
-            Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", page_icon(l)),
-            Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, page_icon(l)),
+            Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
+            Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
         let number = matches!(row, Row::Page(_)).then(|| number(&rows, i));
         let row = *row;
@@ -623,18 +624,13 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
     Some(agent_pill::lifted(l, agent_pill::shell(l, held), shape == Shape::Card).key("pill-box").role(role).label("Your agent").on_press(|_: &mut Docs, tx: &mut Tx| tx.live_only()))
 }
 
-fn page_icon(l: &Look) -> El {
-    sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0)
-}
-
 fn tab(v: &LivePill, l: &Look, title: &str, page: Option<usize>) -> El {
     let on = v.page == page;
-    let r = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control)
-        .child(sidebar::tab_body(page_icon(l), title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, if on { TitleInk::Strong } else { TitleInk::Rest })).pl(6.0));
-    let r = sidebar::tab_row_fill(r, l, if on { RowFill::Active } else { RowFill::Rest });
+    let line = TabRow::new(l).active(on);
+    let r = line.view([line.title(tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0), title).pl(6.0)]);
     let key = page.map_or("pill-tab-yours".to_string(), |p| format!("pill-tab-{p}"));
     let r = r.key(key).role("tab").label(title.to_string()).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.page = page));
-    sidebar::tab_cell(r, false, page.is_some())
+    tab_row::cell(r, false, page.is_some())
 }
 
 /// The tabs, the agent's in its folder.
@@ -644,8 +640,8 @@ fn side(v: &LivePill, l: &Look) -> El {
     if v.front().phase.is_none() || v.here().is_some() {
         let sc = v.front().script();
         let tabs = sc.pages[..v.seen()].iter().enumerate().map(|(i, p)| tab(v, l, p.0, Some(i))).collect();
-        let name = sidebar::tab_row(l.t.layout.row_height, l.t.radius.control).child(sidebar::folder_body(l, sc.folder, None, true, false));
-        c = c.child(sidebar::tab_cell(name, false, false)).child(sidebar::folder_tabs(l, tabs, None));
+        let folder = FolderRow::new(l).open(true);
+        c = c.child(tab_row::cell(folder.view([folder.name(sc.folder)]), false, false)).child(folder.tabs(tabs));
     }
     c
 }

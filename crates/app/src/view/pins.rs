@@ -7,7 +7,7 @@ use crate::look::{Edges, Look};
 use crate::state::State;
 
 use super::{audio_button, favicon, hand, pointer_at_sidebar_edge, sidebar_on_right};
-use lointain_ui::sidebar as ui_sidebar;
+use lointain_ui::pin_tile::{self, PinTile};
 
 /// Distance before the sidebar's page-side edge at which a horizontal drag transitions into split
 /// pull-out mode. Strictly inside the 10pt outer padding so tab rows, pins, and space dots have
@@ -214,7 +214,7 @@ pub(super) fn pins(s: &State, l: &Look) -> Option<El> {
             }
         }
     }
-    let pins = ui_sidebar::pins(s.theme.layout.sidebar_width).key("pins").children(cells);
+    let pins = pin_tile::pins(s.theme.layout.sidebar_width).key("pins").children(cells);
     // Its drop area reaches down into the gap above the divider. The slot comes from the grid at
     // rest (the cells' padding is 3 outside the zone), not from tiles sliding to make room.
     // `instant_changes` when a split is active so the split controls header never collides with
@@ -258,24 +258,37 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     let chosen = s.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id));
     let hovered = s.hovered == Some(id);
     let focused = s.focused_tab == Some(id);
+    let look = PinTile::new(l).active(active).chosen(chosen).asleep(resting).has_keys(s.sidebar_keys.on_tab(id)).private(s.b.in_private().then(|| crate::private::mark(l)));
     let audio_ind = s.audio.indicator(s, id);
     let center_el = if let Some(ind) = audio_ind {
         let (btn_sz, ic_sz) = if half { (20.0, 14.0) } else { (24.0, 15.0) };
         audio_button(s, l, id, ind, btn_sz, ic_sz, format!("pin-audio-{}", id.0))
     } else {
-        let mut fav = favicon(s, l, id, 20.0);
-        if resting {
-            fav = fav.opacity(0.45);
-        }
-        fav
+        look.icon(favicon(s, l, id, 20.0))
     };
-    let mut tile = row()
+    let number = crate::tab_numbers::of(s, id).map(|keys| look.number(&keys));
+    let close = (!half && t.open && (hovered || focused || chosen) && s.drag.is_none()).then(|| {
+        look.close()
+            .key(format!("pin-close-{}", id.0))
+            .role("button")
+            .label("Close tab")
+            .focusable(true)
+            .press_on_return()
+            .on_press(move |s: &mut State| s.close(id))
+    });
+    let parts = [Some(center_el), number, close];
+    let tile = if half {
+        let shell = row().center().children(parts.into_iter().flatten().collect::<Vec<_>>()).w(0.0).grow(1.0).h_full().radius((s.theme.radius.control - 1.0).max(2.0)).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
+        look.dress(shell, if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.52) })
+    } else {
+        look.view(parts)
+    };
+    let mut tile = tile
         .key(format!("pin-{}", id.0))
         .role("tab")
         .label(label)
         .focusable(true)
         .press_on_return()
-        .center()
         .cursor(hand(s, Cursor::Pointer))
         .on_hover_change(move |s: &mut State, on, tx| {
             if on {
@@ -304,22 +317,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
             }
         })
         .on_press(move |s: &mut State| s.select(id))
-        .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("pin-{}", id.0), tx))
-        .child(center_el);
-    if let Some(keys) = crate::tab_numbers::of(s, id) {
-        tile = tile.child(ui_sidebar::pin_number(l, &keys));
-    }
-    if !half && t.open && (hovered || focused || chosen) && s.drag.is_none() {
-        tile = tile.child(
-            ui_sidebar::pin_close(l)
-                .key(format!("pin-close-{}", id.0))
-                .role("button")
-                .label("Close tab")
-                .focusable(true)
-                .press_on_return()
-                .on_press(move |s: &mut State| s.close(id)),
-        );
-    }
+        .on_secondary_press_local(move |s: &mut State, p, tx| s.open_tab_menu(id, p, format!("pin-{}", id.0), tx));
     let needs_hover_anchor = !half && s.hover_preview.needs_anchor(id);
     if chosen || needs_hover_anchor {
         tile = tile.on_layout(move |s: &mut State, rect: [f32; 4]| {
@@ -335,21 +333,6 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
             }
         });
     }
-    tile = if half {
-        tile.w(0.0).grow(1.0).h_full().radius((s.theme.radius.control - 1.0).max(2.0)).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l))
-    } else {
-        ui_sidebar::pin_tile(tile, l, s.theme.radius.control, resting)
-    };
-    if active {
-        tile = ui_sidebar::pin_active(tile, l, s.b.in_private().then(|| crate::private::mark(l)));
-    } else if chosen {
-        tile = ui_sidebar::pin_chosen(tile, l);
-    } else {
-        tile = tile.hover_fill(if half && !l.dark { Color::WHITE.alpha(0.52) } else { ui_sidebar::pin_hover(l) });
-    }
-    if s.sidebar_keys.on_tab(id) {
-        tile = ui_sidebar::keys_on(tile, l, active);
-    }
     if s.dragging() == Some(id) {
         tile = tile.opacity(0.35);
     }
@@ -359,7 +342,7 @@ fn pin_tile(s: &State, l: &Look, id: TabId, active: bool, half: bool) -> El {
     if half {
         return tile;
     }
-    let cell = ui_sidebar::pin_cell(tile).key(format!("pin-cell-{}", id.0));
+    let cell = pin_tile::pin_cell(tile).key(format!("pin-cell-{}", id.0));
     // The tile a drop just pinned takes the slot's place in the same frame the slot goes: the
     // snap of the moment. (An entry animation here started near invisible and read as a fade.)
     // Rune fades new tiles in by default, so the landed one says it wants no transition.
@@ -388,7 +371,7 @@ fn pin_slot(s: &State, l: &Look) -> El {
             }
         });
     // It goes at once when the tab lands (no fade): the tile takes its place in the same frame.
-    ui_sidebar::pin_cell(slot).key("pin-slot").transition(Transition::none())
+    pin_tile::pin_cell(slot).key("pin-slot").transition(Transition::none())
 }
 
 /// True when the pointer has reached the sidebar's page-side boundary to pull a tab out toward
@@ -703,5 +686,5 @@ fn pin_pair(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>
         });
     }
     // One grid cell, as wide as a pinned tab's, so the pins' drop places stay where they are.
-    ui_sidebar::pin_cell(pair).key(format!("pin-cell-{}", sp.a.0))
+    pin_tile::pin_cell(pair).key(format!("pin-cell-{}", sp.a.0))
 }

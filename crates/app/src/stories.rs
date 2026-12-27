@@ -12,7 +12,10 @@ use lointain_ui::behaviour::MENUS;
 use lointain_ui::dropdown::{Choice, Dropdown, OpenMenu};
 use lointain_ui::field::Field;
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
-use lointain_ui::sidebar::{RowFill, TitleInk};
+use lointain_ui::folder_row::{self, FolderRow};
+use lointain_ui::pin_tile::PinTile;
+use lointain_ui::space_dot::{SPACE_SIDE, SpaceDot};
+use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::{Look, bar, icons, sidebar};
 use rune::{App, AppSpec, Cx, El, Icon, Playground, Story, TextEdit, Tx, col, el, icon, row, text};
@@ -119,10 +122,10 @@ fn horizontal_list() -> Story<Shown> {
     const GAP: Knob = Knob::new("Gap", 0.0, 12.0, 0.0).step(1.0);
     const GROUPS: &[Group] = &[Group::new("Horizontal list", "horizontal-list", &[ITEMS, ROOM, GAP]), AROUND];
     fn fit(s: &Shown) -> Fit {
-        Fit::with_arrows(s.pick(&ITEMS), s.knobs.get(&ROOM), sidebar::SPACE_SIDE, s.knobs.get(&GAP))
+        Fit::with_arrows(s.pick(&ITEMS), s.knobs.get(&ROOM), SPACE_SIDE, s.knobs.get(&GAP))
     }
     story("Lists/Horizontal list", "", GROUPS, |s, l| {
-        let dots = (0..s.pick(&ITEMS)).map(|i| sidebar::space_button(sidebar::space_dot(l, lointain_ui::color(l.t.space_color(i)), false, false)).key(format!("dot-{i}")));
+        let dots = (0..s.pick(&ITEMS)).map(|i| SpaceDot::new(l, lointain_ui::color(l.t.space_color(i))).view().key(format!("dot-{i}")));
         let live = HorizontalList::new(l, "list", "dots", fit(s), &s.list).items(dots).on_move(|s: &mut Shown, what, tx| {
             let fit = fit(s);
             s.list.go(fit, what, false, tx)
@@ -136,30 +139,11 @@ fn horizontal_list() -> Story<Shown> {
 fn tab_row() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Tab row", "tab-row", &[FILL, KEYS_ON, NO_PAGE, WIDTH]), AROUND];
     story("Lists/Tab row", "Rust async book", GROUPS, |s, l| {
-        let fill = [RowFill::Rest, RowFill::Active, RowFill::Chosen, RowFill::Highlighted][s.pick(&FILL)];
-        let active = fill == RowFill::Active;
-        let asleep = s.on(&NO_PAGE) && !active;
-        let ink = if asleep {
-            TitleInk::Dim
-        } else if active {
-            TitleInk::Strong
-        } else {
-            TitleInk::Rest
-        };
-        let mut lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        if asleep {
-            lead = lead.opacity(0.48);
-        }
-        let t = s.theme();
-        let mut r = sidebar::tab_row_fill(sidebar::tab_row(t.layout.row_height, t.radius.control), l, fill)
-            .child(sidebar::mark_spacer())
-            .child(sidebar::tab_body(lead, s.title, sidebar::title_font(l, active), sidebar::title_ink(l, ink)));
-        if active {
-            r = r.child(sidebar::close_button(l, &icons::CLOSE, true));
-        }
-        if s.on(&KEYS_ON) {
-            r = sidebar::keys_on(r, l, active);
-        }
+        let state = s.pick(&FILL);
+        let active = state == 1;
+        let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
+        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let r = line.view([Some(line.no_mark()), Some(line.title(icon, s.title)), active.then(|| line.close())]);
         on(l.frame, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
@@ -186,33 +170,26 @@ fn folder() -> Story<Shown> {
         let (open, state) = (s.on(&OPEN), s.pick(&HEADER));
         let pages = &PAGES[..s.pick(&TABS)];
         let own = s.pick(&OWN).checked_sub(1).map(|hue| lointain_ui::color(t.space_color(hue)));
-        let shell = || sidebar::tab_row(t.layout.row_height, t.radius.control);
-
-        let fill = if state == 2 { RowFill::Highlighted } else { RowFill::Rest };
-        let mut header = sidebar::tab_row_fill(shell(), l, fill).child(sidebar::folder_body(l, s.title, own, open, state > 0));
-        if state > 0 {
-            header = header.child(sidebar::folder_more(l));
-        }
-        if !open && !pages.is_empty() {
-            let shown = sidebar::peek_shown(s.title, pages.len(), s.knobs.get(&WIDTH));
-            let icons = pages[..shown].iter().map(|p| sidebar::page_letter(l, p, l.space, sidebar::PEEK_ICON)).collect();
-            header = header.child(sidebar::folder_peek(l, icons, pages.len() - shown));
-        }
-        if s.on(&KEYS_ON) {
-            header = sidebar::keys_on(header, l, false);
-        }
+        let line = FolderRow::new(l).colour(own).open(open).pointed(state == 1).chosen(state == 2).has_keys(s.on(&KEYS_ON));
+        let peek = (!open && !pages.is_empty()).then(|| {
+            let shown = folder_row::peek_shown(s.title, pages.len(), s.knobs.get(&WIDTH));
+            let icons = pages[..shown].iter().map(|p| folder_row::page_letter(l, p, l.space, folder_row::PEEK_ICON)).collect();
+            line.peek(icons, pages.len() - shown)
+        });
+        let header = line.view([Some(line.name(s.title)), (state > 0).then(|| line.more()), peek]);
         let fold = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&OPEN, if open { 0.0 } else { 1.0 });
         let header = header.key("folder").role("button").label(s.title).expanded(open).on_press(fold);
 
         let page = |title: &&str| {
-            let body = sidebar::tab_body(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), *title, sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Rest));
-            sidebar::tab_cell(sidebar::tab_row_fill(shell(), l, RowFill::Rest).child(sidebar::mark_spacer()).child(body), false, true)
+            let tab = TabRow::new(l);
+            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            tab_row::cell(tab.view([tab.no_mark(), tab.title(icon, *title)]), false, true)
         };
-        let block = col().w_full().child(sidebar::tab_cell(header, false, false));
+        let block = col().w_full().child(tab_row::cell(header, false, false));
         let block = match (open, pages.is_empty()) {
             (false, _) => block,
-            (true, true) => block.child(sidebar::folder_empty(l, false)),
-            (true, false) => block.child(sidebar::folder_tabs(l, pages.iter().map(page).collect(), own)),
+            (true, true) => block.child(line.empty()),
+            (true, false) => block.child(line.tabs(pages.iter().map(page).collect())),
         };
         on(l.frame, s.knobs.get(&WIDTH), block)
     })
@@ -242,19 +219,8 @@ fn tile() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Tile", "pinned-tile", &[TILE, KEYS_ON]), AROUND];
     story("Lists/Tile", "", GROUPS, |s, l| {
         let state = s.pick(&TILE);
-        let mut glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
-        if state == 3 {
-            glyph = glyph.opacity(0.45);
-        }
-        let mut tile = sidebar::pin_tile(row().center().child(glyph), l, s.theme().radius.control, state == 3);
-        tile = match state {
-            1 => sidebar::pin_active(tile, l, l.dark.then(|| crate::private::mark(l))),
-            2 => sidebar::pin_chosen(tile, l),
-            _ => tile.hover_fill(sidebar::pin_hover(l)),
-        };
-        if s.on(&KEYS_ON) {
-            tile = sidebar::keys_on(tile, l, state == 1);
-        }
+        let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark.then(|| crate::private::mark(l)));
+        let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
         on(l.frame, 72.0, tile)
     })
     .variant("At rest", |_| {})

@@ -4,6 +4,7 @@
 use lointain_core::url;
 use lointain_core::TabId;
 use lointain_ui::button::IconButton;
+use lointain_ui::folder_row::{FolderRow, PEEK_ICON, page_letter, peek_shown};
 use lointain_ui::window_buttons::{self, WindowButtons};
 use rune::{Color, Cursor, Cx, El, Tx, col, el, icon, row, spacer, text};
 
@@ -539,13 +540,12 @@ fn nav_sidebar_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::na
 
 /// A page's icon, or a globe on the space colour when it gave none.
 pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
-    own_icon(s, l, id, size).unwrap_or_else(|| lointain_ui::sidebar::page_icon(l, &icons::GLOBE, page_colour(s, l, id), size))
+    own_icon(s, l, id, size).unwrap_or_else(|| lointain_ui::tab_row::page_icon(l, &icons::GLOBE, page_colour(s, l, id), size))
 }
 
 /// The end of a closed folder's row: its first pages' icons, as many as leave the name its room in a
 /// row `room` wide, and how many more there are. `None` for a folder with no tab.
-pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, room: f32) -> Option<El> {
-    use lointain_ui::sidebar::{PEEK_ICON, folder_peek, page_letter, peek_shown};
+pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, line: FolderRow, room: f32) -> Option<El> {
     if f.tabs.is_empty() {
         return None;
     }
@@ -556,7 +556,7 @@ pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, room: 
             page_letter(l, &site, page_colour(s, l, id), PEEK_ICON)
         })
     };
-    Some(folder_peek(l, f.tabs[..shown].iter().map(icon).collect(), f.tabs.len() - shown))
+    Some(line.peek(f.tabs[..shown].iter().map(icon).collect(), f.tabs.len() - shown))
 }
 
 /// What a closed folder holds, in words: "Dolomites, Alta Via 1 maps and 3 more".

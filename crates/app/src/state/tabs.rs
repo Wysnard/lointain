@@ -55,7 +55,7 @@ impl State {
                     self.settings.sync_from(&self.config);
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
-                    self.history_ui.filters_open = false;
+                    self.history_ui.filters = None;
                     self.open_menu.close();
                     self.history_ui.context = None;
                     self.queue_history_scroll_restore();
@@ -125,7 +125,7 @@ impl State {
                 self.settings.sync_from(&self.config);
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(t) {
-                self.history_ui.filters_open = false;
+                self.history_ui.filters = None;
                 self.open_menu.close();
                 self.history_ui.context = None;
                 self.queue_history_scroll_restore();
@@ -242,7 +242,7 @@ impl State {
                 t.title = "History".into();
                 t.loading = false;
             }
-            self.history_ui.filters_open = false;
+            self.history_ui.filters = None;
             self.open_menu.close();
             self.history_ui.context = None;
             self.queue_history_scroll_restore();
@@ -345,7 +345,7 @@ impl State {
                 self.settings.sync_from(&self.config);
                 self.engine.send(Command::FocusUi);
             } else if self.is_history_tab(id) {
-                self.history_ui.filters_open = false;
+                self.history_ui.filters = None;
                 self.open_menu.close();
                 self.history_ui.context = None;
                 self.queue_history_scroll_restore();
@@ -819,7 +819,7 @@ impl State {
                     self.settings.sync_from(&self.config);
                     self.engine.send(Command::FocusUi);
                 } else if self.is_history_tab(t) {
-                    self.history_ui.filters_open = false;
+                    self.history_ui.filters = None;
                     self.open_menu.close();
                     self.history_ui.context = None;
                     self.queue_history_scroll_restore();

@@ -2,6 +2,7 @@
 //! is now.
 
 use lointain_ui::bar::{self, ResultRow};
+use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use lointain_ui::card::{Card, ControlRow, EmptyState};
 use lointain_ui::code::{CodeBlock, Lang};
@@ -9,16 +10,20 @@ use lointain_ui::color_picker::{ColorPicker, Picked, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
+use lointain_ui::folder_row::{self, FolderRow, PEEK_ICON};
 use lointain_ui::horizontal_list::{Fit, HorizontalList, ListScroll};
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
 use lointain_ui::labels::{Badge, Dot, Message};
-use lointain_ui::menu::{self, MenuItem};
+use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::notice::Notice;
+use lointain_ui::pin_tile::PinTile;
 use lointain_ui::popover::Popover;
-use lointain_ui::sidebar::{self, RowFill, TitleInk};
+use lointain_ui::sidebar;
+use lointain_ui::space_dot::{self, SPACE_SIDE, SpaceDot};
+use lointain_ui::tab_row::TabRow;
 use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, color, icons};
-use rune::{Cursor, El, TextEdit, Tx, col, icon, row, text};
+use rune::{Cursor, El, KeyEvent, TextEdit, Tx, col, icon, row, text};
 
 use crate::{Docs, pages};
 use crate::live_bar::{self, LiveBar};
@@ -59,6 +64,8 @@ pub struct Play {
     pub colour: Picked,
     pub kept: String,
     error: bool,
+    /// The right-click menu's keys, while it is open.
+    context: Option<ListKeys>,
     pub presses: u32,
     /// The lines of its code that the last change wrote.
     pub lit: Vec<usize>,
@@ -733,27 +740,15 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     // On screen to begin with. A tab on screen is never asleep.
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
-    let ink = if on { TitleInk::Strong } else if asleep { TitleInk::Dim } else { TitleInk::Rest };
-    let mark = if p.icon { sidebar::mark_button(l, sidebar::kept_glyph(l, sidebar::glyph_ink(l), false, asleep)).label("Stop keeping") } else { sidebar::mark_spacer() };
-    let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)).opacity(if asleep { 0.48 } else { 1.0 });
-    let r = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, if on { RowFill::Active } else { RowFill::Rest });
-    let mut r = r.child(mark).child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, on), sidebar::title_ink(l, ink)));
-    if p.keys {
-        r = r.child(sidebar::tab_number(l, "⌘3"));
-    } else if on {
-        r = r.child(sidebar::close_button(l, if p.icon { &icons::MINUS } else { &icons::CLOSE }, true).label("Close tab"));
-    }
-    let (fill, ink) = (format!("sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::{})", if on { "Active" } else { "Rest" }), format!("TitleInk::{ink:?}"));
-    let body = format!(".child(sidebar::tab_body(lead, \"Rust async book\", sidebar::title_font(l, {on}), sidebar::title_ink(l, {ink})))");
+    let line = TabRow::new(l).active(on).asleep(asleep).kept(p.icon);
+    let mark = if p.icon { line.kept_mark(None).label("Stop keeping") } else { line.no_mark() };
+    let glyph = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+    let end = if p.keys { Some(line.number("⌘3")) } else { on.then(|| line.close().label("Close tab")) };
+    let state = chain("let row = TabRow::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.icon, ".kept(true)")]);
+    let parts = [Some(if p.icon { "row.kept_mark(None)" } else { "row.no_mark()" }), Some("row.title(icon, \"Rust async book\")"), if p.keys { Some("row.number(\"⌘3\")") } else { on.then_some("row.close()") }];
     Shown {
-        live: r.key("play-live").w(248.0),
-        code: chain(fill, &[
-            (p.icon, ".child(sidebar::mark_button(l, sidebar::kept_glyph(l, ink, lit, dim)))"),
-            (!p.icon, ".child(sidebar::mark_spacer())"),
-            (true, &body),
-            (p.keys, ".child(sidebar::tab_number(l, \"⌘3\"))"),
-            (on && !p.keys, if p.icon { ".child(sidebar::close_button(l, &icons::MINUS, true))" } else { ".child(sidebar::close_button(l, &icons::CLOSE, true))" }),
-        ]),
+        live: line.view([Some(mark), Some(line.title(glyph, "Rust async book")), end]).key("play-live").w(248.0),
+        code: format!("{state};\nrow.view([{}])", parts.into_iter().flatten().collect::<Vec<_>>().join(", ")),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
@@ -764,26 +759,110 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     }
 }
 
+pub fn folder(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let own = p.icon.then(|| color("#8CCB9B"));
+    let line = FolderRow::new(l).colour(own).open(p.open).pointed(p.on);
+    let peek = (!p.open).then(|| line.peek(["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON)).into(), 2));
+    let header = line.view([Some(line.name("Trips")), p.on.then(|| line.more()), peek]);
+    let header = header.key("play-live").role("button").label("Trips").expanded(p.open).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(|s: &mut Docs, _: &mut Tx| s.play.open = !s.play.open);
+    let under = p.open.then(|| {
+        let tab = |title: &str| {
+            let row = TabRow::new(l);
+            lointain_ui::tab_row::cell(row.view([row.no_mark(), row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
+        };
+        line.tabs(vec![tab("Trains"), tab("Huts")])
+    });
+    let state = chain("let folder = FolderRow::new(l)".into(), &[(p.icon, ".colour(Some(green))"), (p.open, ".open(true)"), (p.on, ".pointed(true)")]);
+    let parts = [Some("folder.name(\"Trips\")"), p.on.then_some("folder.more()"), (!p.open).then_some("folder.peek(icons, 2)")];
+    let tabs = if p.open { "\nfolder.tabs(rows)" } else { "" };
+    Shown {
+        live: col().w(248.0).child(header).children(under),
+        code: format!("{state};\nfolder.view([{}]){tabs}", parts.into_iter().flatten().collect::<Vec<_>>().join(", ")),
+        choices: vec![],
+        switches: vec![
+            flip(l, "Open", p.open, |p| p.open = !p.open),
+            flip(l, "Own colour", p.icon, |p| p.icon = !p.icon),
+            flip(l, "Pointed at", p.on, |p| p.on = !p.on),
+        ],
+    }
+}
+
 pub fn tile(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
-    let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)).opacity(if asleep { 0.45 } else { 1.0 });
-    let inside = row().center().child(glyph);
-    let inside = if p.keys { inside.child(sidebar::pin_number(l, "⌘1")) } else { inside };
-    let t = sidebar::pin_tile(inside, l, 8.0, asleep);
-    let t = if on { sidebar::pin_active(t, l, None) } else { t.hover_fill(sidebar::pin_hover(l)) };
-    let inside = if p.keys { "let inside = row().center().child(icon).child(sidebar::pin_number(l, \"⌘1\"));" } else { "let inside = row().center().child(icon);" };
-    let tile = format!("sidebar::pin_tile(inside, l, 8.0, {})", if asleep { "resting" } else { "false" });
-    let tile = if on { format!("sidebar::pin_active({tile}, l, None)") } else { format!("{tile}.hover_fill(sidebar::pin_hover(l))") };
+    let tile = PinTile::new(l).active(on).asleep(asleep);
+    let glyph = tile.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)));
+    let state = chain("let tile = PinTile::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)")]);
     Shown {
-        live: t.key("play-live").w(72.0),
-        code: format!("{inside}\n{tile}"),
+        live: tile.view([Some(glyph), p.keys.then(|| tile.number("⌘1"))]).key("play-live").w(72.0),
+        code: format!("{state};\ntile.view([tile.icon(icon){}])", if p.keys { ", tile.number(\"⌘1\")" } else { "" }),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
             flip(l, "Asleep", asleep, |p| p.disabled = !p.disabled),
             flip(l, "⌘ held", p.keys, |p| p.keys = !p.keys),
         ],
+    }
+}
+
+pub fn space_dot(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let current = !p.on;
+    let dot = SpaceDot::new(l, color("#8FB8E8")).current(current).over(p.open).asks(p.many);
+    Shown {
+        live: dot.view().key("play-live"),
+        code: chain("SpaceDot::new(l, blue)".into(), &[(current, ".current(true)"), (p.open, ".over(true)"), (p.many, ".asks(true)"), (true, ".view()")]),
+        choices: vec![],
+        switches: vec![
+            flip(l, "On screen", current, |p| p.on = !p.on),
+            flip(l, "A tab over it", p.open, |p| p.open = !p.open),
+            flip(l, "Asks something", p.many, |p| p.many = !p.many),
+        ],
+    }
+}
+
+/// The items of the preview's right-click menu: their words, and whether they can be picked.
+fn context_items(p: &Play) -> [(&'static str, bool); 3] {
+    [("Open page", true), ("Copy link", !p.disabled), ("Remove", true)]
+}
+
+pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
+    let p = &s.play;
+    let mut live = Button::new(l, "Its options").press(|s: &mut Docs, _| s.play.context = Some(ListKeys::default())).key("play-live");
+    if let Some(keys) = &p.context {
+        let ran = |s: &mut Docs, _: &mut Tx| (s.play.context, s.play.presses) = (None, s.play.presses + 1);
+        let on_key = move |s: &mut Docs, ev: &KeyEvent, tx: &mut Tx| {
+            let items = context_items(&s.play).map(|(words, on)| Item { words, disabled: !on, submenu: false });
+            let Some(keys) = &mut s.play.context else { return false };
+            match keys.press(ev, tx.clock(), &List::menu(items)) {
+                Hit::Pick(_) => ran(s, tx),
+                Hit::Close => s.play.context = None,
+                _ => {}
+            }
+            true
+        };
+        let glyphs = [&icons::GLOBE, &icons::LINK, &icons::TRASH];
+        let mut menu = Menu::new(l, "play-menu", "Its options", keys, |s: &mut Docs, _| s.play.context.as_mut());
+        for ((words, on), glyph) in context_items(p).into_iter().zip(glyphs) {
+            let last = words == "Remove";
+            menu = if last { menu.line() } else { menu };
+            menu = menu.item(MenuItem::new(l, words).icon(glyph).danger(last).disabled(!on), ran);
+        }
+        let menu = menu.view(on_key, |s: &mut Docs, _| s.play.context = None).w(200.0);
+        live = live.portal(MENUS, Popup::under("play-live").place(menu));
+    }
+    Shown {
+        live: counted(l, live, p.presses),
+        code: chain("Menu::new(l, \"options\", \"Its options\", keys, |s, _| s.keys.as_mut())".into(), &[
+            (true, ".item(MenuItem::new(l, \"Open page\"), open)"),
+            (true, if p.disabled { ".item(MenuItem::new(l, \"Copy link\").disabled(true), copy)" } else { ".item(MenuItem::new(l, \"Copy link\"), copy)" }),
+            (true, ".line()"),
+            (true, ".item(MenuItem::new(l, \"Remove\").danger(true), remove)"),
+            (true, ".view(on_key, close)"),
+        ]),
+        choices: vec![],
+        switches: vec![flip(l, "Copy link disabled", p.disabled, |p| p.disabled = !p.disabled)],
     }
 }
 
@@ -825,7 +904,7 @@ pub fn result_row(s: &Docs, l: &Look) -> Shown {
 /// The preview's list: many or few, close together or with room between them.
 fn list_fit(p: &Play) -> Fit {
     let gap = if p.stretch { 8.0 } else { 0.0 };
-    Fit::with_arrows(if p.small { 4 } else { 14 }, 208.0, sidebar::SPACE_SIDE, gap)
+    Fit::with_arrows(if p.small { 4 } else { 14 }, 208.0, SPACE_SIDE, gap)
 }
 
 pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
@@ -836,11 +915,9 @@ pub fn horizontal_list(s: &Docs, l: &Look) -> Shown {
         let c = l.t.space_color(i);
         let c = color(c);
         let on = i == picked;
-        let dot = sidebar::space_dot(l, c, on, false);
-        let dot = if on { sidebar::space_ring(sidebar::ring_ink(l, c), 20.0).child(dot) } else { dot };
-        sidebar::space_button(dot).hover_fill(sidebar::space_hover(l)).key(format!("play-dot-{i}")).role("button").label(format!("Dot {}", i + 1)).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(move |s: &mut Docs, _: &mut Tx| s.play.presses = i as u32)
+        SpaceDot::new(l, c).current(on).view().hover_fill(space_dot::space_hover(l)).key(format!("play-dot-{i}")).role("button").label(format!("Dot {}", i + 1)).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(move |s: &mut Docs, _: &mut Tx| s.play.presses = i as u32)
     });
-    let live = HorizontalList::new(l, "play-list", "dots", fit, &p.list).items(dots).here(Some(picked), sidebar::ring_ink(l, color(l.t.space_color(picked)))).on_move(|s: &mut Docs, what, tx| {
+    let live = HorizontalList::new(l, "play-list", "dots", fit, &p.list).items(dots).here(Some(picked), space_dot::ring_ink(l, color(l.t.space_color(picked)))).on_move(|s: &mut Docs, what, tx| {
         let fit = list_fit(&s.play);
         s.play.list.go(fit, what, false, tx)
     });

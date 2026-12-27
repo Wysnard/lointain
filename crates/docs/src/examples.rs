@@ -5,21 +5,26 @@
 
 use lointain_core::agent_pill::Phase;
 use lointain_ui::agent_pill::{self, AgentPill};
+use lointain_ui::behaviour::{Hit, Item, List, ListKeys, MENUS, Popup};
 use lointain_ui::bar::{CommandBar, ResultRow, ScopeLead};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::code::{CodeBlock, Lang};
 use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::dropdown::{Choice, Dropdown};
-use lointain_ui::field::Field;
 use lointain_ui::dialog::Dialog;
+use lointain_ui::field::Field;
+use lointain_ui::folder_row::{self, FolderRow, PEEK_ICON};
 use lointain_ui::horizontal_list::{Fit, HorizontalList};
 use lointain_ui::inputs::{Checkbox, Segmented, Switch};
 use lointain_ui::labels::{Badge, Dot, Message};
-use lointain_ui::menu::{self, MenuItem};
+use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::notice::Notice;
+use lointain_ui::pin_tile::PinTile;
 use lointain_ui::popover::Popover;
-use lointain_ui::sidebar::{self, RowFill, Sidebar, TitleInk};
+use lointain_ui::sidebar::{self, Sidebar};
+use lointain_ui::space_dot::SpaceDot;
+use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::window_buttons::WindowButtons;
 use lointain_ui::{Look, bar, color, icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
@@ -594,6 +599,39 @@ examples! {
         ], None).label("This page").w(220.0)
     }
 
+    /// Right-click menu
+    fn plain_right_click_menu(l, s) {
+        let page = Button::new(l, "Its options").press(|s: &mut State, _| s.tools = Some(ListKeys::default())).key("tools");
+        let Some(keys) = &s.tools else { return page };
+        let close = |s: &mut State, _: &mut Tx| s.tools = None;
+        let on_key = |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            let Some(keys) = &mut s.tools else { return false };
+            let items = ["Open page", "Copy link", "Remove"].map(|words| Item { words, ..Item::default() });
+            // What was picked would run here.
+            if let Hit::Pick(_) | Hit::Close = keys.press(ev, tx.clock(), &List::menu(items)) {
+                s.tools = None;
+            }
+            true
+        };
+        let menu = Menu::new(l, "tools-menu", "Its options", keys, |s: &mut State, _| s.tools.as_mut())
+            .item(MenuItem::new(l, "Open page").icon(&icons::GLOBE), close)
+            .item(MenuItem::new(l, "Copy link").icon(&icons::LINK), close)
+            .line()
+            .item(MenuItem::new(l, "Remove").icon(&icons::TRASH).danger(true), close)
+            .view(on_key, close);
+        page.portal(MENUS, Popup::under("tools").place(menu.w(200.0)))
+    }
+
+    /// With the keys
+    /// The arrows go round, a letter goes to the row that starts with it, Return picks, and Escape
+    /// closes. All of it is `ListKeys`: a menu only says what each answer does.
+    fn right_click_menu_keys(l, _) {
+        col().w(220.0).child(menu::card(l, vec![
+            MenuItem::new(l, "Open page").icon(&icons::GLOBE).face(),
+            MenuItem::new(l, "Copy link").icon(&icons::LINK).lit(true).face(),
+        ], None))
+    }
+
     /// Dialog
     fn plain_dialog(l, _) {
         Dialog::new(l, "plain", "Let go of Italy trip?")
@@ -1014,71 +1052,93 @@ examples! {
     /// Sidebar
     fn plain_sidebar(l, _) {
         let tab = |title: &str, on: bool| {
-            let (fill, ink) = if on { (RowFill::Active, TitleInk::Strong) } else { (RowFill::Rest, TitleInk::Rest) };
-            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            let row = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, fill)
-                .child(sidebar::mark_spacer())
-                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, ink)));
-            sidebar::tab_cell(row, false, false)
+            let row = TabRow::new(l).active(on);
+            let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            tab_row::cell(row.view([row.no_mark(), row.title(icon, title)]), false, false)
         };
         let list = sidebar::list()
-            .child(sidebar::new_tab(l, 34.0, 8.0, "⌘T"))
+            .child(sidebar::new_tab(l, "⌘T"))
             .child(col().w_full().child(tab("Rust async book", true)).child(tab("Tide", false)));
         let space = sidebar::space_pane()
             .child(sidebar::space_title(l, l.space).child(sidebar::space_name(l, "Personal")))
             .child(list);
-        let address = sidebar::address(l, 8.0, false, false)
+        let address = sidebar::address(l, false, false)
             .child(sidebar::address_icon(l, &icons::LOCK))
             .child(sidebar::address_words(l, "rust-lang.github.io", true));
-        let here = sidebar::space_ring(sidebar::ring_ink(l, l.space), 20.0).child(sidebar::space_dot(l, l.space, true, false));
         Sidebar::new(l)
             .address(address)
             .space(space)
-            .foot(sidebar::foot().child(sidebar::space_button(here)))
+            .foot(sidebar::foot().child(SpaceDot::new(l, l.space).current(true).view()))
             .view()
             .h(300.0)
             // The window's own colour, which the sidebar is drawn on.
             .fill(l.frame).pt(10.0).radius(10.0)
     }
 
-    /// A folder
+    /// The address
+    /// The lock of a page leads to what its site may do. With no page, it says what to do here.
+    fn sidebar_address(l, _) {
+        let page = sidebar::address(l, true, false)
+            .child(sidebar::site_button(l, sidebar::address_icon(l, &icons::LOCK), false))
+            .child(sidebar::address_words(l, "rust-lang.github.io", true));
+        let none = sidebar::address(l, false, false)
+            .child(sidebar::address_icon(l, &icons::SEARCH))
+            .child(sidebar::address_words(l, "Search or type a URL", false));
+        // On the window's own colour, as the sidebar is.
+        col().w(252.0).padding(10.0).gap(8.0).radius(10.0).fill(l.frame).child(page).child(none)
+    }
+
+    /// Folder
+    fn plain_folder(l, _) {
+        let folder = FolderRow::new(l).colour(Some(color("#8CCB9B")));
+        folder.view([folder.name("Recipes"), folder.peek(vec![], 3)]).w(232.0)
+    }
+
+    /// Open and closed
     /// Open, its tabs hang from its icon by a line in its colour. Closed, it shows the icons of the first pages it holds.
-    fn sidebar_folder(l, _) {
-        let green = color("#8CCB9B");
-        let folder = |name: &str, open: bool| {
-            sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
-                .child(sidebar::folder_body(l, name.to_string(), Some(green), open, false))
-        };
+    fn folder_open(l, _) {
+        let folder = FolderRow::new(l).colour(Some(color("#8CCB9B")));
+        let open = folder.open(true);
         let tab = |title: &str| {
-            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            let row = sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
-                .child(sidebar::mark_spacer())
-                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Rest)));
-            sidebar::tab_cell(row, false, true)
+            let row = TabRow::new(l);
+            let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            tab_row::cell(row.view([row.no_mark(), row.title(icon, title)]), false, true)
         };
-        let inside = sidebar::folder_tabs(l, vec![tab("Mushroom risotto"), tab("Focaccia, slowly")], Some(green));
-        let pages = ["Trains", "Huts", "Weather"].map(|site| sidebar::page_letter(l, site, l.space, sidebar::PEEK_ICON)).into();
+        let pages = ["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON)).into();
         col().w(248.0)
-            .child(folder("Recipes", true)).child(inside)
-            .child(folder("Trips", false).child(sidebar::folder_peek(l, pages, 2)))
+            .child(open.view([open.name("Recipes")]))
+            .child(open.tabs(vec![tab("Mushroom risotto"), tab("Focaccia, slowly")]))
+            .child(folder.view([folder.name("Trips"), folder.peek(pages, 2)]))
+    }
+
+    /// Pointed at, and empty
+    /// The button to its menu shows. An empty one says what it is for.
+    fn folder_empty(l, _) {
+        let folder = FolderRow::new(l).open(true).pointed(true);
+        col().w(248.0)
+            .child(folder.view([folder.name("Italy"), folder.more()]))
+            .child(folder.empty())
+    }
+
+    /// Space dot
+    fn plain_space_dot(l, _) {
+        SpaceDot::new(l, color("#8FB8E8")).current(true).view()
     }
 
     /// The Spaces
     /// The one on screen is full, in a ring. A small dot on another says that something there
     /// waits for an answer.
-    fn sidebar_spaces(l, _) {
+    fn space_dot_states(l, _) {
         let (blue, green, pink) = (color("#8FB8E8"), color("#8CCB9B"), color("#E8A0BF"));
-        let here = sidebar::space_ring(sidebar::ring_ink(l, blue), 20.0).child(sidebar::space_dot(l, blue, true, false));
-        let asks = sidebar::space_asks(l, sidebar::space_dot(l, pink, false, false));
         sidebar::foot().w(248.0).gap(4.0)
-            .child(sidebar::space_button(here))
-            .child(sidebar::space_button(sidebar::space_dot(l, green, false, false)))
-            .child(sidebar::space_button(asks))
+            .child(SpaceDot::new(l, blue).current(true).view())
+            .child(SpaceDot::new(l, green).view())
+            .child(SpaceDot::new(l, pink).asks(true).view())
     }
 
     /// Horizontal list
     fn plain_horizontal_list(l, s) {
-        let dots = (0..10).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("dot-{i}")));
+        let dots = (0..10).map(|i| SpaceDot::new(l, color(l.t.space_color(i))).view().key(format!("dot-{i}")));
         let fit = Fit::with_arrows(10, 160.0, 28.0, 0.0);
         HorizontalList::new(l, "dots", "dots", fit, &s.dots)
             .items(dots)
@@ -1098,7 +1158,7 @@ examples! {
     /// Everything fits
     /// No arrows, and the wheel goes on to the page.
     fn horizontal_list_fits(l, s) {
-        let dots = (0..4).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("few-{i}")));
+        let dots = (0..4).map(|i| SpaceDot::new(l, color(l.t.space_color(i))).view().key(format!("few-{i}")));
         let fit = Fit::with_arrows(4, 160.0, 28.0, 4.0);
         HorizontalList::new(l, "few", "dots", fit, &s.few)
             .items(dots)
@@ -1107,7 +1167,7 @@ examples! {
 
     /// Known at a glance
     fn do_known_at_a_glance(l, s) {
-        let dots = (0..8).map(|i| sidebar::space_button(sidebar::space_dot(l, color(l.t.space_color(i)), false, false)).key(format!("known-{i}")));
+        let dots = (0..8).map(|i| SpaceDot::new(l, color(l.t.space_color(i))).view().key(format!("known-{i}")));
         let fit = Fit::with_arrows(8, 160.0, 28.0, 0.0);
         HorizontalList::new(l, "known", "dots", fit, &s.known)
             .items(dots)
@@ -1125,73 +1185,70 @@ examples! {
 
     /// Tab row
     fn plain_tab_row(l, _) {
-        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Active)
-            .child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, true), sidebar::title_ink(l, TitleInk::Strong)))
-            .child(sidebar::close_button(l, &icons::CLOSE, true))
-            .w(232.0)
+        let row = TabRow::new(l).active(true);
+        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        row.view([row.title(icon, "Rust async book"), row.close()]).w(232.0)
     }
 
     /// States
-    /// At rest, on screen, and with its menu open.
+    /// At rest, on screen, and with its menu open. The state is said once, and every part follows it.
     fn tab_row_states(l, _) {
-        let line = |title: &str, fill: RowFill| {
-            let on = fill == RowFill::Active;
-            let ink = if on { TitleInk::Strong } else { TitleInk::Rest };
-            let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-            sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, fill)
-                .child(sidebar::tab_body(lead, title.to_string(), sidebar::title_font(l, on), sidebar::title_ink(l, ink)))
+        let line = |title: &str, row: TabRow| {
+            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            row.view([row.title(icon, title)])
         };
         col().w(232.0).gap(3.0)
-            .child(line("At rest", RowFill::Rest))
-            .child(line("On screen", RowFill::Active))
-            .child(line("Menu open", RowFill::Chosen))
+            .child(line("At rest", TabRow::new(l)))
+            .child(line("On screen", TabRow::new(l).active(true)))
+            .child(line("Menu open", TabRow::new(l).chosen(true)))
+    }
+
+    /// Kept
+    /// Its mark lets go of it. Its page closes with a line, not a cross: the row stays.
+    fn tab_row_kept(l, _) {
+        let row = TabRow::new(l).kept(true).pointed(true);
+        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        row.view([row.kept_mark(None), row.title(icon, "Hacker News"), row.close()]).w(232.0)
     }
 
     /// While ⌘ is held
     /// The key that goes to the tab, where the close button was.
     fn tab_row_number(l, _) {
-        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Active)
-            .child(sidebar::tab_body(lead, "Rust async book", sidebar::title_font(l, true), sidebar::title_ink(l, TitleInk::Strong)))
-            .child(sidebar::tab_number(l, "⌘3"))
-            .w(232.0)
+        let row = TabRow::new(l).active(true);
+        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        row.view([row.title(icon, "Rust async book"), row.number("⌘3")]).w(232.0)
     }
 
     /// Asleep
     /// Its page let go of its memory. The title and the icon fade; it wakes when it is pressed.
     fn tab_row_asleep(l, _) {
-        let lead = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)).opacity(0.48);
-        sidebar::tab_row_fill(sidebar::tab_row(34.0, 8.0), l, RowFill::Rest)
-            .child(sidebar::tab_body(lead, "Night drive playlist", sidebar::title_font(l, false), sidebar::title_ink(l, TitleInk::Dim)))
-            .w(232.0)
+        let row = TabRow::new(l).asleep(true);
+        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        row.view([row.title(icon, "Night drive playlist")]).w(232.0)
     }
 
     /// Tile
     fn plain_tile(l, _) {
-        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
-        sidebar::pin_tile(row().center().child(glyph), l, 8.0, false).w(72.0)
+        let tile = PinTile::new(l);
+        tile.view([tile.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]).w(72.0)
     }
 
     /// States
     /// At rest, on screen, with its menu open, and with no page running.
     fn tile_states(l, _) {
-        let tile = |resting: bool| {
-            let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)).opacity(if resting { 0.45 } else { 1.0 });
-            sidebar::pin_tile(row().center().child(glyph), l, 8.0, resting).w(60.0)
-        };
-        row().gap(8.0)
-            .child(tile(false))
-            .child(sidebar::pin_active(tile(false), l, None))
-            .child(sidebar::pin_chosen(tile(false), l))
-            .child(tile(true))
+        let states = [PinTile::new(l), PinTile::new(l).active(true), PinTile::new(l).chosen(true), PinTile::new(l).asleep(true)];
+        row().gap(8.0).children(states.map(|tile| {
+            let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+            tile.view([tile.icon(glyph)]).w(60.0)
+        }))
     }
 
     /// While ⌘ is held
     /// The key that goes to the tab, in the corner.
     fn tile_number(l, _) {
+        let tile = PinTile::new(l);
         let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
-        sidebar::pin_tile(row().center().child(glyph).child(sidebar::pin_number(l, "⌘1")), l, 8.0, false).w(72.0)
+        tile.view([tile.icon(glyph), tile.number("⌘1")]).w(72.0)
     }
 
     /// Result row
@@ -1521,7 +1578,7 @@ examples! {
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let page = |title, said, n| {
-            let lead = sidebar::page_icon(l, &icons::GLOBE, l.space, 16.0);
+            let lead = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
             let row = agent_pill::choice(l, title, said, lead, n == 1, Some(n));
             row.label(title).on_press(open)
         };

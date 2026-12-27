@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
+use lointain_ui::behaviour::ListKeys;
 use lointain_ui::color_picker::Picked;
 use lointain_ui::dropdown::OpenMenu;
 use lointain_ui::horizontal_list::ListScroll;
@@ -59,6 +60,8 @@ pub struct Docs {
     glass: &'static str,
     keep: &'static str,
     menu: OpenMenu,
+    /// The right-click menu's keys, while it is open.
+    tools: Option<ListKeys>,
     space: String,
     browser: String,
     // Each field its own text: two that share one take the keys from each other.
@@ -103,6 +106,7 @@ impl Default for Docs {
             glass: "medium",
             keep: "30",
             menu: OpenMenu::default(),
+            tools: None,
             space: "personal".into(),
             browser: "safari".into(),
             name: TextEdit::new(""),
@@ -264,6 +268,11 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("code-block", |s| s.turn_to("code-block")),
     ("popover", |s| s.turn_to("popover")),
     ("menu", |s| s.turn_to("menu")),
+    ("right-click-menu", |s| s.turn_to("right-click-menu")),
+    ("right-click-menu-open", |s| {
+        s.turn_to("right-click-menu");
+        s.tools = Some(ListKeys::on(1));
+    }),
     ("dialog", |s| s.turn_to("dialog")),
     ("notice", |s| s.turn_to("notice")),
     ("message", |s| s.turn_to("message")),
@@ -271,7 +280,9 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("dot", |s| s.turn_to("dot")),
     ("key-cap", |s| s.turn_to("key-cap")),
     ("tab-row", |s| s.turn_to("tab-row")),
+    ("folder", |s| s.turn_to("folder")),
     ("tile", |s| s.turn_to("tile")),
+    ("space-dot", |s| s.turn_to("space-dot")),
     ("horizontal-list", |s| s.turn_to("horizontal-list")),
     ("result-row", |s| s.turn_to("result-row")),
     ("colour", |s| s.turn_to("colour")),
@@ -486,9 +497,9 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         "sidebar" => [
             // The live one: its toolbar, address, tiles, kept tab, folder, tabs and foot.
             &["SIDEBAR", "FORWARD", "LOCK", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "PLUS", "FOLDER_OPEN", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, "CLOSE", "PLUS", "PALETTE"][..],
-            // Usage, then the folders.
+            // Usage, then the addresses.
             &["LOCK", "PLUS", GLOBE, GLOBE],
-            &["FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"],
+            &["LOCK", "SEARCH"],
         ]
         .concat(),
         "agent-pill" => [

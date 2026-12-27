@@ -2,6 +2,7 @@
 
 use lointain_core::agent_task::Outcome;
 use lointain_core::shelf::ShelfId;
+use lointain_ui::behaviour::ListKeys;
 use super::*;
 
 /// Named starting states for headless snapshots (`--scene NAME`).
@@ -1646,6 +1647,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             )],
             primary_url: "https://fieldwork.press/the-dolomites-fieldwork".into(),
             pos: [260.0, 178.0],
+            keys: ListKeys::default(),
         });
     }),
     ("history-keep-modal", |s| {
@@ -2813,13 +2815,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             target: tab_menu::MenuTarget::Sidebar(None),
             tab: lointain_core::TabId(0),
             section: tab_menu::Section::Root,
-            sel: 0,
-            highlight: true,
+            keys: ListKeys::on(0),
             anchor: [10.0, 102.0, 232.0, 22.0],
             return_key: "space-name".into(),
             keyboard: false,
             blurred: None,
-            last_pointer: None,
             pointer_pos: None,
         });
     }),
@@ -3142,10 +3142,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: t,
             section: page_menu::Section::Root,
-            sel: 0,
-            highlight: false,
+            keys: ListKeys::default(),
             blurred: None,
-            last_pointer: None,
         });
     }),
     ("page-menu-link", |s| {
@@ -3175,10 +3173,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: t,
             section: page_menu::Section::Root,
-            sel: 0,
-            highlight: true,
+            keys: ListKeys::on(0),
             blurred: None,
-            last_pointer: None,
         });
     }),
     ("page-menu-zoom", |s| {
@@ -3209,10 +3205,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: t,
             section: page_menu::Section::Zoom,
-            sel: 1,
-            highlight: true,
+            keys: ListKeys::on(1),
             blurred: None,
-            last_pointer: None,
         });
     }),
     ("page-menu-edit", |s| {
@@ -3248,10 +3242,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: t,
             section: page_menu::Section::Root,
-            sel: 0,
-            highlight: true,
+            keys: ListKeys::on(0),
             blurred: None,
-            last_pointer: None,
         });
     }),
     ("page-menu-private", |s| {
@@ -3287,10 +3279,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: t,
             section: page_menu::Section::Root,
-            sel: 0,
-            highlight: true,
+            keys: ListKeys::on(0),
             blurred: None,
-            last_pointer: None,
         });
     }),
     ("page-menu-split", |s| {
@@ -3329,10 +3319,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             },
             tab: right,
             section: page_menu::Section::Root,
-            sel: 0,
-            highlight: true,
+            keys: ListKeys::on(0),
             blurred: None,
-            last_pointer: None,
         });
     }),
 ];

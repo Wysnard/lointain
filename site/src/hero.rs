@@ -11,7 +11,10 @@ use rune::{Cursor, Cx, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, row,
 use rune_motion::{Animated, Spring};
 
 use lointain_ui::bar::{self as ui_bar, CommandBar, ResultRow};
-use lointain_ui::sidebar::{self as ui_sidebar, RowFill, TitleInk};
+use lointain_ui::pin_tile::PinTile;
+use lointain_ui::sidebar as ui_sidebar;
+use lointain_ui::space_dot::SpaceDot;
+use lointain_ui::tab_row::TabRow;
 
 use crate::State;
 use crate::look::{Bp, Look, MEASURE};
@@ -549,25 +552,25 @@ fn site_mark(variant: usize, tint: rune::Color, look: &Look, box_size: f32) -> E
 
 /// An Arc-style pinned tile in the sidebar grid; lifts to crisp white when selected.
 fn pin_tile(key: String, id: lointain_core::TabId, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
-    let r = row().key(key).center().cursor(Cursor::Pointer)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-            s.select_browser_tab(id);
-            s.bar.after_choose(s.autoplay, &s.look);
-            tx.blur();
-            tx.instant();
-        })
-        .child(site_mark(variant, tint, look, 20.0));
     // The browser's tile, three to a row; shorter on phones.
-    let r = ui_sidebar::pin_tile(r, ul, look.t.radius.control, false).w(0.0).grow(1.0);
+    let tile = PinTile::new(ul).active(active);
+    let r = tile.view([tile.icon(site_mark(variant, tint, look, 20.0))]).w(0.0).grow(1.0);
     let r = if bp.phone() { r.h(32.0) } else { r };
-    if active { ui_sidebar::pin_active(r, ul, None) } else { r.hover_fill(ui_sidebar::pin_hover(ul)) }
+    r.key(key).cursor(Cursor::Pointer).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+        s.select_browser_tab(id);
+        s.bar.after_choose(s.autoplay, &s.look);
+        tx.blur();
+        tx.instant();
+    })
 }
 
 /// A sidebar tab row: the selected tab is a crisp white pill with a soft shadow.
 fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, active: bool, tint: rune::Color, look: &Look, ul: &lointain_ui::Look, bp: Bp) -> El {
     // The browser's tab row; shorter on phones, where the mark slot's room goes to the title.
-    let row_h = if bp.phone() { 28.0 } else { ul.t.layout.row_height };
-    let r = ui_sidebar::tab_row(row_h, look.t.radius.control).key(key)
+    let line = TabRow::new(ul).active(active);
+    let line = if bp.phone() { line.height(28.0) } else { line };
+    line.view([if bp.phone() { el() } else { line.no_mark() }, line.title(site_mark(variant, tint, look, 16.0), title)])
+        .key(key)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.select_browser_tab(id);
@@ -575,14 +578,6 @@ fn tab_row(key: String, id: lointain_core::TabId, title: &str, variant: usize, a
             tx.blur();
             tx.instant();
         })
-        .child(if bp.phone() { el() } else { ui_sidebar::mark_spacer() })
-        .child(ui_sidebar::tab_body(
-            site_mark(variant, tint, look, 16.0),
-            title,
-            ui_sidebar::title_font(ul, active),
-            ui_sidebar::title_ink(ul, if active { TitleInk::Strong } else { TitleInk::Rest }),
-        ));
-    ui_sidebar::tab_row_fill(r, ul, if active { RowFill::Active } else { RowFill::Rest })
 }
 
 /// Real Air-quiet editorial copy and structured rows for every demo page (plus a clean neutral
@@ -800,7 +795,7 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.25)));
 
     // Clickable address pill: reopens and focuses the command bar anytime (like ⌘L in Lointain).
-    let addr = ui_sidebar::address(&ul, look.t.radius.control, false, false).key("address").role("button").label("Open command bar")
+    let addr = ui_sidebar::address(&ul, false, false).key("address").role("button").label("Open command bar")
         .h(if bp.phone() { 26.0 } else { 30.0 })
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| {
@@ -844,10 +839,9 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     for (i, sp) in b.spaces.iter().enumerate() {
         let active = i == s.active_space;
         let c = if active { space_tint } else { look.space(i) };
-        let dot = ui_sidebar::space_dot(&ul, c, active, false);
+        let face = SpaceDot::new(&ul, c).current(active);
         // Every dot is in a ring, so changing Space changes no element.
-        let ring = if active { ui_sidebar::ring_ink(&ul, c) } else { rune::Color::TRANSPARENT };
-        let dot = ui_sidebar::space_ring(ring, 20.0).child(dot);
+        let dot = if active { face.mark() } else { face.ring(rune::Color::TRANSPARENT, 20.0).child(face.mark()) };
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).role("button").label(format!("Space {}", sp.name))
                 .size(44.0, 44.0).radius(22.0).center()
