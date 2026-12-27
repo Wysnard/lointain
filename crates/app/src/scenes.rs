@@ -2586,7 +2586,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_crash(s);
         let c = s.reports.card.as_mut().unwrap();
         c.small = false;
-        c.note = rune::TextEdit::new("I closed a split while a download was finishing.");
+        c.note = rune::TextEdit::new("I closed a split while a download was finishing. The page on the right was a video, and I think it was still playing. It has happened twice today.");
         c.problem = Some("Could not send it. Check your connection and try again.".into());
     }),
     ("report-feedback", |s| {

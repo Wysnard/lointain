@@ -9,10 +9,10 @@
 
 import { KEEP_DAYS, PER_DAY } from "./limits.js";
 
-const MAX_BODY = 64 * 1024;
+const MAX_BODY = 32 * 1024;
 const KINDS = ["crash", "page", "bug", "idea"];
 /** The most each part may be, in characters. The app stops a person well before. */
-const MAX = { note: 8000, email: 200, text: 32000 };
+const MAX = { note: 8000, email: 200, text: 16000 };
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const no = (status, error) => json({ error }, status);
@@ -76,11 +76,13 @@ export default {
     if (!(await hasKey(request, env))) return no(401, "the key is missing or wrong");
 
     if (method === "GET" && id === undefined) {
+      const which = searchParams.has("all") ? "" : "WHERE handled_at IS NULL";
       const { results } = await env.DB.prepare(
         `SELECT id, at, kind, substr(note, 1, 120) AS note, email <> '' AS wants_answer, handled_at, outcome
-         FROM reports ${searchParams.has("all") ? "" : "WHERE handled_at IS NULL"} ORDER BY id DESC LIMIT 200`,
+         FROM reports ${which} ORDER BY id DESC LIMIT 200`,
       ).all();
-      return json(results);
+      const all = await env.DB.prepare(`SELECT count(*) AS n FROM reports ${which}`).first();
+      return json({ reports: results, total: all.n });
     }
     if (method === "GET" && verb === undefined) {
       const r = await env.DB.prepare("SELECT * FROM reports WHERE id = ?").bind(id).first();

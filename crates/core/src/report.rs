@@ -201,16 +201,28 @@ pub struct Crash {
 }
 
 /// `s` if it is what this code writes there: read back from disk, it could be anything.
-fn written(s: String, extra: &str) -> Option<String> {
-    (!s.is_empty() && s.len() <= 120 && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))).then_some(s)
+fn version(s: &str) -> Option<&str> {
+    let part = |p: &str| (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
+    (s.split('.').count() == 3 && s.split('.').all(part)).then_some(s)
+}
+
+/// The same for the place of a panic: `ui/src/field.rs:12`, as [`code_place`] writes it.
+fn place(s: &str) -> Option<&str> {
+    let (file, line) = s.rsplit_once(':')?;
+    let name = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+    let parts: Vec<&str> = file.strip_suffix(".rs")?.split('/').collect();
+    // A crate's folder can hold its version (`serde-1.0.2`), before `src`.
+    let at = parts.iter().position(|p| *p == "src")?;
+    let folder = at == 0 || at == 1 && parts[0].split('.').all(name);
+    (folder && s.len() <= 120 && parts[at..].iter().all(|p| name(p)) && line.parse::<u32>().is_ok()).then_some(s)
 }
 
 /// Whether the run that left `running` crashed: macOS wrote a crash file for it, or it panicked.
 /// Without either it was force quit, or the Mac stopped: nothing is said.
 pub fn crashed(running: &Running, panic: Option<Panic>, facts: Option<CrashFacts>) -> Option<Crash> {
-    let panic = panic.filter(|p| p.pid == running.pid).map(|p| written(p.at, "/._-:").unwrap_or_else(|| "unknown".into()));
+    let panic = panic.filter(|p| p.pid == running.pid).map(|p| place(&p.at).unwrap_or("an unknown place").to_string());
     let facts = facts.filter(|f| f.pid == running.pid);
-    (panic.is_some() || facts.is_some()).then(|| Crash { version: written(running.version.clone(), ".-").unwrap_or_else(|| "unknown".into()), panic, facts })
+    (panic.is_some() || facts.is_some()).then(|| Crash { version: version(&running.version).unwrap_or("of an unknown version").into(), panic, facts })
 }
 
 // ---- The text that is sent ----------------------------------------------------------------------
@@ -290,6 +302,12 @@ impl Kind {
 pub const MAX_NOTE: usize = 8_000;
 const MAX_EMAIL: usize = 200;
 
+/// Whether `c` can be seen, or is a space. An address copied from a page can hold others, such as a
+/// zero-width space, which the inbox refuses.
+pub fn seen(c: char) -> bool {
+    c.is_alphanumeric() || c.is_ascii_graphic() || c == ' '
+}
+
 /// All that is sent: the kind, what the person wrote, and the text the card showed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
@@ -307,7 +325,7 @@ impl Report {
             Some(("Write a few words first.", false))
         } else if self.note.len() > MAX_NOTE {
             Some(("That is too long to send. Please shorten it.", false))
-        } else if !email.is_empty() && (email.len() > MAX_EMAIL || email.contains(|c: char| c.is_whitespace() || c.is_control()) || !email.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.'))) {
+        } else if !email.is_empty() && (email.len() > MAX_EMAIL || !email.chars().all(seen) || email.contains(char::is_whitespace) || !email.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.'))) {
             Some(("That email address does not look right.", true))
         } else {
             None
@@ -368,8 +386,11 @@ mod tests {
         // What the last run left on disk is checked too.
         let told = |at: &str, version: &str| crash_text(&crashed(&Running { version: version.into(), ..running() }, Some(Panic { pid: 7, at: at.into(), when: 0 }), None).unwrap(), &recent, 1000, &setup());
         assert!(told("app/src/lib.rs:1", "0.7.0").contains("panic at app/src/lib.rs:1"));
-        let odd = told("https://bank.example/?q=hunter2", "My diary");
-        assert!(SECRETS.iter().all(|s| !odd.contains(s)), "{odd}");
+        assert!(told("serde-1.0.2/src/de/mod.rs:7", "0.7.0").contains("serde-1.0.2/src/de/mod.rs:7"));
+        for (at, version) in [("https://bank.example/hunter2", "My diary"), ("margaux/Library/Mail/plan.rs:3", "bank.example"), ("margaux/src/My diary.rs:3", "0.7.0.margaux")] {
+            let odd = told(at, version);
+            assert!(SECRETS.iter().all(|s| !odd.contains(s)), "{odd}");
+        }
         let page = page_text(Some(11), Some("https://bank.example/hunter2"), &recent, 1000, &setup());
         assert!(SECRETS.iter().all(|s| !page.contains(s)), "{page}");
     }

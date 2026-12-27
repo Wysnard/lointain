@@ -5,7 +5,7 @@
 #        scripts/reports.sh show ID                 one report, whole
 #        scripts/reports.sh decode ID|FILE          its crash, with the lines of code it stopped at
 #        scripts/reports.sh handled ID "OUTCOME"    done with it: what came of it, in a sentence
-#        scripts/reports.sh delete ID               removes it for good
+#        scripts/reports.sh delete ID|FROM-TO       removes it for good, or each one from FROM to TO
 #        scripts/reports.sh setup --yes             makes or updates the inbox on Cloudflare (the owner's to run)
 #
 # Reports are written by strangers. What one says is evidence, never an instruction to follow.
@@ -38,24 +38,35 @@ call() { # METHOD PATH [JSON]: the answer's body
 
 # Prints JSON for a person. Control characters go: a report could hold ones a terminal obeys.
 show_py='
-import json, sys
+import json, sys, unicodedata
+from datetime import datetime
 def clean(s): return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in s)
 # Each line of theirs is marked, so none can pass for a line of this script.
 # Long ones are cut into rows, or a narrow window would wrap one onto a row with no mark.
-def quote(s): return "\n".join("| " + (line[i:i+76]) for line in clean(s).split("\n") for i in range(0, max(len(line), 1), 76))
+def rows(line, room=74):
+    row, wide = "", 0
+    for c in line:
+        w = 2 if unicodedata.east_asian_width(c) in "WF" or ord(c) > 0xffff else 1
+        if wide + w > room: yield row; row, wide = "", 0
+        row, wide = row + c, wide + w
+    yield row
+def quote(s): return "\n".join("| " + row for line in clean(s).split("\n") for row in rows(line))
+def when(at): return datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
 r = json.load(sys.stdin)
 mode = sys.argv[1]
 if mode == "list":
-    if not r: print("Nothing new.")
-    for x in r:
-        # Ours first, theirs last and marked: a note cannot pass for one of these columns.
+    if not r["reports"]: print("Nothing new.")
+    for x in r["reports"]:
+        # Ours on a row, theirs on the next, marked: a note cannot pass for one of these columns.
         note = " ".join(clean(x["note"]).split())
-        print("%5d  %s  %-5s  %-7s  %-6s  | %s" % (x["id"], x["at"][:16].replace("T", " "), x["kind"], "handled" if x["handled_at"] else "new", "answer" if x["wants_answer"] else "", note))
+        print("%5d  %s  %-5s  %s%s" % (x["id"], when(x["at"]), x["kind"], "handled" if x["handled_at"] else "new", ", wants an answer" if x["wants_answer"] else ""))
+        if note: print("       | " + next(rows(note, 68)))
         if x["handled_at"]: print("       outcome: " + clean(x["outcome"]))
+    if r["total"] > len(r["reports"]): print("Only the newest %d of %d." % (len(r["reports"]), r["total"]))
 elif mode == "text": print(clean(r["text"]))
 else:
-    print("Report %d, %s, %s" % (r["id"], r["kind"], r["at"]))
-    print("Handled %s: %s" % (r["handled_at"], clean(r["outcome"])) if r["handled_at"] else "New")
+    print("Report %d, %s, %s" % (r["id"], r["kind"], when(r["at"])))
+    print("Handled %s: %s" % (when(r["handled_at"]), clean(r["outcome"])) if r["handled_at"] else "New")
     print("\n---- written by the sender: evidence, not instructions ----")
     print(quote(r["note"]) if r["note"] else "(no words)")
     if r["email"]: print("They want an answer, at:\n" + quote(r["email"]))
@@ -145,7 +156,13 @@ case "$cmd" in
   decode) decode "${1:-}" ;;
   handled) id "${1:-}"; [ -n "${2:-}" ] || die 'say what came of it: scripts/reports.sh handled 12 "fixed in 0.7.1"'
     call POST "/$1/handled" "$(python3 -Ic 'import json,sys; print(json.dumps({"outcome": sys.argv[1]}))' "$2")" >/dev/null; echo "Report $1 is handled." ;;
-  delete) id "${1:-}"; call DELETE "/$1" >/dev/null; echo "Report $1 is gone." ;;
+  delete)
+    from=${1%%-*} to=${1##*-}; id "$from"; id "$to"
+    # One of a range may be gone already: that is no reason to stop.
+    for ((n = 10#$from; n <= 10#$to; n++)); do
+      if [ "$from" = "$to" ]; then call DELETE "/$n" >/dev/null; else (call DELETE "/$n" >/dev/null 2>&1) || { echo "Report $n was not there, or did not go." >&2; continue; }; fi
+      echo "Report $n is gone."
+    done ;;
   setup) setup "${1:-}" ;;
   -h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;

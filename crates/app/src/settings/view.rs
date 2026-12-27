@@ -1939,7 +1939,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
     let accent = active_accent(l);
 
     let mut entries: Vec<(&'static str, &'static str)> = BINDINGS.iter().map(|&(id, title, _)| (id, title)).collect();
-    for a in Action::ALL {
+    for a in Action::ALL.into_iter().filter(|a| *a != Action::Feedback || crate::report::available()) {
         let aid = a.id();
         if !entries.iter().any(|&(id, _)| id == aid) {
             entries.push((aid, a.title()));

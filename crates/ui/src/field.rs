@@ -1,7 +1,7 @@
 //! The text field: what a person types into, one line in the same two sizes as the buttons beside it,
 //! or a few lines.
 
-use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, icon, row, text_input};
+use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
 
 use crate::Look;
 use crate::button::{Size, danger_ink};
@@ -12,8 +12,12 @@ type OnKey<S> = Box<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
 
 /// The box a field and a dropdown share: a faint fill and a hairline, at a button's height.
 pub(crate) fn frame(l: &Look, size: Size) -> El {
+    edges(l, size).h(size.height())
+}
+
+/// The same with the height left to what is in it.
+fn edges(l: &Look, size: Size) -> El {
     row()
-        .h(size.height())
         .px(size.pad() - 2.0)
         .gap(7.0)
         .center_y()
@@ -66,7 +70,8 @@ impl<'a, S: 'static> Field<'a, S> {
         self.size(Size::Small)
     }
 
-    /// Room for `n` lines, wrapped. More than that scroll, and Return starts a new one.
+    /// Room for `n` lines, wrapped. It grows with what is typed to twice that, then scrolls. Return
+    /// starts a new line.
     pub fn lines(mut self, n: usize) -> Self {
         self.lines = n.max(1);
         self
@@ -141,12 +146,11 @@ impl<'a, S: 'static> Field<'a, S> {
             .caret(l.accent, l.accent.alpha(0.3))
             .grow(1.0)
             .min_w(0.0)
-            .h(if tall { line * self.lines as f32 } else { size.height() - 4.0 })
             .align_y(if tall { Align::Start } else { Align::Center });
-        let mut b = frame(l, size).min_w(0.0);
-        if tall {
-            b = b.h(line * self.lines as f32 + 16.0);
+        if !tall {
+            input = input.h(size.height() - 4.0);
         }
+        let mut b = if tall { edges(l, size).py(7.0) } else { frame(l, size) }.min_w(0.0);
         if self.disabled {
             input = input.read_only(true).focusable(false).aria_disabled(true);
         } else {
@@ -182,7 +186,8 @@ impl<'a, S: 'static> Field<'a, S> {
         if let Some(g) = self.lead {
             b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
         }
-        b = b.child(input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT));
+        input = input.focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
+        b = b.child(if tall { auto_grow(input.return_inserts_newline(true).grow(0.0).w_full(), self.lines, self.lines * 2).grow(1.0).min_w(0.0) } else { input });
         if self.disabled { b.opacity(0.5) } else { b }
     }
 }

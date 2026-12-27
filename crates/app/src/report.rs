@@ -9,6 +9,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -58,6 +59,7 @@ pub fn start(dir: &Path) -> LastRun {
     let recent = Recent::read(&read(RECENT).unwrap_or_default());
     let me = Running { pid: std::process::id(), started: unix_now(), version: env!("CARGO_PKG_VERSION").into() };
     let _ = std::fs::remove_file(dir.join(PANIC));
+    let _ = std::fs::remove_file(dir.join(RECENT));
     let _ = serde_json::to_vec(&me).map(|t| std::fs::write(dir.join(RUNNING), t));
     hook_panics(dir.join(PANIC));
     let crash = left.filter(|_| available()).map(|left| {
@@ -72,17 +74,22 @@ pub fn start(dir: &Path) -> LastRun {
         });
         rx
     });
-    LastRun { log: Log::new(dir.join(RECENT)), crash }
+    // With nowhere to send a report, nothing is noted for one.
+    LastRun { log: available().then(|| Log::new(dir.join(RECENT))).flatten(), crash }
 }
 
+/// The main thread panicked, and may have lived on: much of what macOS calls catches it.
+static PANICKED: AtomicBool = AtomicBool::new(false);
+
 /// Writes where the main thread panicked, for the next start. A panic elsewhere ends no more than
-/// its thread.
+/// its thread. A frame loop that still runs takes the note back (`poll`).
 fn hook_panics(file: PathBuf) {
     let before = std::panic::take_hook();
     let main = std::thread::current().id();
     std::panic::set_hook(Box::new(move |info| {
         if std::thread::current().id() == main {
             let at = info.location().map_or_else(|| "unknown".into(), |l| rules::code_place(l.file(), l.line()));
+            PANICKED.store(true, Ordering::Relaxed);
             let _ = serde_json::to_vec(&Panic { pid: std::process::id(), at, when: unix_now() }).map(|t| std::fs::write(&file, t));
         }
         before(info);
@@ -276,7 +283,7 @@ impl Card {
     }
 
     pub fn report(&self) -> Report {
-        Report { kind: self.kind, note: self.note.text.trim().into(), email: self.email.text.trim().into(), text: self.text.clone() }
+        Report { kind: self.kind, note: self.note.text.trim().into(), email: self.email.text.chars().filter(|c| rules::seen(*c)).collect::<String>().trim().into(), text: self.text.clone() }
     }
 
     fn written(&self) -> bool {
@@ -328,10 +335,9 @@ impl Reports {
 
     /// Lointain quits: there is no crash to speak of at the next start.
     pub fn quit(&mut self, dir: &Path) {
-        if self.log.take().is_some() {
-            for f in [RUNNING, PANIC, RECENT] {
-                let _ = std::fs::remove_file(dir.join(f));
-            }
+        self.log = None;
+        for f in [RUNNING, PANIC, RECENT] {
+            let _ = std::fs::remove_file(dir.join(f));
         }
     }
 
@@ -428,6 +434,9 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
 /// Takes what the threads found: a crash of the last run, the inbox's answer.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
+    if PANICKED.load(Ordering::Relaxed) && PANICKED.swap(false, Ordering::Relaxed) {
+        let _ = std::fs::remove_file(s.dir.join(PANIC));
+    }
     // A press gives its window the keys. The offer has no use for them: once the press is over (Rune
     // drops one whose window loses the keys under it) they are the page's again.
     if s.reports.keys && s.reports.card.as_ref().is_none_or(|c| c.small) {
@@ -751,6 +760,20 @@ mod tests {
 
     fn ips(pid: u32, process: &str) -> String {
         format!("{{}}\n{{\"pid\":{pid},\"procName\":\"{process}\",\"exception\":{{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"}},\"faultingThread\":0}}")
+    }
+
+    /// A panic Lointain lived through is no crash: the frame loop that goes on takes the note back.
+    #[test]
+    fn a_panic_it_lived_through_leaves_no_note() {
+        let mut s = State::demo();
+        s.dir = folder("lived");
+        std::fs::write(s.dir.join(PANIC), "{}").unwrap();
+        PANICKED.store(true, Ordering::Relaxed);
+        let mut rt = rune::Runtime::new(s, |_: &State, _: &mut Cx<State>| el(), (100.0, 100.0), rune::Env::new(true, 1.0));
+        rt.update(|s, tx| {
+            poll(s, tx);
+        });
+        assert!(!rt.state.dir.join(PANIC).exists());
     }
 
     /// Only a crash file of that very process, written since it started, is proof. A force quit

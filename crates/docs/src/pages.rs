@@ -282,7 +282,7 @@ pub const ALL: &[Page] = &[
         slug: "text-field",
         title: "Text field",
         group: "Inputs",
-        lead: "One line of text to type into.",
+        lead: "A line of text to type into, or a few.",
         plain: "plain_field",
         import: "use lointain_ui::field::Field;",
         item: "Field",

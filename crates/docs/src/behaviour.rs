@@ -272,6 +272,19 @@ fn text_field() {
     rt.frame(1.0);
     "!".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
     assert_eq!((rt.state.name.text.as_str(), rt.state.fixed.text.as_str()), ("Travel", ""));
+    // A few lines: Return starts one, and what is typed stays inside the field.
+    rt.click("note");
+    rt.frame(1.0);
+    for n in 0..9 {
+        press(&mut rt, Key::Text(n.to_string()));
+        press(&mut rt, Key::Enter);
+    }
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.note.text.lines().count(), 9);
+    let (all, scroll) = (at(&rt, "note").rect, rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().expect("it scrolls"));
+    assert!(all[3] > scroll[3] && all[1] < scroll[1] && all[1] + all[3] <= scroll[1] + scroll[3] + 1.0, "its last line is in view: {all:?} in {scroll:?}");
 }
 
 #[test]

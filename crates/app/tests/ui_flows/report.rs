@@ -139,6 +139,17 @@ fn feedback_comes_from_the_command_and_from_settings() {
     assert!(!has_key(&rt, "report-card"), "with nothing written, Escape closes it");
 }
 
+/// Longer than the field, their words stay in it.
+#[test]
+fn a_long_note_stays_clear_of_the_address() {
+    let mut rt = after_crash(accept);
+    click(&mut rt, "report-look");
+    type_text(&mut rt, &"it closed by itself ".repeat(30));
+    frames(&mut rt);
+    let (email, field) = (rect_of(&rt, "report-email").unwrap(), rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().unwrap());
+    assert!(field[1] + field[3] < email[1], "{field:?} {email:?}");
+}
+
 /// Once it goes it can't be called back: until it has an answer nothing says "Don't send".
 #[test]
 fn a_report_on_its_way_cannot_be_called_back() {
