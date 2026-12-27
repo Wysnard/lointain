@@ -216,6 +216,14 @@ impl Look {
         self.font(self.size + 5.0, 500.0).tracking(-0.01 * (self.size + 5.0))
     }
 
+    /// The colour of the window's frame, the sidebar's too, at the window's transparency (`0.0` to
+    /// `0.65`), to lay over the blur. It keeps a strong floor of the Space's colour, 76% at Low,
+    /// 57% at Medium and 38% at High, so the desktop shows through while each Space keeps its
+    /// own colour and dark ink reads even over a vivid or dark wallpaper.
+    pub fn frame_at(&self, transparency: f32) -> Color {
+        mix_oklab(self.frame, self.wash, (transparency * 0.90).min(0.60)).alpha((1.0 - transparency * 0.95).clamp(0.38, 1.0))
+    }
+
     /// A soft wash of ink for hover and selection.
     pub fn wash(&self, strength: f32) -> Color {
         self.ink.alpha(if self.dark { strength } else { strength * 0.8 })
