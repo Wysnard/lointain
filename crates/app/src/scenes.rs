@@ -1637,7 +1637,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-folds", |s| {
         demo_history(s);
         history::seed_busy_scene(s);
-        s.history_ui.open_folds.insert(history::BUSY_FOLD.into());
+        // Seceda ridgeline, the oldest of the four: page 20 of that history.
+        s.history_ui.open_folds.insert("day-2026-12-13".into(), [20].into());
     }),
     ("history-private", |s| {
         demo_markers_private(s);
@@ -1669,7 +1670,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.history_ui.context = Some(history::RowContextMenu {
             rows: vec![history::demo_row(1).1],
             on: history::demo_row(1).0,
-            more_visits: true,
+            other_visits: true,
             pos: [260.0, 178.0],
             row: None,
             keys: ListKeys::default(),

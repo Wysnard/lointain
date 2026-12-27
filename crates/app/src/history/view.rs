@@ -90,7 +90,10 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
             s.slot.map(|r| r[3]).unwrap_or(840.0)
         }
     });
-    let fit = Fit::of(card_w);
+    let mut fit = Fit::of(card_w);
+    if !s.history_ui.listing.shown.as_ref().is_some_and(Shown::has_spaces) {
+        fit.space = 0.0;
+    }
     let Fit { compact, narrow, stacked: stacked_toolbar, .. } = fit;
     let short = card_h < 280.0;
 
@@ -671,7 +674,7 @@ fn in_card(s: &State, p: &PointerEvent) -> [f32; 2] {
 /// under it, or puts them away.
 fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: Fit) -> El {
     let f = &shown.timeline.folds[fold];
-    let key = shown.timeline.fold_key(f);
+    let key = f.key.clone();
     let rows = shown.of_fold(f);
     let words = if open { "pages".to_string() } else { rows.iter().take(8).map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ") };
     let (on_press, on_menu, on_focus) = (key.clone(), key.clone(), key.clone());
@@ -842,7 +845,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
 
     // 5. Direct remove `×` action (hidden at rest, revealed on hover/focus/context-target like prototype).
     let show_remove = hovered || targeted || focused;
-    let remove_btn = IconButton::new(l, &icons::CLOSE, "Remove from history").danger().press(move |s: &mut State, tx: &mut rune::Tx| {
+    let remove_btn = IconButton::new(l, &icons::CLOSE, if by_date { "Remove from history" } else { "Remove this page from history" }).danger().press(move |s: &mut State, tx: &mut rune::Tx| {
         ensure_history_active(s);
         let rows = s.history_ui.listing.shown.as_ref().map(|sh| sh.rows_of(&key_remove)).unwrap_or_default();
         s.remove_history_rows(&rows);
@@ -863,7 +866,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     r.drag_threshold(crate::drag::THRESHOLD)
         .on_drag_payload(move |s: &State| {
             let count = if s.history_ui.multi && s.history_ui.selected.contains_key(&key_payload) {
-                s.history_ui.selected.len().max(1)
+                super::links(&s.history_ui.picked()).len().max(1)
             } else {
                 1
             };
@@ -1271,16 +1274,10 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
 }
 
 fn confirm_remove_dialog(l: &Look, rows: &[Picked], btn: Size) -> Asked {
-    // Rows of days are visits; what has none is a page, whole.
-    let (n, days) = (rows.len(), rows.iter().all(|r| r.day.is_some()));
-    let what = match (days, n) {
-        (true, 1) => "visit",
-        (true, _) => "visits",
-        (false, 1) => "page",
-        (false, _) => "pages",
-    };
-    let title = format!("Remove {n} {what}?");
-    let words = if days { "Visits to these pages on other days stay. Kept links stay in their Spaces." } else { "Kept links stay in their Spaces." };
+    let n = rows.len();
+    let title = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
+    let by_day = rows.iter().any(|r| r.day.is_some());
+    let words = if by_day { "Their visits on other days stay. Kept links stay in their Spaces." } else { "Kept links stay in their Spaces." };
     let to_remove = rows.to_vec();
     let remove = Button::new(l, "Remove")
         .size(btn)
@@ -1371,6 +1368,13 @@ pub fn seed_demo_scene(s: &mut State) {
     s.history_ui.from = TextEdit::new("2026-12-06");
     s.history_ui.to = TextEdit::new("2026-12-13");
 
+    // By Space, from its first: the trip, work, reading.
+    let jars: Vec<_> = s.b.spaces.iter().filter(|sp| !sp.private).map(|sp| sp.jar).collect();
+    let space = |host: &str| match host {
+        "notion.so" | "figma.com" | "developer.apple.com" | "github.com" => 1,
+        "are.na" | "fonts.google.com" => 2,
+        _ => 0,
+    };
     let rows: [(&str, &str, u8, u8, u32, i64); 18] = [
         ("https://fieldwork.press/the-dolomites-fieldwork", "The Dolomites — Fieldwork", 15, 42, 3, 0),
         ("https://sbb.ch/zurich-hb-to-bolzano", "Zürich HB to Bolzano", 15, 35, 5, 0),
@@ -1391,16 +1395,16 @@ pub fn seed_demo_scene(s: &mut State) {
         ("https://are.na/designing-for-focus", "Designing for focus", 17, 11, 2, 8),
         ("https://fonts.google.com/typography-on-the-web", "Typography on the web", 17, 3, 3, 8),
     ];
-    let pages: Vec<_> = rows
-        .into_iter()
-        .map(|(u, t, hh, mm, visits, d)| lointain_core::commands::HistoryEntry {
-            url: u.into(),
-            title: t.into(),
-            visits,
-            last: epoch(d, hh, mm),
-        })
-        .collect();
-    s.use_history(crate::history_store::HistoryStore::in_memory(&pages));
+    let mut store = crate::history_store::HistoryStore::in_memory(&[]);
+    for (u, t, hh, mm, visits, d) in rows {
+        // Its earlier visits only count.
+        if visits > 1 {
+            store.add(vec![lointain_core::commands::HistoryEntry { url: u.into(), title: t.into(), visits: visits - 1, last: 1 }]);
+        }
+        let jar = jars.get(space(&lointain_core::history::host_label(u))).or(jars.first()).copied().unwrap_or_default();
+        store.add_visit(u, t, epoch(d, hh, mm), jar);
+    }
+    s.use_history(store);
 }
 
 /// The key and the row of the reference dataset's page `n`, from 1, on its first day.
@@ -1413,7 +1417,7 @@ pub fn demo_row(n: i64) -> (String, Picked) {
 }
 
 /// The first fold of [`seed_busy_scene`]: four pages of one site.
-pub const BUSY_FOLD: &str = "fold-20-1797174960-day-2026-12-13";
+pub const BUSY_FOLD: &str = "fold-day-2026-12-13-komoot.com-1";
 
 /// A busier history over three Spaces, with runs of visits to one site.
 pub fn seed_busy_scene(s: &mut State) {

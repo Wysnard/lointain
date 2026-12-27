@@ -728,6 +728,7 @@ impl State {
     /// Lands dragged History entries onto a Space dot, Kept section gap, or Kept folder.
     pub fn drop_history(&mut self, at: Spot) {
         let entries = std::mem::take(&mut self.history_drag);
+        self.history_ui.dragged = None;
         if entries.is_empty() {
             return;
         }
@@ -1433,6 +1434,7 @@ impl State {
         self.spaces_footer.stop_drag_arrow();
         self.drag = None;
         self.history_drag.clear();
+        self.history_ui.dragged = None;
         self.drag_tabs.clear();
         self.drag_folder_hover = None;
         self.list_spots.clear();

@@ -365,7 +365,7 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
         s.history_ui.context = Some(RowContextMenu {
             rows: vec![demo_row(1).1],
             on: demo_row(1).0,
-            more_visits: true,
+            other_visits: true,
             pos: [240.0, 180.0],
             row: None,
             keys: Default::default(),
@@ -409,7 +409,7 @@ fn bulk_selection_select_group_select_all_and_bulk_remove_modal() {
     assert_eq!(rt.state.history_ui.selected.len(), 2);
     click_key(&mut rt, "history-bulk-remove", &mut t);
     assert!(matches!(rt.state.history_ui.modal, Some(HistoryModal::ConfirmRemove { .. })));
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 2 visits?"));
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove 2 pages?"));
 
     // Confirm removal, then Undo restores both entries.
     click_key(&mut rt, "history-confirm-remove", &mut t);
@@ -583,12 +583,19 @@ fn a_page_is_on_each_day_and_clearing_one_day_leaves_the_others() {
     settle(&mut rt, &mut t);
     assert_eq!(listed(&rt), all);
 
-    // By website a row is the page: removing it takes every day, and the menu has no line for that.
+    // Seen on one day only, it has one line to remove it by.
+    rt.state.history_ui.focused_row = Some(row(&rt, "today"));
+    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
+    assert!(rt.presented("history-menu-item-2").is_some() && rt.presented("history-menu-item-3").is_none());
+    press_key(&mut rt, Key::Escape, Mods::default(), &mut t);
+
+    // By website a row is the page: removing it takes every day, and its line says so.
     rt.update(|s, _| s.history_ui.group = HistoryGroup::ByWebsite);
     settle(&mut rt, &mut t);
     rt.state.history_ui.focused_row = Some(row(&rt, "both"));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
     assert!(rt.presented("history-menu-item-2").is_some() && rt.presented("history-menu-item-3").is_none());
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove all visits to this page"));
     click_key(&mut rt, "history-menu-item-2", &mut t);
     assert!(!listed(&rt).join(" ").contains("both"));
 }
@@ -654,9 +661,26 @@ fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
     assert_eq!(lines(&rt), closed);
     rt.update(|s, _| s.history_ui.search = TextEdit::new("seceda"));
     settle(&mut rt, &mut t);
-    assert_eq!(lines(&rt), [seceda]);
+    assert_eq!(lines(&rt), [seceda.clone()]);
     rt.update(|s, _| s.history_ui.search = TextEdit::new(""));
     settle(&mut rt, &mut t);
+
+    // Open, it stays open and in place when any of its rows goes, the oldest too: what is under the
+    // pointer is not another page's ×.
+    click_key(&mut rt, BUSY_FOLD, &mut t);
+    let (order, line) = (lines(&rt), find_el(&rt.elements(), BUSY_FOLD).rect);
+    for gone in [seceda.clone(), row(&rt, "Lago di Braies loop")] {
+        rt.update(|s, _| s.history_ui.hovered_row = Some(gone.clone()));
+        settle(&mut rt, &mut t);
+        click_key(&mut rt, &format!("history-remove-{gone}"), &mut t);
+        assert_eq!(lines(&rt).iter().take(order.len() - 1).collect::<Vec<_>>(), order.iter().filter(|k| **k != gone).collect::<Vec<_>>());
+        assert_eq!(find_el(&rt.elements(), BUSY_FOLD).rect, line);
+        rt.update(|s, _| s.undo_move());
+        settle(&mut rt, &mut t);
+        assert_eq!(lines(&rt), order);
+    }
+    click_key(&mut rt, BUSY_FOLD, &mut t);
+    assert_eq!(lines(&rt), closed);
 
     // The menu of the line: all four, asked first, and Undo brings them back.
     let before = listed(&rt);
@@ -664,7 +688,7 @@ fn a_fold_opens_closes_and_acts_on_all_of_its_rows() {
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
     assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 from history"));
     click_key(&mut rt, "history-menu-item-1", &mut t);
-    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 visits?"));
+    assert!(all_texts(&rt).iter().any(|x| x == "Remove 4 pages?"));
     click_key(&mut rt, "history-confirm-remove", &mut t);
     assert!(!listed(&rt)[0].contains("Seceda") && listed(&rt).join(" ").contains("Alta Via 1"), "Thursday's visits to the same pages stay");
     rt.update(|s, _| s.undo_move());
@@ -690,6 +714,9 @@ fn the_columns_line_up_and_give_way_in_a_narrow_pane() {
             assert!(e.rect[0] >= root[0] && e.rect[0] + e.rect[2] <= root[0] + root[2], "{:?} at {width}", e.key);
         }
     }
+    // Imported visits were made in no Space: no empty column for them.
+    let rt = demo_rt(lointain::WINDOW, |s| s.use_history(HistoryStore::in_memory(&[HistoryEntry { url: "https://a.example/".into(), title: "A".into(), visits: 1, last: 1_797_177_000 }])));
+    assert!(maybe_el(&rt.elements(), "site").is_some() && maybe_el(&rt.elements(), "space").is_none());
     let rt = busy_rt(lointain::WINDOW);
     let (row, name) = (row(&rt, "Air · Component library"), rt.state.b.spaces[1].name.clone());
     assert!(rt.elements().iter().any(|e| e.path.contains(&row) && e.text.as_deref() == Some(name.as_str())));
@@ -710,6 +737,13 @@ fn the_day_stays_at_the_top_while_its_rows_pass() {
     rt.wheel(list[0] + 200.0, list[1] + 100.0, -300.0);
     settle(&mut rt, &mut t);
     assert_eq!(top(&rt, "12"), Some(0.0), "yesterday took its place");
+
+    // Select shows the rows of the folds above: what was on screen stays there.
+    let first = row(&rt, "Hotel Schgaguler");
+    let at = |rt: &Runtime<State>| find_el(&rt.elements(), &first).rect[1];
+    let before = at(&rt);
+    click_key(&mut rt, "history-select-btn", &mut t);
+    assert_eq!(at(&rt), before);
 }
 
 /// The list is read a part at a time as it is scrolled, all of it can be selected at once, and it

@@ -849,7 +849,7 @@ note = "Every page visited, day by day, with the time, the site and the Space."
 [[journey.row.step]]
 name = "Open a run of pages"
 scene = "history-folds"
-mark = "fold-20-1797174960-day-2026-12-13"
+mark = "fold-day-2026-12-13-komoot.com-1"
 note = "Pages of one site seen one after the other are one line. A click shows them."
 
 [[journey.row.step]]

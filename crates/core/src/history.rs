@@ -403,8 +403,11 @@ pub struct Timeline {
 }
 
 /// Rows of a [`Timeline`] the list can show as one line: two or more, one after the other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fold {
+    /// What the list calls it: its day, its site, and which of that site's folds that day it is,
+    /// from the oldest. The same whichever of its rows go, and when newer ones come.
+    pub key: String,
     pub group: usize,
     pub start: usize,
     pub count: usize,
@@ -446,12 +449,6 @@ impl Timeline {
             }
         }
         out
-    }
-
-    /// What the list calls a fold: by its oldest visit, as newer ones join it.
-    pub fn fold_key(&self, f: &Fold) -> String {
-        let (page, at) = self.rows[f.start + f.count - 1];
-        format!("fold-{page}-{at}-{}", self.groups[f.group].key)
     }
 
     /// The first row the item needs read.
@@ -632,15 +629,21 @@ impl<'q, R: Fn(u64) -> Option<LocalStamp>> TimelineBuilder<'q, R> {
                 }
             }
         }
-        let mut folds = vec![];
+        let mut folds: Vec<Fold> = vec![];
         if query.folds() {
             for (group, g) in groups.iter().enumerate().filter(|(_, g)| g.key != EARLIER) {
-                let mut start = g.start;
+                let (mut start, first) = (g.start, folds.len());
                 for run in rows[g.start..g.start + g.count].chunk_by(|a, b| pages[a.page].host == pages[b.page].host) {
                     if run.len() > 1 {
-                        folds.push(Fold { group, start, count: run.len() });
+                        folds.push(Fold { key: hosts[pages[run[0].page].host].clone(), group, start, count: run.len() });
                     }
                     start += run.len();
+                }
+                let mut of_site: HashMap<String, usize> = HashMap::new();
+                for f in folds[first..].iter_mut().rev() {
+                    let nth = of_site.entry(f.key.clone()).or_default();
+                    *nth += 1;
+                    f.key = format!("fold-{}-{}-{nth}", g.key, f.key);
                 }
             }
         }
@@ -783,7 +786,7 @@ mod tests {
         let q = HistoryQuery::default();
         let t = timeline(pages, &q, today, utc);
         assert_eq!(told(&t), ["Today: 1 2", "Yesterday: 2 3 4", "Earlier: 6 5"]);
-        assert_eq!(t.folds, [Fold { group: 0, start: 0, count: 2 }], "not over midnight, not past another site, not with no date");
+        assert_eq!(t.folds, [Fold { key: "fold-day-2026-12-13-a.example-1".into(), group: 0, start: 0, count: 2 }], "not over midnight, not past another site, not with no date");
         let row = |group, row, folded| Row { group, row, folded };
         let rest = [Heading(1), row(1, 2, false), row(1, 3, false), row(1, 4, false), Heading(2), row(2, 5, false), row(2, 6, false)];
         let with = |first: &[TimelineItem]| [first, &rest].concat();

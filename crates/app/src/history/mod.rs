@@ -86,8 +86,8 @@ pub struct RowContextMenu {
     pub rows: Vec<Picked>,
     /// The key of the line it was asked for on, which stays lit.
     pub on: String,
-    /// The page may have visits that row does not stand for.
-    pub more_visits: bool,
+    /// The page has visits that row does not stand for, or may have some the date filter hides.
+    pub other_visits: bool,
     /// Where it was asked for, `[x, y]` in card-local points.
     pub pos: [f32; 2],
     /// The key of the row it was asked for with the keys, which it then opens under.
@@ -110,7 +110,7 @@ impl RowContextMenu {
     fn acts(&self) -> &'static [ContextAct] {
         use ContextAct::*;
         match self.rows.len() {
-            1 if self.more_visits => &[Open, Keep, Remove, RemovePage],
+            1 if self.other_visits => &[Open, Keep, Remove, RemovePage],
             1 => &[Open, Keep, Remove],
             _ => &[Keep, Remove],
         }
@@ -127,6 +127,7 @@ impl RowContextMenu {
             ContextAct::Keep if self.rows.len() > 1 => format!("Keep {} in Space…", links(&self.rows).len()),
             ContextAct::Keep => "Keep in Space…".into(),
             ContextAct::Remove if self.rows.len() > 1 => format!("Remove {} from history", self.rows.len()),
+            ContextAct::Remove if self.rows[0].day.is_none() && !self.other_visits => "Remove all visits to this page".into(),
             ContextAct::Remove => "Remove from history".into(),
             ContextAct::RemovePage => "Remove all visits to this page".into(),
         }
@@ -226,9 +227,12 @@ pub struct Shown {
 
 impl Shown {
     /// Works out the lines again: with no folds in Select mode, where every row can be ticked.
-    fn lay_out(&mut self, multi: bool, open: &HashSet<String>) {
+    fn lay_out(&mut self, multi: bool, open: &OpenFolds) {
         let t = &self.timeline;
-        self.lines = t.lines(!multi, |f| open.contains(&t.fold_key(f)));
+        self.lines = t.lines(!multi, |f| {
+            let day = open.get(&t.groups[f.group].key);
+            day.is_some_and(|pages| t.rows[f.start..f.start + f.count].iter().any(|(page, _)| pages.contains(page)))
+        });
         self.version += 1;
     }
 
@@ -255,6 +259,17 @@ impl Shown {
         })
     }
 
+    /// Whether the page of the row called `key` is in the list on another day too.
+    fn on_other_days(&self, key: &str) -> bool {
+        let page = self.rows.iter().find(|r| self.row_key(r) == key).map(|r| r.page);
+        self.timeline.rows.iter().filter(|(p, _)| Some(*p) == page).nth(1).is_some()
+    }
+
+    /// Whether any row read was visited in a Space: imported ones were not.
+    pub fn has_spaces(&self) -> bool {
+        self.rows.iter().any(|r| r.jar.is_some())
+    }
+
     /// Where the group headings are.
     pub fn headings(&self) -> Vec<usize> {
         let at = |i: usize| matches!(self.lines[i], TimelineItem::Heading(_)).then_some(i);
@@ -271,7 +286,7 @@ impl Shown {
         Some(match self.line(i)? {
             TimelineItem::Heading(g) => self.timeline.groups[g].key.clone(),
             TimelineItem::Row { row, .. } => self.row_key(&self.rows[row]),
-            TimelineItem::Fold { fold, .. } => self.timeline.fold_key(&self.timeline.folds[fold]),
+            TimelineItem::Fold { fold, .. } => self.timeline.folds[fold].key.clone(),
         })
     }
 
@@ -304,6 +319,10 @@ impl Shown {
         }
     }
 }
+
+/// The pages of the folds that are open, by the key of their day. A fold with any of them is open:
+/// it stays so when some of its rows go, or new ones come.
+pub type OpenFolds = HashMap<String, HashSet<i64>>;
 
 /// How far the open Clear history dialog reaches.
 pub struct ClearCount {
@@ -352,8 +371,7 @@ pub struct HistoryUi {
     pub multi: bool,
     /// By the key of its row: a page on two days is picked on the one clicked.
     pub selected: HashMap<String, Picked>,
-    /// The folds that are open, by key.
-    pub open_folds: HashSet<String>,
+    pub open_folds: OpenFolds,
     pub listing: Listing,
     pub clear_count: Option<ClearCount>,
     /// The Filters menu of a narrow pane, while it is open.
@@ -386,7 +404,7 @@ impl Default for HistoryUi {
             group: HistoryGroup::ByDate,
             multi: false,
             selected: HashMap::new(),
-            open_folds: HashSet::new(),
+            open_folds: OpenFolds::new(),
             listing: Listing::default(),
             clear_count: None,
             filters: None,
@@ -458,8 +476,18 @@ impl HistoryUi {
 
     /// Opens the fold called `key`, or closes it.
     pub fn toggle_fold(&mut self, key: &str) {
-        if !self.open_folds.remove(key) {
-            self.open_folds.insert(key.to_string());
+        let Some(shown) = &self.listing.shown else { return };
+        let t = &shown.timeline;
+        let Some((fold, f)) = t.folds.iter().enumerate().find(|(_, f)| f.key == key) else { return };
+        let pages = t.rows[f.start..f.start + f.count].iter().map(|r| r.0);
+        let open = shown.lines.contains(&TimelineItem::Fold { fold, open: true });
+        let day = self.open_folds.entry(t.groups[f.group].key.clone()).or_default();
+        if open {
+            for p in pages {
+                day.remove(&p);
+            }
+        } else {
+            day.extend(pages);
         }
         self.lay_out();
     }
@@ -510,7 +538,7 @@ impl HistoryUi {
         }
         self.filters = None;
         self.context = Some(RowContextMenu {
-            more_visits: rows.iter().any(|r| r.day.is_some()) || self.date != DateFilter::All,
+            other_visits: self.date != DateFilter::All || self.listing.shown.as_ref().is_some_and(|sh| sh.on_other_days(key)),
             rows,
             on: key.to_string(),
             pos,
