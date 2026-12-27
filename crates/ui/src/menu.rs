@@ -92,11 +92,9 @@ pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     // A dark card stays as it is: a white page behind it would take its pale words.
     if let Some(t) = glass.filter(|t| *t > 0.0 && !l.dark) {
         c.fill = c.fill.alpha(solidity(t));
-        // Grey and red need a nearly white card, and the shadow shows through this one.
+        // Grey and red need a nearly white card.
         c.muted = c.ink;
         c.danger_ink = color("#5E0D07");
-        c.far.2 = c.far.2.alpha(c.far.2.a * 0.5);
-        c.near = contact_shadow(5.0, Color::BLACK.alpha(0.035));
     }
     if l.dark {
         let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, 0.14).alpha(on.a);
@@ -353,7 +351,10 @@ pub fn card(l: &Look, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
 
 fn card_in(c: Colors, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
     let list = col().w_full().shrink().min_h(0.0).scroll(ScrollSpec::default()).child(col().w_full().children(rows));
-    let layer = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).clip_rounded(RADIUS).fill(c.fill).border(1.0, c.rim).child(list)
+    // The colour is on a layer of its own over the blur: macOS drops a fill on the element that
+    // carries its material, and the menu would be the material's plain grey.
+    let tint = col().w_full().shrink().min_h(0.0).padding(PAD).radius(RADIUS).fill(c.fill).border(1.0, c.rim).child(list);
+    let layer = col().w_full().shrink().min_h(0.0).radius(RADIUS).clip_rounded(RADIUS).child(tint)
         // The rows are there with it, and another list takes their place at once: left alone,
         // Rune fades each of them.
         .instant_entrances()
@@ -362,7 +363,8 @@ fn card_in(c: Colors, rows: Vec<El>, glass: Option<fn(El) -> El>) -> El {
         Some(behind) => behind(layer),
         None => layer,
     };
-    col().role("menu").radius(RADIUS).shade(Some(c.far)).box_shadow(c.near).outline(1.0, 0.0, c.edge).child(layer)
+    // Only around the card: under it, the shadow would show through and grey the middle.
+    col().role("menu").radius(RADIUS).shade(Some(c.far)).box_shadow(c.near).shadow_outside().outline(1.0, 0.0, c.edge).child(layer)
 }
 
 #[cfg(test)]
@@ -418,6 +420,16 @@ mod tests {
                 assert!(off < 0.03, "{level} in {:?}: {side:?}, not {menu:?}", l.space);
             }
         }
+    }
+
+    #[test]
+    fn the_colour_is_not_on_the_layer_that_carries_the_blur() {
+        let l = Look::new(&Theme::default_theme(), "#E39AAB");
+        // macOS drops a fill there, which no headless picture shows.
+        card(&l, vec![], Some(|layer| {
+            assert_eq!(layer.vis.fill.a, 0.0, "a fill under the system's material is never drawn");
+            layer
+        }));
     }
 
     #[test]
