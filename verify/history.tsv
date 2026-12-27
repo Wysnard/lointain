@@ -6852,5 +6852,85 @@ ts	id	event	commit	hash	note	result
 2026-12-27T16:35:16Z	seam-sweep	sync	1c77f991	984c27d28d1cc27e	verified on 100x/wrapup-20261227 after agent pill polling and card memo changes	holds
 2026-12-27T16:47:51Z	keys-defaults	run	8cfd04ec	2e5c7d7d131298a7	exit 0, 0.2 s	holds
 2026-12-27T16:48:24Z	keys-defaults	sync	8cfd04ec	2e5c7d7d131298a7	merged main (#185): hint now reads chord_for, same result; defaults moved to Ctrl+Cmd arrows, space.1 to space.9 added; keys::tests pass	holds
+2026-12-27T18:08:24Z	report-says-nothing-private	add	f53e116d	47ca1d4cc26bf1e8	Whatever a crash file, the log or the marks of the last run hold, a report's text has no page address, page title, folder, user name or other string outside the whitelist, and the log holds only words of the code, at most 60	unchecked
+2026-12-27T18:08:24Z	report-only-a-real-crash	add	f53e116d	3a7f585d695547de	A crash is offered only when macOS wrote a crash file for that very process since it started, or it panicked on its main thread; a quit, a force quit and another process's crash offer nothing	unchecked
+2026-12-27T18:08:24Z	report-sent-as-shown	add	f53e116d	250abd859689b206	Nothing is sent before Send, what is sent is the kind, the person's words and address and the very text the card shows, and a send that fails keeps their words	unchecked
+2026-12-27T18:08:24Z	report-send-ends	add	f53e116d	250abd859689b206	Every send ends: the card goes with a thank you, or it says why not and can be sent again (the request has a 20 s limit)	unchecked
+2026-12-27T18:08:24Z	reports-inbox-private	add	f53e116d	405c0e5881b291f2	The reports inbox is read, marked and emptied only with the key, takes only well-formed reports within its limits, keeps no network address, and deletes reports after 90 days	unchecked
+2026-12-27T18:08:24Z	waived-crates-ui-src-field-rs	waive	f53e116d		a text field's look and options; its behaviour is tested in crates/docs/src/behaviour.rs	waived
+2026-12-27T18:08:24Z	reports-inbox-private	run	f53e116d	405c0e5881b291f2	exit 0, 0.1 s	holds
+2026-12-27T18:08:26Z	reports-inbox-private	mutate	f53e116d	405c0e5881b291f2	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/reports-inbox-private.txt	killed 8 of 8
+2026-12-27T18:08:26Z	report-says-nothing-private	run	f53e116d	47ca1d4cc26bf1e8	exit 0, 0.4 s	holds
+2026-12-27T18:09:17Z	report-says-nothing-private	mutate	f53e116d	47ca1d4cc26bf1e8	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 6 of 6
+2026-12-27T18:10:41Z	report-only-a-real-crash	mutate	f53e116d	3a7f585d695547de	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/report-only-a-real-crash.txt	killed 5 of 5
+2026-12-27T18:11:30Z	report-send-ends	mutate	f53e116d	250abd859689b206	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/report-send-ends.txt	killed 2 of 2
+2026-12-27T18:13:21Z	report-sent-as-shown	mutate	f53e116d	250abd859689b206	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/report-sent-as-shown.txt	killed 4 of 4
+2026-12-27T18:13:21Z	report-says-nothing-private	run	f53e116d	47ca1d4cc26bf1e8	exit 0, 0.4 s	holds
+2026-12-27T18:13:22Z	report-only-a-real-crash	run	f53e116d	3a7f585d695547de	exit 0, 7.1 s	holds
+2026-12-27T18:13:29Z	report-sent-as-shown	run	f53e116d	250abd859689b206	exit 0, 0.5 s	holds
+2026-12-27T18:13:30Z	report-send-ends	run	f53e116d	250abd859689b206	exit 0, 0.3 s	holds
+2026-12-27T18:13:30Z	reports-inbox-private	run	f53e116d	405c0e5881b291f2	exit 0, 0.1 s	holds
+2026-12-27T18:52:42Z	report-only-a-real-crash	mutate	7d3d2521	429c0000c57c7385	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/report-only-a-real-crash.txt	killed 6 of 6
+2026-12-27T18:53:29Z	report-sent-as-shown	mutate	7d3d2521	a002728241e8f407	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/report-sent-as-shown.txt	killed 4 of 4
+2026-12-27T18:53:29Z	report-says-nothing-private	run	7d3d2521	52355c3a6a38f156	exit 0, 0.4 s	holds
+2026-12-27T18:53:30Z	report-says-nothing-private	sync	7d3d2521	52355c3a6a38f156	read: the checks grew with the review's fixes (panic lived through, one shape for a place and a version, a crash put off); the promise is the same	holds
+2026-12-27T18:53:30Z	report-only-a-real-crash	run	7d3d2521	429c0000c57c7385	exit 0, 16.4 s	holds
+2026-12-27T18:53:46Z	report-only-a-real-crash	sync	7d3d2521	429c0000c57c7385	read: the checks grew with the review's fixes (panic lived through, one shape for a place and a version, a crash put off); the promise is the same	holds
+2026-12-27T18:53:46Z	report-sent-as-shown	run	7d3d2521	a002728241e8f407	exit 0, 5.4 s	holds
+2026-12-27T18:53:52Z	report-sent-as-shown	sync	7d3d2521	a002728241e8f407	read: the checks grew with the review's fixes (panic lived through, one shape for a place and a version, a crash put off); the promise is the same	holds
+2026-12-27T18:53:52Z	report-send-ends	run	7d3d2521	a002728241e8f407	exit 0, 0.3 s	holds
+2026-12-27T18:53:52Z	report-send-ends	sync	7d3d2521	a002728241e8f407	read: the checks grew with the review's fixes (panic lived through, one shape for a place and a version, a crash put off); the promise is the same	holds
+2026-12-27T18:53:52Z	reports-inbox-private	run	7d3d2521	d5b3b8f5095b0766	exit 0, 0.1 s	holds
+2026-12-27T18:53:52Z	reports-inbox-private	sync	7d3d2521	d5b3b8f5095b0766	read: the checks grew with the review's fixes (panic lived through, one shape for a place and a version, a crash put off); the promise is the same	holds
+2026-12-27T18:53:53Z	rank-equivalence	run	7d3d2521	1a19a4de87929931	exit 0, 0.4 s	holds
+2026-12-27T18:53:53Z	rank-prefix	run	7d3d2521	7e6061474eb8001f	exit 0, 0.4 s	holds
+2026-12-27T18:53:53Z	score-early-reject	run	7d3d2521	7e6061474eb8001f	exit 0, 0.2 s	holds
+2026-12-27T18:53:54Z	minimal-icons	run	7d3d2521	fa9d3b791f4f5850	exit 0, 0.3 s	holds
+2026-12-27T18:53:54Z	toast-notifications	run	7d3d2521	934e2dff44e08610	exit 0, 5.1 s	holds
+2026-12-27T18:53:59Z	settings-config-edit	run	7d3d2521	d325e8d974fd591b	exit 0, 1 s	holds
+2026-12-27T18:54:00Z	settings-parity	run	7d3d2521	0a1489b59ef718f4	exit 0, 0.8 s	holds
+2026-12-27T18:54:01Z	jar-move-hint	run	7d3d2521	cea32547dec76c6e	exit 0, 3.7 s	holds
+2026-12-27T18:54:05Z	seam-events-sweep	run	7d3d2521	779618b5d76121a0	exit 0, 6.6 s	holds
+2026-12-27T18:54:12Z	agent-run-tokens	run	7d3d2521	8dccf2259f7822a8	exit 0, 10.4 s	holds
+2026-12-27T18:54:22Z	browser-break-scenarios	run	7d3d2521	e8a37d52eaa3df9e	exit 0, 1 s	holds
+2026-12-27T18:54:28Z	rank-equivalence	sync	7d3d2521	1a19a4de87929931	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	rank-prefix	sync	7d3d2521	7e6061474eb8001f	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	score-early-reject	sync	7d3d2521	7e6061474eb8001f	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	minimal-icons	sync	7d3d2521	fa9d3b791f4f5850	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	toast-notifications	sync	7d3d2521	934e2dff44e08610	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	settings-config-edit	sync	7d3d2521	d325e8d974fd591b	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	settings-parity	sync	7d3d2521	0a1489b59ef718f4	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	jar-move-hint	sync	7d3d2521	cea32547dec76c6e	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	seam-events-sweep	sync	7d3d2521	779618b5d76121a0	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	agent-run-tokens	sync	7d3d2521	8dccf2259f7822a8	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:28Z	browser-break-scenarios	sync	7d3d2521	e8a37d52eaa3df9e	this change adds the Send feedback command and its icon, a log of command ids, the report's overlay window and room beside it for a notice: nothing this row promises	holds
+2026-12-27T18:54:34Z	bar-scope	run	7d3d2521	a5c7e77f389dae0d	exit 0, 0.8 s	holds
+2026-12-27T18:54:35Z	bar-scope	sync	7d3d2521	a5c7e77f389dae0d	crates/app/src/state/bar.rs hides Send feedback where a report has nowhere to go; no scope or folder step changed	holds
+2026-12-27T18:54:35Z	folder-app-flows	run	7d3d2521	b0af0a7a7f2a9098	exit 0, 0.8 s	holds
+2026-12-27T18:54:36Z	folder-app-flows	sync	7d3d2521	b0af0a7a7f2a9098	crates/app/src/state/bar.rs hides Send feedback where a report has nowhere to go; no scope or folder step changed	holds
+2026-12-27T19:04:31Z	report-says-nothing-private	run	7d3d2521	52355c3a6a38f156	exit 0, 0.5 s	holds
+2026-12-27T19:04:32Z	report-says-nothing-private	sync	7d3d2521	52355c3a6a38f156	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:04:32Z	report-only-a-real-crash	run	7d3d2521	f12a072b827fe2b0	exit 0, 9.9 s	holds
+2026-12-27T19:04:42Z	report-only-a-real-crash	sync	7d3d2521	f12a072b827fe2b0	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:04:42Z	report-sent-as-shown	run	7d3d2521	55ecc8355294d2ae	exit 0, 12.8 s	holds
+2026-12-27T19:04:55Z	report-sent-as-shown	sync	7d3d2521	55ecc8355294d2ae	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:04:55Z	report-send-ends	run	7d3d2521	55ecc8355294d2ae	exit 0, 0.3 s	holds
+2026-12-27T19:04:55Z	report-send-ends	sync	7d3d2521	55ecc8355294d2ae	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:04:55Z	reports-inbox-private	run	7d3d2521	4515c87d159da5d4	exit 0, 0.1 s	holds
+2026-12-27T19:04:56Z	reports-inbox-private	sync	7d3d2521	4515c87d159da5d4	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:32:29Z	report-only-a-real-crash	run	99028951	f9fb65592120179a	exit 0, 9.7 s	holds
+2026-12-27T19:32:39Z	report-only-a-real-crash	sync	99028951	f9fb65592120179a	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:32:39Z	report-sent-as-shown	run	99028951	b237c7fc0a23cef4	exit 0, 5.8 s	holds
+2026-12-27T19:32:45Z	report-sent-as-shown	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:32:45Z	report-send-ends	run	99028951	b237c7fc0a23cef4	exit 0, 0.3 s	holds
+2026-12-27T19:32:45Z	report-send-ends	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:53:46Z	report-says-nothing-private	run	b367f0ca	a359c68a1174eb24	exit 0, 6.9 s	holds
+2026-12-27T19:53:53Z	report-says-nothing-private	sync	b367f0ca	a359c68a1174eb24	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:53:53Z	report-only-a-real-crash	run	b367f0ca	ab8ec23c2149ed42	exit 0, 9.5 s	holds
+2026-12-27T19:54:02Z	report-only-a-real-crash	sync	b367f0ca	ab8ec23c2149ed42	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:54:03Z	report-sent-as-shown	run	b367f0ca	102128edd2047613	exit 0, 12.5 s	holds
+2026-12-27T19:54:15Z	report-sent-as-shown	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:54:15Z	report-send-ends	run	b367f0ca	102128edd2047613	exit 0, 0.3 s	holds
+2026-12-27T19:54:16Z	report-send-ends	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
 2026-12-27T20:01:20Z	leave-site-dialogs	run	6f385274	831c70aecefe0362	exit 0, 44.3 s	holds
 2026-12-27T20:02:04Z	leave-site-dialogs	sync	6f385274	831c70aecefe0362	Only the doc comment on pointer_back_to in mac/mod.rs changed; the app class and the dialog rule are as they were	holds

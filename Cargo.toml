@@ -54,3 +54,7 @@ opt-level = 0
 codegen-units = 16
 lto = "thin"
 strip = true
+# Which line is at which address, in a file of its own (target/release/lointain.dSYM), never in the
+# app: scripts/reports.sh reads a crash report with it, and each GitHub Release keeps it.
+debug = "line-tables-only"
+split-debuginfo = "packed"

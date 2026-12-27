@@ -214,6 +214,8 @@ fn main() {
         eprintln!("lointain: {e}");
         std::process::exit(1);
     }
+    // Only now: a second start on the same profile has ended by itself.
+    let last_run = lointain::report::start(&dir);
     engine::heartbeat();
     engine::listen_for_urls();
     // Only once Chromium started: it ends a second start on the same profile.
@@ -239,6 +241,7 @@ fn main() {
     state.use_history(history);
     problems.extend(state.history_store.problem());
     state.saver = Some(files::Saver::new(&dir));
+    state.reports.begin(last_run);
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
     // What ⌥↵ in the bar starts: the person's own `claude`, with this program serving its tools.

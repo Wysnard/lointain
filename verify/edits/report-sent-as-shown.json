@@ -1,0 +1,26 @@
+[
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "text: self.text.clone() }",
+  "replace": "text: self.text.trim_start().replace(\"Lointain\", \"lointain\") }",
+  "why": "another text is sent"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "    let problem = report.problem();",
+  "replace": "    let problem = report.problem().filter(|_| false);",
+  "why": "an empty note goes out"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "(c.sending, c.problem) = (false, Some(why));",
+  "replace": "(c.sending, c.problem, c.note) = (false, Some(why), TextEdit::new(\"\"));",
+  "why": "a failed send loses the words"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "                end(s, tx);\n                s.notify_success",
+  "replace": "                s.notify_success",
+  "why": "a sent report stays"
+ }
+]
