@@ -290,19 +290,13 @@ from = "Open the command bar"
 name = "After a crash"
 scene = "report-crash"
 mark = "report-card"
-note = "The tabs are back, and a small card offers to report the crash. It is asked once, and browsing goes on beside it."
-
-[[journey.row.step]]
-name = "Look at the report"
-scene = "report-form"
-mark = "report-read"
-note = "What is sent is named before it goes. Words and an email address are up to the person."
+note = "The tabs are back, and a card in the corner is ready to report the crash. What is sent is named, words and an email address are up to the person, and browsing goes on beside it."
 
 [[journey.row.step]]
 name = "Read it all"
 scene = "report-read"
 mark = "report-text"
-note = "The very text that is sent, to the last line: no page address, no title, nothing typed in a page."
+note = "The very text that is sent, in a block that scrolls to its last line: no page address, no title, nothing typed in a page."
 
 [[journey.row.step]]
 name = "It did not go"
@@ -320,7 +314,7 @@ note = "The same card, from the command bar or Settings: something broken, or an
 name = "Report it later"
 scene = "report-feedback-crash"
 mark = "report-kind-crash"
-note = "Not now is not never: until Lointain quits, the crash is one of the things feedback can be about."
+note = "Closed, it is not lost: until Lointain quits, the crash is one of the things feedback can be about."
 
 [[journey.row]]
 name = "Ask your agent"
@@ -1175,7 +1169,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "site-info" = ["site-info-work", "site-info-private", "site-info-right"]
 "site-info-data" = ["site-info-data-cleared", "site-info-private-data"]
 "report-read" = ["report-read-long"]
-"report-form" = ["report-page"]
+"report-crash" = ["report-page"]
 "report-feedback" = ["report-private"]
 "recovery-unavailable" = ["recovery-split", "recovery-focused", "recovery-private"]
 "ask-bar" = ["ask-bar-private"]

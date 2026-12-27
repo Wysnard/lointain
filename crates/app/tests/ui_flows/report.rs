@@ -1,4 +1,4 @@
-//! The card that sends a crash report or feedback (`report.rs`): offered small after a crash, read to
+//! The card that sends a crash report or feedback (`report.rs`): offered after a crash, read to
 //! the last line, sent only on Send, and kept with its words when the sending fails. What a report
 //! may say is tested in `crates/core/src/report.rs`, the request itself in `crates/app/src/report.rs`.
 
@@ -72,8 +72,9 @@ fn says(rt: &Runtime<State>, words: &str) -> bool {
 #[test]
 fn after_a_crash_a_report_is_offered_read_and_sent() {
     let mut rt = after_crash(accept);
-    assert!(says(&rt, "Lointain crashed") && !has_key(&rt, "report-note"), "small at first");
-    click(&mut rt, "report-look");
+    assert!(says(&rt, "Lointain crashed") && has_key(&rt, "report-note"), "open at once");
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("report-note") && e.focused), "the keys stay where they were");
+    click(&mut rt, "report-note");
     type_text(&mut rt, "closed a split");
     click(&mut rt, "report-read");
     let shown = info_of(&rt, "report-text").unwrap().text.unwrap();
@@ -88,7 +89,7 @@ fn after_a_crash_a_report_is_offered_read_and_sent() {
 #[test]
 fn not_now_is_not_never() {
     let mut rt = after_crash(accept);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     type_text(&mut rt, "later then");
     click(&mut rt, "report-cancel");
     assert!(!has_key(&rt, "report-card"));
@@ -119,14 +120,14 @@ fn the_command_reaches_a_crash_on_offer() {
 #[test]
 fn the_offer_closed_says_where_the_crash_went() {
     let mut rt = after_crash(accept);
-    click(&mut rt, "report-not-now");
+    click(&mut rt, "report-cancel");
     assert!(!has_key(&rt, "report-card") && says(&rt, "from Send feedback"));
 }
 
 #[test]
 fn a_failed_send_keeps_the_words_and_can_be_tried_again() {
     let mut rt = after_crash(refuse);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     type_text(&mut rt, "try twice");
     send_key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
     answered(&mut rt);
@@ -174,7 +175,7 @@ fn feedback_comes_from_the_command_and_from_settings() {
 #[test]
 fn a_long_note_stays_clear_of_the_address() {
     let mut rt = after_crash(accept);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     let field = |rt: &Runtime<State>| rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll")).map(|e| e.rect).next_back().unwrap();
     let three = field(&rt)[3];
     type_text(&mut rt, &"it closed by itself ".repeat(30));
@@ -192,7 +193,7 @@ fn a_report_on_its_way_cannot_be_called_back() {
         accept(r)
     }
     let mut rt = after_crash(slow);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     type_text(&mut rt, "on its way");
     click(&mut rt, "report-send");
     assert!(says(&rt, "Sending\u{2026}"));
@@ -208,7 +209,7 @@ fn a_report_on_its_way_cannot_be_called_back() {
 #[test]
 fn a_wrong_address_is_named_before_anything_is_sent() {
     let mut rt = after_crash(accept);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     type_text(&mut rt, "wrong address");
     click(&mut rt, "report-email");
     type_text(&mut rt, "me@");
@@ -267,20 +268,27 @@ fn on_the_smallest_window_the_buttons_are_in_reach() {
         tx.animated();
     });
     frames(&mut rt);
-    click(&mut rt, "report-look");
+    click(&mut rt, "report-note");
     click(&mut rt, "report-send");
     answered(&mut rt);
     let (card, send) = (rect_of(&rt, "report-card").unwrap(), rect_of(&rt, "report-send").unwrap());
     assert!(card[1] >= 0.0 && card[1] + card[3] <= COMPACT.1 && send[1] + send[3] <= card[1] + card[3], "{card:?} {send:?}");
-    // The wheel over the text goes on to its last line, and to the promise under it.
+    // Read to its end: the text scrolls in its own block, and the card stays in the window.
     click(&mut rt, "report-read");
-    let form = rect_of(&rt, "report-form").unwrap();
-    for _ in 0..12 {
-        rt.wheel_xy(form[0] + form[2] / 2.0, form[1] + form[3] - 30.0, 0.0, -120.0);
+    let block = rect_of(&rt, "report-scroll").unwrap();
+    assert!(block[3] >= 100.0, "room for more than a line or two: {block:?}");
+    for _ in 0..40 {
+        rt.wheel_xy(block[0] + block[2] / 2.0, block[1] + block[3] / 2.0, 0.0, -120.0);
         frames(&mut rt);
     }
-    let text = rect_of(&rt, "report-text").unwrap();
-    assert!(text[1] + text[3] < form[1] + form[3], "the end of {text:?} is in {form:?}");
+    let (card, text) = (rect_of(&rt, "report-card").unwrap(), rect_of(&rt, "report-text").unwrap());
+    assert!(text[1] + text[3] <= block[1] + block[3] + 1.0, "the end of {text:?} is in {block:?}");
+    assert!(card[1] >= 0.0 && card[1] + card[3] <= COMPACT.1, "{card:?}");
+    // What was wrong with a field brings the fields back.
+    assert!(!has_key(&rt, "report-email"));
+    rt.update(|s, _| s.reports.card.as_mut().unwrap().email = rune::TextEdit::new("me@"));
+    click(&mut rt, "report-send");
+    assert!(has_key(&rt, "report-email"));
 }
 
 /// A notice stands beside the card, not under it.

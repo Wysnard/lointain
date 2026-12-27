@@ -528,10 +528,10 @@ s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True
   end_badly "4:crash-plant"
   # macOS writes its file in seconds, or minutes when the Mac is busy: the app waits, a check can't.
   until grep -lq "\"pid\" : $pid," $(find "$reports" -name 'lointain-*.ips' -newer "$out/run-19-before" 2>/dev/null) /dev/null || [ $((waited += 1)) -gt 180 ]; do sleep 1; done
-  LOINTAIN_SHOTS="$out/shots" launch 24 "12:report?,12.2:report-open,13:report?,13.1:shot=report,13.3:report-write=it went,13.5:report-send,16:report?"
+  LOINTAIN_SHOTS="$out/shots" launch 24 "12:report?,12.2:report-read,13:report?,13.1:shot=report,13.3:report-write=it went,13.5:report-send,16:report?"
   local said; said=$(grep -F '[poke] report ' "$log")
-  if sed -n 1p <<<"$said" | grep -q 'Crash small=true.*window=Some.*shown=true'; then ok "after a crash, a report is offered over the page"; else bad "not offered: $(sed -n 1p <<<"$said")"; fi
-  if sed -n 2p <<<"$said" | grep -q 'small=false.*shown=true'; then ok "it opens into the report"; else bad "not opened: $(sed -n 2p <<<"$said")"; fi
+  if sed -n 1p <<<"$said" | grep -q 'Crash reading=false.*window=Some.*shown=true'; then ok "after a crash, a report is offered over the page"; else bad "not offered: $(sed -n 1p <<<"$said")"; fi
+  if sed -n 2p <<<"$said" | grep -q 'reading=true.*shown=true'; then ok "the whole text can be read in it"; else bad "not opened: $(sed -n 2p <<<"$said")"; fi
   if sed -n 3p <<<"$said" | grep -q 'card=None'; then ok "sent, it goes away"; else bad "still there: $(sed -n 3p <<<"$said")"; fi
   if python3 -I -c '
 import json, sys

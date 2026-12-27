@@ -467,7 +467,11 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
         // The crash report's card (`report.rs`): how it stands, opened, written on and sent.
         "report?" => eprintln!("[poke] report {}", crate::report::describe(s)),
-        "report-open" => crate::report::open_card(s, tx),
+        "report-read" => {
+            if let Some(c) = &mut s.reports.card {
+                c.reading = true;
+            }
+        }
         "report-write" => {
             if let Some(c) = &mut s.reports.card {
                 c.note = rune::TextEdit::new(arg);

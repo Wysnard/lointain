@@ -2573,22 +2573,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     // The card that sends a crash report or feedback (`report.rs`).
     ("report-crash", demo_crash),
-    ("report-form", |s| {
-        demo_crash(s);
-        s.reports.card.as_mut().unwrap().small = false;
-    }),
     ("report-read", |s| {
         demo_crash(s);
-        let c = s.reports.card.as_mut().unwrap();
-        (c.small, c.reading) = (false, true);
+        s.reports.card.as_mut().unwrap().reading = true;
     }),
     ("report-read-long", |s| {
         demo_crash(s);
         let mut c = report::Card::demo_long();
-        (c.small, c.reading) = (false, true);
+        c.reading = true;
         s.reports.card = Some(c);
     }),
-    // A crash put aside with "Not now" can still be reported from the feedback card.
+    // A crash put aside can still be reported from the feedback card.
     ("report-feedback-crash", |s| {
         demo_crash(s);
         s.reports.put_aside_demo();
@@ -2596,7 +2591,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("report-failed", |s| {
         demo_crash(s);
         let c = s.reports.card.as_mut().unwrap();
-        c.small = false;
         c.note = rune::TextEdit::new("I closed a split while a download was finishing. The page on the right was a video, and I think it was still playing. It has happened twice today.");
         c.problem = Some("Could not send it. Check your connection and try again.".into());
     }),

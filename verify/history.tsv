@@ -6918,3 +6918,9 @@ ts	id	event	commit	hash	note	result
 2026-12-27T19:04:55Z	report-send-ends	sync	7d3d2521	55ecc8355294d2ae	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
 2026-12-27T19:04:55Z	reports-inbox-private	run	7d3d2521	4515c87d159da5d4	exit 0, 0.1 s	holds
 2026-12-27T19:04:56Z	reports-inbox-private	sync	7d3d2521	4515c87d159da5d4	read: words closed over wait in every kind of card, a page can't post to the inbox; the promise is the same	holds
+2026-12-27T19:32:29Z	report-only-a-real-crash	run	99028951	f9fb65592120179a	exit 0, 9.7 s	holds
+2026-12-27T19:32:39Z	report-only-a-real-crash	sync	99028951	f9fb65592120179a	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:32:39Z	report-sent-as-shown	run	99028951	b237c7fc0a23cef4	exit 0, 5.8 s	holds
+2026-12-27T19:32:45Z	report-sent-as-shown	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:32:45Z	report-send-ends	run	99028951	b237c7fc0a23cef4	exit 0, 0.3 s	holds
+2026-12-27T19:32:45Z	report-send-ends	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
