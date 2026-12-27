@@ -779,6 +779,12 @@ name = "Keep and find again"
 name = "Keep a page and put it in order"
 
 [[journey.row.step]]
+name = "Drag to keep"
+scene = "drag-keep-empty"
+mark = "new-tab"
+note = "A tab dropped above the line is kept. With nothing kept yet, a place opens for it while the tab is dragged. A right-click on the tab keeps it too."
+
+[[journey.row.step]]
 name = "Kept links"
 scene = "markers-air"
 mark = "sidebar"

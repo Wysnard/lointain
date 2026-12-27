@@ -512,13 +512,13 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         c = c.child(pin_tile::pins(w + 2.0 * ui::PAD).children(cells));
     }
 
-    // A tab row as `view::rows` draws it at rest, with the kept link's mark.
+    // A tab row as `view::rows` draws it at rest, with a kept link's arrow back.
     let row_of = |tid: TabId, first: bool, nested: bool| -> Option<El> {
         let t = s.b.tab(tid)?;
         let active = sp.active == Some(tid);
         let line = TabRow::new(l).active(active).kept(sp.is_preserved(tid)).away(t.is_away()).open(t.open).asleep(resting(tid));
         let title = line.title(crate::view::favicon(s, l, tid, 16.0), t.label());
-        Some(tab_row::cell(line.view([line.mark(), title, line.close()]), first, nested))
+        Some(tab_row::cell(line.view([title, line.mark(), line.close().or_else(|| line.mark().and_then(|_| line.no_close()))]), first, nested))
     };
 
     // A folder as `folder_block` draws it at rest: its header (its first pages' icons when closed),

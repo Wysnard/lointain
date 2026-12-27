@@ -312,6 +312,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let t = s.b.current().tabs[1];
         s.drag = Some(drag::Drag { at: Some([126.0, 113.0]), ..drag::Drag::at(t, drag::Spot::Gap { pinned: true, gap: 0 }) });
     }),
+    // The same Space keeps nothing either: the New tab row is the place to keep the tab.
+    ("drag-keep-empty", |s| {
+        let w = s.b.spaces[1].id;
+        s.b.switch_space(w).unwrap();
+        let t = s.b.current().tabs[1];
+        s.drag = Some(drag::Drag { at: Some([126.0, 164.0]), ..drag::Drag::at(t, drag::Spot::KeptGap(0)) });
+    }),
     ("drag-space", |s| {
         let t = s.b.current().tabs[1];
         let w = s.b.spaces[1].id;

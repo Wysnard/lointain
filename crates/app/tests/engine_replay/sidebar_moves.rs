@@ -278,7 +278,8 @@ fn a_pin_moved_to_a_space_stays_pinned() {
     played_to_the_end(&replay, "drag-pin-to-space");
 }
 
-/// Over the New tab row a drop goes to the top of today's tabs (that row's own slot), and the
+/// Over the New tab row a drop goes to the top of today's tabs (that row's own slot) in a Space that
+/// keeps something, and the
 /// bar offers moving the tab only to the other spaces.
 #[test]
 fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
@@ -286,21 +287,24 @@ fn new_tab_row_takes_the_top_slot_and_the_bar_skips_this_space() {
     settle(&mut rt);
     let titles: Vec<String> = lointain::moves::commands(&rt.state).into_iter().map(|c| c.title).collect();
     assert_eq!(titles, vec!["Move tab to Work".to_string()]);
+    let space = rt.state.b.active_space;
+    rt.state.b.create_folder(space, "Later", lointain_core::Section::Kept, &[]).unwrap();
+    settle(&mut rt);
     lift(&mut rt, "tab-5");
     let (x, y) = at(&rt, "new-tab", 0.5, 0.5);
     rt.pointer_move(x, y);
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }));
-    // Just above and below the row, in the gaps, too: each reached straight from the last row,
+    // In the gap below the row too, while the one above is the kept section's: each reached straight from the last row,
     // so no slot remembered from the row itself can stand in.
     let below = at(&rt, "tab-4", 0.5, 0.9);
     let half = rect_of(&rt, "new-tab")[3] / 2.0;
-    for dy in [-(half + 5.0), half + 5.0] {
+    for (dy, spot) in [(-(half + 5.0), lointain::drag::Spot::KeptGap(0)), (half + 5.0, lointain::drag::Spot::Gap { pinned: false, gap: 0 })] {
         rt.pointer_move(below.0, below.1);
         rt.frame(1.0 / 60.0);
         rt.pointer_move(x, y + dy);
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.state.drag.and_then(|d| d.over), Some(lointain::drag::Spot::Gap { pinned: false, gap: 0 }), "at dy={dy}");
+        assert_eq!(rt.state.drag.and_then(|d| d.over), Some(spot), "at dy={dy}");
     }
     drop_at(&mut rt, (x, y));
     assert_eq!(rt.state.b.current().tabs, vec![TabId(5), TabId(3), TabId(4)]);

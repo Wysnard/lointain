@@ -211,6 +211,34 @@ fn a_drag_held_near_an_edge_scrolls_to_every_section() {
     assert_eq!(rt.state.b.current().tabs.last(), Some(&id));
 }
 
+/// In a Space that keeps nothing there is no kept row to drop a tab by: the New tab row is the place
+/// for it while a tab is held, where it stood, and the first row's upper half is still the top.
+#[test]
+fn the_first_tab_is_kept_by_dragging_it() {
+    let mut rt = scene("demo", (1280.0, 900.0), |s| {
+        let work = s.b.spaces[1].id;
+        s.b.switch_space(work).unwrap();
+    });
+    assert!(!rt.state.b.current().has_kept_content());
+    let tabs = rt.state.b.current().tabs.clone();
+    let before = rect(&rt, "new-tab");
+    lift(&mut rt, &format!("tab-{}", tabs[1].0));
+    assert_eq!(rect(&rt, "new-tab"), before, "nothing moves as the drag begins");
+    let first = rect(&rt, &format!("tab-{}", tabs[0].0));
+    rt.pointer_move(first[0] + 100.0, first[1] + 3.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(over(&rt), Some(Spot::Gap { pinned: false, gap: 0 }));
+    let at = mid(before);
+    rt.pointer_move(at.0, at.1);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(over(&rt), Some(Spot::KeptGap(0)));
+    assert!(texts_in(&rt, "new-tab").contains(&"Drop to keep in this Space".to_string()));
+    rt.pointer_up(at.0, at.1);
+    settle(&mut rt);
+    assert_eq!(rt.state.b.current().kept, [tabs[1]]);
+    assert_eq!(texts_in(&rt, "new-tab")[0], "New tab", "the row is itself again");
+}
+
 /// The wheel turned while a tab is held: the mark follows the rows under the still hand, in the
 /// folders as in the loose tabs, and the drop lands on it.
 #[test]

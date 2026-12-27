@@ -4,7 +4,7 @@ use rune::{Cursor, El, Transition, Tx, el, row};
 use crate::drag::{self, Spot};
 use crate::icons;
 use crate::look::Look;
-use lointain_ui::tab_row::{self, Mark, TabRow};
+use lointain_ui::tab_row::{self, TabRow};
 use crate::state::State;
 
 use super::pins::insert_line_color;
@@ -213,13 +213,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     let row_label = tab_label(s, id, active);
     let line = tab_state(s, l, id, active);
 
-    let does = |e: El, label: &str| e.key(format!("tab-mark-{}", id.0)).label(label.to_string());
-    let mark = line.mark().map(|mark| match line.mark_does() {
-        Mark::Back => does(mark, "Return to original URL").on_press(move |s: &mut State| s.return_to_original(id)),
-        Mark::Release => does(mark, "Stop keeping").on_press(move |s: &mut State| s.release_tab(id)),
-        Mark::Keep => does(mark, "Keep").on_press(move |s: &mut State| s.keep_tab(id)),
-        Mark::None => mark,
-    });
+    let mark = line.mark().map(|mark| mark.key(format!("tab-mark-{}", id.0)).label("Return to original URL").on_press(move |s: &mut State| s.return_to_original(id)));
     let audio = s.audio.indicator(s, id).map(|ind| audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     let end = if let Some(keys) = crate::tab_numbers::of(s, id) {
         line.number(&keys)
@@ -229,11 +223,12 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     } else if let Some(close) = line.close() {
         Some(close.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)))
     } else {
-        // With a speaker shown, the button's room stays, so pointing at the row never shifts it.
-        audio.as_ref().and_then(|_| line.no_close())
+        // With a speaker or the arrow shown, the button's room stays, so pointing at the row never
+        // shifts them.
+        (audio.is_some() || mark.is_some()).then(|| line.no_close()).flatten()
     };
 
-    let r = line.view([mark, line.title(favicon(s, l, id, 16.0), t.label()), audio, end]);
+    let r = line.view([line.title(favicon(s, l, id, 16.0), t.label()), mark, audio, end]);
     let mut r = opens_tab(s, r, id).label(row_label);
     let needs_hover_anchor = s.hover_preview.needs_anchor(id);
     if chosen || needs_hover_anchor {

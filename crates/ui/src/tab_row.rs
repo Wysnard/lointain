@@ -6,21 +6,8 @@
 
 use rune::{Color, Cursor, El, Icon, Transition, el, icon, row, text};
 
-use crate::sidebar::{active_fill, button_hover, glyph_ink, hover, ink, quiet_glyph, regular};
+use crate::sidebar::{active_fill, button_hover, hover, ink, regular};
 use crate::{Edges, Look, color, icons, mix_oklab};
-
-/// What the mark at the start of a row does.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mark {
-    /// Goes back to a kept page's own address, once it has gone to another.
-    Back,
-    /// Lets go of a kept page.
-    Release,
-    /// Keeps the page.
-    Keep,
-    /// None shows.
-    None,
-}
 
 /// One page in the sidebar's list.
 #[derive(Clone, Copy)]
@@ -164,39 +151,23 @@ impl<'a> TabRow<'a> {
         self.asleep || self.kept && !self.open
     }
 
-    /// What a press on its `mark` does.
-    pub fn mark_does(&self) -> Mark {
-        match (self.kept, self.away) {
-            (true, true) => Mark::Back,
-            (true, false) => Mark::Release,
-            _ if self.lit() && !self.busy => Mark::Keep,
-            _ => Mark::None,
-        }
+    /// It is kept and its page has gone to another address: a press on its `mark` goes back.
+    fn goes_back(&self) -> bool {
+        self.kept && self.away
     }
 
-    /// The button at the start: a full bookmark for a kept page, an outline to keep one while the row
-    /// is lit, an arrow back to a kept page's own address. With none of them, only its room, so
-    /// titles line up. Half a row has no room for one.
+    /// The arrow back to a kept page's own address, once it has gone to another. It goes after the
+    /// title, before the close button. Half a row has no room for one.
     pub fn mark(&self) -> Option<El> {
-        if self.half {
+        if self.half || !self.goes_back() {
             return None;
         }
         let l = self.l;
-        let ink = if self.private { private_ink(l) } else { glyph_ink(l) };
-        let glyph = match self.mark_does() {
-            Mark::None => return Some(el().size(21.0, 23.0).shrink_by(0.0)),
-            Mark::Keep => quiet_glyph(l, &icons::BOOKMARK, 13.0, glyph_ink(l)),
-            Mark::Release => quiet_glyph(l, &icons::BOOKMARK_FILLED, 13.0, ink.alpha(match (self.lit(), self.rests()) {
-                (true, _) => 1.0,
-                (false, true) => 0.55,
-                (false, false) => 0.72,
-            })),
-            Mark::Back => icon(&icons::RETURN_ORIGIN, 13.5).color(match (self.private, l.dark) {
-                (true, _) => ink,
-                (false, true) => l.ink,
-                (false, false) => l.ink.alpha(0.85),
-            }),
-        };
+        let glyph = icon(&icons::RETURN_ORIGIN, 13.5).color(match (self.private, l.dark) {
+            (true, _) => private_ink(l),
+            (false, true) => l.ink,
+            (false, false) => l.ink.alpha(0.85),
+        });
         Some(row().size(21.0, 23.0).center().radius(6.0).role("button").focusable(true).press_on_return().hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph))
     }
 
@@ -225,8 +196,9 @@ impl<'a> TabRow<'a> {
             (_, false, true) => l.body(),
             (_, false, false) => regular(l),
         };
-        let gap = if self.half { 6.0 } else { 8.0 };
-        let r = row().grow(1.0).min_w(0.0).gap(gap).center_y();
+        // The icon and the title stand on the columns of New tab's plus and words, as a folder's do.
+        let (start, gap) = if self.half { (0.0, 6.0) } else { (6.0, 10.0) };
+        let r = row().grow(1.0).min_w(0.0).pl(start).gap(gap).center_y();
         // As tall as the half, which starts on a whole point: its middle does not. Rune puts what is
         // in the middle of a box on whole pixels only when the box paints: this paints nothing you see.
         let r = if self.half { r.h_full().fill(l.ink.alpha(0.001)) } else { r };
@@ -452,8 +424,8 @@ pub(crate) fn number_text(l: &Look, keys: &str) -> El {
 pub const ROW_TOP_FIRST: f32 = 6.0;
 /// The room over and under every other row.
 pub const ROW_PAD_Y: f32 = 1.0;
-/// How far a folder's tab stands in, clear of the folder's line.
-pub const NESTED: f32 = 24.0;
+/// How far a folder's tab stands in: its icon is under the folder's name.
+pub const NESTED: f32 = 26.0;
 
 /// A row in its place in the list. `first` is the list's first; `nested` is in a folder.
 pub fn cell(r: El, first: bool, nested: bool) -> El {
@@ -489,9 +461,8 @@ mod tests {
             let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).kept(kept).away(away).open(open).busy(busy).half(half);
             let lit = pointed || focused || chosen;
             assert_eq!(r.close().is_some(), open && !busy && (lit || active && !half), "close: {bits:b}");
-            assert_eq!(r.mark().is_some(), !half, "a half has no room for a mark: {bits:b}");
-            let does = if kept { if away { Mark::Back } else { Mark::Release } } else if lit && !busy { Mark::Keep } else { Mark::None };
-            assert_eq!(r.mark_does(), does, "{bits:b}");
+            assert_eq!(r.mark().is_some(), kept && away && !half, "a half has no room for the arrow: {bits:b}");
+            assert_eq!(r.goes_back(), kept && away, "only a kept page that wandered off has an arrow: {bits:b}");
             if kept && !open {
                 assert_eq!(r.title_ink(), r.asleep(true).title_ink(), "a kept link with no page rests: {bits:b}");
             }

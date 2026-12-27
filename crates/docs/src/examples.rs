@@ -1065,7 +1065,7 @@ examples! {
         let tab = |title: &str, on: bool| {
             let row = TabRow::new(l).active(on);
             let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            tab_row::cell(row.view([row.mark(), row.title(icon, title)]), false, false)
+            tab_row::cell(row.view([row.title(icon, title)]), false, false)
         };
         let list = sidebar::list()
             .child(sidebar::new_tab(l, "⌘T"))
@@ -1113,7 +1113,7 @@ examples! {
         let tab = |title: &str| {
             let row = TabRow::new(l);
             let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            tab_row::cell(row.view([row.mark(), row.title(icon, title)]), false, true)
+            tab_row::cell(row.view([row.title(icon, title)]), false, true)
         };
         let pages = ["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON));
         col().w(248.0)
@@ -1215,11 +1215,16 @@ examples! {
     }
 
     /// Kept
-    /// Its mark lets go of it. Its page closes with a line, not a cross: the row stays.
+    /// Its page closes with a line, not a cross: the row stays. Once the page has gone to another address, an arrow by that line goes back.
     fn tab_row_kept(l, _) {
-        let row = TabRow::new(l).kept(true).pointed(true);
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        row.view([row.mark(), row.title(icon, "Hacker News"), row.close()]).w(232.0)
+        let line = |title: &str, row: TabRow| {
+            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            row.view([row.title(icon, title), row.mark(), row.close()])
+        };
+        let kept = TabRow::new(l).kept(true).pointed(true);
+        col().w(232.0).gap(3.0)
+            .child(line("Hacker News", kept))
+            .child(line("Ask HN", kept.away(true)))
     }
 
     /// While ⌘ is held
