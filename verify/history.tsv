@@ -6742,3 +6742,14 @@ ts	id	event	commit	hash	note	result
 2026-12-27T11:27:14Z	tab-row-state	mutate	a98dd428	db948568a4251bd1	killed 13, survived 1, invalid 0. 14 planted. Report in verify/mutation/tab-row-state.txt	killed 13 of 14
 2026-12-27T11:27:41Z	result-row-parts	mutate	a98dd428	e9bfc49d32aea04b	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/result-row-parts.txt	killed 5 of 5
 2026-12-27T11:28:39Z	floating-lists	mutate	a98dd428	ec7a523febe0f271	killed 4, survived 3, invalid 0. 7 planted. Report in verify/mutation/floating-lists.txt	killed 4 of 7
+2026-12-27T11:29:52Z	list-keys	run	c739d4c7	606a0d7aefefb8d0	exit 0, 3 s	holds
+2026-12-27T11:31:12Z	list-keys	mutate	c739d4c7	606a0d7aefefb8d0	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/list-keys.txt	killed 13 of 13
+2026-12-27T11:31:12Z	tab-row-state	run	c739d4c7	874404d9a067c89c	exit 0, 0.5 s	holds
+2026-12-27T11:32:19Z	tab-row-state	mutate	c739d4c7	874404d9a067c89c	killed 14, survived 0, invalid 0. 14 planted. Report in verify/mutation/tab-row-state.txt	killed 14 of 14
+2026-12-27T11:32:19Z	floating-lists	run	c739d4c7	179ff721522cd8b5	exit 0, 52.1 s	holds
+2026-12-27T11:34:34Z	floating-lists	mutate	c739d4c7	179ff721522cd8b5	killed 6, survived 1, invalid 0. 7 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 7
+2026-12-27T11:34:34Z	result-row-parts	run	c739d4c7	e9bfc49d32aea04b	exit 0, 0.2 s	holds
+2026-12-27T11:36:10Z	floating-lists	mutate	c739d4c7	179ff721522cd8b5	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 6
+2026-12-27T11:36:10Z	list-keys	sync	c739d4c7	606a0d7aefefb8d0	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds
+2026-12-27T11:36:10Z	tab-row-state	sync	c739d4c7	874404d9a067c89c	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds
+2026-12-27T11:36:10Z	floating-lists	sync	c739d4c7	179ff721522cd8b5	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds

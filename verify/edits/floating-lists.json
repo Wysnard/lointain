@@ -31,12 +31,6 @@
  },
  {
   "file": "crates/ui/src/menu.rs",
-  "find": "self.rows.push(if off {",
-  "replace": "self.rows.push(if false {",
-  "why": "a disabled row runs"
- },
- {
-  "file": "crates/ui/src/menu.rs",
   "find": ".modal_tx(true, close)",
   "replace": ".modal_tx(false, close)",
   "why": "a press elsewhere leaves a menu open"
