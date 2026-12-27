@@ -462,7 +462,13 @@ fn agent_pill_memo_and_poll_skip_unchanged_work() {
             rt.frame(1.0 / 60.0);
         }
         let builds = lointain::agent_pill::view_builds() - builds_before;
-        assert_eq!(builds, 0, "open_card={open_card}: 100 unrelated redraws rebuilt the agent pill {builds} times");
+        // Strict/warn memo verification intentionally rebuilds every memo on every frame to diff it.
+        let verifying_memo = std::env::var("RUNE_VERIFY_MEMO")
+            .ok()
+            .is_some_and(|v| !v.is_empty() && !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"));
+        if !verifying_memo {
+            assert_eq!(builds, 0, "open_card={open_card}: 100 unrelated redraws rebuilt the agent pill {builds} times");
+        }
     }
 
     // 2. Polling a running agent 100 frames within the same second reformats 0 times after frame 1.
@@ -491,60 +497,3 @@ fn agent_pill_memo_and_poll_skip_unchanged_work() {
     assert_eq!(formats, 0, "100 same-second polls reformatted the running agent {formats} times");
 }
 
-/// Live drag translation skips Rune redraws only when an attached, settled overlay window moved
-/// without resizing, keeping the pill at `(0, 0)` inside its window with zero `live_only` warnings.
-#[test]
-fn live_drag_pure_translation_skips_redraw_and_keeps_pill_at_origin() {
-    let mut s = State::demo();
-    let sp = s.b.active_space;
-    let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
-    s.runs.start(fid, &[7; 32]);
-    s.pills.begin(sp, fid);
-    s.bar_inline = false;
-    let slot = [240.0, 8.0, 1072.0, 844.0];
-    s.slot = Some(slot);
-    let card = [slot[0], slot[1], slot[2], slot[3]];
-    s.pills.overlay_rect = None;
-    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
-    rt.set_paint_keep_copies(true);
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    let mut s = std::mem::replace(&mut rt.state, State::demo());
-    let rect = lointain::agent_pill::overlay_rect(&s, card).expect("overlay rect");
-    s.pills.overlay_rect = Some(rect);
-    s.pills.attached = true;
-
-    // Decision table for `live_drag_needs_no_redraw`.
-    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, false, Some(rect)), "first move flips cursor");
-    let moved_rect = [rect[0] + 40.0, rect[1] - 20.0, rect[2], rect[3]];
-    s.pills.overlay_rect = Some(moved_rect);
-    assert!(lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "pure translation skips redraw");
-    let resized_rect = [rect[0] + 40.0, rect[1] - 20.0, rect[2] + 10.0, rect[3]];
-    s.pills.overlay_rect = Some(resized_rect);
-    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "resize must redraw");
-    s.pills.overlay_rect = Some(moved_rect);
-    s.pills.attached = false;
-    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "unattached must redraw");
-
-    // Verify that when `overlay_rect` follows `place`, the pill stays at `(0, 0)` with 0 live_only warnings.
-    s.pills.overlay_rect = Some(rect);
-    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (rect[2] as f32, rect[3] as f32), Env::new(true, 1.0));
-    rt.set_paint_keep_copies(true);
-    rt.frame(0.0);
-    rt.frame(1.0 / 60.0);
-    let before_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("pill").rect;
-    rt.update(|s, tx| {
-        s.pills.place = Some(lointain_core::agent_place::Place {
-            across: lointain_core::agent_place::Across::Left,
-            x: 80.0,
-            down: lointain_core::agent_place::Down::Top,
-            y: 90.0,
-        });
-        s.pills.overlay_rect = lointain::agent_pill::overlay_rect(s, card);
-        tx.live_only();
-    });
-    rt.frame(1.0 / 60.0);
-    assert!(rt.live_only_warnings().is_empty(), "unexpected live_only warnings: {:?}", rt.live_only_warnings());
-    let after_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("pill").rect;
-    assert!((after_rect[0] - before_rect[0]).abs() < 1.0 && (after_rect[1] - before_rect[1]).abs() < 1.0, "pill stayed at origin: {before_rect:?} -> {after_rect:?}");
-}

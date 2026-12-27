@@ -70,19 +70,20 @@ def parse(path):
                 data[name] = []
                 order.append(name)
             data[name].append(us)
-    return order, {k: statistics.median(v) for k, v in data.items()}
+    return order, {k: (statistics.median(v), min(v), max(v)) for k, v in data.items()}
 
 order, base = parse(sys.argv[1])
 _, head = parse(sys.argv[2])
 rev = sys.argv[3]
 
-base_empty = base.get("empty_frame", 0.0)
-head_empty = head.get("empty_frame", 0.0)
+base_empty = base.get("empty_frame", (0.0, 0.0, 0.0))[0]
+head_empty = head.get("empty_frame", (0.0, 0.0, 0.0))[0]
 
-print(f"\n{'Benchmark':<30} {rev + ' (us)':>14} {'HEAD (us)':>12} {'Total':>9} {'Above empty':>13}")
-print("-" * 82)
+print(f"\n{'Benchmark':<28} {rev + ' med (min..max)':>24} {'HEAD med (min..max)':>24} {'Total':>8} {'Above empty':>12}")
+print("-" * 100)
 for name in order:
-    b, h = base[name], head[name]
+    b, bmin, bmax = base[name]
+    h, hmin, hmax = head[name]
     ratio = (b / h) if h > 0 else 0.0
     if name in ("empty_frame", "poll_idle_no_agent", "poll_active_running_2"):
         above = "-"
@@ -90,5 +91,7 @@ for name in order:
         ba = max(b - base_empty, 0.001)
         ha = max(h - head_empty, 0.001)
         above = f"{ba / ha:.2f}x"
-    print(f"{name:<30} {b:>14.3f} {h:>12.3f} {ratio:>8.2f}x {above:>13}")
+    bcol = f"{b:.3f} ({bmin:.3f}..{bmax:.3f})"
+    hcol = f"{h:.3f} ({hmin:.3f}..{hmax:.3f})"
+    print(f"{name:<28} {bcol:>24} {hcol:>24} {ratio:>7.2f}x {above:>12}")
 PY
