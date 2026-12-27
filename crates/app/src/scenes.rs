@@ -2571,6 +2571,33 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.nav.insert(a, state::Nav { back: true, forward: true });
         s.nav_history.seed_open(a, nav_history::NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, demo_nav_stack(), 4);
     }),
+    // The card that sends a crash report or feedback (`report.rs`).
+    ("report-crash", demo_crash),
+    ("report-form", |s| {
+        demo_crash(s);
+        s.reports.card.as_mut().unwrap().small = false;
+    }),
+    ("report-read", |s| {
+        demo_crash(s);
+        let c = s.reports.card.as_mut().unwrap();
+        (c.small, c.reading) = (false, true);
+    }),
+    ("report-failed", |s| {
+        demo_crash(s);
+        let c = s.reports.card.as_mut().unwrap();
+        c.small = false;
+        c.note = rune::TextEdit::new("I closed a split while a download was finishing.");
+        c.problem = Some("Could not send it. Check your connection and try again.".into());
+    }),
+    ("report-feedback", |s| {
+        s.bar_inline = true;
+        s.reports.card = Some(report::Card::demo_feedback());
+    }),
+    ("report-private", |s| {
+        demo_private(s);
+        s.bar_inline = true;
+        s.reports.card = Some(report::Card::demo_feedback());
+    }),
     // ---- Copy hint & tab selection --------------------------------------------------------------
     // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
     ("copy-hint", |s| {
@@ -4247,4 +4274,10 @@ fn demo_downloads_showcase(s: &mut State, private: bool) {
         item(2, "Trail guide.pdf", 8_100_000, 8_100_000, 0, D::Done),
         item(3, "Dolomites.zip", 48_500_000, 131_000_000, 11_800_000, D::Going),
     ];
+}
+
+/// The start after a crash.
+fn demo_crash(s: &mut State) {
+    s.bar_inline = true;
+    s.reports.card = Some(report::Card::demo_crash());
 }

@@ -65,6 +65,9 @@ jobs:
           path: ${{ env.CEF_PATH }}
           key: ${{ runner.os }}-x64-cef-test-${{ hashFiles('Cargo.lock') }}
 
+      - name: Test the reports inbox
+        run: node --test inbox/test/inbox.test.mjs
+
       - name: Test
         run: scripts/ci-test.sh
 

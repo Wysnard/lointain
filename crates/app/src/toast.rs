@@ -224,6 +224,9 @@ pub fn inline_layer(s: &State, l: &Look, cx: &Cx<State>) -> Option<El> {
     let win_w = s.slot.map(|r| r[0] + r[2] + right).unwrap_or(crate::WINDOW.0);
     let card_w = (win_w - left - right).max(160.0);
     let pal = surface(s, l, cx.system_reduced_transparency());
+    // Beside a report being written, in the room left of it.
+    let beside = crate::report::beside(s, card_w);
+    let (card_w, right) = (card_w - beside, right + beside);
     let p = pill(s, l, pal, true, max_pill_width(card_w, cap(s)), cx.system_reduced_motion())?;
     let bottom = g + BOTTOM_INSET + crate::agent_pill::clearance(s);
     Some(

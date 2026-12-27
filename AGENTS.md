@@ -14,6 +14,7 @@ Some folders have an `AGENTS.md` of their own. **Read it before changing anythin
 | `crates/app/AGENTS.md` | a new UI state, a layout or behaviour to prove, performance |
 | `crates/engine/AGENTS.md` | any flow that reaches Chromium (also from `crates/app`), traces, a CEF upgrade |
 | `design/AGENTS.md` | the board: a step added, renamed or removed in what a person does |
+| `docs/agents/reports.md` | crash reports and feedback: reading them, finding the cause, the inbox |
 | `scripts/AGENTS.md` | how worktrees, the CEF cache and the target seed are set up and cleaned |
 
 A new rule about one folder goes in that folder's file, with a `CLAUDE.md` beside it that holds only `@AGENTS.md`. A rule stays here when it holds everywhere, or when breaking it would hurt the person using this Mac. Say each rule in one place.

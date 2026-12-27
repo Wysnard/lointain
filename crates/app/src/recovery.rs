@@ -344,6 +344,10 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         tx.animated();
     }).key(format!("recovery-details-toggle-{}", id.0)).expanded(rec.details_open).controls(details_key.clone()).min_w(108.0);
 
+    let report_btn = (rec.kind == RecoveryKind::Crashed && crate::report::available()).then(|| {
+        Button::new(l, "Send a report").quiet().press(move |s: &mut State, tx: &mut rune::Tx| crate::report::open_page(s, id, tx)).key(format!("recovery-report-{}", id.0))
+    });
+
     let buttons = row()
         .key(format!("recovery-actions-{}", id.0))
         .mt(20.0)
@@ -352,7 +356,8 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         .justify_center()
         .center_y()
         .child(retry_btn)
-        .child(details_btn);
+        .child(details_btn)
+        .children(report_btn);
 
     // Out-of-flow details anchor keeps the icon, heading, explanation, and buttons completely
     // stationary when toggling Details / Hide details.

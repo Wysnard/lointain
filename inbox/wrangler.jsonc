@@ -1,0 +1,17 @@
+// The inbox for Lointain's crash reports and feedback: docs/agents/reports.md.
+{
+  "name": "lointain-reports",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Request logs would keep what the inbox does not: who sent a report.
+  "observability": { "enabled": false },
+  "d1_databases": [
+    // `scripts/reports.sh setup` writes the real id here.
+    { "binding": "DB", "database_name": "lointain-reports", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "ratelimits": [
+    { "name": "SENDER", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
+  ],
+  // Each night: reports past their time go.
+  "triggers": { "crons": ["17 3 * * *"] }
+}

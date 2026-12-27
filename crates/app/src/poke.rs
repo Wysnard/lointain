@@ -465,6 +465,15 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
         }
         // What the pill is, where its window is, and who has the keys.
         "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
+        // The crash report's card (`report.rs`): how it stands, opened, written on and sent.
+        "report?" => eprintln!("[poke] report {}", crate::report::describe(s)),
+        "report-open" => crate::report::open_card(s, tx),
+        "report-write" => {
+            if let Some(c) = &mut s.reports.card {
+                c.note = rune::TextEdit::new(arg);
+            }
+        }
+        "report-send" => crate::report::submit(s, tx),
         // Opens the card, and makes it one line.
         "pill-open" => crate::agent_pill::open(s, tx),
         // Puts it there over the page, as a drag does: "pill-put=300:200", from the page's corner.

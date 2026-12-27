@@ -1052,6 +1052,7 @@ fn general_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow
     logins_card(s, l, query, compact, narrow, &mut out);
     ai_card(s, l, query, compact, narrow, &mut out);
     updates_card(l, query, compact, narrow, &mut out);
+    feedback_card(l, query, compact, narrow, &mut out);
     reset_card(s, l, query, compact, narrow, &mut out);
     out
 }
@@ -1879,6 +1880,26 @@ fn updates_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out:
                 .child(text(subtitle).font(l.small()).color(muted_fg(l)).wrap()),
         );
     }
+}
+
+/// Send feedback, or say what is broken (`report.rs`). Not there in a build with no inbox.
+fn feedback_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
+    if !crate::report::available() || !matches_query(query, "feedback report bug problem crash idea suggestion contact support help general") {
+        return;
+    }
+    let button = Button::new(l, "Send feedback").press(|s: &mut State, tx| s.run(Action::Feedback, tx)).key("settings-feedback");
+    let heading = card::heading(l, "Feedback");
+    let body = if compact || narrow {
+        col().w_full().min_w(0.0).gap(10.0).child(heading).child(button)
+    } else {
+        row().w_full().min_w(0.0).gap(16.0).center_y().child(heading.grow(1.0).min_w(0.0)).child(button)
+    };
+    out.push(
+        Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
+            .key("settings-card-feedback")
+            .child(body)
+            .child(text("Tell us what is broken, or what you would like. You see what is sent before it goes.").font(l.small()).color(muted_fg(l)).wrap()),
+    );
 }
 
 // ---- General cards ---------------------------------------------------------------------------------

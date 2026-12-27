@@ -1,4 +1,5 @@
-//! The text field: one line a person types into, in the same two sizes as the buttons beside it.
+//! The text field: what a person types into, one line in the same two sizes as the buttons beside it,
+//! or a few lines.
 
 use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, icon, row, text_input};
 
@@ -21,7 +22,7 @@ pub(crate) fn frame(l: &Look, size: Size) -> El {
         .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
 }
 
-/// One line of text to type into. The caller keeps what is typed (a `TextEdit`) and gives the
+/// Text to type into: one line, or a few ([`Field::lines`]). The caller keeps what is typed (a `TextEdit`) and gives the
 /// field its width.
 pub struct Field<'a, S> {
     l: &'a Look,
@@ -30,6 +31,7 @@ pub struct Field<'a, S> {
     value: &'a TextEdit,
     placeholder: String,
     size: Size,
+    lines: usize,
     lead: Option<&'static Icon>,
     mono: bool,
     error: bool,
@@ -44,7 +46,7 @@ impl<'a, S: 'static> Field<'a, S> {
     /// A medium field showing `value`. `key` names it on the page and `label` is its name for a
     /// screen reader.
     pub fn new(l: &'a Look, key: impl Into<String>, label: impl Into<String>, value: &'a TextEdit) -> Self {
-        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
+        Field { l, key: key.into(), label: label.into(), value, placeholder: String::new(), size: Size::Medium, lines: 1, lead: None, mono: false, error: false, disabled: false, autofocus: false, enter: None, change: None, keys: None }
     }
 
     /// An example or a hint, shown while the field is empty.
@@ -62,6 +64,12 @@ impl<'a, S: 'static> Field<'a, S> {
     /// The small size.
     pub fn small(self) -> Self {
         self.size(Size::Small)
+    }
+
+    /// Room for `n` lines, wrapped. More than that scroll, and Return starts a new one.
+    pub fn lines(mut self, n: usize) -> Self {
+        self.lines = n.max(1);
+        self
     }
 
     /// An icon before the text.
@@ -120,18 +128,25 @@ impl<'a, S: 'static> Field<'a, S> {
         if self.mono {
             style = style.family(Family::SystemMono);
         }
-        let mut input = text_input(self.value, style)
-            .key(self.key.clone())
-            .single_line()
+        let tall = self.lines > 1;
+        let line = (size.text() * 1.45).round();
+        let mut input = text_input(self.value, if tall { style.lh(line) } else { style }).key(self.key.clone());
+        if !tall {
+            input = input.single_line();
+        }
+        input = input
             .label(self.label)
             .placeholder(self.placeholder, muted_fg(l))
             .color(l.ink)
             .caret(l.accent, l.accent.alpha(0.3))
             .grow(1.0)
             .min_w(0.0)
-            .h(size.height() - 4.0)
-            .align_y(Align::Center);
+            .h(if tall { line * self.lines as f32 } else { size.height() - 4.0 })
+            .align_y(if tall { Align::Start } else { Align::Center });
         let mut b = frame(l, size).min_w(0.0);
+        if tall {
+            b = b.h(line * self.lines as f32 + 16.0);
+        }
         if self.disabled {
             input = input.read_only(true).focusable(false).aria_disabled(true);
         } else {

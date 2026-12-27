@@ -1,0 +1,218 @@
+//! The card that sends a crash report or feedback (`report.rs`): offered small after a crash, read to
+//! the last line, sent only on Send, and kept with its words when the sending fails. What a report
+//! may say is tested in `crates/core/src/report.rs`, the request itself in `crates/app/src/report.rs`.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use lointain::state::State;
+use lointain_core::commands::Action;
+use lointain_core::report::{Kind, Report};
+use rune::{Key, Mods, Runtime};
+
+use crate::common::*;
+
+const CRASH: &str = "THE CRASH\nLointain 0.7.0\nlointain + 0x10\n";
+
+/// What was sent, by the first words of its note: the tests run side by side.
+static SENT: Mutex<Vec<Report>> = Mutex::new(vec![]);
+
+fn accept(r: &Report) -> Result<(), String> {
+    SENT.lock().unwrap().push(r.clone());
+    Ok(())
+}
+
+fn refuse(_: &Report) -> Result<(), String> {
+    Err("Could not send it.".into())
+}
+
+fn sent(note: &str) -> Vec<Report> {
+    SENT.lock().unwrap().iter().filter(|r| r.note == note).cloned().collect()
+}
+
+fn app(size: (f32, f32), sender: fn(&Report) -> Result<(), String>) -> Runtime<State> {
+    main_runtime(|s| s.reports.sender = sender, size)
+}
+
+fn after_crash(sender: fn(&Report) -> Result<(), String>) -> Runtime<State> {
+    let mut rt = app(STANDARD, sender);
+    rt.update(|s, tx| {
+        lointain::report::offer_crash(s, CRASH.into());
+        tx.animated();
+    });
+    frames(&mut rt);
+    rt
+}
+
+fn frames(rt: &mut Runtime<State>) {
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn click(rt: &mut Runtime<State>, key: &str) {
+    let r = rect_of(rt, key).unwrap_or_else(|| panic!("no {key}: {:?}", all_texts(rt)));
+    click_point(rt, r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    frames(rt);
+}
+
+/// Until the sending thread has answered.
+fn answered(rt: &mut Runtime<State>) {
+    assert!(wait_for(Duration::from_secs(5), || {
+        rt.frame(1.0 / 60.0);
+        !all_texts(rt).iter().any(|t| t == "Sending\u{2026}")
+    }));
+    frames(rt);
+}
+
+fn says(rt: &Runtime<State>, words: &str) -> bool {
+    all_texts(rt).iter().any(|t| t.contains(words))
+}
+
+#[test]
+fn after_a_crash_a_report_is_offered_read_and_sent() {
+    let mut rt = after_crash(accept);
+    assert!(says(&rt, "Lointain crashed") && !has_key(&rt, "report-note"), "small at first");
+    click(&mut rt, "report-look");
+    type_text(&mut rt, "closed a split");
+    click(&mut rt, "report-read");
+    let shown = info_of(&rt, "report-text").unwrap().text.unwrap();
+    assert_eq!(shown, CRASH, "to the last line");
+    assert!(sent("closed a split").is_empty(), "nothing goes before Send");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    assert_eq!(sent("closed a split"), [Report { kind: Kind::Crash, note: "closed a split".into(), email: String::new(), text: shown }]);
+    assert!(!has_key(&rt, "report-card") && says(&rt, "Sent. Thank you."));
+}
+
+#[test]
+fn not_now_ends_it() {
+    let mut rt = after_crash(accept);
+    click(&mut rt, "report-not-now");
+    assert!(!has_key(&rt, "report-card"));
+}
+
+#[test]
+fn a_failed_send_keeps_the_words_and_can_be_tried_again() {
+    let mut rt = after_crash(refuse);
+    click(&mut rt, "report-look");
+    type_text(&mut rt, "try twice");
+    send_key(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::default() });
+    answered(&mut rt);
+    assert!(says(&rt, "Could not send it.") && says(&rt, "try twice") && says(&rt, "Try again"));
+    // Escape does not throw words away.
+    press(&mut rt, Key::Escape);
+    frames(&mut rt);
+    assert!(says(&rt, "try twice"));
+    rt.update(|s, _| s.reports.sender = accept);
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    assert_eq!(sent("try twice").len(), 1);
+}
+
+#[test]
+fn feedback_comes_from_the_command_and_from_settings() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    click(&mut rt, "report-send");
+    assert!(says(&rt, "Write a few words first."), "nothing to send yet");
+    click(&mut rt, "report-kind-idea");
+    click(&mut rt, "report-note");
+    type_text(&mut rt, "tabs in rows");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    let r = &sent("tabs in rows")[0];
+    assert_eq!(r.kind, Kind::Idea);
+    assert!(r.text.starts_with("YOUR SETUP") && !r.text.contains("THE LAST MINUTES"), "{}", r.text);
+
+    rt.update(|s, tx| {
+        s.open_settings();
+        s.settings.search = rune::TextEdit::new("feedback");
+        tx.instant();
+    });
+    frames(&mut rt);
+    click(&mut rt, "settings-feedback");
+    assert!(has_key(&rt, "report-note"));
+    press(&mut rt, Key::Escape);
+    frames(&mut rt);
+    assert!(!has_key(&rt, "report-card"), "with nothing written, Escape closes it");
+}
+
+#[test]
+fn a_crash_waits_for_feedback_being_written() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    click(&mut rt, "report-note");
+    type_text(&mut rt, "half a thought");
+    rt.update(|s, tx| {
+        lointain::report::offer_crash(s, CRASH.into());
+        tx.animated();
+    });
+    frames(&mut rt);
+    assert!(says(&rt, "half a thought"));
+    click(&mut rt, "report-cancel");
+    assert!(says(&rt, "Lointain crashed"));
+}
+
+#[test]
+fn a_crashed_tab_offers_a_report_that_names_no_page() {
+    let mut rt = main_runtime(
+        |s| {
+            s.reports.sender = accept;
+            scene_state(s, "recovery-crashed");
+        },
+        STANDARD,
+    );
+    let key = rt.elements().iter().find_map(|e| e.key.clone().filter(|k| k.starts_with("recovery-report-"))).expect("the button");
+    click(&mut rt, &key);
+    type_text(&mut rt, "the page went");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    let r = &sent("the page went")[0];
+    assert_eq!(r.kind, Kind::Page);
+    assert!(!r.text.contains("fieldnotes") && !r.text.contains("Dolomites"), "{}", r.text);
+}
+
+#[test]
+fn on_the_smallest_window_the_buttons_are_in_reach() {
+    let mut rt = app(COMPACT, refuse);
+    rt.update(|s, tx| {
+        lointain::report::offer_crash(s, CRASH.into());
+        tx.animated();
+    });
+    frames(&mut rt);
+    click(&mut rt, "report-look");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    let (card, send) = (rect_of(&rt, "report-card").unwrap(), rect_of(&rt, "report-send").unwrap());
+    assert!(card[1] >= 0.0 && card[1] + card[3] <= COMPACT.1 && send[1] + send[3] <= card[1] + card[3], "{card:?} {send:?}");
+}
+
+/// A notice stands beside the card, not under it.
+#[test]
+fn a_notice_stays_clear_of_the_card() {
+    let mut rt = after_crash(accept);
+    rt.update(|s, tx| {
+        s.warn("Something went wrong with a rather long explanation of what it was that did not work at all");
+        tx.animated();
+    });
+    frames(&mut rt);
+    let (card, notice) = (rect_of(&rt, "report-card").unwrap(), rect_of(&rt, "notice").unwrap());
+    assert!(notice[0] + notice[2] <= card[0], "{notice:?} {card:?}");
+}
+
+/// Up and waiting, the card costs nothing.
+#[test]
+fn a_card_at_rest_asks_for_no_redraw() {
+    let mut rt = after_crash(accept);
+    frames(&mut rt);
+    let before = redraws();
+    frames(&mut rt);
+    assert_eq!(redraws(), before);
+}
+
+fn scene_state(s: &mut State, name: &str) {
+    lointain::SCENES.iter().find(|(n, _)| *n == name).unwrap().1(s);
+}

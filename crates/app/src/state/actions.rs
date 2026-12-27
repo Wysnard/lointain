@@ -4,6 +4,7 @@ impl State {
     // ---- actions ----------------------------------------------------------------------------
 
     pub fn run(&mut self, a: Action, tx: &mut Tx) {
+        self.reports.note(self.b.in_private(), a.id());
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
@@ -302,6 +303,7 @@ impl State {
                     self.run_toast_action(&act, tx);
                 }
             }
+            Action::Feedback => crate::report::open_feedback(self, tx),
             Action::Quit => {
                 self.quitting = true;
                 tx.quit()

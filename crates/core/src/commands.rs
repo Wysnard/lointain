@@ -95,6 +95,8 @@ pub enum Action {
     DismissToast,
     ToastAction,
     CheckForUpdates,
+    /// The card that sends feedback, or what is broken, to Lointain's maker.
+    Feedback,
     Quit,
 }
 
@@ -114,7 +116,7 @@ pub fn current_id(id: &str) -> &str {
 
 impl Action {
     /// Every command the bar, Settings, keys.toml and the CLI list.
-    pub const ALL: [Action; 60] = [
+    pub const ALL: [Action; 61] = [
         Action::NewSpace,
         Action::RenameSpace,
         Action::NewPrivate,
@@ -174,6 +176,7 @@ impl Action {
         Action::DismissToast,
         Action::ToastAction,
         Action::CheckForUpdates,
+        Action::Feedback,
         Action::Quit,
     ];
     /// Commands still run by id (a key, a mod, a script) but listed nowhere: another does the same
@@ -242,6 +245,7 @@ impl Action {
             Action::DismissToast => "toast.dismiss",
             Action::ToastAction => "toast.action",
             Action::CheckForUpdates => "app.check_updates",
+            Action::Feedback => "app.feedback",
             Action::Quit => "app.quit",
         }
     }
@@ -313,6 +317,7 @@ impl Action {
             Action::DismissToast => "Dismiss notification",
             Action::ToastAction => "Run notification action",
             Action::CheckForUpdates => "Check for updates",
+            Action::Feedback => "Send feedback",
             Action::Quit => "Quit Lointain",
         }
     }
@@ -390,6 +395,7 @@ impl Action {
             Action::DismissToast => "toast notice close clear hide",
             Action::ToastAction => "toast notice undo retry open reload show",
             Action::CheckForUpdates => "update upgrade release version sparkle new",
+            Action::Feedback => "report a bug problem issue broken crash idea suggestion contact support help",
             Action::Quit => "exit app",
         }
     }
