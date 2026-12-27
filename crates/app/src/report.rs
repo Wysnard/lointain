@@ -743,8 +743,9 @@ fn edited(field: Fault) -> impl Fn(&mut State, &mut Tx) {
     }
 }
 
-/// The most the report's own text takes. It scrolls: a stack is longer than the window.
-const TEXT_H: f32 = 220.0;
+/// How tall the block is that the report's own text scrolls in: as tall as what is there before it
+/// is read, so that the card keeps its size and nothing in it jumps. (The three parts of a crash.)
+const TEXT_H: f32 = 113.0;
 /// What is around that text in its box: the heading, the promise and the gaps.
 const TEXT_AROUND: f32 = 122.0;
 
@@ -754,9 +755,9 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, room: f32) -> El {
     // The text is the one thing that scrolls. Where a low window has no room for a few lines of it
     // beside the fields, they fold away while it is read.
     let room = room - TEXT_AROUND;
-    let some = (c.text.lines().count() as f32 * 16.0).min(110.0);
+    let some = (c.text.lines().count() as f32 * 16.0 + 16.0).min(TEXT_H);
     let fold = c.reading && room - fields - 10.0 < some;
-    let text_h = if fold { room } else { room - fields - 10.0 }.clamp(48.0, TEXT_H);
+    let text_h = if fold { room.max(48.0) } else { TEXT_H };
     if fold {
         return sent(c, l, text_h);
     }
@@ -831,7 +832,16 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, in
         .fill(l.surface)
         .border(1.0, if l.dark { l.line } else { l.ink.alpha(0.10) })
         .on_key(on_card_key)
-        .on_layout(|s: &mut State, r: [f32; 4]| s.reports.measured = Some(r[3].ceil()));
+        .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
+            let h = Some(r[3].ceil());
+            if s.reports.measured != h {
+                s.reports.measured = h;
+                // Its window has to follow at once: only the frame loop moves it, and nothing else
+                // wakes that after a press in here. Until then the card's top is cut off.
+                tx.wake_after(Duration::ZERO);
+                crate::hover_preview::wake_ui();
+            }
+        });
     if inline {
         b = b.shadow(12.0, 36.0, color("#142135").alpha(if l.dark { 0.5 } else { 0.16 }));
     }

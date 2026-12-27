@@ -156,7 +156,7 @@ fn feedback_comes_from_the_command_and_from_settings() {
     answered(&mut rt);
     let r = &sent("tabs in rows")[0];
     assert_eq!(r.kind, Kind::Idea);
-    assert!(r.text.starts_with("YOUR SETUP") && !r.text.contains("THE LAST MINUTES"), "{}", r.text);
+    assert!(r.text.starts_with("Lointain ") && !r.text.contains("THE LAST MINUTES"), "{}", r.text);
 
     rt.update(|s, tx| {
         s.open_settings();
@@ -289,6 +289,28 @@ fn on_the_smallest_window_the_buttons_are_in_reach() {
     rt.update(|s, _| s.reports.card.as_mut().unwrap().email = rune::TextEdit::new("me@"));
     click(&mut rt, "report-send");
     assert!(has_key(&rt, "report-email"));
+}
+
+/// The card keeps its place and size as the whole text is shown: nothing in it jumps.
+#[test]
+fn read_it_all_moves_nothing() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| {
+        lointain::report::offer_crash(s, CRASH.repeat(30));
+        tx.animated();
+    });
+    frames(&mut rt);
+    let at = |rt: &Runtime<State>| ["report-card", "report-note", "report-send"].map(|k| rect_of(rt, k).unwrap());
+    // The crash, then feedback.
+    for _ in 0..2 {
+        let before = at(&rt);
+        click(&mut rt, "report-read");
+        for (a, b) in before.into_iter().zip(at(&rt)) {
+            assert!((0..4).all(|i| (a[i] - b[i]).abs() < 1.5), "{a:?} became {b:?}");
+        }
+        rt.update(|s, tx| s.run(Action::Feedback, tx));
+        frames(&mut rt);
+    }
 }
 
 /// A notice stands beside the card, not under it.

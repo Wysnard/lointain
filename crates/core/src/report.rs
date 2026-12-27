@@ -275,9 +275,9 @@ pub fn page_text(code: Option<i32>, error: Option<&str>, recent: &Recent, now: u
     t + &format!("\nTHE LAST MINUTES\n{}\n{}", recent.told(now), setup.told())
 }
 
-/// The text that goes with feedback.
+/// The text that goes with feedback: one line, as tall in the card as what it says before.
 pub fn feedback_text(setup: &Setup) -> String {
-    setup.told()
+    setup.line()
 }
 
 /// What a report is about.

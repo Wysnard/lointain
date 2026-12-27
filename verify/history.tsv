@@ -6924,3 +6924,11 @@ ts	id	event	commit	hash	note	result
 2026-12-27T19:32:45Z	report-sent-as-shown	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
 2026-12-27T19:32:45Z	report-send-ends	run	99028951	b237c7fc0a23cef4	exit 0, 0.3 s	holds
 2026-12-27T19:32:45Z	report-send-ends	sync	99028951	b237c7fc0a23cef4	read: the card opens in full, the text scrolls in a block; the promise is the same	holds
+2026-12-27T19:53:46Z	report-says-nothing-private	run	b367f0ca	a359c68a1174eb24	exit 0, 6.9 s	holds
+2026-12-27T19:53:53Z	report-says-nothing-private	sync	b367f0ca	a359c68a1174eb24	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:53:53Z	report-only-a-real-crash	run	b367f0ca	ab8ec23c2149ed42	exit 0, 9.5 s	holds
+2026-12-27T19:54:02Z	report-only-a-real-crash	sync	b367f0ca	ab8ec23c2149ed42	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:54:03Z	report-sent-as-shown	run	b367f0ca	102128edd2047613	exit 0, 12.5 s	holds
+2026-12-27T19:54:15Z	report-sent-as-shown	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
+2026-12-27T19:54:15Z	report-send-ends	run	b367f0ca	102128edd2047613	exit 0, 0.3 s	holds
+2026-12-27T19:54:16Z	report-send-ends	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds

@@ -471,6 +471,7 @@ fn run(s: &mut State, step: &str, tx: &mut Tx) {
             if let Some(c) = &mut s.reports.card {
                 c.reading = true;
             }
+            tx.animated();
         }
         "report-write" => {
             if let Some(c) = &mut s.reports.card {
