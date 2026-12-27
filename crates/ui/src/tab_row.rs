@@ -492,6 +492,9 @@ mod tests {
             assert_eq!(r.mark().is_some(), !half, "a half has no room for a mark: {bits:b}");
             let does = if kept { if away { Mark::Back } else { Mark::Release } } else if lit && !busy { Mark::Keep } else { Mark::None };
             assert_eq!(r.mark_does(), does, "{bits:b}");
+            if kept && !open {
+                assert_eq!(r.title_ink(), r.asleep(true).title_ink(), "a kept link with no page rests: {bits:b}");
+            }
 
             let r = PinTile::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).open(open).busy(busy).half(half);
             assert_eq!(r.close().is_some(), open && !busy && !half && lit, "a tile: {bits:b}");

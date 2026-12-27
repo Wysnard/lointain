@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-docs --lib -- behaviour::dropdown behaviour::right_click
+# defect: crates/ui/src/behaviour/popup.rs:49 edit: a press elsewhere leaves a dropdown open
+# exit: 101
+# digest: 55cb376ce404a782
+FAIL  floating-lists. a planted defect made the check fail at crates/ui/src/behaviour/popup.rs:49: edit: a press elsewhere leaves a dropdown open (exit 101)
+running 2 tests
+. 1/2
+behaviour::dropdown --- FAILED
+
+failures:
+
+---- behaviour::dropdown stdout ----
+
+thread 'behaviour::dropdown' (1142174) panicked at crates/docs/src/behaviour.rs:250:5:
+assertion `left == right` failed
+  left: ("trips", true)
+ right: ("trips", false)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    behaviour::dropdown
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 47 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `-p lointain-docs --lib`

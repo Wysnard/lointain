@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-ui --lib behaviour::
+# defect: crates/ui/src/behaviour/list_keys.rs:183 edit: a dropdown goes round at its ends
+# exit: 101
+# digest: 276829d9f9852731
+FAIL  list-keys. a planted defect made the check fail at crates/ui/src/behaviour/list_keys.rs:183: edit: a dropdown goes round at its ends (exit 101)
+running 8 tests
+..... 5/8
+behaviour::list_keys::tests::options_stop_at_the_ends_as_the_old_dropdown_did --- FAILED
+..
+failures:
+
+---- behaviour::list_keys::tests::options_stop_at_the_ends_as_the_old_dropdown_did stdout ----
+
+thread 'behaviour::list_keys::tests::options_stop_at_the_ends_as_the_old_dropdown_did' (1120513) panicked at crates/ui/src/behaviour/list_keys.rs:262:21:
+assertion `left == right` failed
+  left: Moved(1)
+ right: Moved(0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    behaviour::list_keys::tests::options_stop_at_the_ends_as_the_old_dropdown_did
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-ui --lib`

@@ -229,6 +229,15 @@ fn dropdown() {
     rt.frame(1.0);
     assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
 
+    // Each key goes on from the option the last one came to, and the menu opens on the picked one.
+    for (keys, to) in [(&[Key::Up, Key::Up][..], "home"), (&[Key::Up], "work"), (&[Key::End], "trips")] {
+        press(&mut rt, Key::Down);
+        keys.iter().for_each(|key| press(&mut rt, key.clone()));
+        press(&mut rt, Key::Enter);
+        rt.frame(1.0);
+        assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), (to, false));
+    }
+
     // Tab, Escape, and a press elsewhere, close it and pick nothing.
     press(&mut rt, Key::Down);
     press(&mut rt, Key::Tab);
@@ -504,15 +513,18 @@ fn right_click_menu() {
     rt.pointer_up(5.0, 900.0);
     rt.frame(1.0);
     assert_eq!((rt.state.play.presses, held(&rt)), (2, false));
-    // A row that is disabled does nothing, and the keys step over it.
+    // A click runs a row, but one that is disabled, which the keys step over too.
+    start(&mut rt);
+    click(&mut rt, "play-menu-item-1");
+    assert_eq!((rt.state.play.presses, held(&rt)), (3, false));
     click_named(&mut rt, "One is off");
     start(&mut rt);
     click(&mut rt, "play-menu-item-1");
-    assert_eq!((rt.state.play.presses, held(&rt)), (2, true));
+    assert_eq!((rt.state.play.presses, held(&rt)), (3, true));
     press(&mut rt, Key::Down);
     press(&mut rt, Key::Down);
     press(&mut rt, Key::Enter);
-    assert_eq!((rt.state.play.presses, held(&rt)), (3, false));
+    assert_eq!((rt.state.play.presses, held(&rt)), (4, false));
 }
 
 #[test]

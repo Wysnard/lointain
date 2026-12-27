@@ -242,10 +242,11 @@ mod tests {
     fn a_menu_steps_as_each_of_the_old_ones_did() {
         let mut seen = 0;
         every_list(|off, held| {
-            for (key, dir) in [(Key::Down, 1), (Key::Up, -1), (Key::Tab, 1)] {
+            let back = KeyEvent { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } };
+            for (key, dir) in [(ev(Key::Down), 1), (ev(Key::Up), -1), (ev(Key::Tab), 1), (back, -1)] {
                 let expect = old_menu(off, held, dir).map_or(Hit::Nothing, Hit::Moved);
                 for list in [List::menu(items(off)), List::pull_down(items(off))] {
-                    assert_eq!(at(held).press(&ev(key.clone()), 0.0, &list), expect, "{key:?} from {held:?} in {off:?}");
+                    assert_eq!(at(held).press(&key, 0.0, &list), expect, "{key:?} from {held:?} in {off:?}");
                     seen += 1;
                 }
             }
@@ -321,6 +322,9 @@ mod tests {
         assert_eq!((typed(&mut keys, "l", 0.0), typed(&mut keys, "m", 2.0)), (Hit::Moved(0), Hit::Moved(2)));
         // A disabled line is not found, and what finds nothing moves nothing.
         assert_eq!((typed(&mut keys, "mu", 9.0), typed(&mut keys, "zz", 20.0), keys.held()), (Hit::Nothing, Hit::Nothing, Some(2)));
+        // An arrow ends the word: the next letter starts another.
+        let mut keys = ListKeys::default();
+        assert_eq!((typed(&mut keys, "l", 0.0), keys.press(&ev(Key::Down), 0.1, &list()), typed(&mut keys, "m", 0.2)), (Hit::Moved(0), Hit::Moved(1), Hit::Moved(2)));
         // A space that goes on with no word picks, as it always did.
         assert_eq!((typed(&mut keys, "m", 30.0), typed(&mut keys, " ", 30.1)), (Hit::Moved(2), Hit::Pick(2)));
     }

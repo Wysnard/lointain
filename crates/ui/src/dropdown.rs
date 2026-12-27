@@ -176,7 +176,6 @@ impl<'a> Dropdown<'a> {
             move |s: &mut S, tx: &mut Tx| {
                 open(s).open(key.clone());
                 if let Some(to) = keys.get(first) {
-                    open(s).keys.hold(first);
                     tx.focus_when_shown(to.clone(), tx.focus_visible());
                     tx.scroll_into_view(to.clone());
                 }

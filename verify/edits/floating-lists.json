@@ -1,6 +1,44 @@
 [
- { "file": "crates/ui/src/dropdown.rs", "find": "at.hold(i);", "replace": "at.hold(0);", "why": "the keys start from the first option every time" },
- { "file": "crates/ui/src/behaviour/popup.rs", "find": ".on_escape(close)", "replace": "", "why": "Escape leaves a dropdown open" },
- { "file": "crates/ui/src/menu.rs", "find": "            .on_key(on_key)\n", "replace": "", "why": "a right-click menu hears no key" },
- { "file": "crates/ui/src/menu.rs", "find": "self.rows.push(if off {", "replace": "self.rows.push(if false {", "why": "a disabled row runs" }
+ {
+  "file": "crates/ui/src/dropdown.rs",
+  "find": "if let Some(to) = keys.get(first) {",
+  "replace": "if let Some(to) = keys.first() {",
+  "why": "it opens on the first option and not on the picked one"
+ },
+ {
+  "file": "crates/ui/src/dropdown.rs",
+  "find": "at.hold(i);",
+  "replace": "at.hold(0);",
+  "why": "each key counts from the first option"
+ },
+ {
+  "file": "crates/ui/src/behaviour/popup.rs",
+  "find": "away.into_iter().chain([card])",
+  "replace": "[card].into_iter()",
+  "why": "a press elsewhere leaves a dropdown open"
+ },
+ {
+  "file": "crates/ui/src/behaviour/popup.rs",
+  "find": "Placement::BottomStart).gap(4.0)",
+  "replace": "Placement::TopStart).gap(4.0)",
+  "why": "a dropdown opens over its button"
+ },
+ {
+  "file": "crates/ui/src/menu.rs",
+  "find": "            .on_key(on_key)\n",
+  "replace": "",
+  "why": "a right-click menu hears no key"
+ },
+ {
+  "file": "crates/ui/src/menu.rs",
+  "find": "self.rows.push(if off {",
+  "replace": "self.rows.push(if false {",
+  "why": "a disabled row runs"
+ },
+ {
+  "file": "crates/ui/src/menu.rs",
+  "find": ".modal_tx(true, close)",
+  "replace": ".modal_tx(false, close)",
+  "why": "a press elsewhere leaves a menu open"
+ }
 ]

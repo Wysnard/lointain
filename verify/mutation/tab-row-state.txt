@@ -1,0 +1,34 @@
+$ sh verify/cargo-test.sh -q -p lointain-ui --lib tab_row::
+mutate tab-row-state
+files crates/ui/src/tab_row.rs, crates/ui/src/folder_row.rs, crates/ui/src/pin_tile.rs
+planted 14 edits from the list you wrote.
+killed    13. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     13 of 14 caught of the defects that ran, 92.9%.
+
+survivors. Each is a defect the check did not notice.
+  crates/ui/src/tab_row.rs:164  edit: a kept link with no page looks awake
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/ui/src/tab_row.rs:238  edit: a page that failed looks asleep. exit 101
+  killed    crates/ui/src/tab_row.rs:159  edit: a row the focus is in hides its buttons. exit 101
+  killed    crates/ui/src/tab_row.rs:242  edit: focus alone darkens the title. exit 101
+  killed    crates/ui/src/tab_row.rs:258  edit: a close button comes under a dragged tab. exit 101
+  killed    crates/ui/src/tab_row.rs:258  edit: a kept link with no page can be closed. exit 101
+  killed    crates/ui/src/tab_row.rs:258  edit: half a row shows its close button at rest. exit 101
+  killed    crates/ui/src/tab_row.rs:170  edit: a page that went away can't go back. exit 101
+  killed    crates/ui/src/tab_row.rs:172  edit: a bookmark comes under a dragged tab. exit 101
+  survived  crates/ui/src/tab_row.rs:164  edit: a kept link with no page looks awake
+  killed    crates/ui/src/folder_row.rs:95  edit: a closed folder's menu button covers its icons. exit 101
+  killed    crates/ui/src/folder_row.rs:129  edit: a folder's button comes under a dragged tab. exit 101
+  killed    crates/ui/src/folder_row.rs:135  edit: an open folder still shows its pages' icons. exit 101
+  killed    crates/ui/src/pin_tile.rs:112  edit: half a tile has a close button. exit 101
+  killed    crates/ui/src/pin_tile.rs:112  edit: a tile hides its close button from the keyboard. exit 101
