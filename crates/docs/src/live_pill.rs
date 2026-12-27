@@ -10,8 +10,7 @@ use lointain_core::agent_row::elapsed;
 use lointain_core::agent_task::Outcome;
 use lointain_ui::agent_pill::{self, AgentCard, AgentPill};
 use lointain_ui::button::Button;
-use lointain_ui::folder_row::FolderRow;
-use lointain_ui::tab_row::{self, TabRow};
+use lointain_ui::tab_row;
 use lointain_ui::{Look, bar, icons};
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, row, text};
 
@@ -20,7 +19,6 @@ use crate::parts::Width;
 
 /// How tall the window around it is: the card and a line of the page over it.
 const HEIGHT: f32 = 500.0;
-const SIDE: f32 = 212.0;
 /// Between the pill and the page's edges.
 const MARGIN: f32 = 16.0;
 const OPEN: &str = "⌥↵";
@@ -29,7 +27,6 @@ const OPEN: &str = "⌥↵";
 
 struct Script {
     asked: &'static str,
-    folder: &'static str,
     /// What it says it does: before its question, then after a yes, and after anything else.
     steps: [&'static str; 2],
     yes_step: &'static str,
@@ -40,13 +37,13 @@ struct Script {
     no: &'static str,
     /// Its answer after a yes, and after anything else.
     done: [(&'static str, &'static str); 2],
-    pages: [(&'static str, &'static str); 3],
+    /// The page its question is about.
+    page: &'static str,
 }
 
 const SCRIPTS: [Script; 2] = [
     Script {
         asked: "Find a hut near the lakes for two, 12 July",
-        folder: "Hut near the lakes",
         steps: ["Comparing three huts", "Reading what Larch Hut includes"],
         yes_step: "Booking the room for two",
         no_step: "Checking the other two again",
@@ -58,11 +55,10 @@ const SCRIPTS: [Script; 2] = [
             ("Larch Hut is booked for two on 12 July.", "- €148 with dinner, paid when you arrive\n- Check in before 18:00\n- Free to cancel until 5 July"),
             ("Larch Hut is the best of the three, at €148.", "- Two beds are free on 12 July\n- Lake Hut is closer, but full that night\n- Nothing is booked"),
         ],
-        pages: [("Lake Hut", "“full on 12 July”"), ("Stone Hut", "“no dinner, €96”"), ("Larch Hut", "“two beds free, €148”")],
+        page: "Larch Hut",
     },
     Script {
         asked: "Which trail map covers the lakes?",
-        folder: "Trail map",
         steps: ["Looking at two maps", "Checking the scale of the second"],
         yes_step: "Saving the map",
         no_step: "Noting where to find it",
@@ -71,7 +67,7 @@ const SCRIPTS: [Script; 2] = [
         yes: "Save it",
         no: "Not now",
         done: [("Sheet 7 covers all three lakes, and is saved.", "- Scale 1:25,000\n- It is in your downloads"), ("Sheet 7 covers all three lakes.", "- Scale 1:25,000\n- Nothing is saved")],
-        pages: [("Map sheets", "“7 and 8 are close”"), ("Sheet 8", "“misses the north lake”"), ("Sheet 7", "“covers all three”")],
+        page: "Sheet 7",
     },
 ];
 
@@ -154,8 +150,8 @@ pub struct LivePill {
     keys: bool,
     typed: TextEdit,
     sel: Option<usize>,
-    /// The page on screen: the person's own, or one of the agent's.
-    page: Option<usize>,
+    /// The page on screen is the agent's, not the person's own.
+    looks: bool,
     /// The number of the last question.
     asked: u64,
     shown: Option<Show>,
@@ -189,12 +185,12 @@ pub const SHOWS: [(Show, &str); 7] = [
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Row {
     Answer(Answer),
-    Page(usize),
+    Page,
 }
 
 impl Default for LivePill {
     fn default() -> LivePill {
-        LivePill { runs: vec![Run::new(0)], keys: false, typed: TextEdit::new(""), sel: None, page: None, asked: 0, shown: Some(Show::Works), room: None }
+        LivePill { runs: vec![Run::new(0)], keys: false, typed: TextEdit::new(""), sel: None, looks: false, asked: 0, shown: Some(Show::Works), room: None }
     }
 }
 
@@ -303,6 +299,8 @@ impl LivePill {
             return;
         }
         (r.phase, r.answer, r.just) = (Some(Phase::Works), Some(how), true);
+        // Its page was there for the question: the person is back on their own.
+        self.looks = false;
         self.settle();
     }
 
@@ -345,13 +343,14 @@ impl LivePill {
     fn bring_the_other(&mut self) {
         if self.here().is_none() && self.runs.len() > 1 {
             self.runs.remove(0);
-            self.page = None;
+            self.looks = false;
             self.settle();
         }
     }
 
     fn stop(&mut self) {
         self.front_mut().phase = None;
+        self.looks = false;
         self.settle();
         self.bring_the_other();
     }
@@ -363,7 +362,7 @@ impl LivePill {
             self.front_mut().pill.shrink(Phase::Works);
             self.runs.rotate_left(1);
             self.front_mut().pill = was;
-            (self.sel, self.page) = (None, None);
+            (self.sel, self.looks) = (None, false);
         }
     }
 
@@ -400,15 +399,9 @@ impl LivePill {
         }
     }
 
-    /// How many of its pages it has been on by now.
-    fn seen(&self) -> usize {
-        if self.front().answer.is_none() && self.front().step == 0 && self.front().phase == Some(Phase::Works) { 2 } else { 3 }
-    }
-
     fn rows(&self) -> Vec<Row> {
-        let pages = |from| (from..self.seen()).map(Row::Page).collect::<Vec<_>>();
         match self.here() {
-            Some((Phase::Asks(_), _)) => [Row::Answer(Answer::Yes), Row::Answer(Answer::No)].into_iter().chain(pages(self.seen() - 1)).collect(),
+            Some((Phase::Asks(_), _)) => vec![Row::Answer(Answer::Yes), Row::Answer(Answer::No), Row::Page],
             _ => vec![],
         }
     }
@@ -416,8 +409,8 @@ impl LivePill {
     fn run_row(&mut self, r: Row) {
         match r {
             Row::Answer(a) => self.answer(a),
-            Row::Page(p) => {
-                self.page = Some(p);
+            Row::Page => {
+                self.looks = true;
                 self.leave();
             }
         }
@@ -490,7 +483,7 @@ fn on_key(s: &mut Docs, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     v.shown = None;
     if let Some(i) = v.sel {
-        if matches!(v.rows().get(i), Some(Row::Page(_))) {
+        if matches!(v.rows().get(i), Some(Row::Page)) {
             tx.scroll_into_view(format!("pill-row-{i}"));
         }
     }
@@ -548,7 +541,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
             Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(bar::icon_ink(l))),
-            Row::Page(_) => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
+            Row::Page => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
         let row = *row;
         card.choice(title, detail, mark, v.sel == Some(i)).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
@@ -606,41 +599,20 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
     Some(agent_pill::lifted(l, agent_pill::shell(l, held), shape == Shape::Card).key("pill-box").role(role).label("Your agent").on_press(|_: &mut Docs, tx: &mut Tx| tx.live_only()))
 }
 
-fn tab(v: &LivePill, l: &Look, title: &str, page: Option<usize>) -> El {
-    let on = v.page == page;
-    let line = TabRow::new(l).active(on);
-    let r = line.view([line.title(tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0), title).map(|t| t.pl(6.0))]);
-    let key = page.map_or("pill-tab-yours".to_string(), |p| format!("pill-tab-{p}"));
-    let r = r.key(key).role("tab").label(title.to_string()).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.page = page));
-    tab_row::cell(r, false, page.is_some())
-}
-
-/// The tabs, the agent's in its folder.
-fn side(v: &LivePill, l: &Look) -> El {
-    let mut c = col().w(SIDE).shrink_by(0.0).h_full().padding(8.0).gap(2.0).child(tab(v, l, YOURS, None));
-    // The folder goes when its answer is closed.
-    if v.front().phase.is_none() || v.here().is_some() {
-        let sc = v.front().script();
-        let tabs = sc.pages[..v.seen()].iter().enumerate().map(|(i, p)| tab(v, l, p.0, Some(i))).collect();
-        let folder = FolderRow::new(l).open(true);
-        c = c.child(tab_row::cell(folder.view([folder.name(sc.folder)]), false, false)).child(folder.tabs(tabs));
-    }
-    c
-}
-
 /// A small window with a page in it, and the pill over the page.
 pub fn view(v: &LivePill, l: &Look, w: Width) -> El {
-    let small = matches!(w, Width::Phone | Width::Narrow);
     // Until it is laid out: the least there is at this width.
     let room = v.room.unwrap_or(match w {
         Width::Phone => 272.0,
         Width::Narrow => 480.0,
         Width::Wide | Width::Full => 440.0,
     });
-    let (title, about) = match v.page {
-        Some(p) => (v.front().script().pages[p].0, "A page your agent is using."),
-        None if v.here().is_none() => (YOURS, "Nothing is over your page any more."),
-        None => (YOURS, "Your page. Your agent works beside it."),
+    let (title, about) = if v.looks {
+        (v.front().script().page, "A page your agent is using.")
+    } else if v.here().is_none() {
+        (YOURS, "Nothing is over your page any more.")
+    } else {
+        (YOURS, "Your page. Your agent works beside it.")
     };
     let page = col().w_full().px(24.0).pt(26.0).gap(4.0)
         .child(text(title).key("pill-page").font(l.font(19.0, 600.0)).color(l.ink).truncate())
@@ -651,16 +623,8 @@ pub fn view(v: &LivePill, l: &Look, w: Width) -> El {
         .child(col().absolute(0.0, 0.0).w_full().h_full().pb(MARGIN).justify_end().items_center().children(over_the_page(v, l, room)));
     // Beside the card, a press gives the keys to the page, and the card stays.
     let sheet = if v.keys { sheet.on_press(act(LivePill::leave)) } else { sheet };
-    let mut inside = row().w_full().h(0.0).grow(1.0).min_h(0.0);
-    if !small {
-        inside = inside.child(side(v, l));
-    }
-    inside = inside.child(row().w(0.0).grow(1.0).min_w(0.0).h_full().pt(if small { 0.0 } else { 8.0 }).pb(8.0).pr(8.0).pl(if small { 8.0 } else { 0.0 }).child(sheet));
-    let mut window = col().key("pill-window").w_full().h(HEIGHT).radius(12.0).clip_rounded(12.0).fill(l.frame).border(1.0, l.line).focusable(true).role("group").label("A window with your agent’s pill").on_key(on_key);
-    if small {
-        window = window.child(row().w_full().h(40.0).px(10.0).center_y().shrink_by(0.0).child(rune::icon(&icons::SIDEBAR, 16.0).color(l.muted)));
-    }
-    window.child(inside)
+    col().key("pill-window").w_full().h(HEIGHT).padding(8.0).radius(12.0).clip_rounded(12.0).fill(l.frame).border(1.0, l.line).focusable(true).role("group").label("A window with your agent’s pill").on_key(on_key)
+        .child(row().w_full().h(0.0).grow(1.0).min_h(0.0).child(sheet))
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
@@ -773,6 +737,19 @@ mod tests {
             }
         }
         assert!(seen.len() > 200, "the walk covers it: {}", seen.len());
+    }
+
+    /// The page a question is about has no tab to leave it by: the answer does.
+    #[test]
+    fn answering_goes_back_to_your_own_page() {
+        for leave in [|v: &mut LivePill| v.answer(Answer::Yes), LivePill::stop] {
+            let mut v = LivePill::default();
+            v.show(Show::Asks);
+            v.run_row(Row::Page);
+            assert!(v.looks && v.waits(), "the question stays over its page");
+            leave(&mut v);
+            assert!(!v.looks);
+        }
     }
 
     /// A task told by its keys, from the first line to a follow-up.

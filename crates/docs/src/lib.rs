@@ -509,8 +509,8 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         ]
         .concat(),
         "agent-pill" => [
-            // The live one: its tabs, the folder and the pill.
-            &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK", "CHEVRON_UP"][..],
+            // The live one: only the pill.
+            &["SPARK", "CHEVRON_UP"][..],
             // Usage, a question, an answer and its field, then the card.
             &["SPARK", "CHEVRON_UP", "SPARK", "CHECK", "CLOSE", "SPARK", "SPARK"],
             // A question made small, and with several agents.
