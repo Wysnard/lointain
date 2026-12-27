@@ -49,8 +49,8 @@
  },
  {
   "file": "crates/app/src/history/view.rs",
-  "find": ".key(e.key()).on_key(super::on_key)",
-  "replace": ".key(e.key())",
+  "find": ".mount(button.on_key(super::on_key), ",
+  "replace": ".mount(button, ",
   "why": "Tab leaves the Filters menu"
  },
  {

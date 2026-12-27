@@ -961,7 +961,7 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
             rows.push(menu::heading(l, words));
             group = words;
         }
-        rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()).on_key(super::on_key));
+        rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()));
     }
     Popup::under("history-filters-btn").within("history-root").mount(button.on_key(super::on_key), menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
         s.history_ui.filters = None;

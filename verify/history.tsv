@@ -6753,3 +6753,8 @@ ts	id	event	commit	hash	note	result
 2026-12-27T11:36:10Z	list-keys	sync	c739d4c7	606a0d7aefefb8d0	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds
 2026-12-27T11:36:10Z	tab-row-state	sync	c739d4c7	874404d9a067c89c	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds
 2026-12-27T11:36:10Z	floating-lists	sync	c739d4c7	179ff721522cd8b5	read the change: the new cases and the removed second hold in Dropdown; the check passes	holds
+2026-12-27T12:00:12Z	list-wiring	add	7db741e3	1a88b8933d02a7ab	Each list that floats in the browser is the kind it was: the Back and Forward list takes only arrows while it is there for the mouse, the site's permissions leave Left and every shortcut to the page, the Filters menu goes round, a submenu goes back one level, Escape closes with any modifier held, a shortcut is never eaten by a menu that let it through before, a mouse at rest takes no row from the keys, and the focus goes back to what opened the list	unchecked
+2026-12-27T12:04:01Z	list-wiring	mutate	7db741e3	1a88b8933d02a7ab	killed 12, survived 3, invalid 0. 15 planted. Report in verify/mutation/list-wiring.txt	killed 12 of 15
+2026-12-27T12:04:41Z	list-keys	mutate	7db741e3	ed3be7344ccbe761	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/list-keys.txt	killed 13 of 13
+2026-12-27T12:05:45Z	floating-lists	mutate	7db741e3	420dd5f2431cfffc	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 6
+2026-12-27T12:09:30Z	list-wiring	mutate	7db741e3	52d679dcd4b9f94f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/list-wiring.txt	killed 15 of 15

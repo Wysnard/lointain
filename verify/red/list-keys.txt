@@ -1,18 +1,18 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib behaviour::
-# defect: crates/ui/src/behaviour/list_keys.rs:175 edit: Shift Tab goes down
+# defect: crates/ui/src/behaviour/list_keys.rs:185 edit: Shift Tab goes down
 # exit: 101
-# digest: 7779307d75950809
-FAIL  list-keys. a planted defect made the check fail at crates/ui/src/behaviour/list_keys.rs:175: edit: Shift Tab goes down (exit 101)
-running 8 tests
-...... 6/8
+# digest: 6c4cc465d546184f
+FAIL  list-keys. a planted defect made the check fail at crates/ui/src/behaviour/list_keys.rs:185: edit: Shift Tab goes down (exit 101)
+running 10 tests
+....... 7/10
 behaviour::list_keys::tests::a_menu_steps_as_each_of_the_old_ones_did --- FAILED
-.
+..
 failures:
 
 ---- behaviour::list_keys::tests::a_menu_steps_as_each_of_the_old_ones_did stdout ----
 
-thread 'behaviour::list_keys::tests::a_menu_steps_as_each_of_the_old_ones_did' (1162013) panicked at crates/ui/src/behaviour/list_keys.rs:249:21:
+thread 'behaviour::list_keys::tests::a_menu_steps_as_each_of_the_old_ones_did' (1531808) panicked at crates/ui/src/behaviour/list_keys.rs:259:21:
 assertion `left == right` failed: KeyEvent { key: Tab, mods: Mods { shift: true, cmd: false, alt: false, ctrl: false, logo: false } } from None in [false, false]
   left: Moved(0)
  right: Moved(1)
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     behaviour::list_keys::tests::a_menu_steps_as_each_of_the_old_ones_did
 
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.00s
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

@@ -1136,6 +1136,10 @@ fn the_context_menu_leaves_the_shortcuts_alone() {
     settle(&mut rt, &mut t);
     press_key(&mut rt, Key::Down, cmd, &mut t);
     assert_eq!(held(&rt), Some(None), "nothing is lit");
+    // So does a key with nothing held that it has no use for.
+    rt.state.history_ui.focused_row = Some(row(&rt, "The Dolomites — Fieldwork"));
+    press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+    assert_eq!(held(&rt), Some(Some(0)), "Shift F10 opens the menu of the row with the focus");
     press_cmd(&mut rt, 'w', false, &mut t);
     assert!(!rt.state.history_active(), "the tab closes");
 

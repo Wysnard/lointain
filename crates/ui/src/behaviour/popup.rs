@@ -69,7 +69,8 @@ mod tests {
         } else {
             opener
         };
-        row().size(400.0, 300.0).padding(100.0).child(opener).overlay_target(MENUS)
+        let other = el().key("other").focusable(true).size(20.0, 20.0);
+        row().size(400.0, 300.0).padding(100.0).child(opener).child(other).overlay_target(MENUS)
     }
 
     fn focus(rt: &Runtime<Shown>) -> Option<String> {
@@ -79,11 +80,12 @@ mod tests {
     fn shown(at: bool) -> Runtime<Shown> {
         let mut rt = Runtime::new(Shown { open: false, at }, view, (400.0, 300.0), Env::new(false, 1.0));
         rt.frame(0.1);
-        rt.update(|_, tx| tx.focus("opener", true));
-        rt.frame(0.1);
         rt.click("opener");
-        rt.frame(0.1);
-        rt.update(|_, tx| tx.focus("in", true));
+        // The focus comes from somewhere else, as when a script or a hover opened it.
+        for key in ["other", "in"] {
+            rt.frame(0.1);
+            rt.update(move |_, tx| tx.focus(key, true));
+        }
         rt.frame(0.1);
         assert_eq!(focus(&rt).as_deref(), Some("in"));
         rt
