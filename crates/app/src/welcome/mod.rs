@@ -218,6 +218,21 @@ enum BgMessage {
     Detected(Vec<DetectedBrowser>),
     Imported { kind: BrowserKind, bookmarks_only: bool, result: Result<ImportBundle, String> },
     DefaultBrowser(DefaultBrowserStatus, Option<(String, bool)>),
+    /// The default browser read again while macOS's own prompt is up.
+    DefaultRecheck(DefaultBrowserStatus),
+}
+
+/// macOS asks the person to confirm and never says what they chose, so the last step reads the
+/// default again every second, for at most three minutes.
+const CONFIRM_EVERY: f64 = 1.0;
+const CONFIRM_FOR: f64 = 180.0;
+const NOW_DEFAULT: &str = "Lointain is now your default browser.";
+
+/// Waiting for the person to answer macOS's prompt. Both times are NaN until the first poll.
+#[derive(Clone, Copy)]
+struct ConfirmWait {
+    next: f64,
+    until: f64,
 }
 
 pub struct WelcomeState {
@@ -237,6 +252,7 @@ pub struct WelcomeState {
     pub reveal: Option<RevealMotion>,
     pub wash_anim: Option<WashMotion>,
     pub reduced_motion: AtomicBool,
+    confirm_wait: Option<ConfirmWait>,
     bg_jobs: Vec<Receiver<BgMessage>>,
 }
 
@@ -259,6 +275,7 @@ impl Default for WelcomeState {
             reveal: None,
             wash_anim: None,
             reduced_motion: AtomicBool::new(false),
+            confirm_wait: None,
             bg_jobs: Vec::new(),
         }
     }
@@ -682,7 +699,10 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    // 2. Drain any active off-thread jobs (browser detection, import, default-browser check/prompt).
+    // 2. While macOS's default-browser prompt is up, read the default again now and then.
+    poll_confirm_wait(s, clock, tx);
+
+    // 3. Drain any active off-thread jobs (browser detection, import, default-browser check/prompt).
     if !s.welcome.bg_jobs.is_empty() {
         let mut msgs = Vec::new();
         s.welcome.bg_jobs.retain(|rx| {
@@ -703,15 +723,38 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(Duration::from_millis(120));
         }
         for msg in msgs {
-            changed = true;
-            apply_bg_message(s, msg);
+            changed |= apply_bg_message(s, msg);
         }
     }
 
     changed
 }
 
-fn apply_bg_message(s: &mut State, msg: BgMessage) {
+fn poll_confirm_wait(s: &mut State, clock: f64, tx: &mut Tx) {
+    if !s.welcome.open || s.welcome.step != Step::Ready {
+        return;
+    }
+    let Some(mut wait) = s.welcome.confirm_wait else { return };
+    if wait.until.is_nan() {
+        wait = ConfirmWait { next: clock + CONFIRM_EVERY, until: clock + CONFIRM_FOR };
+    }
+    if clock >= wait.until {
+        s.welcome.confirm_wait = None;
+        return;
+    }
+    if clock >= wait.next {
+        wait.next = clock + CONFIRM_EVERY;
+        let sender = s.welcome.add_job();
+        std::thread::spawn(move || {
+            let _ = sender.send(BgMessage::DefaultRecheck(default_browser::check_status()));
+        });
+    }
+    s.welcome.confirm_wait = Some(wait);
+    tx.wake_after(Duration::from_secs_f64(wait.next - clock));
+}
+
+/// Returns whether anything on screen changed.
+fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
         BgMessage::Detected(list) => {
             s.welcome.browsers = list;
@@ -740,6 +783,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) {
             }
         },
         BgMessage::DefaultBrowser(status, feedback) => {
+            let asked = matches!(feedback, Some((_, false))) && matches!(status, DefaultBrowserStatus::Other { .. });
+            s.welcome.confirm_wait = asked.then_some(ConfirmWait { next: f64::NAN, until: f64::NAN });
             s.welcome.default_busy = false;
             s.welcome.default_browser = status;
             s.welcome.checked_default_browser = true;
@@ -747,7 +792,17 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) {
                 s.welcome.default_feedback = feedback;
             }
         }
+        BgMessage::DefaultRecheck(status) => {
+            // Only the switch itself is news; an answer that comes after the wait ended is not.
+            if s.welcome.confirm_wait.is_none() || status != DefaultBrowserStatus::IsDefault {
+                return false;
+            }
+            s.welcome.confirm_wait = None;
+            s.welcome.default_browser = status;
+            s.welcome.default_feedback = Some((NOW_DEFAULT.into(), false));
+        }
     }
+    true
 }
 
 fn commit_motion(s: &State, tx: &mut Tx) {
@@ -882,7 +937,7 @@ fn request_default_browser(s: &mut State) {
         let msg = match default_browser::request_default() {
             Ok(DefaultBrowserStatus::IsDefault) => BgMessage::DefaultBrowser(
                 DefaultBrowserStatus::IsDefault,
-                Some(("Lointain is now your default browser.".into(), false)),
+                Some((NOW_DEFAULT.into(), false)),
             ),
             Ok(DefaultBrowserStatus::NotBundled) => BgMessage::DefaultBrowser(
                 DefaultBrowserStatus::NotBundled,
@@ -1188,6 +1243,37 @@ mod tests {
         }
         assert!(dir.join(".welcome-done").exists(), "finishing welcome must persist .welcome-done");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The last step kept naming the old browser after the person said yes to macOS's prompt.
+    #[test]
+    fn confirming_the_macos_prompt_updates_the_last_step() {
+        let safari = || DefaultBrowserStatus::Other { current_name: Some("Safari".into()) };
+        let mut rt = welcome_runtime((1320.0, 860.0), Step::Ready);
+        apply_bg_message(&mut rt.state, BgMessage::DefaultBrowser(safari(), Some(("Confirm the macOS prompt".into(), false))));
+        rt.frame(0.1);
+        let first = rt.state.welcome.confirm_wait.expect("waits for the answer").next;
+        rt.frame(CONFIRM_EVERY + 0.1);
+        assert!(rt.state.welcome.confirm_wait.unwrap().next > first, "reads the default again each second");
+
+        // Not answered yet: nothing to draw, and the button stays.
+        assert!(!apply_bg_message(&mut rt.state, BgMessage::DefaultRecheck(safari())));
+        assert!(rect_of(&rt, "welcome-set-default").is_some());
+
+        let sender = rt.state.welcome.add_job();
+        sender.send(BgMessage::DefaultRecheck(DefaultBrowserStatus::IsDefault)).unwrap();
+        drop(sender);
+        rt.frame(0.15);
+        rt.frame(0.15);
+        assert!(rect_of(&rt, "welcome-set-default").is_none(), "the button goes once Lointain is the default");
+        assert!(all_texts(&rt).iter().any(|t| t == NOW_DEFAULT));
+        assert!(rt.state.welcome.confirm_wait.is_none(), "and the checks stop");
+
+        // Never answered: the checks stop by themselves.
+        apply_bg_message(&mut rt.state, BgMessage::DefaultBrowser(safari(), Some(("Confirm the macOS prompt".into(), false))));
+        rt.frame(0.1);
+        rt.frame(CONFIRM_FOR + 1.0);
+        assert!(rt.state.welcome.confirm_wait.is_none());
     }
 
     #[test]
