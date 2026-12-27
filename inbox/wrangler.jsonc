@@ -7,7 +7,7 @@
   "observability": { "enabled": false },
   "d1_databases": [
     // `scripts/reports.sh setup` writes the real id here.
-    { "binding": "DB", "database_name": "lointain-reports", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "lointain-reports", "database_id": "a451009f-f697-4c4c-9608-52a632b1f58d", "migrations_dir": "migrations" }
   ],
   "ratelimits": [
     { "name": "SENDER", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
