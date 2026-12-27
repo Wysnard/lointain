@@ -1084,6 +1084,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-setup", |s| demo_agent_setup(s, Found::NotInstalled, false)),
     ("welcome-setup-waiting", |s| demo_agent_setup(s, Found::NotInstalled, true)),
     ("welcome-setup-sign-in", |s| demo_agent_setup(s, Found::SignedOut, false)),
+    // The turn from waiting to ready, as it moves.
+    ("welcome-setup-turn", |s| {
+        demo_agent_setup(s, Found::Ready, false);
+        s.welcome.trigger_reveal(welcome::RevealKind::Sidebar);
+    }),
     ("welcome-setup-looking", |s| {
         demo_agent_setup(s, Found::Ready, false);
         s.welcome.agent = Setup::default();

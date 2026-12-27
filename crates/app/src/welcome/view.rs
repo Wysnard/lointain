@@ -267,6 +267,13 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
 
 // ---- Fixed footer (zero button movement across the steps) --------------------------------------
 
+/// Whether setting the agent up is what the page asks for: its button is the black one, and Return's.
+/// One that is here and says nothing of its sign-in may well work.
+pub(super) fn agent_first(s: &State) -> bool {
+    let setup = &s.welcome.agent;
+    s.welcome.step == Step::Agent && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
+}
+
 fn step_footer(s: &State, lay: Layout) -> El {
     let step = s.welcome.step;
     let back_slot = match step.prev(s.config.agents.ask) {
@@ -276,7 +283,7 @@ fn step_footer(s: &State, lay: Layout) -> El {
 
     let is_finish = step == Step::Ready;
     // While the agent's step has something to do, that is the page's black button, not going on.
-    let to_do = step == Step::Agent && s.welcome.agent.need().is_some();
+    let to_do = agent_first(s) || step == Step::Agent && s.welcome.agent.waiting();
     let next_label = match () {
         () if is_finish => "Start browsing",
         () if to_do && !s.welcome.agent.waiting() => "Set up later",
@@ -751,8 +758,9 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     let setup = &s.welcome.agent;
     let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
 
-    let heading = text(if ready { "Your agent is ready" } else { "Set up your agent" })
+    let heading = text(if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" })
         .key("welcome-setup-title")
+        .role("status")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
         .color(color("#171717"))
         .wrap();
@@ -790,7 +798,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done")),
         Some(_) => Some(
             Button::new(&air(), if waiting { "Open Terminal again" } else { "Set up…" })
-                .primary_if(!waiting)
+                .primary_if(agent_first(s))
                 .press(|s: &mut State, tx: &mut rune::Tx| {
                     set_up_agent(s, tx.clock());
                     tx.animated();
@@ -804,7 +812,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         Some(Found::NotInstalled) => "Not on this Mac yet",
         Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
         Some(Found::SignedOut) => "Installed, not signed in yet",
-        Some(Found::Unsure) => "Installed, but it did not say if it is signed in",
+        Some(Found::Unsure) => "Installed. Could not tell if it is signed in",
         Some(Found::Ready) => "Installed and signed in",
     };
     let program = line("welcome-setup-program", "Claude Code", note, end);
@@ -816,21 +824,35 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         "Finish in the Terminal window. This page updates by itself.".into()
     } else {
         match setup.need() {
-            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.".into(),
-            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login.".into(),
+            Some(_) if found == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.".into(),
+            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in. To do it later, type “Welcome” in ⌘T.".into(),
+            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login. To do it later, type “Welcome” in ⌘T.".into(),
             None => String::new(),
         }
     };
     let trouble = s.welcome.agent_trouble.is_some();
-    let foot = el().w_full().py(row_py).child(
+    // Terminal would not open: the page that says how, in a tab of the browser itself.
+    let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
+        Button::new(&air(), "Read how")
+            .press(|s: &mut State, tx: &mut rune::Tx| {
+                s.finish_welcome();
+                crate::agent_task::get_claude(s);
+                tx.animated();
+            })
+            .key("welcome-setup-read")
+            .shrink_by(0.0)
+    });
+    let foot = row().w_full().py(row_py).gap(12.0).center_y().child(
         text(say)
             .key("welcome-setup-say")
             .role("status")
             .font(note_font.clone())
             .color(if trouble { l.danger_tone().ink } else if waiting { color("#171717") } else { grey })
             .wrap()
-            .w_full(),
-    );
+            .grow(1.0)
+            .min_w(0.0),
+    )
+    .children(by_hand);
 
     // Ready, the last row is what to do with it.
     let last = if ready {
@@ -1116,7 +1138,9 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
             DemoView::Agent => asset_agent(),
         },
         Step::MakeItYours => asset_personal(),
-        Step::Agent => asset_agent(),
+        // Where a task is typed; and, once there is an agent, its answer.
+        Step::Agent if s.welcome.agent.ready() => asset_agent(),
+        Step::Agent => asset_command(),
         Step::Ready => asset_active(),
     };
 
@@ -1186,7 +1210,7 @@ fn preview_figure(s: &State, lay: Layout, reveal_kind: Option<RevealKind>, e: f3
                     ));
             }
             RevealKind::Sidebar => {
-                let base = if s.welcome.demo == DemoView::Agent { asset_agent() } else { asset_active() };
+                let base = if s.welcome.demo == DemoView::Agent || s.welcome.step == Step::Agent { asset_agent() } else { asset_active() };
                 // Sidebar slides out from left edge while page area glides into place.
                 stage = stage
                     .child(clipped_layer(

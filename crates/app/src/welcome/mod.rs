@@ -796,8 +796,8 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.welcome.agent_trouble = None;
             }
             if news && s.welcome.step == Step::Agent {
-                // The person is back from Terminal: the picture moves too.
-                s.welcome.trigger_reveal(RevealKind::StepCard);
+                // The person is back from Terminal: the picture becomes the agent's, sliding in.
+                s.welcome.trigger_reveal(RevealKind::Sidebar);
             }
             return s.welcome.agent.answered(found);
         }
@@ -1051,7 +1051,8 @@ fn request_default_browser(s: &mut State) {
 /// - `Up`/`Down`/`Enter`: navigates open dropdown menus; on Step 1 without a dropdown, `Up`/`Down`
 ///   and `1`/`2`/`3` switch the interactive Command / Sidebar / Split demonstrations.
 /// - `⌘←`/`⌘→` or `Alt+←`/`Alt+→`: move between steps.
-/// - `Enter` (unmodified, no open dropdown): advances to the next step or finishes on the last.
+/// - `Enter` (unmodified, no open dropdown): sets the agent up while its step says something is
+///   missing, else advances to the next step or finishes on the last.
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.welcome.open {
         return false;
@@ -1115,6 +1116,14 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     if plain && ev.key == Key::Enter {
+        // Return is the black button's, and that is the agent's while something is missing.
+        if view::agent_first(s) {
+            if !tx.key_repeat() {
+                set_up_agent(s, tx.clock());
+                tx.animated();
+            }
+            return true;
+        }
         if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
             go_step(s, next, tx);
         } else {
@@ -1637,6 +1646,38 @@ mod tests {
         click_key(rt, &format!("welcome-step-{i}"));
         looked(rt);
         assert_eq!(rt.state.welcome.step, step);
+    }
+
+    #[test]
+    fn return_sets_the_agent_up_and_a_task_handed_over_from_the_step_shows_the_browser() {
+        let stub = Stub::new("return");
+        stub.install();
+        let mut rt = stub.runtime();
+        go(&mut rt, Step::Agent);
+        let enter = |rt: &mut Runtime<State>| {
+            rt.key(KeyEvent { key: Key::Enter, mods: Mods::default() });
+            rt.frame(1.0 / 60.0);
+        };
+        enter(&mut rt);
+        script(&mut rt, " auth login;");
+        assert_eq!(rt.state.welcome.step, Step::Agent);
+        // The picture changes and moves when the wait ends in ready.
+        rt.state.welcome.reveal = None;
+        assert!(apply_bg_message(&mut rt.state, BgMessage::Agent(Found::Ready)));
+        assert!(rt.state.welcome.reveal.is_some_and(|r| r.kind == RevealKind::Sidebar));
+        rt.frame(0.5);
+        enter(&mut rt);
+        looked(&mut rt);
+        assert_eq!(rt.state.welcome.step, Step::Ready, "ready, Return goes on");
+
+        // ⌘T, a task, ⌥↵, as the page says.
+        rt.state.tasks.starter = None;
+        rt.update(|s, tx| s.open_bar(crate::state::BarMode::NewTab, tx));
+        rt.update(|s, tx| {
+            s.bar.query.text = "Find the last train".into();
+            crate::agent_task::ask_from_bar(s, false, tx);
+        });
+        assert!(!rt.state.welcome.open && rt.state.tasks.handed.len() == 1);
     }
 
     /// The script the button had made, checked and thrown away.

@@ -142,6 +142,10 @@ pub fn ask_from_bar(s: &mut State, next: bool, tx: &mut Tx) {
         refuse_long(s);
         return;
     }
+    // Handed over from the welcome's own page: it works in the browser, so that is what shows.
+    if s.welcome.open {
+        s.finish_welcome();
+    }
     let space = s.b.active_space;
     let done = match busy_in(s, space) {
         Some(_) if next => queue(s, space, &words),
@@ -713,7 +717,7 @@ pub fn open_sign_in(s: &mut State) -> Result<(), &'static str> {
 }
 
 /// Said when Terminal could not be opened for the installer.
-pub const NO_TERMINAL_INSTALL: &str = "Terminal did not open. See code.claude.com/docs/en/setup to install Claude Code yourself.";
+pub const NO_TERMINAL_INSTALL: &str = "Terminal did not open. You can install Claude Code yourself.";
 
 /// Opens Terminal on Claude Code's own installer, which waits there for the person's Return, then
 /// on its sign-in. Or why it could not be shown.

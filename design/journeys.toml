@@ -1131,7 +1131,7 @@ note = "One quiet notice says where the question is, and that Space's dot is mar
 
 [scenes_without_a_step]
 # Not part of any path: the plain demo, pictures made for the site and the welcome, design checks.
-no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
+no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "welcome-setup-turn", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
 
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.

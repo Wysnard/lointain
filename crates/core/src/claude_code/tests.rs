@@ -341,8 +341,11 @@ fn the_install_script_asks_first_then_installs_then_signs_in() {
     assert_eq!(read(&home, "asked").as_deref(), Some("https://claude.ai/install.sh\n"));
     assert_eq!(read(&home, "ran").as_deref(), Some("auth login\n"));
 
-    // The window closed, or any word instead of Return: nothing was fetched.
-    for typed in ["", "n\n", "no\n", "y\n"] {
+    let (_, ok, home) = install("yes", "Yes\n", Some(good));
+    assert!(ok && read(&home, "ran").is_some(), "a typed yes is a yes");
+
+    // The window closed, or any other word: nothing was fetched.
+    for typed in ["", "n\n", "no\n", "what?\n", "yes no\n"] {
         let (_, ok, home) = install("no", typed, Some(good));
         assert!(!ok && read(&home, "asked").is_none(), "{typed:?}");
     }
