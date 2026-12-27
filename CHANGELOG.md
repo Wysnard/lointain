@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0](https://github.com/Wysnard/lointain/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* **keys:** move Space switching to ⌃⌘, add ⌃⌘1 to ⌃⌘9 ([#186](https://github.com/Wysnard/lointain/issues/186)) ([a7d203d](https://github.com/Wysnard/lointain/commit/a7d203de748a78c3d015254605218a95092fc273))
+* **ui:** right-click menus take the colour of the Space ([#182](https://github.com/Wysnard/lointain/issues/182)) ([64da417](https://github.com/Wysnard/lointain/commit/64da417edc9514492c4e4d7b196aea3f31ea08ca))
+* **sidebar:** keep a tab by dragging it onto New tab, not a bookmark ([#183](https://github.com/Wysnard/lointain/issues/183)) ([238f7f1](https://github.com/Wysnard/lointain/commit/238f7f1fe2442f5830ffe48e01cf2bb42e195b05))
+* **agent:** the card's field sends or stops, and tabs stay in the sidebar ([#179](https://github.com/Wysnard/lointain/issues/179)) ([db80ccc](https://github.com/Wysnard/lointain/commit/db80cccc7ff018b6e778086c957b88660a9dfe31))
+* **sidebar:** horizontal list for the Space dots and extensions dock ([#175](https://github.com/Wysnard/lointain/issues/175)) ([5a21c43](https://github.com/Wysnard/lointain/commit/5a21c431eca2aa3c1685cda49d1f1b16d0bc8358))
+* **agent:** the agent's card stays open beside the page, and the pill can be dragged anywhere ([#174](https://github.com/Wysnard/lointain/issues/174)) ([f289fd4](https://github.com/Wysnard/lointain/commit/f289fd43d0630bd8363db66da83da319b8f87b0f))
+
+
+### Bug Fixes
+
+* **welcome:** the last step shows Lointain as the default browser once you confirm in macOS ([#176](https://github.com/Wysnard/lointain/issues/176)) ([5705dc8](https://github.com/Wysnard/lointain/commit/5705dc865ada7f3090d4b827ffa242a29187237a))
+
 ## [0.6.0](https://github.com/Wysnard/lointain/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 
