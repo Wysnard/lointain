@@ -335,9 +335,9 @@ fn the_install_script_asks_first_then_installs_then_signs_in() {
     let good = "mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\necho \"$@\" > \"$HOME/ran\"\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\"";
     let read = |home: &Path, name: &str| std::fs::read_to_string(home.join(name)).ok();
 
-    let (said, ok, home) = install("yes", "\n", Some(good));
+    let (said, ok, home) = install("yes", "\n\ny\n", Some(good));
     assert!(ok, "{said}");
-    assert!(said.find(INSTALLER).unwrap() < said.find("Press Return").unwrap(), "it names what it runs before it asks: {said}");
+    assert!(said.find(INSTALLER).unwrap() < said.find("Install it?").unwrap(), "it names what it runs before it asks: {said}");
     assert_eq!(read(&home, "asked").as_deref(), Some("https://claude.ai/install.sh\n"));
     assert_eq!(read(&home, "ran").as_deref(), Some("auth login\n"));
 
@@ -345,21 +345,21 @@ fn the_install_script_asks_first_then_installs_then_signs_in() {
     assert!(ok && read(&home, "ran").is_some(), "a typed yes is a yes");
 
     // The window closed, or any other word: nothing was fetched.
-    for typed in ["", "n\n", "no\n", "what?\n", "yes no\n"] {
+    for typed in ["", "\n", "\n\n\n", "n\n", "no\n", "what?\n", "yes no\n"] {
         let (_, ok, home) = install("no", typed, Some(good));
         assert!(!ok && read(&home, "asked").is_none(), "{typed:?}");
     }
 
     // It installed and then complained: what is there is what counts.
-    let (_, ok, home) = install("grumbles", "\n", Some(&format!("{good}; exit 1")));
+    let (_, ok, home) = install("grumbles", "y\n", Some(&format!("{good}; exit 1")));
     assert!(ok && read(&home, "ran").as_deref() == Some("auth login\n"));
     // A sign-in that failed is not told as done.
-    let (said, ok, _) = install("refused", "\n", Some("mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\nexit 1\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\""));
+    let (said, ok, _) = install("refused", "y\n", Some("mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\nexit 1\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\""));
     assert!(!ok && said.contains("did not finish") && !said.contains("All done"), "{said}");
 
     // No network, an installer that fails, one that installs nothing: it says so, and no sign-in.
     for (tag, installer) in [("offline", None), ("fails", Some("exit 3")), ("nothing", Some("true"))] {
-        let (said, ok, home) = install(tag, "\n", installer);
+        let (said, ok, home) = install(tag, "y\n", installer);
         assert!(!ok && said.contains("Claude Code was not installed") && said.contains(INSTALL_URL), "{tag}: {said}");
         assert!(read(&home, "ran").is_none() && !said.contains("All done"), "{tag}");
     }

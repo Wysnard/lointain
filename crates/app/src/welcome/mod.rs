@@ -741,8 +741,13 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         if !s.welcome.bg_jobs.is_empty() {
             tx.wake_after(Duration::from_millis(120));
         }
+        let was_ready = s.welcome.agent.ready();
         for msg in msgs {
             changed |= apply_bg_message(s, msg);
+        }
+        // The button that had the keys is gone: they go to Continue, not to its neighbour, Back.
+        if s.welcome.open && s.welcome.step == Step::Agent && s.welcome.agent.ready() && !was_ready {
+            tx.focus("welcome-next", false);
         }
     }
 
@@ -1659,11 +1664,18 @@ mod tests {
             rt.frame(1.0 / 60.0);
         };
         enter(&mut rt);
+        let first = rt.state.tasks.sign_in.clone();
+        assert!(first.is_some());
+        click_key(&mut rt, "welcome-setup-btn");
+        assert_eq!(rt.state.tasks.sign_in, first, "its window is still open: that one comes back");
         script(&mut rt, " auth login;");
         assert_eq!(rt.state.welcome.step, Step::Agent);
         // The picture changes and moves when the wait ends in ready.
         rt.state.welcome.reveal = None;
-        assert!(apply_bg_message(&mut rt.state, BgMessage::Agent(Found::Ready)));
+        let sender = rt.state.welcome.add_job();
+        sender.send(BgMessage::Agent(Found::Ready)).unwrap();
+        drop(sender);
+        rt.frame(0.15);
         assert!(rt.state.welcome.reveal.is_some_and(|r| r.kind == RevealKind::Sidebar));
         rt.frame(0.5);
         enter(&mut rt);

@@ -226,23 +226,26 @@ fn script_sign_in(program: &str) -> String {
 }
 
 /// A script Terminal runs to install Claude Code with its own installer, then show its own sign-in.
-/// It says what it is about to run and waits for Return: nothing is downloaded before that, nor after
-/// any answer but a yes.
+/// It says what it is about to run and waits for a typed yes: nothing is downloaded before that. A
+/// bare Return is no answer, because the one that opened this window may have been pressed twice.
 pub fn install_script(config_dir: Option<&str>) -> String {
     let head = script_head("Claude Code's own installer, then its own sign-in", config_dir);
     format!(
         "{head}echo 'This installs Claude Code, the agent by Anthropic that Lointain hands your tasks to.'
 echo 'It downloads and runs the official installer: {INSTALLER}'
 echo
-printf 'Press Return to install it, or close this window to leave it. '
-read -r answer || exit 1
-case \"$answer\" in
-'' | [yY] | [yY][eE][sS]) ;;
-*)
-  echo 'Nothing was installed. You can close this window.'
-  exit 1
-  ;;
-esac
+while :; do
+  printf 'Install it? Type y and press Return, or close this window to leave it: '
+  read -r answer || exit 1
+  case \"$answer\" in
+  [yY] | [yY][eE][sS]) break ;;
+  '') ;;
+  *)
+    echo 'Nothing was installed. You can close this window.'
+    exit 1
+    ;;
+  esac
+done
 echo
 curl -fsSL {INSTALLER} -o \"$here/install.sh\" && [ -s \"$here/install.sh\" ] && bash \"$here/install.sh\"
 claude=\"$HOME/.local/bin/claude\"

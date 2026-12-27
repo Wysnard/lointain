@@ -88,7 +88,7 @@ pub struct Tasks {
     refused: BTreeSet<TabId>,
     /// Endings whose notice waits for the person to read them, or for their pill to come into view.
     unseen: BTreeSet<FolderId>,
-    /// The sign-in or install script made last, when Terminal was not to be opened.
+    /// The script Terminal was last given. It removes itself, so while it is there its window is.
     pub sign_in: Option<PathBuf>,
 }
 
@@ -727,7 +727,8 @@ pub fn open_install(s: &mut State) -> Result<(), &'static str> {
         .map_err(|_| NO_TERMINAL_INSTALL)
 }
 
-/// Writes `script` where only this user can read it and has Terminal run it.
+/// Writes `script` where only this user can read it and has Terminal run it. While the last one is
+/// still open, brings that window back instead: it ends in a sign-in too.
 fn open_in_terminal(s: &mut State, file: &str, script: &str) -> std::io::Result<()> {
     let written = || -> std::io::Result<PathBuf> {
         let name = crate::ipc::run_secret().map(|b| b[..6].iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
@@ -741,14 +742,20 @@ fn open_in_terminal(s: &mut State, file: &str, script: &str) -> std::io::Result<
         unquarantine(&path);
         Ok(path)
     };
+    let mut open = std::process::Command::new("/usr/bin/open");
+    open.args(["-a", "Terminal"]);
+    if s.tasks.sign_in.as_ref().is_none_or(|p| !p.exists()) {
+        let path = written()?;
+        open.arg(&path);
+        s.tasks.sign_in = Some(path);
+    }
     if s.tasks.starter.as_ref().is_none_or(|x| !x.terminal) {
         // Tests, scenes and background runs: the script is made, Terminal is not opened.
-        s.tasks.sign_in = written().ok();
         eprintln!("lointain: a script for Terminal was asked for; Terminal is not opened here");
         return Ok(());
     }
     // Not waited for on this thread: `open` can take a while to bring Terminal up.
-    let mut open = std::process::Command::new("/usr/bin/open").args(["-a", "Terminal"]).arg(written()?).spawn()?;
+    let mut open = open.spawn()?;
     std::thread::spawn(move || {
         if !open.wait().is_ok_and(|st| st.success()) {
             eprintln!("lointain: Terminal did not open for the agent's setup");
