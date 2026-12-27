@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib result_row::
 # defect: crates/ui/src/result_row.rs:145 edit: the selected row shows its number and the Return key
 # exit: 101
-# digest: da03d43e1eee8de0
+# digest: 1141e07ce9db5467
 FAIL  result-row-parts. a planted defect made the check fail at crates/ui/src/result_row.rs:145: edit: the selected row shows its number and the Return key (exit 101)
 running 1 test
 result_row::tests::what_shows_follows_the_state --- FAILED
@@ -11,7 +11,7 @@ failures:
 
 ---- result_row::tests::what_shows_follows_the_state stdout ----
 
-thread 'result_row::tests::what_shows_follows_the_state' (1129845) panicked at crates/ui/src/result_row.rs:268:13:
+thread 'result_row::tests::what_shows_follows_the_state' (2165348) panicked at crates/ui/src/result_row.rs:268:13:
 assertion `left == right` failed
   left: true
  right: false
@@ -21,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     result_row::tests::what_shows_follows_the_state
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

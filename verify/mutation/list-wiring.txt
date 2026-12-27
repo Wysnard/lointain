@@ -17,11 +17,11 @@ every defect
   killed    crates/app/src/nav_history.rs:642  edit: the Back list takes the tab switcher's keys. exit 101
   killed    crates/app/src/site_info.rs:545  edit: Left closes the permission options. exit 101
   killed    crates/app/src/site_info.rs:541  edit: the permission options take the browser's shortcuts. exit 101
-  killed    crates/app/src/history/mod.rs:741  edit: the Filters menu stops at its ends. exit 101
-  killed    crates/app/src/history/mod.rs:156  edit: History's menu takes a shortcut. exit 101
-  killed    crates/app/src/history/mod.rs:167  edit: History's menu eats every key it has no use for. exit 101
-  killed    crates/app/src/history/mod.rs:793  edit: Shift F10 opens History's menu with nothing lit. exit 101
-  killed    crates/app/src/history/view.rs:967  edit: Tab leaves the Filters menu. exit 101
+  killed    crates/app/src/history/mod.rs:739  edit: the Filters menu stops at its ends. exit 101
+  killed    crates/app/src/history/mod.rs:154  edit: History's menu takes a shortcut. exit 101
+  killed    crates/app/src/history/mod.rs:165  edit: History's menu eats every key it has no use for. exit 101
+  killed    crates/app/src/history/mod.rs:791  edit: Shift F10 opens History's menu with nothing lit. exit 101
+  killed    crates/app/src/history/view.rs:968  edit: Tab leaves the Filters menu. exit 101
   killed    crates/app/src/tab_menu.rs:1568  edit: Left with a modifier closes the tab menu. exit 101
   killed    crates/app/src/tab_menu.rs:1571  edit: Escape in a submenu closes the whole tab menu. exit 101
   killed    crates/app/src/page_menu.rs:1422  edit: Escape in a submenu closes the whole page menu. exit 101
@@ -29,5 +29,5 @@ every defect
   killed    crates/ui/src/menu.rs:246  edit: a mouse at rest takes the lit row from the keys. exit 101
   killed    crates/ui/src/behaviour/popup.rs:45  edit: the focus does not go back to the opener. exit 101
   killed    crates/app/src/page_menu.rs:1433  edit: the next tab opens from under the page menu. exit 101
-  killed    crates/app/src/nav_history.rs:809  edit: Tab walks out of the Back list. exit 101
-  killed    crates/app/src/history/view.rs:998  edit: Shift F10 opens the menu away from its row. exit 101
+  killed    crates/app/src/nav_history.rs:811  edit: Tab walks out of the Back list. exit 101
+  killed    crates/app/src/history/view.rs:999  edit: Shift F10 opens the menu away from its row. exit 101

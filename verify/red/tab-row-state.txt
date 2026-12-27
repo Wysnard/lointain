@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib tab_row::
 # defect: crates/ui/src/tab_row.rs:238 edit: a page that failed looks asleep
 # exit: 101
-# digest: f7f4aea99c6c6b72
+# digest: 734eb2618052d748
 FAIL  tab-row-state. a planted defect made the check fail at crates/ui/src/tab_row.rs:238: edit: a page that failed looks asleep (exit 101)
 running 2 tests
 tab_row::tests::the_title_follows_the_state --- FAILED
@@ -11,7 +11,7 @@ failures:
 
 ---- tab_row::tests::the_title_follows_the_state stdout ----
 
-thread 'tab_row::tests::the_title_follows_the_state' (1179931) panicked at crates/ui/src/tab_row.rs:523:17:
+thread 'tab_row::tests::the_title_follows_the_state' (2157753) panicked at crates/ui/src/tab_row.rs:523:17:
 assertion `left == right` failed: 00110000
   left: Color { r: 0.084376216, g: 0.084376216, b: 0.095307484, a: 0.84 }
  right: Color { r: 0.084376216, g: 0.084376216, b: 0.095307484, a: 1.0 }
@@ -21,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     tab_row::tests::the_title_follows_the_state
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out; finished in 0.00s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

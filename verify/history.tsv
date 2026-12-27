@@ -6759,3 +6759,67 @@ ts	id	event	commit	hash	note	result
 2026-12-27T12:05:45Z	floating-lists	mutate	7db741e3	420dd5f2431cfffc	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 6
 2026-12-27T12:09:30Z	list-wiring	mutate	7db741e3	52d679dcd4b9f94f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/list-wiring.txt	killed 15 of 15
 2026-12-27T12:33:12Z	list-wiring	mutate	f5658954	1cc7e0e536fd3828	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/list-wiring.txt	killed 18 of 18
+2026-12-27T13:00:26Z	list-keys	mutate	104567f0	27fa855ba771bcbf	killed 14, survived 0, invalid 0. 14 planted. Report in verify/mutation/list-keys.txt	killed 14 of 14
+2026-12-27T13:00:27Z	list-keys	run	104567f0	27fa855ba771bcbf	exit 0, 0.3 s	holds
+2026-12-27T13:01:01Z	tab-row-state	mutate	104567f0	874404d9a067c89c	killed 14, survived 0, invalid 0. 14 planted. Report in verify/mutation/tab-row-state.txt	killed 14 of 14
+2026-12-27T13:01:01Z	tab-row-state	run	104567f0	874404d9a067c89c	exit 0, 0.2 s	holds
+2026-12-27T13:01:34Z	result-row-parts	mutate	104567f0	e9bfc49d32aea04b	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/result-row-parts.txt	killed 5 of 5
+2026-12-27T13:01:34Z	result-row-parts	run	104567f0	e9bfc49d32aea04b	exit 0, 0.2 s	holds
+2026-12-27T13:02:25Z	floating-lists	mutate	104567f0	afd4d5fc908a0ddd	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 6
+2026-12-27T13:02:25Z	floating-lists	run	104567f0	afd4d5fc908a0ddd	exit 0, 12.4 s	holds
+2026-12-27T13:04:54Z	list-wiring	mutate	104567f0	c2bc9d02bcebdba5	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/list-wiring.txt	killed 18 of 18
+2026-12-27T13:04:54Z	list-wiring	run	104567f0	c2bc9d02bcebdba5	exit 0, 28.8 s	holds
+2026-12-27T13:05:23Z	seam-open-page	run	104567f0	9aa7568518832ea7	exit 0, 2.6 s	holds
+2026-12-27T13:05:26Z	seam-flows	run	104567f0	24f8782652965a3b	exit 0, 0.3 s	holds
+2026-12-27T13:05:26Z	seam-app-side	run	104567f0	6932698e0fe675b5	exit 0, 0.3 s	holds
+2026-12-27T13:05:27Z	seam-events	run	104567f0	5d33ce95a9b9d845	exit 0, 0.3 s	holds
+2026-12-27T13:05:27Z	seam-sweep	run	104567f0	413af94bd83c0a2a	exit 0, 7.8 s	holds
+2026-12-27T13:05:35Z	site-rest-and-colours	run	104567f0	29457259a4df6e4f	exit 0, 18.5 s	holds
+2026-12-27T13:05:53Z	split-layout	run	104567f0	f92cb93e2b7de520	exit 0, 0.3 s	holds
+2026-12-27T13:05:54Z	split-flows	run	104567f0	ca4a820ce0b463f7	exit 0, 0.3 s	holds
+2026-12-27T13:05:54Z	drag-flows	run	104567f0	88a3c3be41de0d8e	exit 0, 0.7 s	holds
+2026-12-27T13:05:55Z	private-no-leak	run	104567f0	91ba212fa4aa2a90	exit 0, 6 s	holds
+2026-12-27T13:06:01Z	private-flow	run	104567f0	45564ac2a53ad48e	exit 0, 0.3 s	holds
+2026-12-27T13:06:01Z	bar-scope	run	104567f0	5653f1640349eaba	exit 0, 14.9 s	holds
+2026-12-27T13:06:16Z	minimal-icons	run	104567f0	e948d43810ddc5e9	exit 0, 0.4 s	holds
+2026-12-27T13:06:17Z	tab-row-memo	run	104567f0	38d9c87a97b1b9b1	exit 0, 0.3 s	holds
+2026-12-27T13:06:17Z	extensions-dock	run	104567f0	869e800a76f732ab	exit 0, 1.2 s	holds
+2026-12-27T13:06:18Z	folder-app-flows	run	104567f0	07e4fc5235ae439a	exit 0, 0.9 s	holds
+2026-12-27T13:06:19Z	cmd-t-bar-overlay-and-battle-invariants	run	104567f0	6d3b5a27553a1561	exit 0, 1.7 s	holds
+2026-12-27T13:06:21Z	docs-routing-cache	run	104567f0	bc1e3e3843e07cf0	exit 0, 10.1 s	holds
+2026-12-27T13:06:31Z	agent-words-kept	run	104567f0	f5950c1eead374dc	exit 0, 6.9 s	holds
+2026-12-27T13:06:38Z	live-bar	run	104567f0	c3af829442eff749	exit 0, 0.2 s	holds
+2026-12-27T13:06:39Z	live-side	run	104567f0	f7eb5b053d6b55f8	exit 0, 0.5 s	holds
+2026-12-27T13:06:39Z	live-agent-pill	run	104567f0	56214b3a3a0449ae	exit 0, 0.6 s	holds
+2026-12-27T13:06:40Z	agent-card-stays	run	104567f0	cf94d2def6d10d11	exit 0, 6.7 s	holds
+2026-12-27T13:06:47Z	space-dots-under-pointer	run	104567f0	ddac5a7f033da9f6	exit 0, 1.3 s	holds
+2026-12-27T13:06:48Z	list-keys	run	104567f0	27fa855ba771bcbf	exit 0, 0.2 s	holds
+2026-12-27T13:06:48Z	floating-lists	run	104567f0	afd4d5fc908a0ddd	exit 0, 0.2 s	holds
+2026-12-27T13:06:48Z	list-wiring	run	104567f0	c2bc9d02bcebdba5	exit 0, 1 s	holds
+2026-12-27T13:07:04Z	list-keys	sync	104567f0	27fa855ba771bcbf	read the change: the space in words that find nothing, the right press outside, the row a menu opens under; every planted defect is caught on this code	holds
+2026-12-27T13:07:04Z	floating-lists	sync	104567f0	afd4d5fc908a0ddd	read the change: the space in words that find nothing, the right press outside, the row a menu opens under; every planted defect is caught on this code	holds
+2026-12-27T13:07:04Z	list-wiring	sync	104567f0	c2bc9d02bcebdba5	read the change: the space in words that find nothing, the right press outside, the row a menu opens under; every planted defect is caught on this code	holds
+2026-12-27T13:07:31Z	seam-open-page	sync	104567f0	9aa7568518832ea7	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	seam-flows	sync	104567f0	24f8782652965a3b	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	seam-app-side	sync	104567f0	6932698e0fe675b5	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	seam-events	sync	104567f0	5d33ce95a9b9d845	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	seam-sweep	sync	104567f0	413af94bd83c0a2a	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	site-rest-and-colours	sync	104567f0	29457259a4df6e4f	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:31Z	split-layout	sync	104567f0	f92cb93e2b7de520	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	split-flows	sync	104567f0	ca4a820ce0b463f7	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	drag-flows	sync	104567f0	88a3c3be41de0d8e	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	private-no-leak	sync	104567f0	91ba212fa4aa2a90	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	private-flow	sync	104567f0	45564ac2a53ad48e	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	bar-scope	sync	104567f0	5653f1640349eaba	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	minimal-icons	sync	104567f0	e948d43810ddc5e9	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	tab-row-memo	sync	104567f0	38d9c87a97b1b9b1	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:32Z	extensions-dock	sync	104567f0	869e800a76f732ab	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	folder-app-flows	sync	104567f0	07e4fc5235ae439a	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	cmd-t-bar-overlay-and-battle-invariants	sync	104567f0	6d3b5a27553a1561	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	docs-routing-cache	sync	104567f0	bc1e3e3843e07cf0	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	agent-words-kept	sync	104567f0	f5950c1eead374dc	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	live-bar	sync	104567f0	c3af829442eff749	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	live-side	sync	104567f0	f7eb5b053d6b55f8	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	live-agent-pill	sync	104567f0	56214b3a3a0449ae	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	agent-card-stays	sync	104567f0	cf94d2def6d10d11	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
+2026-12-27T13:07:33Z	space-dots-under-pointer	sync	104567f0	ddac5a7f033da9f6	stale on main since #149, #174, #175 or the welcome fix: read their diff over the covered app files, not the whole of agent_pill.rs; then this branch's move to parts, which I wrote. The check passes on 104567f0	holds
