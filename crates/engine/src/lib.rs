@@ -1348,10 +1348,6 @@ thread_local! {
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
     static PARENT: RefCell<Option<NsWindow>> = const { RefCell::new(None) };
-    /// Cached `windowNumber` of `PARENT`, kept in a `Cell` so swizzled AppKit hooks
-    /// (`guarded_enable` / `guarded_invalidate`) can identify the parent window without borrowing
-    /// `PARENT` or `TABS`.
-    static PARENT_WINDOW_NUMBER: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
     static CREATED: RefCell<Option<(TabKey, Window)>> = const { RefCell::new(None) };
 }
 
@@ -1411,7 +1407,6 @@ fn parent() -> Option<NsWindow> {
     }
     let found = mac::main_window(&ours);
     if let Some(ref w) = found {
-        PARENT_WINDOW_NUMBER.with(|n| n.set(Some(w.windowNumber())));
         let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut slot| slot.replace(w.clone())));
         mac::observe_parent_display(w);
         SMALL_WINDOW_BUTTONS.store(mac::full_screen_strip::small_buttons(w), Ordering::Relaxed);
@@ -1428,7 +1423,6 @@ pub fn small_window_buttons() -> bool {
 
 /// Uses `window` (the Rune window) as the parent of every tab window.
 pub fn set_parent_from_key_window() {
-    PARENT_WINDOW_NUMBER.with(|n| n.set(None));
     let _old = PARENT.with(|p| p.try_borrow_mut().ok().and_then(|mut p| p.take()));
     let _ = parent();
 }
@@ -1525,11 +1519,6 @@ pub(crate) fn parent_window() -> Option<NsWindow> {
     return parent();
     #[cfg(not(target_os = "macos"))]
     None
-}
-
-#[cfg(target_os = "macos")]
-pub(crate) fn parent_window_number() -> Option<isize> {
-    PARENT_WINDOW_NUMBER.with(|n| n.get())
 }
 
 // ---- Creating, private & pinned tabs ------------------------------------------------------------
@@ -1955,13 +1944,6 @@ pub(crate) fn page_window_by_number(window_number: isize) -> Option<NsWindow> {
             })
         })
     })
-}
-
-/// Arms the macOS source-side file-drag pasteboard guard immediately before Rune starts an
-/// outgoing file drag so even a renamed `NSDraggingSource` class is sanitized and diagnosed.
-pub fn arm_file_drag_guard() {
-    #[cfg(target_os = "macos")]
-    mac::file_drag_guard::arm_file_drag();
 }
 
 /// Updates whether the sidebar zoom popover is open so CEF keyboard/click hooks can dismiss it
@@ -4213,14 +4195,6 @@ pub fn page_is_key(key: TabKey) -> bool {
     true
 }
 
-/// Fingers' touchdowns on the trackpad to scroll so far (see [`seam::Engine::finger_touchdowns`]).
-pub fn finger_touchdowns() -> Option<u64> {
-    #[cfg(target_os = "macos")]
-    return Some(mac::TOUCHDOWNS.load(Ordering::Relaxed));
-    #[cfg(not(target_os = "macos"))]
-    None
-}
-
 /// Prints every app window and its content view (debugging aid).
 pub fn dump_windows(tag: &str) {
     #[cfg(target_os = "macos")]
@@ -4458,7 +4432,7 @@ mod zoom_tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn parent_window_is_reentrant_safe_while_parent_or_tabs_borrowed() {
-        use super::{PARENT, PARENT_WINDOW_NUMBER, TABS, parent_window, parent_window_number};
+        use super::{PARENT, TABS, parent_window};
 
         // 1. Holding a mutable borrow on PARENT must not panic on re-entrant `parent_window()`.
         PARENT.with(|p| {
@@ -4467,22 +4441,10 @@ mod zoom_tests {
         });
 
         // 2. Holding a mutable borrow on TABS while PARENT is None must not panic on `parent_window()`.
-        PARENT_WINDOW_NUMBER.with(|n| n.set(None));
         let _old = PARENT.with(|p| p.borrow_mut().take());
         TABS.with(|t| {
             let _guard = t.borrow_mut();
             assert!(parent_window().is_none());
         });
-
-        // 3. `parent_window_number()` reads the Cell without touching `PARENT` or `TABS`.
-        PARENT_WINDOW_NUMBER.with(|n| n.set(Some(42)));
-        PARENT.with(|p| {
-            let _p_guard = p.borrow_mut();
-            TABS.with(|t| {
-                let _t_guard = t.borrow_mut();
-                assert_eq!(parent_window_number(), Some(42));
-            });
-        });
-        PARENT_WINDOW_NUMBER.with(|n| n.set(None));
     }
 }

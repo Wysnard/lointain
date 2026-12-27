@@ -195,11 +195,8 @@ define_class!(
                     let f = event.modifierFlags();
                     tell_command(|h| h.flags(f.contains(M::Command), f.intersects(M::Shift | M::Option | M::Control)));
                 }
-                if event.r#type() == T::ScrollWheel {
-                    note_scroll(event);
-                    if forward_overlay_scroll(event) {
-                        return;
-                    }
+                if event.r#type() == T::ScrollWheel && forward_overlay_scroll(event) {
+                    return;
                 }
                 if event.r#type() == T::ScrollWheel && swipe_trace() {
                     let key = MainThreadMarker::new().and_then(|m| NSApp(m).keyWindow()).map(|w| w.windowNumber());
@@ -266,7 +263,6 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), sendEvent: event] };
             if !was.as_bool() {
                 self.ivars().handling_send_event.set(Bool::NO);
-                file_drag_guard::disarm_file_drag();
             }
         }
 
@@ -371,99 +367,6 @@ fn classify_window(win_num: isize, page: &NSWindow, parent: &NSWindow) -> crate:
     R::InteractiveOverlay
 }
 
-/// Keeps Rune's `CursorLeft` cursor-reset path (`window_cursor`) from re-enabling or invalidating
-/// `parent`'s cursor rects while the pointer is over a Chromium page.
-///
-/// When `pointer_moved` disables `parent`'s cursor rects and sends `mouseExited:` to Rune's
-/// content view, Rune sees `areCursorRectsEnabled == false` on the next frame (mistaking it for
-/// its own `Cursor::Image` mode), calls `enableCursorRects` + `invalidateCursorRectsForView:` +
-/// `[NSCursor arrowCursor] set`, and leaves `parent`'s cursor rects enabled for the rest of the
-/// time the pointer stays on the page. Guarding `enableCursorRects` and
-/// `invalidateCursorRectsForView:` on `parent`'s `WinitWindow` class suppresses that re-enable
-/// while `OVER_PAGE` is true and immediately restores the page's cursor on the next run-loop turn.
-fn install_parent_cursor_guard(parent: &NSWindow) {
-    use objc2::runtime::{AnyClass, Imp, Sel};
-    use objc2::sel;
-    static ORIG_ENABLE: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
-    static ORIG_INVALIDATE: std::sync::OnceLock<Imp> = std::sync::OnceLock::new();
-    if ORIG_ENABLE.get().is_some() {
-        return;
-    }
-    let mut cls: &'static AnyClass = parent.class();
-    while cls.name().to_bytes().starts_with(b"NSKVONotifying_") {
-        let Some(up) = cls.superclass() else { return };
-        cls = up;
-    }
-    // Never mutate base NSWindow itself; winit creates a dedicated subclass (`WinitWindow`).
-    if cls.name().to_bytes() == b"NSWindow" {
-        return;
-    }
-    extern "C" fn restore_page_cursor(_: *mut c_void) {
-        force_apply_page_cursor();
-    }
-    let enable_sel = sel!(enableCursorRects);
-    if let Some(m) = cls.instance_method(enable_sel) {
-        let _ = ORIG_ENABLE.set(m.implementation());
-        unsafe extern "C-unwind" fn guarded_enable(this: *mut AnyObject, cmd: Sel) {
-            let suppress = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                !LEGACY_POINTER.with(|l| *l)
-                    && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                    && crate::parent_window_number().is_some_and(|num| {
-                        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                        num == w.windowNumber()
-                    })
-            }))
-            .unwrap_or_else(|payload| {
-                log_hook_panic("WinitWindow.enableCursorRects", payload);
-                false
-            });
-            if suppress {
-                on_main_after(0, restore_page_cursor);
-                return;
-            }
-            if let Some(imp) = ORIG_ENABLE.get() {
-                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel) = unsafe { std::mem::transmute(*imp) };
-                unsafe { f(this, cmd) };
-            }
-        }
-        let ours: Imp = unsafe { std::mem::transmute(guarded_enable as unsafe extern "C-unwind" fn(*mut AnyObject, Sel)) };
-        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, enable_sel, ours, c"v@:".as_ptr()) };
-        if !added.as_bool() {
-            unsafe { m.set_implementation(ours) };
-        }
-    }
-    let inv_sel = sel!(invalidateCursorRectsForView:);
-    if let Some(m) = cls.instance_method(inv_sel) {
-        let _ = ORIG_INVALIDATE.set(m.implementation());
-        unsafe extern "C-unwind" fn guarded_invalidate(this: *mut AnyObject, cmd: Sel, view: *mut AnyObject) {
-            let suppress = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                !LEGACY_POINTER.with(|l| *l)
-                    && !crate::pointer::allow_parent_cursor_rects(OVER_PAGE.with(|o| o.get()))
-                    && crate::parent_window_number().is_some_and(|num| {
-                        let w: &NSWindow = unsafe { &*(this as *const NSWindow) };
-                        num == w.windowNumber()
-                    })
-            }))
-            .unwrap_or_else(|payload| {
-                log_hook_panic("WinitWindow.invalidateCursorRectsForView:", payload);
-                false
-            });
-            if suppress {
-                return;
-            }
-            if let Some(imp) = ORIG_INVALIDATE.get() {
-                let f: unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) = unsafe { std::mem::transmute(*imp) };
-                unsafe { f(this, cmd, view) };
-            }
-        }
-        let ours: Imp = unsafe { std::mem::transmute(guarded_invalidate as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject)) };
-        let added = unsafe { objc2::ffi::class_addMethod(cls as *const _ as *mut _, inv_sel, ours, c"v@:@".as_ptr()) };
-        if !added.as_bool() {
-            unsafe { m.set_implementation(ours) };
-        }
-    }
-}
-
 /// The pointer moved. The page is a child window over the browser window, and AppKit hands
 /// the browser window moves (and applies its cursor rects) as if the page were not there: Rune
 /// then hit-tests and redraws for a pointer that is on the page, and its cursor fights the
@@ -489,7 +392,6 @@ fn pointer_moved(event: &NSEvent) -> bool {
     };
     let f = page.frame();
     let Some(parent) = page.parentWindow() else { return false };
-    install_parent_cursor_guard(&parent);
     let role = classify_window(event.windowNumber(), &page, &parent);
     let was = OVER_PAGE.with(|o| o.get());
     let step = crate::pointer::step_for(was, (at.x, at.y), [f.origin.x, f.origin.y, f.size.width, f.size.height], role);
@@ -552,18 +454,6 @@ fn apply_page_cursor() {
         return;
     }
     if page_at(NSEvent::mouseLocation()).is_some_and(|p| p.isKeyWindow()) {
-        return;
-    }
-    let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
-    if let Some(cursor) = cursor {
-        cursor.set();
-    }
-}
-
-/// Restores the active page's cursor even when the page is key (used after suppressing a parent
-/// cursor-rect re-enable where Rune's `window_cursor` may have just forced `arrowCursor`).
-fn force_apply_page_cursor() {
-    if LEGACY_POINTER.with(|l| *l) || crate::pages_ignore_mouse() || !OVER_PAGE.with(|o| o.get()) {
         return;
     }
     let cursor = PAGE_CURSOR.with(|c| c.try_borrow().ok().and_then(|c| c.clone()));
@@ -1124,7 +1014,6 @@ pub(crate) fn flush_other_page_modifiers(keep_window: Option<isize>) {
 /// Flushes all held `Control`/`Shift` modifiers and clears consumed switcher keyups when the
 /// macOS application resigns active (e.g. user switches to Finder while holding Control/Shift).
 fn on_app_resign_active() {
-    file_drag_guard::disarm_file_drag();
     tell_command(|h| h.flags(false, false));
     SWITCHER_KEYUP_GUARD.with(|g| g.set(crate::SwitcherKeyupGuard::new()));
     let items = with_modifier_ledger(|m| m.flush_all());
@@ -1474,9 +1363,6 @@ pub fn install_application() {
     assert!(is_ours, "NSApp was created before Lointain could install its class");
     listen_for_urls();
     listen_for_app_resign_active(&app);
-    if let Err(e) = file_drag_guard::install() {
-        panic!("failed to install file_drag_guard: {e}");
-    }
 }
 
 // ---- Floating overlays, app lifecycle & scroll routing -----------------------------------------
@@ -1942,35 +1828,7 @@ pub mod cursor_trace {
     }
 }
 
-// ---- File drag pasteboard guard ----------------------------------------------------------------
-
-/// Source-side AppKit pasteboard guard for Rune `drag_out` file drags.
-///
-/// Rune's macOS `drag_out` writes `NSPasteboardTypeString` (the absolute local filesystem path)
-/// and `NSPasteboardTypeURL` (`file://...`) alongside `NSPasteboardTypeFileURL` on every file
-/// `NSPasteboardItem`. When a downloaded file is dragged onto a web page dropzone, Chromium reads
-/// `NSPasteboardTypeString` and exposes the user's absolute local path (including username) via
-/// `dataTransfer.getData('text/plain')`.
-///
-/// Swizzling `-[NSView beginDraggingSessionWithItems:event:source:]` applies a strict file-only
-/// allowlist (`NSPasteboardTypeFileURL` only, never relying on path string equality — which broke
-/// on Unicode filenames like `résumé-été.bin` because `NSURL` decomposes NFC to NFD) *before*
-/// AppKit populates the dragging pasteboard. AppKit still bridges `NSPasteboardTypeFileURL` to
-/// `NSFilenamesPboardType` for Finder and Chromium's `Files` drop handling, while the drag
-/// snapshot (`imageComponentsProvider`) and exact `draggingFrame` stay intact.
-///
-/// Fail-closed guarantees (with no wall-clock fallback window):
-/// - `file_drag::attach` arms a synchronous per-event token cleared unconditionally when
-///   `-[LointainApplication sendEvent:]` completes (and on app deactivation).
-/// - If an armed download drag arrives with an unexpected `NSDraggingSource` class (e.g. Rune
-///   renamed or replaced `RuneDragOutSource`), the guard refuses the drag session cleanly instead
-///   of failing open.
-/// - If any `RuneDragOutSource` drag carries an unexpected pasteboard writer class (not
-///   `NSPasteboardItem`), malformed `items`, or (when armed for a download file drag) lacks a
-///   valid `file://` `NSPasteboardTypeFileURL`, the guard refuses the drag session cleanly instead
-///   of forwarding unsanitized writers to AppKit.
-/// - Non-Rune, unarmed drags (such as Chromium web drags) pass through untouched.
-pub(crate) mod file_drag_guard;
+// ---- Scrolls & the pointer over the browser UI --------------------------------------------------
 
 /// `LOINTAIN_SWIPE_TRACE=1`: logs where each scroll event goes (the sidebar swipe's live check).
 fn swipe_trace() -> bool {
@@ -2005,18 +1863,6 @@ pub(super) fn pointer_back_to(parent: &NSWindow) {
     );
     if let Some(e) = e {
         view.mouseMoved(&e);
-    }
-}
-
-/// Fingers' touchdowns on the trackpad to scroll (`crate::finger_touchdowns`).
-pub static TOUCHDOWNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// Counts each scroll whose own phase begins (fingers resting or starting to move): never the
-/// coasting after a lift, which comes with a momentum phase instead.
-fn note_scroll(event: &NSEvent) {
-    use objc2_app_kit::NSEventPhase as P;
-    if event.phase().intersects(P::MayBegin | P::Began) {
-        TOUCHDOWNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -2222,15 +2068,15 @@ mod tests {
             unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
         let _ = PAGE_CURSOR.with(|c| c.borrow_mut().replace(Retained::into_super(cursor)));
 
-        force_apply_page_cursor();
+        apply_page_cursor();
         assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected -[ReentrantCursor set] to run");
 
-        // Also test `apply_page_cursor()` directly with a fresh re-entrant cursor.
+        // The same through `page_cursor`, with a fresh re-entrant cursor.
         SET_CALLS.with(|c| c.set(0));
         let cursor2: Retained<ReentrantCursor> =
             unsafe { msg_send![<ReentrantCursor as objc2::AllocAnyThread>::alloc(), init] };
         page_cursor(Retained::as_ptr(&cursor2) as *mut AnyObject);
-        assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected apply_page_cursor to invoke set without panic");
+        assert!(SET_CALLS.with(|c| c.get()) >= 1, "expected page_cursor to invoke set without panic");
 
         // Clean up thread-local state.
         OVER_PAGE.with(|o| o.set(false));

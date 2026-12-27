@@ -245,9 +245,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
     let new_tab = if s.drag.is_none() {
         rune::memo("new-tab-zone", (look_key, s.theme.layout.row_height.to_bits(), s.theme.radius.control.to_bits(), new_tab_hint.as_str()), build_new_tab)
     } else {
-        drag::list_target(
+        drag::item_target(
             s,
-            "new-tab",
             build_new_tab(),
             |s, it| match it {
                 DragItem::History(_) => false,
@@ -349,9 +348,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             let motion = s.row_motion.borrow();
             motion.leaving(col().w_full().frame_motion(motion.loose(first_row))).children(row_els)
         });
-    let rest = drag::list_target(
+    let rest = drag::item_target(
         s,
-        "tab-list",
         tab_list,
         |s, it| match it {
             DragItem::History(_) => false,
@@ -407,9 +405,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
         } else {
             l.line
         }));
-    let divider = drag::list_target(
+    let divider = drag::item_target(
         s,
-        "divider",
         divider,
         |s, it| match it {
             DragItem::History(_) => false,
@@ -461,9 +458,8 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, reduced_transparency: bool, w
             s.sidebar_scroll_rect = Some(r);
             tx.live_only();
         });
-    if s.drag.is_some() || s.hover_preview.is_active() {
-        // A drag dismisses the hover preview: only one of them watches.
-        let scroll = if s.drag.is_some() { &s.drag_scroll } else { &s.hover_preview.scroll_offset }.clone();
+    if s.hover_preview.is_active() {
+        let scroll = s.hover_preview.scroll_offset.clone();
         list = list.on_scroll_offset(move |pos| scroll.set(pos.offset[1]));
     }
     // Always a child, empty for a space with no pins, so switching spaces keeps every row after
@@ -947,9 +943,8 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
     if !sp.has_kept_content() && !creating_kept {
         if dragging_history {
             let slot = keep_slot(s, l, 34.0).key("history-kept-drop");
-            return Some(drag::list_target(
+            return Some(drag::item_target(
                 s,
-                "history-kept-drop",
                 slot,
                 |_, it| matches!(it, DragItem::History(_)),
                 |_, _, _| Some(Spot::KeptGap(0)),
@@ -983,9 +978,8 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
                 ));
             }
         }
-        let r = drag::list_target(
+        let r = drag::item_target(
             s,
-            format!("kept-{}", id.0),
             r,
             |s, it| match it {
                 DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_kept_gap(s, &s.drag_tabs),
@@ -1046,9 +1040,8 @@ fn kept_section(s: &State, l: &Look, active: Option<TabId>, reduced_motion: bool
         .children(children);
     let kept_len = sp.kept.len();
     let folder_len = kept_folders.len();
-    Some(drag::list_target(
+    Some(drag::item_target(
         s,
-        "kept-zone",
         zone,
         |s, it| match it {
             DragItem::Tabs { .. } => crate::selection_drag::can_drop_on_kept_gap(s, &s.drag_tabs),
@@ -1225,9 +1218,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         }
 
         let row_el = drag::folder_source(row_el, fid);
-        let row_el = drag::list_target(
+        let row_el = drag::item_target(
             s,
-            format!("folder-{}", fid.0),
             row_el,
             move |s, it| match it {
                 DragItem::History(_) => section == Section::Kept,
@@ -1325,9 +1317,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
                         ));
                     }
                 }
-                let r = drag::list_target(
+                let r = drag::item_target(
                     s,
-                    format!("in-folder-{}-{c_idx}", fid.0),
                     r,
                     move |s, it| match it {
                         DragItem::History(_) => section == Section::Kept,
@@ -1383,9 +1374,8 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             // it shows past its lower edge. At rest a lit row's shadow does.
             children_box = children_box.clip_rounded(0.0);
         }
-        let children_box = drag::list_target(
+        let children_box = drag::item_target(
             s,
-            format!("folder-tabs-{}", fid.0),
             children_box,
             move |s, it| match it {
                 DragItem::History(_) => section == Section::Kept,

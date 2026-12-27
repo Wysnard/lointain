@@ -40,12 +40,6 @@ const COMMIT_SHARE: f32 = 0.30;
 const FLICK_SPEED: f32 = 500.0;
 /// The least travel a flick needs (so a tap of the trackpad never switches).
 const FLICK_MIN_PTS: f32 = 20.0;
-/// Where the platform does not count fingers' touchdowns (`Engine::finger_touchdowns`): seconds
-/// after the fingers lift during which a new gesture is the trackpad's coasting, not a second
-/// swipe. macOS starts its momentum right after the lift, but Rune tells it apart only
-/// when it arrives within 50 ms, and switching Space keeps the main thread longer than that:
-/// the coasting then looked like a fresh swipe and switched a second Space.
-const COAST_SECS: f64 = 0.35;
 /// The settle's spring, critically damped: it eases home once and never swings past it (a
 /// springier one read as the Spaces bouncing back and forth). Radians a second: higher lands
 /// sooner.
@@ -78,11 +72,9 @@ enum Gesture {
     Tracking,
     /// Up and down: handed to the scroll view under the pointer for the rest of the gesture.
     Declined,
-    /// Fingers lifted after a swipe: the trackpad's coasting is swallowed until the next gesture.
+    /// Fingers lifted after a swipe: the trackpad's coasting is swallowed until fingers touch down
+    /// again.
     Coasting,
-    /// A run after a swipe that is the trackpad's coasting (macOS says so, or it began within
-    /// `COAST_SECS` of the lift) though Rune took it for a new gesture: swallowed whole.
-    Swallowing,
 }
 
 /// A running settle: the content springs from `from` to 0, setting off at `speed` (points a
@@ -112,11 +104,6 @@ pub struct SpaceSwipe {
     speed: f32,
     /// When the last sideways delta came (the event's time, seconds).
     last_at: Option<f64>,
-    /// When the fingers last lifted from a swipe (the event's time, seconds).
-    lifted_at: Option<f64>,
-    /// The trackpad's touchdown count when the fingers began the last gesture (where the
-    /// platform counts them): after a swipe, nothing is a new swipe until it grows.
-    touchdowns: Option<u64>,
     /// Where the content was when this swipe took hold (mid-settle when it caught the last one):
     /// a flick goes the way the fingers travelled from there.
     pull_start: f32,
@@ -190,42 +177,20 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
     if !ev.precise {
         return on_mouse_wheel(s, ev, reduced_motion, tx);
     }
-    // Fingers touching down since the last swipe began start the next one, whatever Rune
-    // makes of their timing.
-    let touched = touched_since(s);
-    // A swipe under way is fingers, whatever Rune calls it: a touchdown within 50 ms of the last
-    // lift (a quick chain) has Rune take the whole new swipe for that lift's coasting.
-    let fingers = matches!(s.space_swipe.gesture, Gesture::Undecided { .. } | Gesture::Tracking);
-    if ev.momentum && !touched && !fingers {
-        // Coasting after a swipe goes nowhere; after a declined gesture it is not ours.
-        return matches!(s.space_swipe.gesture, Gesture::Coasting | Gesture::Swallowing);
-    }
-    match s.space_swipe.gesture {
-        Gesture::Swallowing if touched && ev.phase == GesturePhase::Began => {}
-        Gesture::Swallowing => {
-            if ev.phase == GesturePhase::Ended {
-                // Back to waiting: a further run macOS still calls coasting is swallowed too.
-                s.space_swipe.gesture = Gesture::Coasting;
-            }
-            return true;
+    if ev.momentum {
+        if matches!(s.space_swipe.gesture, Gesture::Undecided { .. } | Gesture::Tracking) {
+            // The lift was never reported, but momentum says it happened.
+            end(s, false, reduced_motion, tx);
         }
-        // Momentum Rune did not recognise as such: still the last swipe's. Only fingers touching
-        // down again start a swipe, at once, so swipes chain as fast as the hand goes.
-        Gesture::Coasting if still_coasting(s, ev.time) => {
-            if ev.phase == GesturePhase::Began {
-                s.space_swipe.gesture = Gesture::Swallowing;
-            }
-            return true;
-        }
-        _ => {}
+        // Coasting after a swipe goes nowhere, however late it comes; after a declined gesture it
+        // is not ours. macOS says which events are coasting, so fingers touching down again start
+        // the next swipe at once, and swipes chain as fast as the hand goes.
+        return s.space_swipe.gesture == Gesture::Coasting;
     }
     let fresh = if allowed(s) { Gesture::Undecided { x: 0.0, y: 0.0 } } else { Gesture::Declined };
     match ev.phase {
-        GesturePhase::Began => {
-            s.space_swipe.gesture = fresh;
-            s.space_swipe.touchdowns = s.engine.finger_touchdowns();
-        }
-        GesturePhase::Ended => return end(s, ev.cancelled, ev.time, reduced_motion, tx),
+        GesturePhase::Began => s.space_swipe.gesture = fresh,
+        GesturePhase::Ended => return end(s, ev.cancelled, reduced_motion, tx),
         GesturePhase::Moved => {
             if matches!(s.space_swipe.gesture, Gesture::Idle | Gesture::Coasting) {
                 // A precise wheel with no phases (or a gesture whose start we missed).
@@ -257,23 +222,7 @@ pub fn on_wheel(s: &mut State, ev: WheelEvent, reduced_motion: bool, tx: &mut Tx
             tx.instant();
             true
         }
-        Gesture::Declined | Gesture::Idle | Gesture::Coasting | Gesture::Swallowing => false,
-    }
-}
-
-/// Fingers touched down again since the last gesture began (where the platform counts them).
-fn touched_since(s: &State) -> bool {
-    matches!((s.engine.finger_touchdowns(), s.space_swipe.touchdowns), (Some(now), Some(then)) if now != then)
-}
-
-/// Whether an event at `at` still belongs to the coasting after the last swipe: no touchdown
-/// since its fingers began it, or, where the platform does not count touchdowns, it came within
-/// `COAST_SECS` of the lift.
-fn still_coasting(s: &State, at: Option<f64>) -> bool {
-    let sw = &s.space_swipe;
-    match (s.engine.finger_touchdowns(), sw.touchdowns) {
-        (Some(now), Some(then)) => now == then,
-        _ => matches!((sw.lifted_at, at), (Some(l), Some(t)) if t >= l && t - l < COAST_SECS),
+        Gesture::Declined | Gesture::Idle | Gesture::Coasting => false,
     }
 }
 
@@ -315,7 +264,7 @@ fn track(s: &mut State, d: f32, at: Option<f64>) {
 }
 
 /// The fingers lifted: switch, or spring back.
-fn end(s: &mut State, cancelled: bool, at: Option<f64>, reduced_motion: bool, tx: &mut Tx) -> bool {
+fn end(s: &mut State, cancelled: bool, reduced_motion: bool, tx: &mut Tx) -> bool {
     let sw = &s.space_swipe;
     match sw.gesture {
         Gesture::Tracking => {}
@@ -323,9 +272,6 @@ fn end(s: &mut State, cancelled: bool, at: Option<f64>, reduced_motion: bool, tx
             s.space_swipe.gesture = Gesture::Idle;
             return true;
         }
-        // The end of a coasting run: still waiting, since only fingers touching down again
-        // (a Began macOS does not call coasting) start the next swipe.
-        Gesture::Coasting => return false,
         _ => {
             s.space_swipe.gesture = Gesture::Idle;
             return false;
@@ -343,7 +289,6 @@ fn end(s: &mut State, cancelled: bool, at: Option<f64>, reduced_motion: bool, tx
     let target = neighbour(s, dir);
     let commit = !cancelled && target.is_some() && (flick || (dx.abs() >= w * COMMIT_SHARE && sw.toward.is_some()));
     s.space_swipe.gesture = Gesture::Coasting;
-    s.space_swipe.lifted_at = at;
     if commit {
         let to = target.expect("checked above");
         let from_space = s.b.active_space;

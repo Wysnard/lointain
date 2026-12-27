@@ -25,9 +25,26 @@ fn over_list(rt: &Runtime<State>) -> (f32, f32) {
     (r[0] + r[2] * 0.5, r[1] + 20.0)
 }
 
+/// A trackpad event of the fingers, as macOS sends it: it says that it is no momentum.
 fn pad(rt: &mut Runtime<State>, at: (f32, f32), dx: f32, dy: f32, phase: GesturePhase) {
-    rt.wheel_event(WheelEvent::new(dx, dy).at(at.0, at.1).precise(true).phase(phase));
+    rt.wheel_event(WheelEvent::new(dx, dy).at(at.0, at.1).precise(true).phase(phase).momentum(false));
     rt.frame(1.0 / 120.0);
+}
+
+/// `steps` events of the system's own coasting after a lift, fading from `dx`: a run with phases
+/// of its own, which macOS marks as momentum.
+fn coast(rt: &mut Runtime<State>, at: (f32, f32), steps: usize, dx: f32) {
+    let mut v = dx;
+    for i in 0..=steps {
+        let phase = match i {
+            0 => GesturePhase::Began,
+            _ if i == steps => GesturePhase::Ended,
+            _ => GesturePhase::Moved,
+        };
+        rt.wheel_event(WheelEvent::new(v, 0.0).at(at.0, at.1).precise(true).phase(phase).momentum(true));
+        rt.frame(1.0 / 120.0);
+        v *= 0.93;
+    }
 }
 
 /// Fingers down, `steps` moves of `(dx, dy)`, fingers up.
@@ -156,10 +173,7 @@ fn up_and_down_still_scrolls_the_tab_list_and_momentum_after_a_swipe_goes_nowher
     // A swipe, then the trackpad's coasting: one Space, not two.
     swipe(&mut rt, at, 14, -8.0, 0.0);
     assert_eq!(active_name(&rt), "Work");
-    for _ in 0..20 {
-        rt.wheel_event(WheelEvent::new(-30.0, 0.0).at(at.0, at.1).precise(true).momentum(true).phase(GesturePhase::Moved));
-        rt.frame(1.0 / 120.0);
-    }
+    coast(&mut rt, at, 20, -30.0);
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Work", "momentum is swallowed");
 }
@@ -205,27 +219,15 @@ fn under_reduce_motion_a_swipe_switches_without_sliding() {
     assert_eq!(space_swipe::neighbour(&s, 1), Some(s.b.spaces[1].id));
 }
 
-/// A swipe as macOS sends it: the fingers' phases, then the system's own coasting as a second
-/// Began..Ended run right after (Rune tells it is momentum by its timing, no flag on the events),
-/// and a second swipe after it, without the pointer moving in between.
+/// A swipe as macOS sends it, the fingers and then the coasting, and a second swipe after it,
+/// without the pointer moving in between.
 #[test]
 fn a_second_swipe_right_after_the_first_switches_again() {
     let mut rt = rt_with(|_| {});
     let at = over_list(&rt);
     let mac_swipe = |rt: &mut Runtime<State>, dx: f32| {
-        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
-        for _ in 0..14 {
-            pad(rt, at, dx, 0.0, GesturePhase::Moved);
-        }
-        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
-        // The system's coasting, within a frame of the lift.
-        pad(rt, at, dx * 0.8, 0.0, GesturePhase::Began);
-        let mut v = dx * 0.8;
-        for _ in 0..30 {
-            v *= 0.9;
-            pad(rt, at, v, 0.0, GesturePhase::Moved);
-        }
-        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+        swipe(rt, at, 14, dx, 0.0);
+        coast(rt, at, 30, dx * 0.8);
     };
     mac_swipe(&mut rt, -8.0);
     assert_eq!(active_name(&rt), "Work");
@@ -262,32 +264,42 @@ fn a_swipe_still_switches_after_the_page_took_the_keys() {
     assert_eq!(active_name(&rt), "Reading", "the second swipe, after the page took the keys again");
 }
 
-/// One swipe switches one Space. Switching keeps the main thread a while, so macOS's coasting
-/// can reach Rune more than 50 ms after the lift, too late for it to be told apart from a new
-/// gesture: it then looked like a fast second swipe and switched a second Space.
+/// One swipe switches one Space, however late its coasting reaches the sidebar: switching keeps
+/// the main thread a while, and coasting taken for a new gesture switched a second Space.
 #[test]
-fn coasting_that_arrives_late_does_not_switch_a_second_space() {
+fn coasting_never_switches_a_second_space_however_late() {
+    for late in [6, 12, 72] {
+        let mut rt = rt_with(|_| {});
+        let at = over_list(&rt);
+        swipe(&mut rt, at, 14, -8.0, 0.0);
+        assert_eq!(active_name(&rt), "Work");
+        for _ in 0..late {
+            rt.frame(1.0 / 120.0);
+        }
+        coast(&mut rt, at, 50, -10.0);
+        settle(&mut rt);
+        assert_eq!(active_name(&rt), "Work", "{late} frames late, the coasting is the first swipe's");
+        assert_eq!(rt.state.space_swipe.dx, 0.0);
+        // Fingers down again: a swipe.
+        swipe(&mut rt, at, 14, -8.0, 0.0);
+        assert_eq!(active_name(&rt), "Reading");
+    }
+}
+
+/// The lift never reached the sidebar, but coasting did: the swipe ends there and is not left
+/// held half-way.
+#[test]
+fn coasting_ends_a_swipe_whose_lift_was_never_reported() {
     let mut rt = rt_with(|_| {});
     let at = over_list(&rt);
-    swipe(&mut rt, at, 14, -8.0, 0.0);
-    assert_eq!(active_name(&rt), "Work");
-    // 100 ms later, the coasting as a phased run of its own, fast and fading.
-    for _ in 0..12 {
-        rt.frame(1.0 / 120.0);
+    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Began);
+    for _ in 0..14 {
+        pad(&mut rt, at, -8.0, 0.0, GesturePhase::Moved);
     }
-    pad(&mut rt, at, -9.0, 0.0, GesturePhase::Began);
-    let mut v = -9.0;
-    for _ in 0..50 {
-        v *= 0.95;
-        pad(&mut rt, at, v, 0.0, GesturePhase::Moved);
-    }
-    pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
+    coast(&mut rt, at, 20, -6.0);
     settle(&mut rt);
-    assert_eq!(active_name(&rt), "Work", "the coasting is the first swipe's, not a second swipe");
-    assert_eq!(rt.state.space_swipe.dx, 0.0);
-    // A real second swipe, later, still switches.
-    swipe(&mut rt, at, 14, -8.0, 0.0);
-    assert_eq!(active_name(&rt), "Reading");
+    assert_eq!(active_name(&rt), "Work");
+    assert_eq!(rt.state.space_swipe.dx, 0.0, "it landed");
 }
 
 /// Letting go, the content glides home in one direction and stops: it never swings past home
@@ -328,107 +340,47 @@ fn letting_go_glides_home_without_swinging_back_and_forth() {
     watch(&mut rt);
 }
 
-/// However late the coasting reaches the sidebar (the main thread held up by the switch), until
-/// fingers touch the trackpad again it is the last swipe's: one swipe never switches two Spaces.
-#[test]
-fn coasting_macos_reports_never_switches_a_second_space_however_late() {
-    use lointain_engine::Event;
-    use lointain_engine::seam::{Replay, Step};
-    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
-    replay.borrow_mut().world.finger_touchdowns = Some(1);
-    let mut rt = rt_with(|s| s.engine = engine);
-    let at = over_list(&rt);
-    swipe(&mut rt, at, 14, -8.0, 0.0);
-    assert_eq!(active_name(&rt), "Work");
-    // 0.6 s on, well past the time it allows by itself, the coasting arrives as its own run
-    // (no touchdown: the count stays).
-    for _ in 0..36 {
-        rt.frame(1.0 / 60.0);
-    }
-    for _ in 0..2 {
-        pad(&mut rt, at, -10.0, 0.0, GesturePhase::Began);
-        let mut v = -10.0;
-        for _ in 0..30 {
-            v *= 0.93;
-            pad(&mut rt, at, v, 0.0, GesturePhase::Moved);
-        }
-        pad(&mut rt, at, 0.0, 0.0, GesturePhase::Ended);
-    }
-    settle(&mut rt);
-    assert_eq!(active_name(&rt), "Work", "the coasting is the first swipe's");
-    // Fingers down again: a swipe.
-    replay.borrow_mut().world.finger_touchdowns = Some(2);
-    swipe(&mut rt, at, 14, -8.0, 0.0);
-    assert_eq!(active_name(&rt), "Reading");
-}
-
 /// Swipes chain as fast as the hand goes: each touchdown starts a swipe at once, even while the
 /// last one is still landing and its coasting still arrives, and a flick goes the way its own
 /// fingers travel, even when it catches the content on the far side of home. Three quick flicks,
 /// three Spaces, one each.
 #[test]
 fn quick_swipes_chain_one_space_each() {
-    use lointain_engine::Event;
-    use lointain_engine::seam::{Replay, Step};
-    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
     let mut rt = rt_with(|s| {
-        s.engine = engine;
         s.b.new_space_background("Travel");
     });
     assert_eq!(names(&rt), ["Personal", "Work", "Reading", "Travel"]);
     let at = over_list(&rt);
-    let mut touches = 0u64;
-    let flick = |rt: &mut Runtime<State>, touches: &mut u64, dx: f32| {
-        *touches += 1;
-        replay.borrow_mut().world.finger_touchdowns = Some(*touches);
-        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
-        for _ in 0..5 {
-            pad(rt, at, dx, 0.0, GesturePhase::Moved);
-        }
-        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
+    let flick = |rt: &mut Runtime<State>, dx: f32| {
+        swipe(rt, at, 5, dx, 0.0);
         // A few frames of its coasting before the next flick lands.
-        pad(rt, at, dx * 0.8, 0.0, GesturePhase::Began);
-        pad(rt, at, dx * 0.6, 0.0, GesturePhase::Moved);
+        coast(rt, at, 2, dx * 0.8);
     };
-    flick(&mut rt, &mut touches, -14.0);
+    flick(&mut rt, -14.0);
     assert_eq!(active_name(&rt), "Work");
-    flick(&mut rt, &mut touches, -14.0);
+    flick(&mut rt, -14.0);
     assert_eq!(active_name(&rt), "Reading", "the second flick, 50 ms after the first");
-    flick(&mut rt, &mut touches, -14.0);
+    flick(&mut rt, -14.0);
     assert_eq!(active_name(&rt), "Travel", "the third");
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Travel");
     assert_eq!(rt.state.space_swipe.dx, 0.0);
     // And back the same way.
-    flick(&mut rt, &mut touches, 14.0);
-    flick(&mut rt, &mut touches, 14.0);
+    flick(&mut rt, 14.0);
+    flick(&mut rt, 14.0);
     settle(&mut rt);
     assert_eq!(active_name(&rt), "Work");
 }
 
-/// A chain so quick the next swipe touches down within 50 ms of the last lift: Rune takes the
-/// whole new swipe for the last one's coasting (it marks its events as momentum), yet the
-/// fingers counted down again make it a swipe, every event of it.
+/// A chain so quick the next swipe touches down one frame after the last lift, before any
+/// coasting: a swipe, every event of it.
 #[test]
-fn a_touchdown_right_after_the_lift_is_a_swipe_though_rune_calls_it_coasting() {
-    use lointain_engine::Event;
-    use lointain_engine::seam::{Replay, Step};
-    let (engine, replay) = Replay::shared(vec![Step::Got(Event::Ready)]);
-    replay.borrow_mut().world.finger_touchdowns = Some(1);
-    let mut rt = rt_with(|s| s.engine = engine);
+fn a_touchdown_right_after_the_lift_is_a_swipe() {
+    let mut rt = rt_with(|_| {});
     let at = over_list(&rt);
-    let quick = |rt: &mut Runtime<State>| {
-        pad(rt, at, 0.0, 0.0, GesturePhase::Began);
-        for _ in 0..5 {
-            pad(rt, at, -14.0, 0.0, GesturePhase::Moved);
-        }
-        pad(rt, at, 0.0, 0.0, GesturePhase::Ended);
-    };
-    quick(&mut rt);
+    swipe(&mut rt, at, 5, -14.0, 0.0);
     assert_eq!(active_name(&rt), "Work");
-    // The next touchdown at once, one frame after the lift.
-    replay.borrow_mut().world.finger_touchdowns = Some(2);
-    quick(&mut rt);
+    swipe(&mut rt, at, 5, -14.0, 0.0);
     assert_eq!(active_name(&rt), "Reading", "the chained swipe switched too");
 }
 

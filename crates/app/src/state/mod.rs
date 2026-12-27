@@ -180,13 +180,6 @@ pub struct State {
     pub split_hover: crate::split::SplitHover,
     /// The split's share when a divider drag began, restored if the drag is cancelled (Escape).
     pub divider_start_share: Option<u16>,
-    /// The sidebar list's drop places and its scroll while something is dragged over it, so
-    /// `drag.over` follows the rows when they scroll under a still hand; and the scroll it was
-    /// last read at.
-    pub list_spots: HashMap<String, crate::drag::ListSpot>,
-    pub drag_scroll: std::rc::Rc<std::cell::Cell<f32>>,
-    pub drag_scroll_seen: f32,
-    pub drag_scroll_reads: u8,
     /// Where the sidebar's one list shows, from its last layout, and the Space it last showed.
     pub sidebar_scroll_rect: Option<[f32; 4]>,
     pub sidebar_scroll_space: Option<SpaceId>,
@@ -542,10 +535,6 @@ impl State {
             divider_held: false,
             split_hover: Default::default(),
             divider_start_share: None,
-            list_spots: HashMap::new(),
-            drag_scroll: std::rc::Rc::new(std::cell::Cell::new(0.0)),
-            drag_scroll_seen: 0.0,
-            drag_scroll_reads: 0,
             sidebar_scroll_rect: None,
             sidebar_scroll_space: None,
             preview_t: 0.0,

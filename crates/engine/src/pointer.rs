@@ -26,16 +26,6 @@ pub fn should_drop_over_page(role: WindowRole) -> bool {
     matches!(role, WindowRole::Browser | WindowRole::OtherPage | WindowRole::ClickThroughOverlay)
 }
 
-/// Whether the browser window may enable or invalidate its cursor rects.
-///
-/// While the pointer is over a page (`over_page == true`), Rune's `CursorLeft` handling sees
-/// `areCursorRectsEnabled == false` and tries to re-enable cursor rects and force the default
-/// arrow cursor. Blocking that while over the page prevents the browser window's cursor rects
-/// from coming back and fighting the page's cursor.
-pub fn allow_parent_cursor_rects(over_page: bool) -> bool {
-    !over_page
-}
-
 /// What to do with one pointer move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -338,29 +328,5 @@ mod tests {
             Step { over: true, crossed: None, drop: false }
         );
         assert!(!drop_crossing_for((500.0, 300.0), PAGE, WindowRole::InteractiveOverlay));
-    }
-
-    #[test]
-    fn parent_cursor_rects_stay_blocked_while_pointer_is_over_page() {
-        // Simulates moving from sidebar onto a link on the page:
-        // 1. Entering page disables parent cursor rects.
-        let enter = step_for(false, (500.0, 300.0), PAGE, WindowRole::Browser);
-        assert_eq!(enter, Step { over: true, crossed: Some(true), drop: true });
-        assert!(
-            !allow_parent_cursor_rects(enter.over),
-            "Rune's CursorLeft must not re-enable parent cursor rects over the page"
-        );
-
-        // 2. Subsequent hover moves and click-through status-pill crossings stay over the page
-        //    with parent cursor rects blocked.
-        let hover = step_for(enter.over, (505.0, 302.0), PAGE, WindowRole::TargetPage);
-        assert_eq!(hover, Step { over: true, crossed: None, drop: false });
-        assert!(!allow_parent_cursor_rects(hover.over));
-        assert!(drop_crossing_for((505.0, 302.0), PAGE, WindowRole::ClickThroughOverlay));
-
-        // 3. Leaving the page re-allows parent cursor rects.
-        let leave = step_for(hover.over, (50.0, 300.0), PAGE, WindowRole::Browser);
-        assert_eq!(leave, Step { over: false, crossed: Some(false), drop: false });
-        assert!(allow_parent_cursor_rects(leave.over));
     }
 }
