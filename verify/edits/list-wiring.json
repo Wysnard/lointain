@@ -88,5 +88,23 @@
   "find": ".focus_return(self.anchor.clone())",
   "replace": "",
   "why": "the focus does not go back to the opener"
+ },
+ {
+  "file": "crates/app/src/page_menu.rs",
+  "find": "Hit::Nothing => return ev.key == Key::Right,",
+  "replace": "Hit::Nothing => return false,",
+  "why": "the next tab opens from under the page menu"
+ },
+ {
+  "file": "crates/app/src/nav_history.rs",
+  "find": "        .on_key(on_key)\n",
+  "replace": "",
+  "why": "Tab walks out of the Back list"
+ },
+ {
+  "file": "crates/app/src/history/view.rs",
+  "find": "Popup::under(row.clone())",
+  "replace": "Popup::at(\"history-menu-at\")",
+  "why": "Shift F10 opens the menu away from its row"
  }
 ]

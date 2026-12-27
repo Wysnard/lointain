@@ -6758,3 +6758,4 @@ ts	id	event	commit	hash	note	result
 2026-12-27T12:04:41Z	list-keys	mutate	7db741e3	ed3be7344ccbe761	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/list-keys.txt	killed 13 of 13
 2026-12-27T12:05:45Z	floating-lists	mutate	7db741e3	420dd5f2431cfffc	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/floating-lists.txt	killed 6 of 6
 2026-12-27T12:09:30Z	list-wiring	mutate	7db741e3	52d679dcd4b9f94f	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/list-wiring.txt	killed 15 of 15
+2026-12-27T12:33:12Z	list-wiring	mutate	f5658954	1cc7e0e536fd3828	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/list-wiring.txt	killed 18 of 18

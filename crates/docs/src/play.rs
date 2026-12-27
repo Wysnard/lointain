@@ -830,7 +830,7 @@ fn context_lines(p: &Play) -> List<'static> {
 
 pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
-    let mut live = Button::new(l, "Its options").press(|s: &mut Docs, _| s.play.context = Some(ListKeys::default())).key("play-live");
+    let mut live = Button::new(l, "Right-click me").press(|s: &mut Docs, _| s.play.context = Some(ListKeys::default())).on_secondary_press(|s: &mut Docs, _, _| s.play.context = Some(ListKeys::default())).key("play-live");
     if let Some(keys) = &p.context {
         let ran = |s: &mut Docs, _: &mut Tx| (s.play.context, s.play.presses) = (None, s.play.presses + 1);
         let on_key = move |s: &mut Docs, ev: &KeyEvent, tx: &mut Tx| {
@@ -863,7 +863,7 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
             (true, ".view(on_key, close)"),
         ]),
         choices: vec![],
-        switches: vec![flip(l, "One is off", p.disabled, |p| p.disabled = !p.disabled)],
+        switches: vec![flip(l, "Row disabled", p.disabled, |p| p.disabled = !p.disabled)],
     }
 }
 

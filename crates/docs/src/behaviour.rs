@@ -517,7 +517,7 @@ fn right_click_menu() {
     start(&mut rt);
     click(&mut rt, "play-menu-item-1");
     assert_eq!((rt.state.play.presses, held(&rt)), (3, false));
-    click_named(&mut rt, "One is off");
+    click_named(&mut rt, "Row disabled");
     start(&mut rt);
     click(&mut rt, "play-menu-item-1");
     assert_eq!((rt.state.play.presses, held(&rt)), (3, true));

@@ -82,8 +82,10 @@ pub struct RowContextMenu {
     pub entries: Vec<(String, String)>,
     /// URL of the row that was right-clicked (for row highlight and single-item Open).
     pub primary_url: String,
-    /// Anchor position `[x, y]` in card-local points.
+    /// Where it was asked for, `[x, y]` in card-local points.
     pub pos: [f32; 2],
+    /// The key of the row it was asked for with the keys, which it then opens under.
+    pub row: Option<String>,
     /// The item the keys or the pointer are on.
     pub keys: ListKeys,
 }
@@ -131,6 +133,11 @@ fn run_context(s: &mut State, act: ContextAct, tx: &mut Tx) {
             if urls.len() > 1 {
                 s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
             } else {
+                if tx.by_keys()
+                    && let Some(next) = s.history_ui.row_beside(&ctx.primary_url)
+                {
+                    tx.focus_when_shown(next, true);
+                }
                 s.remove_history_urls(urls);
             }
         }
@@ -340,6 +347,16 @@ impl HistoryUi {
         let shown = self.listing.shown.as_ref()?;
         let rows = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i).and_then(|(g, r)| Some((g, r?))));
         rows.into_iter().find(|(g, r)| shown.row_key(*g, r) == *key).map(|(_, r)| (r.url.clone(), r.title.clone()))
+    }
+
+    /// The key of the row that takes the place of the page at `url` once it is gone: the next one, or
+    /// the one before the last.
+    fn row_beside(&self, url: &str) -> Option<String> {
+        let shown = self.listing.shown.as_ref()?;
+        let rows: Vec<_> = (0..shown.timeline.items(shown.rows.len())).filter_map(|i| shown.at(i).and_then(|(g, r)| Some((g, r?)))).collect();
+        let at = rows.iter().position(|(_, r)| r.url == url)?;
+        let (before, after) = rows.split_at(at);
+        after.iter().chain(before.iter().rev()).find(|(_, r)| r.url != url).map(|(g, r)| shown.row_key(*g, r))
     }
 
     pub fn pick(&mut self, row: &HistoryRow) {
@@ -771,7 +788,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.history_ui.context = Some(RowContextMenu {
             entries,
             primary_url: url,
-            pos: [220.0, 148.0],
+            pos: [0.0, 0.0],
+            row: s.history_ui.focused_row.clone(),
             keys: ListKeys::on(0),
         });
         tx.animated();

@@ -805,6 +805,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
         .fill(bg)
         .on_hover_change(|s: &mut State, inside: bool, tx: &mut Tx| on_popover_hover(s, inside, tx))
         .on_background_press(|_: &mut State| {})
+        // Before Rune's own Tab, which would go on to the sidebar.
+        .on_key(on_key)
         .transition(Transition::none())
         .child(caption.instant_entrances())
         .child(list.instant_entrances());

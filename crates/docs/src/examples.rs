@@ -602,7 +602,10 @@ examples! {
 
     /// Right-click menu
     fn plain_right_click_menu(l, s) {
-        let page = Button::new(l, "Its options").press(|s: &mut State, _| s.tools = Some(ListKeys::default())).key("tools");
+        let page = Button::new(l, "Right-click me")
+            .press(|s: &mut State, _| s.tools = Some(ListKeys::default()))
+            .on_secondary_press(|s: &mut State, _, _| s.tools = Some(ListKeys::default()))
+            .key("tools");
         let Some(keys) = &s.tools else { return page };
         let close = |s: &mut State, _: &mut Tx| s.tools = None;
         // The same lines for the keys and for the rows.
@@ -626,10 +629,10 @@ examples! {
         page.portal(MENUS, Popup::under("tools").place(menu.w(200.0)))
     }
 
-    /// With the keys
-    /// The arrows go round, a letter goes to the row that starts with it, Return picks, and Escape
-    /// closes. All of it is `ListKeys`: a menu only says what each answer does.
-    fn right_click_menu_keys(l, _) {
+    /// The lit row
+    /// The keys or the mouse are on it, whichever moved last. `Menu` lights it by itself, on the
+    /// same rows a menu that hangs from a button has.
+    fn right_click_menu_lit(l, _) {
         col().w(220.0).child(menu::card(l, vec![
             MenuItem::new(l, "Open page").icon(&icons::GLOBE).face(),
             MenuItem::new(l, "Copy link").icon(&icons::LINK).lit(true).face(),

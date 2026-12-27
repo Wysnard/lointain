@@ -1647,6 +1647,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             )],
             primary_url: "https://fieldwork.press/the-dolomites-fieldwork".into(),
             pos: [260.0, 178.0],
+            row: None,
             keys: ListKeys::default(),
         });
     }),

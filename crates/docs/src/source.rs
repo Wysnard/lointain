@@ -114,7 +114,7 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
     let new = all.iter().find(|m| m.name == "new").expect("a component starts with `new`").body;
     let mut short: Vec<(&str, &str)> = Vec::new();
     let mut rows: Vec<Opt> = Vec::new();
-    for m in all.iter().filter(|m| m.name != "new" && m.signature.contains("-> Self") && !m.signature.contains("FnOnce")) {
+    for m in all.iter().filter(|m| m.name != "new" && m.signature.contains("-> Self") && (!m.signature.contains("FnOnce") || m.signature.contains("FnOnce(MenuItem"))) {
         let calls = m.body.split("self.").nth(1).and_then(|c| c.split_once('(')).map(|c| c.0).and_then(|c| all.iter().find(|o| o.name == c));
         if let Some(of) = calls {
             // `primary_if` says `primary`, which says `variant`.
@@ -127,7 +127,7 @@ pub fn parse_options(item: &str) -> Vec<Opt> {
             let start = new.split(&format!("{kind}::")).nth(1).unwrap_or("");
             (self::choices(kind).join(", "), start.split([',', ' ']).next().unwrap_or("").to_string())
         } else {
-            let (choices, default) = [("Option<Color>", ("a colour", "none")), ("ToString", ("text", "none")), ("fn(El)", ("what to run", "none")), ("line(mut self)", ("nothing", "none")), ("lines: usize", ("lines, what to run", "none")), ("copied: bool", ("on, what to run", "none")), ("lines: &[usize]", ("lines", "none")), ("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("Option<usize>", ("an item’s place", "none")), ("isize", ("-1 or 1", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
+            let (choices, default) = [("Option<Color>", ("a colour", "none")), ("ToString", ("text", "none")), ("fn(El)", ("what to run", "none")), ("FnOnce(MenuItem", ("the rest of its look, what to run", "none")), ("line(mut self)", ("nothing to choose", "none")), ("lines: usize", ("lines, what to run", "none")), ("copied: bool", ("on, what to run", "none")), ("lines: &[usize]", ("lines", "none")), ("Fn(", ("what to run", "none")), ("OpenMenu", ("the open menu", "none")), ("Icon", ("an icon", "none")), ("Colors", ("colours", "the look's")), ("buttons: impl", ("buttons", "none")), ("Item = El", ("elements", "none")), (": El)", ("an element", "none")), ("Option<El>", ("an element", "none")), ("[usize]", ("places", "none")), ("Option<usize>", ("an item’s place", "none")), ("isize", ("-1 or 1", "none")), ("usize", ("a digit", "none")), ("&'a str", ("text", "none")), ("Color)", ("a colour", "none")), ("f32", ("points", "none")), ("IntoIterator<", ("a list", "none")), ("AsRef<", ("a value", "none")), ("Into<", ("text", "none"))]
                 .into_iter()
                 .find(|(ty, _)| m.signature.contains(ty))
                 .map_or(("on, off", "off"), |x| x.1);
@@ -168,13 +168,20 @@ pub fn fills(item: &'static str) -> Vec<String> {
 }
 
 /// The parts `item` hands out, each with what it is: a method that gives an element and leaves the
-/// component for the next, or says something of its state. `view`, which puts them together, is not
-/// one.
+/// component for the next. `view`, which puts them together, is not one.
 pub fn parts(item: &'static str) -> Vec<(String, String)> {
     if item.is_empty() {
         return Vec::new();
     }
-    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {") || m.signature.ends_with("-> Mark {") || m.signature.ends_with("-> bool {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
+}
+
+/// What `item` says of its state, for the caller that gives a part something to do.
+pub fn tells(item: &'static str) -> Vec<(String, String)> {
+    if item.is_empty() {
+        return Vec::new();
+    }
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> Mark {") || m.signature.ends_with("-> bool {"))).map(|m| (m.name.to_string(), m.doc)).collect()
 }
 
 /// The choices of an enum.

@@ -370,6 +370,9 @@ fn a_list_under_the_mouse_leaves_the_other_keys_alone() {
     assert_eq!(press(Key::End, none), Some(2));
     assert_eq!(press(Key::Home, ctrl), Some(2));
     assert_eq!(press(Key::Text("b".into()), none), Some(1), "Bolzano to Ortisei");
+    // Tab stays in it, with the focus on the lit row.
+    assert_eq!(press(Key::Tab, none), Some(2));
+    assert_eq!(press(Key::Tab, Mods { shift: true, ..none }), Some(1));
     assert_eq!(press(Key::Escape, ctrl), None);
     assert!(rt.state.nav_history.open.is_none(), "Escape closes it with a modifier held too");
 }

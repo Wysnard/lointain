@@ -1429,7 +1429,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Hit::Pick(i) | Hit::Into(i) => s.run_page_menu_action(list[i].action.clone(), tx),
         Hit::Back => s.pop_page_menu_section(tx),
         Hit::Close => s.close_page_menu(tx),
-        Hit::Nothing => return false,
+        // Right is the menu's on a row that leads nowhere too: ⌥⌘→ is the next tab only without one.
+        Hit::Nothing => return ev.key == Key::Right,
     }
     true
 }

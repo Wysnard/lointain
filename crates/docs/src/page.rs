@@ -119,7 +119,7 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
     if page.sections.is_none() {
         all.extend((!page.item.is_empty()).then_some(("options", "Options", false)));
         all.extend((!parts_of(page).is_empty()).then_some(("parts", "Its parts", false)));
-        all.extend((!page.pieces.is_empty()).then_some(("pieces", "Its pieces", false)));
+        all.extend((!page.pieces.is_empty()).then_some(("pieces", pieces_heading(page).0, false)));
     }
     let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
     for (id, words, inside) in all {
@@ -205,13 +205,27 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
                 .child(parts::options(l, w, "parts-options", source::options(page.filled_by)))
         };
         a = a.child(parts::pieces(l, w, "parts", &own));
+        let tells = source::tells(parts_of(page));
+        if !tells.is_empty() {
+            a = a.child(one("What it says of itself, for what a press on a part does:").mt(20.0)).child(parts::pieces(l, w, "tells", &tells));
+        }
     }
     if page.pieces.is_empty() {
         return a;
     }
-    a.child(heading(l, "pieces", "Its pieces", 2))
-        .child(prose(l, "It is put together from these. Leave out what you do not need.", 15.5, l.muted).mt(6.0))
+    let (title, words) = pieces_heading(page);
+    a.child(heading(l, "pieces", title, 2))
+        .child(prose(l, words, 15.5, l.muted).mt(6.0))
         .child(parts::pieces(l, w, "pieces", source::pieces(page.pieces)))
+}
+
+/// What the functions of `page` are called: a component with parts of its own has them beside it.
+fn pieces_heading(page: &Page) -> (&'static str, &'static str) {
+    if parts_of(page).is_empty() {
+        ("Its pieces", "It is put together from these. Leave out what you do not need.")
+    } else {
+        ("Around it", "Functions that go with it. None of them reads its options.")
+    }
 }
 
 /// The type that hands out the parts of `page`'s component, if one does.

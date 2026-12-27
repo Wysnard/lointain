@@ -366,6 +366,7 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
             entries: vec![(sample_url.into(), sample_title.into())],
             primary_url: sample_url.into(),
             pos: [240.0, 180.0],
+            row: None,
             keys: Default::default(),
         });
     });
@@ -1104,6 +1105,22 @@ fn the_context_menu_is_used_with_the_keys() {
     assert!(rt.state.history_ui.context.is_none() && rt.state.history_active());
 }
 
+/// A page removed with the keys leaves them on the row that takes its place.
+#[test]
+fn a_page_removed_with_the_keys_leaves_the_focus_on_the_next_row() {
+    let mut rt = demo_rt((1320.0, 860.0), |_| {});
+    let mut t = 1.0;
+    for _ in 0..2 {
+        let rows: Vec<String> = rt.elements().iter().filter_map(|e| e.key.clone().filter(|k| k.starts_with("history-row-") && e.focusable)).collect();
+        rt.state.history_ui.focused_row = Some(rows[1].clone());
+        press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
+        press_key(&mut rt, Key::Text("r".into()), Mods::default(), &mut t);
+        press_key(&mut rt, Key::Enter, Mods::default(), &mut t);
+        assert!(rt.presented(&rows[1]).is_none(), "it is gone");
+        assert!(find_el(&rt.elements(), &rows[2]).focused);
+    }
+}
+
 /// Near an edge it stays whole inside the page, by its real size.
 #[test]
 fn the_context_menu_stays_inside_the_page() {
@@ -1140,6 +1157,11 @@ fn the_context_menu_leaves_the_shortcuts_alone() {
     rt.state.history_ui.focused_row = Some(row(&rt, "The Dolomites — Fieldwork"));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Mods::default() }, &mut t);
     assert_eq!(held(&rt), Some(Some(0)), "Shift F10 opens the menu of the row with the focus");
+    let (menu, on) = (rt.presented("history-menu").unwrap().0, rt.presented(rt.state.history_ui.focused_row.as_deref().unwrap()).unwrap().0);
+    assert!(menu[1] >= on[1] + on[3] && menu[1] < on[1] + on[3] + 12.0, "under that row: {menu:?}, {on:?}");
+    // ⌘F goes to the search, and ⌘W to the tab.
+    press_cmd(&mut rt, 'f', false, &mut t);
+    assert!(held(&rt).is_none() && find_el(&rt.elements(), "history-search").focused);
     press_cmd(&mut rt, 'w', false, &mut t);
     assert!(!rt.state.history_active(), "the tab closes");
 

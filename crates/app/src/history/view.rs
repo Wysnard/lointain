@@ -699,6 +699,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 entries,
                 primary_url: url_ctx.clone(),
                 pos,
+                row: None,
                 keys: ListKeys::default(),
             });
             tx.animated();
@@ -973,7 +974,7 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
     })
 }
 
-/// The right-click menu of a row, at the point that was pressed.
+/// The right-click menu of a row, at the point that was pressed, or under the row the keys were on.
 fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
     let said = ctx.said();
     let mut card = Menu::new(l, "history-menu", "Page options", context_lines(&said), &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
@@ -993,6 +994,9 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
         tx.animated();
     };
     let card = card.view(on_context_key, close).modal_scope("history-root").w(208.0);
+    if let Some(row) = &ctx.row {
+        return root.portal(MENUS, Popup::under(row.clone()).within("history-root").place(card));
+    }
     let at = el().key("history-menu-at").pin(Some(ctx.pos[0]), Some(ctx.pos[1]), None, None).size(0.0, 0.0);
     root.child(at).portal(MENUS, Popup::at("history-menu-at").within("history-root").place(card))
 }
