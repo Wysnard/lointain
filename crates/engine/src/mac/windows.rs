@@ -627,8 +627,6 @@ pub fn post_hscroll(w: &NSWindow, at: (f64, f64), dx: i32, phase: i64, momentum:
         let ev = NSEvent::eventWithCGEvent(&*(cg as *const CGEvent));
         CFRelease(cg);
         let Some(ev) = ev else { return };
-        // What the app's sendEvent: notes of every scroll on its way in.
-        super::note_scroll(&ev);
         let target = view.hitTest(in_window).unwrap_or(view);
         target.scrollWheel(&ev);
     }

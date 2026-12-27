@@ -530,9 +530,6 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         d.at = Some(at);
         changed = true;
     }
-    if s.drag.is_some() && s.sync_drag_after_scroll(tx) {
-        changed = true;
-    }
     if s.drag_folder_hover.is_some() && s.step_drag_folder_hover(clock, tx) {
         changed = true;
     }
@@ -1732,8 +1729,7 @@ pub fn bar_window() -> rune::SharedWindowSpec<State> {
 /// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
 /// visibly above live Chromium page windows without taking focus.
 ///
-/// Uses a plain click-through window (not `nonactivating_panel`): Rune's `Panel::show` runs
-/// `pointer.observe`, which flips `ignoresMouseEvents` back to `false` and would block AppKit's
+/// It must stay click-through each time it is shown, or it would block AppKit's
 /// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
 pub fn drag_window() -> rune::SharedWindowSpec<State> {
     Overlay::Drag.window(view::drag_overlay)

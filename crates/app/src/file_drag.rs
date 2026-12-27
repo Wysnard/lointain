@@ -1,7 +1,7 @@
 //! Native local file drag seam for completed downloads.
 //!
 //! Completed downloaded files that actually exist on disk are exposed as real OS file URL drags
-//! (`rune::El::drag_out` -> macOS `NSDraggingSession` with `NSPasteboardTypeFileURL` / `NSURL`).
+//! (`rune::El::drag_out` -> macOS `NSDraggingSession` with `NSPasteboardTypeFileURL` only).
 //!
 //! Security and integrity invariants:
 //! - Only `DownloadState::Done` items are draggable; running, paused, failed, and canceled items
@@ -10,6 +10,9 @@
 //! - The target path must be absolute and exist on disk as a regular file (`metadata().is_file()`).
 //! - Only `DragOperation::Copy` is offered (never Move/Delete), so dropping into Finder or an app
 //!   never deletes the downloaded file.
+//! - `files_only()`: the file and nothing else. Without it Rune offers the path as text too, and a
+//!   web page that takes the drop reads it (the person's name is in it) with
+//!   `dataTransfer.getData('text/plain')`.
 //! - `within_app()` is enabled so same-process CEF page windows (`CefNSWindow` /
 //!   `WebContentsViewCocoa`) accept the native file URL drop into web upload areas (`<input
 //!   type="file">`, dropzones) without disabling page mouse events (`PagesIgnoreMouse` is never
@@ -41,13 +44,13 @@ pub fn draggable_path(item: &Item, in_private: bool) -> Option<PathBuf> {
 }
 
 /// Builds the native OS `rune::DragItem` for `item` when eligible:
-/// - carries the actual local file path (macOS `public.file-url` / `NSURL`),
+/// - carries the local file (macOS `public.file-url`) and never its path as text or as a URL,
 /// - offers `Copy` only (never `Move`),
 /// - enables `within_app()` so CEF web upload areas inside Lointain accept the drop,
 /// - composites the drag snapshot over `backing` so it stays crisp over translucent chrome.
 pub fn drag_item(item: &Item, in_private: bool, backing: Color) -> Option<DragItem> {
     let path = draggable_path(item, in_private)?;
-    Some(DragItem::new().file(path).within_app().opaque(backing))
+    Some(DragItem::new().file(path).files_only().within_app().opaque(backing))
 }
 
 /// Attaches the native OS file drag source to a completed download row `el`.
@@ -58,9 +61,7 @@ pub fn attach(el: El, id: u32, backing: Color) -> El {
     el.drag_threshold(crate::drag::THRESHOLD)
         .drag_out(move |s: &State| {
             let item = s.downloads.iter().find(|i| i.id == id)?;
-            let drag = drag_item(item, s.b.in_private(), backing)?;
-            lointain_engine::arm_file_drag_guard();
-            Some(drag)
+            drag_item(item, s.b.in_private(), backing)
         })
         .on_drag_start(move |s: &mut State, tx: &mut Tx| {
             s.downloads_drawer.dragging_id = Some(id);
@@ -109,6 +110,7 @@ mod tests {
         assert!(!drag.allows_move(), "download drag must never offer Move/Delete");
         assert!(drag.drops_within_app(), "must allow drops into same-process CEF page windows");
         assert!(drag.plain_text().is_none(), "must not simulate path text");
+        assert!(drag.is_files_only(), "a page that takes the drop must never read the file's path");
 
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_dir(&dir);
