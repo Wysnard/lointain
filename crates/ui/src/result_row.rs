@@ -192,14 +192,15 @@ impl<'a> ResultRow<'a> {
         let (h, px) = if self.two_lines { (SCOPED_ROW, 12.0) } else { (RESULT_ROW, 13.0) };
         let h = self.height.unwrap_or(h);
         let mut r = row().cursor(Cursor::Pointer).w_full().h(h).px(px).gap(12.0).center_y().radius(row_radius(l.t.radius.bar));
+        if let Some(n) = self.number {
+            r = r.shortcut_hint(format!("⌘{n}"));
+        }
+        r = r.children(parts.into_iter().flatten().collect::<Vec<_>>());
         if self.selected && !self.slides {
             let red = (self.danger || self.warned).then(|| l.danger_tone());
             r = r.fill(red.map_or_else(|| selected_wash(l), |t| t.row_fill)).child(marker(l, red.map_or(l.accent, |t| t.ink), h));
         }
-        if let Some(n) = self.number {
-            r = r.shortcut_hint(format!("⌘{n}"));
-        }
-        r.children(parts.into_iter().flatten().collect::<Vec<_>>())
+        r
     }
 
     /// The row, with `parts` in it: an option of the list. What a press does is the caller's.

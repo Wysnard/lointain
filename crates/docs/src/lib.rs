@@ -375,7 +375,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
             Some((name, 16))
         } else {
             match label {
-                "Minimize" | "Collapse" => Some(("MINUS", 16)),
+                "Make it small" => Some(("MINUS", 16)),
                 "Close and let its folder go" => Some(("CLOSE", 16)),
                 "Reload" => Some(("RELOAD", 16)),
                 "Back" => Some(("BACK", 16)),
@@ -385,6 +385,7 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
                 "Clear search" => Some(("CLOSE", 14)),
                 "Delete" | "Remove from history" => Some(("TRASH", 16)),
                 "Copy link" => Some(("LINK", 15)),
+                "Open page" => Some(("GLOBE", 15)),
                 // A code block's, which is an icon alone: the agent's pill has one that is a word.
                 "Copy" | "Copy config.toml" | "Copy tabs.rs" if !rest[after_attr..].starts_with("><p") => Some(("COPY", 16)),
                 "Close tab" => Some(("CLOSE", 15)),
@@ -508,13 +509,28 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
             // The live one: its tabs, the folder and the pill.
             &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
             // Usage, a question, an answer and its field, then the card.
-            &["SPARK", "SPARK", "SPARK", "RETURN", "SPARK", GLOBE, GLOBE, "RETURN"],
+            &["SPARK", "SPARK", "CHECK", "CLOSE", "SPARK", "SPARK", GLOBE, GLOBE, "RETURN"],
             // A question made small, and with several agents.
             &["SPARK"; 2],
         ]
         .concat(),
-        "tab-row" => vec![GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, GLOBE, GLOBE, GLOBE],
+        "tab-row" => [
+            // Usage, the states, then a kept tab.
+            &[GLOBE, "CLOSE", GLOBE, GLOBE, GLOBE, "BOOKMARK_FILLED", GLOBE, "MINUS"][..],
+            // With ⌘ held, asleep, and the one to try, whose close button has a name.
+            &[GLOBE; 3],
+        ]
+        .concat(),
+        "folder" => [
+            // Usage, one open with its tabs, and one closed.
+            &["FOLDER_CLOSED", "FOLDER_OPEN", GLOBE, GLOBE, "FOLDER_CLOSED"][..],
+            // Empty, with its menu, then the one to try.
+            &["FOLDER_OPEN", "MORE_HORIZONTAL", "FOLDER_CLOSED"],
+        ]
+        .concat(),
         "tile" => vec![GLOBE; 7],
+        // What is set now, then a row of the shelf and its bin.
+        "result-row" => vec!["CHECK", "ARCHIVE", "TRASH"],
         "key-cap" => vec!["RETURN"; 2],
         _ => vec![],
     }
@@ -618,15 +634,17 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
-                        let mut html = still_icons(p.slug, &return_keys(&inject_static_icons(p.slug, &raw)));
+                        let mut html = return_keys(&inject_static_icons(p.slug, &raw));
+                        // Before `still_icons`, which would count the signs too.
+                        if p.slug == "result-row" {
+                            html = return_signs(&html);
+                        }
+                        html = still_icons(p.slug, &html);
                         if p.slug == "command-bar" {
-                            html = still_bars(&html);
+                            html = return_signs(&still_bars(&html));
                         }
                         if p.slug == "agent-pill" {
                             html = still_card(&html);
-                        }
-                        if matches!(p.slug, "command-bar" | "result-row") {
-                            html = return_signs(&html);
                         }
                         let _ = std::fs::write(&dest, html);
                     }
