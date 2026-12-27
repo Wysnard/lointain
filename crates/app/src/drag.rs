@@ -285,39 +285,6 @@ pub fn item_target(
         })
 }
 
-/// A drop place of the sidebar's list, by where it was last laid out: what the mark is read from
-/// when the list scrolls under a still hand, which tells Rune's targets nothing.
-#[derive(Clone)]
-pub struct ListSpot {
-    space: SpaceId,
-    rect: [f32; 4],
-    spot: std::rc::Rc<dyn Fn(&State, DragItem, PointerEvent) -> Option<Spot>>,
-}
-
-/// [`item_target`] for a part of the sidebar's list. `key` names it among the others; the element
-/// must have no `on_layout` of its own during a drag.
-pub fn list_target(
-    s: &State,
-    key: impl Into<String>,
-    e: El,
-    takes: impl Fn(&State, DragItem) -> bool + Clone + 'static,
-    spot: impl Fn(&State, DragItem, PointerEvent) -> Option<Spot> + Clone + 'static,
-) -> El {
-    if s.drag.is_none() {
-        return e;
-    }
-    let (key, space) = (key.into(), s.b.active_space);
-    let (takes_it, spot_of) = (takes.clone(), spot.clone());
-    let read: std::rc::Rc<dyn Fn(&State, DragItem, PointerEvent) -> Option<Spot>> =
-        std::rc::Rc::new(move |s, it, p| if takes_it(s, it) { spot_of(s, it, p) } else { None });
-    let e = e.on_layout_tx(move |s: &mut State, r: [f32; 4], tx: &mut Tx| {
-        let rect = crate::sidebar_peek::to_main_rect(s, r);
-        s.list_spots.insert(key.clone(), ListSpot { space, rect, spot: read.clone() });
-        tx.live_only();
-    });
-    item_target(s, e, takes, spot)
-}
-
 /// A tab-only drop target (convenience wrapper over [`item_target`]).
 pub fn target(
     s: &State,
@@ -1393,39 +1360,6 @@ impl State {
         true
     }
 
-    /// Reads `drag.over` again when the sidebar's list scrolled under a still hand, so the mark and
-    /// the drop never disagree: the innermost of the list's drop places at that point says.
-    pub fn sync_drag_after_scroll(&mut self, tx: &mut Tx) -> bool {
-        let scroll = self.drag_scroll.get();
-        if (scroll - self.drag_scroll_seen).abs() >= 0.01 {
-            // The rows say where they are a frame after the scroll does: read until they have.
-            (self.drag_scroll_seen, self.drag_scroll_reads) = (scroll, 3);
-        }
-        if self.drag_scroll_reads == 0 {
-            return false;
-        }
-        self.drag_scroll_reads -= 1;
-        tx.wake_after(std::time::Duration::ZERO);
-        let Some(d) = self.drag else { return false };
-        let Some([px, py]) = d.at else { return false };
-        let holds = |[x, y, w, h]: [f32; 4]| (x..=x + w).contains(&px) && (y..=y + h).contains(&py);
-        // The rows run on past the edges of what the sidebar shows of them.
-        if !self.sidebar_scroll_rect.is_some_and(holds) || crate::view::pointer_at_sidebar_edge(self, px) {
-            return false;
-        }
-        let here = self.list_spots.values().filter(|t| t.space == self.b.active_space && holds(t.rect));
-        let next = match here.min_by(|a, b| (a.rect[2] * a.rect[3]).total_cmp(&(b.rect[2] * b.rect[3]))).cloned() {
-            Some(ListSpot { rect: [x, y, w, h], spot, .. }) => {
-                let mut p = PointerEvent::default();
-                (p.x, p.y, p.w, p.h, p.window_x, p.window_y) = (px - x, py - y, w, h, px, py);
-                spot(self, d.item, p)
-            }
-            // Between two of them: the last one shown, as `fallback` has it.
-            None => d.last,
-        };
-        self.mark_drag_over(d.item, next, true, None, tx)
-    }
-
     /// Tears down any active tab drag, split-divider drag, or Space dot reorder drag and restores page mouse events.
     pub fn cancel_drag(&mut self) {
         let had_space_reorder = self.spaces_footer.cancel_reorder();
@@ -1437,7 +1371,6 @@ impl State {
         self.history_ui.dragged = None;
         self.drag_tabs.clear();
         self.drag_folder_hover = None;
-        self.list_spots.clear();
         self.space_dot_rects.clear();
         self.pin_slot_rect = None;
         self.drop_preview = None;

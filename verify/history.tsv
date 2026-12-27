@@ -6958,5 +6958,16 @@ ts	id	event	commit	hash	note	result
 2026-12-27T20:42:24Z	history-store	sync	6c38a86f	42c936c55b8e7386	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
 2026-12-27T20:42:25Z	history-rows	run	6c38a86f	183b45488ae70eb7	exit 0, 24.5 s	holds
 2026-12-27T20:42:49Z	history-rows	sync	6c38a86f	183b45488ae70eb7	review round 3: lines are laid out for the rows read only; Delete needs a visible focus; short day; what a row stands for is unchanged	holds
+2026-12-27T20:57:25Z	seam-replay	run	b6400bd9	d7651295c533cb3a	exit 0, 1.2 s	holds
+2026-12-27T20:57:26Z	seam-check	run	b6400bd9	d7651295c533cb3a	exit 0, 0.6 s	holds
+2026-12-27T20:57:27Z	pointer-owner	run	b6400bd9	df57a2bcb796da52	exit 0, 0.5 s	holds
+2026-12-27T20:57:28Z	split-pointer-pick	run	b6400bd9	df57a2bcb796da52	exit 0, 0.6 s	holds
+2026-12-27T20:57:29Z	leave-site-dialogs	run	b6400bd9	f801e99271afe53c	exit 0, 0.7 s	holds
+2026-12-27T20:57:38Z	seam-replay	sync	b6400bd9	d7651295c533cb3a	Rune pinned to ed58a17: only Engine::finger_touchdowns left seam.rs, as macOS momentum now comes on WheelEvent; replay rules untouched	holds
+2026-12-27T20:57:38Z	seam-check	sync	b6400bd9	d7651295c533cb3a	Rune pinned to ed58a17: only Engine::finger_touchdowns left seam.rs; what check compares is untouched	holds
+2026-12-27T20:57:39Z	pointer-owner	sync	b6400bd9	df57a2bcb796da52	Rune pinned to ed58a17: allow_parent_cursor_rects went with the cursor guard, Rune no longer turns the rects back on; step_for and the drops are as they were	holds
+2026-12-27T20:57:39Z	split-pointer-pick	sync	b6400bd9	df57a2bcb796da52	Rune pinned to ed58a17: only allow_parent_cursor_rects left pointer.rs; pick is as it was	holds
+2026-12-27T20:57:39Z	leave-site-dialogs	sync	b6400bd9	f801e99271afe53c	Rune pinned to ed58a17: the cursor guard, file drag guard and touchdown count left mac/mod.rs; the app class's selectors and the dialog rule are as they were	holds
+2026-12-27T20:57:39Z	waived-crates-engine-src-mac-file-drag-guard-rs	retire	b6400bd9		The file is gone: Rune's DragItem::files_only offers the file alone	retired
 2026-12-27T21:00:52Z	history-rows	run	bbdfa320	e996deb12992ceab	exit 0, 41 s	holds
 2026-12-27T21:01:33Z	history-rows	sync	bbdfa320	e996deb12992ceab	Select and folds glide; what a row stands for is unchanged	holds
