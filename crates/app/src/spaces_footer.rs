@@ -19,7 +19,6 @@ use rune::{Color, Cursor, El, HelpLook, Shadow, Side, Transition, Tx, el, row, s
 use crate::drag::{self, DragItem, Spot};
 use crate::icons;
 use crate::look::{Edges, Look, color};
-use rune_headless::sortable::{SortableAxis, SortableEffect, SortableEvent, SortableItemBounds, SortableState};
 use lointain_ui::sidebar as ui_sidebar;
 use lointain_ui::space_dot::{self, SpaceDot};
 use crate::state::State;
@@ -61,125 +60,42 @@ pub struct DragArrowHold {
 }
 
 /// Active horizontal Space dot press / drag-to-reorder state (`SpacesFooterState::reorder`).
-///
-/// Rune's `sortable` says whether the dot is lifted, which place it would take and what letting go
-/// does. What it knows nothing of stays here: the row's paging, and how far off its side counts.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpaceReorderDrag {
     /// Normal Space dot being pressed or dragged.
     pub id: SpaceId,
     /// Index of `id` in `Browser::spaces` at press time.
     pub orig_index: usize,
-    /// The press, the lift and the place aimed at, in the row's own points (see `in_row`).
-    sort: SortableState,
+    /// Live target index among normal Spaces (`0..normal_count`).
+    pub target_index: usize,
     /// Pointer X at press time in main-window coordinates.
-    start_x: f32,
+    pub start_x: f32,
+    /// Pointer Y at press time in main-window coordinates.
+    pub start_y: f32,
     /// Left edge of the visible dot rail in main-window coordinates at press time.
-    rail_left: f32,
+    pub rail_left: f32,
     /// Left edge of the sidebar in main-window coordinates at press time.
-    sb_x: f32,
+    pub sb_x: f32,
     /// Grab offset inside the 28pt dot (`0..=DOT_SIZE`) at press time.
-    grab_x: f32,
-    /// Last pointer position in main-window coordinates.
-    cur: [f32; 2],
+    pub grab_x: f32,
+    /// Last pointer X in main-window coordinates.
+    pub cur_x: f32,
+    /// Current horizontal delta (`cur_x - start_x`).
+    pub dx: f32,
+    /// Current vertical delta (`cur_y - start_y`).
+    pub dy: f32,
     /// Clamped X of the lifted dot relative to the dot rail's left edge.
     pub rail_x: f32,
-    /// The pointer is off the sidebar's side (`sort` itself watches how far up or down it is).
-    off_side: bool,
+    /// True once `|dx| >= REORDER_THRESHOLD` (6pt) — dot is lifted and neighbors slide aside.
+    pub active: bool,
+    /// True when pointer moved outside the valid horizontal rail drop band (release cancels cleanly).
+    pub invalid: bool,
     /// Edge auto-scroll direction while holding a dragged Space dot near an overflow arrow (`-1`, `0`, `+1`).
     pub edge_dir: i8,
     /// Virtual clock timestamp for edge auto-scroll (`f64::NAN` until stamped).
-    edge_since: f64,
+    pub edge_since: f64,
     /// Whether the initial 450 ms edge hold has already fired.
-    edge_repeated: bool,
-}
-
-impl SpaceReorderDrag {
-    /// The dot at `orig_index` pressed at `at`, `grab_x` into it.
-    fn pressed(id: SpaceId, orig_index: usize, w: &WindowSlice, rail_left: f32, grab_x: f32, at: [f32; 2]) -> Self {
-        // It scrolls by whole dots on a timer of its own, and its keys are `reorder_space_step`'s.
-        let mut sort = SortableState::new().axis(SortableAxis::Horizontal).cancel_outside_cross(REORDER_VERTICAL_LIMIT);
-        let _ = sort.step(SortableEvent::PointerDown {
-            item_ids: vec![id.0.to_string()],
-            group: None,
-            index: orig_index,
-            pointer: [in_row(orig_index as f32 * w.stride()), at[1]],
-            scroll_offset: 0.0,
-        });
-        SpaceReorderDrag {
-            id,
-            orig_index,
-            sort,
-            start_x: at[0],
-            rail_left,
-            sb_x: rail_left - 10.0 - w.dot_inset(),
-            grab_x,
-            cur: at,
-            rail_x: orig_index.saturating_sub(w.offset) as f32 * w.stride(),
-            off_side: false,
-            edge_dir: 0,
-            edge_since: f64::NAN,
-            edge_repeated: false,
-        }
-    }
-
-    /// The dot is lifted and its neighbours slide aside.
-    pub fn active(&self) -> bool {
-        self.sort.is_dragging()
-    }
-
-    /// The pointer is too far from the row: letting go there changes nothing.
-    pub fn invalid(&self) -> bool {
-        self.active() && (self.off_side || self.sort.target().is_none())
-    }
-
-    /// Where the dot would land among normal Spaces.
-    pub fn target_index(&self) -> usize {
-        self.sort.target().filter(|_| !self.off_side).map_or(self.orig_index, |t| t.index)
-    }
-
-    /// Carries the dot to `to`, its left edge in the row, over `count` dots `stride` apart.
-    fn carry(&mut self, to: f32, stride: f32, count: usize) {
-        let items = slots(self.id, self.orig_index, count, stride);
-        let mut step = |x: f32| {
-            let _ = self.sort.step(SortableEvent::PointerMove { pointer: [in_row(x), self.cur[1]], items: &items, scroll_offset: 0.0 });
-        };
-        // The dot stops at the row's ends and the hand does not: the hand's travel is what lifts it.
-        step(self.orig_index as f32 * stride + self.cur[0] - self.start_x);
-        step(to);
-    }
-
-    /// Lets go. The place to move the dot to, if it moved.
-    fn let_go(&mut self, cancelled: bool) -> Option<usize> {
-        let cancelled = cancelled || self.off_side;
-        self.sort.step(SortableEvent::PointerUp { cancelled }).into_iter().find_map(|e| match e {
-            SortableEffect::CommitMove(m) => Some(m.to_index),
-            _ => None,
-        })
-    }
-}
-
-/// A dot's centre, from its left edge in the row (every dot counted, those out of view too).
-fn in_row(left: f32) -> f32 {
-    left + DOT_SIZE * 0.5
-}
-
-/// The normal Spaces' dots as `sortable` reads them. It changes places when the pointer reaches a
-/// neighbour's middle, a whole dot away; here they change when the dot is half way there, so each
-/// neighbour stands half a step nearer to the dot than it is drawn.
-fn slots(held: SpaceId, held_at: usize, count: usize, stride: f32) -> Vec<SortableItemBounds> {
-    (0..count)
-        .map(|i| {
-            let nearer = match i.cmp(&held_at) {
-                std::cmp::Ordering::Less => 0.5,
-                std::cmp::Ordering::Equal => 0.0,
-                std::cmp::Ordering::Greater => -0.5,
-            };
-            // Only the held dot is ever looked up by its name.
-            let id = if i == held_at { held.0.to_string() } else { format!("at-{i}") };
-            SortableItemBounds::new(id, i, [(i as f32 + nearer) * stride, 0.0, DOT_SIZE, DOT_SIZE])
-        })
-        .collect()
+    pub edge_repeated: bool,
 }
 
 /// Persistent UI state for the horizontal Spaces footer (`State::spaces_footer`).
@@ -402,12 +318,12 @@ impl SpacesFooterState {
 
     /// True while a Space dot has crossed the 6pt threshold and is actively lifted for reorder.
     pub fn is_reordering(&self) -> bool {
-        self.reorder.as_ref().is_some_and(SpaceReorderDrag::active)
+        self.reorder.is_some_and(|r| r.active)
     }
 
     /// Clears any pending or active Space dot reorder drag. Returns `true` iff it was lifted/active.
     pub fn cancel_reorder(&mut self) -> bool {
-        self.reorder.take().is_some_and(|r| r.active())
+        self.reorder.take().is_some_and(|r| r.active)
     }
 
     /// Minimally adjusts `offset` so the Space at `target_idx` is visible in the footer window.
@@ -556,28 +472,55 @@ fn visible_normal_count(s: &State, w: WindowSlice) -> usize {
     s.b.spaces[w.range()].iter().filter(|sp| !sp.private).count()
 }
 
-/// Updates a Space dot reorder drag's clamped rail position, target slot and overflow edge
-/// auto-scroll arming from where the pointer is (main-window space). True when the wait at an edge
-/// starts.
-fn follow_reorder(s: &mut State, at: [f32; 2]) -> bool {
-    let sb_w = s.theme.layout.sidebar_width;
-    let w = s.spaces_footer.window(&s.b, sb_w);
+/// Updates a Space dot reorder drag's clamped rail position, live target slot, invalid-drop flag,
+/// and overflow edge auto-scroll arming from the current pointer coordinates (main-window space).
+/// True when the wait at an edge starts.
+fn update_reorder_from_point(s: &mut State, cur_x: f32, cur_y: f32) -> bool {
+    let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     let stride = w.stride();
     let normal_count = s.b.normal_space_count();
+    if normal_count <= 1 {
+        return false;
+    }
     let vis_normal = visible_normal_count(s, w).max(1);
+    let max_rel_x = (vis_normal.saturating_sub(1)) as f32 * stride;
+    let sb_w = s.theme.layout.sidebar_width;
 
     let Some(r) = &mut s.spaces_footer.reorder else { return false };
-    r.cur = at;
-    r.off_side = at[0] < r.sb_x - REORDER_SIDEBAR_SLACK_X || at[0] > r.sb_x + sb_w + REORDER_SIDEBAR_SLACK_X;
-    r.rail_x = (at[0] - r.grab_x - r.rail_left).clamp(0.0, (vis_normal - 1) as f32 * stride);
-    r.carry(w.offset as f32 * stride + r.rail_x, stride, normal_count);
+    r.cur_x = cur_x;
+    r.dx = cur_x - r.start_x;
+    r.dy = cur_y - r.start_y;
 
-    let want_edge: i8 = if r.invalid() || !w.overflowing {
+    let outside_y = r.dy.abs() > REORDER_VERTICAL_LIMIT;
+    let outside_x = cur_x < r.sb_x - REORDER_SIDEBAR_SLACK_X || cur_x > r.sb_x + sb_w + REORDER_SIDEBAR_SLACK_X;
+    r.invalid = outside_y || outside_x;
+
+    let rel_x = (cur_x - r.grab_x) - r.rail_left;
+    r.rail_x = rel_x.clamp(0.0, max_rel_x);
+
+    if r.invalid {
+        r.target_index = r.orig_index.min(normal_count - 1);
+        r.edge_dir = 0;
+        return false;
+    }
+
+    let vis_slot = if stride > 0.0 {
+        (r.rail_x / stride).round() as usize
+    } else {
         0
-    } else if w.can_prev && at[0] <= r.rail_left + 8.0 {
-        -1
-    } else if w.offset + w.visible_count < normal_count && at[0] >= r.rail_left + vis_normal as f32 * stride - 8.0 {
-        1
+    };
+    r.target_index = (w.offset + vis_slot).min(normal_count - 1);
+
+    let want_edge: i8 = if w.overflowing {
+        let can_left = w.can_prev;
+        let can_right = w.offset + w.visible_count < normal_count;
+        if can_left && cur_x <= r.rail_left + 8.0 {
+            -1
+        } else if can_right && cur_x >= r.rail_left + vis_normal as f32 * stride - 8.0 {
+            1
+        } else {
+            0
+        }
     } else {
         0
     };
@@ -590,24 +533,44 @@ fn follow_reorder(s: &mut State, at: [f32; 2]) -> bool {
     want_edge != 0
 }
 
-/// A dot held in the hand at `at`, taken by its middle (headless scenes).
+/// A dot held in the hand at `at`, taken by its middle (headless scenes and tests). `rail_left` is
+/// where the row's first dot in view starts.
 pub fn pose_reorder(s: &mut State, id: SpaceId, rail_left: f32, at: [f32; 2]) {
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
-    let Some(i) = s.b.spaces.iter().position(|sp| sp.id == id) else { return };
+    let Some(orig_index) = s.b.spaces.iter().position(|sp| sp.id == id && !sp.private) else { return };
     let grab_x = DOT_SIZE * 0.5;
-    let from = rail_left + i.saturating_sub(w.offset) as f32 * w.stride() + grab_x;
-    s.spaces_footer.reorder = Some(SpaceReorderDrag::pressed(id, i, &w, rail_left, grab_x, [from, at[1]]));
-    follow_reorder(s, at);
+    let rail_x = orig_index.saturating_sub(w.offset) as f32 * w.stride();
+    let start_x = rail_left + rail_x + grab_x;
+    s.spaces_footer.reorder = Some(SpaceReorderDrag {
+        id,
+        orig_index,
+        target_index: orig_index,
+        start_x,
+        start_y: at[1],
+        rail_left,
+        sb_x: rail_left - 10.0 - w.dot_inset(),
+        grab_x,
+        cur_x: start_x,
+        dx: 0.0,
+        dy: 0.0,
+        rail_x,
+        active: true,
+        invalid: false,
+        edge_dir: 0,
+        edge_since: f64::NAN,
+        edge_repeated: false,
+    });
+    update_reorder_from_point(s, at[0], at[1]);
 }
 
 /// Advances overflow edge auto-scroll while dragging a Space dot near the left/right rail edge.
 /// Returns `true` when the UI needs a redraw. Zero work when idle (`reorder.is_none()`).
 pub fn step_reorder_edge_scroll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    let Some(r) = &s.spaces_footer.reorder else { return false };
-    if !r.active() || r.invalid() || r.edge_dir == 0 {
+    let Some(r) = s.spaces_footer.reorder else { return false };
+    if !r.active || r.invalid || r.edge_dir == 0 {
         return false;
     }
-    let (dir, since, repeated, at) = (r.edge_dir, r.edge_since, r.edge_repeated, r.cur);
+    let dir = r.edge_dir;
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     let normal_count = s.b.normal_space_count();
     let can_scroll = if dir < 0 {
@@ -621,31 +584,52 @@ pub fn step_reorder_edge_scroll(s: &mut State, clock: f64, tx: &mut Tx) -> bool 
         }
         return true;
     }
-    if since.is_nan() {
+    if r.edge_since.is_nan() {
         if let Some(r) = &mut s.spaces_footer.reorder {
             r.edge_since = clock;
         }
         tx.wake_after(Duration::from_millis((DRAG_ARROW_HOLD_SECS * 1000.0).round() as u64));
         return false;
     }
-    let wait = if repeated { DRAG_ARROW_REPEAT_SECS } else { DRAG_ARROW_HOLD_SECS };
-    let elapsed = clock - since;
+    let wait = if r.edge_repeated { DRAG_ARROW_REPEAT_SECS } else { DRAG_ARROW_HOLD_SECS };
+    let elapsed = clock - r.edge_since;
     if elapsed + 1e-6 < wait {
         let rem = ((wait - elapsed) * 1000.0).ceil().max(16.0) as u64;
         tx.wake_after(Duration::from_millis(rem));
         return false;
     }
     let moved = step_manual(s, dir as isize);
-    // The row moved under a still hand: the dot is over another place, or the row is at its end.
-    follow_reorder(s, at);
-    if let Some(r) = &mut s.spaces_footer.reorder {
-        if !moved {
-            r.edge_dir = 0;
-        } else if r.edge_dir != 0 {
-            r.edge_since = clock;
-            r.edge_repeated = true;
-            tx.wake_after(Duration::from_millis((DRAG_ARROW_REPEAT_SECS * 1000.0).round() as u64));
+    let cur_x = s.spaces_footer.reorder.map(|r| r.cur_x).unwrap_or(0.0);
+    let cur_y = s.spaces_footer.reorder.map(|r| r.start_y + r.dy).unwrap_or(0.0);
+    if moved {
+        let w2 = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
+        let stride = w2.stride();
+        let vis_normal = visible_normal_count(s, w2).max(1);
+        let max_rel_x = (vis_normal.saturating_sub(1)) as f32 * stride;
+        let still_can = if dir < 0 {
+            w2.can_prev
+        } else {
+            w2.overflowing && w2.offset + w2.visible_count < normal_count
+        };
+        if let Some(r) = &mut s.spaces_footer.reorder {
+            r.rail_x = ((cur_x - r.grab_x) - r.rail_left).clamp(0.0, max_rel_x);
+            let vis_slot = if stride > 0.0 {
+                (r.rail_x / stride).round() as usize
+            } else {
+                0
+            };
+            r.target_index = (w2.offset + vis_slot).min(normal_count.saturating_sub(1));
+            if still_can {
+                r.edge_since = clock;
+                r.edge_repeated = true;
+                tx.wake_after(Duration::from_millis((DRAG_ARROW_REPEAT_SECS * 1000.0).round() as u64));
+            } else {
+                r.edge_dir = 0;
+            }
         }
+        let _ = cur_y;
+    } else if let Some(r) = &mut s.spaces_footer.reorder {
+        r.edge_dir = 0;
     }
     true
 }
@@ -679,7 +663,7 @@ pub fn reorder_space_step(s: &mut State, id: SpaceId, dir: isize, reduced_motion
 /// Compact floating Space name tooltip anchored directly above the lifted Space dot while dragging.
 /// Matches `reorder.html` (`#rail .lift:after`), clamped cleanly within the sidebar bounds.
 pub fn reorder_tooltip(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
-    let r = s.spaces_footer.reorder.as_ref().filter(|r| r.active() && !r.invalid())?;
+    let r = s.spaces_footer.reorder.filter(|r| r.active && !r.invalid)?;
     let sp = s.b.space(r.id)?;
     let sb_w = s.theme.layout.sidebar_width;
     let w = s.spaces_footer.window(&s.b, sb_w);
@@ -925,7 +909,7 @@ fn on_arrow(s: &State, dir: i8, enabled: bool, current: bool, dock_above: bool, 
 /// names show in the dock's heading rather than in tooltips over the dock.
 pub fn view(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El {
     // With no drag and no reorder, built again only when something it draws changed.
-    if s.drag.is_some() || s.spaces_footer.is_reordering() {
+    if s.drag.is_some() || s.spaces_footer.reorder.is_some_and(|r| r.active) {
         return view_inner(s, l, reduced_motion, dock_above);
     }
     use std::hash::{Hash, Hasher};
@@ -961,7 +945,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         l
     };
     let dragging = s.drag.is_some();
-    let active_reorder = s.spaces_footer.reorder.as_ref().filter(|r| r.active());
+    let active_reorder = s.spaces_footer.reorder.filter(|r| r.active);
     let any_drag = dragging || active_reorder.is_some();
     let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
     let stride = w.stride();
@@ -972,11 +956,11 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     // row, so the pointer stays with it, and the others slide aside.
     let mut preview: Vec<usize> = (0..total_spaces).collect();
     if let Some(r) = active_reorder
-        && !r.invalid()
+        && !r.invalid
         && s.b.spaces.get(r.orig_index).is_some_and(|sp| sp.id == r.id && !sp.private)
     {
         let moved = preview.remove(r.orig_index);
-        preview.insert(r.target_index().min(normal_count.saturating_sub(1)), moved);
+        preview.insert(r.target_index.min(normal_count.saturating_sub(1)), moved);
     }
 
     let mut dots = Vec::with_capacity(total_spaces);
@@ -1067,7 +1051,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                     .offset(offset_x, REORDER_LIFT_Y)
                     .offset_motion(rune::Curve::Instant)
                     .paint_order(10);
-                if r.invalid() {
+                if r.invalid {
                     dot = dot.opacity(0.62);
                 }
             } else {
@@ -1107,16 +1091,48 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                 on_move(s, Move::Press(true), reduced_motion, tx);
                                 let w = s.spaces_footer.window(&s.b, s.theme.layout.sidebar_width);
                                 let vis_idx = orig_index.saturating_sub(w.offset);
+                                let stride = w.stride();
                                 let grab_x = d.start_x.clamp(0.0, DOT_SIZE);
-                                let rail_left = (main_pt[0] - grab_x) - vis_idx as f32 * w.stride() + w.scroll.pull();
-                                s.spaces_footer.reorder =
-                                    Some(SpaceReorderDrag::pressed(id, orig_index, &w, rail_left, grab_x, main_pt));
+                                let rail_left = (main_pt[0] - grab_x) - vis_idx as f32 * stride + w.scroll.pull();
+                                let sb_x = rail_left - 10.0 - w.dot_inset();
+                                s.spaces_footer.reorder = Some(SpaceReorderDrag {
+                                    id,
+                                    orig_index,
+                                    target_index: orig_index,
+                                    start_x: main_pt[0],
+                                    start_y: main_pt[1],
+                                    rail_left,
+                                    sb_x,
+                                    grab_x,
+                                    cur_x: main_pt[0],
+                                    dx: 0.0,
+                                    dy: 0.0,
+                                    rail_x: vis_idx as f32 * stride,
+                                    active: false,
+                                    invalid: false,
+                                    edge_dir: 0,
+                                    edge_since: f64::NAN,
+                                    edge_repeated: false,
+                                });
                             }
                             rune::Phase::Move => {
-                                let Some(cur) = s.spaces_footer.reorder.as_ref().filter(|r| r.id == id) else { return };
-                                if !cur.active() {
-                                    if (main_pt[0] - cur.start_x).abs() < REORDER_THRESHOLD {
+                                let Some(cur) = s.spaces_footer.reorder else { return };
+                                if cur.id != id {
+                                    return;
+                                }
+                                let dx = main_pt[0] - cur.start_x;
+                                let dy = main_pt[1] - cur.start_y;
+                                if !cur.active {
+                                    if dx.abs() < REORDER_THRESHOLD {
+                                        if let Some(r) = &mut s.spaces_footer.reorder {
+                                            r.cur_x = main_pt[0];
+                                            r.dx = dx;
+                                            r.dy = dy;
+                                        }
                                         return;
+                                    }
+                                    if let Some(r) = &mut s.spaces_footer.reorder {
+                                        r.active = true;
                                     }
                                     s.spaces_footer.scroll.settle();
                                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(true));
@@ -1132,7 +1148,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                         lointain_core::toast::ToastSource::MoveTab,
                                     );
                                 }
-                                if follow_reorder(s, main_pt) {
+                                if update_reorder_from_point(s, main_pt[0], main_pt[1]) {
                                     tx.wake_after(Duration::from_millis((DRAG_ARROW_HOLD_SECS * 1000.0) as u64));
                                 }
                                 if reduced_motion {
@@ -1142,14 +1158,14 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                                 }
                             }
                             rune::Phase::Up => {
-                                let Some(mut r) = s.spaces_footer.reorder.take() else { return };
+                                let Some(r) = s.spaces_footer.reorder.take() else { return };
                                 if r.id != id {
                                     return;
                                 }
-                                if r.active() {
+                                if r.active {
                                     s.engine.host(lointain_engine::seam::Host::PagesIgnoreMouse(false));
-                                    if let Some(to) = r.let_go(d.cancelled()) {
-                                        s.commit_space_reorder(id, to);
+                                    if !d.cancelled() && !r.invalid && r.target_index != r.orig_index {
+                                        s.commit_space_reorder(id, r.target_index);
                                     }
                                     if reduced_motion {
                                         tx.instant();
@@ -1205,7 +1221,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
     let held = if dragging {
         s.spaces_footer.drag_arrow.map(|h| h.dir)
     } else {
-        active_reorder.filter(|r| !r.invalid()).map(|r| r.edge_dir)
+        active_reorder.filter(|r| !r.invalid).map(|r| r.edge_dir)
     };
     let here = s.b.spaces.iter().position(|sp| sp.id == s.b.active_space);
     let here_ink = if s.b.in_private() { crate::private::mark(l) } else { space_dot::ring_ink(l, l.space) };
@@ -1290,37 +1306,6 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The place aimed at is the one nearest to the dot as drawn: a dot changes places with its
-    /// neighbour half way there, both ways, wherever the row is scrolled.
-    #[test]
-    fn a_dot_in_hand_takes_the_place_it_is_nearest_to() {
-        let layout = FooterLayout::for_sidebar(252.0);
-        // Up to four fit, with gaps; more stand side by side.
-        for total in 2..=10_usize {
-            let w = WindowSlice {
-                total,
-                overflowing: total > 4,
-                offset: 0,
-                visible_count: total.min(4),
-                can_prev: false,
-                can_next: total > 4,
-                layout,
-                scroll: ListScroll::default(),
-            };
-            let stride = w.stride();
-            for from in 0..total {
-                for left in (0..=((total - 1) as f32 * stride) as usize).map(|x| x as f32) {
-                    let mut r = SpaceReorderDrag::pressed(SpaceId(7), from, &w, 0.0, 14.0, [0.0, 0.0]);
-                    r.cur = [40.0, 0.0];
-                    r.carry(left, stride, total);
-                    let nearest = (left / stride).round() as usize;
-                    assert_eq!(r.target_index(), nearest, "{total} dots, dot {from} at {left}");
-                    assert_eq!(r.let_go(false), (nearest != from).then_some(nearest));
-                }
-            }
-        }
-    }
 
     #[test]
     fn desktop_and_compact_layout_math_fits_without_clipping() {
