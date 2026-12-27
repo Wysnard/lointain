@@ -1601,71 +1601,21 @@ fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room:
     h.finish()
 }
 
-/// Fingerprint of the pill's text/ending inputs, or `None` when a working run has no log.
-fn pill_content_sig(s: &State, f: &Folder, phase: Phase) -> Option<u64> {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    match phase {
-        Phase::Works => agent_rows::running_fingerprint(s, f)?.hash(&mut h),
-        Phase::Asks(_) => 1u8.hash(&mut h),
-        Phase::Answered | Phase::Failed => {
-            2u8.hash(&mut h);
-            f.name.hash(&mut h);
-            f.task.as_ref().map(|t| t.sentence.as_deref()).hash(&mut h);
-            f.owner.as_ref().map(|o| o.result.as_deref()).hash(&mut h);
-            f.tabs.len().hash(&mut h);
-        }
-    }
-    Some(h.finish())
-}
-
-/// Everything the one-line pill face draws from, hashed directly as its memo key.
-#[derive(Hash)]
-struct PillInputs<'a> {
-    look: u64,
-    control_radius: u32,
-    fid: FolderId,
-    phase: Phase,
-    w_bits: u32,
-    agent_name: &'a str,
-    content_sig: u64,
-    hint_chord: Option<lointain_core::keys::Chord>,
-    more_n: usize,
-    plant: u64,
-}
-
-impl<'a> PillInputs<'a> {
-    fn of(s: &'a State, l: &Look, f: &'a Folder, phase: Phase, w: f32) -> Option<Self> {
-        Some(Self {
-            look: l.fingerprint(),
-            control_radius: s.theme.radius.control.to_bits(),
-            fid: f.id,
-            phase,
-            w_bits: w.to_bits(),
-            agent_name: f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()),
-            content_sig: pill_content_sig(s, f, phase)?,
-            hint_chord: s.keymap.chord_for("agent.open"),
-            more_n: others_count(s, phase),
-            plant: memo_plant(),
-        })
-    }
-}
-
-/// Builds the one-line pill face from `inp` (one copy, shared by at-rest and transition paths).
-fn pill_face_el(s: &State, l: &Look, f: &Folder, inp: &PillInputs<'_>, w: f32) -> El {
-    count_view_build();
-    let (fid, phase) = (inp.fid, inp.phase);
+/// Builds the one-line pill face.
+fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32) -> Option<El> {
     let run = (phase == Phase::Works).then(|| agent_rows::running(s, f)).flatten();
     let line = match (phase, &run) {
         (Phase::Works, Some(run)) => step(s, fid, run),
+        (Phase::Works, None) => return None,
         (Phase::Asks(_), _) => "Needs you".into(),
         _ => Some(ending(f).0).filter(|t| !t.is_empty()).unwrap_or_else(|| f.name.clone()),
     };
     let time = run.as_ref().filter(|_| phase == Phase::Works).map(|r| r.time.as_str());
-    let hint = inp.hint_chord.map(|c| c.glyphs()).unwrap_or_default();
-    let ends = others(l, inp.more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    let m = icons::agent_el(l, inp.agent_name, 17.0).cursor(rune::Cursor::Grab);
-    handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed)
+    let more_n = others_count(s, phase);
+    let hint = s.keymap.hint("agent.open");
+    let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
+    let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed))
 }
 
 /// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
@@ -1680,8 +1630,7 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
     let f = folder(s, fid)?;
     let w = width(shape, on[2]);
     let body = if shape == Shape::Pill {
-        let inp = PillInputs::of(s, l, f, phase, w)?;
-        rune::memo("agent-pill-face", &inp, || pill_face_el(s, l, f, &inp, w))
+        pill_face_el(s, l, f, fid, phase, w)?
     } else {
         match pre {
             Some(CardInputs { head: h_inp, scroll_hash }) => col()
@@ -1754,7 +1703,7 @@ fn layer(s: &State, l: &Look, on: [f32; 4], at: [f32; 2], inline: bool, up: f32,
             (to.across as u8, to.x.to_bits(), to.down as u8, to.y.to_bits()),
         );
         if shape == Shape::Pill {
-            // Pill uses its single `agent-pill-face` memo so drags hit and clock ticks pay one memo.
+            // Pill is one line with a 1s clock; draw directly without memo-store overhead on ticks.
             let p = floating(s, l, on, inline, reduced_motion, None)?;
             return Some(el().key("agent-layer").transition(rise(s, up, reduced_motion)).w_full().h_full().child(laid(s, p, own, on, at).key("agent-laid").transition(Transition::none())));
         }
