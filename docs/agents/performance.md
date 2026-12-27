@@ -16,3 +16,5 @@ The browser UI (Rune), Chromium's browser-side work and every trackpad event on 
   - `page_cursor`: from CEF's `on_cursor_change`, the app sets the page's cursor while the browser UI is key. Chromium sets it only in the key window.
 
   `moves_dropped` in the perf line counts the dropped moves and crossings. `LOINTAIN_POINTER=legacy` turns all of this off for a comparison. `LOINTAIN_CURSOR_TRACE=1` logs every `[NSCursor set]` with its event and callers. It is slow (call stacks), so its perf numbers don't count.
+
+- **Agent pill release benchmark (headless, focus-free):** `scripts/bench-agent-pill.sh [rev]` (default `origin/main`, 5 runs each; runs `cargo test --release -p lointain --lib agent_pill::tests::bench_agent_pill -- --ignored --nocapture` on HEAD and on `<rev>` in a temporary worktree and prints medians and speedups).

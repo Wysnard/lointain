@@ -298,8 +298,13 @@ impl<'a> AgentCard<'a> {
         inside
     }
 
+    /// Wrap a pre-built scroll pane (e.g. memoized `"agent-scroll"`) and the input bar.
+    pub fn view_with(&self, scroll: El, say: Option<El>) -> El {
+        col().w(self.width).child(scroll).children(say)
+    }
+
     /// Scroll the message and choices above the input.
     pub fn view(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>) -> El {
-        col().w(self.width).child(self.scroll_pane(room, said, rows).key("agent-scroll")).children(say)
+        self.view_with(self.scroll_pane(room, said, rows).key("agent-scroll"), say)
     }
 }

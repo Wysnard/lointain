@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -102,24 +103,37 @@ fn host(s: &State, id: TabId) -> Option<String> {
     s.b.tab(id).map(|t| url::host(&t.url).unwrap_or_default())
 }
 
-/// The row of a live run over `f`; `None` for a folder with no run going.
+thread_local! {
+    static POLL_FORMATS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many times `poll` formatted a running folder's clock and status line on this thread (for perf_gate).
+pub fn poll_formats() -> u64 {
+    POLL_FORMATS.with(Cell::get)
+}
+
+/// Only the run's own tabs speak for it: `(count, last loading tab, newest tab)`.
+fn own_tabs_summary(s: &State, f: &Folder) -> (usize, Option<TabId>, Option<TabId>) {
+    let (mut own_len, mut loading_tab, mut newest_tab) = (0usize, None, None);
+    for t in s.runs.tabs_of(f.id) {
+        if f.tabs.contains(&t) {
+            own_len += 1;
+            newest_tab = Some(t);
+            if s.b.tab(t).is_some_and(|x| x.loading) {
+                loading_tab = Some(t);
+            }
+        }
+    }
+    (own_len, loading_tab, newest_tab)
+}
+
 fn running_line(s: &State, f: &Folder, log: &lointain_core::agent_run::RunLog, agent: &str, now: u64) -> (String, bool, bool) {
     let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
     let (line, said) = match (pressed, &log.said) {
         (Some((label, _)), _) => (format!("Answered: “{label}”"), false),
         (None, Some(words)) => (agent_row::quoted(agent, "", words), true),
         (None, None) => {
-            // Only the run's own tabs speak for it: a tab the person dragged in is theirs.
-            let (mut own_len, mut loading_tab, mut newest_tab) = (0usize, None, None);
-            for t in s.runs.tabs_of(f.id) {
-                if f.tabs.contains(&t) {
-                    own_len += 1;
-                    newest_tab = Some(t);
-                    if s.b.tab(t).is_some_and(|x| x.loading) {
-                        loading_tab = Some(t);
-                    }
-                }
-            }
+            let (own_len, loading_tab, newest_tab) = own_tabs_summary(s, f);
             let loading = loading_tab.and_then(|t| host(s, t));
             let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
             let newest = newest_tab.and_then(|t| host(s, t));
@@ -134,8 +148,8 @@ fn running_line(s: &State, f: &Folder, log: &lointain_core::agent_run::RunLog, a
     (line, said, pressed.is_some())
 }
 
-/// Zero-allocation fingerprint of everything `running(s, f)` reads. Changes whenever the formatted
-/// elapsed time or status line could change (at most once per second at rest).
+/// Fingerprint of everything `running(s, f)` reads. Changes whenever the formatted elapsed time or
+/// status line could change (at most once per second at rest).
 pub(crate) fn running_fingerprint(s: &State, f: &Folder) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     if !f.agent_running() {
@@ -164,16 +178,7 @@ pub(crate) fn running_fingerprint(s: &State, f: &Folder) -> Option<u64> {
         words.hash(&mut h);
     } else {
         3u8.hash(&mut h);
-        let (mut own_len, mut loading_tab, mut newest_tab) = (0usize, None, None);
-        for t in s.runs.tabs_of(f.id) {
-            if f.tabs.contains(&t) {
-                own_len += 1;
-                newest_tab = Some(t);
-                if s.b.tab(t).is_some_and(|x| x.loading) {
-                    loading_tab = Some(t);
-                }
-            }
-        }
+        let (own_len, loading_tab, newest_tab) = own_tabs_summary(s, f);
         own_len.hash(&mut h);
         loading_tab.and_then(|t| s.b.tab(t).map(|x| x.url.as_str())).hash(&mut h);
         newest_tab.and_then(|t| s.b.tab(t).map(|x| x.url.as_str())).hash(&mut h);
@@ -582,6 +587,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         if s.agent_rows.drawn_sig.get(&fid) == Some(&sig) {
             continue;
         }
+        POLL_FORMATS.with(|c| c.set(c.get() + 1));
         let time = agent_row::elapsed(age(now, log.started_ms));
         let agent = name(f);
         let line = match s.agent_rows.desk.on(fid) {

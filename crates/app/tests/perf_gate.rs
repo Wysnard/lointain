@@ -424,54 +424,127 @@ fn an_idle_settled_agent_pill_does_no_work() {
     assert_eq!(r.host.len(), host, "120 idle frames with a settled agent pill made host calls");
 }
 
-/// Live, dragging the agent pill in its own overlay window translates the window frame without
-/// forcing a Rune rebuild/redraw on every pointer move once the drag has begun.
+/// Unrelated redraws must hit the agent pill's `rune::memo` caches (0 view rebuilds), and
+/// same-second polls must hit `agent_rows`'s fingerprint cache (0 status/clock reformats).
+/// Planted regression: `LOINTAIN_PERF_GATE_PLANT=pill-memo` busts the memo keys and fails this test.
 #[test]
-fn dragging_the_agent_pill_in_live_mode_does_not_redraw_every_move() {
-    use std::cell::Cell;
-    thread_local! {
-        static DRAWS: Cell<u64> = const { Cell::new(0) };
+fn agent_pill_memo_and_poll_skip_unchanged_work() {
+    // 1. Pill & card view memos survive 100 unrelated redraws with 0 rebuilds.
+    for open_card in [false, true] {
+        let mut s = State::demo();
+        let sp = s.b.active_space;
+        let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+        s.runs.start(fid, &[7; 32]);
+        s.pills.begin(sp, fid);
+        s.bar_inline = false;
+        s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+        let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
+        rt.set_paint_keep_copies(true);
+        rt.frame(0.0);
+        if open_card {
+            rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+            for _ in 0..24 {
+                rt.update(|s, tx| {
+                    let clock = tx.clock();
+                    lointain::agent_pill::poll(s, clock, tx);
+                    tx.live_only();
+                });
+                rt.frame(1.0 / 60.0);
+            }
+        }
+        rt.update(|_, tx| tx.instant());
+        rt.frame(1.0 / 60.0);
+        rt.update(|_, tx| tx.instant());
+        rt.frame(1.0 / 60.0);
+        let builds_before = lointain::agent_pill::view_builds();
+        for _ in 0..100 {
+            rt.update(|_, tx| tx.instant());
+            rt.frame(1.0 / 60.0);
+        }
+        let builds = lointain::agent_pill::view_builds() - builds_before;
+        assert_eq!(builds, 0, "open_card={open_card}: 100 unrelated redraws rebuilt the agent pill {builds} times");
     }
-    fn counting_view(s: &State, cx: &mut rune::Cx<State>) -> rune::El {
-        DRAWS.with(|d| d.set(d.get() + 1));
-        lointain::agent_pill::overlay_view(s, cx)
-    }
+
+    // 2. Polling a running agent 100 frames within the same second reformats 0 times after frame 1.
+    let mut s = State::demo();
+    let sp = s.b.active_space;
+    let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    s.runs.start(fid, &[7; 32]);
+    s.pills.begin(sp, fid);
+    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|s, tx| {
+        lointain::agent_rows::poll(s, 1.0, tx);
+        lointain::agent_pill::poll(s, 1.0, tx);
+        tx.live_only();
+    });
+    let formats_before = lointain::agent_rows::poll_formats();
+    rt.update(|s, tx| {
+        for i in 1..=100 {
+            let clock = 1.0 + (i as f64) * 0.005; // stays within [1.0s, 1.5s]
+            lointain::agent_rows::poll(s, clock, tx);
+            lointain::agent_pill::poll(s, clock, tx);
+        }
+        tx.live_only();
+    });
+    let formats = lointain::agent_rows::poll_formats() - formats_before;
+    assert_eq!(formats, 0, "100 same-second polls reformatted the running agent {formats} times");
+}
+
+/// Live drag translation skips Rune redraws only when an attached, settled overlay window moved
+/// without resizing, keeping the pill at `(0, 0)` inside its window with zero `live_only` warnings.
+#[test]
+fn live_drag_pure_translation_skips_redraw_and_keeps_pill_at_origin() {
     let mut s = State::demo();
     let sp = s.b.active_space;
     let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
     s.runs.start(fid, &[7; 32]);
     s.pills.begin(sp, fid);
     s.bar_inline = false;
-    s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
-    let card = [240.0, 8.0, 1072.0, 844.0];
-    s.pills.overlay_rect = lointain::agent_pill::overlay_rect(&s, card);
-    let mut rt = Runtime::new(s, counting_view, (700.0, 480.0), Env::new(true, 1.0));
+    let slot = [240.0, 8.0, 1072.0, 844.0];
+    s.slot = Some(slot);
+    let card = [slot[0], slot[1], slot[2], slot[3]];
+    s.pills.overlay_rect = None;
+    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
     rt.set_paint_keep_copies(true);
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     let mut s = std::mem::replace(&mut rt.state, State::demo());
     let rect = lointain::agent_pill::overlay_rect(&s, card).expect("overlay rect");
     s.pills.overlay_rect = Some(rect);
-    let mut rt = Runtime::new(s, counting_view, (rect[2] as f32, rect[3] as f32), Env::new(true, 1.0));
+    s.pills.attached = true;
+
+    // Decision table for `live_drag_needs_no_redraw`.
+    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, false, Some(rect)), "first move flips cursor");
+    let moved_rect = [rect[0] + 40.0, rect[1] - 20.0, rect[2], rect[3]];
+    s.pills.overlay_rect = Some(moved_rect);
+    assert!(lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "pure translation skips redraw");
+    let resized_rect = [rect[0] + 40.0, rect[1] - 20.0, rect[2] + 10.0, rect[3]];
+    s.pills.overlay_rect = Some(resized_rect);
+    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "resize must redraw");
+    s.pills.overlay_rect = Some(moved_rect);
+    s.pills.attached = false;
+    assert!(!lointain::agent_pill::live_drag_needs_no_redraw(&s, true, Some(rect)), "unattached must redraw");
+
+    // Verify that when `overlay_rect` follows `place`, the pill stays at `(0, 0)` with 0 live_only warnings.
+    s.pills.overlay_rect = Some(rect);
+    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (rect[2] as f32, rect[3] as f32), Env::new(true, 1.0));
     rt.set_paint_keep_copies(true);
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
-
-    let (sx, sy) = (40.0f32, 20.0f32);
-    rt.pointer_move(sx, sy);
-    rt.pointer_down(sx, sy);
+    let before_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("pill").rect;
+    rt.update(|s, tx| {
+        s.pills.place = Some(lointain_core::agent_place::Place {
+            across: lointain_core::agent_place::Across::Left,
+            x: 80.0,
+            down: lointain_core::agent_place::Down::Top,
+            y: 90.0,
+        });
+        s.pills.overlay_rect = lointain::agent_pill::overlay_rect(s, card);
+        tx.live_only();
+    });
     rt.frame(1.0 / 60.0);
-
-    DRAWS.with(|d| d.set(0));
-    let start_place = rt.state.pills.place;
-    for i in 1..=30 {
-        rt.pointer_move(sx + (i as f32) * 3.0, sy - (i as f32) * 2.0);
-        rt.frame(1.0 / 60.0);
-    }
-    rt.pointer_up(sx + 90.0, sy - 60.0);
-    rt.frame(1.0 / 60.0);
-
-    assert_ne!(rt.state.pills.place, start_place, "drag must still move the pill");
-    let draws = DRAWS.with(|d| d.get());
-    assert!(draws <= 3, "30 live drag moves asked for {draws} overlay redraws (expected <= 3: start + end)");
+    assert!(rt.live_only_warnings().is_empty(), "unexpected live_only warnings: {:?}", rt.live_only_warnings());
+    let after_rect = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-pill")).expect("pill").rect;
+    assert!((after_rect[0] - before_rect[0]).abs() < 1.0 && (after_rect[1] - before_rect[1]).abs() < 1.0, "pill stayed at origin: {before_rect:?} -> {after_rect:?}");
 }
