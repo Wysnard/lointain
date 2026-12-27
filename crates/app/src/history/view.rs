@@ -1,6 +1,6 @@
 use lointain_core::TabId;
 use lointain_core::history::{
-    ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, site_badge,
+    ClearRange, DateFilter, HistoryGroup, HistoryRow, HistorySort, LocalDate, TimelineGroup, TimelineItem, site_badge,
 };
 use lointain_ui::card::{EmptyState, hairline};
 use lointain_ui::dialog::Dialog;
@@ -8,7 +8,7 @@ use lointain_ui::behaviour::{ListKeys, MENUS, Popup};
 use lointain_ui::dropdown::Dropdown;
 use lointain_ui::field::Field;
 use lointain_ui::inputs::Checkbox;
-use lointain_ui::labels::Badge;
+use lointain_ui::labels::{Badge, Dot};
 use lointain_ui::menu::{self, Menu, MenuItem};
 use lointain_ui::button::{Button, IconButton, Size, Variant};
 use rune::{
@@ -17,7 +17,7 @@ use rune::{
 };
 
 use super::{
-    ContextAct, HistoryModal, LIST_KEY, MenuEntry, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, ensure_history_active, filter_entries, on_context_key,
+    ContextAct, HistoryModal, LIST_KEY, MenuEntry, Picked, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, ensure_history_active, filter_entries, on_context_key,
     pick_filter, run_context,
 };
 use crate::drag::{Drag, DragItem};
@@ -45,10 +45,6 @@ fn row_hover_bg(l: &Look) -> Color {
 
 fn row_selected_bg(l: &Look) -> Color {
     if l.dark { l.space.alpha(0.14) } else { color("#F2F2F3") }
-}
-
-fn rail_color(l: &Look) -> Color {
-    if l.dark { l.line } else { color("#E5E5E6") }
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -94,9 +90,8 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
             s.slot.map(|r| r[3]).unwrap_or(840.0)
         }
     });
-    let compact = card_w < 580.0;
-    let narrow = card_w < 440.0;
-    let stacked_toolbar = card_w < 410.0;
+    let fit = Fit::of(card_w);
+    let Fit { compact, narrow, stacked: stacked_toolbar, .. } = fit;
     let short = card_h < 280.0;
 
 
@@ -111,8 +106,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
         None => col().w_full(),
         Some(shown) if shown.timeline.rows.is_empty() => empty_state(s, l),
         Some(shown) => {
-            let (theme, count) = (l.clone(), shown.timeline.items(shown.rows.len()));
-            let row_h = if compact { 41.0 } else { 42.0 };
+            let (theme, count) = (l.clone(), shown.len());
             let list = col()
                 .key("history-rows")
                 .w_full()
@@ -120,16 +114,16 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
                 .growth(GrowthSpec::default())
                 .virtual_rows(
                     count,
-                    row_h,
-                    |s: &State, i| match s.history_ui.listing.shown.as_ref().and_then(|sh| sh.at(i).map(|at| (sh, at))) {
-                        Some((sh, (group, Some(row)))) => format!("item-{}", sh.row_key(group, row)).into(),
-                        Some((sh, (group, None))) => format!("item-{}", sh.timeline.groups[group].key).into(),
+                    ROW_H,
+                    |s: &State, i| match s.history_ui.listing.shown.as_ref().and_then(|sh| sh.line_key(i)) {
+                        Some(key) => format!("item-{key}").into(),
                         None => format!("item-{i}").into(),
                     },
-                    move |s: &State, i| list_item(s, &theme, i, compact, narrow, stacked_toolbar),
+                    move |s: &State, i| list_item(s, &theme, i, fit),
                 )
                 .virtual_rows_version(shown.version)
                 .virtual_rows_append_only()
+                .virtual_sticky_headers(shown.headings())
                 .scroll_anchor_off_top()
                 .on_visible_rows(|s: &mut State, seen| {
                     s.history_ui.listing.seen = seen.end;
@@ -188,7 +182,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 
     // Floating overlays inside the History card: toolbar dropdown, row context menu, modals.
     if let Some(ctx) = &s.history_ui.context {
-        root = context_menu(root, l, ctx);
+        root = context_menu(root, l, ctx, card_w);
     }
     if let Some(modal) = &s.history_ui.modal {
         root = root.child(modal_layer(s, l, modal, card_w, card_h));
@@ -318,8 +312,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             ensure_history_active(s);
             s.history_ui.filters = None;
             s.history_ui.context = None;
-            s.history_ui.multi = !s.history_ui.multi;
-            s.history_ui.selected.clear();
+            s.history_ui.select_mode(!s.history_ui.multi);
             tx.animated();
         })
         .key("history-select-btn");
@@ -517,12 +510,19 @@ fn private_notice(l: &Look, compact: bool) -> El {
         )
 }
 
-/// The list's item `i`: a group's heading or a row.
-fn list_item(s: &State, l: &Look, i: usize, compact: bool, narrow: bool, stacked: bool) -> El {
+/// The list's line `i`: a group's heading, which stays at the top while its rows pass, a row, or
+/// a fold's one line.
+fn list_item(s: &State, l: &Look, i: usize, fit: Fit) -> El {
     let Some(shown) = &s.history_ui.listing.shown else { return el() };
-    match shown.at(i) {
-        Some((g, Some(item))) => row_item(s, l, shown, i, g, item, compact, narrow),
-        Some((g, None)) => group_heading(s, l, &shown.timeline.groups[g], g, compact, stacked),
+    // The list names what it is given after the line: a line keeps its own key inside.
+    let whole = |line: El| col().w_full().min_w(0.0).child(line);
+    match shown.line(i) {
+        Some(TimelineItem::Heading(g)) => whole(group_heading(s, l, &shown.timeline.groups[g], g, fit.compact, fit.stacked)).fill(l.page).sticky_top(0.0),
+        Some(TimelineItem::Row { row, folded, .. }) => {
+            let item = &shown.rows[row];
+            whole(history_row(s, l, item, shown.row_key(item), shown.query.group == HistoryGroup::ByDate, folded, fit))
+        }
+        Some(TimelineItem::Fold { fold, open }) => whole(fold_line(s, l, shown, fold, open, fit)),
         None => el(),
     }
 }
@@ -589,59 +589,161 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
     }
 }
 
-/// A row, with its piece of the day's rail behind it.
-#[allow(clippy::too_many_arguments)]
-fn row_item(s: &State, l: &Look, shown: &Shown, i: usize, group: usize, item: &HistoryRow, compact: bool, narrow: bool) -> El {
-    let sec = &shown.timeline.groups[group];
-    let key = shown.row_key(group, item);
-    let by_date = shown.query.group == HistoryGroup::ByDate;
-    let show_rail = by_date && !s.history_ui.multi && !narrow && sec.count > 1;
-    let mut wrap = col().w_full().min_w(0.0);
-    if show_rail {
-        // A 1px rail down the middle of the 41px time column (5px row left pad + 20.5px, rounded
-        // to 25px as the prototype), unbroken from one row to the next.
-        let first = shown.at(i - 1).is_some_and(|(_, row)| row.is_none());
-        let last = i == sec.start + group + sec.count;
-        let end = |is_end: bool| Some(if is_end { 14.0 } else { 0.0 });
-        wrap = wrap.child(
-            el().key(format!("history-rail-{key}"))
-                .inert()
-                .w(1.0)
-                .pin(Some(25.0), end(first), None, end(last))
-                .fill(rail_color(l)),
-        );
-    }
-    wrap.child(history_row(s, l, item, key, by_date, compact, narrow, show_rail))
+/// How much of a line a pane has room for.
+#[derive(Clone, Copy)]
+struct Fit {
+    compact: bool,
+    narrow: bool,
+    stacked: bool,
+    /// How wide the site's column is, and the Space's: none when there is no room for it.
+    site: f32,
+    space: f32,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, compact: bool, narrow: bool, has_rail: bool) -> El {
-    let multi = s.history_ui.multi;
-    let checked = multi && s.history_ui.selected.contains_key(&item.url);
-    let targeted = s.history_ui.context.as_ref().is_some_and(|c| c.primary_url == item.url);
-    let hovered = s.history_ui.hovered_row.as_deref() == Some(key.as_str()) && s.drag.is_none();
-    let dragging_this = s.drag.is_some_and(|d| matches!(d.item, DragItem::History(_)))
-        && s.history_drag.iter().any(|(u, _)| u == &item.url);
+impl Fit {
+    fn of(card_w: f32) -> Fit {
+        Fit {
+            compact: card_w < 580.0,
+            narrow: card_w < 440.0,
+            stacked: card_w < 410.0,
+            site: if card_w >= 900.0 { 200.0 } else if card_w >= 580.0 { 150.0 } else { 0.0 },
+            space: if card_w >= 740.0 { 128.0 } else { 0.0 },
+        }
+    }
+}
 
-    let bg = if checked || targeted {
-        row_selected_bg(l)
-    } else if hovered {
-        row_hover_bg(l)
+const ROW_H: f32 = 38.0;
+/// The room of the × at the end of a row, which a fold's line leaves empty.
+const END_W: f32 = 28.0;
+
+/// The Spaces these visits were made in, that are still there: name and colour, each once.
+fn spaces_of(s: &State, l: &Look, items: &[HistoryRow]) -> Vec<(String, Color)> {
+    let of = |jar| s.b.spaces.iter().find(|sp| !sp.private && Some(sp.jar) == jar);
+    let mut jars: Vec<_> = items.iter().filter_map(|r| r.jar).collect();
+    jars.dedup();
+    let mut out: Vec<(String, Color)> = vec![];
+    for sp in jars.into_iter().filter_map(|j| of(Some(j))) {
+        if !out.iter().any(|(name, _)| *name == sp.name) {
+            out.push((sp.name.clone(), color(sp.color(&l.t))));
+        }
+    }
+    out
+}
+
+/// The columns at the right of a line: the site (By website, the day), and the Space.
+fn columns(s: &State, l: &Look, items: &[HistoryRow], by_date: bool, fit: Fit) -> El {
+    let quiet = |words: String| text(words).font(l.font(11.5, 400.0)).color(muted_ink(l)).truncate().shrink();
+    let first = if by_date {
+        items[0].host.clone()
     } else {
-        l.page
+        let (_, today) = super::now_and_today(s.history_ui.fixed_clock);
+        items[0].stamp.map(|st| st.date.day_heading(today)).unwrap_or_default()
     };
+    let mut out = row().shrink_by(0.0).gap(16.0).center_y().child(row().key("site").w(fit.site).shrink_by(0.0).child(quiet(first)));
+    if fit.space > 0.0 {
+        let spaces = spaces_of(s, l, items);
+        let mut space = row().key("space").w(fit.space).shrink_by(0.0).gap(7.0).center_y();
+        for (_, ink) in spaces.iter().take(3) {
+            space = space.child(Dot::new(l, *ink).view());
+        }
+        out = out.child(match &spaces[..] {
+            [] => space,
+            [(name, _)] => space.child(quiet(name.clone())),
+            many => space.child(quiet(format!("{} Spaces", many.len()))),
+        });
+    }
+    out
+}
+
+/// The time at the start of a line.
+fn time_of(l: &Look, item: &HistoryRow) -> El {
+    let words = item.stamp.map(|st| st.time_hhmm()).unwrap_or_default();
+    row().w(41.0).center().shrink_by(0.0).child(text(words).font(l.font(11.0, 450.0)).color(muted_ink(l)))
+}
+
+/// Where a right click fell, in points of the History card.
+fn in_card(s: &State, p: &PointerEvent) -> [f32; 2] {
+    let origin = s.slot.map(|r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
+    [(p.window_x - origin[0]).max(8.0), (p.window_y - origin[1]).max(8.0)]
+}
+
+/// Back-to-back visits to one site, as one line: how many, and their titles. A press shows them
+/// under it, or puts them away.
+fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: Fit) -> El {
+    let f = &shown.timeline.folds[fold];
+    let key = shown.timeline.fold_key(f);
+    let rows = shown.of_fold(f);
+    let words = if open { "pages".to_string() } else { rows.iter().take(8).map(|r| r.title.as_str()).collect::<Vec<_>>().join(", ") };
+    let (on_press, on_menu, on_focus) = (key.clone(), key.clone(), key.clone());
+    let mut r = row()
+        .key(key.clone())
+        .role("button")
+        .label(format!("{} pages on {}", f.count, rows[0].host))
+        .expanded(open)
+        .focusable(true)
+        .press_on_return()
+        .w_full()
+        .min_w(0.0)
+        .h(ROW_H)
+        .px(5.0)
+        .gap(if fit.compact { 5.0 } else { 7.0 })
+        .center_y()
+        .radius(8.0)
+        .cursor(if s.drag.is_some() { Cursor::Grabbing } else { Cursor::Pointer })
+        .on_focus_within_change(move |s: &mut State, inside: bool, _tx: &mut Tx| {
+            if inside {
+                s.history_ui.focused_row = Some(on_focus.clone());
+            } else if s.history_ui.focused_row.as_deref() == Some(on_focus.as_str()) {
+                s.history_ui.focused_row = None;
+            }
+        })
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            ensure_history_active(s);
+            s.history_ui.filters = None;
+            s.history_ui.context = None;
+            s.history_ui.toggle_fold(&on_press);
+            tx.animated();
+        })
+        .on_secondary_press_local(move |s: &mut State, p: PointerEvent, tx: &mut Tx| {
+            ensure_history_active(s);
+            let pos = in_card(s, &p);
+            s.history_ui.open_menu(&on_menu, pos, tx.by_keys());
+            tx.animated();
+        });
+    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(row_hover_bg(l)) };
+    if !fit.narrow {
+        r = r.child(time_of(l, &rows[0]));
+    }
+    let link = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(7.0)
+        .center_y()
+        .child(Badge::new(l, f.count.to_string()).view().shrink_by(0.0))
+        .child(text(words).font(l.font(if fit.compact { 12.0 } else { 12.5 }, 480.0)).color(if open { muted_ink(l) } else { l.ink }).truncate().shrink())
+        .child(icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0).color(muted_ink(l)).shrink_by(0.0));
+    r = r.child(site_glyph(s, &rows[0].host, if fit.compact { 18.0 } else { 20.0 })).child(link);
+    if fit.site > 0.0 {
+        r = r.child(columns(s, l, rows, true, fit));
+    }
+    r.child(el().w(END_W).shrink_by(0.0))
+}
+
+/// A row. One of an open fold stands in from the fold's line.
+fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: bool, folded: bool, fit: Fit) -> El {
+    let Fit { compact, narrow, .. } = fit;
+    let multi = s.history_ui.multi;
+    let checked = multi && s.history_ui.selected.contains_key(&key);
+    let targeted = s.history_ui.context.as_ref().is_some_and(|c| c.on == key);
+    let hovered = s.history_ui.hovered_row.as_deref() == Some(key.as_str()) && s.drag.is_none();
+    let dragged = s.history_ui.dragged.as_ref().filter(|_| s.drag.is_some_and(|d| matches!(d.item, DragItem::History(_))));
+    let dragging_this = dragged.is_some_and(|d| *d == key || (checked && s.history_ui.selected.contains_key(d)));
 
     let focused = s.history_ui.focused_row.as_deref() == Some(key.as_str());
     let clicked = item.clone();
     let key_hover = key.clone();
     let key_focus = key.clone();
-    let url_ctx = item.url.clone();
-    let title_ctx = item.title.clone();
-    let url_remove = item.url.clone();
-    let key_menu = key.clone();
-    let url_drag_payload = item.url.clone();
-    let url_drag_start = item.url.clone();
-    let title_drag_start = item.title.clone();
+    let (key_press, key_menu, key_remove, key_payload, key_drag) = (key.clone(), key.clone(), key.clone(), key.clone(), key.clone());
 
     let mut r = row()
         .key(key.clone())
@@ -651,7 +753,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         .press_on_return()
         .w_full()
         .min_w(0.0)
-        .h(if compact { 41.0 } else { 42.0 })
+        .h(ROW_H)
         .px(5.0)
         .gap(if compact { 5.0 } else { 7.0 })
         .center_y()
@@ -680,7 +782,7 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
             s.history_ui.filters = None;
             s.history_ui.context = None;
             if s.history_ui.multi {
-                if s.history_ui.selected.remove(&clicked.url).is_none() {
+                if s.history_ui.selected.remove(&key_press).is_none() {
                     s.history_ui.pick(&clicked);
                 }
                 tx.animated();
@@ -692,17 +794,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .on_secondary_press_local(move |s: &mut State, p: PointerEvent, tx: &mut Tx| {
             ensure_history_active(s);
-            s.history_ui.filters = None;
-            let entries = s.history_batch_for(&url_ctx, &title_ctx);
-            let card_origin = s.slot.map(|r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
-            let pos = [(p.window_x - card_origin[0]).max(8.0), (p.window_y - card_origin[1]).max(8.0)];
-            s.history_ui.context = Some(RowContextMenu {
-                entries,
-                primary_url: url_ctx.clone(),
-                pos,
-                row: tx.by_keys().then(|| key_menu.clone()),
-                keys: if tx.by_keys() { ListKeys::on(0) } else { ListKeys::default() },
-            });
+            let pos = in_card(s, &p);
+            s.history_ui.open_menu(&key_menu, pos, tx.by_keys());
             tx.animated();
         });
 
@@ -720,29 +813,17 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         r = r.child(cb);
     }
 
-    // 2. Timestamp column (sits on top of the vertical timeline rail with solid chip bg).
+    // 2. The time.
     if !narrow {
-        let time_str = item.stamp.map(|st| st.time_hhmm()).unwrap_or_default();
-        let mut time_el = row()
-            .w(41.0)
-            .h(20.0)
-            .center()
-            .radius(4.0)
-            .shrink_by(0.0)
-            .child(text(time_str).font(l.font(11.0, 450.0)).color(muted_ink(l)));
-        if has_rail {
-            time_el = time_el.fill(bg);
-        }
-        r = r.child(time_el);
+        r = r.child(time_of(l, item));
     }
 
     // 3. Site glyph / cached favicon (20×20 desktop, 18×18 compact).
     let glyph_sz = if compact { 18.0 } else { 20.0 };
     r = r.child(site_glyph(s, &item.host, glyph_sz));
 
-    // 4. Title + optional host (By date only, omitted in By website & compact). NO bookmark icon!
-    let show_host = by_date && !compact && !item.host.is_empty();
-    let mut link = row()
+    // 4. The title, then the columns. NO bookmark icon!
+    let link = row()
         .grow(1.0)
         .min_w(0.0)
         .gap(9.0)
@@ -754,22 +835,17 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
                 .truncate()
                 .shrink(),
         );
-    if show_host {
-        link = link.child(
-            text(item.host.clone())
-                .font(l.font(11.5, 400.0))
-                .color(muted_ink(l))
-                .truncate()
-                .shrink_by(0.5),
-        );
-    }
     r = r.child(link);
+    if fit.site > 0.0 {
+        r = r.child(columns(s, l, std::slice::from_ref(item), by_date, fit));
+    }
 
     // 5. Direct remove `×` action (hidden at rest, revealed on hover/focus/context-target like prototype).
     let show_remove = hovered || targeted || focused;
     let remove_btn = IconButton::new(l, &icons::CLOSE, "Remove from history").danger().press(move |s: &mut State, tx: &mut rune::Tx| {
         ensure_history_active(s);
-        s.remove_history_urls(vec![url_remove.clone()]);
+        let rows = s.history_ui.listing.shown.as_ref().map(|sh| sh.rows_of(&key_remove)).unwrap_or_default();
+        s.remove_history_rows(&rows);
         tx.animated();
     }).key(format!("history-remove-{key}")).opacity(if show_remove { 1.0 } else { 0.0 });
     r = r.child(remove_btn);
@@ -777,12 +853,16 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     if dragging_this {
         r = r.opacity(0.45);
     }
+    if folded {
+        // Under the fold's badge.
+        r = r.pl(if narrow { 23.0 } else { 32.0 });
+    }
 
     // Drag source: drag history entry (or selected batch) onto horizontal Space dots, Kept section,
     // or Kept folders in the sidebar.
     r.drag_threshold(crate::drag::THRESHOLD)
         .on_drag_payload(move |s: &State| {
-            let count = if s.history_ui.multi && s.history_ui.selected.contains_key(&url_drag_payload) {
+            let count = if s.history_ui.multi && s.history_ui.selected.contains_key(&key_payload) {
                 s.history_ui.selected.len().max(1)
             } else {
                 1
@@ -791,7 +871,8 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
         })
         .drag_preview_opacity(0.0)
         .on_payload_drag_start(move |s: &mut State, _p: &rune::DragPayload, tx: &mut Tx| {
-            let entries = s.history_batch_for(&url_drag_start, &title_drag_start);
+            let entries = super::links(&s.history_ui.batch(&key_drag));
+            s.history_ui.dragged = Some(key_drag.clone());
             let count = entries.len().max(1);
             s.history_drag = entries;
             let info = tx.active_app_drag();
@@ -845,15 +926,16 @@ fn bulk_footer(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
 
     let make_actions = || {
         let remove_btn = IconButton::new(l, &icons::TRASH, "Remove selected").danger().press(|s: &mut State, tx: &mut rune::Tx| {
-            let urls: Vec<String> = s.history_ui.selected.keys().cloned().collect();
-            if !urls.is_empty() {
-                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { urls });
+            let rows = s.history_ui.picked();
+            if !rows.is_empty() {
+                s.history_ui.modal = Some(HistoryModal::ConfirmRemove { rows });
                 tx.animated();
             }
         }).key("history-bulk-remove");
         let mut keep_btn = Button::new(l, "Keep in Space").size(if short { Size::Small } else { Size::Medium }).primary().press(|s: &mut State, tx: &mut rune::Tx| {
             // The oldest first: each is kept after the one before it.
-            let entries: Vec<(String, String)> = s.history_ui.picked().into_iter().rev().collect();
+            let mut entries = super::links(&s.history_ui.picked());
+            entries.reverse();
             if !entries.is_empty() {
                 s.history_ui.modal = Some(HistoryModal::KeepInSpace { entries });
                 tx.animated();
@@ -976,25 +1058,25 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
 }
 
 /// The right-click menu of a row, at the point that was pressed, or under the row the keys were on.
-fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
+fn context_menu(root: El, l: &Look, ctx: &RowContextMenu, card_w: f32) -> El {
     let said = ctx.said();
     let mut card = Menu::new(l, "history-menu", "Page options", context_lines(&said), &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
     for &act in ctx.acts() {
         let glyph = match act {
             ContextAct::Open => &icons::CHEVRON_RIGHT,
             ContextAct::Keep => &icons::PLUS,
-            ContextAct::Remove => &icons::TRASH,
+            ContextAct::Remove | ContextAct::RemovePage => &icons::TRASH,
         };
         if act == ContextAct::Remove {
             card = card.line();
         }
-        card = card.item(|r| r.icon(glyph).danger(act == ContextAct::Remove), move |s: &mut State, tx: &mut Tx| run_context(s, act, tx));
+        card = card.item(|r| r.icon(glyph).danger(matches!(act, ContextAct::Remove | ContextAct::RemovePage)), move |s: &mut State, tx: &mut Tx| run_context(s, act, tx));
     }
     let close = |s: &mut State, tx: &mut Tx| {
         s.history_ui.context = None;
         tx.animated();
     };
-    let card = card.view(on_context_key, close).modal_scope("history-root").w(208.0);
+    let card = card.view(on_context_key, close).modal_scope("history-root").w((card_w - 20.0).min(248.0));
     if let Some(row) = &ctx.row {
         return root.portal(MENUS, Popup::under(row.clone()).within("history-root").place(card));
     }
@@ -1013,7 +1095,7 @@ fn modal_layer(s: &State, l: &Look, modal: &HistoryModal, card_w: f32, card_h: f
     let (title, body, buttons) = match modal {
         HistoryModal::KeepInSpace { entries } => keep_in_space_dialog(s, l, entries, short_modal, max_dialog_h, btn),
         HistoryModal::NewSpace { entries, name, error } => new_space_dialog(l, entries, name, error.as_deref(), btn),
-        HistoryModal::ConfirmRemove { urls } => confirm_remove_dialog(l, urls, btn),
+        HistoryModal::ConfirmRemove { rows } => confirm_remove_dialog(l, rows, btn),
         HistoryModal::ClearHistory { range } => clear_history_dialog(s, l, *range, btn),
     };
     Dialog::new(l, "history", title)
@@ -1188,20 +1270,28 @@ fn new_space_dialog(l: &Look, entries: &[(String, String)], name: &TextEdit, err
     ("New Space".into(), c, vec![modal_cancel_btn(l, btn), create])
 }
 
-fn confirm_remove_dialog(l: &Look, urls: &[String], btn: Size) -> Asked {
-    let n = urls.len();
-    let title = if n == 1 { "Remove 1 page?".to_string() } else { format!("Remove {n} pages?") };
-    let to_remove = urls.to_vec();
+fn confirm_remove_dialog(l: &Look, rows: &[Picked], btn: Size) -> Asked {
+    // Rows of days are visits; what has none is a page, whole.
+    let (n, days) = (rows.len(), rows.iter().all(|r| r.day.is_some()));
+    let what = match (days, n) {
+        (true, 1) => "visit",
+        (true, _) => "visits",
+        (false, 1) => "page",
+        (false, _) => "pages",
+    };
+    let title = format!("Remove {n} {what}?");
+    let words = if days { "Visits to these pages on other days stay. Kept links stay in their Spaces." } else { "Kept links stay in their Spaces." };
+    let to_remove = rows.to_vec();
     let remove = Button::new(l, "Remove")
         .size(btn)
         .primary()
         .danger()
         .press(move |s: &mut State, tx: &mut Tx| {
-            s.remove_history_urls(to_remove.clone());
+            s.remove_history_rows(&to_remove);
             tx.animated();
         })
         .key("history-confirm-remove");
-    (title, note(l, "Kept links stay in their Spaces."), vec![modal_cancel_btn(l, btn), remove])
+    (title, note(l, words), vec![modal_cancel_btn(l, btn), remove])
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1311,4 +1401,55 @@ pub fn seed_demo_scene(s: &mut State) {
         })
         .collect();
     s.use_history(crate::history_store::HistoryStore::in_memory(&pages));
+}
+
+/// The key and the row of the reference dataset's page `n`, from 1, on its first day.
+pub fn demo_row(n: i64) -> (String, Picked) {
+    let (url, title) = match n {
+        1 => ("https://fieldwork.press/the-dolomites-fieldwork", "The Dolomites — Fieldwork"),
+        _ => ("https://komoot.com/lago-di-braies-loop", "Lago di Braies loop"),
+    };
+    (format!("history-row-{n}-day-2026-12-13"), Picked { url: url.into(), title: title.into(), at: 0, day: LocalDate::new(2026, 12, 13) })
+}
+
+/// The first fold of [`seed_busy_scene`]: four pages of one site.
+pub const BUSY_FOLD: &str = "fold-20-1797174960-day-2026-12-13";
+
+/// A busier history over three Spaces, with runs of visits to one site.
+pub fn seed_busy_scene(s: &mut State) {
+    let jar = |s: &State, i: usize| s.b.spaces.iter().filter(|sp| !sp.private).nth(i).map(|sp| sp.jar).unwrap_or_default();
+    let (a, b, c) = (jar(s, 0), jar(s, 1), jar(s, 2));
+    let at = |day: i64, hh: u64, mm: u64| (LocalDate::new(2026, 12, 13).unwrap().sub_days(day).days_since_epoch() * 86_400) as u64 + hh * 3600 + mm * 60;
+    let visits = [
+        ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", at(0, 15, 42), a),
+        ("https://sbb.ch/bolzano", "Zürich HB to Bolzano", at(0, 15, 35), a),
+        ("https://komoot.com/braies", "Lago di Braies loop", at(0, 15, 28), a),
+        ("https://komoot.com/tre-cime", "Tre Cime di Lavaredo", at(0, 15, 24), a),
+        ("https://komoot.com/alta-via", "Alta Via 1", at(0, 15, 21), a),
+        ("https://komoot.com/seceda", "Seceda ridgeline", at(0, 15, 16), a),
+        ("https://notion.so/trip", "Trip notes · December", at(0, 15, 9), a),
+        ("https://figma.com/air", "Air · Component library", at(0, 10, 24), b),
+        ("https://developer.apple.com/hig", "Human Interface Guidelines", at(0, 10, 10), b),
+        ("https://developer.apple.com/lists", "Lists and tables", at(0, 10, 4), b),
+        ("https://fonts.google.com/inter", "Inter — Google Fonts", at(0, 9, 55), b),
+        ("https://forestis.it/rooms", "Forestis — Rooms and suites", at(1, 18, 54), a),
+        ("https://schgaguler.com/", "Hotel Schgaguler", at(1, 18, 43), a),
+        ("https://sbb.ch/brixen", "Train timetable to Brixen", at(1, 18, 24), a),
+        ("https://github.com/lointain/issues", "Lointain · Issues", at(1, 11, 16), b),
+        ("https://github.com/lointain/pull/190", "Right-click menus take the sidebar’s colour", at(1, 11, 12), b),
+        ("https://github.com/lointain/pull/189", "Show the agent pill alone", at(1, 11, 8), b),
+        ("https://notion.so/spatial", "Spatial browsing notes", at(1, 11, 3), b),
+        ("https://are.na/sidebar", "Sidebar patterns", at(1, 10, 52), c),
+        ("https://fieldwork.press/dolomites", "The Dolomites — Fieldwork", at(1, 9, 40), a),
+        ("https://komoot.com/tre-cime", "Tre Cime di Lavaredo", at(3, 13, 5), a),
+        ("https://komoot.com/alta-via", "Alta Via 1", at(3, 12, 48), a),
+        ("https://fieldwork.press/guide", "A guide to the Alps", at(3, 12, 23), a),
+        ("https://are.na/focus", "Designing for focus", at(8, 17, 11), c),
+        ("https://fonts.google.com/web", "Typography on the web", at(8, 17, 3), c),
+    ];
+    let mut store = crate::history_store::HistoryStore::in_memory(&[]);
+    for (url, title, at, jar) in visits.into_iter().rev() {
+        store.add_visit(url, title, at, jar);
+    }
+    s.use_history(store);
 }

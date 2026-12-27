@@ -1633,6 +1633,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history", |s| {
         demo_history(s);
     }),
+    // Back-to-back visits to one site are one line each; one of those lines is open.
+    ("history-folds", |s| {
+        demo_history(s);
+        history::seed_busy_scene(s);
+        s.history_ui.open_folds.insert(history::BUSY_FOLD.into());
+    }),
     ("history-private", |s| {
         demo_markers_private(s);
         history::seed_demo_scene(s);
@@ -1642,8 +1648,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-select", |s| {
         demo_history(s);
         s.history_ui.multi = true;
-        for (url, title) in [("https://fieldwork.press/the-dolomites-fieldwork", "The Dolomites — Fieldwork"), ("https://komoot.com/lago-di-braies-loop", "Lago di Braies loop")] {
-            s.history_ui.selected.insert(url.into(), history::Picked { title: title.into(), at: 0 });
+        for n in [1, 3] {
+            let (key, row) = history::demo_row(n);
+            s.history_ui.selected.insert(key, row);
         }
     }),
     ("history-custom-range", |s| {
@@ -1660,11 +1667,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("history-context", |s| {
         demo_history(s);
         s.history_ui.context = Some(history::RowContextMenu {
-            entries: vec![(
-                "https://fieldwork.press/the-dolomites-fieldwork".into(),
-                "The Dolomites — Fieldwork".into(),
-            )],
-            primary_url: "https://fieldwork.press/the-dolomites-fieldwork".into(),
+            rows: vec![history::demo_row(1).1],
+            on: history::demo_row(1).0,
+            more_visits: true,
             pos: [260.0, 178.0],
             row: None,
             keys: ListKeys::default(),
@@ -1700,6 +1705,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             "https://fieldwork.press/the-dolomites-fieldwork".into(),
             "The Dolomites — Fieldwork".into(),
         )];
+        s.history_ui.dragged = Some(history::demo_row(1).0);
         s.drag = Some(drag::Drag {
             at: Some([60.0, 834.0]),
             ..drag::Drag::history_at(1, drag::Spot::Space(work))
@@ -1711,6 +1717,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             "https://fieldwork.press/the-dolomites-fieldwork".into(),
             "The Dolomites — Fieldwork".into(),
         )];
+        s.history_ui.dragged = Some(history::demo_row(1).0);
         s.drag = Some(drag::Drag {
             at: Some([126.0, 210.0]),
             ..drag::Drag::history_at(1, drag::Spot::KeptGap(1))
