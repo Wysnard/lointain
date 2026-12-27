@@ -7,6 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[cfg(any(test, debug_assertions))]
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -35,6 +37,8 @@ pub struct AgentRows {
     seen: BTreeSet<FolderId>,
     /// Each clock in view as last drawn: the time and the line.
     drawn: BTreeMap<FolderId, (String, String)>,
+    /// Zero-allocation fingerprint of each drawn folder's inputs, to skip formatting on unchanged frames.
+    drawn_sig: BTreeMap<FolderId, u64>,
     /// The app's clock at the last frame: what the rows are drawn from.
     pub now_ms: u64,
     /// Questions already announced by a notice, or seen on their row.
@@ -100,7 +104,111 @@ fn host(s: &State, id: TabId) -> Option<String> {
     s.b.tab(id).map(|t| url::host(&t.url).unwrap_or_default())
 }
 
-/// The row of a live run over `f`; `None` for a folder with no run going.
+#[cfg(any(test, debug_assertions))]
+thread_local! {
+    static POLL_FORMATS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many times `poll` formatted a running folder's clock and status line on this thread (for perf_gate).
+pub fn poll_formats() -> u64 {
+    #[cfg(any(test, debug_assertions))]
+    {
+        POLL_FORMATS.with(Cell::get)
+    }
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        0
+    }
+}
+
+#[inline]
+fn count_poll_format() {
+    #[cfg(any(test, debug_assertions))]
+    POLL_FORMATS.with(|c| c.set(c.get() + 1));
+}
+
+/// Only the run's own tabs speak for it: `(count, last loading tab, newest tab)`.
+fn own_tabs_summary(s: &State, f: &Folder) -> (usize, Option<TabId>, Option<TabId>) {
+    let (mut own_len, mut loading_tab, mut newest_tab) = (0usize, None, None);
+    for t in s.runs.tabs_of(f.id) {
+        if f.tabs.contains(&t) {
+            own_len += 1;
+            newest_tab = Some(t);
+            if s.b.tab(t).is_some_and(|x| x.loading) {
+                loading_tab = Some(t);
+            }
+        }
+    }
+    (own_len, loading_tab, newest_tab)
+}
+
+fn running_line(s: &State, f: &Folder, log: &lointain_core::agent_run::RunLog, agent: &str, now: u64) -> (String, bool, bool) {
+    let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
+    let (line, said) = match (pressed, &log.said) {
+        (Some((label, _)), _) => (format!("Answered: “{label}”"), false),
+        (None, Some(words)) => (agent_row::quoted(agent, "", words), true),
+        (None, None) => {
+            let (own_len, loading_tab, newest_tab) = own_tabs_summary(s, f);
+            let loading = loading_tab.and_then(|t| host(s, t));
+            let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
+            let newest = newest_tab.and_then(|t| host(s, t));
+            // A task from the bar that has opened nothing yet is not idle: say what it is at.
+            match f.task.is_some() && own_len == 0 && loading.is_none() {
+                true if !crate::agent_task::started(s, f.id) => ("Starting…".into(), false),
+                true => (format!("{agent} is thinking"), false),
+                false => (agent_row::observed(agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own_len, newest.as_deref()), false),
+            }
+        }
+    };
+    (line, said, pressed.is_some())
+}
+
+/// Fingerprint of everything `running(s, f)` reads. Changes whenever the formatted elapsed time or
+/// status line could change (at most once per second at rest).
+pub(crate) fn running_fingerprint(s: &State, f: &Folder) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    if !f.agent_running() {
+        return None;
+    }
+    let log = s.runs.log(f.id)?;
+    let now = s.agent_rows.now_ms;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (age(now, log.started_ms) / 1000).hash(&mut h);
+    f.owner.as_ref().map(|o| o.agent.as_str()).hash(&mut h);
+    if let Some(q) = s.agent_rows.desk.on(f.id) {
+        1u8.hash(&mut h);
+        q.id.hash(&mut h);
+        q.text.hash(&mut h);
+        q.yes.hash(&mut h);
+        q.no.hash(&mut h);
+        q.armed(now).hash(&mut h);
+    } else {
+        0u8.hash(&mut h);
+    }
+    if let Some((label, _)) = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS) {
+        1u8.hash(&mut h);
+        label.hash(&mut h);
+    } else if let Some(words) = &log.said {
+        2u8.hash(&mut h);
+        words.hash(&mut h);
+    } else {
+        3u8.hash(&mut h);
+        let (own_len, loading_tab, newest_tab) = own_tabs_summary(s, f);
+        own_len.hash(&mut h);
+        loading_tab.and_then(|t| s.b.tab(t).map(|x| x.url.as_str())).hash(&mut h);
+        newest_tab.and_then(|t| s.b.tab(t).map(|x| x.url.as_str())).hash(&mut h);
+        if let Some((verb, tab, at)) = log.last {
+            (now.saturating_sub(at) < agent_row::ACTIVITY_MS).hash(&mut h);
+            std::mem::discriminant(&verb).hash(&mut h);
+            s.b.tab(tab).map(|x| x.url.as_str()).hash(&mut h);
+        }
+        if f.task.is_some() && own_len == 0 && loading_tab.is_none() {
+            crate::agent_task::started(s, f.id).hash(&mut h);
+        }
+    }
+    Some(h.finish())
+}
+
 pub fn running(s: &State, f: &Folder) -> Option<Running> {
     if !f.agent_running() {
         return None;
@@ -108,26 +216,9 @@ pub fn running(s: &State, f: &Folder) -> Option<Running> {
     let log = s.runs.log(f.id)?;
     let agent = name(f);
     let now = s.agent_rows.now_ms;
-    // Only the run's own tabs speak for it: a tab the person dragged in is theirs.
-    let own: Vec<TabId> = s.runs.tabs_of(f.id).filter(|t| f.tabs.contains(t)).collect();
-    let pressed = s.agent_rows.answered.get(&f.id).filter(|(_, at)| now < at + ANSWERED_MS);
-    let (line, said) = match (pressed, &log.said) {
-        (Some((label, _)), _) => (format!("Answered: “{label}”"), false),
-        (None, Some(words)) => (agent_row::quoted(&agent, "", words), true),
-        (None, None) => {
-            let loading = own.iter().rev().find(|&&t| s.b.tab(t).is_some_and(|x| x.loading)).and_then(|&t| host(s, t));
-            let last = log.last.and_then(|(verb, tab, at)| Some((verb, host(s, tab)?, now.saturating_sub(at))));
-            let newest = own.last().and_then(|&t| host(s, t));
-            // A task from the bar that has opened nothing yet is not idle: say what it is at.
-            match f.task.is_some() && own.is_empty() && loading.is_none() {
-                true if !crate::agent_task::started(s, f.id) => ("Starting…".into(), false),
-                true => (format!("{agent} is thinking"), false),
-                false => (agent_row::observed(&agent, loading.as_deref(), last.as_ref().map(|(v, h, a)| (*v, h.as_str(), *a)), own.len(), newest.as_deref()), false),
-            }
-        }
-    };
+    let (line, said, answered) = running_line(s, f, log, &agent, now);
     let question = s.agent_rows.desk.on(f.id).map(|q| Ask { id: q.id, line: agent_row::quoted(&agent, " asks", &q.text), yes: q.yes.clone(), no: q.no.clone(), armed: q.armed(now) });
-    Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered: pressed.is_some(), question })
+    Some(Running { time: agent_row::elapsed(age(now, log.started_ms)), line, said, answered, question })
 }
 
 /// Whether the buttons of the run over `fid` take a press at `clock`. They can appear right where a
@@ -426,6 +517,9 @@ fn can_answer_see(s: &State, fid: FolderId) -> bool {
 
 /// Starts each question's wait when its buttons are on screen, and says whether any came to life.
 fn watch_buttons(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
+    if s.agent_rows.desk.is_empty() && s.agent_rows.armed.is_empty() {
+        return false;
+    }
     let open: Vec<FolderId> = s.agent_rows.desk.folders().collect();
     let mut armed = BTreeSet::new();
     for fid in open {
@@ -446,6 +540,9 @@ fn watch_buttons(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
 
 /// Counts the wait of the buttons that took a question's place, and says whether any is over.
 fn watch_vacated(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
+    if s.agent_rows.vacated.is_empty() {
+        return false;
+    }
     let before = s.agent_rows.vacated.len();
     s.agent_rows.vacated.retain(|_, since| {
         let over = *since.get_or_insert(now) + agent_row::ANSWER_GUARD_MS;
@@ -467,6 +564,7 @@ pub fn row_reachable(s: &State, fid: FolderId) -> bool {
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if s.runs.is_empty() && s.agent_rows.desk.is_empty() && s.agent_rows.vacated.is_empty() {
         s.agent_rows.drawn.clear();
+        s.agent_rows.drawn_sig.clear();
         s.agent_rows.seen.clear();
         s.agent_rows.buttons.clear();
         s.agent_rows.armed.clear();
@@ -479,12 +577,15 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut wake: Option<u64> = s.agent_rows.desk.next_deadline_ms().map(|d| d.saturating_sub(now));
     let soonest = |wake: &mut Option<u64>, ms: u64| *wake = Some(wake.map_or(ms, |w| w.min(ms)));
 
-    let mut drawn = BTreeMap::new();
-    let in_sight: Vec<FolderId> = s.b.current().folders.iter().map(|f| f.id).collect();
-    for fid in in_sight {
-        let Some(f) = s.b.current().folder(fid) else { continue };
-        let Some(row) = running(s, f) else { continue };
+    let mut active_count = 0usize;
+    let mut updates: Vec<(FolderId, u64, (String, String))> = Vec::new();
+    for f in &s.b.current().folders {
+        if !f.agent_running() {
+            continue;
+        }
+        let fid = f.id;
         let Some(log) = s.runs.log(fid) else { continue };
+        active_count += 1;
         soonest(&mut wake, agent_row::elapsed_changes_in(age(now, log.started_ms)));
         if let Some((_, _, at)) = log.last
             && log.said.is_none()
@@ -497,12 +598,39 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         {
             soonest(&mut wake, at + ANSWERED_MS - now);
         }
-        let shown = (row.time, row.question.map_or(row.line, |q| q.line));
-        // A clock newly in view was drawn with what it says now.
-        changed |= s.agent_rows.drawn.get(&fid).is_some_and(|was| *was != shown);
-        drawn.insert(fid, shown);
+        let sig = running_fingerprint(s, f).unwrap_or(0);
+        if s.agent_rows.drawn_sig.get(&fid) == Some(&sig) {
+            continue;
+        }
+        count_poll_format();
+        let time = agent_row::elapsed(age(now, log.started_ms));
+        let agent = name(f);
+        let line = match s.agent_rows.desk.on(fid) {
+            Some(q) => agent_row::quoted(&agent, " asks", &q.text),
+            None => running_line(s, f, log, &agent, now).0,
+        };
+        match s.agent_rows.drawn.get(&fid) {
+            Some(was) if was.0 == time && was.1 == line => {
+                updates.push((fid, sig, (time, line)));
+            }
+            Some(_) => {
+                changed = true;
+                updates.push((fid, sig, (time, line)));
+            }
+            None => {
+                // A clock newly in view was drawn with what it says now.
+                updates.push((fid, sig, (time, line)));
+            }
+        }
     }
-    s.agent_rows.drawn = drawn;
+    for (fid, sig, shown) in updates {
+        s.agent_rows.drawn_sig.insert(fid, sig);
+        s.agent_rows.drawn.insert(fid, shown);
+    }
+    if s.agent_rows.drawn.len() != active_count {
+        s.agent_rows.drawn.retain(|fid, _| s.b.current().folder(*fid).is_some_and(|f| f.agent_running() && s.runs.log(*fid).is_some()));
+        s.agent_rows.drawn_sig.retain(|fid, _| s.agent_rows.drawn.contains_key(fid));
+    }
     changed |= watch_buttons(s, now, &mut wake);
     changed |= watch_vacated(s, now, &mut wake);
     changed |= announce(s, now, &mut wake);
@@ -514,6 +642,9 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 
 /// A question in another Space gets one quiet notice. In this one, its pill has it.
 fn announce(s: &mut State, now: u64, wake: &mut Option<u64>) -> bool {
+    if s.agent_rows.desk.is_empty() {
+        return false;
+    }
     const SETTLE_MS: u64 = 300;
     let mut said = false;
     let open: Vec<FolderId> = s.agent_rows.desk.folders().collect();

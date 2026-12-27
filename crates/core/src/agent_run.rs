@@ -203,6 +203,10 @@ impl Runs {
     /// brought back by an Undo, a restore or an archive), so it waits for the person, as a
     /// session restored after a quit does. Returns whether anything changed.
     pub fn settle(&self, b: &mut Browser) -> bool {
+        let any = b.spaces.iter().any(|sp| sp.folders.iter().any(|f| f.agent_running() && !self.owns(f.id)));
+        if !any {
+            return false;
+        }
         let orphans: Vec<(crate::model::SpaceId, FolderId)> = b
             .spaces
             .iter()
@@ -212,6 +216,11 @@ impl Runs {
             let _ = b.hand_back_folder(sp, fid);
         }
         !orphans.is_empty()
+    }
+
+    /// The folders with live runs.
+    pub fn folders(&self) -> impl Iterator<Item = FolderId> + '_ {
+        self.tokens.values().copied()
     }
 
     /// How many runs are live.

@@ -392,3 +392,107 @@ fn toast_expires_then_idles_with_zero_redraws_and_zero_host_calls() {
     assert_eq!(r.sent.len(), sent, "120 idle frames after toast expiry sent commands");
     assert_eq!(r.host.len(), host, "120 idle frames after toast expiry made host calls");
 }
+
+/// A settled (answered) agent pill at rest asks for 0 redraws and sends 0 Chromium/host calls.
+#[test]
+fn an_idle_settled_agent_pill_does_no_work() {
+    let (mut rt, replay) = page_open();
+    let sp = rt.state.b.active_space;
+    let fid = rt.state.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    rt.state.runs.start(fid, &[7; 32]);
+    rt.state.end_run(fid);
+    lointain::agent_pill::ended(&mut rt.state, fid);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(lointain::agent_pill::card_open(&rt.state), "settled ending shows on its card");
+
+    let (sent, host) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let before = redraws();
+    for _ in 0..120 {
+        if planted() {
+            rt.state.reload_files = true;
+        }
+        rt.frame(1.0 / 120.0);
+    }
+    let r = replay.borrow();
+    assert_eq!(redraws() - before, 0, "120 idle frames with a settled agent pill asked for {} redraws", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "120 idle frames with a settled agent pill sent commands");
+    assert_eq!(r.host.len(), host, "120 idle frames with a settled agent pill made host calls");
+}
+
+/// Unrelated redraws must hit the agent pill's `rune::memo` caches (0 view rebuilds), and
+/// same-second polls must hit `agent_rows`'s fingerprint cache (0 status/clock reformats).
+/// Planted regression: `LOINTAIN_PERF_GATE_PLANT=pill-memo` busts the memo keys and fails this test.
+#[test]
+fn agent_pill_memo_and_poll_skip_unchanged_work() {
+    // 1. Open card view memos survive 100 unrelated redraws with 0 rebuilds.
+    {
+        let open_card = true;
+        let mut s = State::demo();
+        let sp = s.b.active_space;
+        let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+        s.runs.start(fid, &[7; 32]);
+        s.pills.begin(sp, fid);
+        s.bar_inline = false;
+        s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+        let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
+        rt.set_paint_keep_copies(true);
+        rt.frame(0.0);
+        rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+        for _ in 0..24 {
+            rt.update(|s, tx| {
+                let clock = tx.clock();
+                lointain::agent_pill::poll(s, clock, tx);
+                tx.live_only();
+            });
+            rt.frame(1.0 / 60.0);
+        }
+        rt.update(|_, tx| tx.instant());
+        rt.frame(1.0 / 60.0);
+        rt.update(|_, tx| tx.instant());
+        rt.frame(1.0 / 60.0);
+        let builds_before = lointain::agent_pill::view_builds();
+        for _ in 0..100 {
+            rt.update(|_, tx| tx.instant());
+            rt.frame(1.0 / 60.0);
+        }
+        let builds = lointain::agent_pill::view_builds() - builds_before;
+        // Strict/warn memo verification intentionally rebuilds every memo on every frame to diff it.
+        let verifying_memo = std::env::var("RUNE_VERIFY_MEMO")
+            .ok()
+            .is_some_and(|v| !v.is_empty() && !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"));
+        if !verifying_memo {
+            assert_eq!(builds, 0, "open_card={open_card}: 100 unrelated redraws rebuilt the agent pill {builds} times");
+        }
+    }
+
+    // 2. Polling a running agent 100 frames within the same second reformats 0 times after frame 1.
+    let mut s = State::demo();
+    let sp = s.b.active_space;
+    let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    s.runs.start(fid, &[7; 32]);
+    s.pills.begin(sp, fid);
+    let mut rt = Runtime::new(s, lointain::agent_pill::overlay_view, (700.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|s, tx| {
+        lointain::agent_rows::poll(s, 1.0, tx);
+        lointain::agent_pill::poll(s, 1.0, tx);
+        tx.live_only();
+    });
+    let formats_before = lointain::agent_rows::poll_formats();
+    rt.update(|s, tx| {
+        for i in 1..=100 {
+            let clock = 1.0 + (i as f64) * 0.005; // stays within [1.0s, 1.5s]
+            lointain::agent_rows::poll(s, clock, tx);
+            lointain::agent_pill::poll(s, clock, tx);
+        }
+        tx.live_only();
+    });
+    let formats = lointain::agent_rows::poll_formats() - formats_before;
+    assert_eq!(formats, 0, "100 same-second polls reformatted the running agent {formats} times");
+}
+
