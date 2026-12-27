@@ -247,6 +247,7 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::DismissToast => &CLOSE,
         Action::ToastAction => &RETURN,
         Action::CheckForUpdates => &DOWNLOAD,
+        Action::Feedback => &PENCIL,
         Action::Quit => &POWER,
     }
 }

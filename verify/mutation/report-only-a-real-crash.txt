@@ -1,0 +1,21 @@
+$ sh verify/cargo-test.sh -q -p lointain -p lointain-core --lib report::tests
+mutate report-only-a-real-crash
+files crates/core/src/report.rs, crates/app/src/report.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    crates/core/src/report.rs:223  edit: another run's panic counts. exit 101
+  killed    crates/core/src/report.rs:224  edit: another process's crash counts. exit 101
+  killed    crates/core/src/report.rs:225  edit: a force quit is called a crash. exit 101
+  killed    crates/app/src/report.rs:127  edit: an old crash file counts. exit 101
+  killed    crates/app/src/report.rs:357  edit: a quit leaves the mark of a run. exit 101
+  killed    crates/app/src/report.rs:491  edit: a panic it lived through counts at the next start. exit 101

@@ -50,6 +50,7 @@ pub mod page_menu;
 pub mod poke;
 pub mod private;
 pub mod recovery;
+pub mod report;
 pub mod selection_drag;
 pub mod settings;
 pub mod shelf;
@@ -138,6 +139,9 @@ fn root(s: &State, cx: &mut Cx<State>) -> El {
             stack = stack.child(layer.absolute(0.0, 0.0));
         }
         if let Some(layer) = agent_pill::inline_layer(s, cx) {
+            stack = stack.child(layer.absolute(0.0, 0.0));
+        }
+        if let Some(layer) = report::inline_layer(s, cx) {
             stack = stack.child(layer.absolute(0.0, 0.0));
         }
         // Always there, so that a notice leaving is still cut where it came from.
@@ -329,7 +333,7 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     match o {
         Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
-        Overlay::Toast | Overlay::NavHistory | Overlay::Agent => w.set_color_scheme(of(chrome_dark)),
+        Overlay::Toast | Overlay::NavHistory | Overlay::Agent | Overlay::Report => w.set_color_scheme(of(chrome_dark)),
         _ => {}
     }
 }
@@ -444,6 +448,7 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
         (Overlay::Quick, s.quick_window_rect.is_some() || s.quick_preview.is_some()),
         (Overlay::NavHistory, s.nav_history.overlay_rect.is_some() || s.nav_history.is_visible()),
         (Overlay::Agent, s.pills.overlay_rect.is_some()),
+        (Overlay::Report, s.reports.overlay_rect.is_some()),
     ];
     let mut earliest = f64::INFINITY;
     for (o, is_active) in active {
@@ -567,6 +572,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
+        if let Some(word) = report::word(&e) {
+            s.reports.note(s.b.private_space().is_some(), word);
+        }
         changed |= s.on_engine(e, tx);
     }
     if s.engine.flush_pending() {
@@ -598,6 +606,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= agent_rows::poll(s, clock, tx);
     changed |= agent_task::poll(s, clock, tx);
     changed |= agent_pill::poll(s, clock, tx);
+    changed |= report::poll(s, tx);
     changed |= poke::poll(s, tx);
     changed |= find::poll(s);
     changed |= suggest::poll(s);
@@ -703,6 +712,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_hover_overlay(s, tx);
     link_status::place_overlay(s, tx);
     changed |= place_agent(s, tx);
+    changed |= place_report(s, tx);
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     s.save_session();
@@ -726,6 +736,7 @@ pub fn on_quit(s: &mut State, _tx: &mut Tx) {
     ipc::stop_server();
     agent_rows::quit(s);
     agent_task::quit(s);
+    s.reports.quit(&s.dir);
     // The save thread ends with the process: what changed in the last half second goes now.
     s.save_session();
     if let Some(saver) = &s.saver {
@@ -836,6 +847,7 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
         (Overlay::Toast, &s.toast_window),
         (Overlay::NavHistory, &s.nav_history.overlay_window),
         (Overlay::Agent, &s.pills.window),
+        (Overlay::Report, &s.reports.window),
     ] {
         if let Some(w) = w {
             apply_overlay_scheme(o, w, dark, chrome_dark);
@@ -1114,11 +1126,49 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     s.pills.overlay_rect != was
 }
 
+/// The report's card, in the page's corner. True when its window changed: it is drawn again.
+fn place_report(s: &mut State, tx: &mut Tx) -> bool {
+    let was = s.reports.overlay_rect;
+    let want = (!s.bar_inline).then(|| report::overlay_rect(s, card_rect(s, s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1])))).flatten();
+    if want.is_some() {
+        ensure_overlay(s, Overlay::Report, tx);
+    }
+    // As for the agent's window, Rune may have it ignore the mouse once it is placed.
+    let deaf = s.reports.attached && s.reports.window.as_ref().and_then(|w| w.window_number()).is_some_and(|n| s.engine.ignores_mouse(n));
+    if want != was || (want.is_some() && !s.reports.attached) || deaf {
+        let raise = !s.reports.attached;
+        let shown = match &s.reports.window {
+            Some(w) => overlay::show_agent(s.engine.as_mut(), w, want, raise), // sweep: allow, needs the report's overlay window, which a headless run has none of
+            None => false,
+        };
+        s.reports.attached = want.is_some() && shown;
+        if shown || want.is_none() {
+            s.reports.overlay_rect = want;
+        }
+        // Raised over the page, it is over the bar and the menus too: they go back on top.
+        if raise
+            && s.reports.attached
+            && want_bar_overlay(s)
+            && let Some(n) = s.bar_window.as_ref().and_then(|w| w.window_number())
+        {
+            s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the report's overlay window, which a headless run has none of
+        }
+    }
+    if s.reports.attached
+        && let Some(n) = s.reports.window.as_ref().and_then(|w| w.window_number())
+        && report::asks_for_keys(s)
+    {
+        s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the report's overlay window, which a headless run has none of
+    }
+    s.reports.overlay_rect != was
+}
+
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
     let active_want = if s.visible_toast().is_some() && !s.bar_inline && !s.welcome.open {
         let laid = s.slot.unwrap_or([0.0, 0.0, WINDOW.0, WINDOW.1]);
         let mut card = card_rect(s, laid);
         card[3] -= agent_pill::clearance_at(s, clock);
+        card[2] -= report::beside(s, card[2]);
         if agent_pill::growing(s) {
             tx.wake_after(Duration::ZERO);
         }
@@ -1192,6 +1242,7 @@ fn mark_overlays_unattached(s: &mut State) {
         s.drag_overlay_attached = false;
     }
     s.pills.attached = false;
+    s.reports.attached = false;
     if s.preview_overlay_rect.is_some() {
         s.preview_overlay_rect = None;
     }
@@ -1559,11 +1610,12 @@ pub enum Overlay {
     Quick,
     NavHistory,
     Agent,
+    Report,
 }
 
 impl Overlay {
     /// Every overlay window, in the order `main` makes them.
-    pub const ALL: [Overlay; 10] = [
+    pub const ALL: [Overlay; 11] = [
         Overlay::Bar,
         Overlay::Drag,
         Overlay::Hover,
@@ -1574,6 +1626,7 @@ impl Overlay {
         Overlay::Quick,
         Overlay::NavHistory,
         Overlay::Agent,
+        Overlay::Report,
     ];
 
     /// Its window spec, from the factory below (each says why its window is set up that way).
@@ -1589,6 +1642,7 @@ impl Overlay {
             Overlay::Quick => quick_window(),
             Overlay::NavHistory => nav_history_window(),
             Overlay::Agent => agent_window(),
+            Overlay::Report => report_window(),
         }
     }
 
@@ -1630,6 +1684,7 @@ impl Overlay {
                 hidden_panel(nav_history::PANEL_RADIUS),
             ),
             Overlay::Agent => (overlay::AGENT_KEY, "Lointain agent", (420.0, 42.0), hidden_panel(agent_pill::RADIUS)),
+            Overlay::Report => (overlay::REPORT_KEY, "Lointain report", (report::WIDTH, 160.0), hidden_panel(report::RADIUS)),
         }
     }
 
@@ -1653,6 +1708,7 @@ impl Overlay {
             Overlay::Quick => (&mut s.quick_window, Some(&mut s.quick_excluded)),
             Overlay::NavHistory => (&mut s.nav_history.overlay_window, Some(&mut s.nav_history.overlay_excluded)),
             Overlay::Agent => (&mut s.pills.window, Some(&mut s.pills.excluded)),
+            Overlay::Report => (&mut s.reports.window, Some(&mut s.reports.excluded)),
         }
     }
 }
@@ -1732,6 +1788,11 @@ pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
 /// field, does (`agent_pill::take_keys`).
 pub fn agent_window() -> rune::SharedWindowSpec<State> {
     Overlay::Agent.window(agent_pill::overlay_view).on_key(on_key).on_focus(agent_pill::on_focus)
+}
+
+/// The report's card in the page's corner: a non-activating panel, as the agent's is.
+pub fn report_window() -> rune::SharedWindowSpec<State> {
+    Overlay::Report.window(report::overlay_view).on_key(report::on_window_key).on_focus(report::on_focus)
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
@@ -1896,6 +1957,7 @@ mod overlay_window_tests {
                 hidden().macos(|m| m.nonactivating_panel(true).corner_radius(nav_history::PANEL_RADIUS).shadow(true))
             }
             Overlay::Agent => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(agent_pill::RADIUS).shadow(true)),
+            Overlay::Report => hidden().macos(|m| m.nonactivating_panel(true).corner_radius(report::RADIUS).shadow(true)),
         }
     }
 
@@ -1914,7 +1976,7 @@ mod overlay_window_tests {
             assert_eq!(options.resizable, o == Overlay::Quick, "{o:?}");
             assert_eq!(options.min_size, Some(if o == Overlay::Quick { (360.0, 320.0) } else { (0.0, 0.0) }), "{o:?}");
             let panel = format!("{options:?}").contains("nonactivating_panel: true");
-            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent), "{o:?}");
+            assert_eq!(panel, matches!(o, Overlay::Bar | Overlay::Toast | Overlay::Peek | Overlay::NavHistory | Overlay::Agent | Overlay::Report), "{o:?}");
             // Every field, the macOS ones (panel, corner radius, shadow) included.
             assert_eq!(format!("{options:?}"), format!("{expected:?}"), "{o:?}: overlay options");
         }

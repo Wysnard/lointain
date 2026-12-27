@@ -148,6 +148,8 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent dist/Lointain.app "$archive"
           sha=$(shasum -a 256 "$archive" | awk '{print $1}')
           printf '%s  %s\n' "$sha" "$(basename "$archive")" > "${archive}.sha256"
+          # For reading crash reports of this version (scripts/reports.sh decode).
+          ditto -c -k --keepParent dist/Lointain.dSYM "dist/Lointain-${VERSION}-arm64.dSYM.zip"
           echo "archive=${archive}" >> "$GITHUB_OUTPUT"
           echo "sha256=${sha}" >> "$GITHUB_OUTPUT"
 
@@ -186,7 +188,7 @@ jobs:
           ARCHIVE: ${{ steps.pkg.outputs.archive }}
           APPCAST_GENERATED: ${{ steps.appcast.outputs.generated }}
         run: |
-          assets=("$ARCHIVE" "${ARCHIVE}.sha256")
+          assets=("$ARCHIVE" "${ARCHIVE}.sha256" "dist/Lointain-${VERSION}-arm64.dSYM.zip")
           if [[ "$APPCAST_GENERATED" == "true" ]]; then
             assets+=("dist/appcast.xml")
           fi

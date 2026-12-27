@@ -374,7 +374,7 @@ impl State {
                 if self.engine.page_is_key(k) && crate::sidebar_keys::page_took_keys(self, tx) {
                     return false;
                 }
-                if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) && crate::agent_pill::page_took_keys(self, tx) {
+                if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) && (crate::agent_pill::page_took_keys(self, tx) || crate::report::page_took_keys(self, tx)) {
                     return true;
                 }
                 // The bar covers the page, so a page taking focus while it is open is Chromium

@@ -35,6 +35,8 @@
 #  18. the same task's pill: over the page without the keys, moved where it is put, opened, and open for a
 #      question; the presses that look go through, the ones that book, pay or delete wait for a
 #      yes; what is added while it works reaches it
+#  19. after a crash the next start offers a report over the page, and what is sent is the crash's own
+#      stack and no address; after a force quit and after a quit it offers nothing
 # What needs focus (real keys into the page, the bar holding while the app starts) is in
 # scripts/check-live-focus.sh. What a replay or a trace already proves is not repeated here
 # (crates/app/tests/engine_replay/, scripts/check-traces.sh): pages, titles, navigation, find,
@@ -498,8 +500,56 @@ run_18() {
   if [ "$(grep -c 'just added to your task: .*only with parking' "$said")" = 1 ]; then ok "what was added reached the agent, once"; else bad "added words: $(grep -c 'only with parking' "$said")"; fi
 }
 
+run_19() {
+  echo "run 19: a crash is offered as a report at the next start, a force quit is not"
+  rm -rf "$home"; mkdir -p "$home"
+  local port srv took="$out/report-took" pid
+  : >"$took"
+  python3 -I -c '
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(b"<title>My diary</title>secret page")
+    def do_POST(self): open(sys.argv[1], "ab").write(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(201); self.end_headers()
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H); print(s.server_port, flush=True); s.serve_forever()' "$took" >"$out/report-port" 2>/dev/null &
+  srv=$!; disown $srv
+  for _ in $(seq 40); do [ -s "$out/report-port" ] && break; sleep 0.1; done
+  port=$(cat "$out/report-port")
+  # Not `launch`: these two end by a crash and by a force quit, with no last line.
+  end_badly() { # POKE [SECS before kill -9]
+    LOINTAIN_HOME="$home" LOINTAIN_MUTE=1 LOINTAIN_MOCK_KEYCHAIN=1 LOINTAIN_BACKGROUND=1 LOINTAIN_POKE="$1" LOINTAIN_OPEN="http://127.0.0.1:$port/diary" "$bin" >"$out/run-19-ended.log" 2>&1 &
+    pid=$!; disown $pid; echo "$pid" >>"$out/apps"
+    if [ -n "${2:-}" ]; then sleep "$2"; kill -9 "$pid" 2>/dev/null; fi
+    for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  }
+  export LOINTAIN_REPORTS_URL="http://127.0.0.1:$port/reports"
+  local reports="$HOME/Library/Logs/DiagnosticReports" waited=0
+  touch "$out/run-19-before"
+  end_badly "4:crash-plant"
+  # macOS writes its file in seconds, or minutes when the Mac is busy: the app waits, a check can't.
+  until grep -lq "\"pid\" : $pid," $(find "$reports" -name 'lointain-*.ips' -newer "$out/run-19-before" 2>/dev/null) /dev/null || [ $((waited += 1)) -gt 180 ]; do sleep 1; done
+  LOINTAIN_SHOTS="$out/shots" launch 24 "12:report?,12.2:report-read,13:report?,13.1:shot=report,13.3:report-write=it went,13.5:report-send,16:report?"
+  local said; said=$(grep -F '[poke] report ' "$log")
+  if sed -n 1p <<<"$said" | grep -q 'Crash reading=false.*window=Some.*shown=true'; then ok "after a crash, a report is offered over the page"; else bad "not offered: $(sed -n 1p <<<"$said")"; fi
+  if sed -n 2p <<<"$said" | grep -q 'reading=true.*shown=true'; then ok "the whole text can be read in it"; else bad "not opened: $(sed -n 2p <<<"$said")"; fi
+  if sed -n 3p <<<"$said" | grep -q 'card=None'; then ok "sent, it goes away"; else bad "still there: $(sed -n 3p <<<"$said")"; fi
+  if python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1])); t = r["text"]
+assert set(r) == {"kind", "note", "email", "text"} and r["kind"] == "crash" and r["note"] == "it went", r
+assert "EXC_CRASH SIGABRT" in t and "lointain + 0x" in t and "page loaded" in t, t
+assert not any(w in t for w in ("127.0.0.1", "diary", "/Users/", "secret", sys.argv[2])), t' "$took" "$(id -un)"; then ok "it holds the crash, its stack and the last minutes, and no address, title, folder or name"; else bad "what was sent: $(head -c 600 "$took")"; fi
+  launch 12 "11:report?"
+  if grep -qF 'card=None' "$log"; then ok "after a quit, nothing is offered"; else bad "offered after a quit: $(grep -F '[poke] report' "$log")"; fi
+  end_badly "60:quit" 5
+  launch 12 "11:report?"
+  if grep -qF 'card=None' "$log"; then ok "after a force quit, nothing is offered"; else bad "offered after a force quit: $(grep -F '[poke] report' "$log")"; fi
+  unset LOINTAIN_REPORTS_URL
+  kill $srv 2>/dev/null
+}
+
 # Longest first, so the slow runs do not start last.
-order="18 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
+order="18 19 17 16 15 13 14 6 8 11 7 12 10 1 5 2 4 3 9"
 jobs=${LOINTAIN_CHECK_JOBS:-4}
 # LOINTAIN_CHECK_ONLY="17 18": those runs alone, while working on what they check.
 order=${LOINTAIN_CHECK_ONLY:-$order}
@@ -526,7 +576,7 @@ running() { local n=0 p; for p in ${pids[@]+"${pids[@]}"}; do kill -0 "$p" 2>/de
 for site in https://www.gnu.org/ https://en.wikipedia.org/ https://expired.badssl.com/ http://http.badssl.com/ https://news.ycombinator.com/; do
   curl -sk -o /dev/null --max-time 8 "$site" || echo "note: $site does not answer now; the checks that visit it may fail for that reason (not the app)"
 done
-echo "18 checks, $jobs at a time (about 60 s); each prints its report when all are done"
+echo "19 checks, $jobs at a time (about 60 s); each prints its report when all are done"
 exec 3>&2
 for n in $order; do
   while [ "$(running)" -ge "$jobs" ]; do sleep 0.2; done
@@ -545,4 +595,4 @@ fails=$(cat "$out"/[0-9]*.out | grep -c '^  FAIL')
 for n in $(tr " " "\n" <<<"$order" | sort -n); do [ -f "$out/$n.done" ] || fails=$((fails + 1)); done
 
 echo
-if [ "$fails" -eq 0 ]; then echo "all live checks passed (18 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "all live checks passed (19 checks, $runs launches, no focus taken, no window shown)"; else echo "$fails live check(s) failed"; exit 1; fi

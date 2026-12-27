@@ -1,0 +1,14 @@
+[
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "                    (c.sending, c.problem) = (false, Some(why));",
+  "replace": "                    let _ = &why; c.problem = None;",
+  "why": "a failed send never ends"
+ },
+ {
+  "file": "crates/app/src/report.rs",
+  "find": "        s.reports.answer = None;\n        changed = true;\n        match answer {",
+  "replace": "        s.reports.answer = None;\n        changed = true;\n        if answer.is_err() { return changed; }\n        match answer {",
+  "why": "a failure is dropped"
+ }
+]

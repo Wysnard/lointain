@@ -283,6 +283,40 @@ mark = "recovery-content-5"
 note = "A crashed page takes only its own tab with it. Reload brings it back."
 
 [[journey.row]]
+name = "Say what went wrong"
+from = "Open the command bar"
+
+[[journey.row.step]]
+name = "After a crash"
+scene = "report-crash"
+mark = "report-card"
+note = "The tabs are back, and a card in the corner is ready to report the crash. What is sent is named, words and an email address are up to the person, and browsing goes on beside it."
+
+[[journey.row.step]]
+name = "Read it all"
+scene = "report-read"
+mark = "report-text"
+note = "The very text that is sent, in a block that scrolls to its last line: no page address, no title, nothing typed in a page."
+
+[[journey.row.step]]
+name = "It did not go"
+scene = "report-failed"
+mark = "report-problem"
+note = "With no connection the words stay in the card, to send again."
+
+[[journey.row.step]]
+name = "Send feedback"
+scene = "report-feedback"
+mark = "report-card"
+note = "The same card, from the command bar or Settings: something broken, or an idea."
+
+[[journey.row.step]]
+name = "Report it later"
+scene = "report-feedback-crash"
+mark = "report-kind-crash"
+note = "Closed, it is not lost: until Lointain quits, the crash is one of the things feedback can be about."
+
+[[journey.row]]
 name = "Ask your agent"
 from = "An empty tab"
 
@@ -1140,6 +1174,9 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "pdf-tab" = ["pdf-tab-private"]
 "site-info" = ["site-info-work", "site-info-private", "site-info-right"]
 "site-info-data" = ["site-info-data-cleared", "site-info-private-data"]
+"report-read" = ["report-read-long"]
+"report-crash" = ["report-page"]
+"report-feedback" = ["report-private"]
 "recovery-unavailable" = ["recovery-split", "recovery-focused", "recovery-private"]
 "ask-bar" = ["ask-bar-private"]
 "bar-tab-search" = ["bar-tab-search-private"]

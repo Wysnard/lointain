@@ -363,6 +363,7 @@ tabs.sleep_others    Sleep other tabs
 toast.dismiss        Dismiss notification
 toast.action         Run notification action
 app.check_updates    Check for updates
+app.feedback         Send feedback
 app.quit             Quit Lointain
 stderr:
 
@@ -605,6 +606,10 @@ stdout:
   {
     "id": "app.check_updates",
     "title": "Check for updates"
+  },
+  {
+    "id": "app.feedback",
+    "title": "Send feedback"
   },
   {
     "id": "app.quit",
@@ -1448,6 +1453,7 @@ split.end              (unbound)      Separate split tabs
 tabs.sleep_others      (unbound)      Sleep other tabs
 toast.action           (unbound)      Run notification action
 app.check_updates      (unbound)      Check for updates
+app.feedback           (unbound)      Send feedback
 app.quit               (unbound)      Quit Lointain
 stderr:
 
@@ -2073,6 +2079,12 @@ stdout:
     "glyphs": "",
     "id": "app.check_updates",
     "title": "Check for updates"
+  },
+  {
+    "chords": [],
+    "glyphs": "",
+    "id": "app.feedback",
+    "title": "Send feedback"
   },
   {
     "chords": [],

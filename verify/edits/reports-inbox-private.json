@@ -1,0 +1,50 @@
+[
+ {
+  "file": "inbox/src/index.js",
+  "find": "if (!env.READ_KEY) return false;",
+  "replace": "if (!env.READ_KEY) return true;",
+  "why": "with no key set, anyone reads"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "return a.reduce((diff, x, i) => diff | (x ^ b[i]), 0) === 0;",
+  "replace": "return true;",
+  "why": "any key reads"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "if (!(await env.SENDER.limit({ key: from })).success)",
+  "replace": "if (false)",
+  "why": "no limit for one sender"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "put.meta.changes ? json({ ok: true }, 201) : no(429",
+  "replace": "true ? json({ ok: true }, 201) : no(429",
+  "why": "the day's limit is not told"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "if (size > MAX_BODY) return null;",
+  "replace": "",
+  "why": "any size is taken"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "r[part].length > max",
+  "replace": "false",
+  "why": "any length is stored"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "!KINDS.includes(r?.kind)",
+  "replace": "!r",
+  "why": "any kind is stored"
+ },
+ {
+  "file": "inbox/src/index.js",
+  "find": "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)\").bind(`-${KEEP_DAYS} days`)",
+  "replace": "strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)\").bind(`-9000 days`)",
+  "why": "old reports stay"
+ }
+]

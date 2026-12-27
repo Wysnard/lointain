@@ -74,6 +74,7 @@ crates/ui      Shared Air design tokens, icons, sidebar, and command bar UI
 crates/engine  CEF integration, message pump, Space profiles, site scripts, macOS
 crates/app     Rune UI: sidebar, bar, splits, Link Preview, Settings, History, CLI
 defaults/      Bundled config, keys, Air tokens, example mods, test extension
+inbox/         Where crash reports and feedback arrive: a Cloudflare Worker
 site/          Lointain website (https://lointain.pages.dev/), built in Rune
 ```
 

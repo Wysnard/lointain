@@ -240,6 +240,8 @@ pub struct State {
     /// The last move to another space, while its note can still undo it.
     pub undo: Option<crate::drag::Undo>,
     /// Compact confirmation popup for letting a Space go or deleting something for good.
+    /// The card that sends a crash report or feedback (`report.rs`).
+    pub reports: crate::report::Reports,
     pub confirm: Option<crate::confirm::SpaceConfirm>,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
@@ -595,6 +597,7 @@ impl State {
             landed: None,
             row_motion: Default::default(),
             undo: None,
+            reports: Default::default(),
             confirm: None,
             pending_move: None,
             queued_moves: std::collections::VecDeque::new(),
