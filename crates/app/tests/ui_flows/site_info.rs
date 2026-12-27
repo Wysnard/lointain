@@ -447,6 +447,20 @@ fn keyboard_escape_layering_and_outside_click_dismiss() {
         Command::SetSitePermission { permission: SitePermission::Camera, setting: PermissionSetting::Block, .. }
     )));
 
+    // The options stand beside a page: Left is not theirs, nor is a key with anything held.
+    click_key(&mut rt, "site-perm-camera");
+    let held = |rt: &Runtime<State>| rt.state.site_info.as_ref().unwrap().options.held();
+    let first = held(&rt);
+    press_key(&mut rt, Key::Left);
+    for mods in [Mods { cmd: true, ..Mods::default() }, Mods { shift: true, ..Mods::default() }] {
+        for key in [Key::Down, Key::Enter] {
+            rt.key(KeyEvent { key, mods });
+            rt.frame(1.0 / 60.0);
+        }
+    }
+    assert_eq!((held(&rt), rt.state.site_info.as_ref().unwrap().open_perm), (first, Some(SitePermission::Camera)));
+    press_key(&mut rt, Key::Escape);
+
     // Step into Site Data -> Escape returns to Overview -> Escape closes panel.
     click_key(&mut rt, "site-data-row");
     assert_eq!(rt.state.site_info.as_ref().unwrap().step, SiteStep::SiteData);

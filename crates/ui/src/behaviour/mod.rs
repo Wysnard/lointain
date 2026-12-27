@@ -7,5 +7,5 @@
 mod list_keys;
 mod popup;
 
-pub use list_keys::{Hit, Item, List, ListKeys};
+pub use list_keys::{Hit, Item, List, ListKeys, is_chord};
 pub use popup::{MENUS, Popup};

@@ -19,7 +19,7 @@ use std::time::Duration;
 use lointain_core::TabId;
 use lointain_core::commands::Action;
 use lointain_core::url;
-use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_engine::seam::Host;
 use lointain_engine::{Command, NavHistoryEntry};
 use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
@@ -639,6 +639,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = s.nav_history.open.clone() else {
         return false;
     };
+    if is_chord(ev) && matches!(ev.key, Key::Tab | Key::Home | Key::End) {
+        return false;
+    }
     let items = menu.items.iter().map(|i| ListItem { words: &i.title, ..ListItem::default() });
     let mut keys = menu.keys.clone();
     let hit = keys.press(ev, tx.clock(), &List::pull_down(items).glanced(!menu.keyboard_driven));

@@ -203,6 +203,14 @@ fn zoom_submenu_keyboard_and_actions_target_pane() {
     click_key(&mut rt, "page-menu-item-5");
     click_key(&mut rt, "page-menu-item-4");
     assert!(rt.state.zoom_popover.as_ref().is_some_and(|p| p.tab == tab));
+
+    // ⌃Tab is the tab switcher's, which closes the menu, and no step in it.
+    replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(22, tab.0)));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_some());
+    rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods { ctrl: true, ..Default::default() } });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.page_menu.is_none());
 }
 
 #[test]

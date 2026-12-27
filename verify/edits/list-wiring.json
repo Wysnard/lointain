@@ -1,0 +1,92 @@
+[
+ {
+  "file": "crates/app/src/nav_history.rs",
+  "find": ".glanced(!menu.keyboard_driven)",
+  "replace": ".glanced(false)",
+  "why": "a Back list under the mouse takes letters from the page"
+ },
+ {
+  "file": "crates/app/src/nav_history.rs",
+  "find": "if is_chord(ev) && matches!(ev.key, Key::Tab | Key::Home | Key::End) {",
+  "replace": "if false {",
+  "why": "the Back list takes the tab switcher's keys"
+ },
+ {
+  "file": "crates/app/src/site_info.rs",
+  "find": "List::pull_down(items)",
+  "replace": "List::menu(items)",
+  "why": "Left closes the permission options"
+ },
+ {
+  "file": "crates/app/src/site_info.rs",
+  "find": "if !plain && ev.key != Key::Escape && (ev.key != Key::Tab || is_chord(ev)) {",
+  "replace": "if false {",
+  "why": "the permission options take the browser's shortcuts"
+ },
+ {
+  "file": "crates/app/src/history/mod.rs",
+  "find": "List::pull_down(items)",
+  "replace": "List::options(items)",
+  "why": "the Filters menu stops at its ends"
+ },
+ {
+  "file": "crates/app/src/history/mod.rs",
+  "find": "if is_chord(ev) && ev.key != Key::Escape {",
+  "replace": "if false {",
+  "why": "History's menu takes a shortcut"
+ },
+ {
+  "file": "crates/app/src/history/mod.rs",
+  "find": "        _ => return false,\n    }\n    true\n}\n\n/// Active modal",
+  "replace": "        _ => {}\n    }\n    true\n}\n\n/// Active modal",
+  "why": "History's menu eats every key it has no use for"
+ },
+ {
+  "file": "crates/app/src/history/mod.rs",
+  "find": "            keys: ListKeys::on(0),",
+  "replace": "            keys: ListKeys::default(),",
+  "why": "Shift F10 opens History's menu with nothing lit"
+ },
+ {
+  "file": "crates/app/src/history/view.rs",
+  "find": ".key(e.key()).on_key(super::on_key)",
+  "replace": ".key(e.key())",
+  "why": "Tab leaves the Filters menu"
+ },
+ {
+  "file": "crates/app/src/tab_menu.rs",
+  "find": "if held && (matches!",
+  "replace": "if false && (matches!",
+  "why": "Left with a modifier closes the tab menu"
+ },
+ {
+  "file": "crates/app/src/tab_menu.rs",
+  "find": ".nested(nested)",
+  "replace": ".nested(false)",
+  "why": "Escape in a submenu closes the whole tab menu"
+ },
+ {
+  "file": "crates/app/src/page_menu.rs",
+  "find": ".nested(menu.section != Section::Root)",
+  "replace": "",
+  "why": "Escape in a submenu closes the whole page menu"
+ },
+ {
+  "file": "crates/app/src/page_menu.rs",
+  "find": "if ev.key == Key::Tab && is_chord(ev) {",
+  "replace": "if false {",
+  "why": "the page menu takes the tab switcher's key"
+ },
+ {
+  "file": "crates/ui/src/menu.rs",
+  "find": "keys.point(i, pos)",
+  "replace": "keys.hold(i)",
+  "why": "a mouse at rest takes the lit row from the keys"
+ },
+ {
+  "file": "crates/ui/src/behaviour/popup.rs",
+  "find": ".focus_return(self.anchor.clone())",
+  "replace": "",
+  "why": "the focus does not go back to the opener"
+ }
+]

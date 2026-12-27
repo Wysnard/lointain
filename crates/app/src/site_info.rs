@@ -12,7 +12,7 @@
 use lointain_core::TabId;
 use lointain_core::url;
 use lointain_engine::{Command, PermissionSetting, SitePermission, SitePermissions};
-use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::menu::MenuItem;
 use lointain_ui::popover::{self, Popover};
@@ -537,6 +537,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain = !ev.mods.cmd && !ev.mods.alt && !ev.mods.ctrl && !ev.mods.shift;
 
     if let Some(perm) = info.open_perm {
+        // Beside the page, which keeps its shortcuts: only Escape closes with anything held.
+        if !plain && ev.key != Key::Escape && (ev.key != Key::Tab || is_chord(ev)) {
+            return false;
+        }
         let items = PermissionSetting::ALL.iter().map(|o| ListItem { words: o.label(), ..ListItem::default() });
         return match info.options.press(ev, tx.clock(), &List::pull_down(items)) {
             Hit::Moved(i) => {

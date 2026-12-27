@@ -321,7 +321,7 @@ fn right_click_context_menu_shift_f10_keep_modal_new_space_and_remove_undo() {
     // Shift+F10 on focused history row opens context menu.
     rt.state.history_ui.focused_row = Some(row(&rt, sample_title));
     press_key(&mut rt, Key::Function(10), Mods { shift: true, ..Default::default() }, &mut t);
-    assert!(rt.state.history_ui.context.is_some(), "Shift+F10 opens row context menu");
+    assert_eq!(rt.state.history_ui.context.as_ref().map(|c| c.keys.held()), Some(Some(0)), "Shift+F10 opens row context menu on its first item");
     let ctx_texts = all_texts(&rt);
     assert!(ctx_texts.iter().any(|x| x == "Open page"));
     assert!(ctx_texts.iter().any(|x| x == "Keep in Space…"));
@@ -1124,4 +1124,44 @@ fn the_context_menu_stays_inside_the_page() {
             assert_inside(&format!("{size:?} one: {one}"), find_el(&els, "history-root").rect, find_el(&els, "history-menu").rect);
         }
     }
+}
+
+/// A shortcut of the browser goes past the context menu, and Escape closes it with anything held.
+#[test]
+fn the_context_menu_leaves_the_shortcuts_alone() {
+    let held = |rt: &Runtime<State>| rt.state.history_ui.context.as_ref().map(|c| c.keys.held());
+    let cmd = Mods { cmd: true, ..Mods::default() };
+    let mut t = 0.1;
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key(&mut rt, Key::Down, cmd, &mut t);
+    assert_eq!(held(&rt), Some(None), "nothing is lit");
+    press_cmd(&mut rt, 'w', false, &mut t);
+    assert!(!rt.state.history_active(), "the tab closes");
+
+    let mut rt = run_scene("history-context", (1320.0, 860.0), |_| {});
+    settle(&mut rt, &mut t);
+    press_key(&mut rt, Key::Escape, cmd, &mut t);
+    assert_eq!(held(&rt), None);
+}
+
+/// The Filters menu, where the keys go round, Tab too, from the button and from its rows.
+#[test]
+fn the_filters_menu_goes_round_with_the_arrows_and_tab() {
+    let mut rt = run_scene("history-split", (720.0, 480.0), |_| {});
+    let mut t = 0.1;
+    let held = |rt: &Runtime<State>| rt.state.history_ui.filters.as_ref().and_then(|k| k.held());
+    let (none, shift) = (Mods::default(), Mods { shift: true, ..Mods::default() });
+    click_key(&mut rt, "history-filters-btn", &mut t);
+    press_key(&mut rt, Key::Tab, none, &mut t);
+    press_key(&mut rt, Key::Tab, none, &mut t);
+    assert_eq!(held(&rt), Some(1), "Tab, from the button and from a row");
+    press_key(&mut rt, Key::Up, none, &mut t);
+    press_key(&mut rt, Key::Tab, shift, &mut t);
+    let last = held(&rt).expect("it goes round and not out of the menu");
+    press_key(&mut rt, Key::Down, none, &mut t);
+    assert_eq!((held(&rt), last > 5), (Some(0), true));
+    press_key(&mut rt, Key::Enter, none, &mut t);
+    assert!(rt.state.history_ui.filters.is_none());
+    assert!(find_el(&rt.elements(), "history-filters-btn").focused, "the focus is back on the button");
 }

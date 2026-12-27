@@ -26,7 +26,7 @@ use lointain_core::history_sweep::Sweep;
 use lointain_core::session::Gone;
 use lointain_core::{FolderId, SpaceId, TabId, session, url};
 use lointain_engine::Command;
-use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use crate::drag::{Undo, UndoKind};
@@ -103,6 +103,11 @@ impl RowContextMenu {
         if self.entries.len() == 1 { &[Open, Keep, Remove] } else { &[Keep, Remove] }
     }
 
+    /// What each of `acts` says.
+    fn said(&self) -> Vec<String> {
+        self.acts().iter().map(|a| self.words(*a)).collect()
+    }
+
     fn words(&self, act: ContextAct) -> String {
         match act {
             ContextAct::Open => "Open page".into(),
@@ -133,19 +138,26 @@ fn run_context(s: &mut State, act: ContextAct, tx: &mut Tx) {
     tx.animated();
 }
 
-/// Every key while the context menu is open.
+/// What the context menu says, as the keys and its rows both take it.
+fn context_lines(said: &[String]) -> List<'_> {
+    List::menu(said.iter().map(|w| ListItem { words: w, ..ListItem::default() }))
+}
+
+/// The keys of the context menu. What it has no use for goes on, a shortcut of the browser too.
 fn on_context_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(ctx) = &mut s.history_ui.context else { return false };
-    let acts = ctx.acts();
-    let words: Vec<String> = acts.iter().map(|a| ctx.words(*a)).collect();
-    match ctx.keys.press(ev, tx.clock(), &List::menu(words.iter().map(|w| ListItem { words: w, ..ListItem::default() }))) {
+    if is_chord(ev) && ev.key != Key::Escape {
+        return false;
+    }
+    let (acts, said) = (ctx.acts(), ctx.said());
+    match ctx.keys.press(ev, tx.clock(), &context_lines(&said)) {
         Hit::Moved(_) => tx.instant(),
         Hit::Pick(i) => run_context(s, acts[i], tx),
         Hit::Close => {
             s.history_ui.context = None;
             tx.animated();
         }
-        _ => {}
+        _ => return false,
     }
     true
 }

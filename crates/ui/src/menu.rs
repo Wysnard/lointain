@@ -3,7 +3,7 @@
 
 use rune::{Color, Cursor, El, Icon, KeyEvent, PointerEvent, ScrollSpec, Shadow, Transition, Tx, col, el, icon, row, text};
 
-use crate::behaviour::ListKeys;
+use crate::behaviour::{List, ListKeys};
 use crate::{Edges, Look, color, contact_shadow, icons};
 
 /// The height of a row, of the line between two groups with the room around it, and the room
@@ -195,6 +195,7 @@ pub struct Menu<'a, S> {
     l: &'a Look,
     key: &'static str,
     label: String,
+    list: List<'a>,
     held: Option<usize>,
     keys: KeysOf<S>,
     glass: Option<fn(El) -> El>,
@@ -203,11 +204,12 @@ pub struct Menu<'a, S> {
 }
 
 impl<'a, S: 'static> Menu<'a, S> {
-    /// An empty menu with the row that `now` holds lit. `key` names it on the page, and its rows
-    /// are `key-item-0` and on. A screen reader says `label`. `keys` says where the caller keeps
-    /// them, and is told where the mouse is.
-    pub fn new(l: &'a Look, key: &'static str, label: impl Into<String>, now: &ListKeys, keys: KeysOf<S>) -> Self {
-        Menu { l, key, label: label.into(), held: now.held(), keys, glass: None, items: 0, rows: Vec::new() }
+    /// An empty menu for the lines of `list`, which the caller's keys go through too, with the one
+    /// that `now` holds lit. `key` names it on the page, and its rows are `key-item-0` and on. A
+    /// screen reader says `label`. `keys` says where the caller keeps them, and is told where the
+    /// mouse is.
+    pub fn new(l: &'a Look, key: &'static str, label: impl Into<String>, list: List<'a>, now: &ListKeys, keys: KeysOf<S>) -> Self {
+        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, items: 0, rows: Vec::new() }
     }
 
     /// Puts the system's blur on the layer under the rows.
@@ -222,10 +224,17 @@ impl<'a, S: 'static> Menu<'a, S> {
         self
     }
 
-    /// One more row, a `MenuItem`, and what a press on it does.
-    pub fn item(mut self, item: MenuItem, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+    /// The row of the next line, and what a press on it does. What it says, and whether it can be
+    /// picked or leads on, is the line's; `dress` adds the rest: an icon, the keys at its end.
+    pub fn item(mut self, dress: impl FnOnce(MenuItem<'a>) -> MenuItem<'a>, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let keys = self.keys;
-        let (i, off) = (self.items, item.disabled);
+        let i = self.items;
+        let Some(line) = self.list.item(i) else {
+            debug_assert!(false, "{}: more rows than lines", self.key);
+            return self;
+        };
+        let off = line.disabled;
+        let item = dress(MenuItem::new(self.l, line.words).disabled(off).submenu(line.submenu));
         let row = item.lit(self.held == Some(i)).face().key(format!("{}-item-{i}", self.key));
         self.items += 1;
         self.rows.push(if off {
@@ -246,6 +255,7 @@ impl<'a, S: 'static> Menu<'a, S> {
     /// The menu, there at once and gone at once. `on_key` hears every key, and `close` runs for
     /// Escape and for a press outside.
     pub fn view(self, on_key: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        debug_assert!(self.list.item(self.items).is_none(), "{}: more lines than rows", self.key);
         let card = card(self.l, self.rows, self.glass)
             .key(self.key)
             .label(self.label)

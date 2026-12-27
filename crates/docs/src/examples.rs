@@ -605,20 +605,23 @@ examples! {
         let page = Button::new(l, "Its options").press(|s: &mut State, _| s.tools = Some(ListKeys::default())).key("tools");
         let Some(keys) = &s.tools else { return page };
         let close = |s: &mut State, _: &mut Tx| s.tools = None;
-        let on_key = |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+        // The same lines for the keys and for the rows.
+        let list = || List::menu(["Open page", "Copy link", "Remove"].map(|words| Item { words, ..Item::default() }));
+        let on_key = move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             let Some(keys) = &mut s.tools else { return false };
-            let items = ["Open page", "Copy link", "Remove"].map(|words| Item { words, ..Item::default() });
-            // What was picked would run here.
-            if let Hit::Pick(_) | Hit::Close = keys.press(ev, tx.clock(), &List::menu(items)) {
-                s.tools = None;
+            match keys.press(ev, tx.clock(), &list()) {
+                // What was picked would run here.
+                Hit::Pick(_) | Hit::Close => s.tools = None,
+                Hit::Nothing => return false,
+                _ => {}
             }
             true
         };
-        let menu = Menu::new(l, "tools-menu", "Its options", keys, |s: &mut State, _| s.tools.as_mut())
-            .item(MenuItem::new(l, "Open page").icon(&icons::GLOBE), close)
-            .item(MenuItem::new(l, "Copy link").icon(&icons::LINK), close)
+        let menu = Menu::new(l, "tools-menu", "Its options", list(), keys, |s: &mut State, _| s.tools.as_mut())
+            .item(|r| r.icon(&icons::GLOBE), close)
+            .item(|r| r.icon(&icons::LINK), close)
             .line()
-            .item(MenuItem::new(l, "Remove").icon(&icons::TRASH).danger(true), close)
+            .item(|r| r.icon(&icons::TRASH).danger(true), close)
             .view(on_key, close);
         page.portal(MENUS, Popup::under("tools").place(menu.w(200.0)))
     }

@@ -17,7 +17,7 @@ use rune::{
 };
 
 use super::{
-    ContextAct, HistoryModal, LIST_KEY, MenuEntry, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, ensure_history_active, filter_entries, on_context_key,
+    ContextAct, HistoryModal, LIST_KEY, MenuEntry, RowContextMenu, SEARCH_KEY, Shown, apply_menu_entry, context_lines, ensure_history_active, filter_entries, on_context_key,
     pick_filter, run_context,
 };
 use crate::drag::{Drag, DragItem};
@@ -961,9 +961,9 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
             rows.push(menu::heading(l, words));
             group = words;
         }
-        rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()));
+        rows.push(MenuItem::new(l, e.label()).checked(picked).press(move |s: &mut State, tx: &mut Tx| pick_filter(s, e, tx)).key(e.key()).on_key(super::on_key));
     }
-    Popup::under("history-filters-btn").within("history-root").mount(button, menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
+    Popup::under("history-filters-btn").within("history-root").mount(button.on_key(super::on_key), menu::card(l, rows, None).w(210.0), |s: &mut State, tx: &mut Tx| {
         s.history_ui.filters = None;
         if tx.by_keys() {
             // Opened with the mouse too: the keys go on from the button.
@@ -975,7 +975,8 @@ fn filters_menu(s: &State, l: &Look, button: El) -> El {
 
 /// The right-click menu of a row, at the point that was pressed.
 fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
-    let mut card = Menu::new(l, "history-menu", "Page options", &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
+    let said = ctx.said();
+    let mut card = Menu::new(l, "history-menu", "Page options", context_lines(&said), &ctx.keys, |s: &mut State, _| Some(&mut s.history_ui.context.as_mut()?.keys));
     for &act in ctx.acts() {
         let glyph = match act {
             ContextAct::Open => &icons::CHEVRON_RIGHT,
@@ -985,8 +986,7 @@ fn context_menu(root: El, l: &Look, ctx: &RowContextMenu) -> El {
         if act == ContextAct::Remove {
             card = card.line();
         }
-        let item = MenuItem::new(l, ctx.words(act)).icon(glyph).danger(act == ContextAct::Remove);
-        card = card.item(item, move |s: &mut State, tx: &mut Tx| run_context(s, act, tx));
+        card = card.item(|r| r.icon(glyph).danger(act == ContextAct::Remove), move |s: &mut State, tx: &mut Tx| run_context(s, act, tx));
     }
     let close = |s: &mut State, tx: &mut Tx| {
         s.history_ui.context = None;

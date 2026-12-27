@@ -823,9 +823,9 @@ pub fn space_dot(s: &Docs, l: &Look) -> Shown {
     }
 }
 
-/// The items of the preview's right-click menu: their words, and whether they can be picked.
-fn context_items(p: &Play) -> [(&'static str, bool); 3] {
-    [("Open page", true), ("Copy link", !p.disabled), ("Remove", true)]
+/// What the preview's right-click menu says.
+fn context_lines(p: &Play) -> List<'static> {
+    List::menu([("Open page", false), ("Copy link", p.disabled), ("Remove", false)].map(|(words, disabled)| Item { words, disabled, submenu: false }))
 }
 
 pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
@@ -834,9 +834,9 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
     if let Some(keys) = &p.context {
         let ran = |s: &mut Docs, _: &mut Tx| (s.play.context, s.play.presses) = (None, s.play.presses + 1);
         let on_key = move |s: &mut Docs, ev: &KeyEvent, tx: &mut Tx| {
-            let items = context_items(&s.play).map(|(words, on)| Item { words, disabled: !on, submenu: false });
+            let list = context_lines(&s.play);
             let Some(keys) = &mut s.play.context else { return false };
-            match keys.press(ev, tx.clock(), &List::menu(items)) {
+            match keys.press(ev, tx.clock(), &list) {
                 Hit::Pick(_) => ran(s, tx),
                 Hit::Close => s.play.context = None,
                 _ => {}
@@ -844,22 +844,22 @@ pub fn right_click_menu(s: &Docs, l: &Look) -> Shown {
             true
         };
         let glyphs = [&icons::GLOBE, &icons::LINK, &icons::TRASH];
-        let mut menu = Menu::new(l, "play-menu", "Its options", keys, |s: &mut Docs, _| s.play.context.as_mut());
-        for ((words, on), glyph) in context_items(p).into_iter().zip(glyphs) {
-            let last = words == "Remove";
+        let mut menu = Menu::new(l, "play-menu", "Its options", context_lines(p), keys, |s: &mut Docs, _| s.play.context.as_mut());
+        for (i, glyph) in glyphs.into_iter().enumerate() {
+            let last = i == 2;
             menu = if last { menu.line() } else { menu };
-            menu = menu.item(MenuItem::new(l, words).icon(glyph).danger(last).disabled(!on), ran);
+            menu = menu.item(move |r| r.icon(glyph).danger(last), ran);
         }
         let menu = menu.view(on_key, |s: &mut Docs, _| s.play.context = None).w(200.0);
         live = live.portal(MENUS, Popup::under("play-live").place(menu));
     }
     Shown {
         live: counted(l, live, p.presses),
-        code: chain("Menu::new(l, \"options\", \"Its options\", keys, |s, _| s.keys.as_mut())".into(), &[
-            (true, ".item(MenuItem::new(l, \"Open page\"), open)"),
-            (true, if p.disabled { ".item(MenuItem::new(l, \"Copy link\").disabled(true), copy)" } else { ".item(MenuItem::new(l, \"Copy link\"), copy)" }),
+        code: chain(format!("let list = List::menu([\n    Item {{ words: \"Open page\", ..Item::default() }},\n    Item {{ words: \"Copy link\", {}..Item::default() }},\n    Item {{ words: \"Remove\", ..Item::default() }},\n]);\nMenu::new(l, \"options\", \"Its options\", list, keys, |s, _| s.keys.as_mut())", if p.disabled { "disabled: true, " } else { "" }), &[
+            (true, ".item(|r| r.icon(&icons::GLOBE), open)"),
+            (true, ".item(|r| r.icon(&icons::LINK), copy)"),
             (true, ".line()"),
-            (true, ".item(MenuItem::new(l, \"Remove\").danger(true), remove)"),
+            (true, ".item(|r| r.icon(&icons::TRASH).danger(true), remove)"),
             (true, ".view(on_key, close)"),
         ]),
         choices: vec![],

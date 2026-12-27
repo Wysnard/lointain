@@ -72,6 +72,11 @@ impl<'a> List<'a> {
         RovingFocus::first_enabled(self.items.len(), |i| self.off(i))
     }
 
+    /// Line `i`.
+    pub fn item(&self, i: usize) -> Option<Item<'a>> {
+        self.items.get(i).copied()
+    }
+
     fn off(&self, i: usize) -> bool {
         self.items.get(i).is_none_or(|item| item.disabled)
     }
@@ -110,6 +115,11 @@ pub struct ListKeys {
     mouse: Option<[f32; 2]>,
 }
 
+/// ⌘, ⌥ or ⌃ is held with it.
+pub fn is_chord(ev: &KeyEvent) -> bool {
+    ev.mods.cmd || ev.mods.alt || ev.mods.ctrl
+}
+
 impl ListKeys {
     /// The keys on line `i` to start with.
     pub fn on(i: usize) -> Self {
@@ -141,19 +151,19 @@ impl ListKeys {
     }
 
     /// What `ev` means in `list`. `clock` is the time, in seconds: letters typed close together are
-    /// one word.
+    /// one word. A key with a name, such as Down or Escape, means the same with ⌘, ⌥ or ⌃ held, as
+    /// when a menu was opened with ⌃ and a click; a letter is then a shortcut and not typed. A list
+    /// that leaves more of them to the window asks `is_chord` first.
     pub fn press(&mut self, ev: &KeyEvent, clock: f64, list: &List) -> Hit {
-        // A chord is a shortcut of something else.
-        if ev.mods.cmd || ev.mods.alt || ev.mods.ctrl {
-            return Hit::Nothing;
-        }
+        let chord = is_chord(ev);
         if list.glanced && (matches!(&ev.key, Key::Text(t) if t != " ") || matches!(ev.key, Key::Tab | Key::Home | Key::End)) {
             return Hit::Nothing;
         }
-        let plain = !ev.mods.shift;
         let menu = list.kind == Kind::Menu;
         let held = self.held().filter(|&i| !list.off(i));
-        if let Key::Text(t) = &ev.key {
+        if let Key::Text(t) = &ev.key
+            && !chord
+        {
             // A space starts no word, but goes on with one: "Last 7 days".
             let word = !t.trim().is_empty();
             let mut typed = self.typed.clone();
@@ -167,10 +177,10 @@ impl ListKeys {
         let out = if list.nested { Hit::Back } else { Hit::Close };
         let step = match &ev.key {
             Key::Escape => return out,
-            Key::Left if menu && plain => return out,
-            Key::Right if menu && plain => return held.filter(|&i| list.items[i].submenu).map_or(Hit::Nothing, Hit::Into),
+            Key::Left if menu => return out,
+            Key::Right if menu => return held.filter(|&i| list.items[i].submenu).map_or(Hit::Nothing, Hit::Into),
             Key::Enter => return self.pick(held, list),
-            Key::Text(t) if t == " " && plain => return self.pick(held, list),
+            Key::Text(t) if t == " " => return self.pick(held, list),
             Key::Tab if list.kind == Kind::Options => return Hit::Close,
             Key::Tab if ev.mods.shift => NavStep::Up,
             Key::Tab | Key::Down => NavStep::Down,
@@ -329,16 +339,26 @@ mod tests {
         assert_eq!((typed(&mut keys, "m", 30.0), typed(&mut keys, " ", 30.1)), (Hit::Moved(2), Hit::Pick(2)));
     }
 
+    /// The keys with a name never asked about ⌘, ⌥ and ⌃ in the menus this is made from.
     #[test]
-    fn a_chord_means_nothing_and_a_list_glanced_at_has_only_the_arrows() {
-        let list = || List::pull_down([Item { words: "a", ..Item::default() }]);
-        for mods in [Mods { cmd: true, ..Mods::default() }, Mods { alt: true, ..Mods::default() }, Mods { ctrl: true, ..Mods::default() }] {
-            for key in [Key::Down, Key::Enter, Key::Escape, Key::Text("a".into())] {
-                assert_eq!(ListKeys::on(0).press(&KeyEvent { key, mods }, 0.0, &list()), Hit::Nothing);
+    fn a_chord_types_no_letter_and_changes_nothing_else() {
+        let list = || List::menu([Item { words: "a", submenu: true, ..Item::default() }, Item { words: "b", ..Item::default() }]);
+        for mods in [Mods { cmd: true, ..Mods::default() }, Mods { alt: true, ..Mods::default() }, Mods { ctrl: true, ..Mods::default() }, Mods { shift: true, ..Mods::default() }] {
+            for key in [Key::Down, Key::Up, Key::Home, Key::End, Key::Enter, Key::Escape, Key::Left, Key::Right, Key::Text(" ".into())] {
+                let with = ListKeys::on(0).press(&KeyEvent { key: key.clone(), mods }, 0.0, &list());
+                assert_eq!(with, ListKeys::on(0).press(&ev(key.clone()), 0.0, &list()), "{key:?} with {mods:?}");
+                assert_ne!(with, Hit::Nothing, "{key:?}");
             }
+            let letter = ListKeys::on(0).press(&KeyEvent { key: Key::Text("b".into()), mods }, 0.0, &list());
+            assert_eq!(letter, if mods.shift { Hit::Moved(1) } else { Hit::Nothing });
         }
+    }
+
+    #[test]
+    fn a_list_glanced_at_has_only_the_arrows() {
+        let list = List::pull_down([Item { words: "a", ..Item::default() }]).glanced(true);
         for (key, hit) in [(Key::Down, Hit::Moved(0)), (Key::Enter, Hit::Pick(0)), (Key::Escape, Hit::Close), (Key::Tab, Hit::Nothing), (Key::Home, Hit::Nothing), (Key::Text("a".into()), Hit::Nothing)] {
-            assert_eq!(ListKeys::on(0).press(&ev(key), 0.0, &list().glanced(true)), hit);
+            assert_eq!(ListKeys::on(0).press(&ev(key), 0.0, &list), hit);
         }
     }
 

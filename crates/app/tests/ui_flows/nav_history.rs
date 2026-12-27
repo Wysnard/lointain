@@ -346,6 +346,34 @@ fn keyboard_arrow_down_navigation_enter_escape_and_a11y_roles() {
     assert!(rect_of(&rt, "nav-history-popover").is_none());
 }
 
+/// A list that opened by itself under the mouse takes the arrows only: letters, Tab, Home and End are
+/// still the page's. Once the keys are in it, they are the list's, but never a shortcut.
+#[test]
+fn a_list_under_the_mouse_leaves_the_other_keys_alone() {
+    let (mut rt, _) = app_with((1280.0, 1024.0), |_| {});
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| {
+        s.nav_history.seed_open(tab, NavDirection::Back, [162.0, 5.0, 30.0, 28.0], false, sample_stack(), 3);
+        tx.animated();
+    });
+    advance(&mut rt, 0.05);
+    let mut press = |key: Key, mods: Mods| {
+        rt.key(KeyEvent { key, mods });
+        advance(&mut rt, 0.02);
+        rt.state.nav_history.open.as_ref().and_then(|m| m.keys.held())
+    };
+    let (none, ctrl) = (Mods::default(), Mods { ctrl: true, ..Mods::default() });
+    for key in [Key::Text("b".into()), Key::Tab, Key::Home, Key::End] {
+        assert_eq!(press(key.clone(), none), None, "{key:?}");
+    }
+    assert_eq!(press(Key::Down, none), Some(0));
+    assert_eq!(press(Key::End, none), Some(2));
+    assert_eq!(press(Key::Home, ctrl), Some(2));
+    assert_eq!(press(Key::Text("b".into()), none), Some(1), "Bolzano to Ortisei");
+    assert_eq!(press(Key::Escape, ctrl), None);
+    assert!(rt.state.nav_history.open.is_none(), "Escape closes it with a modifier held too");
+}
+
 #[test]
 fn idle_frames_do_zero_work_and_send_no_host_calls() {
     let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});

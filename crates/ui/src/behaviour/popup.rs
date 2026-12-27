@@ -49,3 +49,62 @@ impl Popup {
         away.into_iter().chain([card]).fold(opener, |opener, layer| opener.portal(MENUS, layer))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Key, KeyEvent, Mods, Runtime, el, row};
+
+    struct Shown {
+        open: bool,
+        at: bool,
+    }
+
+    fn view(s: &Shown, _: &mut Cx<Shown>) -> El {
+        let opener = el().key("opener").focusable(true).size(40.0, 20.0).on_press(|s: &mut Shown| s.open = true);
+        let card = el().key("card").size(100.0, 50.0).child(el().key("in").focusable(true).size(20.0, 20.0));
+        let opener = if s.open {
+            let popup = if s.at { Popup::at("opener") } else { Popup::under("opener") };
+            popup.mount(opener, card, |s: &mut Shown, _| s.open = false)
+        } else {
+            opener
+        };
+        row().size(400.0, 300.0).padding(100.0).child(opener).overlay_target(MENUS)
+    }
+
+    fn focus(rt: &Runtime<Shown>) -> Option<String> {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+    }
+
+    fn shown(at: bool) -> Runtime<Shown> {
+        let mut rt = Runtime::new(Shown { open: false, at }, view, (400.0, 300.0), Env::new(false, 1.0));
+        rt.frame(0.1);
+        rt.update(|_, tx| tx.focus("opener", true));
+        rt.frame(0.1);
+        rt.click("opener");
+        rt.frame(0.1);
+        rt.update(|_, tx| tx.focus("in", true));
+        rt.frame(0.1);
+        assert_eq!(focus(&rt).as_deref(), Some("in"));
+        rt
+    }
+
+    #[test]
+    fn it_floats_by_its_opener_and_gives_the_focus_back() {
+        for (at, gap) in [(false, 4.0), (true, 0.0)] {
+            let mut rt = shown(at);
+            let (o, m) = (rt.presented("opener").unwrap().0, rt.presented("opener-menu").unwrap().0);
+            assert_eq!([m[0], m[1]], [o[0], o[1] + o[3] + gap]);
+            rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+            rt.frame(0.1);
+            assert_eq!((rt.state.open, focus(&rt).as_deref()), (false, Some("opener")), "Escape");
+
+            let mut rt = shown(at);
+            rt.pointer_move(380.0, 280.0);
+            rt.pointer_down(380.0, 280.0);
+            rt.pointer_up(380.0, 280.0);
+            rt.frame(0.1);
+            assert!(!rt.state.open, "a press elsewhere");
+        }
+    }
+}

@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use lointain_core::{FolderId, Section as FolderSection, Side, SpaceId, TabId, TabKind};
 use lointain_engine::Command;
-use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_ui::labels::Dot;
-use lointain_ui::menu::{self as kit, Menu, MenuItem};
-use rune::{Color, Cx, El, KeyEvent, PointerEvent, Transition, Tx, el, row};
+use lointain_ui::menu::{self as kit, Menu};
+use rune::{Color, Cx, El, Key, KeyEvent, PointerEvent, Transition, Tx, el, row};
 
 use crate::icons;
 use crate::look::Look;
@@ -1564,6 +1564,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let list = entries(s, &l, &menu);
     let nested = menu.section != Section::Root
         && !(menu.target == MenuTarget::Selection && menu.return_key == "selection-move");
+    let held = ev.mods.shift || is_chord(ev);
+    if held && (matches!(ev.key, Key::Left | Key::Right) || ev.key == Key::Text(" ".into())) {
+        return true;
+    }
     let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(nested));
     s.tab_menu = Some(menu);
     match hit {
@@ -1688,7 +1692,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let h = menu_height(&list, win_h);
     let [left, top, _, _] = card_rect(menu.anchor, sidebar_on_right(s), w, h, win_w, win_h);
 
-    let mut card = Menu::new(&l, "tab-menu", menu_label, &menu.keys, |s: &mut State, pos| {
+    let mut card = Menu::new(&l, "tab-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, pos| {
         let m = s.tab_menu.as_mut()?;
         m.pointer_pos = Some(pos);
         Some(&mut m.keys)
@@ -1698,19 +1702,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if item.sep_before {
             card = card.line();
         }
-        let r = MenuItem::new(&l, item.label.clone())
-            .keys(if item.submenu { "" } else { &item.shortcut })
-            .checked(item.checked && !item.submenu)
-            .submenu(item.submenu)
-            .danger(item.danger)
-            .disabled(!item.enabled);
-        let r = match &item.lead {
-            Lead::Icon(ic) => r.icon(ic),
-            Lead::SpaceDot(c) => r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(Dot::new(&l, *c).size(9.0).view())),
-            Lead::TabFavicon(tid) => r.lead(favicon(s, &l, *tid, 15.0).shrink_by(0.0)),
-        };
         let act = item.action;
-        card = card.item(r, move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
+        card = card.item(|r| {
+            let r = r.keys(if item.submenu { "" } else { &item.shortcut }).checked(item.checked && !item.submenu).danger(item.danger);
+            match &item.lead {
+                Lead::Icon(ic) => r.icon(ic),
+                Lead::SpaceDot(c) => r.lead(row().size(15.0, 15.0).center().shrink_by(0.0).child(Dot::new(&l, *c).size(9.0).view())),
+                Lead::TabFavicon(tid) => r.lead(favicon(s, &l, *tid, 15.0).shrink_by(0.0)),
+            }
+        }, move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(act, tx));
     }
     let card = card.view(on_key, |s: &mut State, tx| s.close_tab_menu(tx, true)).w(w).max_h(h); // sweep: allow, paired with backdrop outside-click dismissal below
 
@@ -1729,7 +1729,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::Key;
+
 
     #[test]
     fn card_rect_places_beside_both_sidebar_sides_and_clamps_small_windows() {
@@ -1969,11 +1969,38 @@ mod tests {
                 for n in 1..=levels {
                     let open = rt.state.tab_menu.as_ref().expect("still open").section;
                     assert_eq!(open == Section::Root, n == levels, "{section:?} after {} presses", n - 1);
-                    send_key(&mut rt, key.clone(), rune::Mods::default());
+                    // Escape closes with anything held, as when ⌃ and a click opened it; Left does not.
+                    let ctrl = rune::Mods { ctrl: true, ..Default::default() };
+                    if key == Key::Left {
+                        send_key(&mut rt, key.clone(), ctrl);
+                        assert_eq!(rt.state.tab_menu.as_ref().expect("still open").section, open);
+                    }
+                    send_key(&mut rt, key.clone(), if key == Key::Escape { ctrl } else { rune::Mods::default() });
                 }
                 assert!(rt.state.tab_menu.is_none(), "{section:?}: {levels} presses close it");
             }
         }
+    }
+
+    #[test]
+    fn a_mouse_at_rest_takes_nothing_from_the_keys() {
+        let (mut rt, _) = runtime_with(crate::WINDOW, |_| {});
+        let bg = rt.state.b.current().tabs[2];
+        rclick_key(&mut rt, &format!("tab-{}", bg.0));
+        let held = |rt: &rune::Runtime<State>| rt.state.tab_menu.as_ref().unwrap().keys.held();
+        let [x, y, w, h] = rt.presented("tab-menu-item-2").expect("a third item").0;
+        let over = |rt: &mut rune::Runtime<State>, dx: f32| {
+            rt.pointer_move(x + w / 2.0 + dx, y + h / 2.0);
+            rt.frame(0.1);
+        };
+        over(&mut rt, 0.0);
+        assert_eq!(held(&rt), Some(2));
+        send_key(&mut rt, Key::Down, rune::Mods::default());
+        let on = held(&rt);
+        over(&mut rt, 0.0);
+        assert_eq!((held(&rt), on != Some(2)), (on, true), "it has not moved");
+        over(&mut rt, 1.0);
+        assert_eq!(held(&rt), Some(2));
     }
 
     #[test]

@@ -17,9 +17,9 @@ use lointain_core::TabId;
 use lointain_core::link_preview::is_web_url;
 use lointain_core::url;
 use lointain_engine::{Command, ContextMenuItem, PageContextMenu};
-use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys};
-use lointain_ui::menu::{self as kit, Menu, MenuItem};
-use rune::{Cx, El, KeyEvent, Transition, Tx, el};
+use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
+use lointain_ui::menu::{self as kit, Menu};
+use rune::{Cx, El, Key, KeyEvent, Transition, Tx, el};
 
 use crate::icons;
 use crate::state::State;
@@ -1415,6 +1415,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_page_menu(tx);
         return true;
     }
+    if ev.key == Key::Tab && is_chord(ev) {
+        // The tab switcher's.
+        return false;
+    }
     let hit = menu.keys.press(ev, tx.clock(), &lines(&list).nested(menu.section != Section::Root));
     s.page_menu = Some(menu);
     match hit {
@@ -1503,19 +1507,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         "Page context menu"
     };
-    let mut card = Menu::new(&l, "page-menu", menu_label, &menu.keys, |s: &mut State, _| Some(&mut s.page_menu.as_mut()?.keys)).glass(crate::tab_menu::glass_behind(s, blur));
-    for item in list {
+    let mut card = Menu::new(&l, "page-menu", menu_label, lines(&list), &menu.keys, |s: &mut State, _| Some(&mut s.page_menu.as_mut()?.keys)).glass(crate::tab_menu::glass_behind(s, blur));
+    for item in &list {
         if item.sep_before {
             card = card.line();
         }
-        let r = MenuItem::new(&l, item.label)
-            .icon(item.icon)
-            .keys(item.shortcut)
-            .checked(item.checked && !item.submenu)
-            .submenu(item.submenu)
-            .disabled(!item.enabled);
-        let act = item.action;
-        card = card.item(r, move |s: &mut State, tx: &mut rune::Tx| s.run_page_menu_action(act.clone(), tx));
+        let act = item.action.clone();
+        card = card.item(|r| r.icon(item.icon).keys(item.shortcut.clone()).checked(item.checked && !item.submenu), move |s: &mut State, tx: &mut rune::Tx| s.run_page_menu_action(act.clone(), tx));
     }
     let card = card.view(on_key, |s: &mut State, tx| s.close_page_menu(tx)).w(w).max_h(h); // sweep: allow, paired with backdrop click dismissal below
 
