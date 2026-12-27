@@ -534,7 +534,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if s.spaces_footer.drag_arrow.is_some() && spaces_footer::step_drag_arrow(s, clock, tx) {
         changed = true;
     }
-    if s.spaces_footer.reorder.is_some_and(|r| r.active && r.edge_dir != 0)
+    if s.spaces_footer.reorder.as_ref().is_some_and(|r| r.edge_dir != 0)
         && spaces_footer::step_reorder_edge_scroll(s, clock, tx)
     {
         changed = true;

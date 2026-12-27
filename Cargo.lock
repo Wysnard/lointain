@@ -965,6 +965,7 @@ dependencies = [
  "mlua",
  "png",
  "rune",
+ "rune-headless",
  "rune-knobs",
  "rusqlite",
  "serde",

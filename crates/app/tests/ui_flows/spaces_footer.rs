@@ -635,9 +635,9 @@ fn space_dot_click_vs_horizontal_drag_reorder_tooltip_fixed_trailing_and_keyboar
     // Drag across to slot 3 (Travel's resting X).
     rt.pointer_move(tx, wy);
     rt.frame(1.0 / 60.0);
-    let drag_state = rt.state.spaces_footer.reorder.expect("active reorder drag");
-    assert_eq!(drag_state.target_index, 3);
-    assert!(!drag_state.invalid);
+    let drag_state = rt.state.spaces_footer.reorder.clone().expect("active reorder drag");
+    assert_eq!(drag_state.target_index(), 3);
+    assert!(!drag_state.invalid());
 
     // Compact Space name tooltip is visible directly above the lifted dot.
     let tip = info_of(&rt, "space-reorder-tooltip").expect("compact Space name tooltip visible while lifted");
@@ -704,16 +704,27 @@ fn space_dot_reorder_cancellation_escape_invalid_drop_and_blur() {
     rt.pointer_down(wx, wy);
     rt.pointer_move(tx, wy);
     rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state.spaces_footer.reorder.unwrap().target_index, 3);
+    assert_eq!(rt.state.spaces_footer.reorder.as_ref().unwrap().target_index(), 3);
     rt.pointer_move(tx, wy - 120.0); // > REORDER_VERTICAL_LIMIT
     rt.frame(1.0 / 60.0);
-    assert!(rt.state.spaces_footer.reorder.unwrap().invalid, "far vertical drag marks invalid");
+    assert!(rt.state.spaces_footer.reorder.as_ref().unwrap().invalid(), "far vertical drag marks invalid");
     assert!(rect_of(&rt, "space-reorder-tooltip").is_none(), "tooltip hides when drop invalid");
     rt.pointer_up(tx, wy - 120.0);
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.spaces_footer.is_reordering());
     assert_eq!(rt.state.b.normal_space_order(), orig, "invalid drop never commits");
     assert!(rt.state.visible_toast().is_none());
+
+    // So does letting go off the sidebar's side, level with the row.
+    rt.pointer_move(wx, wy);
+    rt.pointer_down(wx, wy);
+    rt.pointer_move(tx, wy);
+    rt.pointer_move(wx + 400.0, wy);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.spaces_footer.reorder.as_ref().unwrap().invalid(), "off the sidebar's side marks invalid");
+    rt.pointer_up(wx + 400.0, wy);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.b.normal_space_order(), orig, "a drop off the side never commits");
 
     // 3. Window blur cancels cleanly without committing.
     rt.pointer_move(wx, wy);
@@ -812,7 +823,7 @@ fn space_dot_keyboard_option_arrows_overflow_edge_scroll_right_compact_peek_and_
     rt_ov.pointer_move(right_edge_x, wy);
     rt_ov.frame(1.0 / 60.0);
     assert!(rt_ov.state.spaces_footer.is_reordering());
-    assert_eq!(rt_ov.state.spaces_footer.reorder.unwrap().edge_dir, 1, "edge auto-scroll armed right");
+    assert_eq!(rt_ov.state.spaces_footer.reorder.as_ref().unwrap().edge_dir, 1, "edge auto-scroll armed right");
     rt_ov.frame(DRAG_ARROW_HOLD_SECS + 0.02);
     assert_eq!(rt_ov.state.spaces_footer.scroll.first, 1, "overflow Space reorder auto-scrolled right");
     // What is left of a swipe, or a wheel turned with the dot in hand, does not carry the row off.
@@ -993,8 +1004,8 @@ fn a_press_or_a_drop_lands_on_the_dot_under_the_pointer_mid_swipe() {
                 rt.frame(1.0 / 60.0);
                 rt.pointer_move(x - DOT_SIZE, y);
                 rt.frame(1.0 / 60.0);
-                let r = rt.state.spaces_footer.reorder.expect("lifted");
-                assert_eq!((r.id, r.target_index), (id, at - 1), "{ctx}: a dot dragged by one place");
+                let r = rt.state.spaces_footer.reorder.as_ref().expect("lifted");
+                assert_eq!((r.id, r.target_index()), (id, at - 1), "{ctx}: a dot dragged by one place");
                 let lifted = centre(&rt, id).0;
                 // The first place is as far left as a dot goes.
                 if slot > 1 {
