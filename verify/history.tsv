@@ -6850,3 +6850,5 @@ ts	id	event	commit	hash	note	result
 2026-12-27T16:34:58Z	agent-card-stays	sync	1c77f991	a24d4b18f2bd7ae0	verified on 100x/wrapup-20261227 after agent pill polling and card memo changes	holds
 2026-12-27T16:34:58Z	seam-sweep	run	1c77f991	984c27d28d1cc27e	exit 0, 17.5 s	holds
 2026-12-27T16:35:16Z	seam-sweep	sync	1c77f991	984c27d28d1cc27e	verified on 100x/wrapup-20261227 after agent pill polling and card memo changes	holds
+2026-12-27T16:47:51Z	keys-defaults	run	8cfd04ec	2e5c7d7d131298a7	exit 0, 0.2 s	holds
+2026-12-27T16:48:24Z	keys-defaults	sync	8cfd04ec	2e5c7d7d131298a7	merged main (#185): hint now reads chord_for, same result; defaults moved to Ctrl+Cmd arrows, space.1 to space.9 added; keys::tests pass	holds

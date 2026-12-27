@@ -164,7 +164,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 if rt.state.b.spaces.len() < 6 {
                     send_key(&mut rt, Key::Command('n'), Mods { cmd: true, ..Mods::default() });
                 } else {
-                    send_key(&mut rt, Key::Right, Mods { cmd: true, alt: true, ..Mods::default() });
+                    send_key(&mut rt, Key::Right, Mods { cmd: true, ctrl: true, ..Mods::default() });
                 }
             }
             8 => {

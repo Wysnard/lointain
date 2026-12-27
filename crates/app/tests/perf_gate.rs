@@ -259,7 +259,7 @@ fn cost(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>, n: usize, mut swi
     ((r.sent.len() - sent0) as f64 / n, (r.host.len() - host0) as f64 / n, (redraws() - red0) as f64 / n, sample)
 }
 
-const CMD_ALT: Mods = Mods { cmd: true, alt: true, ctrl: false, shift: false, logo: false };
+const CTRL_CMD: Mods = Mods { cmd: true, alt: false, ctrl: true, shift: false, logo: false };
 
 #[test]
 fn switching_tabs_is_cheap() {
@@ -277,9 +277,9 @@ fn switching_tabs_is_cheap() {
 fn switching_spaces_is_cheap() {
     let (mut rt, replay) = ready_app();
     open(&mut rt, "127.0.0.1:47183/home.html");
-    chord(&mut rt, Key::Right, CMD_ALT);
+    chord(&mut rt, Key::Right, CTRL_CMD);
     open(&mut rt, "127.0.0.1:47183/next.html");
-    let (cmds, hosts, redraws, sample) = cost(&mut rt, &replay, 100, |rt, i| chord(rt, if i % 2 == 0 { Key::Left } else { Key::Right }, CMD_ALT));
+    let (cmds, hosts, redraws, sample) = cost(&mut rt, &replay, 100, |rt, i| chord(rt, if i % 2 == 0 { Key::Left } else { Key::Right }, CTRL_CMD));
     eprintln!("space switch: {cmds} commands, {hosts} host calls, {redraws} redraws; {sample:?}");
     assert_eq!(cmds, 1.0, "a space switch must send exactly one command, the page's focus (it sent {cmds}); {sample:?}");
     assert!(replay.borrow().sent.iter().rev().take(10).all(|c| matches!(c, lointain_engine::Command::FocusPage(_))), "a space switch gives its page the keys");

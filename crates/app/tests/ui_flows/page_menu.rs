@@ -205,10 +205,10 @@ fn zoom_submenu_keyboard_and_actions_target_pane() {
     assert!(rt.state.zoom_popover.as_ref().is_some_and(|p| p.tab == tab));
 
     // ⌃Tab is the tab switcher's, which closes the menu, and no step in it. Right is the menu's,
-    // also on a row that leads nowhere: ⌥⌘→ does not change the tab under it.
+    // also on a row that leads nowhere: ⌃⌘→ does not change the Space under it.
     replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(22, tab.0)));
     rt.frame(1.0 / 60.0);
-    rt.key(rune::KeyEvent { key: rune::Key::Right, mods: rune::Mods { cmd: true, alt: true, ..Default::default() } });
+    rt.key(rune::KeyEvent { key: rune::Key::Right, mods: rune::Mods { cmd: true, ctrl: true, ..Default::default() } });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.current().active, Some(tab));
     assert!(rt.state.page_menu.is_some());
