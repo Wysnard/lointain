@@ -15,8 +15,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use lointain_core::agent_pill::{Phase, Pill, Shape};
 use lointain_core::agent_place::{self, Across, Down, Place};
-use lointain_core::agent_row::{ANSWER_GUARD_MS, Verb};
-use lointain_core::agent_run::Visit;
+use lointain_core::agent_row::ANSWER_GUARD_MS;
 use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
@@ -58,8 +57,6 @@ const TALLEST: f32 = 0.5;
 
 /// Between it and a notice over it.
 pub const GAP: f32 = 10.0;
-/// The tabs the card lists, which ⌘1 to ⌘9 go to.
-const MAX_ROWS: usize = 9;
 
 /// How long its window stays as large as what it shrinks from, in seconds: until `GROW` is over.
 const GROW_SECS: f64 = 0.30;
@@ -93,8 +90,6 @@ struct Kept {
     /// A run from outside: a new task does not take its place for good.
     outside: bool,
     pill: Pill,
-    /// The pages the run used, kept once it is over.
-    pages: Vec<Visit>,
     /// Since when its ending has been in front of the person: closed before that, it was not read.
     over_ms: Option<u64>,
     /// The person has had its ending in front of them.
@@ -114,7 +109,7 @@ struct Kept {
 
 impl Kept {
     fn new(fid: FolderId) -> Self {
-        Kept { fid, outside: false, pill: Pill::default(), pages: vec![], over_ms: None, read: false, typed: TextEdit::new(""), typed_len: 0, sel: usize::MAX, answers: None, opened_on: None, was: None }
+        Kept { fid, outside: false, pill: Pill::default(), over_ms: None, read: false, typed: TextEdit::new(""), typed_len: 0, sel: usize::MAX, answers: None, opened_on: None, was: None }
     }
 
     /// `words` on its field, with the caret after them.
@@ -260,13 +255,6 @@ impl Pills {
     fn of_folder(&mut self, fid: FolderId) -> Option<&mut Kept> {
         self.by_space.values_mut().chain(&mut self.behind).find(|k| k.fid == fid)
     }
-
-    /// Keeps the pages a run has used, which its log loses as it ends.
-    pub fn learn(&mut self, fid: FolderId, pages: &[Visit]) {
-        if let Some(k) = self.of_folder(fid) {
-            k.pages = pages.to_vec();
-        }
-    }
 }
 
 // ---- What it is at ------------------------------------------------------------------------------
@@ -309,8 +297,7 @@ fn take_in(s: &mut State) -> bool {
 
 /// The pill knows of the run over `fid` from now on, in front where there is none.
 fn meet(s: &mut State, space: SpaceId, fid: FolderId) {
-    let pages = s.runs.log(fid).map(|l| l.pages.clone()).unwrap_or_default();
-    let kept = Kept { pages, outside: true, ..Kept::new(fid) };
+    let kept = Kept { outside: true, ..Kept::new(fid) };
     match s.pills.by_space.entry(space) {
         std::collections::btree_map::Entry::Vacant(e) => {
             e.insert(kept);
@@ -779,6 +766,14 @@ pub(crate) fn scene_card(s: &mut State) {
     }
 }
 
+/// For scenes: a message waiting to be sent.
+pub(crate) fn scene_draft(s: &mut State, words: &str) {
+    if let Some(k) = front_mut(s) {
+        k.write(words);
+        typed_for(s);
+    }
+}
+
 /// For scenes: row `i` of the card is chosen.
 pub(crate) fn scene_chosen(s: &mut State, i: usize) {
     let phase = here(s).map(|h| h.1);
@@ -850,26 +845,16 @@ pub enum CardRow {
     Tab(TabId),
 }
 
-/// The card's rows, top to bottom. ⌘1 is the first tab: an answer has no number, so a key pressed
-/// to go somewhere never answers a question that has just come up.
+/// The card's rows, top to bottom.
 pub fn rows(s: &State) -> Vec<CardRow> {
     let Some((fid, phase, _)) = here(s) else { return vec![] };
-    let pages: Vec<TabId> = pages(s, fid).iter().map(|v| v.tab).collect();
     match phase {
         Phase::Asks(id) => {
             let last = s.runs.log(fid).and_then(|l| l.last).map(|(_, tab, _)| tab).filter(|t| s.b.tab(*t).is_some());
             [CardRow::Answer(id, true), CardRow::Answer(id, false)].into_iter().chain(last.map(CardRow::Tab)).collect()
         }
-        Phase::Works | Phase::Answered => pages.into_iter().map(CardRow::Tab).collect(),
-        Phase::Failed => vec![],
+        _ => vec![],
     }
-}
-
-/// The pages the run used that are still there, the last ones when there are many.
-fn pages(s: &State, fid: FolderId) -> Vec<&Visit> {
-    let kept = s.pills.kept(fid).map(|k| k.pages.as_slice()).unwrap_or_default();
-    let all: Vec<&Visit> = kept.iter().filter(|v| s.b.tab(v.tab).is_some()).collect();
-    all[all.len().saturating_sub(MAX_ROWS)..].to_vec()
 }
 
 fn run_row(s: &mut State, r: CardRow, tx: &mut Tx) {
@@ -886,11 +871,6 @@ fn run_row(s: &mut State, r: CardRow, tx: &mut Tx) {
         }
     }
     tx.animated();
-}
-
-/// The number that goes to row `i`.
-fn number(list: &[CardRow], i: usize) -> Option<usize> {
-    matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())
 }
 
 /// Settles what the words on the card's field are for, as they are typed. A question's answer is
@@ -942,6 +922,7 @@ fn send(s: &mut State, tx: &mut Tx) {
         // The keys stay in the field: one more thing to add is typed right after.
         if let Some(k) = front_mut(s) {
             k.write("");
+            k.sel = usize::MAX;
             k.answers = None;
         }
         settle_keys(s, tx);
@@ -1162,24 +1143,6 @@ fn capital(words: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// What the run did on a page: its words about it, or what it is doing there.
-fn did(s: &State, fid: FolderId, v: &Visit, phase: Phase) -> String {
-    let now = phase == Phase::Works && s.runs.log(fid).and_then(|l| l.last).is_some_and(|(_, tab, _)| tab == v.tab);
-    let what = match &v.said {
-        Some(words) => format!("“{words}”"),
-        None => match (v.verb, now) {
-            (Verb::Open, true) => "Opening it",
-            (Verb::Read | Verb::Scroll | Verb::Wait, true) => "Reading it",
-            (Verb::Click | Verb::Type, true) => "Using it",
-            (Verb::Click | Verb::Type, false) => "Used it",
-            _ => "Read it",
-        }
-        .to_string(),
-    };
-    let yours = folder(s, fid).is_some_and(|f| !f.tabs.contains(&v.tab));
-    if yours { format!("Your tab · {what}") } else { what }
-}
-
 /// The question as it is put: the agent's words quoted, Lointain's own plain.
 fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
     let q = s.agent_rows.desk.on(fid)?;
@@ -1261,12 +1224,26 @@ fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
     Some(row().w_full().gap(4.0).center_y().child(line).child(drop))
 }
 
+fn stop_run(fid: FolderId) -> impl Fn(&mut State, &mut Tx) {
+    move |s, tx| {
+        if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {
+            return type_on(s, tx);
+        }
+        press(s, fid, Act::Stop, tx)
+    }
+}
+
 /// The mark, what was asked, and the ways out. The card is moved by it.
 fn head(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, time: Option<String>) -> El {
     let Some(f) = folder(s, fid) else { return el() };
     let asked = f.task.as_ref().map_or_else(|| f.name.clone(), |t| t.words.clone());
+    let button = match phase {
+        Phase::Works if from_outside(f) => Some(card.stop(stop_run(fid))),
+        Phase::Answered if ending(f).1 => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
+        _ => None,
+    };
     let ends = [ui_pill::shrink(l, once_ready(shrink))].into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
-    handle(card.head(mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
+    handle(card.head(mark(l, f, 18.0), asked, time.as_deref(), others(s, l, phase).into_iter().chain(button).chain(ends))).key("agent-head").cursor(if s.pills.held.is_some_and(|h| h.moved) { rune::Cursor::Grabbing } else { rune::Cursor::Grab })
 }
 
 /// The answer: its sentence, then the rest of it.
@@ -1499,11 +1476,10 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     let live = first == First::Said;
     let run = agent_rows::running(s, f);
     let list = rows(s);
-    let open = s.keymap.hint("agent.open");
-    let card = AgentCard::new(l, phase, w).keys(&open).typing(s.pills.keys);
+    let card = AgentCard::new(l, phase, w).typing(s.pills.keys);
 
-    // What the head, the field and the foot leave: more than that scrolls.
-    let room = (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 132.0).clamp(90.0, 400.0);
+    // What the head and the field leave: more than that scrolls.
+    let room = (page_h * TALLEST).min(page_h - 2.0 * crate::toast::BOTTOM_INSET - 96.0).clamp(90.0, 400.0);
     let said: Vec<El> = match phase {
         Phase::Works => {
             let now = run.as_ref().map(|r| first.of(card.sentence(step(s, fid, r)).key("agent-now").max_lines(2)));
@@ -1514,10 +1490,10 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
         Phase::Answered => [answer(card, f, first)].into_iter().chain(next_line(s, l, "Next, once you close this")).collect(),
         Phase::Failed => vec![failure(s, l, card, f)],
     };
-    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, card, fid, phase, i, *r)).collect();
+    let rows = list.iter().enumerate().map(|(i, r)| card_row(s, l, card, fid, i, *r)).collect();
     let placeholder = card.prompt();
     let blank = TextEdit::new("");
-    let (typed, chosen, answers) = front(s).map_or((&blank, usize::MAX, None), |k| (&k.typed, k.sel, k.answers));
+    let typed = front(s).map_or(&blank, |k| &k.typed);
     let field = if live {
         card.field(typed, placeholder).key(FIELD).on_edit(field_of).on_input_change(|s: &mut State, tx| {
             typed_for(s);
@@ -1534,28 +1510,14 @@ fn card_rest(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, page_h: f32,
     } else if outside {
         None
     } else {
-        Some(card.say(field))
+        Some(card.say(field, typed, once_ready(|s, tx| {
+            type_on(s, tx);
+            send(s, tx);
+            // A second click on Send must not stop the work that just received it.
+            s.pills.changed = Some(now(s, tx));
+        }), stop_run(fid)))
     };
-
-    let button = match phase {
-        Phase::Works => Some(card.stop(move |s: &mut State, tx: &mut Tx| {
-            if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {
-                return type_on(s, tx);
-            }
-            press(s, fid, Act::Stop, tx)
-        })),
-        Phase::Answered if ending(f).1 => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),
-        _ => None,
-    };
-    let enter = match (phase, list.get(chosen)) {
-        (Phase::Asks(_), Some(CardRow::Tab(_))) => Some("Go there"),
-        (Phase::Asks(_), Some(_)) => Some("Answer"),
-        (Phase::Asks(_), None) if !typed.text.trim().is_empty() => Some(if answers.is_none() { "Add" } else { "Answer" }),
-        (Phase::Failed, _) => agent_rows::fixes(s, f).first().map(|act| act.words()),
-        _ => None,
-    };
-    let foot = card.foot(list.len(), button, enter);
-    Some(card.view(room, said, rows, say, foot))
+    Some(card.view(room, said, rows, say))
 }
 
 /// The field has the keys, or has lost them. A press on it is the person's word that the card is
@@ -1577,11 +1539,10 @@ fn row_key(list: &[CardRow], i: usize) -> String {
     }
 }
 
-fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, i: usize, r: CardRow) -> El {
+fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, i: usize, r: CardRow) -> El {
     let on = front(s).is_some_and(|k| k.sel == i);
     let list = rows(s);
-    // ⌘1 to ⌘9 are the card's while it has the keys, and the sidebar's otherwise.
-    let line = |title: &str, detail: &str, mark: El| card.choice(title, detail, mark, on, number(&list, i)).key(row_key(&list, i));
+    let line = |title: &str, detail: &str, mark: El| card.choice(title, detail, mark, on).key(row_key(&list, i));
     let out = match r {
         CardRow::Answer(id, yes) => {
             let Some(q) = s.agent_rows.desk.on(fid).filter(|q| q.id == id) else { return el() };
@@ -1603,12 +1564,9 @@ fn card_row(s: &State, l: &Look, card: AgentCard, fid: FolderId, phase: Phase, i
         }
         CardRow::Tab(id) => {
             let Some(t) = s.b.tab(id) else { return el() };
-            let detail = match (phase, pages(s, fid).into_iter().find(|v| v.tab == id)) {
-                (Phase::Asks(_), _) | (_, None) => url::host(&t.url).unwrap_or_default(),
-                (_, Some(v)) => did(s, fid, v, phase),
-            };
-            let title = if matches!(phase, Phase::Asks(_)) { "Look at the page first".to_string() } else { t.label() };
-            line(&title, &detail, crate::view::favicon(s, l, id, 16.0)).label(format!("{title}, {detail}"))
+            let detail = url::host(&t.url).unwrap_or_default();
+            let title = "Look at the page first";
+            line(title, &detail, crate::view::favicon(s, l, id, 16.0)).label(format!("{title}, {detail}"))
         }
     };
     out.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx)))
@@ -1685,13 +1643,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.notify_success("Copied");
         }
         _ if ev.is_command('c') && phase == Phase::Answered && !selected => press(s, fid, Act::Copy, tx),
-        _ => {
-            let Some(i) = (0..n).find(|i| number(&list, *i).and_then(|n| char::from_digit(n as u32, 10)).is_some_and(|d| ev.is_command(d))) else { return false };
-            if !tx.key_repeat() {
-                run_row(s, list[i], tx);
-            }
-            return true;
-        }
+        _ => return false,
     }
     tx.instant();
     true

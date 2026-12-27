@@ -317,10 +317,16 @@ mark = "agent-card"
 note = "It opens before a risky step, without taking the keys. Made small, it waits as “Needs you”."
 
 [[journey.row.step]]
-name = "Look in, add something"
+name = "Look in and add instructions"
+scene = "agent-card-draft"
+mark = "agent-send"
+note = "Click the pill or press ⌥↵ to see what your agent is doing. The square stops the task. Start typing and it becomes a send arrow."
+
+[[journey.row.step]]
+name = "Check your update"
 scene = "agent-card"
 mark = "agent-card"
-note = "A press or ⌥↵ opens it with the caret in its field: what it found in each tab, and room to add to the task while it works. It stays open until it is made small."
+note = "The card shows when your update is queued and when your agent receives it. You can keep typing while it works."
 
 [[journey.row.step]]
 name = "Ask for something else"

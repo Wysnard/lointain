@@ -272,7 +272,6 @@ fn the_card_stays_open_beside_the_page_and_the_answer_comes_on_it() {
     rt.update(|_, tx| tx.blur());
     press_the_page(&mut rt);
     assert!(card_open(&rt.state) && !has_keys(&rt.state), "it stays, without the keys");
-    assert_eq!(texts_in(&rt, "agent-row-0").iter().filter(|t| t.starts_with('⌘')).count(), 0, "⌘1 is the sidebar's again");
     say(&mut rt, fid, Msg::Over(Ok("The last ferry leaves at 17:45.".into())));
     assert_eq!(texts_in(&rt, "agent-answer"), ["The last ferry leaves at 17:45."]);
     assert!(!has_keys(&rt.state), "an answer takes no keys");
@@ -808,16 +807,12 @@ fn a_card_with_everything_on_it_scrolls_inside_the_smallest_window() {
     frames(&mut rt, 120);
     option_return(&mut rt);
     frames(&mut rt, 5);
-    assert_eq!(rows(&rt.state).len(), 9, "as many as have a number");
+    assert!(rows(&rt.state).is_empty(), "the tabs stay in the sidebar");
     for key in ["agent-card", "agent-close", "agent-field", "agent-copy"] {
         let r = rect_of(&rt, key).unwrap_or_else(|| panic!("no {key}"));
         assert!(r[1] >= 0.0 && r[1] + r[3] <= 480.0, "{key}: {r:?}");
     }
-    // The arrows bring what they choose into view.
-    press(&mut rt, Key::Up);
-    frames(&mut rt, 30);
-    let (last, inside) = (rect_of(&rt, "agent-row-8").unwrap(), rect_of(&rt, "agent-scroll").unwrap());
-    assert!(last[1] >= inside[1] - 1.0 && last[1] + last[3] <= inside[1] + inside[3] + 1.0, "{last:?} in {inside:?}");
+    assert!(has_key(&rt, "agent-answer-rest"));
 }
 
 #[test]
@@ -838,13 +833,11 @@ fn a_look_at_the_page_stays_in_reach_beside_long_answers() {
 // ---- The card -----------------------------------------------------------------------------------
 
 #[test]
-fn the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft() {
+fn the_card_keeps_a_draft_and_leaves_new_space_to_the_browser() {
     let mut rt = run_scene("agent-pill", STANDARD, |_| {});
     option_return(&mut rt);
     assert!(card_open(&rt.state) && !has_key(&rt, "agent-pill"), "one or the other");
-    let list = rows(&rt.state);
-    assert_eq!(list.len(), 5, "the person's tab and its own four");
-    assert_eq!(texts_in(&rt, "agent-row-0"), ["Team day, plan", "Your tab · “budget is £300”", "⌘1"]);
+    assert!(!has_key(&rt, "agent-row-0"));
     type_text(&mut rt, "with a kitch");
     press(&mut rt, Key::Escape);
     frames(&mut rt, 5);
@@ -856,11 +849,10 @@ fn the_card_opens_with_the_keys_goes_to_a_tab_and_keeps_a_draft() {
     frames(&mut rt, 5);
     assert!(!card_open(&rt.state) && has_key(&rt, "agent-pill"));
     option_return(&mut rt);
-    let CardRow::Tab(third) = list[2] else { panic!() };
-    send_key(&mut rt, cmd('3').key.clone(), cmd('3').mods);
+    let count = rt.state.b.spaces.len();
+    send_key(&mut rt, cmd('n').key.clone(), cmd('n').mods);
     frames(&mut rt, 5);
-    assert_eq!(rt.state.b.current().active, Some(third));
-    assert!(card_open(&rt.state) && !has_keys(&rt.state), "beside the page it went to, which has the keys");
+    assert_eq!(rt.state.b.spaces.len(), count + 1);
 }
 
 #[test]
@@ -868,10 +860,16 @@ fn what_is_added_reaches_the_agent_once_and_before_it_can_finish() {
     let (mut rt, fid) = running();
     let t = token(&mut rt, fid);
     option_return(&mut rt);
+    let stop = rect_of(&rt, "agent-stop").unwrap();
     type_text(&mut rt, "only before noon");
-    press(&mut rt, Key::Enter);
+    assert!(!has_key(&rt, "agent-stop"));
+    assert_eq!(rect_of(&rt, "agent-send"), Some(stop));
+    click(&mut rt, "agent-send");
+    assert!(!has_key(&rt, "agent-send"));
+    click(&mut rt, "agent-stop");
+    assert_eq!(tasks(&rt.state), [(fid, true)], "a double click on Send never stops the task");
     frames(&mut rt, 5);
-    assert_eq!(texts_in(&rt, "agent-added"), ["You added: “only before noon”. It hears this at its next step"]);
+    assert_eq!(texts_in(&rt, "agent-added"), ["Queued for next step · “only before noon”"]);
     assert_eq!(typed(&rt.state), "");
     // The keys are still in the field: the next words go there too.
     type_text(&mut rt, "near the pier");
@@ -882,7 +880,7 @@ fn what_is_added_reaches_the_agent_once_and_before_it_can_finish() {
     assert_eq!(heard["added"], serde_json::json!(["only before noon"]));
     rt.update(|_, tx| tx.animated());
     frames(&mut rt, 3);
-    assert_eq!(texts_in(&rt, "agent-added"), ["You added: “only before noon”. It has this"]);
+    assert_eq!(texts_in(&rt, "agent-added"), ["Received · “only before noon”"]);
     assert!(as_agent(&mut rt, &t, FolderCmd::Tabs).data.unwrap()["added"].is_null(), "once");
 
     // Said while it was finishing: it hears that first, and the run goes on.
@@ -923,7 +921,9 @@ fn a_question_takes_an_answer_in_words() {
     assert_eq!(typed(&rt.state), "the 15:00 instead");
     assert!(rt.state.b.task_mut(fid).unwrap().added.is_empty(), "nor are they an addition");
     frames(&mut rt, 100);
-    press(&mut rt, Key::Enter);
+    // The send arrow submits the draft even when Return would pick an answer.
+    press(&mut rt, Key::Down);
+    click(&mut rt, "agent-send");
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx).as_deref(), Some("words: the 15:00 instead"));
     assert!(!has_keys(&rt.state) && tasks(&rt.state) == [(fid, true)]);
@@ -1157,25 +1157,25 @@ fn an_agent_s_tabs_never_take_the_person_s_numbers() {
     assert_eq!(rt.state.visible_ordered(), [mine.clone(), f.tabs.clone()].concat());
     let (last, folder) = (rect_of(&rt, &format!("tab-{}", mine.last().unwrap().0)).unwrap(), rect_of(&rt, &format!("folder-{}", f.id.0)).unwrap());
     assert!(folder[1] >= last[1] + last[3]);
+    option_return(&mut rt);
+    type_text(&mut rt, "keep this draft");
+    send_key(&mut rt, cmd('1').key.clone(), cmd('1').mods);
+    frames(&mut rt, 5);
+    assert_eq!(rt.state.b.current().active, mine.first().copied());
+    assert_eq!(typed(&rt.state), "keep this draft");
     send_key(&mut rt, cmd('9').key.clone(), cmd('9').mods);
     frames(&mut rt, 5);
     assert_eq!(rt.state.b.current().active, mine.last().copied());
 }
 
 #[test]
-fn looking_at_a_source_keeps_the_answer_and_long_words_are_never_cut() {
+fn long_follow_ups_are_never_cut() {
     let mut rt = run_scene("agent-pill-answered", STANDARD, |_| {});
     frames(&mut rt, 120);
     option_return(&mut rt);
     frames(&mut rt, 120);
     type_text(&mut rt, "and the kitchen?");
-    let CardRow::Tab(third) = rows(&rt.state)[2] else { panic!() };
-    send_key(&mut rt, cmd('3').key.clone(), cmd('3').mods);
-    frames(&mut rt, 5);
-    assert_eq!(rt.state.b.current().active, Some(third));
-    assert!(has_key(&rt, "agent-answer"), "the answer is still there, beside it");
-    option_return(&mut rt);
-    assert_eq!(typed(&rt.state), "and the kitchen?");
+    assert!(rows(&rt.state).is_empty());
 
     // A follow-up past the limit is not sent, and stays to be shortened: its end may matter most.
     let long = format!("{}Do not buy anything.", "Compare the ferries. ".repeat(100));

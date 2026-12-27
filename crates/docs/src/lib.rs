@@ -376,6 +376,9 @@ fn inject_static_icons(slug: &str, html: &str) -> String {
         } else {
             match label {
                 "Make it small" => Some(("MINUS", 16)),
+                "Send message" => Some(("ARROW_UP", 16)),
+                "Stop agent" => Some(("STOP_SQUARE", 16)),
+                "Copy answer" => Some(("COPY", 16)),
                 "Close and let its folder go" => Some(("CLOSE", 16)),
                 "Reload" => Some(("RELOAD", 16)),
                 "Back" => Some(("BACK", 16)),
@@ -479,12 +482,12 @@ fn still_bars(html: &str) -> String {
 /// The words in the empty field of the Agent pill page's card, which the HTML leaves out.
 #[cfg(not(target_arch = "wasm32"))]
 fn still_card(html: &str) -> String {
-    const EMPTY: &str = "\" aria-hidden=\"true\"></div></div>";
+    const EMPTY: &str = "\" aria-hidden=\"true\"></div>";
     let at = html.match_indices(EMPTY).map(|(i, _)| i).find(|i| {
         let class = html[..*i].rsplit("<div class=\"").next().unwrap_or_default();
         html.contains(&format!(".{class}{{flex-grow:1;flex-basis:0;height:30px;"))
     });
-    let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div></div>".len();
+    let at = at.expect("the card's field is on the page") + EMPTY.len() - "</div>".len();
     let t = Theme::default_theme();
     let l = Look::new(&t, t.space_color(theme::DEFAULT_SPACE_HUE));
     let words = lointain_ui::agent_pill::AgentCard::new(&l, lointain_core::agent_pill::Phase::Works, 440.0).prompt();
@@ -507,11 +510,11 @@ fn quiet_icons(slug: &str) -> Vec<&'static str> {
         .concat(),
         "agent-pill" => [
             // The live one: its tabs, the folder and the pill.
-            &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK"][..],
+            &[GLOBE, "FOLDER_OPEN", GLOBE, GLOBE, "SPARK", "CHEVRON_UP"][..],
             // Usage, a question, an answer and its field, then the card.
-            &["SPARK", "SPARK", "CHECK", "CLOSE", "SPARK", "SPARK", GLOBE, GLOBE, "RETURN"],
+            &["SPARK", "CHEVRON_UP", "SPARK", "CHECK", "CLOSE", "SPARK", "SPARK"],
             // A question made small, and with several agents.
-            &["SPARK"; 2],
+            &["SPARK", "CHEVRON_UP", "SPARK"],
         ]
         .concat(),
         "tab-row" => [

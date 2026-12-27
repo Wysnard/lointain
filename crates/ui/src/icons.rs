@@ -41,6 +41,7 @@ stroke!(CHEVRON_LEFT, "chevron-left", r#"<path d="M15 6l-6 6 6 6"/>"#);
 stroke!(CHEVRON_RIGHT, "chevron-right", r#"<path d="M9 6l6 6-6 6"/>"#);
 stroke!(CHEVRONS_UP_DOWN, "chevrons-up-down", r#"<path d="M8 9.5l4-3.5 4 3.5M8 14.5l4 3.5 4-3.5"/>"#);
 stroke!(RELOAD, "reload", r#"<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>"#);
+stroke!(STOP_SQUARE, "stop-square", r#"<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" stroke="none"/>"#);
 stroke!(STOP, "stop", r#"<path d="M7 7l10 10M17 7L7 17"/>"#);
 stroke!(CLOSE, "close", r#"<path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/>"#);
 stroke!(MINUS, "minus", r#"<path d="M5.5 12h13"/>"#);
@@ -141,6 +142,7 @@ pub static ALL: &[(&str, &Icon)] = &[
     ("CHEVRONS_UP_DOWN", &CHEVRONS_UP_DOWN),
     ("RELOAD", &RELOAD),
     ("STOP", &STOP),
+    ("STOP_SQUARE", &STOP_SQUARE),
     ("CLOSE", &CLOSE),
     ("MINUS", &MINUS),
     ("BOOKMARK", &BOOKMARK),

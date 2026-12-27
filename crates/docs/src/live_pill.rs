@@ -385,6 +385,7 @@ impl LivePill {
         let focused = self.typed.focused;
         self.typed = TextEdit::new("");
         self.typed.focused = focused;
+        self.sel = None;
         match phase {
             Phase::Works => {
                 let r = self.front_mut();
@@ -408,7 +409,6 @@ impl LivePill {
         let pages = |from| (from..self.seen()).map(Row::Page).collect::<Vec<_>>();
         match self.here() {
             Some((Phase::Asks(_), _)) => [Row::Answer(Answer::Yes), Row::Answer(Answer::No)].into_iter().chain(pages(self.seen() - 1)).collect(),
-            Some((Phase::Works | Phase::Answered, _)) => pages(0),
             _ => vec![],
         }
     }
@@ -445,10 +445,7 @@ impl LivePill {
             Key::Down if n > 0 => self.sel = Some(self.sel.map_or(0, |i| (i + 1) % n)),
             Key::Up if n > 0 => self.sel = Some(self.sel.map_or(n - 1, |i| (i + n - 1) % n)),
             _ if ev.is_command('.') && self.here().is_some_and(|(p, _)| !p.over()) => self.stop(),
-            _ => match (0..n).find(|i| matches!(rows[*i], Row::Page(_)) && char::from_digit(number(&rows, *i) as u32, 10).is_some_and(|d| ev.is_command(d))) {
-                Some(i) => self.run_row(rows[i]),
-                None => return false,
-            },
+            _ => return false,
         }
         true
     }
@@ -526,11 +523,6 @@ fn copy(s: &mut Docs, tx: &mut Tx) {
     tx.copy_then(format!("{sentence}\n{rest}"), |_: &mut Docs, _, _| ());
 }
 
-/// The number that goes to row `i` while ⌘ is held: only the pages have one.
-fn number(rows: &[Row], i: usize) -> usize {
-    rows[..=i].iter().filter(|r| matches!(r, Row::Page(_))).count()
-}
-
 fn failure(l: &Look, card: AgentCard) -> El {
     let o = Outcome::NotSignedIn;
     let sign_in = Button::new(l, "Sign in").primary().press(act(LivePill::again)).key("pill-sign-in");
@@ -543,7 +535,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let (r, sc, rows) = (v.front(), v.front().script(), v.rows());
     // A phone has room for a few words, and for one way out.
     let narrow = w < 380.0;
-    let card = AgentCard::new(l, phase, w).keys(if narrow { "" } else { OPEN }).typing(v.keys);
+    let card = AgentCard::new(l, phase, w).typing(v.keys);
     let said: Vec<El> = match phase {
         Phase::Works => [card.sentence(r.doing()).key("pill-now").max_lines(2)].into_iter().chain(card.added(&r.added, r.heard)).collect(),
         Phase::Asks(_) => vec![card.asks(format!("“{}”", sc.question), format!("“{}”", sc.details))],
@@ -556,12 +548,10 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
             Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(bar::icon_ink(l))),
-            Row::Page(_) if matches!(phase, Phase::Asks(_)) => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
-            Row::Page(p) => (sc.pages[p].0, sc.pages[p].1, tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
+            Row::Page(_) => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
-        let number = matches!(row, Row::Page(_)).then(|| number(&rows, i));
         let row = *row;
-        card.choice(title, detail, mark, v.sel == Some(i), number).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
+        card.choice(title, detail, mark, v.sel == Some(i)).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
     });
     let placeholder = if narrow && phase == Phase::Works { "Add something" } else { card.prompt() };
     let field = card.field(&v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {
@@ -577,22 +567,13 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
         }
     });
     let button = match phase {
-        Phase::Works => Some(card.stop(act(LivePill::stop))),
         Phase::Answered => Some(card.copy(copy)),
         _ => None,
     };
-    let enter = match (phase, v.sel.and_then(|i| rows.get(i))) {
-        (Phase::Asks(_), Some(Row::Page(_))) => Some("Go there"),
-        (Phase::Asks(_), Some(_)) => Some("Answer"),
-        (Phase::Asks(_), None) if !v.typed.text.trim().is_empty() => Some("Answer"),
-        (Phase::Failed, _) => Some("Sign in"),
-        _ => None,
-    };
-    let foot = card.foot(rows.len(), button, enter);
     let time = (!phase.over()).then(|| r.time());
     col().w(w)
-        .child(card.head(agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), end_buttons(v, l, phase)))
-        .child(card.view(HEIGHT - 170.0, said, list.collect(), Some(card.say(field)), foot))
+        .child(card.head(agent_pill::spark(l, 18.0), sc.asked, time.as_deref(), button.into_iter().chain(end_buttons(v, l, phase))))
+        .child(card.view(HEIGHT - 138.0, said, list.collect(), Some(card.say(field, &v.typed, act(LivePill::send), act(LivePill::stop)))))
 }
 
 /// The one box over the page: it grows and shrinks from one shape to the next.
@@ -780,8 +761,7 @@ mod tests {
                     "press beside" => assert_eq!((to.here(), to.keys), (v.here(), false), "{said}: a press on the page changes nothing but the keys"),
                     // What the agent does moves no keys, and leaves an open card open.
                     "next" if !v.is_over() => assert!(to.keys == v.keys && (to.card() || !v.front().pill.is_open()), "{said}"),
-                    "command 0" => assert_eq!(state(&to), said, "no row has this number"),
-                    "command 1" if v.keys && asked => assert_eq!((to.front().phase, to.page), (v.front().phase, Some(2)), "{said}: ⌘1 goes to the page, and never answers"),
+                    "command 0" | "command 1" => assert_eq!(state(&to), said, "the browser keeps its numbered shortcuts"),
                     "escape" if v.keys => assert!(!to.keys && !to.card(), "{said}: Escape makes it small"),
                     "option return" if v.keys => assert_eq!((to.here(), to.keys), (v.here(), false), "{said}: back to the page, and the card stays"),
                     "option return" if v.here().is_some() => assert!(to.keys && to.card(), "{said}: and to the card again"),

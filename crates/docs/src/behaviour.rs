@@ -791,22 +791,21 @@ fn agent_pill() {
     click(&mut rt, "pill-next");
     assert!(has(&rt, "Larch Hut is booked for two on 12 July."));
     // A press on its field takes what is typed.
+    assert!(!at(&rt, "agent-send").focusable);
     click(&mut rt, "pill-field");
     "why".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
     assert_eq!(at(&rt, "pill-field").text.as_deref(), Some("why"), "the card takes the words");
-    press(&mut rt, Key::Enter);
+    click(&mut rt, "agent-send");
     assert!(has(&rt, "“Comparing three huts”"), "a follow-up is a new run");
+    assert!(at(&rt, "agent-stop").focusable);
     let option_return = |rt: &mut Runtime<Docs>| {
         rt.key(KeyEvent { key: Key::Enter, mods: Mods { alt: true, ..Mods::default() } });
         rt.frame(1.0);
         rt.frame(1.0);
     };
-    press(&mut rt, Key::Down);
-    press(&mut rt, Key::Enter);
-    assert_eq!(at(&rt, "pill-page").text.as_deref(), Some("Lake Hut"), "Return goes to the page the arrows chose");
+    assert!(!rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("pill-row-0")));
     let card = |rt: &Runtime<Docs>| rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some("pill-field"));
-    assert!(card(&rt), "and the card stays beside it");
-    option_return(&mut rt);
+    assert!(card(&rt));
     assert!(rt.state.play.pill.typing());
     // A press on the page beside the card takes the keys and leaves it, and one on the card neither.
     click(&mut rt, "pill-now");

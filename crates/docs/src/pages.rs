@@ -123,6 +123,7 @@ pub const ALL: &[Page] = &[
             "One that grows takes `face` instead of `view`, and keeps one `shell` around whatever is inside, on the spring `GROW`. So it grows from the line, and shrinks back to it.",
             "Opened, it stays open while the person works beside it, with the keyboard or without. Only they make it small.",
             "Opening it by itself never takes the keyboard. When the person opens it, the caret is in its field.",
+            "While the agent works, the empty field shows Stop. Typing replaces it with Send. Return chooses a highlighted row first.",
             "Let it be dragged by its line and by its head, and keep it whole over the page.",
             "Draw both answers to a question alike, so nothing says which one to press.",
             "A question that was made small reads “Needs you” until it is answered.",

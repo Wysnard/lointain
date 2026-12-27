@@ -1525,24 +1525,23 @@ examples! {
     /// It opens by itself, without the keyboard, and waits for as long as it takes. The two answers
     /// look alike.
     fn agent_pill_question(l, _) {
-        let card = AgentCard::new(l, Phase::Asks(1), 440.0).keys("⌥↵");
+        let card = AgentCard::new(l, Phase::Asks(1), 440.0);
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let answer = |words, glyph| {
             let lead = icon(glyph, 14.0).color(bar::icon_ink(l));
-            card.choice(words, "", lead, false, None).label(words)
+            card.choice(words, "", lead, false).label(words)
         };
         let yes = answer("Book it", &icons::CHECK).on_press(save);
         let no = answer("Not now", &icons::CLOSE).on_press(cancel);
         let (said, about) = ("“Book Larch Hut for €148?”", "“One night for two, with dinner.”");
         let asks = card.asks(said, about);
-        let foot = card.foot(0, None, None);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
             .max_w(440.0)
             .child(card.head(mark, asked, Some("1 min"), [smaller]))
-            .child(card.view(300.0, [asks], vec![yes, no], None, foot).max_w_full());
+            .child(card.view(300.0, [asks], vec![yes, no], None).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 
@@ -1550,7 +1549,7 @@ examples! {
     /// A sentence first, then the rest of it. It stays until it is closed, and one press makes it
     /// a single line again.
     fn agent_pill_answer(l, _) {
-        let card = AgentCard::new(l, Phase::Answered, 440.0).keys("⌥↵");
+        let card = AgentCard::new(l, Phase::Answered, 440.0);
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
         let close = agent_pill::close(l, cancel);
@@ -1558,42 +1557,32 @@ examples! {
         let rest = "- €148 with dinner, paid when you arrive\n- Check in before 18:00";
         let answer = card.answer(sentence, Some(rest));
         let copy = card.copy(save);
-        let foot = card.foot(0, Some(copy), None);
         let asked = "Find a hut near the lakes for two";
         let inside = col()
             .w_full()
             .max_w(440.0)
-            .child(card.head(mark, asked, None, [smaller, close]))
-            .child(card.view(300.0, [answer], vec![], None, foot).max_w_full());
+            .child(card.head(mark, asked, None, [copy, smaller, close]))
+            .child(card.view(300.0, [answer], vec![], None).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 
     /// With the keys
-    /// The person opened it: what the agent is at, the pages it used, and a line to
-    /// type in. The foot says what the keys do.
+    /// The current step and a field for more instructions.
     fn agent_pill_card(l, s) {
-        let card = AgentCard::new(l, Phase::Works, 440.0).keys("⌥↵").typing(true);
+        let card = AgentCard::new(l, Phase::Works, 440.0).typing(true);
         let mark = agent_pill::spark(l, 18.0);
         let smaller = agent_pill::shrink(l, cancel);
-        let page = |title, said, n| {
-            let lead = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-            let row = card.choice(title, said, lead, n == 1, Some(n));
-            row.label(title).on_press(open)
-        };
-        let pages = vec![page("Lake Hut", "“full on 12 July”", 1), page("Stone Hut", "“no dinner, €96”", 2)];
         let field = card.field(&s.task, card.prompt())
             .key("task")
             .on_edit(|s: &mut State| &mut s.task);
-        let stop = card.stop(cancel);
-        let foot = card.foot(2, Some(stop), None);
         let now = card.sentence("“Comparing three huts”");
         let asked = "Find a hut near the lakes for two";
-        let say = Some(card.say(field));
+        let say = Some(card.say(field, &s.task, save, cancel));
         let inside = col()
             .w_full()
             .max_w(440.0)
             .child(card.head(mark, asked, Some("1 min"), [smaller]))
-            .child(card.view(300.0, [now], pages, say, foot).max_w_full());
+            .child(card.view(300.0, [now], vec![], say).max_w_full());
         agent_pill::lifted(l, agent_pill::shell(l, inside), true)
     }
 
