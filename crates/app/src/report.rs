@@ -214,7 +214,7 @@ fn send(url: &str, r: &Report) -> Result<(), String> {
     let agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).max_redirects(0).build().new_agent();
     match agent.post(url).header("Content-Type", "application/json").send(serde_json::to_string(r).unwrap_or_default()) {
         Ok(resp) if resp.status().is_success() => Ok(()),
-        Err(ureq::Error::StatusCode(429)) => Err("Too many reports right now. Try again in a while.".into()),
+        Err(ureq::Error::StatusCode(429)) => Err("The inbox takes no more reports for now. Try again later, or tomorrow.".into()),
         Err(ureq::Error::StatusCode(_)) | Ok(_) => Err("The report was not accepted. Your words are still here.".into()),
         Err(_) => Err("Could not send it. Check your connection and try again.".into()),
     }
@@ -243,11 +243,21 @@ pub struct Card {
     setup: String,
     sending: bool,
     pub problem: Option<String>,
+    /// What the problem is with: a field, or the sending.
+    pub fault: Fault,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Fault {
+    #[default]
+    Sending,
+    Note,
+    Email,
 }
 
 impl Card {
     pub fn new(kind: Kind, text: String) -> Self {
-        Card { kind, small: kind == Kind::Crash, reading: false, note: TextEdit::new(""), email: TextEdit::new(""), text, setup: setup().line(), sending: false, problem: None }
+        Card { kind, small: kind == Kind::Crash, reading: false, note: TextEdit::new(""), email: TextEdit::new(""), text: text.trim_end().into(), setup: setup().line(), sending: false, problem: None, fault: Fault::Sending }
     }
 
     /// Made up, for the scenes.
@@ -397,7 +407,9 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
     let sender = s.reports.sender;
     let Some(c) = s.reports.card.as_mut().filter(|c| !c.small && !c.sending) else { return };
     let report = c.report();
-    c.problem = report.problem().map(Into::into);
+    let problem = report.problem();
+    c.problem = problem.map(|(why, _)| why.into());
+    c.fault = problem.map_or(Fault::Sending, |(_, email)| if email { Fault::Email } else { Fault::Note });
     if c.problem.is_none() {
         c.sending = true;
         let (done, answer) = channel();
@@ -621,7 +633,8 @@ fn sent(c: &Card, l: &Look) -> El {
     if c.reading {
         let mono = TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0);
         let whole = text(c.text.clone()).key("report-text").font(mono).color(l.ink).wrap_anywhere().selectable(true);
-        b = b.child(col().key("report-scroll").w_full().max_h(200.0).scroll(ScrollSpec::default()).child(whole));
+        // At its full height: the card scrolls, and a scroll in a scroll would hide its end.
+        b = b.child(whole);
     } else {
         if c.kind == Kind::Crash {
             b = b.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "Where in Lointain it stopped".into()));
@@ -653,8 +666,8 @@ fn form(c: &Card, l: &Look) -> El {
         Kind::Bug => "What happened?",
         _ => "What were you doing? (optional)",
     };
-    f.child(Field::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| note_of(s)).w_full())
-        .child(Field::new(l, "report-email", "Your email", &c.email).placeholder("Email, if you want an answer (optional)").disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| email_of(s)).w_full())
+    f.child(Field::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| note_of(s)).w_full())
+        .child(Field::new(l, "report-email", "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).edit(|s: &mut State| email_of(s)).w_full())
         .child(sent(c, l))
 }
 
@@ -707,11 +720,11 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, back: bool, inline: bool) -> El 
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.
     let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + if c.problem.is_some() { 66.0 } else { 0.0 };
-    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).child(form(c, l)));
+    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l)));
     if let Some(why) = &c.problem {
         b = b.child(Message::new(l, why.clone()).error(true).view().key("report-problem").shrink_by(0.0));
     }
-    let label = if c.sending { "Sending\u{2026}" } else if c.problem.is_some() { "Try again" } else if c.kind.feedback() { "Send" } else { "Send report" };
+    let label = if c.sending { "Sending\u{2026}" } else if c.problem.is_some() && c.fault == Fault::Sending { "Try again" } else if c.kind.feedback() { "Send" } else { "Send report" };
     let bar = row()
         .w_full()
         .gap(8.0)
@@ -824,7 +837,7 @@ mod tests {
         card.note = TextEdit::new("  it closed ");
         let r = card.report();
         assert_eq!(send(&url, &r), Ok(()));
-        assert!(send(&url, &r).unwrap_err().contains("Too many"));
+        assert!(send(&url, &r).unwrap_err().contains("no more reports"));
         assert!(send(&url, &r).unwrap_err().contains("still here"));
         assert!(send("http://127.0.0.1:1/reports", &r).unwrap_err().contains("connection"));
         let body: serde_json::Value = serde_json::from_str(&got.join().unwrap()[0]).unwrap();

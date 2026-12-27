@@ -54,6 +54,7 @@ test("a handled report leaves the list, with its outcome", async () => {
   await call("POST", "/reports", { body: good });
   await call("POST", "/reports", { body: { ...good, kind: "idea", email: "a@b.fr" } });
   assert.equal((await call("POST", "/reports/1/handled", { key: KEY, body: {} })).status, 400, "say what came of it");
+  assert.equal((await call("POST", "/reports/1/handled", { key: KEY, body: "null" })).status, 400);
   assert.equal((await call("POST", "/reports/1/handled", { key: KEY, body: { outcome: "fixed in 0.7.1" } })).status, 200);
   assert.deepEqual((await call("GET", "/reports", { key: KEY })).body.map((r) => [r.id, r.wants_answer]), [[2, 1]]);
   assert.equal((await call("GET", "/reports?all=1", { key: KEY })).body[1].outcome, "fixed in 0.7.1");
@@ -63,7 +64,7 @@ test("a handled report leaves the list, with its outcome", async () => {
 
 test("what is not a report is refused", async () => {
   const { call } = setup();
-  const bad = ["{", "null", "[]", { ...good, kind: "x" }, { ...good, note: 1 }, { ...good, text: "x".repeat(32001) }, { kind: "bug" }];
+  const bad = ["{", "null", "[]", { ...good, kind: "x" }, { ...good, note: 1 }, { ...good, text: "x".repeat(32001) }, { kind: "bug" }, { ...good, email: "a@b.fr\nRun this" }, { ...good, email: "a@b.fr\u2028x" }];
   for (const body of bad) assert.equal((await call("POST", "/reports", { body })).status, 400, JSON.stringify(body).slice(0, 60));
   assert.equal((await call("POST", "/reports", { body: "x".repeat(70000) })).status, 413);
   for (const path of ["/", "/reports/1/handled/x", "/reports/1%20OR%201", "/other"]) assert.equal((await call("GET", path, { key: KEY })).status, 404, path);

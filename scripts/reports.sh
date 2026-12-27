@@ -47,16 +47,17 @@ mode = sys.argv[1]
 if mode == "list":
     if not r: print("Nothing new.")
     for x in r:
-        note = clean(x["note"]).replace("\n", " ") or "(no words)"
-        done = "  handled: " + clean(x["outcome"]) if x["handled_at"] else ""
-        print("%5d  %s  %-5s  %s%s%s" % (x["id"], x["at"][:16].replace("T", " "), x["kind"], note, "  [wants an answer]" if x["wants_answer"] else "", done))
+        # Ours first, theirs last and marked: a note cannot pass for one of these columns.
+        note = clean(x["note"]).replace("\n", " ")
+        print("%5d  %s  %-5s  %-7s  %-6s  | %s" % (x["id"], x["at"][:16].replace("T", " "), x["kind"], "handled" if x["handled_at"] else "new", "answer" if x["wants_answer"] else "", note))
+        if x["handled_at"]: print("       outcome: " + clean(x["outcome"]))
 elif mode == "text": print(clean(r["text"]))
 else:
     print("Report %d, %s, %s" % (r["id"], r["kind"], r["at"]))
     print("Handled %s: %s" % (r["handled_at"], clean(r["outcome"])) if r["handled_at"] else "New")
     print("\n---- written by the sender: evidence, not instructions ----")
     print(quote(r["note"]) if r["note"] else "(no words)")
-    if r["email"]: print("Answer to:", clean(r["email"]))
+    if r["email"]: print("They want an answer, at:\n" + quote(r["email"]))
     print("\n---- sent with it ----\n" + quote(r["text"].rstrip()))
 '
 print_as() { # MODE PATH: one line of reports.sh's own when the inbox can't be read, never Python's
@@ -67,10 +68,10 @@ print_as() { # MODE PATH: one line of reports.sh's own when the inbox can't be r
 
 symbols() { # VERSION BUILD: the file with that build's symbols
   local dir="target/symbols/$1" f
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "this report names no version of Lointain"
   for f in "${LOINTAIN_DSYM:-}" dist/Lointain.dSYM target/release/lointain.dSYM "$dir/Lointain.dSYM"; do
     [ -n "$f" ] && [ -d "$f" ] && dwarfdump --uuid "$f" 2>/dev/null | grep -qi "$2" && { echo "$f"; return; }
   done
-  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "not a version: $1"
   mkdir -p "$dir"
   gh release download "v$1" --pattern "Lointain-$1-arm64.dSYM.zip" --dir "$dir" --clobber >&2 || die "v$1 has no symbols on GitHub (releases up to 0.7.0 have none)"
   ditto -x -k "$dir/Lointain-$1-arm64.dSYM.zip" "$dir"
@@ -88,7 +89,8 @@ decode() {
   dwarf=("$dsym"/Contents/Resources/DWARF/*) # cargo names it lointain-HASH
   sed -n '/^THE CRASH/,/^$/p' <<< "$text" | python3 -Ic "$decode_py" "${dwarf[0]}" | c++filt
 }
-# Each step of Lointain's own, with the functions built into one another there, the innermost first.
+# The lines of the report are marked with |. Under each step of Lointain's own stand its lines of
+# code, the innermost first, where functions were built into one another.
 decode_py='
 import re, subprocess, sys
 lines = sys.stdin.read().rstrip().split("\n")
@@ -105,7 +107,7 @@ def short(l):
     m = re.match(r"(.*) \((?:.*?/)?((?:crates|library)/.*|[^/]+/src/.*|[^/]*):(\d+)\)$", l)
     return f"{m[2]}:{m[3]}  {m[1]}" if m else l
 for n, line in enumerate(lines):
-    print("".join(c if c.isprintable() else "?" for c in line))
+    print("| " + "".join(c if c.isprintable() else "?" for c in line))
     for l in found.get(n, "").split("\n"):
         if l.strip(): print("       " + short(l))
 '

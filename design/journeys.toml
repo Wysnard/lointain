@@ -301,7 +301,7 @@ note = "What is sent is named before it goes. Words and an email address are up 
 [[journey.row.step]]
 name = "Read it all"
 scene = "report-read"
-mark = "report-scroll"
+mark = "report-text"
 note = "The very text that is sent, to the last line: no page address, no title, nothing typed in a page."
 
 [[journey.row.step]]

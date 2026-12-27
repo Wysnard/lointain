@@ -106,7 +106,8 @@ pub struct Panic {
 pub fn code_place(file: &str, line: u32) -> String {
     let parts: Vec<&str> = file.split(['/', '\\']).collect();
     let from = parts.iter().rposition(|p| *p == "src").map_or(parts.len() - 1, |i| i.saturating_sub(1));
-    let from = if parts[from].is_empty() { from + 1 } else { from };
+    // Not a folder that is someone's name: `/Users/them/src/x.rs`.
+    let from = if parts[from].is_empty() || from > 0 && matches!(parts[from - 1], "Users" | "home") { from + 1 } else { from };
     format!("{}:{line}", parts[from..].join("/"))
 }
 
@@ -192,12 +193,17 @@ pub struct Crash {
     pub facts: Option<CrashFacts>,
 }
 
+/// `s` if it is what this code writes there: read back from disk, it could be anything.
+fn written(s: String, extra: &str) -> Option<String> {
+    (!s.is_empty() && s.len() <= 120 && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))).then_some(s)
+}
+
 /// Whether the run that left `running` crashed: macOS wrote a crash file for it, or it panicked.
 /// Without either it was force quit, or the Mac stopped: nothing is said.
 pub fn crashed(running: &Running, panic: Option<Panic>, facts: Option<CrashFacts>) -> Option<Crash> {
-    let panic = panic.filter(|p| p.pid == running.pid).map(|p| p.at);
+    let panic = panic.filter(|p| p.pid == running.pid).map(|p| written(p.at, "/._-:").unwrap_or_else(|| "unknown".into()));
     let facts = facts.filter(|f| f.pid == running.pid);
-    (panic.is_some() || facts.is_some()).then(|| Crash { version: running.version.clone(), panic, facts })
+    (panic.is_some() || facts.is_some()).then(|| Crash { version: written(running.version.clone(), ".-").unwrap_or_else(|| "unknown".into()), panic, facts })
 }
 
 // ---- The text that is sent ----------------------------------------------------------------------
@@ -287,15 +293,15 @@ pub struct Report {
 }
 
 impl Report {
-    /// Why it can't be sent as it is, in words for the person.
-    pub fn problem(&self) -> Option<&'static str> {
+    /// Why it can't be sent as it is, in words for the person, and whether that is their address.
+    pub fn problem(&self) -> Option<(&'static str, bool)> {
         let email = &self.email;
         if self.kind.feedback() && self.note.is_empty() {
-            Some("Write a few words first.")
+            Some(("Write a few words first.", false))
         } else if self.note.len() > MAX_NOTE {
-            Some("That is too long to send. Please shorten it.")
-        } else if !email.is_empty() && (email.len() > MAX_EMAIL || email.contains(char::is_whitespace) || !email.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.'))) {
-            Some("That email address does not look right.")
+            Some(("That is too long to send. Please shorten it.", false))
+        } else if !email.is_empty() && (email.len() > MAX_EMAIL || email.contains(|c: char| c.is_whitespace() || c.is_control()) || !email.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.'))) {
+            Some(("That email address does not look right.", true))
         } else {
             None
         }
@@ -352,6 +358,11 @@ mod tests {
         for s in ["EXC_BAD_ACCESS SIGSEGV, main thread", "lointain + 0x4a1f20", "objc_msgSend", "2  other", "3  other", "65ea738a-", "-0:10  started", "-0:03  tab.close", "macOS 26.6", "Lointain 0.7.0", "Lointain 0.7.1"] {
             assert!(text.contains(s), "{s:?} not in {text}");
         }
+        // What the last run left on disk is checked too.
+        let told = |at: &str, version: &str| crash_text(&crashed(&Running { version: version.into(), ..running() }, Some(Panic { pid: 7, at: at.into() }), None).unwrap(), &recent, 1000, &setup());
+        assert!(told("app/src/lib.rs:1", "0.7.0").contains("panic at app/src/lib.rs:1"));
+        let odd = told("https://bank.example/?q=hunter2", "My diary");
+        assert!(SECRETS.iter().all(|s| !odd.contains(s)), "{odd}");
         let page = page_text(Some(11), Some("https://bank.example/hunter2"), &recent, 1000, &setup());
         assert!(SECRETS.iter().all(|s| !page.contains(s)), "{page}");
     }
@@ -374,6 +385,7 @@ mod tests {
         assert_eq!(code_place("/Users/margaux/.cargo/git/checkouts/rune-1/2/crates/rune/src/el.rs", 3), "rune/src/el.rs:3");
         assert_eq!(code_place("/Users/margaux/x.rs", 3), "x.rs:3");
         assert_eq!(code_place("/src/x.rs", 3), "src/x.rs:3");
+        assert_eq!(code_place("/Users/margaux/src/x.rs", 3), "src/x.rs:3");
     }
 
     #[test]

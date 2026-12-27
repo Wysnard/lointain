@@ -56,6 +56,8 @@ async function take(request, env) {
   for (const [part, max] of Object.entries(MAX)) {
     if (typeof r[part] !== "string" || r[part].length > max) return no(400, part);
   }
+  // One line with no spaces: whoever reads it must not take it for more than an address.
+  if (/[\s\p{C}]/u.test(r.email)) return no(400, "email");
   // One statement, so two reports at once cannot both be the last of the day.
   const put = await env.DB.prepare(
     `INSERT INTO reports (kind, note, email, text) SELECT ?, ?, ?, ?
@@ -85,7 +87,12 @@ export default {
       return r ? json(r) : no(404, "no such report");
     }
     if (method === "POST" && verb === "handled") {
-      const { outcome } = JSON.parse((await read(request)) || "{}");
+      let outcome;
+      try {
+        ({ outcome } = JSON.parse(await read(request)));
+      } catch {
+        return no(400, "not JSON");
+      }
       if (typeof outcome !== "string" || !outcome.trim() || outcome.length > 2000) return no(400, "outcome");
       const done = await env.DB.prepare("UPDATE reports SET handled_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), outcome = ? WHERE id = ?").bind(outcome.trim(), id).run();
       return done.meta.changes ? json({ ok: true }) : no(404, "no such report");

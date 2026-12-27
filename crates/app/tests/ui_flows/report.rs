@@ -77,7 +77,7 @@ fn after_a_crash_a_report_is_offered_read_and_sent() {
     type_text(&mut rt, "closed a split");
     click(&mut rt, "report-read");
     let shown = info_of(&rt, "report-text").unwrap().text.unwrap();
-    assert_eq!(shown, CRASH, "to the last line");
+    assert_eq!(shown, CRASH.trim_end(), "to the last line");
     assert!(sent("closed a split").is_empty(), "nothing goes before Send");
     click(&mut rt, "report-send");
     answered(&mut rt);
@@ -140,6 +140,18 @@ fn feedback_comes_from_the_command_and_from_settings() {
 }
 
 #[test]
+fn a_wrong_address_is_named_before_anything_is_sent() {
+    let mut rt = after_crash(accept);
+    click(&mut rt, "report-look");
+    type_text(&mut rt, "wrong address");
+    click(&mut rt, "report-email");
+    type_text(&mut rt, "me@");
+    click(&mut rt, "report-send");
+    assert!(says(&rt, "That email address does not look right.") && !says(&rt, "Try again"));
+    assert!(sent("wrong address").is_empty());
+}
+
+#[test]
 fn a_crash_waits_for_feedback_being_written() {
     let mut rt = app(STANDARD, accept);
     rt.update(|s, tx| s.run(Action::Feedback, tx));
@@ -179,7 +191,7 @@ fn a_crashed_tab_offers_a_report_that_names_no_page() {
 fn on_the_smallest_window_the_buttons_are_in_reach() {
     let mut rt = app(COMPACT, refuse);
     rt.update(|s, tx| {
-        lointain::report::offer_crash(s, CRASH.into());
+        lointain::report::offer_crash(s, CRASH.repeat(20));
         tx.animated();
     });
     frames(&mut rt);
@@ -188,6 +200,15 @@ fn on_the_smallest_window_the_buttons_are_in_reach() {
     answered(&mut rt);
     let (card, send) = (rect_of(&rt, "report-card").unwrap(), rect_of(&rt, "report-send").unwrap());
     assert!(card[1] >= 0.0 && card[1] + card[3] <= COMPACT.1 && send[1] + send[3] <= card[1] + card[3], "{card:?} {send:?}");
+    // The wheel over the text goes on to its last line, and to the promise under it.
+    click(&mut rt, "report-read");
+    let form = rect_of(&rt, "report-form").unwrap();
+    for _ in 0..12 {
+        rt.wheel_xy(form[0] + form[2] / 2.0, form[1] + form[3] - 30.0, 0.0, -120.0);
+        frames(&mut rt);
+    }
+    let text = rect_of(&rt, "report-text").unwrap();
+    assert!(text[1] + text[3] < form[1] + form[3], "the end of {text:?} is in {form:?}");
 }
 
 /// A notice stands beside the card, not under it.
