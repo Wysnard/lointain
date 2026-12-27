@@ -34,7 +34,7 @@ It works on the Mac that set the inbox up: the key is in its keychain (`lointain
 
 A Cloudflare Worker with a D1 database. Anyone may write to it; reading takes the key.
 
-- **Set up or update it:** `scripts/reports.sh setup --yes`. **The owner's to run**, or an agent's when the owner asks for it: it makes a public address and a database on their account. It writes the address in `defaults/reports-url` and the database's id in `inbox/wrangler.jsonc`: commit both. An account with no workers.dev address yet (this one had none on 2026-12-27) gets one by opening Workers & Pages in Cloudflare's dashboard once.
+- **Set up or update it:** `scripts/reports.sh setup --yes`. **The owner's to run**, or an agent's when the owner asks for it: it makes a public address and a database on their account. It writes the address in `defaults/reports-url` and the database's id in `inbox/wrangler.jsonc`: commit both. An account with no workers.dev address yet needs one first (the owner picked `lointain` on 2026-12-27; opening the dashboard did not make one). A new address takes some minutes to get its certificate.
 - **Until then nothing is offered:** with `defaults/reports-url` empty, a release shows no card and no button, and the command says it cannot send.
 - **A dev build sends nowhere** but to `LOINTAIN_REPORTS_URL`. To try it all on this Mac:
 

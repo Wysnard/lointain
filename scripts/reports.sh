@@ -136,7 +136,7 @@ setup() {
     sed -i '' "s/00000000-0000-0000-0000-000000000000/$key/" wrangler.jsonc
   fi
   $w d1 migrations apply lointain-reports --remote
-  out=$($w deploy 2>&1 | tee /dev/stderr) || die "not deployed. An account with no workers.dev address yet gets one by opening https://dash.cloudflare.com/?to=/:account/workers/workers-and-pages once; then run this again"
+  out=$($w deploy 2>&1 | tee /dev/stderr) || die "not deployed. An account with no workers.dev address yet needs one: pick its name at https://dash.cloudflare.com/?to=/:account/workers-and-pages, then run this again"
   address=$(grep -Eo 'https://lointain-reports\.[a-z0-9.-]+\.workers\.dev' <<< "$out" | head -1)
   [ -n "$address" ] || die "wrangler named no address"
   if ! key=$(security find-generic-password -s "$item" -w 2>/dev/null); then
