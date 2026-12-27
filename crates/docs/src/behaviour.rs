@@ -230,7 +230,7 @@ fn dropdown() {
     assert_eq!((rt.state.space.as_str(), rt.state.menu.is("space")), ("trips", false));
 
     // Each key goes on from the option the last one came to, and the menu opens on the picked one.
-    for (keys, to) in [(&[Key::Up, Key::Up][..], "home"), (&[Key::Up], "work"), (&[Key::End], "trips")] {
+    for (keys, to) in [(&[Key::Up, Key::Up][..], "home"), (&[Key::Up], "work"), (&[Key::Down, Key::Down], "reading"), (&[Key::End], "trips")] {
         press(&mut rt, Key::Down);
         keys.iter().for_each(|key| press(&mut rt, key.clone()));
         press(&mut rt, Key::Enter);
