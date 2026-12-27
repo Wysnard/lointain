@@ -103,12 +103,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if s.b.in_private() {
             crate::private::frame(&l)
         } else if glass > 0.0 {
-            // Keep a strong space-colour floor across Low (0.76), Medium (0.57), and High (0.38)
-            // so the desktop blurs through Liquid Glass while each space keeps its own colour and
-            // crisp dark-ink legibility even over vivid or dark wallpapers.
-            let tint_alpha = (1.0 - glass * 0.95).clamp(0.38, 1.0);
-            let tint = crate::look::mix_oklab(l.frame, l.wash, (glass * 0.90).min(0.60));
-            el().w_full().h_full().fill(tint.alpha(tint_alpha))
+            el().w_full().h_full().fill(l.frame_at(glass))
         } else {
             el().w_full().h_full()
         }

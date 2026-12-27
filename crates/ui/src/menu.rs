@@ -71,10 +71,24 @@ fn solidity(transparency: f32) -> f32 {
     (0.96 - 0.6 * transparency).max(0.57)
 }
 
-/// The colours of a right-click menu: a menu's, tinted by the active Space as a notice is. With
+/// The frame's colour for a card `solid` this much. The card is more solid than the frame, so the
+/// same tint would look deeper on it: the difference is the pale frost the frame lies over, and
+/// the two look alike over a light page.
+fn as_the_frame(l: &Look, transparency: f32, solid: f32) -> Color {
+    let frame = l.frame_at(transparency);
+    crate::wcag::blend(frame.alpha((frame.a / solid).min(1.0)), color("#F5F5F3")).alpha(solid)
+}
+
+/// The colours of a right-click menu: a menu's, on a card in the sidebar's own colour. With
 /// `glass`, the blur is behind it and the card lets through as much as that transparency says.
+/// Private Night's frame is nearly black, so a dark card is a menu's, tinted by the Space.
 pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     let mut c = colors(l, glass.is_some());
+    if !l.dark {
+        // The Space's colour is deeper than a menu's near white: its grey and red are too.
+        c.muted = color("#505158");
+        c.danger_ink = color("#962A1F");
+    }
     // A dark card stays as it is: a white page behind it would take its pale words.
     if let Some(t) = glass.filter(|t| *t > 0.0 && !l.dark) {
         c.fill = c.fill.alpha(solidity(t));
@@ -84,14 +98,13 @@ pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
         c.far.2 = c.far.2.alpha(c.far.2.a * 0.5);
         c.near = contact_shadow(5.0, Color::BLACK.alpha(0.035));
     }
-    let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, if l.dark { 0.14 } else { 0.34 }).alpha(on.a);
-    let fill = tint(c.fill);
     if l.dark {
-        Colors { fill, lit: tint(c.lit), danger_lit: tint(c.danger_lit), ..c }
+        let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, 0.14).alpha(on.a);
+        Colors { fill: tint(c.fill), lit: tint(c.lit), danger_lit: tint(c.danger_lit), ..c }
     } else {
-        // A lit row is ink over the card, so it takes the tint from under it. The red one too: its
-        // pale red would not show on a pink card.
-        Colors { fill, danger_lit: c.danger_ink.alpha(0.13), ..c }
+        // A lit row is ink over the card, so it takes the colour from under it. The red one too:
+        // its pale red would not show on a pink card.
+        Colors { fill: as_the_frame(l, glass.unwrap_or(0.0), c.fill.a), danger_lit: c.danger_ink.alpha(0.13), ..c }
     }
 }
 
@@ -392,6 +405,19 @@ mod tests {
         let (blue, pink) = (fill(0), fill(1));
         assert!(blue.b > blue.r + 0.03, "blue: {blue:?}");
         assert!(pink.r > pink.g + 0.03, "pink: {pink:?}");
+    }
+
+    #[test]
+    fn a_right_click_menu_looks_like_the_sidebar_at_every_transparency() {
+        let air = Theme::default_theme();
+        let frost = color("#F5F5F3");
+        for l in air.spaces.iter().map(|hex| Look::new(&air, hex)) {
+            for (level, t) in lointain_core::config::TRANSPARENCY {
+                let (side, menu) = (blend(l.frame_at(t), frost), blend(colors_in_space(&l, Some(t)).fill, frost));
+                let off = (side.r - menu.r).abs().max((side.g - menu.g).abs()).max((side.b - menu.b).abs());
+                assert!(off < 0.03, "{level} in {:?}: {side:?}, not {menu:?}", l.space);
+            }
+        }
     }
 
     #[test]
