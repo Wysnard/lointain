@@ -40,7 +40,7 @@ impl<'a> SpaceDot<'a> {
         self
     }
 
-    /// A tab is held over it.
+    /// A tab is held over it, and would go there: its button lights up in its colour.
     pub fn over(mut self, over: bool) -> Self {
         self.over = over;
         self
@@ -107,7 +107,12 @@ impl<'a> SpaceDot<'a> {
         } else {
             mark
         };
-        row().size(SPACE_SIDE, SPACE_SIDE).center().radius(SPACE_SIDE * 0.5).shrink_by(0.0).child(mark)
+        let b = row().size(SPACE_SIDE, SPACE_SIDE).center().radius(SPACE_SIDE * 0.5).shrink_by(0.0).child(mark);
+        if !self.over {
+            return b;
+        }
+        let edge = if l.dark { self.colour.alpha(0.78) } else { mix_oklab(self.colour, l.ink, 0.20).alpha(0.74) };
+        b.fill(self.colour.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, edge)
     }
 
     /// The whole button, with its dot.

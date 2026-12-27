@@ -742,14 +742,14 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     // On screen to begin with. A tab on screen is never asleep.
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
     let line = TabRow::new(l).active(on).asleep(asleep).kept(p.icon);
-    let mark = if p.icon { line.mark().label("Stop keeping") } else { line.mark() };
+    let mark = line.mark().map(|m| if p.icon { m.label("Stop keeping") } else { m });
     let glyph = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-    let end = if p.keys { Some(line.number("⌘3")) } else { line.close().map(|b| b.label("Close tab")) };
+    let end = if p.keys { line.number("⌘3") } else { line.close().map(|b| b.label("Close tab")) };
     let state = chain("let row = TabRow::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.icon, ".kept(true)")]);
-    let last = if p.keys { "Some(row.number(\"⌘3\"))" } else { "row.close()" };
+    let last = if p.keys { "row.number(\"⌘3\")" } else { "row.close()" };
     Shown {
-        live: line.view([Some(mark), Some(line.title(glyph, "Rust async book")), end]).key("play-live").w(248.0),
-        code: format!("{state};\nrow.view([\n    Some(row.mark()),\n    Some(row.title(icon, \"Rust async book\")),\n    {last},\n])"),
+        live: line.view([mark, line.title(glyph, "Rust async book"), end]).key("play-live").w(248.0),
+        code: format!("{state};\nrow.view([\n    row.mark(),\n    row.title(icon, \"Rust async book\"),\n    {last},\n])"),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
@@ -764,8 +764,8 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let own = p.icon.then(|| color("#8CCB9B"));
     let line = FolderRow::new(l).colour(own).open(p.open).pointed(p.on);
-    let peek = (!p.open).then(|| line.peek(["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON)).into(), 2));
-    let header = line.view([Some(line.name("Trips")), p.on.then(|| line.more()), peek]);
+    let peek = line.peek(["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON)), 2);
+    let header = line.view([line.name("Trips"), line.more(), peek]);
     let header = header.key("play-live").role("button").label("Trips").expanded(p.open).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(|s: &mut Docs, _: &mut Tx| s.play.open = !s.play.open);
     let under = p.open.then(|| {
         let tab = |title: &str| {
@@ -775,11 +775,10 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
         line.tabs(vec![tab("Trains"), tab("Huts")])
     });
     let state = chain("let folder = FolderRow::new(l)".into(), &[(p.icon, ".colour(Some(green))"), (p.open, ".open(true)"), (p.on, ".pointed(true)")]);
-    let parts = [Some("folder.name(\"Trips\")"), p.on.then_some("folder.more()"), (!p.open).then_some("folder.peek(icons, 2)")];
     let tabs = if p.open { "\nfolder.tabs(rows)" } else { "" };
     Shown {
         live: col().w(248.0).child(header).children(under),
-        code: format!("{state};\nfolder.view([{}]){tabs}", parts.into_iter().flatten().collect::<Vec<_>>().join(", ")),
+        code: format!("{state};\nfolder.view([\n    folder.name(\"Trips\"),\n    folder.more(),\n    folder.peek(icons, 2),\n]){tabs}"),
         choices: vec![],
         switches: vec![
             flip(l, "Open", p.open, |p| p.open = !p.open),
@@ -792,16 +791,17 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
 pub fn tile(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
-    let tile = PinTile::new(l).active(on).asleep(asleep);
+    let tile = PinTile::new(l).active(on).asleep(asleep).pointed(p.open);
     let glyph = tile.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)));
-    let state = chain("let tile = PinTile::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)")]);
+    let state = chain("let tile = PinTile::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.open, ".pointed(true)")]);
     Shown {
-        live: tile.view([Some(glyph), p.keys.then(|| tile.number("⌘1"))]).key("play-live").w(72.0),
-        code: format!("{state};\ntile.view([tile.icon(icon){}])", if p.keys { ", tile.number(\"⌘1\")" } else { "" }),
+        live: tile.view([glyph, p.keys.then(|| tile.number("⌘1")).flatten(), tile.close().map(|b| b.label("Close tab"))]).key("play-live").w(72.0),
+        code: format!("{state};\ntile.view([tile.icon(icon){}, tile.close()])", if p.keys { ", tile.number(\"⌘1\")" } else { "" }),
         choices: vec![],
         switches: vec![
             flip(l, "On screen", on, |p| (p.on, p.disabled) = (!p.on && !p.disabled, false)),
             flip(l, "Asleep", asleep, |p| p.disabled = !p.disabled),
+            flip(l, "Pointed at", p.open, |p| p.open = !p.open),
             flip(l, "⌘ held", p.keys, |p| p.keys = !p.keys),
         ],
     }

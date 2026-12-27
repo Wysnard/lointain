@@ -605,7 +605,7 @@ pub const ALL: &[Page] = &[
             "Say how the page stands once, on the row. Its parts follow, and none can disagree with another.",
         ],
         play: Some(play::tab_row),
-        pieces: &["tab_row::cell", "page_icon", "keys_on"],
+        pieces: &["tab_row::cell", "tab_row::pair", "page_icon", "keys_on"],
         ..NONE
     },
     Page {
@@ -636,7 +636,7 @@ pub const ALL: &[Page] = &[
         prefix: "tile_",
         when: &["Use tiles for a handful of pages people know by their icon. With more than eight, a list is quicker to read."],
         play: Some(play::tile),
-        pieces: &["pins", "pin_cell"],
+        pieces: &["pins", "pin_cell", "pin_tile::pair"],
         ..NONE
     },
     Page {

@@ -544,11 +544,8 @@ pub(crate) fn favicon(s: &State, l: &Look, id: TabId, size: f32) -> El {
 }
 
 /// The end of a closed folder's row: its first pages' icons, as many as leave the name its room in a
-/// row `room` wide, and how many more there are. `None` for a folder with no tab.
+/// row `room` wide, and how many more there are. `None` for an open one, or one with no tab.
 pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, line: FolderRow, room: f32) -> Option<El> {
-    if f.tabs.is_empty() {
-        return None;
-    }
     let shown = peek_shown(&f.name, f.tabs.len(), room);
     let icon = |&id: &TabId| {
         own_icon(s, l, id, PEEK_ICON).unwrap_or_else(|| {
@@ -556,7 +553,7 @@ pub(crate) fn folder_peek(s: &State, l: &Look, f: &lointain_core::Folder, line: 
             page_letter(l, &site, page_colour(s, l, id), PEEK_ICON)
         })
     };
-    Some(line.peek(f.tabs[..shown].iter().map(icon).collect(), f.tabs.len() - shown))
+    line.peek(f.tabs[..shown].iter().map(icon), f.tabs.len() - shown)
 }
 
 /// What a closed folder holds, in words: "Dolomites, Alta Via 1 maps and 3 more".

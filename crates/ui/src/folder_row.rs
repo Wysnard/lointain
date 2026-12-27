@@ -21,9 +21,11 @@ pub struct FolderRow<'a> {
     l: &'a Look,
     colour: Option<Color>,
     open: bool,
-    lit: bool,
+    pointed: bool,
+    focused: bool,
     chosen: bool,
     keys: bool,
+    busy: bool,
     over: bool,
     private: bool,
 }
@@ -31,7 +33,7 @@ pub struct FolderRow<'a> {
 impl<'a> FolderRow<'a> {
     /// A closed folder at rest, in the sidebar's own ink.
     pub fn new(l: &'a Look) -> Self {
-        FolderRow { l, colour: None, open: false, lit: false, chosen: false, keys: false, over: false, private: false }
+        FolderRow { l, colour: None, open: false, pointed: false, focused: false, chosen: false, keys: false, busy: false, over: false, private: false }
     }
 
     /// Its own colour, on its icon and on the line of its tabs.
@@ -46,9 +48,15 @@ impl<'a> FolderRow<'a> {
         self
     }
 
-    /// The mouse is on it.
+    /// The mouse is on it: the button to its menu shows.
     pub fn pointed(mut self, pointed: bool) -> Self {
-        self.lit = pointed;
+        self.pointed = pointed;
+        self
+    }
+
+    /// The focus is in it: the button shows on an open one, where no page icons stand in its way.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
         self
     }
 
@@ -64,6 +72,12 @@ impl<'a> FolderRow<'a> {
         self
     }
 
+    /// Something is being dragged: no button comes under it.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
     /// A tab is held over it, and would go in.
     pub fn over(mut self, over: bool) -> Self {
         self.over = over;
@@ -76,6 +90,11 @@ impl<'a> FolderRow<'a> {
         self
     }
 
+    /// Its button has a reason to show: the mouse or the focus is on it, or its menu is open.
+    pub fn lit(&self) -> bool {
+        self.pointed || self.chosen || self.focused && self.open
+    }
+
     /// The icon, open or closed. Its colour is pulled toward the ink so a pastel still reads.
     fn icon(&self) -> El {
         let l = self.l;
@@ -85,48 +104,53 @@ impl<'a> FolderRow<'a> {
     }
 
     /// The icon and the name, in the room that is left.
-    pub fn name(&self, words: impl Into<String>) -> El {
+    pub fn name(&self, words: impl Into<String>) -> Option<El> {
         let l = self.l;
-        let ink = match self.lit || self.chosen {
+        let ink = match self.pointed || self.chosen {
             true => l.ink,
             false if l.dark => l.ink.alpha(0.86),
             false => ink(l),
         };
         // The icon and the name stand on the columns of New tab's plus and words.
-        row()
+        Some(row()
             .grow(1.0)
             .min_w(0.0)
             .pl(5.0)
             .gap(9.0)
             .center_y()
             .child(self.icon())
-            .child(text(words.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0))
+            .child(text(words.into()).font(l.font(l.size, 550.0)).color(ink).truncate().grow(1.0)))
     }
 
     /// The button that opens its menu, while the row is lit: at its end, before the page icons of a
     /// closed one.
-    pub fn more(&self) -> El {
+    pub fn more(&self) -> Option<El> {
         let l = self.l;
-        row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted))
+        (self.lit() && !self.busy).then(|| row().size(22.0, 23.0).center().radius(6.0).hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(icon(&icons::MORE_HORIZONTAL, 14.0).color(l.muted)))
     }
 
     /// What a closed one holds: the icons of its first `pages`, `PEEK_ICON` large, and how many
-    /// `more` there are. With no icon, only the count.
-    pub fn peek(&self, pages: Vec<El>, more: usize) -> El {
+    /// `more` there are. With no icon, only the count. An open one draws none of them.
+    pub fn peek(&self, pages: impl IntoIterator<Item = El>, more: usize) -> Option<El> {
+        if self.open {
+            return None;
+        }
         let l = self.l;
         let (fill, edge) = if l.dark { (mix_oklab(l.frame, l.ink, 0.14), l.ink.alpha(0.12)) } else { (l.surface, l.ink.alpha(0.09)) };
-        let alone = pages.is_empty();
         let chip = |(i, page): (usize, El)| {
             let c = row().size(20.0, 20.0).center().radius(6.0).fill(fill).border(1.0, edge).shrink_by(0.0).child(page);
             // Over the one before by its margin only, so no icon is cut.
             if i > 0 { c.ml(-2.0) } else { c }
         };
-        let r = row().center_y().shrink_by(0.0).mr(4.0).children(pages.into_iter().enumerate().map(chip).collect::<Vec<_>>());
+        let chips: Vec<El> = pages.into_iter().enumerate().map(chip).collect();
+        let alone = chips.is_empty();
+        let r = row().center_y().shrink_by(0.0).mr(4.0).children(chips);
         let count = |words: String| text(words).font(l.font(11.0, 500.0).features("'tnum' 1")).color(l.muted).shrink_by(0.0);
         match more {
-            0 => r,
-            n if alone => r.child(count(n.to_string())),
-            n => r.child(count(format!("+{n}")).ml(4.0)),
+            0 if alone => None,
+            0 => Some(r),
+            n if alone => Some(r.child(count(n.to_string()))),
+            n => Some(r.child(count(format!("+{n}")).ml(4.0))),
         }
     }
 
@@ -164,9 +188,9 @@ impl<'a> FolderRow<'a> {
     }
 
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.
-    pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
+    pub fn view(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
         let l = self.l;
-        let r = shell(l).children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
+        let r = shell(l).children(parts.into_iter().flatten().collect::<Vec<_>>());
         let r = if self.over {
             held_over(l, r, if l.dark { l.wash(0.10) } else { l.ink.alpha(0.06) }, self.private)
         } else if self.chosen {

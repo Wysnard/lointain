@@ -112,7 +112,7 @@ impl<'a> TabRow<'a> {
         self
     }
 
-    /// No page is running behind it: a kept link at rest, or a tab that sleeps.
+    /// Its page let go of its memory. A kept link with no page looks the same by itself.
     pub fn asleep(mut self, asleep: bool) -> Self {
         self.asleep = asleep;
         self
@@ -159,8 +159,13 @@ impl<'a> TabRow<'a> {
         self.pointed || self.focused || self.chosen
     }
 
-    /// What its `mark` does.
-    pub fn marks(&self) -> Mark {
+    /// No page is running behind it: it sleeps, or it is a kept link at rest.
+    fn rests(&self) -> bool {
+        self.asleep || self.kept && !self.open
+    }
+
+    /// What a press on its `mark` does.
+    pub fn mark_does(&self) -> Mark {
         match (self.kept, self.away) {
             (true, true) => Mark::Back,
             (true, false) => Mark::Release,
@@ -171,14 +176,17 @@ impl<'a> TabRow<'a> {
 
     /// The button at the start: a full bookmark for a kept page, an outline to keep one while the row
     /// is lit, an arrow back to a kept page's own address. With none of them, only its room, so
-    /// titles line up.
-    pub fn mark(&self) -> El {
+    /// titles line up. Half a row has no room for one.
+    pub fn mark(&self) -> Option<El> {
+        if self.half {
+            return None;
+        }
         let l = self.l;
         let ink = if self.private { private_ink(l) } else { glyph_ink(l) };
-        let glyph = match self.marks() {
-            Mark::None => return el().size(21.0, 23.0).shrink_by(0.0),
+        let glyph = match self.mark_does() {
+            Mark::None => return Some(el().size(21.0, 23.0).shrink_by(0.0)),
             Mark::Keep => quiet_glyph(l, &icons::BOOKMARK, 13.0, glyph_ink(l)),
-            Mark::Release => quiet_glyph(l, &icons::BOOKMARK_FILLED, 13.0, ink.alpha(match (self.lit(), self.asleep) {
+            Mark::Release => quiet_glyph(l, &icons::BOOKMARK_FILLED, 13.0, ink.alpha(match (self.lit(), self.rests()) {
                 (true, _) => 1.0,
                 (false, true) => 0.55,
                 (false, false) => 0.72,
@@ -189,13 +197,18 @@ impl<'a> TabRow<'a> {
                 (false, false) => l.ink.alpha(0.85),
             }),
         };
-        row().size(21.0, 23.0).center().radius(6.0).role("button").focusable(true).press_on_return().hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph)
+        Some(row().size(21.0, 23.0).center().radius(6.0).role("button").focusable(true).press_on_return().hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph))
     }
 
     /// The page's icon, then its title, in the room that is left. The icon fades while no page is
-    /// there to see.
-    pub fn title(&self, icon: El, words: impl Into<String>) -> El {
-        let fade = match (self.asleep, self.loading || self.half && self.failed) {
+    /// there to see, and a page that did not load has a sign in its place.
+    pub fn title(&self, icon: El, words: impl Into<String>) -> Option<El> {
+        if self.failed && !self.half {
+            let l = self.l;
+            let sign = row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(0.2)).child(text("!").font(l.font(11.0, 800.0)).color(l.accent));
+            return self.title_after(if self.rests() { sign.opacity(0.48) } else if self.loading { sign.opacity(0.45) } else { sign }, words);
+        }
+        let fade = match (self.rests(), self.loading || self.failed) {
             (true, _) => Some(0.48),
             (false, true) => Some(0.45),
             (false, false) => None,
@@ -204,7 +217,7 @@ impl<'a> TabRow<'a> {
     }
 
     /// The title after something that is not the page's icon, such as its speaker.
-    pub fn title_after(&self, lead: El, words: impl Into<String>) -> El {
+    pub fn title_after(&self, lead: El, words: impl Into<String>) -> Option<El> {
         let l = self.l;
         let font = match (self.half, self.active, l.dark) {
             (true, on, _) => l.font(12.0, if on { 600.0 } else { 450.0 }),
@@ -214,16 +227,17 @@ impl<'a> TabRow<'a> {
         };
         let gap = if self.half { 6.0 } else { 8.0 };
         let r = row().grow(1.0).min_w(0.0).gap(gap).center_y();
-        // As tall as the half, which starts on a whole point: its middle does not.
-        let r = if self.half { r.h_full() } else { r };
-        r.child(lead.shrink_by(0.0)).child(text(words.into()).font(font).color(self.title_ink()).truncate().grow(1.0))
+        // As tall as the half, which starts on a whole point: its middle does not. Rune puts what is
+        // in the middle of a box on whole pixels only when the box paints: this paints nothing you see.
+        let r = if self.half { r.h_full().fill(l.ink.alpha(0.001)) } else { r };
+        Some(r.child(lead.shrink_by(0.0)).child(text(words.into()).font(font).color(self.title_ink()).truncate().grow(1.0)))
     }
 
     fn title_ink(&self) -> Color {
         let l = self.l;
         if self.failed {
             l.muted
-        } else if self.asleep {
+        } else if self.rests() {
             l.muted.alpha(if l.dark { 0.76 } else { 0.84 })
         } else if self.active || !l.dark && (self.pointed || self.chosen) {
             if self.half && l.dark { l.ink.alpha(0.96) } else { l.ink }
@@ -260,14 +274,14 @@ impl<'a> TabRow<'a> {
     }
 
     /// The close button's room, for a row that has something before it, which then stays in place.
-    pub fn no_close(&self) -> El {
-        el().size(22.0, 23.0).shrink_by(0.0)
+    pub fn no_close(&self) -> Option<El> {
+        Some(el().size(22.0, 23.0).shrink_by(0.0))
     }
 
     /// The key that goes to the tab (`⌘3`), while ⌘ is held: in the close button's place, so nothing
     /// moves.
-    pub fn number(&self, keys: &str) -> El {
-        row().h(23.0).min_w(22.0).shrink_by(0.0).center().child(number_text(self.l, keys))
+    pub fn number(&self, keys: &str) -> Option<El> {
+        Some(row().h(23.0).min_w(22.0).shrink_by(0.0).center().child(number_text(self.l, keys)))
     }
 
     /// The short mark at the edge of a picked row.
@@ -285,14 +299,14 @@ impl<'a> TabRow<'a> {
     }
 
     /// The row, with `parts` in it from the start to the end. One that is `None` is left out.
-    pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
+    pub fn view(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
         let l = self.l;
         let r = if self.half {
             row().w(0.0).grow(1.0).h_full().px(7.0).gap(6.0).center_y().radius((l.t.radius.control - 1.0).max(2.0))
         } else {
             shell(l)
         };
-        let parts = self.picked.then(|| self.picked_mark()).into_iter().chain(parts.into_iter().filter_map(Into::into));
+        let parts = self.picked.then(|| self.picked_mark()).into_iter().chain(parts.into_iter().flatten());
         let r = self.lights(r.children(parts.collect::<Vec<_>>()));
         let r = if self.picked { r.checked(true) } else { r };
         if self.keys { keys_on(r, l, self.active) } else { r }
@@ -337,6 +351,27 @@ impl<'a> TabRow<'a> {
     }
 }
 
+/// The two halves of a pair that is on screen together, on their tray, as one row of the list.
+/// `current`: one of them is on screen, so no line is needed between them.
+pub fn pair(l: &Look, private: bool, current: bool, halves: [El; 2]) -> El {
+    tray(l, private, current, halves, [l.t.layout.row_height, 16.0], [0.05, 0.40, 0.38])
+}
+
+/// Two `halves` on a tray `h` tall, with a line `line_h` tall between them. `wash` is the fill in the
+/// dark, and the last two how strong its edge is around the one on screen: private, and in the dark.
+pub(crate) fn tray(l: &Look, private: bool, current: bool, [a, b]: [El; 2], [h, line_h]: [f32; 2], [wash, private_edge, dark_edge]: [f32; 3]) -> El {
+    let (fill, edge) = if private {
+        let m = private_mark(l);
+        (m.alpha(if l.dark { 0.08 } else { 0.07 }), (1.0, if current { m.alpha(private_edge) } else { l.line }))
+    } else if l.dark {
+        (l.wash(wash), (1.0, if current { l.space.alpha(dark_edge) } else { l.line }))
+    } else {
+        (tray_fill(l), (0.0, Color::TRANSPARENT))
+    };
+    let line = (!current).then(|| el().w(1.0).h(line_h).fill(l.line.alpha(0.7)));
+    row().w_full().h(h).padding(2.0).gap(2.0).center_y().radius(l.t.radius.control + 1.0).fill(fill).edge(edge).child(a).children(line).child(b)
+}
+
 /// The colour of the private Space.
 pub fn private_mark(l: &Look) -> Color {
     if l.t.name == "Private" { l.accent } else { color("#8E74F0") }
@@ -375,6 +410,11 @@ pub fn space_tone(space: Color, target_l: f32, max_c: f32) -> Color {
     }
     lab[0] = target_l;
     Color::from_oklab(lab)
+}
+
+/// The fill of a pair's tray, sunk into the sidebar and tinted by the Space.
+pub fn tray_fill(l: &Look) -> Color {
+    if l.dark { l.wash(0.06) } else { space_tone(l.space, 0.289, 0.060).alpha(0.055) }
 }
 
 /// The ink of what stands on the tray of a pair: its other half, and a split's own buttons.
@@ -435,7 +475,31 @@ pub(crate) fn page_colours(l: &Look, colour: Color) -> (Color, Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::folder_row::FolderRow;
+    use crate::pin_tile::PinTile;
     use lointain_core::theme::{Theme, night};
+
+    /// Which buttons show in each state, as each caller had it before the row decided.
+    #[test]
+    fn the_buttons_follow_the_state() {
+        let t = Theme::default_theme();
+        let l = Look::new(&t, t.space_color(0));
+        for bits in 0..1u32 << 9 {
+            let [active, pointed, focused, chosen, kept, away, open, busy, half] = std::array::from_fn(|i| bits >> i & 1 == 1);
+            let r = TabRow::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).kept(kept).away(away).open(open).busy(busy).half(half);
+            let lit = pointed || focused || chosen;
+            assert_eq!(r.close().is_some(), open && !busy && (lit || active && !half), "close: {bits:b}");
+            assert_eq!(r.mark().is_some(), !half, "a half has no room for a mark: {bits:b}");
+            let does = if kept { if away { Mark::Back } else { Mark::Release } } else if lit && !busy { Mark::Keep } else { Mark::None };
+            assert_eq!(r.mark_does(), does, "{bits:b}");
+
+            let r = PinTile::new(&l).active(active).pointed(pointed).focused(focused).chosen(chosen).open(open).busy(busy).half(half);
+            assert_eq!(r.close().is_some(), open && !busy && !half && lit, "a tile: {bits:b}");
+            let r = FolderRow::new(&l).pointed(pointed).focused(focused).chosen(chosen).open(open).busy(busy);
+            assert_eq!(r.more().is_some(), !busy && (pointed || chosen || focused && open), "a folder: {bits:b}");
+            assert_eq!((r.peek([], 2).is_some(), r.peek([], 0).is_some()), (!open, false), "a folder's pages: {bits:b}");
+        }
+    }
 
     /// In every state a row can be in, its title has the ink the browser's rows had when each caller
     /// worked it out: not loaded, then no page, then on screen or pointed at, then the rest.

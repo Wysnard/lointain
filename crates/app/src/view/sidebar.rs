@@ -1112,7 +1112,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
     );
 
     let own_color = f.color.as_ref().map(|_| crate::look::color(f.color(sp, &s.theme)));
-    let line = FolderRow::new(l).colour(own_color).open(is_open).pointed(hovered).chosen(chosen).has_keys(s.sidebar_keys.on_folder(fid)).private(s.b.in_private());
+    let line = FolderRow::new(l).colour(own_color).open(is_open).pointed(hovered).focused(focused).chosen(chosen).busy(dragging).has_keys(s.sidebar_keys.on_folder(fid)).private(s.b.in_private());
     let header = if renaming_this {
         folder_editor_row(s, l)
     } else {
@@ -1136,13 +1136,9 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         // What it does, asks and found is its pill's (`agent_pill.rs`).
         let run = crate::agent_rows::running(s, f);
         let going = run.is_some();
-        let mark = agent_row::mark(l, fid, f, run.as_ref()).map(|mark| {
-            let edge = if hovered || chosen || (focused && is_open) || !is_open { 0.0 } else { 6.0 };
-            mark.mr(if is_open { edge } else { 6.0 })
-        });
-        let more = ((hovered || chosen || (focused && is_open)) && !dragging).then(|| {
-            line.more()
-                .key(format!("folder-more-{}", fid.0))
+        let mark = agent_row::mark(l, fid, f, run.as_ref()).map(|mark| mark.mr(if is_open && line.lit() { 0.0 } else { 6.0 }));
+        let more = line.more().map(|more| {
+            more.key(format!("folder-more-{}", fid.0))
                 .role("button")
                 .label("Folder options")
                 .focusable(true)
@@ -1151,7 +1147,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         });
         // After the menu's button, so the icons stay where they are when it comes, and still fold.
         let room = s.theme.layout.sidebar_width - 2.0 * ui_sidebar::PAD - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
-        let peek = (!is_open && !going).then(|| folder_peek(s, l, f, line, room)).flatten().map(|peek| {
+        let peek = (!going).then(|| folder_peek(s, l, f, line, room)).flatten().map(|peek| {
             let holds = folder_holds(s, f);
             (holds.clone(), peek.key(format!("folder-peek-{}", fid.0))
                 .label(if member_count == 1 { "1 tab".to_string() } else { format!("{member_count} tabs") })
@@ -1160,7 +1156,7 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
         });
         let (holds, peek) = peek.unzip();
         let line = line.over(drop_on_header);
-        let mut row_el = line.view([Some(line.name(f.name.clone())), mark, more, peek])
+        let mut row_el = line.view([line.name(f.name.clone()), mark, more, peek])
             .key(format!("folder-{}", fid.0))
             .role("button")
             .label(label)

@@ -1092,7 +1092,7 @@ examples! {
     /// Folder
     fn plain_folder(l, _) {
         let folder = FolderRow::new(l).colour(Some(color("#8CCB9B")));
-        folder.view([folder.name("Recipes"), folder.peek(vec![], 3)]).w(232.0)
+        folder.view([folder.name("Recipes"), folder.peek([], 3)]).w(232.0)
     }
 
     /// Open and closed
@@ -1105,7 +1105,7 @@ examples! {
             let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
             tab_row::cell(row.view([row.mark(), row.title(icon, title)]), false, true)
         };
-        let pages = ["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON)).into();
+        let pages = ["Trains", "Huts", "Weather"].map(|site| folder_row::page_letter(l, site, l.space, PEEK_ICON));
         col().w(248.0)
             .child(open.view([open.name("Recipes")]))
             .child(open.tabs(vec![tab("Mushroom risotto"), tab("Focaccia, slowly")]))
@@ -1188,7 +1188,7 @@ examples! {
     fn plain_tab_row(l, _) {
         let row = TabRow::new(l).active(true);
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        row.view([Some(row.title(icon, "Rust async book")), row.close()]).w(232.0)
+        row.view([row.title(icon, "Rust async book"), row.close()]).w(232.0)
     }
 
     /// States
@@ -1209,7 +1209,7 @@ examples! {
     fn tab_row_kept(l, _) {
         let row = TabRow::new(l).kept(true).pointed(true);
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        row.view([Some(row.mark()), Some(row.title(icon, "Hacker News")), row.close()]).w(232.0)
+        row.view([row.mark(), row.title(icon, "Hacker News"), row.close()]).w(232.0)
     }
 
     /// While ⌘ is held
@@ -1231,13 +1231,15 @@ examples! {
     /// Tile
     fn plain_tile(l, _) {
         let tile = PinTile::new(l);
-        tile.view([tile.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]).w(72.0)
+        let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
+        tile.view([tile.icon(glyph)]).w(72.0)
     }
 
     /// States
     /// At rest, on screen, with its menu open, and with no page running.
     fn tile_states(l, _) {
-        let states = [PinTile::new(l), PinTile::new(l).active(true), PinTile::new(l).chosen(true), PinTile::new(l).asleep(true)];
+        let rest = PinTile::new(l);
+        let states = [rest, rest.active(true), rest.chosen(true), rest.asleep(true)];
         row().gap(8.0).children(states.map(|tile| {
             let glyph = icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l));
             tile.view([tile.icon(glyph)]).w(60.0)

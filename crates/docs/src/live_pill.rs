@@ -628,7 +628,7 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
 fn tab(v: &LivePill, l: &Look, title: &str, page: Option<usize>) -> El {
     let on = v.page == page;
     let line = TabRow::new(l).active(on);
-    let r = line.view([line.title(tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0), title).pl(6.0)]);
+    let r = line.view([line.title(tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0), title).map(|t| t.pl(6.0))]);
     let key = page.map_or("pill-tab-yours".to_string(), |p| format!("pill-tab-{p}"));
     let r = r.key(key).role("tab").label(title.to_string()).checked(on).focusable(true).press_on_return().cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.page = page));
     tab_row::cell(r, false, page.is_some())

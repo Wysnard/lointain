@@ -157,13 +157,24 @@ pub fn options(item: &'static str) -> &'static [Opt] {
     map.entry(item).or_insert_with(|| Box::leak(parse_options(item).into_boxed_slice()))
 }
 
+/// The parts of `item` that go in its `view`, in the order of the code. None for one whose `view` is
+/// given nothing.
+pub fn fills(item: &'static str) -> Vec<String> {
+    let all = methods(item);
+    if !all.iter().any(|m| m.name == "view" && m.signature.contains("parts: ")) {
+        return Vec::new();
+    }
+    all.into_iter().filter(|m| m.signature.contains("&self") && m.signature.ends_with("-> Option<El> {")).map(|m| m.name.to_string()).collect()
+}
+
 /// The parts `item` hands out, each with what it is: a method that gives an element and leaves the
-/// component for the next. `view`, which puts them together, is not one.
+/// component for the next, or says something of its state. `view`, which puts them together, is not
+/// one.
 pub fn parts(item: &'static str) -> Vec<(String, String)> {
     if item.is_empty() {
         return Vec::new();
     }
-    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
+    methods(item).into_iter().filter(|m| m.signature.contains("&self") && (m.signature.ends_with("-> El {") || m.signature.ends_with("-> Option<El> {") || m.signature.ends_with("-> Mark {") || m.signature.ends_with("-> bool {")) && !["view", "face"].contains(&m.name)).map(|m| (m.name.to_string(), m.doc)).collect()
 }
 
 /// The choices of an enum.

@@ -1156,10 +1156,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
                     });
             }
         }
-        if over {
-            let halo_ring = if l.dark { c.alpha(0.78) } else { crate::look::mix_oklab(c, l.ink, 0.20).alpha(0.74) };
-            dot = dot.fill(c.alpha(if l.dark { 0.26 } else { 0.25 })).border(1.0, halo_ring);
-        } else if !any_drag {
+        if !over && !any_drag {
             // While the row slides under a still pointer, no dot is pointed at.
             dot = hint(
                 if w.scroll.moving() { dot } else { dot.hover_fill(space_dot::space_hover(l)) },

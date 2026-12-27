@@ -144,7 +144,7 @@ fn tab_row() -> Story<Shown> {
         let active = state == 1;
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
         let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
-        let r = line.view([Some(line.mark()), Some(line.title(icon, s.title)), line.close()]);
+        let r = line.view([line.mark(), line.title(icon, s.title), line.close()]);
         on(l.frame, s.knobs.get(&WIDTH), r)
     })
     .variant("At rest", |_| {})
@@ -172,12 +172,9 @@ fn folder() -> Story<Shown> {
         let pages = &PAGES[..s.pick(&TABS)];
         let own = s.pick(&OWN).checked_sub(1).map(|hue| lointain_ui::color(t.space_color(hue)));
         let line = FolderRow::new(l).colour(own).open(open).pointed(state == 1).chosen(state == 2).has_keys(s.on(&KEYS_ON));
-        let peek = (!open && !pages.is_empty()).then(|| {
-            let shown = folder_row::peek_shown(s.title, pages.len(), s.knobs.get(&WIDTH));
-            let icons = pages[..shown].iter().map(|p| folder_row::page_letter(l, p, l.space, folder_row::PEEK_ICON)).collect();
-            line.peek(icons, pages.len() - shown)
-        });
-        let header = line.view([Some(line.name(s.title)), (state > 0).then(|| line.more()), peek]);
+        let shown = folder_row::peek_shown(s.title, pages.len(), s.knobs.get(&WIDTH));
+        let icons = pages[..shown].iter().map(|p| folder_row::page_letter(l, p, l.space, folder_row::PEEK_ICON));
+        let header = line.view([line.name(s.title), line.more(), line.peek(icons, pages.len() - shown)]);
         let fold = move |s: &mut Shown, _: &mut Tx| s.knobs.set(&OPEN, if open { 0.0 } else { 1.0 });
         let header = header.key("folder").role("button").label(s.title).expanded(open).on_press(fold);
 

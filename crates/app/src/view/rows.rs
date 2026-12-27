@@ -1,9 +1,9 @@
 use lointain_core::TabId;
-use rune::{Color, Cursor, El, Transition, Tx, el, row, text};
+use rune::{Cursor, El, Transition, Tx, el, row};
 
 use crate::drag::{self, Spot};
 use crate::icons;
-use crate::look::{Edges, Look};
+use crate::look::Look;
 use lointain_ui::tab_row::{self, Mark, TabRow};
 use crate::state::State;
 
@@ -15,31 +15,8 @@ use super::{audio_button, favicon, hand, sidebar_on_right};
 /// its own tab (click to give it the keys, drag it out, close it). The half with the keys is lit.
 pub(super) fn split_row(s: &State, l: &Look, sp: lointain_core::Split, active: Option<TabId>, is_first: bool) -> El {
     let pair_active = active.is_some_and(|a| sp.has(a));
-    let (fill, edge) = if s.b.in_private() {
-        let m = crate::private::mark(l);
-        (m.alpha(if l.dark { 0.08 } else { 0.07 }), if pair_active { (1.0, m.alpha(0.40)) } else { (1.0, l.line) })
-    } else if l.dark {
-        (l.wash(0.05), if pair_active { (1.0, l.space.alpha(0.38)) } else { (1.0, l.line) })
-    } else {
-        (crate::split::tray_fill(l), (0.0, Color::TRANSPARENT))
-    };
-    let mut group = row()
-        .key(format!("split-{}-{}", sp.a.0, sp.b.0))
-        .role("group")
-        .label("Split view")
-        .w_full()
-        .h(s.theme.layout.row_height)
-        .padding(2.0)
-        .gap(2.0)
-        .center_y()
-        .radius(s.theme.radius.control + 1.0)
-        .fill(fill)
-        .edge(edge)
-        .child(tab_half(s, l, sp.a, active == Some(sp.a)));
-    if !pair_active {
-        group = group.child(el().w(1.0).h(16.0).fill(l.line.alpha(0.7)));
-    }
-    let mut group = group.child(tab_half(s, l, sp.b, active == Some(sp.b)));
+    let halves = [sp.a, sp.b].map(|id| tab_half(s, l, id, active == Some(id)));
+    let mut group = tab_row::pair(l, s.b.in_private(), pair_active, halves).key(format!("split-{}-{}", sp.a.0, sp.b.0)).role("group").label("Split view");
     if s.hover_preview.needs_anchor(sp.a) {
         group = group.on_layout(move |s: &mut State, rect: [f32; 4]| {
             s.hover_preview.set_anchor(sp.a, crate::sidebar_peek::to_main_rect(s, rect));
@@ -89,7 +66,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let close = if number.is_some() { None } else { line.close() };
     let close = close.map(|b| b.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)));
     let end = if close.is_some() { 3.0 } else { 7.0 };
-    let r = line.view([Some(title), number.map(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
+    let r = line.view([title, number.and_then(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
     let mut r = opens_tab(s, r, id).label(row_label);
     if chosen {
         r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
@@ -224,11 +201,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     let sp = s.b.current();
     let preserved = sp.is_preserved(id);
     let away = preserved && t.is_away();
-    let resting = preserved && !t.open;
     // Asleep (open, out of view, no page) dims as a resting link does: dim means no page is
     // running, and the bookmark glyph alone means kept.
     let asleep = !active && s.is_asleep(id);
-    let dim = resting || asleep;
     let dragging = s.dragging();
     let hovered = s.hovered == Some(id) && s.drag.is_none();
     let focused = s.focused_tab == Some(id) && s.drag.is_none();
@@ -250,30 +225,23 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         .away(away)
         .open(t.open)
         .busy(s.drag.is_some())
-        .asleep(dim)
+        .asleep(asleep)
         .loading(t.loading)
         .failed(failed)
         .picked(selected)
         .over(pairing_over)
         .private(s.b.in_private());
 
-    let mark = line.mark();
     let does = |e: El, label: &str| e.key(format!("tab-mark-{}", id.0)).label(label.to_string());
-    let mark = match line.marks() {
+    let mark = line.mark().map(|mark| match line.mark_does() {
         Mark::Back => does(mark, "Return to original URL").on_press(move |s: &mut State| s.return_to_original(id)),
         Mark::Release => does(mark, "Stop keeping").on_press(move |s: &mut State| s.release_tab(id)),
         Mark::Keep => does(mark, "Keep").on_press(move |s: &mut State| s.keep_tab(id)),
         Mark::None => mark,
-    };
-    let fav = if failed {
-        // The page didn't load: say so where the icon would be.
-        row().size(16.0, 16.0).center().radius(4.0).fill(l.accent.alpha(0.2)).child(text("!").font(l.font(11.0, 800.0)).color(l.accent))
-    } else {
-        favicon(s, l, id, 16.0)
-    };
+    });
     let audio = s.audio.indicator(s, id).map(|ind| audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     let end = if let Some(keys) = crate::tab_numbers::of(s, id) {
-        Some(line.number(&keys))
+        line.number(&keys)
     } else if crate::agent_task::working(s, id) && !line.lit() {
         // The agent is on this page: its mark, in the close button's place until that is wanted.
         Some(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, lointain_core::claude_code::NAME, 12.0)))
@@ -281,10 +249,10 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
         Some(close.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)))
     } else {
         // With a speaker shown, the button's room stays, so pointing at the row never shifts it.
-        audio.is_some().then(|| line.no_close())
+        audio.as_ref().and_then(|_| line.no_close())
     };
 
-    let r = line.view([Some(mark), Some(line.title(fav, t.label())), audio, end]);
+    let r = line.view([mark, line.title(favicon(s, l, id, 16.0), t.label()), audio, end]);
     let mut r = opens_tab(s, r, id).label(row_label);
     let needs_hover_anchor = s.hover_preview.needs_anchor(id);
     if chosen || needs_hover_anchor {

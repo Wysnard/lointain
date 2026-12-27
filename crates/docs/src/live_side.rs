@@ -388,14 +388,14 @@ fn opens(e: El, v: &LiveSide, l: &Look, id: TabId, said: String) -> El {
 fn tile(v: &LiveSide, l: &Look, id: TabId) -> El {
     let sp = v.b.current();
     let name = v.b.tab(id).map(|t| t.label()).unwrap_or_default();
-    let look = PinTile::new(l).active(sp.active == Some(id)).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
-    let close = (v.tab == Some(id) && v.b.tab(id).is_some_and(|t| t.open)).then(|| {
-        does(look.close(), format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
+    let look = PinTile::new(l).active(sp.active == Some(id)).pointed(v.tab == Some(id)).asleep(v.resting(id)).open(v.b.tab(id).is_some_and(|t| t.open)).has_keys(v.keys == Some(Row::Tab(id)));
+    let close = look.close().map(|close| {
+        does(close, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
             let _ = v.b.close_page(id);
         })
     });
     let icon = look.icon(tab_row::page_icon(l, &icons::GLOBE, l.space, 20.0));
-    pin_tile::pin_cell(opens(look.view([Some(icon), v.number(id).map(|keys| look.number(&keys)), close]), v, l, id, name))
+    pin_tile::pin_cell(opens(look.view([icon, v.number(id).and_then(|keys| look.number(&keys)), close]), v, l, id, name))
 }
 
 fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<El> {
@@ -403,8 +403,7 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
     let (on, kept) = (sp.active == Some(id), sp.is_preserved(id));
     let name = t.label();
     let line = TabRow::new(l).active(on).pointed(v.tab == Some(id)).kept(kept).open(t.open).asleep(v.resting(id)).has_keys(v.keys == Some(Row::Tab(id)));
-    let mark = line.mark();
-    let mark = match line.marks() {
+    let mark = line.mark().map(|mark| match line.mark_does() {
         Mark::None => mark,
         Mark::Keep => does(mark, format!("side-mark-{}", id.0), &format!("Keep {name}"), move |v| {
             let _ = v.b.keep_tab(id);
@@ -412,14 +411,14 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
         Mark::Release | Mark::Back => does(mark, format!("side-mark-{}", id.0), &format!("Stop keeping {name}"), move |v| {
             let _ = v.b.release_tab(id);
         }),
-    };
-    let end = v.number(id).map(|keys| line.number(&keys)).or_else(|| {
+    });
+    let end = v.number(id).and_then(|keys| line.number(&keys)).or_else(|| {
         Some(does(line.close()?, format!("side-close-{}", id.0), &format!("Close {name}"), move |v| {
             let _ = v.b.close_page(id);
         }))
     });
     let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
-    let r = line.view([Some(mark), Some(line.title(icon, name.clone())), end]);
+    let r = line.view([mark, line.title(icon, name.clone()), end]);
     let said = if v.asleep(id) { format!("{name}, asleep") } else { name };
     Some(tab_row::cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
 }
@@ -428,12 +427,9 @@ fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
     let id = f.id;
     let own = f.color.as_ref().map(|_| lointain_ui::color(f.color(sp, &l.t)));
     let line = FolderRow::new(l).colour(own).open(f.open).pointed(v.folder == Some(id)).has_keys(v.keys == Some(Row::Folder(id)));
-    let peek = (!f.open && !f.tabs.is_empty()).then(|| {
-        let shown = folder_row::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
-        let pages = f.tabs[..shown].iter().map(|t| folder_row::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, folder_row::PEEK_ICON)).collect();
-        line.peek(pages, f.tabs.len() - shown)
-    });
-    let r = line.view([Some(line.name(f.name.clone())), peek]);
+    let shown = folder_row::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
+    let pages = f.tabs[..shown].iter().map(|t| folder_row::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, folder_row::PEEK_ICON));
+    let r = line.view([line.name(f.name.clone()), line.peek(pages, f.tabs.len() - shown)]);
     let r = does(r, Row::Folder(id).key(), &f.name, move |v| v.fold(id)).focus_ring(0.0, 0.0, l.accent.alpha(0.0));
     let r = r.expanded(f.open).on_hover_change(move |s: &mut Docs, inside: bool, _: &mut Tx| {
         let now = &mut side(s).folder;

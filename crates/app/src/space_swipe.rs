@@ -518,7 +518,7 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         let active = sp.active == Some(tid);
         let line = TabRow::new(l).active(active).kept(sp.is_preserved(tid)).away(t.is_away()).open(t.open).asleep(resting(tid));
         let title = line.title(crate::view::favicon(s, l, tid, 16.0), t.label());
-        Some(tab_row::cell(line.view([Some(line.mark()), Some(title), line.close()]), first, nested))
+        Some(tab_row::cell(line.view([line.mark(), title, line.close()]), first, nested))
     };
 
     // A folder as `folder_block` draws it at rest: its header (its first pages' icons when closed),
@@ -528,8 +528,8 @@ fn ghost(s: &State, l: &Look, id: SpaceId, w: f32) -> El {
         let line = FolderRow::new(l).colour(own).open(f.open);
         let mark = agent_row::mark(l, f.id, f, None).map(|m| m.mr(6.0));
         let room = w - if f.owner.is_some() { agent_row::MARK_W } else { 0.0 };
-        let peek = (!f.open && !f.agent_running()).then(|| crate::view::folder_peek(s, l, f, line, room)).flatten();
-        let header = line.view([Some(line.name(f.name.clone())), mark, peek]);
+        let peek = (!f.agent_running()).then(|| crate::view::folder_peek(s, l, f, line, room)).flatten();
+        let header = line.view([line.name(f.name.clone()), mark, peek]);
         let mut block = col().w_full().child(tab_row::cell(header, false, false));
         if f.open {
             if f.tabs.is_empty() {

@@ -4,7 +4,7 @@
 use rune::{Color, El, el, icon, row};
 
 use crate::sidebar::{PAD, active_fill, hover, pin_fill};
-use crate::tab_row::{keys_on, number_text, private_mark};
+use crate::tab_row::{keys_on, number_text, private_mark, tray};
 use crate::{Edges, Look, icons};
 
 /// The least a tile's cell is wide, its room included: how many fit in a row follows from it.
@@ -17,8 +17,12 @@ pub const PIN_H: f32 = 42.0;
 pub struct PinTile<'a> {
     l: &'a Look,
     active: bool,
+    pointed: bool,
+    focused: bool,
     chosen: bool,
     asleep: bool,
+    open: bool,
+    busy: bool,
     keys: bool,
     private: bool,
     half: bool,
@@ -27,12 +31,24 @@ pub struct PinTile<'a> {
 impl<'a> PinTile<'a> {
     /// A tile at rest.
     pub fn new(l: &'a Look) -> Self {
-        PinTile { l, active: false, chosen: false, asleep: false, keys: false, private: false, half: false }
+        PinTile { l, active: false, pointed: false, focused: false, chosen: false, asleep: false, open: true, busy: false, keys: false, private: false, half: false }
     }
 
     /// Its page is on screen: lifted white, or ringed in the Space's colour in the dark.
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    /// The mouse is on it: its close button shows.
+    pub fn pointed(mut self, pointed: bool) -> Self {
+        self.pointed = pointed;
+        self
+    }
+
+    /// The focus is in it: its close button shows.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
         self
     }
 
@@ -45,6 +61,18 @@ impl<'a> PinTile<'a> {
     /// No page is running behind it.
     pub fn asleep(mut self, asleep: bool) -> Self {
         self.asleep = asleep;
+        self
+    }
+
+    /// It has a page that can be closed.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Something is being dragged: no button comes under it.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
         self
     }
 
@@ -67,33 +95,36 @@ impl<'a> PinTile<'a> {
     }
 
     /// The page's icon, 20 points large, fainter when no page is running.
-    pub fn icon(&self, icon: El) -> El {
-        if self.asleep { icon.opacity(0.45) } else { icon }
+    pub fn icon(&self, icon: El) -> Option<El> {
+        Some(if self.asleep || !self.open { icon.opacity(0.45) } else { icon })
     }
 
     /// The key that goes to the page, in the bottom corner, on a chip: a narrow tile's icon reaches
     /// under it.
-    pub fn number(&self, keys: &str) -> El {
+    pub fn number(&self, keys: &str) -> Option<El> {
         let l = self.l;
-        row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(if l.dark { l.surface } else { Color::WHITE }).child(number_text(l, keys))
+        Some(row().pin(None, None, Some(2.0), Some(2.0)).h(15.0).px(3.0).center().radius(4.0).fill(if l.dark { l.surface } else { Color::WHITE }).child(number_text(l, keys)))
     }
 
-    /// The button in the top corner that closes the page, while the tile is pointed at. The tile
-    /// stays.
-    pub fn close(&self) -> El {
+    /// The button in the top corner that closes the page, while it has one and the mouse or the
+    /// focus is on the tile, or its menu is open. The tile stays. Half a tile has no room for it.
+    pub fn close(&self) -> Option<El> {
+        if self.half || self.busy || !self.open || !(self.pointed || self.focused || self.chosen) {
+            return None;
+        }
         let l = self.l;
         let on = if l.dark { l.surface } else { Color::WHITE };
-        row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted))
+        Some(row().pin(None, Some(2.0), Some(2.0), None).size(17.0, 17.0).center().radius(5.0).fill(on.alpha(0.92)).hover_fill(on).child(icon(&icons::MINUS, 12.0).color(l.muted)))
     }
 
     /// The tile, with `parts` in it. One that is `None` is left out.
-    pub fn view(&self, parts: impl IntoIterator<Item = impl Into<Option<El>>>) -> El {
+    pub fn view(&self, parts: impl IntoIterator<Item = Option<El>>) -> El {
         let l = self.l;
-        let t = row().center().children(parts.into_iter().filter_map(Into::into).collect::<Vec<_>>());
+        let t = row().center().children(parts.into_iter().flatten().collect::<Vec<_>>());
         let t = if self.half {
             t.w(0.0).grow(1.0).h_full().radius((l.t.radius.control - 1.0).max(2.0))
         } else {
-            t.h(PIN_H).w_full().radius(l.t.radius.control).fill(match (self.asleep, l.dark) {
+            t.h(PIN_H).w_full().radius(l.t.radius.control).fill(match (self.asleep || !self.open, l.dark) {
                 (true, true) => l.wash(0.03),
                 (true, false) => pin_fill(l).alpha(pin_fill(l).a * 0.45),
                 (false, true) => l.wash(0.06),
@@ -115,6 +146,12 @@ impl<'a> PinTile<'a> {
         };
         if self.keys { keys_on(t, l, self.active) } else { t }
     }
+}
+
+/// The two halves of a pair that is on screen together, on their tray, as wide as one tile.
+/// `current`: one of them is on screen, so no line is needed between them.
+pub fn pair(l: &Look, private: bool, current: bool, halves: [El; 2]) -> El {
+    tray(l, private, current, halves, [PIN_H, 18.0], [0.06, 0.45, 0.40])
 }
 
 /// The grid of pinned tiles in a sidebar `width` wide; each goes in as a `pin_cell`.

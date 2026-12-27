@@ -194,7 +194,12 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
         let one = |words: &str| prose(l, words, 15.5, l.muted).mt(6.0);
         a = a.child(heading(l, "parts", "Its parts", 2));
         a = if page.filled_by.is_empty() {
-            a.child(one("Each reads the options above, so they always agree. Give `view` the ones you want, in your order."))
+            let names: Vec<String> = source::fills(page.item).iter().map(|name| format!("`{name}`")).collect();
+            let fills = match names.split_last() {
+                Some((last, first)) => format!(" Give `view` any of {} and {last}, in your order: each knows when it shows.", first.join(", ")),
+                None => String::new(),
+            };
+            a.child(one(&format!("Each reads the options above, so they always agree.{fills}")))
         } else {
             a.child(one(&format!("They come from a `{}`, which is told once how things stand. Each part reads it, so they always agree.", page.filled_by)))
                 .child(parts::options(l, w, "parts-options", source::options(page.filled_by)))

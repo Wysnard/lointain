@@ -37,14 +37,14 @@ impl<'a> List<'a> {
     }
 
     /// A menu that has the focus, such as a right-click menu. The arrows and Tab go round, Right
-    /// goes into a line's own menu, Left goes out, and Return with nothing held picks the first
-    /// line.
+    /// goes into a line's own menu, Left goes out, and Return picks the first line when the keys are
+    /// on none.
     pub fn menu(items: impl IntoIterator<Item = Item<'a>>) -> Self {
         List::new(Kind::Menu, items)
     }
 
     /// A menu that opens beside a button, which may keep the focus: the arrows and Tab go round,
-    /// and Return with nothing held is still the button's.
+    /// and Return is still the button's until the keys are on a line.
     pub fn pull_down(items: impl IntoIterator<Item = Item<'a>>) -> Self {
         List::new(Kind::PullDown, items)
     }
