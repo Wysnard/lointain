@@ -76,7 +76,7 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     };
     let nav = |e: El| e.key("components").role("navigation").label("Components");
     if inline {
-        return nav(pages::ALL.iter().enumerate().fold(row().w_full().scroll_x().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
+        return nav(pages::in_menu().fold(row().w_full().scroll_x().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
     // Reserve the exact 38px height (28px small Field + 10px pb) in static HTML so links do not
@@ -88,13 +88,13 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     }
     let mut group = "";
     let mut shown = 0usize;
-    for (i, p) in pages::ALL.iter().enumerate() {
+    for (i, p) in pages::in_menu() {
         if !jump::matches(p, &s.filter.text) {
             continue;
         }
         shown += 1;
         if p.group != group {
-            list = list.child(text(p.group).font(l.font(12.0, 500.0)).color(l.muted).px(10.0).pt(if group.is_empty() { 4.0 } else { 18.0 }).pb(4.0));
+            list = list.child(text(p.group).font(l.font(13.5, 650.0)).color(l.ink).px(10.0).pt(if group.is_empty() { 8.0 } else { 28.0 }).pb(6.0));
             group = p.group;
         }
         list = list.child(link(i, p));
