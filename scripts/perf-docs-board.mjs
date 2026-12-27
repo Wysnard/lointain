@@ -57,6 +57,12 @@ if (b) {
   check(b.responsive.malformed_hash_visible === true, 'board malformed hash #%E0%A4%A hid board or threw error');
   check(b.has_404_page === true, 'board 404.html / assets/404.html missing');
   check(b.after_escape_hash === '', 'board Escape did not return to overview');
+  check(
+    b.wheel_hold.dx === -80 && b.wheel_hold.dy === -40 && b.wheel_hold.held_cursor === 'grabbing' &&
+    b.wheel_hold.stopped_on_release && b.wheel_hold.hash === '#5.1' &&
+    b.wheel_hold.tabs_after_drag === 1 && b.wheel_hold.tabs_after_click === 2,
+    `board wheel-button drag failed: ${JSON.stringify(b.wheel_hold)}`
+  );
   check(b.pan.p95_ms <= 25, `board pan p95_ms=${b.pan.p95_ms} (budget <= 25ms)`);
   check(b.zoom.p95_ms <= 25, `board zoom p95_ms=${b.zoom.p95_ms} (budget <= 25ms)`);
   check(b.pan.layout_ms <= 10, `board pan layout_ms=${b.pan.layout_ms} (budget <= 10ms)`);

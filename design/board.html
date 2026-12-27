@@ -13,7 +13,7 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
 #view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; contain: strict; }
-#view.held { cursor: grabbing; }
+#view.held, #view.held .step { cursor: grabbing; }
 #world { position: absolute; width: {{W}}px; height: {{H}}px; transform-origin: 0 0; will-change: transform; visibility: hidden; }
 #world.ready { visibility: visible; }
 /* Names keep their size on screen via GPU transform scaling (zero text layout reflow while zooming). */
@@ -449,11 +449,11 @@ view.addEventListener('wheel', e => {
   else pan(-e.deltaX * unit, -e.deltaY * unit);
 }, { passive: false });
 
-// One finger or the mouse pans, two fingers zoom; a press that never moved is a click.
+// One finger or the mouse (left button or the wheel held down) pans, two fingers zoom; a press that never moved is a click.
 const down = new Map();
 let moved = false;
 view.addEventListener('pointerdown', e => {
-  if (e.button) return;
+  if (e.button > 1) return;
   if (!down.size) moved = false;
   down.set(e.pointerId, [e.clientX, e.clientY]);
 });
@@ -475,6 +475,9 @@ addEventListener('pointermove', e => {
   down.set(e.pointerId, at);
 });
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { down.delete(e.pointerId); if (!down.size) view.classList.remove('held'); });
+// The wheel held down: no browser autoscroll, and a drag that ends on a step does not open it in a tab.
+view.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+view.addEventListener('auxclick', e => { if (e.button === 1 && moved) e.preventDefault(); });
 view.addEventListener('click', e => {
   const step = e.target.closest('.step');
   if (step && (e.metaKey || e.ctrlKey || e.shiftKey) && !moved) return;

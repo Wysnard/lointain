@@ -94,6 +94,43 @@ function metricMap(metrics) {
   return m;
 }
 
+// Holding the wheel pans, even from a step, and opens nothing; a wheel click still opens the step in a tab.
+async function wheelHold(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(url + '/#5.1', { waitUntil: 'load' });
+  await page.waitForTimeout(800);
+  const at = () => page.evaluate(() => {
+    const step = document.getElementById('s5.1');
+    const { x, y } = step.getBoundingClientRect();
+    return { x, y, cursor: getComputedStyle(step).cursor };
+  });
+  const before = await at();
+  await page.mouse.move(720, 450);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(640, 410, { steps: 4 });
+  const held = await at();
+  await page.mouse.up({ button: 'middle' });
+  await page.mouse.move(500, 300);
+  await page.waitForTimeout(300);
+  const after = await at();
+  const tabsAfterDrag = context.pages().length;
+  const hash = await page.evaluate(() => location.hash);
+  await page.mouse.click(640, 410, { button: 'middle' });
+  await page.waitForTimeout(500);
+  const tabsAfterClick = context.pages().length;
+  await context.close();
+  return {
+    dx: Math.round(held.x - before.x),
+    dy: Math.round(held.y - before.y),
+    held_cursor: held.cursor,
+    stopped_on_release: after.x === held.x && after.y === held.y && after.cursor === 'pointer',
+    tabs_after_drag: tabsAfterDrag,
+    tabs_after_click: tabsAfterClick,
+    hash,
+  };
+}
+
 async function benchBoard(browser, boardDir) {
   const { server, url } = await startServer(boardDir);
   try {
@@ -249,6 +286,7 @@ async function benchBoard(browser, boardDir) {
 
     const totalReqs = [...reqs.values()];
     await context.close();
+    const wheel = await wheelHold(browser, url);
 
     // Failed-image retry cap + recovery check: 404 and SPA-fallback 200 HTML must stay bounded,
     // and revisiting the step once the network recovers must load the crisp 2640w picture.
@@ -364,6 +402,7 @@ async function benchBoard(browser, boardDir) {
       failed_tile_requests: failedTileReqs,
       recovered_natural_w: recoveredNaturalW,
       after_escape_hash: afterEscHash,
+      wheel_hold: wheel,
       pan: {
         ...panFrames,
         layout_count: Math.round((afterPan.LayoutCount || 0) - (beforePan.LayoutCount || 0)),
