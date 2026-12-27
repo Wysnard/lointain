@@ -64,9 +64,26 @@ pub fn colors(l: &Look, glass: bool) -> Colors {
     }
 }
 
-/// The colours of a right-click menu: a menu's, tinted by the active Space as a notice is.
-pub fn colors_in_space(l: &Look, glass: bool) -> Colors {
-    let c = colors(l, glass);
+/// How solid a right-click menu's card is over the blur, at the window's transparency (`0.0` to
+/// `0.65`): 96% at None, then 81%, 69% and 57%. The window's frame goes down to 38%, but a menu
+/// lies over any page, and below 57% its words can't be read over a black one.
+fn solidity(transparency: f32) -> f32 {
+    (0.96 - 0.6 * transparency).max(0.57)
+}
+
+/// The colours of a right-click menu: a menu's, tinted by the active Space as a notice is. With
+/// `glass`, the blur is behind it and the card lets through as much as that transparency says.
+pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
+    let mut c = colors(l, glass.is_some());
+    // A dark card stays as it is: a white page behind it would take its pale words.
+    if let Some(t) = glass.filter(|t| *t > 0.0 && !l.dark) {
+        c.fill = c.fill.alpha(solidity(t));
+        // Grey and red need a nearly white card, and the shadow shows through this one.
+        c.muted = c.ink;
+        c.danger_ink = color("#5E0D07");
+        c.far.2 = c.far.2.alpha(c.far.2.a * 0.5);
+        c.near = contact_shadow(5.0, Color::BLACK.alpha(0.035));
+    }
     let tint = |on: Color| mix_oklab(on.alpha(1.0), l.wash, if l.dark { 0.14 } else { 0.34 }).alpha(on.a);
     let fill = tint(c.fill);
     if l.dark {
@@ -90,13 +107,14 @@ pub struct MenuItem<'a> {
     danger: bool,
     disabled: bool,
     lit: bool,
-    in_space: bool,
+    /// On a card tinted by the active Space, and its transparency when the blur is behind it.
+    in_space: Option<Option<f32>>,
 }
 
 impl<'a> MenuItem<'a> {
     /// A row that says `words`.
     pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
-        MenuItem { l, words: words.into(), lead: None, glyph: None, keys: String::new(), checked: false, submenu: false, danger: false, disabled: false, lit: false, in_space: false }
+        MenuItem { l, words: words.into(), lead: None, glyph: None, keys: String::new(), checked: false, submenu: false, danger: false, disabled: false, lit: false, in_space: None }
     }
 
     /// An icon before the words.
@@ -148,15 +166,15 @@ impl<'a> MenuItem<'a> {
     }
 
     /// On a card tinted by the active Space.
-    fn in_space(mut self) -> Self {
-        self.in_space = true;
+    fn in_space(mut self, glass: Option<f32>) -> Self {
+        self.in_space = Some(glass);
         self
     }
 
     /// Only what is seen, with its role and name: for a menu that has the keys itself.
     pub fn face(self) -> El {
         let MenuItem { l, .. } = self;
-        let c = if self.in_space { colors_in_space(l, false) } else { colors(l, false) };
+        let c = self.in_space.map_or_else(|| colors(l, false), |glass| colors_in_space(l, glass));
         let lit = self.lit && !self.disabled;
         let hot = if self.danger { c.danger_ink } else { c.ink };
         let shade = |rest: Color| if lit && self.danger { hot } else { rest };
@@ -220,6 +238,7 @@ pub struct Menu<'a, S> {
     held: Option<usize>,
     keys: KeysOf<S>,
     glass: Option<fn(El) -> El>,
+    transparency: f32,
     items: usize,
     rows: Vec<El>,
 }
@@ -230,13 +249,20 @@ impl<'a, S: 'static> Menu<'a, S> {
     /// screen reader says `label`. `keys` says where the caller keeps them, and is told where the
     /// mouse is.
     pub fn new(l: &'a Look, key: &'static str, label: impl Into<String>, list: List<'a>, now: &ListKeys, keys: KeysOf<S>) -> Self {
-        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, items: 0, rows: Vec::new() }
+        Menu { l, key, label: label.into(), list, held: now.held(), keys, glass: None, transparency: 0.0, items: 0, rows: Vec::new() }
     }
 
-    /// Puts the system's blur on the layer under the rows.
-    pub fn glass(mut self, behind: Option<fn(El) -> El>) -> Self {
+    /// Puts the system's blur on the layer under the rows, seen through the card as much as the
+    /// window's `transparency` says. Call it before the first row, whose ink follows it.
+    pub fn glass(mut self, behind: Option<fn(El) -> El>, transparency: f32) -> Self {
+        debug_assert!(self.rows.is_empty(), "{}: glass after a row", self.key);
         self.glass = behind;
+        self.transparency = transparency;
         self
+    }
+
+    fn see_through(&self) -> Option<f32> {
+        self.glass.map(|_| self.transparency)
     }
 
     /// The line between two groups, before the next row.
@@ -255,7 +281,7 @@ impl<'a, S: 'static> Menu<'a, S> {
             return self;
         };
         let off = line.disabled;
-        let item = dress(MenuItem::new(self.l, line.words).in_space().disabled(off).submenu(line.submenu));
+        let item = dress(MenuItem::new(self.l, line.words).in_space(self.see_through()).disabled(off).submenu(line.submenu));
         let row = item.lit(self.held == Some(i)).face().key(format!("{}-item-{i}", self.key));
         self.items += 1;
         self.rows.push(if off {
@@ -277,7 +303,7 @@ impl<'a, S: 'static> Menu<'a, S> {
     /// Escape and for a press outside.
     pub fn view(self, on_key: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         debug_assert!(self.list.item(self.items).is_none(), "{}: more lines than rows", self.key);
-        let card = card_in(colors_in_space(self.l, self.glass.is_some()), self.rows, self.glass)
+        let card = card_in(colors_in_space(self.l, self.see_through()), self.rows, self.glass)
             .key(self.key)
             .label(self.label)
             .focusable(true)
@@ -342,7 +368,7 @@ mod tests {
         let mut looks: Vec<_> = spaces.iter().map(|hex| (Look::new(&air, hex), Color::WHITE)).collect();
         looks.push((Look::new(&dark, dark.space_color(0)), color("#12101A")));
         for (l, page) in &looks {
-            for c in [colors(l, true), colors_in_space(l, true)] {
+            for c in [colors(l, true), colors_in_space(l, Some(0.0))] {
                 let fill = blend(c.fill, *page);
                 for (what, ink, on, least) in [
                     ("words", c.ink, fill, 7.0),
@@ -362,9 +388,40 @@ mod tests {
     #[test]
     fn a_right_click_menu_takes_the_colour_of_its_space() {
         let air = Theme::default_theme();
-        let fill = |i: usize| colors_in_space(&Look::new(&air, air.space_color(i)), false).fill;
+        let fill = |i: usize| colors_in_space(&Look::new(&air, air.space_color(i)), None).fill;
         let (blue, pink) = (fill(0), fill(1));
         assert!(blue.b > blue.r + 0.03, "blue: {blue:?}");
         assert!(pink.r > pink.g + 0.03, "pink: {pink:?}");
+    }
+
+    #[test]
+    fn a_right_click_menu_lets_more_through_at_each_transparency_and_still_reads() {
+        let air = Theme::default_theme();
+        const STEPS: [u8; 3] = [0, 128, 255];
+        let mut spaces = air.spaces.clone();
+        spaces.extend(STEPS.iter().flat_map(|r| STEPS.iter().flat_map(move |g| STEPS.iter().map(move |b| format!("#{r:02X}{g:02X}{b:02X}")))));
+        for l in spaces.iter().map(|hex| Look::new(&air, hex)) {
+            let mut last = f32::INFINITY;
+            for (level, t) in lointain_core::config::TRANSPARENCY {
+                let c = colors_in_space(&l, Some(t));
+                assert!(c.fill.a < last, "{level}: {} after {last}", c.fill.a);
+                last = c.fill.a;
+                for page in [Color::WHITE, Color::BLACK] {
+                    let fill = blend(c.fill, page);
+                    for (what, ink, on, least) in [
+                        ("words", c.ink, fill, 4.5),
+                        ("words when lit", c.ink, blend(c.lit, fill), 4.0),
+                        ("keys", c.muted, fill, 4.5),
+                        ("red words", c.danger_ink, blend(c.danger_lit, fill), 3.0),
+                    ] {
+                        let got = wcag_contrast(ink, on);
+                        assert!(got >= least, "{what} at {level} in {:?} over {page:?}: {got:.2}", l.space);
+                    }
+                }
+            }
+        }
+        let dark = night(&air);
+        let l = Look::new(&dark, dark.space_color(0));
+        assert_eq!(colors_in_space(&l, Some(0.65)).fill, colors_in_space(&l, Some(0.0)).fill, "a dark card stays solid");
     }
 }

@@ -17,7 +17,7 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 
 | Key | Default | Meaning |
 |---|---|---|
-| `transparency` | `"medium"` | Desktop glass blur on the frame: `"none"`, `"low"`, `"medium"`, `"high"`. Pages stay solid. |
+| `transparency` | `"medium"` | Desktop glass blur on the frame, and how much shows through a right-click menu: `"none"`, `"low"`, `"medium"`, `"high"`. Pages stay solid. |
 | `spaces` | `["Personal", "Work"]` | Spaces created on first run. |
 | `restore_session` | `true` | Restore spaces, tabs, splits, and folders at launch. |
 | `home` | `""` | Optional URL opened in a new tab (empty opens the command bar). |

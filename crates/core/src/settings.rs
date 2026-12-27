@@ -288,7 +288,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         table: None,
         field: "transparency",
         title: "Window transparency",
-        description: "How much desktop glass shows through the frame",
+        description: "How much shows through the frame and right-click menus",
         keywords: "glass translucent opacity blur frame appearance",
         section: SettingSection::Appearance,
         kind: SettingKind::Enum(TRANSPARENCY_CHOICES),
