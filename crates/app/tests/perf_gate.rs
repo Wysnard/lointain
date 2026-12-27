@@ -392,3 +392,86 @@ fn toast_expires_then_idles_with_zero_redraws_and_zero_host_calls() {
     assert_eq!(r.sent.len(), sent, "120 idle frames after toast expiry sent commands");
     assert_eq!(r.host.len(), host, "120 idle frames after toast expiry made host calls");
 }
+
+/// A settled (answered) agent pill at rest asks for 0 redraws and sends 0 Chromium/host calls.
+#[test]
+fn an_idle_settled_agent_pill_does_no_work() {
+    let (mut rt, replay) = page_open();
+    let sp = rt.state.b.active_space;
+    let fid = rt.state.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    rt.state.runs.start(fid, &[7; 32]);
+    rt.state.end_run(fid);
+    lointain::agent_pill::ended(&mut rt.state, fid);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(lointain::agent_pill::card_open(&rt.state), "settled ending shows on its card");
+
+    let (sent, host) = {
+        let r = replay.borrow();
+        (r.sent.len(), r.host.len())
+    };
+    let before = redraws();
+    for _ in 0..120 {
+        if planted() {
+            rt.state.reload_files = true;
+        }
+        rt.frame(1.0 / 120.0);
+    }
+    let r = replay.borrow();
+    assert_eq!(redraws() - before, 0, "120 idle frames with a settled agent pill asked for {} redraws", redraws() - before);
+    assert_eq!(r.sent.len(), sent, "120 idle frames with a settled agent pill sent commands");
+    assert_eq!(r.host.len(), host, "120 idle frames with a settled agent pill made host calls");
+}
+
+/// Live, dragging the agent pill in its own overlay window translates the window frame without
+/// forcing a Rune rebuild/redraw on every pointer move once the drag has begun.
+#[test]
+fn dragging_the_agent_pill_in_live_mode_does_not_redraw_every_move() {
+    use std::cell::Cell;
+    thread_local! {
+        static DRAWS: Cell<u64> = const { Cell::new(0) };
+    }
+    fn counting_view(s: &State, cx: &mut rune::Cx<State>) -> rune::El {
+        DRAWS.with(|d| d.set(d.get() + 1));
+        lointain::agent_pill::overlay_view(s, cx)
+    }
+    let mut s = State::demo();
+    let sp = s.b.active_space;
+    let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    s.runs.start(fid, &[7; 32]);
+    s.pills.begin(sp, fid);
+    s.bar_inline = false;
+    s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+    let card = [240.0, 8.0, 1072.0, 844.0];
+    s.pills.overlay_rect = lointain::agent_pill::overlay_rect(&s, card);
+    let mut rt = Runtime::new(s, counting_view, (700.0, 480.0), Env::new(true, 1.0));
+    rt.set_paint_keep_copies(true);
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    let mut s = std::mem::replace(&mut rt.state, State::demo());
+    let rect = lointain::agent_pill::overlay_rect(&s, card).expect("overlay rect");
+    s.pills.overlay_rect = Some(rect);
+    let mut rt = Runtime::new(s, counting_view, (rect[2] as f32, rect[3] as f32), Env::new(true, 1.0));
+    rt.set_paint_keep_copies(true);
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    let (sx, sy) = (40.0f32, 20.0f32);
+    rt.pointer_move(sx, sy);
+    rt.pointer_down(sx, sy);
+    rt.frame(1.0 / 60.0);
+
+    DRAWS.with(|d| d.set(0));
+    let start_place = rt.state.pills.place;
+    for i in 1..=30 {
+        rt.pointer_move(sx + (i as f32) * 3.0, sy - (i as f32) * 2.0);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(sx + 90.0, sy - 60.0);
+    rt.frame(1.0 / 60.0);
+
+    assert_ne!(rt.state.pills.place, start_place, "drag must still move the pill");
+    let draws = DRAWS.with(|d| d.get());
+    assert!(draws <= 3, "30 live drag moves asked for {draws} overlay redraws (expected <= 3: start + end)");
+}

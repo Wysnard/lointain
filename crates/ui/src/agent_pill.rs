@@ -287,14 +287,19 @@ impl<'a> AgentCard<'a> {
             .press(f).key("agent-stop").radius(IconButton::SIDE / 2.0).help("Stop agent")
     }
 
-    /// Scroll the message and choices above the input.
-    pub fn view(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>) -> El {
+    /// Scroll the message and choices above the input, unkeyed so callers can memoize it.
+    pub fn scroll_pane(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>) -> El {
         // In line with the words of the head.
         let said = col().w_full().pl(42.0).pr(18.0).pt(3.0).pb(8.0).gap(4.0).children(said);
-        let mut inside = col().key("agent-scroll").w_full().max_h(room).scroll(ScrollSpec::default()).scroll_edge_fade(12.0).child(said);
+        let mut inside = col().w_full().max_h(room).scroll(ScrollSpec::default()).scroll_edge_fade(12.0).child(said);
         if !rows.is_empty() {
             inside = inside.child(col().w_full().px(8.0).pb(6.0).children(rows));
         }
-        col().w(self.width).child(inside).children(say)
+        inside
+    }
+
+    /// Scroll the message and choices above the input.
+    pub fn view(&self, room: f32, said: impl IntoIterator<Item = El>, rows: Vec<El>, say: Option<El>) -> El {
+        col().w(self.width).child(self.scroll_pane(room, said, rows).key("agent-scroll")).children(say)
     }
 }

@@ -1111,7 +1111,10 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     {
         s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the agent overlay window, which a headless run has none of
     }
-    s.pills.overlay_rect != was
+    match (was, s.pills.overlay_rect) {
+        (Some(a), Some(b)) if !agent_pill::growing(s) && s.pills.measured.is_some() && a[2] == b[2] && a[3] == b[3] => false,
+        (a, b) => a != b,
+    }
 }
 
 fn place_toast(s: &mut State, clock: f64, tx: &mut Tx) {
