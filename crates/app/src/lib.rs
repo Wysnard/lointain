@@ -112,6 +112,17 @@ pub static FILES_CHANGED: AtomicBool = AtomicBool::new(false);
 /// Set from the watcher thread when Chromium's extension preferences changed.
 pub static EXTENSIONS_CHANGED: AtomicBool = AtomicBool::new(false);
 
+/// Latest pre-scanned extension snapshot built off the main thread by the watcher.
+static PENDING_EXTENSIONS: std::sync::Mutex<Option<extensions::DiskSnapshot>> = std::sync::Mutex::new(None);
+
+/// Stores a pre-scanned extension snapshot from the watcher thread and flags the main thread.
+pub fn push_extension_snapshot(snap: extensions::DiskSnapshot) {
+    if let Ok(mut slot) = PENDING_EXTENSIONS.lock() {
+        *slot = Some(snap);
+    }
+    EXTENSIONS_CHANGED.store(true, Ordering::Release);
+}
+
 // ---- The frame loop: start, poll, quit ----------------------------------------------------------
 
 fn init() -> State {
@@ -642,8 +653,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         s.reload();
         changed = true;
     }
-    if EXTENSIONS_CHANGED.load(Ordering::Relaxed) && EXTENSIONS_CHANGED.swap(false, Ordering::SeqCst) {
-        let (reloaded, needs_refresh) = s.reload_extensions_checked();
+    if EXTENSIONS_CHANGED.load(Ordering::Acquire) && EXTENSIONS_CHANGED.swap(false, Ordering::AcqRel) {
+        let preloaded = PENDING_EXTENSIONS.lock().ok().and_then(|mut slot| slot.take());
+        let (reloaded, needs_refresh) = match preloaded {
+            Some(snap) => s.apply_extension_snapshot(snap),
+            None => s.reload_extensions_checked(),
+        };
         // An install from the Web Store, a change by policy, or a disk disappearance while
         // Chromium is running: ask Chromium for its authoritative read so Settings and the dock
         // both match what Chromium actually runs.

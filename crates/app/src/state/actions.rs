@@ -492,18 +492,43 @@ impl State {
     /// disappeared from disk while live Chromium is running, so the caller can ask Chromium for
     /// its authoritative `chrome.developerPrivate.getExtensionsInfo()` read.
     pub(crate) fn reload_extensions_checked(&mut self) -> (bool, bool) {
-        // Remember every extension and decoded icon seen in this session so a transient disk gap
-        // (an in-flight Web Store update, or Chromium's PrefHashFilter + GarbageCollectExtensions
-        // removing disk files while the extension is still loaded and enabled in Chromium) never
-        // drops its dock button or crisp PNG icon.
+        let scan = crate::extensions::scan_disk_without_icons(&self.unpacked_extensions, &self.dir.join("Profile"));
+        self.reconcile_extension_scan(scan, None)
+    }
+
+    /// Reconciles a pre-scanned off-thread [`crate::extensions::DiskSnapshot`] (disk reads, JSON
+    /// parsing, manifest scan, and PNG icon decoding already completed off the main thread)
+    /// against `ext_bridge.snapshot` and `known_extensions`.
+    pub(crate) fn apply_extension_snapshot(&mut self, snap: crate::extensions::DiskSnapshot) -> (bool, bool) {
+        let scan = crate::extensions::DiskScan {
+            extensions: snap.extensions,
+            access: snap.access,
+            config_ids: snap.config_ids,
+        };
+        self.reconcile_extension_scan(scan, Some(snap.icons))
+    }
+
+    fn reconcile_extension_scan(
+        &mut self,
+        scan: crate::extensions::DiskScan,
+        preloaded_icons: Option<HashMap<String, rune::Pixels>>,
+    ) -> (bool, bool) {
+        // Remember every extension, access record, and decoded icon seen in this session so a
+        // transient disk gap (an in-flight Web Store update, or Chromium's PrefHashFilter +
+        // GarbageCollectExtensions removing disk files while the extension is still loaded and
+        // enabled in Chromium) never drops its dock button or crisp PNG icon.
         for e in &self.extensions {
             self.known_extensions.insert(e.id.clone(), e.clone());
+        }
+        for (id, acc) in &self.ext_manager.access {
+            self.known_extension_access.insert(id.clone(), acc.clone());
         }
         for (id, px) in &self.extension_icons {
             self.known_extension_icons.insert(id.clone(), px.clone());
         }
 
-        let mut next = crate::extensions::read_all(&self.unpacked_extensions, &self.dir.join("Profile"));
+        let mut next = scan.extensions;
+        let mut next_access = scan.access;
         let disk_dropped = self.engine_live && self.extensions.iter().any(|prev| !next.iter().any(|e| e.id == prev.id));
 
         // What Chromium says is off stays out of the dock (a startup folder's files cannot say).
@@ -518,10 +543,14 @@ impl State {
                 }
                 if it.unpacked()
                     && let Some(dir) = it.path.as_deref().map(expand_home)
-                    && let Some(e) = crate::extensions::read_one(&dir, it.id.clone())
+                    && let Some((e, manifest)) = crate::extensions::read_one_with_access(&dir, it.id.clone())
                 {
+                    next_access.entry(e.id.clone()).or_insert_with(|| crate::ext_manager::ExtensionAccess { manifest, profile: None });
                     next.push(e);
                 } else if let Some(cached) = self.known_extensions.get(&it.id) {
+                    if let Some(acc) = self.known_extension_access.get(&it.id) {
+                        next_access.entry(it.id.clone()).or_insert_with(|| acc.clone());
+                    }
                     next.push(cached.clone());
                 }
             }
@@ -530,22 +559,51 @@ impl State {
             // extensions until `ext_refresh()` confirms whether Chromium actually removed them.
             for prev in &self.extensions {
                 if !next.iter().any(|e| e.id == prev.id) {
+                    if let Some(acc) = self.ext_manager.access.get(&prev.id) {
+                        next_access.entry(prev.id.clone()).or_insert_with(|| acc.clone());
+                    }
                     next.push(prev.clone());
                 }
             }
         }
 
-        let next_access = crate::ext_manager::inspect_all(&next, &self.unpacked_extensions, &self.dir.join("Profile"));
+        // Keep `next_access` aligned with the final visible extension list.
+        next_access.retain(|id, _| next.iter().any(|e| e.id == *id));
+
         if next == self.extensions && next_access == self.ext_manager.access {
             return (false, disk_dropped);
         }
         if next != self.extensions {
-            let mut icons = crate::extensions::load_icons(&next);
+            let mut icons = if let Some(mut pre) = preloaded_icons {
+                pre.retain(|id, _| next.iter().any(|e| e.id == *id));
+                pre
+            } else {
+                // Synchronous path: reuse already-decoded icons when the icon path is unchanged,
+                // and decode only newly added or updated icons.
+                let mut out = HashMap::with_capacity(next.len());
+                for e in &next {
+                    let unchanged_path = self.extensions.iter().find(|prev| prev.id == e.id).is_some_and(|prev| prev.icon == e.icon);
+                    if unchanged_path && let Some(px) = self.extension_icons.get(&e.id) {
+                        out.insert(e.id.clone(), px.clone());
+                        continue;
+                    }
+                    if let Some(path) = &e.icon
+                        && let Some(px) = crate::extensions::decode_png(path)
+                    {
+                        out.insert(e.id.clone(), px);
+                    }
+                }
+                out
+            };
             for e in &next {
-                if !icons.contains_key(&e.id)
-                    && let Some(px) = self.known_extension_icons.get(&e.id)
-                {
-                    icons.insert(e.id.clone(), px.clone());
+                if !icons.contains_key(&e.id) {
+                    if let Some(px) = self.known_extension_icons.get(&e.id) {
+                        icons.insert(e.id.clone(), px.clone());
+                    } else if let Some(path) = &e.icon
+                        && let Some(px) = crate::extensions::decode_png(path)
+                    {
+                        icons.insert(e.id.clone(), px);
+                    }
                 }
             }
             self.extension_icons = icons;

@@ -201,19 +201,16 @@ pub fn inspect_manifest_json(m: &serde_json::Value) -> ManifestAccess {
     ManifestAccess { active_tab, declared_hosts: hosts, scope, version }
 }
 
-/// Reads real Chromium permission settings (`withholding_permissions`, `active_permissions`,
-/// `runtime_granted_permissions`) from `Profile/Default/Secure Preferences` and `Preferences`.
-pub fn read_profile_access_map(profile_dir: &Path) -> HashMap<String, (ProfileAccess, Option<PathBuf>)> {
-    let default_dir = profile_dir.join("Default");
-    let ext_root = default_dir.join("Extensions");
+/// Extracts real Chromium permission settings (`withholding_permissions`, `active_permissions`,
+/// `runtime_granted_permissions`) from pre-parsed `extensions.settings` tables.
+pub fn read_profile_access_map_from_tables(
+    tables: &[serde_json::Map<String, serde_json::Value>],
+    profile_dir: &Path,
+) -> HashMap<String, (ProfileAccess, Option<PathBuf>)> {
+    let ext_root = profile_dir.join("Default").join("Extensions");
     let mut out: HashMap<String, (ProfileAccess, Option<PathBuf>)> = HashMap::new();
 
-    for prefs_name in ["Secure Preferences", "Preferences"] {
-        let Ok(text) = std::fs::read_to_string(default_dir.join(prefs_name)) else { continue };
-        let Ok(root) = serde_json::from_str::<serde_json::Value>(&text) else { continue };
-        let Some(settings) = root.get("extensions").and_then(|e| e.get("settings")).and_then(|s| s.as_object()) else {
-            continue;
-        };
+    for settings in tables {
         for (id, entry) in settings {
             if out.contains_key(id) {
                 continue;
@@ -245,6 +242,13 @@ pub fn read_profile_access_map(profile_dir: &Path) -> HashMap<String, (ProfileAc
     out
 }
 
+/// Reads real Chromium permission settings (`withholding_permissions`, `active_permissions`,
+/// `runtime_granted_permissions`) from `Profile/Default/Secure Preferences` and `Preferences`.
+pub fn read_profile_access_map(profile_dir: &Path) -> HashMap<String, (ProfileAccess, Option<PathBuf>)> {
+    let tables = crate::extensions::read_profile_prefs_tables(profile_dir);
+    read_profile_access_map_from_tables(&tables, profile_dir)
+}
+
 /// Inspects real site-access metadata for every loaded extension using its manifest folder and
 /// Chromium's profile preferences.
 pub fn inspect_all(
@@ -254,16 +258,18 @@ pub fn inspect_all(
 ) -> HashMap<String, ExtensionAccess> {
     let profile_map = read_profile_access_map(profile_dir);
     let mut unpacked_by_id: HashMap<String, PathBuf> = HashMap::new();
-    for dir in unpacked_dirs {
-        let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
-        let id = profile_map
+    if !unpacked_dirs.is_empty() {
+        let profile_by_canon: HashMap<PathBuf, String> = profile_map
             .iter()
-            .find(|(_, (_, pp))| {
-                pp.as_ref().is_some_and(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()) == canon)
+            .filter_map(|(id, (_, pp))| {
+                pp.as_ref().map(|p| (std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()), id.clone()))
             })
-            .map(|(id, _)| id.clone())
-            .unwrap_or_else(|| crate::extensions::unpacked_id(dir));
-        unpacked_by_id.insert(id, dir.clone());
+            .collect();
+        for dir in unpacked_dirs {
+            let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
+            let id = profile_by_canon.get(&canon).cloned().unwrap_or_else(|| crate::extensions::unpacked_id(dir));
+            unpacked_by_id.insert(id, dir.clone());
+        }
     }
 
     let mut out = HashMap::new();
