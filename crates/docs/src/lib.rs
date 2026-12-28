@@ -47,6 +47,8 @@ pub struct Docs {
     /// The example whose code was copied last.
     pub copied: Option<&'static str>,
     pub play: play::Play,
+    /// The Mac reduces motion, as `page::view` last read it.
+    pub still: std::cell::Cell<bool>,
     pub filter: TextEdit,
     // What the examples set.
     dots: ListScroll,
@@ -103,6 +105,7 @@ impl Default for Docs {
             code: BTreeSet::new(),
             copied: None,
             play: play::Play::default(),
+            still: Default::default(),
             filter: TextEdit::new(""),
             swipe: true,
             pdfs: false,

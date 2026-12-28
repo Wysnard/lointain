@@ -424,6 +424,35 @@ fn an_idle_settled_agent_pill_does_no_work() {
     assert_eq!(r.host.len(), host, "120 idle frames with a settled agent pill made host calls");
 }
 
+/// The light over a working agent's words moves by itself: it rebuilds and redraws nothing else.
+#[test]
+fn a_working_pills_light_asks_for_no_redraw() {
+    let mut s = State::demo();
+    let sp = s.b.active_space;
+    let fid = s.b.create_agent_folder(sp, "Hut availability", "claude").expect("a folder");
+    s.runs.start(fid, &[7; 32]);
+    s.pills.begin(sp, fid);
+    s.bar_inline = false;
+    s.slot = Some([240.0, 8.0, 1072.0, 844.0]);
+    thread_local!(static VIEWS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+    fn view(s: &State, cx: &mut rune::Cx<State>) -> rune::El {
+        VIEWS.set(VIEWS.get() + 1);
+        lointain::agent_pill::overlay_view(s, cx)
+    }
+    let mut rt = Runtime::new(s, view, (700.0, 480.0), Env::new(true, 1.0));
+    rt.set_system_reduced_motion(false);
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let light = |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("agent-shine")).expect("it shines").rect[0];
+    let (before, was) = (VIEWS.get(), light(&rt));
+    for _ in 0..60 {
+        rt.frame(1.0 / 120.0);
+    }
+    assert!((light(&rt) - was).abs() > 5.0, "the light moved");
+    assert_eq!(VIEWS.get() - before, 0, "and its pill was not built again");
+}
+
 /// Unrelated redraws must hit the agent pill's `rune::memo` caches (0 view rebuilds), and
 /// same-second polls must hit `agent_rows`'s fingerprint cache (0 status/clock reformats).
 /// Planted regression: `LOINTAIN_PERF_GATE_PLANT=pill-memo` busts the memo keys and fails this test.

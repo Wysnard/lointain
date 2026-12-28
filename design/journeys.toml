@@ -354,7 +354,7 @@ note = "The selection leaves the list for the agent's line, so it is clear where
 name = "Keep browsing"
 scene = "agent-pill"
 mark = "agent-pill"
-note = "One line says what the agent is doing, and the person stays on their page. Its tabs are in a folder under theirs, and take none of the numbers ⌘1 to ⌘9 go by."
+note = "One line says what the agent is doing, a light going over its words while it works, and the person stays on their page. Its tabs are in a folder under theirs, and take none of the numbers ⌘1 to ⌘9 go by."
 
 [[journey.row.step]]
 name = "Out of the way"

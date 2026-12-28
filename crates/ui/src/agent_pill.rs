@@ -4,11 +4,11 @@
 //! this is how each is drawn. Either is moved by its line or its head.
 
 use lointain_core::agent_pill::Phase;
-use rune::{Align, Cursor, El, ScrollSpec, Spring, TextEdit, Tx, col, icon, row, text, text_input};
+use rune::{Align, Cursor, Easing, El, LoopSpec, ScrollSpec, Spring, TextEdit, Tx, col, el, icon, row, text, text_input};
 
 use crate::button::{Button, IconButton, Variant};
 use crate::result_row::{ResultRow, beside_field};
-use crate::{Look, bar, icons, notice};
+use crate::{Look, bar, icons, mix_oklab, notice};
 
 /// The corners of the pill, and of the card it opens into.
 pub const RADIUS: f32 = 14.0;
@@ -24,6 +24,12 @@ pub const CARD_W: f32 = 460.0;
 pub const GROW_SPRING: f32 = 0.24;
 /// How it grows into the card, and back.
 pub const GROW: Spring = Spring::new(GROW_SPRING, 0.0);
+/// The light over the words of an agent at work: the seconds from one to the next, how much of
+/// their ink it leaves, and how often a second it moves. It is soft enough for less than a screen's
+/// rate, at less of the cost.
+const SHINE_SECS: f64 = 2.2;
+const SHINE_INK: f32 = 0.35;
+const SHINE_FPS: f32 = 30.0;
 
 /// What it is drawn with: a solid notice's colours.
 pub fn colors(l: &Look) -> notice::Colors {
@@ -38,6 +44,7 @@ pub struct AgentPill<'a> {
     time: Option<&'a str>,
     keys: &'a str,
     waits: bool,
+    shines: bool,
     buttons: Vec<El>,
     width: f32,
 }
@@ -45,7 +52,7 @@ pub struct AgentPill<'a> {
 impl<'a> AgentPill<'a> {
     /// The agent's mark, and what it is doing or the answer it gave.
     pub fn new(l: &'a Look, mark: El, words: impl Into<String>) -> Self {
-        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, buttons: Vec::new(), width: PILL_W }
+        AgentPill { l, mark, words: words.into(), time: None, keys: "", waits: false, shines: false, buttons: Vec::new(), width: PILL_W }
     }
 
     /// How long it has worked. Leave it out once it is over.
@@ -66,6 +73,12 @@ impl<'a> AgentPill<'a> {
         self
     }
 
+    /// It is at work: a light goes over its words until it stops. Off when the Mac reduces motion.
+    pub fn shines(mut self, on: bool) -> Self {
+        self.shines = on;
+        self
+    }
+
     /// What is at its end: `more`, or `close` once it is over.
     pub fn buttons(mut self, buttons: impl IntoIterator<Item = El>) -> Self {
         self.buttons.extend(buttons);
@@ -81,8 +94,12 @@ impl<'a> AgentPill<'a> {
     /// Only the line, for a box that is on its way to another size.
     pub fn face(self) -> El {
         let (l, c) = (self.l, colors(self.l));
-        let mut r = row().min_h(MIN_H).py(5.0).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(self.mark)
-            .child(text(self.words).key("agent-line").font(l.font(13.5, if self.waits { 640.0 } else { 560.0 })).color(if self.waits { l.command_tone().ink } else { c.ink }).min_w(0.0).shrink_by(1.0).truncate());
+        let font = l.font(13.5, if self.waits { 640.0 } else { 560.0 });
+        let line = |ink| text(self.words.clone()).font(font.clone()).color(ink).min_w(0.0).truncate();
+        let ink = if self.waits { l.command_tone().ink } else { c.ink };
+        let words = row().min_w(0.0).shrink_by(1.0).clip_x().child(line(ink).key("agent-line").shrink_by(1.0))
+            .children(self.shines.then(|| shine(line(mix_oklab(c.fill, c.ink, SHINE_INK)).w_full(), c.fill, self.words.chars().count())));
+        let mut r = row().min_h(MIN_H).py(5.0).max_w(self.width).pl(15.0).pr(8.0).gap(11.0).center_y().cursor(Cursor::Pointer).child(self.mark).child(words);
         if let Some(t) = self.time {
             r = r.child(clock(l, t, 12.0).key("agent-time").color(c.muted));
         }
@@ -100,6 +117,16 @@ impl<'a> AgentPill<'a> {
         let l = self.l;
         shell(l, self.face()).role("status").label("Your agent")
     }
+}
+
+/// A soft-edged window that goes over the words, with a `pale` copy of them on the pill's own
+/// colour in it. The copy goes back as the window goes on, so it stays on the words.
+fn shine(pale: El, fill: rune::Color, letters: usize) -> El {
+    let slide = |from: f32| LoopSpec::slide(SHINE_SECS, [from, 0.0], [-from, 0.0]).easing(Easing::LINEAR).fps(SHINE_FPS);
+    // As wide as the words, and soft to near its middle. A guess at their width is enough for that.
+    let soft = (letters as f32 * 3.2).clamp(12.0, 110.0);
+    let copy = row().key("agent-shine-copy").absolute(0.0, 0.0).w_full().h_full().fill(fill).looping(slide(1.0)).child(pale);
+    el().key("agent-shine").absolute(0.0, 0.0).w_full().h_full().clip_fade(soft, 0.0, soft, 0.0).inert().looping(slide(-1.0)).child(copy)
 }
 
 fn clock(l: &Look, time: &str, size: f32) -> El {

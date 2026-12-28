@@ -422,6 +422,34 @@ fn working() -> (rune::Runtime<State>, [f32; 4]) {
     (rt, pill)
 }
 
+/// A light goes over the words while the agent works, on the words, and at no other time.
+#[test]
+fn the_pill_shines_only_while_its_agent_works() {
+    let at = |rt: &rune::Runtime<State>, key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
+    let (mut rt, _) = working();
+    let words = at(&rt, "agent-line").unwrap();
+    let mut seen = vec![];
+    for _ in 0..12 {
+        rt.frame(0.1);
+        seen.push(at(&rt, "agent-shine").expect("it shines")[0]);
+        let copy = at(&rt, "agent-shine-copy").unwrap();
+        assert!((copy[0] - words[0]).abs() < 0.6 && (copy[2] - words[2]).abs() < 0.6, "the pale copy stays on the words: {copy:?} on {words:?}");
+        assert_eq!(at(&rt, "agent-line"), Some(words), "and the words stay where they are");
+    }
+    assert!(seen.windows(2).any(|w| w[1] > w[0] + 5.0), "it moves: {seen:?}");
+    rt.set_system_reduced_motion(true);
+    rt.update(|_, tx| tx.instant());
+    rt.frame(0.1);
+    assert!(at(&rt, "agent-line").is_some() && at(&rt, "agent-shine").is_none(), "not under Reduce Motion");
+    for scene in ["agent-pill-put-off", "agent-pill-answered-collapsed"] {
+        let mut rt = run_scene(scene, STANDARD, |_| {});
+        rt.set_system_reduced_motion(false);
+        rt.update(|_, tx| tx.instant());
+        rt.frame(0.1);
+        assert!(at(&rt, "agent-line").is_some() && at(&rt, "agent-shine").is_none(), "{scene}: nothing is at work");
+    }
+}
+
 fn option_return(rt: &mut rune::Runtime<State>) {
     send_key(rt, Key::Enter, Mods { alt: true, ..Default::default() });
 }

@@ -1602,7 +1602,7 @@ fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room:
 }
 
 /// Builds the one-line pill face.
-fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32) -> Option<El> {
+fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w: f32, reduced_motion: bool) -> Option<El> {
     let run = (phase == Phase::Works).then(|| agent_rows::running(s, f)).flatten();
     let line = match (phase, &run) {
         (Phase::Works, Some(run)) => step(s, fid, run),
@@ -1615,7 +1615,7 @@ fn pill_face_el(s: &State, l: &Look, f: &Folder, fid: FolderId, phase: Phase, w:
     let hint = s.keymap.hint("agent.open");
     let ends = others(l, more_n).into_iter().chain(phase.over().then(|| ui_pill::close(l, once_ready(close))));
     let m = icons::agent_el(l, f.owner.as_ref().map_or(NAME, |o| o.agent.as_str()), 17.0).cursor(rune::Cursor::Grab);
-    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).buttons(ends).width(w).face()).on_press(pressed))
+    Some(handle(AgentPill::new(l, m, line.as_str()).time(time).keys(&hint).waits(matches!(phase, Phase::Asks(_))).shines(phase == Phase::Works && !reduced_motion).buttons(ends).width(w).face()).on_press(pressed))
 }
 
 /// Precomputed inner memo inputs passed from `layer` into `floating` so a miss hashes each part once.
@@ -1630,7 +1630,7 @@ fn floating(s: &State, l: &Look, on: [f32; 4], inline: bool, reduced_motion: boo
     let f = folder(s, fid)?;
     let w = width(shape, on[2]);
     let body = if shape == Shape::Pill {
-        pill_face_el(s, l, f, fid, phase, w)?
+        pill_face_el(s, l, f, fid, phase, w, reduced_motion)?
     } else {
         match pre {
             Some(CardInputs { head: h_inp, scroll_hash }) => col()
