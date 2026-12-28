@@ -3,6 +3,7 @@ use lointain_ui::button::Button;
 
 use super::*;
 use crate::look::Edges;
+use lointain_ui::horizon;
 
 // Local onboarding UI stroke glyphs matching the approved prototype.
 static ARROW_LEFT: Icon = Icon::svg(
@@ -108,6 +109,12 @@ impl Layout {
     fn subtitle_size(&self) -> f32 {
         if self.short_h { 14.0 } else { 16.0 }
     }
+}
+
+/// A step's title: the horizon's serif. It is narrower than Inter, so a little larger.
+fn h1(size: f32) -> rune::TextStyle {
+    let size = (size * 1.1).round();
+    horizon::title(size).lh(size * 1.09)
 }
 
 // ---- View ---------------------------------------------------------------------------------------
@@ -341,13 +348,12 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
 
     let logo = el()
         .key("welcome-logo")
-        .size(logo_sz, logo_sz)
-        .pixels_fit(asset_beacon(), SurfaceFit::Fit);
+        .child(horizon::mark(l.ink, (logo_sz * 0.68).round()));
 
     // With the agent's card, a short window has no room for the pictures' extras.
     let agent = s.config.agents.ask;
     let heading = text("Welcome to Lointain")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
+        .font(h1(h1_sz))
         .color(l.ink)
         .wrap();
 
@@ -464,6 +470,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 })
                 .child(subtitle),
         );
+    } else {
+        content = content.child(el().h(6.0));
     }
     content.child(choices).child(tip)
 }
@@ -503,7 +511,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
     let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
 
     let heading = text("Make it yours")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
+        .font(h1(h1_sz))
         .color(l.ink)
         .wrap();
 
@@ -781,7 +789,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     let heading = text(if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" })
         .key("welcome-setup-title")
         .role("status")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
+        .font(h1(h1_sz))
         .color(l.ink)
         .wrap();
     let subtitle = text(if ready {
@@ -953,7 +961,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
     };
 
     let heading = text("Ready to browse")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
+        .font(h1(h1_sz))
         .color(l.ink)
         .wrap();
 
@@ -998,7 +1006,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
         DefaultBrowserStatus::Checking => ("Checking…".into(), el()),
         DefaultBrowserStatus::IsDefault => (
             "Lointain".into(),
-            el().size(18.0, 18.0).radius(4.0).pixels_fit(asset_beacon(), SurfaceFit::Fit),
+            horizon::mark(l.ink, 16.0),
         ),
         DefaultBrowserStatus::Other { current_name: Some(name) } => {
             let ic = match icons::browser_name_pixels(name) {
@@ -1123,28 +1131,34 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
     c
 }
 
-// ---- Right photographic Alps panel & animated preview card --------------------------------------
+// ---- Right panel: the far landscape & the animated preview card ---------------------------------
 
 fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
-    let (e_scene, e_alps) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
+    let (e_scene, e_far) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
     let reveal_kind = if reduced_motion { None } else { s.welcome.reveal.map(|r| r.kind) };
 
-    // Subtle Alps parallax over 400ms (`scale(1.022) translateY(0.55%)` -> `none`).
-    let alps_scale = 1.0 + 0.022 * (1.0 - e_alps);
-    let alps_dy = lay.panel_h * 0.0055 * (1.0 - e_alps);
+    // Subtle parallax over 400ms (`scale(1.022) translateY(0.55%)` -> `none`).
+    let far_scale = 1.0 + 0.022 * (1.0 - e_far);
+    let far_dy = lay.panel_h * 0.0055 * (1.0 - e_far);
 
-    let alps_layer = el()
-        .key("welcome-alps")
+    let far_layer = el()
+        .key("welcome-far")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .transition(Transition::none())
         .instant_changes()
-        .scale(alps_scale)
-        .offset(0.0, alps_dy)
+        .scale(far_scale)
+        .offset(0.0, far_dy)
         .inert()
-        .pixels_fit(asset_alps(), SurfaceFit::Fill)
-        .opacity(if l.deep { 0.42 } else { 1.0 });
+        .pixels_fit(asset_far(s.welcome.step, l.deep), SurfaceFit::Fill);
+    // The next step's is ready before it is asked for.
+    if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
+        asset_far(next, l.deep);
+    }
 
     let figure = preview_figure(s, l, lay, reveal_kind, e_scene, reduced_motion);
+
+    // By day it has a haze over its sky, as on the website.
+    let haze = if l.deep { el() } else { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().gradient(l.page.alpha(0.42), l.page.alpha(0.0)) };
 
     let panel = col()
         .key("welcome-preview-panel")
@@ -1154,9 +1168,8 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .clip_rounded(9.0)
         .gradient(l.sky, l.sky_low)
         .center()
-        .child(alps_layer)
-        // The photograph takes the Space's colour in the dark, as the rest of the screen does.
-        .child(if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() })
+        .child(far_layer)
+        .child(haze)
         .child(figure);
 
     col()
