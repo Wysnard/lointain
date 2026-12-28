@@ -6,7 +6,22 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
     <title>__TITLE__ · Lointain components</title>
-    <script>try{if(localStorage.getItem("look")==="night"&&"gpu"in navigator){const c=document.documentElement.classList;c.add("night","night-boot");setTimeout(()=>{if(!document.querySelector("canvas"))c.remove("night-boot","night")},250)}}catch{}</script>
+    <script>
+      // The look picked last time, before anything is drawn: the class on <html> says which.
+      // The live page calls `wearLook` when another is picked (src/web.rs).
+      (() => {
+        const mac = matchMedia("(prefers-color-scheme: dark)"), stored = name => { try { return localStorage.getItem(name); } catch { return null; } };
+        let look, scheme;
+        const wear = () => {
+          const night = look === "night", c = document.documentElement.classList;
+          c.toggle("night", night);
+          c.toggle("dark", !night && (scheme === "dark" || (scheme !== "light" && mac.matches)));
+        };
+        window.wearLook = (l, s) => { look = l; scheme = s; wear(); };
+        mac.addEventListener("change", wear);
+        window.wearLook(stored("look"), stored("scheme"));
+      })();
+    </script>
     <link rel="preload" href="first/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="first/Inter-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
     <style>
@@ -20,10 +35,8 @@ __THEME__
       @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+21B5; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent); --rune-focus: var(--accent); }
       html { scroll-padding-top: 80px; }
-      /* Its icons take this colour, so a Mac in dark mode does not draw them white on white. */
-      body { margin: 0; background: var(--page); color: var(--ink); color-scheme: light; }
-      html.night, html.night body { background: var(--surface); color: var(--ink); color-scheme: dark; }
-      html.night-boot [data-rune-static] { opacity: 0; }
+      /* Its icons take this colour. */
+      html, body { margin: 0; background: var(--surface); color: var(--ink); }
       #dj-trigger { position: fixed; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: 500 13.5px/1 var(--rune-sans); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: pointer; }
       #dj-trigger kbd { font: 11px/1 var(--rune-mono); color: var(--muted); padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); }
       #dj-trigger:focus-visible { outline: 2px solid var(--private); outline-offset: 2px; }
@@ -64,32 +77,17 @@ __THEME__
     <script type="module">
       // The page is already here as HTML. Check for a real hardware WebGPU adapter immediately
       // without delaying on `load` so live WASM downloads in parallel; browsers without WebGPU
-      // download nothing more and reveal the static Air fallback with true colours.
-      const clearNightBoot = (dropNight = false) => {
-        document.documentElement.classList.remove("night-boot");
-        if (dropNight) document.documentElement.classList.remove("night");
-      };
+      // download nothing more and keep the HTML, in the look picked last time.
       const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
       if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
-        import("./app.js").then(rune => rune.default()).catch(err => { clearNightBoot(true); console.error(err); });
+        import("./app.js").then(rune => rune.default()).catch(err => console.error(err));
       } else {
-        clearNightBoot(true);
         // The bar to type in is a picture here: say so, where it would say what Return did.
         for (const e of document.querySelectorAll('[aria-label="Show it"]')) e.style.display = "none";
         for (const e of document.querySelectorAll("[role=status]")) {
           if (e.textContent.startsWith("Click the bar and type.")) (e.querySelector("p, div") ?? e).textContent = "This is a still picture. To type in it, open the page in a recent Chrome, Edge or Safari (it needs WebGPU).";
         }
       }
-
-      // Keep html.night synced whenever Private Night is toggled in live mode.
-      const syncNight = () => {
-        try {
-          if (document.querySelector("canvas")) {
-            document.documentElement.classList.toggle("night", localStorage.getItem("look") === "night");
-          }
-        } catch {}
-      };
-      addEventListener("storage", syncNight);
 
       // Quick-jump overlay (`/` or Cmd/Ctrl+K or the floating Jump button) works at any scroll
       // depth, any viewport width (including phones), and in both live WebGPU and static modes.
@@ -170,7 +168,6 @@ __THEME__
         }
         function open() {
           if (!pages.length) return;
-          syncNight();
           opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           modal.hidden = false;
           input.setAttribute("aria-expanded", "true");
@@ -292,7 +289,7 @@ __THEME__
       });
       const markScrolled = () => document.documentElement.classList.toggle("scrolled", scrollY > innerHeight);
       addEventListener("scroll", () => { scheduleFollow(); markScrolled(); }, { passive: true });
-      addEventListener("runepresent", () => { clearNightBoot(false); syncNight(); attachA11yObserver(); scheduleFollow(); }, true);
+      addEventListener("runepresent", () => { attachA11yObserver(); scheduleFollow(); }, true);
     </script>
   </body>
 </html>

@@ -2,6 +2,9 @@
 //! position restoration across Back/Forward and reloads, and the look picked last time.
 
 #[cfg(target_arch = "wasm32")]
+use lointain_core::config::Appearance;
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
 const STORE_KEY = 'lointain-docs-scroll';
 function readStore() {
@@ -48,12 +51,16 @@ addEventListener('hashchange', () => {
   activeKey = urlKey(location.href);
 });
 export function path() { return location.pathname; }
-export function read_night() { try { return localStorage.getItem('look') === 'night'; } catch { return false; } }
-export function write_night(on) {
+function stored(name) { try { return localStorage.getItem(name) ?? ''; } catch { return ''; } }
+export function stored_look() { return stored('look'); }
+export function stored_scheme() { return stored('scheme'); }
+export function write_look(look, scheme) {
   try {
-    localStorage.setItem('look', on ? 'night' : 'air');
-    document.documentElement.classList.toggle('night', Boolean(on));
+    localStorage.setItem('look', look);
+    localStorage.setItem('scheme', scheme);
   } catch {}
+  // What is drawn by the page itself, not by Rune (index.html).
+  window.wearLook?.(look, scheme);
 }
 export function set_title(title) { document.title = title; }
 export function save_scroll() {
@@ -112,8 +119,9 @@ export function restore_scroll(url) {
 ")]
 extern "C" {
     pub fn path() -> String;
-    pub fn read_night() -> bool;
-    pub fn write_night(on: bool);
+    fn stored_look() -> String;
+    fn stored_scheme() -> String;
+    pub fn write_look(look: &str, scheme: &str);
     pub fn set_title(title: &str);
     pub fn save_scroll();
     pub fn scroll_top();
@@ -126,24 +134,53 @@ pub fn is_static_export() -> bool {
     false
 }
 
+/// Private Night was picked last time.
+#[cfg(target_arch = "wasm32")]
+pub fn read_night() -> bool {
+    stored_look() == "night"
+}
+
+/// The mode picked last time: the system's, until one is.
+#[cfg(target_arch = "wasm32")]
+pub fn read_scheme() -> Appearance {
+    match stored_scheme().as_str() {
+        "light" => Appearance::Light,
+        "dark" => Appearance::Dark,
+        _ => Appearance::System,
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static STATIC_EXPORT: AtomicBool = AtomicBool::new(false);
+    use lointain_core::config::Appearance;
+    use lointain_core::derive::Mode;
+    use std::sync::RwLock;
+    static STATIC_EXPORT: RwLock<Option<Mode>> = RwLock::new(None);
 
-    pub fn set_static_export(on: bool) {
-        STATIC_EXPORT.store(on, Ordering::Relaxed);
+    fn exported() -> Option<Mode> {
+        *STATIC_EXPORT.read().unwrap()
+    }
+    /// Every page opened from here on is for the HTML, in this look.
+    pub fn set_static_export(look: Option<Mode>) {
+        *STATIC_EXPORT.write().unwrap() = look;
     }
     pub fn is_static_export() -> bool {
-        STATIC_EXPORT.load(Ordering::Relaxed)
+        exported().is_some()
     }
     pub fn path() -> String {
         String::new()
     }
     pub fn read_night() -> bool {
-        false
+        exported() == Some(Mode::Night)
     }
-    pub fn write_night(_: bool) {}
+    pub fn read_scheme() -> Appearance {
+        match exported() {
+            Some(Mode::Light) => Appearance::Light,
+            Some(Mode::Dark) => Appearance::Dark,
+            _ => Appearance::System,
+        }
+    }
+    pub fn write_look(_: &str, _: &str) {}
     pub fn set_title(_: &str) {}
     pub fn save_scroll() {}
     pub fn scroll_top() {}
@@ -151,4 +188,4 @@ mod native {
     pub fn restore_scroll(_: &str) {}
 }
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{is_static_export, path, read_night, restore_scroll, save_scroll, scroll_top, scroll_top_for, set_static_export, set_title, write_night};
+pub use native::{is_static_export, path, read_night, read_scheme, restore_scroll, save_scroll, scroll_top, scroll_top_for, set_static_export, set_title, write_look};

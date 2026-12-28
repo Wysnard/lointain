@@ -1,5 +1,6 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
+use lointain_core::config::Appearance;
 use lointain_ui::behaviour::MENUS;
 use lointain_ui::Look;
 use lointain_ui::inputs::Segmented;
@@ -13,6 +14,9 @@ use crate::{Docs, jump, play, source, web};
 /// The board of the paths a person takes through the app (`scripts/board.py`).
 const BOARD: &str = "https://lointain-board.pages.dev/";
 
+/// How wide and how high the two switches at the top are.
+const LOOKS: (f32, f32) = (322.0, 30.0);
+
 /// The examples that are `page`'s own.
 fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
     let prefix = page.prefix;
@@ -22,6 +26,7 @@ fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
 pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let w = cx.layout_with("page", |r| Width::of(r[2])).unwrap_or(Width::Full);
     s.still.set(cx.system_reduced_motion());
+    s.system_dark.set(cx.system_dark());
     let l = &s.look();
     let page = &pages::ALL[s.page];
     let gutter = if w == Width::Phone { 16.0 } else { 24.0 };
@@ -40,20 +45,49 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
-    let look = if web::is_static_export() {
-        el().h(28.0).w(120.0).a11y_hidden()
-    } else {
-        Segmented::new(l, "look").options([("air", "Air"), ("night", "Private Night")]).current(if s.night { "night" } else { "air" }).pick(|s: &mut Docs, v, _| {
-            s.night = v == "night";
-            web::write_night(s.night);
-        })
-    };
+    let phone = w == Width::Phone;
     let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
-    // A phone has room for one word less.
-    let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
+    // Where the two switches leave no room, one word less.
+    let name = if matches!(w, Width::Phone | Width::Narrow) { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
     let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(look));
-    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).children((!phone).then(|| looks(s, l, false))));
+    // On a phone they have a line of their own.
+    let under = phone.then(|| framed(looks(s, l, true)));
+    col().key("top").role("banner").w_full().items_center().child(bar).children(under).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+}
+
+/// The theme, and the mode it is in. A browser that gets only the HTML can't change them: it has
+/// their room, so nothing moves when the live page comes.
+fn looks(s: &Docs, l: &Look, stretch: bool) -> El {
+    let both = row().key("looks").gap(8.0).center_y();
+    let below = if stretch { 12.0 } else { 0.0 };
+    if web::is_static_export() {
+        let room = both.h(LOOKS.1 + below).shrink_by(0.0).a11y_hidden();
+        return if stretch { room } else { room.w(LOOKS.0) };
+    }
+    let theme = Segmented::new(l, "look")
+        .options([("air", "Air"), ("night", "Private Night")])
+        .current(if s.night { "night" } else { "air" })
+        .stretch(stretch)
+        .pick(|s: &mut Docs, v, _| {
+            s.night = v == "night";
+            s.keep_look();
+        });
+    // Private Night is always dark.
+    let mode = Segmented::new(l, "scheme")
+        .options([(Appearance::Light, "Light"), (Appearance::Dark, "Dark"), (Appearance::System, "System")].map(|(v, word)| (v.id(), word)))
+        .current(s.scheme.id())
+        .stretch(stretch)
+        .disabled(s.night)
+        .pick(|s: &mut Docs, v, _| {
+            s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System);
+            s.keep_look();
+        });
+    let named = |e: El, name: &str| {
+        let e = row().role("group").label(name.to_string()).child(e);
+        if stretch { e.w(0.0).grow(1.0).min_w(0.0) } else { e }
+    };
+    both.pb(below).shrink_by(0.0).child(named(theme, "Theme")).child(named(mode, "Mode"))
 }
 
 /// Every component, under what it is. In a line of links where there is no room for a column.

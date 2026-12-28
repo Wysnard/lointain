@@ -12,6 +12,8 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+use lointain_core::config::Appearance;
+use lointain_core::derive::Mode;
 use lointain_core::theme::{self, Theme};
 use lointain_ui::Look;
 use lointain_ui::behaviour::ListKeys;
@@ -26,6 +28,8 @@ pub mod jump;
 mod live_bar;
 mod live_pill;
 mod live_side;
+#[cfg(not(target_arch = "wasm32"))]
+mod looks;
 mod page;
 pub mod pages;
 mod parts;
@@ -40,8 +44,12 @@ mod behaviour;
 pub struct Docs {
     /// Its place in `pages::ALL`.
     pub page: usize,
-    /// Private Night instead of Air.
+    /// The theme: Private Night instead of Air.
     pub night: bool,
+    /// Air in the light, in the dark, or as the visitor's system is. Private Night has one look.
+    pub scheme: Appearance,
+    /// The system is dark, as `page::view` last read it.
+    pub system_dark: std::cell::Cell<bool>,
     /// The long examples showing all their code.
     pub code: BTreeSet<&'static str>,
     /// The example whose code was copied last.
@@ -102,6 +110,8 @@ impl Default for Docs {
         Docs {
             page: pages::at(&web::path()),
             night: web::read_night(),
+            scheme: web::read_scheme(),
+            system_dark: Default::default(),
             code: BTreeSet::new(),
             copied: None,
             play: play::Play::default(),
@@ -152,34 +162,32 @@ impl Default for Docs {
     }
 }
 
-/// Cached Air and Private Night themes, parsed once from `air.toml`.
-pub(crate) fn theme_for(night: bool) -> &'static Theme {
-    static THEMES: OnceLock<(Theme, Theme)> = OnceLock::new();
-    let (air, dark) = THEMES.get_or_init(|| {
-        let air = Theme::default_theme();
-        let dark = theme::night(&air);
-        (air, dark)
+/// Air in the light and in the dark, and Private Night, parsed once from `air.toml`.
+pub(crate) fn theme_for(mode: Mode) -> &'static Theme {
+    static THEMES: OnceLock<[Theme; 3]> = OnceLock::new();
+    let [light, dark, night] = THEMES.get_or_init(|| {
+        let light = Theme::default_theme();
+        let night = theme::night(&light);
+        [light, Theme::dark_theme(), night]
     });
-    if night { dark } else { air }
+    match mode {
+        Mode::Light => light,
+        Mode::Dark => dark,
+        Mode::Night => night,
+    }
 }
 
-/// Cached Air and Private Night looks (thread-local because `Look` holds `Rc<Theme>`).
-fn look_for(night: bool) -> Look {
-    thread_local! {
-        static LOOKS: (Look, Look) = {
-            let a = theme_for(false);
-            let d = theme_for(true);
-            (Look::new(a, a.space_color(theme::DEFAULT_SPACE_HUE)), Look::new(d, d.space_color(0)))
-        };
-    }
-    LOOKS.with(|(air, dark)| if night { dark.clone() } else { air.clone() })
+/// The same as looks, in a grey Space (`Look::new` keeps the last few it made).
+fn look_for(mode: Mode) -> Look {
+    let t = theme_for(mode);
+    Look::new(t, t.space_color(if mode == Mode::Night { 0 } else { theme::DEFAULT_SPACE_HUE }))
 }
 
 impl Docs {
     /// Turns to another page, as it opens.
     fn open(&mut self, page: usize) {
         let page = if page < pages::ALL.len() { page } else { 0 };
-        *self = Docs { page, night: self.night, ..Docs::default() };
+        *self = Docs { page, night: self.night, scheme: self.scheme, system_dark: self.system_dark.clone(), ..Docs::default() };
     }
 
     /// Switches to `page` in-app, saving the current scroll position, updating the browser URL and
@@ -237,8 +245,23 @@ impl Docs {
         self.play.pill.show(show);
     }
 
+    /// Remembers the theme and the mode for the next visit.
+    fn keep_look(&self) {
+        web::write_look(if self.night { "night" } else { "air" }, self.scheme.id());
+    }
+
+    /// Which look the page has, from what was picked and what the system is.
+    pub(crate) fn mode(&self) -> Mode {
+        match self.scheme {
+            _ if self.night => Mode::Night,
+            Appearance::Dark => Mode::Dark,
+            Appearance::System if self.system_dark.get() => Mode::Dark,
+            _ => Mode::Light,
+        }
+    }
+
     fn look(&self) -> Look {
-        look_for(self.night)
+        look_for(self.mode())
     }
 }
 
@@ -305,6 +328,8 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
         s.turn_to("dropdown");
         s.menu.open("space");
     }),
+    ("light", |s| s.scheme = Appearance::Light),
+    ("dark", |s| s.scheme = Appearance::Dark),
     ("night", |s| s.night = true),
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
@@ -616,26 +641,49 @@ fn export_all_html(out_dir: &str, template_path: &str) {
     let out = std::path::Path::new(out_dir);
     std::fs::create_dir_all(out).expect("create docs output dir");
     let template_src = std::fs::read_to_string(template_path).expect("read docs html template");
-    // The page turns to Private Night by a class on <html>.
-    let template_src = template_src.replace("__THEME__", &theme::CSS.replace(".theme-night", "html.night"));
+    // A class on <html> says which look the page has.
+    let template_src = template_src.replace("__THEME__", &theme::CSS.replace(".theme-night", "html.night").replace(".theme-dark", "html.dark"));
     let tmp_dir = std::env::temp_dir().join(format!("lointain-docs-{}", std::process::id()));
     std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
 
     // Pre-warm shared source & theme caches once before parallel threads start.
-    let _ = theme_for(false);
-    let _ = theme_for(true);
-    web::set_static_export(true);
+    let _ = theme_for(Mode::Light);
+    let templates = tmp_dir.join("templates");
+    std::fs::create_dir_all(&templates).expect("create temp dir");
+    for p in pages::ALL {
+        std::fs::write(templates.join(format!("{}.html", p.slug)), template_src.replace("__TITLE__", p.title)).expect("write temp template");
+    }
+    let drawn = [("light", Mode::Light), ("dark", Mode::Dark), ("night", Mode::Night)].map(|(name, mode)| {
+        let dir = tmp_dir.join(name);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        web::set_static_export(Some(mode));
+        export_look(&dir, &templates);
+        dir
+    });
+    web::set_static_export(None);
+    for p in pages::ALL {
+        let file = format!("{}.html", p.slug);
+        let [light, dark, night] = drawn.each_ref().map(|dir| std::fs::read_to_string(dir.join(&file)).expect("the page is drawn"));
+        std::fs::write(out.join(&file), looks::merge(p.slug, &light, &[("dark", dark), ("night", night)])).expect("write the page");
+    }
+
+    if let Some(first) = pages::ALL.first() {
+        std::fs::copy(out.join(format!("{}.html", first.slug)), out.join("index.html")).expect("copy index.html");
+    }
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+/// Every page as HTML, in the look `web::set_static_export` was told.
+#[cfg(not(target_arch = "wasm32"))]
+fn export_look(out: &std::path::Path, templates: &std::path::Path) {
 
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pages::ALL.len()).min(8);
     let chunk = pages::ALL.len().div_ceil(workers);
     std::thread::scope(|scope| {
         for slice in pages::ALL.chunks(chunk) {
-            let template_src = &template_src;
-            let tmp_dir = &tmp_dir;
             scope.spawn(move || {
                 for p in slice {
-                    let tpl = tmp_dir.join(format!("{}.html", p.slug));
-                    std::fs::write(&tpl, template_src.replace("__TITLE__", p.title)).expect("write temp template");
+                    let tpl = templates.join(format!("{}.html", p.slug));
                     let dest = out.join(format!("{}.html", p.slug));
                     app()
                         .args([
@@ -669,12 +717,6 @@ fn export_all_html(out_dir: &str, template_path: &str) {
             });
         }
     });
-
-    if let Some(first) = pages::ALL.first() {
-        std::fs::copy(out.join(format!("{}.html", first.slug)), out.join("index.html")).expect("copy index.html");
-    }
-    web::set_static_export(false);
-    let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
@@ -696,7 +738,7 @@ pub fn start() {
             return;
         }
         if args.iter().any(|a| a == "--html") {
-            web::set_static_export(true);
+            web::set_static_export(Some(Mode::Light));
         }
         app().run();
     }
@@ -907,15 +949,53 @@ mod tests {
 
     #[test]
     fn the_words_have_their_column_at_every_width() {
-        for (w, at_least) in [(390.0, 350.0), (760.0, 700.0), (1000.0, 700.0), (1200.0, 700.0), (1600.0, 720.0)] {
+        for (w, at_least) in [(320.0, 280.0), (390.0, 350.0), (640.0, 590.0), (760.0, 700.0), (900.0, 600.0), (1000.0, 700.0), (1200.0, 700.0), (1600.0, 720.0)] {
             let mut rt = app().headless_runtime((w, 3000.0), Env::new(false, 1.0));
             rt.state.turn_to("button");
             rt.frame(1.0);
             rt.frame(1.0);
             let [x, _, width, _] = rt.presented("button-page").unwrap().0;
             assert!(width >= at_least && x + width <= w, "{w}: {width} wide at {x}");
-            let [x, _, width, _] = rt.presented("look-night").unwrap().0;
-            assert!(x + width <= w - 16.0, "{w}: the look switch ends at {}", x + width);
+            for key in ["look-night", "scheme-dark"] {
+                let [x, _, width, _] = rt.presented(key).unwrap().0;
+                assert!(x >= 16.0 && x + width <= w - 16.0, "{w}: {key} is from {x} to {}", x + width);
+            }
+        }
+    }
+
+    /// The theme and the mode: every pick on a light and on a dark system, kept from page to page.
+    #[test]
+    fn the_look_follows_the_theme_the_mode_and_the_system() {
+        for system in [false, true] {
+            let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(system, 1.0));
+            rt.frame(1.0);
+            let ground = |rt: &Runtime<Docs>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("page")).unwrap().fill;
+            let of = |mode| look_for(mode).surface;
+            let air = |dark| if dark { Mode::Dark } else { Mode::Light };
+            assert_eq!(rt.state.scheme, Appearance::System, "a first visit follows the system");
+            for (scheme, dark) in [("system", system), ("dark", true), ("light", false), ("system", system), ("dark", true)] {
+                rt.click(&format!("scheme-{scheme}"));
+                rt.frame(1.0);
+                assert_eq!(rt.state.scheme.id(), scheme);
+                assert_eq!(ground(&rt), of(air(dark)), "Air, {scheme}, on a system that is dark: {system}");
+            }
+            rt.click("look-night");
+            rt.frame(1.0);
+            assert_eq!(ground(&rt), of(Mode::Night));
+            rt.click("scheme-light");
+            rt.frame(1.0);
+            assert_eq!((rt.state.scheme, ground(&rt)), (Appearance::Dark, of(Mode::Night)), "Private Night has one look, so its mode can't be changed");
+            rt.click("look-air");
+            rt.frame(1.0);
+            assert_eq!(ground(&rt), of(Mode::Dark), "Air comes back in the mode it had");
+            rt.click("nav-switch");
+            rt.frame(1.0);
+            assert_eq!(ground(&rt), of(Mode::Dark), "another page keeps it");
+            rt.click("scheme-system");
+            rt.set_system_dark(!system);
+            rt.frame(1.0);
+            rt.frame(1.0);
+            assert_eq!(ground(&rt), of(air(!system)), "the system changed while the page is open");
         }
     }
 
