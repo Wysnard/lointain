@@ -1,4 +1,4 @@
-pub(super) use lointain_ui::inputs::{Segmented, Switch, active_accent, muted_fg, quiet_line};
+pub(super) use lointain_ui::inputs::{Segmented, Switch, accent_words, active_accent, muted_fg, quiet_line};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::field::Field;
 use lointain_ui::labels::Message;
@@ -1021,7 +1021,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(text("Live preview").font(l.font(11.5, 500.0)).color(muted_fg(l).alpha(0.75)));
+        .child(text("Live preview").font(l.font(11.5, 500.0)).color(l.quiet_for(muted_fg(l).alpha(0.75))));
 
     col()
         .key("settings-appearance-preview")
@@ -1997,10 +1997,10 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         .fill(if l.dark { l.surface } else { l.page })
                         .border(1.0, accent)
                         .shadow(1.0, 3.0, if l.dark { Color::BLACK.alpha(0.30) } else { Color::BLACK.alpha(0.06) })
-                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent)),
+                        .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
             } else if current.is_empty() {
-                keys_view = keys_view.child(text("Unbound").font(l.small()).color(muted_fg(l).alpha(0.80)));
+                keys_view = keys_view.child(text("Unbound").font(l.small()).color(l.quiet_for(muted_fg(l).alpha(0.80))));
             } else {
                 for ch in &current {
                     keys_view = keys_view.child(shortcut_cap(l, &ch.glyphs(), false));
@@ -2241,7 +2241,6 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                     .wrap(),
             );
         } else {
-            let accent = active_accent(l);
             let mut mod_list_rows: Vec<El> = vec![];
             for m in &s.mod_commands {
                 let label = match m.id.split_once(':') {
@@ -2258,7 +2257,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         .center_y()
                         .child(icon(&icons::TERMINAL, 15.0).color(muted_fg(l)))
                         .child(text(label).font(l.font(13.0, 500.0)).color(l.ink).truncate().grow(1.0).min_w(0.0))
-                        .child(text("Active").font(l.font(11.5, 550.0)).color(accent)),
+                        .child(text("Active").font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
             }
             card = card.child(

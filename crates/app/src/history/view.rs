@@ -22,29 +22,29 @@ use super::{
 };
 use crate::drag::{Drag, DragItem};
 use crate::icons;
-use crate::look::{Edges, Look, color, mix_oklab};
+use crate::look::{Edges, Look, color};
 use crate::state::State;
 
 // ---- Visual helpers ----------------------------------------------------------------------------
 
 fn quiet_line(l: &Look) -> Color {
-    if l.dark { l.line } else { color("#ECECEE") }
+    if l.dark { l.line } else { l.on_page(color("#ECECEE")) }
 }
 
 fn control_border(l: &Look) -> Color {
-    if l.dark { l.line } else { color("#E5E5E6") }
+    if l.dark { l.line } else { l.on_page(color("#E5E5E6")) }
 }
 
 fn muted_ink(l: &Look) -> Color {
-    if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { color("#72747A") }
+    l.quiet
 }
 
 fn row_hover_bg(l: &Look) -> Color {
-    if l.dark { l.wash(0.08) } else { color("#F5F5F5") }
+    if l.dark { l.wash(0.08) } else { l.on_page(color("#F5F5F5")) }
 }
 
 fn row_selected_bg(l: &Look) -> Color {
-    if l.dark { l.space.alpha(0.14) } else { color("#F2F2F3") }
+    if l.dark { l.space.alpha(0.14) } else { l.on_page(color("#F2F2F3")) }
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -197,7 +197,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
-    let badge_bg = if l.dark { l.space.alpha(0.24) } else { color("#F2F2F2") };
+    let badge_bg = if l.dark { l.space.alpha(0.24) } else { l.on_page(color("#F2F2F2")) };
     let badge_fg = if l.dark { l.space } else { l.ink };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
@@ -332,7 +332,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
         let bg = if open {
-            if l.dark { l.wash(0.10) } else { color("#F2F2F3") }
+            if l.dark { l.wash(0.10) } else { l.on_page(color("#F2F2F3")) }
         } else {
             l.surface
         };
@@ -356,7 +356,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .radius(7.0)
             .fill(bg)
             .border(1.0, control_border(l))
-            .hover_fill(if l.dark { l.wash(0.08) } else { color("#F6F6F7") })
+            .hover_fill(if l.dark { l.wash(0.08) } else { l.on_page(color("#F6F6F7")) })
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {

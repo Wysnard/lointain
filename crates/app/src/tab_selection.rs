@@ -177,7 +177,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
         )
     } else {
         (
-            Color::WHITE.alpha(0.96),
+            l.surface.alpha(0.96),
             (1.0, l.ink.alpha(0.08)),
             Some((2.0, 9.0, Color::BLACK.alpha(0.08))),
         )

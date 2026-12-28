@@ -473,7 +473,7 @@ pub fn panel(
         )
     } else {
         (
-            color("#FCFCFB"),
+            l.on_surface(color("#FCFCFB")),
             Color::BLACK.alpha(0.08),
             color("#111827").alpha(0.10),
             l.ink.alpha(0.075),

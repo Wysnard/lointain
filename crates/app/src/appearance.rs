@@ -188,7 +188,7 @@ impl Place {
             } else {
                 let cur = s.b.space(space).unwrap_or_else(|| s.b.current()).color(&s.theme).to_string();
                 self.picker_mut(s).open_for(space, &cur);
-                tx.focus_when_shown(format!("{}-field", self.picker_key()), tx.focus_visible());
+                tx.focus_when_shown(format!("{}-hue", self.picker_key()), tx.focus_visible());
             }
         }
         tx.animated();
@@ -868,10 +868,10 @@ mod tests {
         assert_eq!(rt.state.appearance.picked.typed.text, "#8CCB9B");
 
         // Essential behaviour: while picker is open, clicking ANY recommended swatch keeps the
-        // picker open, stays transient, and updates selection, HSV, hex, sample & live tint.
+        // picker open, stays transient, and updates selection, handle, hex & live tint.
         for &idx in &SWATCH_ORDER {
             let expected_hex = rt.state.theme.space_color(idx).to_string();
-            let prev_hue = rt.state.appearance.picked.h;
+            let prev_hue = rt.state.appearance.picked.hue();
             click_el(&mut rt, &format!("swatch-{idx}"));
             assert!(rt.state.appearance.open, "picker must stay open after clicking swatch {idx}");
             assert_eq!(rt.state.b.current().hue, 2, "persisted hue must stay untouched during preview");
@@ -881,7 +881,7 @@ mod tests {
             assert_eq!(rt.state.appearance.picked.typed.text, expected_hex);
             assert_eq!(preview_colour(&rt.state).as_deref(), Some(expected_hex.as_str()));
             if idx == lointain_core::theme::DEFAULT_SPACE_HUE {
-                assert!((rt.state.appearance.picked.h - prev_hue).abs() < 1e-3, "Grey must preserve prior hue");
+                assert!((rt.state.appearance.picked.hue() - prev_hue).abs() < 1e-3, "Grey must preserve prior hue");
             }
             let selected_text = rt
                 .elements()
@@ -891,37 +891,7 @@ mod tests {
             assert_eq!(selected_text.as_deref(), Some(SWATCHES[idx]));
         }
 
-        // Fine-tune from the clicked preset via SV pointer drag + Hue pointer drag.
-        let field_r = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.key.as_deref() == Some("appearance-field") && !e.exiting)
-            .unwrap()
-            .rect;
-        let fx0 = field_r[0] + field_r[2] * 0.25;
-        let fy0 = field_r[1] + field_r[3] * 0.25;
-        let fx1 = field_r[0] + field_r[2] * 0.75;
-        let fy1 = field_r[1] + field_r[3] * 0.20;
-        rt.pointer_move(fx0, fy0);
-        rt.pointer_down(fx0, fy0);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_move(fx1, fy1);
-        rt.frame(1.0 / 60.0);
-        rt.pointer_up(fx1, fy1);
-        rt.frame(1.0);
-        assert!((rt.state.appearance.picked.s - 0.75).abs() < 0.03, "s = {}", rt.state.appearance.picked.s);
-        assert!((rt.state.appearance.picked.v - 0.80).abs() < 0.03, "v = {}", rt.state.appearance.picked.v);
-        assert_eq!(rt.state.appearance.picked.hex(), rt.state.appearance.picked.typed.text);
-
-        // Arrow keys on focused SV field nudge S/V smoothly.
-        let s_before = rt.state.appearance.picked.s;
-        let v_before = rt.state.appearance.picked.v;
-        press_key(&mut rt, Key::Right);
-        press_key(&mut rt, Key::Up);
-        assert!((rt.state.appearance.picked.s - (s_before + 0.01)).abs() < 1e-4);
-        assert!((rt.state.appearance.picked.v - (v_before + 0.01)).abs() < 1e-4);
-
-        // Hue slider pointer drag updates H accurately.
+        // The slider's middle, by the pointer; then the arrow keys, which the drag gave it.
         let hue_r = rt
             .elements()
             .into_iter()
@@ -935,7 +905,12 @@ mod tests {
         rt.frame(1.0 / 60.0);
         rt.pointer_up(hx, hy);
         rt.frame(1.0);
-        assert!((rt.state.appearance.picked.h - 180.0).abs() < 3.0, "h = {}", rt.state.appearance.picked.h);
+        let hue = rt.state.appearance.picked.hue();
+        assert!((hue - 180.0).abs() < 3.0, "hue = {hue}");
+        assert_eq!(rt.state.appearance.picked.hex(), rt.state.appearance.picked.typed.text);
+        press_key(&mut rt, Key::Right);
+        assert!(rt.state.appearance.picked.hue() > hue);
+        assert_eq!(preview_colour(&rt.state).as_deref(), Some(rt.state.appearance.picked.hex()), "the window shows it");
 
         // First Escape cancels draft and restores exact prior colour (Green), keeping popover open.
         press_key(&mut rt, Key::Escape);

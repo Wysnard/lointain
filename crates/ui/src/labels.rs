@@ -3,7 +3,7 @@
 use rune::{Color, El, Icon, el, icon, row, text};
 
 use crate::button::danger_ink;
-use crate::inputs::{active_accent, muted_fg};
+use crate::inputs::{accent_words, active_accent, muted_fg};
 use crate::{Look, icons, mix_oklab};
 
 /// A word or a number beside a name: how many, which Space, or what state it is in.
@@ -43,7 +43,7 @@ impl<'a> Badge<'a> {
     pub fn view(self) -> El {
         let Badge { l, large, .. } = self;
         let (h, px, size) = if large { (24.0, 9.0, 11.5) } else { (18.0, 6.0, 10.5) };
-        let (ink, fill) = if self.strong { (active_accent(l), active_accent(l).alpha(0.14)) } else { (muted_fg(l), l.wash(0.06)) };
+        let (ink, fill) = if self.strong { (accent_words(l), active_accent(l).alpha(0.14)) } else { (muted_fg(l), l.wash(0.06)) };
         let mut b = row().h(h).px(px).gap(6.0).center_y().radius(if large { 12.0 } else { 5.0 }).fill(fill).min_w(0.0);
         if let Some(c) = self.dot {
             b = b.child(el().size(8.0, 8.0).radius(4.0).fill(c).border(1.0, l.ink.alpha(0.12)).shrink_by(0.0));

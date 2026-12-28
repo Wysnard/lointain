@@ -999,7 +999,7 @@ pub fn palette(l: &Look, blur: bool) -> Palette {
         }
     } else {
         Palette {
-            bg: if blur { color("#FCFDFF").alpha(0.97) } else { color("#FCFDFF") },
+            bg: l.on_surface(color("#FCFDFF")).alpha(if blur { 0.97 } else { 1.0 }),
             border: Color::BLACK.alpha(0.086),
             rim: Color::WHITE.alpha(if blur { 0.65 } else { 0.45 }),
             sep: Color::BLACK.alpha(0.08),

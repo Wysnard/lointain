@@ -702,10 +702,10 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 .radius(13.0)
                 .fill(if l.dark { l.surface } else { l.page })
                 .border(1.0, accent)
-                .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent)),
+                .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(super::view::accent_words(l))),
         );
     } else if c.keybinding.is_empty() {
-        keys = keys.child(text("Not set").font(l.small()).color(muted_fg(l).alpha(0.8)));
+        keys = keys.child(text("Not set").font(l.small()).color(l.quiet_for(muted_fg(l).alpha(0.8))));
     } else {
         keys = keys.child(super::view::shortcut_cap(l, &keybinding_glyphs(&c.keybinding), false).opacity(if busy { 0.5 } else { 1.0 }));
     }

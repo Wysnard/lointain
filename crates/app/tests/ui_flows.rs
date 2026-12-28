@@ -99,6 +99,8 @@ mod space_create;
 mod space_jars;
 #[path = "ui_flows/space_rename.rs"]
 mod space_rename;
+#[path = "ui_flows/space_hint.rs"]
+mod space_hint;
 #[path = "ui_flows/space_swipe.rs"]
 mod space_swipe;
 #[path = "ui_flows/spaces_bar.rs"]
