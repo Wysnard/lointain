@@ -346,7 +346,7 @@ fn main() {
     let h_files = app.handle();
     let h_ext = app.handle();
     let ipc_sock = lointain::ipc::live_socket_path(&dir);
-    files::watch(
+    let _file_watcher = files::watch(
         dir,
         ext_watch,
         move || {
