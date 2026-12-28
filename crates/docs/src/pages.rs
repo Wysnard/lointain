@@ -119,6 +119,7 @@ pub const ALL: &[Page] = &[
             "Use it for work that goes on while the person does something else. For something that just happened, use a notice.",
             "Open it only for a question, an answer or a failure. Progress changes the words, never the shape.",
             "Say everything about an agent here, and nothing in its folder.",
+            "While it works, a light goes over its words (`shines`). It stops for a question and at the end, and never starts when the Mac reduces motion.",
             "Put the agent’s own words in quotes. Lointain’s words have none.",
             "One that grows takes `face` instead of `view`, and keeps one `shell` around whatever is inside, on the spring `GROW`. So it grows from the line, and shrinks back to it.",
             "Opened, it stays open while the person works beside it, with the keyboard or without. Only they make it small.",
