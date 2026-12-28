@@ -179,7 +179,7 @@ struct Palette {
     shadow: (f32, f32, Color),
 }
 
-fn palette(s: &State, private: bool) -> Palette {
+fn palette(s: &State, l: &Look, private: bool) -> Palette {
     if private {
         let night = crate::private::night(&s.theme);
         let l = Look::new(&night, night.space_color(0));
@@ -199,8 +199,8 @@ fn palette(s: &State, private: bool) -> Palette {
     } else {
         Palette {
             scrim: color("#141C2524"),
-            card_bg: color("#FFFFFF"),
-            header_bg: color("#FAFAF9"),
+            card_bg: l.sheet,
+            header_bg: l.on_surface(color("#FAFAF9")),
             border: color("#00000018"),
             border_w: 1.0,
             header_line: color("#00000014"),
@@ -357,7 +357,7 @@ fn render_in_app(s: &State, preview: &LinkPreview, area: [f64; 4], window_w: f64
     } else {
         crate::view::look(s)
     };
-    let p = palette(s, preview.private);
+    let p = palette(s, &l, preview.private);
     let compact = window_w <= 680.0;
     let [_, _, cw, ch] = card_rect(area, window_w);
     let host = preview.host_label();
@@ -420,7 +420,7 @@ pub fn quick_window_view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let (vw, _) = cx.window_size();
     let l = Look::new(&s.theme, s.theme.space_color(lointain_core::theme::DEFAULT_SPACE_HUE));
-    let p = palette(s, false);
+    let p = palette(s, &l, false);
     let compact = (vw as f64) <= 520.0;
     let host = quick.host_label();
 

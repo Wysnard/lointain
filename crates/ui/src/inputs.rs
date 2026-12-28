@@ -26,6 +26,17 @@ pub fn active_accent(l: &Look) -> Color {
     }
 }
 
+/// [`active_accent`] for words, dark enough to read (>= 4.5:1) on the page and on a faint fill of it.
+pub fn accent_words(l: &Look) -> Color {
+    let accent = active_accent(l);
+    let mut lab = accent.to_oklab();
+    if !l.hinted || lab[0] <= 0.48 {
+        return accent;
+    }
+    lab[0] = 0.48;
+    Color::from_oklab(lab)
+}
+
 /// Lifted muted ink in Private night so unselected labels comfortably exceed 4.5:1 AA contrast.
 pub fn muted_fg(l: &Look) -> Color {
     if l.dark { mix_oklab(l.muted, l.ink, 0.22) } else { l.muted }

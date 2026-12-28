@@ -703,7 +703,7 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let bg = if l.dark {
         l.surface.alpha(0.97)
     } else {
-        color("#FDFDFD").alpha(0.97)
+        l.on_surface(color("#FDFDFD")).alpha(0.97)
     };
     let hover_bg = if l.dark { l.wash(0.11) } else { color("#171717").alpha(0.055) };
     let caption_color = if l.dark { l.muted } else { color("#67676A") };
@@ -897,7 +897,7 @@ mod tests {
         let night = crate::private::night(&air);
         for (name, theme) in [("air", &air), ("private-night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            let surface = if l.dark { l.surface } else { color("#FDFDFD") };
+            let surface = if l.dark { l.surface } else { l.on_surface(color("#FDFDFD")) };
             assert!(wcag_contrast(l.ink, surface) >= 7.0, "{name}: title ink vs surface");
             let muted = if l.dark { l.muted } else { color("#67676A") };
             assert!(wcag_contrast(muted, surface) >= 4.5, "{name}: caption/host muted vs surface");

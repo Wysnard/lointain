@@ -63,12 +63,12 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
     let what = |name: &str| match name {
         "frame" => "The window around the page, before the Space tints it.".into(),
-        "surface" => "Dialogs and cards.".into(),
+        "surface" => "Dialogs and cards, before the Space gives its hint of colour.".into(),
         "ink" => format!("Words. {}.", on(l.ink)),
         "muted" => format!("Quieter words. {}.", on(l.muted)),
         "line" => "Hairlines between things.".into(),
         "accent" => "The one main action.".into(),
-        "page" => "The sheet a page is on.".into(),
+        "page" => "The sheet a page is on, before the Space gives its hint of colour. A website’s stays as it is.".into(),
         "scrim" => "Over the page while a dialog is open.".into(),
         "query" => "Searching the web, in the command bar.".into(),
         "command" => "Running a command.".into(),

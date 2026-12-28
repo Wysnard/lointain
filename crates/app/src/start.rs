@@ -188,7 +188,7 @@ pub fn horizon_pixels() -> &'static Pixels {
     loader.pixels()
 }
 
-/// Renders the normal-space start screen inside `card` (solid white on Air, no glass).
+/// Renders the normal-space start screen inside `card` (solid, in the page's colour, no glass).
 pub fn view(s: &State, l: &Look, card: El, window_w: f32, card_h: f32) -> El {
     view_with_horizon(s, l, card, window_w, card_h, horizon_pixels)
 }

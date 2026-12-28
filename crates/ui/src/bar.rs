@@ -145,7 +145,7 @@ pub enum Glass {
     Inline,
 }
 
-/// Air's frosted glass tint (`rgba(252, 253, 255, 0.86)`).
+/// Air's frosted glass tint (`rgba(252, 253, 255, 0.86)`), before the Space's hint.
 const AIR_GLASS: Color = Color { r: 252.0 / 255.0, g: 253.0 / 255.0, b: 1.0, a: 0.86 };
 /// Air's soft contact shadow under the card (`#1421350C`).
 const AIR_CONTACT_SHADOW: Color = Color { r: 20.0 / 255.0, g: 33.0 / 255.0, b: 53.0 / 255.0, a: 12.0 / 255.0 };
@@ -212,7 +212,7 @@ impl<'a> CommandBar<'a> {
         } else if l.dark {
             l.surface.alpha(0.88)
         } else if l.t.name == "Air" {
-            AIR_GLASS
+            l.on_surface(AIR_GLASS)
         } else {
             l.surface.alpha(0.86)
         };

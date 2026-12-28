@@ -331,7 +331,7 @@ fn palette(l: &Look, private: bool) -> Palette {
     } else {
         // Approved 01 Page corner (`destination.html` `#status`): pale surface, fine rim, soft shadow.
         Palette {
-            bg: color("#FCFCFB").alpha(0.98),
+            bg: l.on_surface(color("#FCFCFB")).alpha(0.98),
             border: Color::BLACK.alpha(0.06),
             shadow: (2.0, 9.0, color("#142135").alpha(0.095)),
             host_ink: color("#242426"),

@@ -186,7 +186,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .grow(1.0)
         .min_h(0.0)
         .radius(12.0)
-        .fill(Color::WHITE)
+        .fill(l.page)
         .shadow(1.0, 6.0, color("#00000018"))
         .clip_rounded(12.0)
         .child(left_col);
@@ -207,7 +207,7 @@ const SKIP_W: f32 = 92.0;
 /// "Back", and its room on the first step, where there is no back.
 const BACK_W: f32 = 100.0;
 
-/// The welcome is a white page whatever the theme, so its buttons take Air's colours.
+/// The welcome is a light page whatever the theme, so its buttons take Air's colours.
 fn air() -> Look {
     thread_local!(static AIR: Look = Look::new(&lointain_core::theme::Theme::default_theme(), "#C8C8C8"));
     AIR.with(Look::clone)
@@ -238,7 +238,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .child(
                 text(step.label())
                     .font(l.font(12.0, if active { 620.0 } else { 450.0 }))
-                    .color(if active { color("#171717") } else { color("#767676") }),
+                    .color(if active { color("#171717") } else { l.quiet }),
             );
         stepper = stepper.child(item);
     }
@@ -372,8 +372,8 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .gap(13.0)
             .center_y()
             .radius(9.0)
-            .fill(if active { color("#F3F3F2") } else { Color::TRANSPARENT })
-            .hover_fill(if active { color("#F3F3F2") } else { color("#00000009") })
+            .fill(if active { l.on_page(color("#F3F3F2")) } else { Color::TRANSPARENT })
+            .hover_fill(if active { l.on_page(color("#F3F3F2")) } else { color("#00000009") })
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(active)
@@ -396,7 +396,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 .key("welcome-agent-card")
                 .w_full()
                 .radius(9.0)
-                .fill(if active { color("#F3F3F2") } else { Color::TRANSPARENT })
+                .fill(if active { l.on_page(color("#F3F3F2")) } else { Color::TRANSPARENT })
                 .border(1.0, color("#E4E4E3"))
                 .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
                 .child(

@@ -19,7 +19,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
     let l = Look::new(&s.theme, sp.color(&s.theme));
-    let pal = palette(l.dark);
+    let pal = palette(&l);
     let (win_w, win_h) = cx.window_size();
     let card_w = (win_w - 32.0).clamp(280.0, 560.0);
     // Header, the task, the label and the buttons take about this much around the answer.

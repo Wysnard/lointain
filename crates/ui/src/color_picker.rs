@@ -441,7 +441,7 @@ impl<'a> Swatch<'a> {
         let fill = match (empty, l.dark) {
             (false, _) => colour,
             (true, true) => l.wash(0.10),
-            (true, false) => color("#F4F4F3"),
+            (true, false) => l.on_surface(color("#F4F4F3")),
         };
         let edge = match (empty, l.dark) {
             (true, _) => l.ink.alpha(0.12),
