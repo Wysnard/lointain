@@ -1321,7 +1321,7 @@ fn signing_in_hands_over_to_claude_code_s_own_login_and_keeps_the_task() {
     click(&mut rt, "agent-signin");
     let script = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
     let text = std::fs::read_to_string(&script).unwrap();
-    assert!(text.contains(" auth login\n"), "{text}");
+    assert!(text.contains(" auth login;"), "{text}");
     let _ = std::fs::remove_dir_all(script.parent().unwrap());
     assert_eq!(rt.state.b.task_mut(fid).unwrap().words, TASK, "the task is kept");
     assert!(has_key(&rt, "agent-again"), "for once they are signed in");

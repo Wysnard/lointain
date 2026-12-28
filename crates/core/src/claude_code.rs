@@ -204,12 +204,66 @@ pub fn signed_in(status: &str) -> Option<bool> {
     serde_json::from_str::<Value>(status.trim()).ok()?["loggedIn"].as_bool()
 }
 
-/// A script Terminal runs to show Claude Code's own sign-in. `config_dir` keeps a person's own
-/// `CLAUDE_CONFIG_DIR`.
-pub fn sign_in_script(program: &Path, config_dir: Option<&str>) -> String {
-    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+/// The start of the name of the folder a script for Terminal is written to: the script removes it.
+pub const SCRIPT_DIR: &str = "lointain-sign-in-";
+/// Claude Code's own installer, as its setup page gives it.
+pub const INSTALLER: &str = "https://claude.ai/install.sh";
+
+fn quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// The lines both scripts start with: they remove themselves however they end, and keep a person's
+/// own `CLAUDE_CONFIG_DIR`.
+fn script_head(what: &str, config_dir: Option<&str>) -> String {
     let export = config_dir.map(|d| format!("export CLAUDE_CONFIG_DIR={}\n", quote(d))).unwrap_or_default();
-    format!("#!/bin/sh\n# Opened by Lointain: Claude Code's own sign-in.\n{export}{} auth login\necho\necho 'When you are signed in, close this window and run your task again in Lointain.'\ncase \"$(dirname \"$0\")\" in */lointain-sign-in-*) rm -rf -- \"$(dirname \"$0\")\" ;; esac\n", quote(&program.display().to_string()))
+    format!("#!/bin/sh\n# Opened by Lointain: {what}.\nhere=$(dirname \"$0\")\ntrap 'case \"$here\" in */{SCRIPT_DIR}*) rm -rf -- \"$here\" ;; esac' EXIT\ntrap 'exit 1' HUP INT TERM\n{export}")
+}
+
+/// Claude Code's own sign-in, and what to do once it ends.
+fn script_sign_in(program: &str) -> String {
+    format!("if {program} auth login; then\n  echo\n  echo 'All done. Close this window and go back to Lointain.'\nelse\n  echo\n  echo 'The sign-in did not finish. Start it again from Lointain.'\n  exit 1\nfi\n")
+}
+
+/// A script Terminal runs to install Claude Code with its own installer, then show its own sign-in.
+/// It says what it is about to run and waits for a typed yes: nothing is downloaded before that. A
+/// bare Return is no answer, because the one that opened this window may have been pressed twice.
+pub fn install_script(config_dir: Option<&str>) -> String {
+    let head = script_head("Claude Code's own installer, then its own sign-in", config_dir);
+    format!(
+        "{head}echo 'This installs Claude Code, the agent by Anthropic that Lointain hands your tasks to.'
+echo 'It downloads and runs the official installer: {INSTALLER}'
+echo
+while :; do
+  printf 'Install it? Type y and press Return, or close this window to leave it: '
+  read -r answer || exit 1
+  case \"$answer\" in
+  [yY] | [yY][eE][sS]) break ;;
+  '') ;;
+  *)
+    echo 'Nothing was installed. You can close this window.'
+    exit 1
+    ;;
+  esac
+done
+echo
+curl -fsSL {INSTALLER} -o \"$here/install.sh\" && [ -s \"$here/install.sh\" ] && bash \"$here/install.sh\"
+claude=\"$HOME/.local/bin/claude\"
+[ -x \"$claude\" ] || claude=$(command -v claude)
+if [ -z \"$claude\" ]; then
+  echo
+  echo 'Claude Code was not installed. Other ways to install it: {INSTALL_URL}'
+  exit 1
+fi
+echo
+{}",
+        script_sign_in("\"$claude\"")
+    )
+}
+
+/// A script Terminal runs to show Claude Code's own sign-in.
+pub fn sign_in_script(program: &Path, config_dir: Option<&str>) -> String {
+    script_head("Claude Code's own sign-in", config_dir) + &script_sign_in(&quote(&program.display().to_string()))
 }
 
 /// The task as the first and only message.

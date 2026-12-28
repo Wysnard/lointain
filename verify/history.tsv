@@ -6934,6 +6934,9 @@ ts	id	event	commit	hash	note	result
 2026-12-27T19:54:16Z	report-send-ends	sync	b367f0ca	102128edd2047613	read: the card's window follows its size at once, the text block keeps the card's size, feedback's text is one line; the promise is the same	holds
 2026-12-27T20:01:20Z	leave-site-dialogs	run	6f385274	831c70aecefe0362	exit 0, 44.3 s	holds
 2026-12-27T20:02:04Z	leave-site-dialogs	sync	6f385274	831c70aecefe0362	Only the doc comment on pointer_back_to in mac/mod.rs changed; the app class and the dialog rule are as they were	holds
+2026-12-27T20:15:23Z	agent-setup	add	c55ceec7	3b97f677857f121f	The welcome says the agent is ready only when the agent itself last said it is signed in; one look runs at a time; only that answer, the deadline or closing the welcome ends the wait in Terminal, and with no wait nothing is asked for	unchecked
+2026-12-27T20:16:45Z	agent-setup	mutate	c55ceec7	3b97f677857f121f	killed 16, survived 0, invalid 0. 16 planted. Report in verify/mutation/agent-setup.txt	killed 16 of 16
+2026-12-27T20:17:01Z	agent-setup	run	c55ceec7	3b97f677857f121f	exit 0, 0.2 s	holds
 2026-12-27T20:57:25Z	seam-replay	run	b6400bd9	d7651295c533cb3a	exit 0, 1.2 s	holds
 2026-12-27T20:57:26Z	seam-check	run	b6400bd9	d7651295c533cb3a	exit 0, 0.6 s	holds
 2026-12-27T20:57:27Z	pointer-owner	run	b6400bd9	df57a2bcb796da52	exit 0, 0.5 s	holds
@@ -6945,3 +6948,4 @@ ts	id	event	commit	hash	note	result
 2026-12-27T20:57:39Z	split-pointer-pick	sync	b6400bd9	df57a2bcb796da52	Rune pinned to ed58a17: only allow_parent_cursor_rects left pointer.rs; pick is as it was	holds
 2026-12-27T20:57:39Z	leave-site-dialogs	sync	b6400bd9	f801e99271afe53c	Rune pinned to ed58a17: the cursor guard, file drag guard and touchdown count left mac/mod.rs; the app class's selectors and the dialog rule are as they were	holds
 2026-12-27T20:57:39Z	waived-crates-engine-src-mac-file-drag-guard-rs	retire	b6400bd9		The file is gone: Rune's DragItem::files_only offers the file alone	retired
+2026-12-27T21:14:37Z	agent-setup	run	7e14bae9	3b97f677857f121f	exit 0, 20.1 s	holds

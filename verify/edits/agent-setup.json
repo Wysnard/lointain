@@ -1,0 +1,18 @@
+[
+ {"file": "crates/core/src/agent_setup.rs", "find": "(true, None) => Found::Unsure", "replace": "(true, None) => Found::Ready", "why": "an agent that said nothing counts as ready"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "(false, _) => Found::NotInstalled", "replace": "(false, _) => Found::SignedOut", "why": "a missing program counts as signed out"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "self.found == Some(Found::Ready)", "replace": "self.found.is_some()", "why": "any answer is ready"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "Found::NotInstalled => Some(Need::Install)", "replace": "Found::NotInstalled => Some(Need::SignIn)", "why": "a missing program asks for a sign-in"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "!std::mem::replace(&mut self.looking, true)", "replace": "{ self.looking = true; true }", "why": "looks pile up"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "if !self.ready() {", "replace": "if true {", "why": "a ready agent is waited for"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "next: now + EVERY, until: now + WAIT", "replace": "next: now + EVERY, until: f64::INFINITY", "why": "the wait never ends"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "        self.found = Some(found);\n        if", "replace": "        self.found = self.found.or(Some(found));\n        if", "why": "only the first answer counts"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "        if found == Found::Ready {\n            self.wait = None;", "replace": "        if found != Found::Ready {\n            self.wait = None;", "why": "the wait ends on the wrong answer"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "        self.looking = false;\n        self.found", "replace": "        self.found", "why": "a look never ends"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "before.found != self.found ||", "replace": "", "why": "a new answer is not drawn"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "now >= wait.next && !self.looking;", "replace": "now >= wait.next;", "why": "a frame starts a second look"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "            wait.next = now + EVERY;", "replace": "", "why": "it looks on every frame"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "changed: true, ..Tick::default()", "replace": "changed: false, ..Tick::default()", "why": "the end of the wait is not drawn"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "wait.next.min(wait.until) - now", "replace": "wait.until - now", "why": "it comes back only at the deadline"},
+ {"file": "crates/core/src/agent_setup.rs", "find": "    pub fn leave(&mut self) {\n        self.wait = None;", "replace": "    pub fn leave(&mut self) {", "why": "closing the welcome leaves it looking"}
+]
