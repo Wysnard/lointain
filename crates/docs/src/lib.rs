@@ -72,6 +72,8 @@ pub struct Docs {
     known: ListScroll,
     sides: ListScroll,
     swipe: bool,
+    /// Whether the titles' serif was brought along.
+    serif: bool,
     pdfs: bool,
     side: &'static str,
     light: &'static str,
@@ -130,6 +132,7 @@ impl Default for Docs {
             still: Default::default(),
             filter: TextEdit::new(""),
             swipe: true,
+            serif: false,
             pdfs: false,
             side: "left",
             light: "light",
@@ -365,6 +368,7 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("space-dot", |s| s.turn_to("space-dot")),
     ("horizontal-list", |s| s.turn_to("horizontal-list")),
     ("result-row", |s| s.turn_to("result-row")),
+    ("horizon", |s| s.turn_to("horizon")),
     ("colour", |s| s.turn_to("colour")),
     ("type", |s| s.turn_to("type")),
     ("shape", |s| s.turn_to("shape")),
@@ -386,10 +390,17 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("code", |s| s.code.extend(examples::ALL.iter().map(|e| e.name).chain([play::NAME]))),
 ];
 
-/// Settles the lists a swipe moved.
+/// The titles' serif for a page that is drawn where Georgia is not, such as any browser's canvas.
+const TITLES: &[u8] = include_bytes!("../assets/Gelasio-Titles.ttf");
+
+/// Brings the titles' serif along, once, and settles the lists a swipe moved.
 fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
     s.keep_look();
-    let mut moved = s.play.side_bar.dots.rest(clock, tx);
+    let mut moved = !std::mem::replace(&mut s.serif, true);
+    if moved {
+        tx.add_static_font(TITLES);
+    }
+    moved |= s.play.side_bar.dots.rest(clock, tx);
     for list in [&mut s.play.list, &mut s.dots, &mut s.marks, &mut s.known, &mut s.sides] {
         moved |= list.rest(clock, tx);
     }
@@ -755,6 +766,8 @@ fn export_look(out: &std::path::Path, templates: &std::path::Path) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
+                        // Rune quotes the titles' families as one name, which no browser has.
+                        let raw = raw.replace(&format!("\"{}\"", lointain_ui::horizon::SERIF), lointain_ui::horizon::SERIF);
                         let mut html = return_keys(&inject_static_icons(p.slug, &raw));
                         // Before `still_icons`, which would count the signs too.
                         if p.slug == "result-row" {

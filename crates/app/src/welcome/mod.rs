@@ -10,7 +10,7 @@
 //!
 //! Layout invariants:
 //! - Fixed footer with zero button movement across all steps (both desktop & 720×480).
-//! - Persistent photographic Alps panel (`crates/app/assets/start/alps.jpg`) with subtle
+//! - The website's paintings beside the words, one for each step and the night lake for a dark Mac, with subtle
 //!   one-shot 320–400ms reveal + parallax motion, full reduced-motion support, and zero idle redraws.
 //! - Zero simulated successes for browser import, the agent or macOS default browser changes.
 
@@ -43,22 +43,18 @@ mod view;
 pub(crate) use view::{AGENT_NEEDS, agent_button, agent_note, agent_say};
 pub use view::view;
 
-// ---- Bundled onboarding photography & emblem ----------------------------------------------------
+// ---- Bundled onboarding pictures ---------------------------------------------------------------
 
-const ALPS_JPG: &[u8] = include_bytes!("../../assets/start/alps.jpg");
 const PREVIEW_COMMAND_JPG: &[u8] = include_bytes!("../../assets/welcome/Command.jpg");
 const PREVIEW_ACTIVE_JPG: &[u8] = include_bytes!("../../assets/welcome/Active.jpg");
 const PREVIEW_SPLIT_JPG: &[u8] = include_bytes!("../../assets/welcome/Split.jpg");
 const PREVIEW_PERSONAL_JPG: &[u8] = include_bytes!("../../assets/welcome/Personal.jpg");
 const PREVIEW_AGENT_JPG: &[u8] = include_bytes!("../../assets/welcome/Agent.jpg");
-const BEACON_PNG: &[u8] = include_bytes!("../../assets/welcome/beacon.png");
-
-/// CSS `filter: saturate(0.68)` on the Alps backdrop in the approved prototype.
-const ALPS_SATURATION: f32 = 0.68;
-/// Top-edge alpha of `mask-image: linear-gradient(#0005, #000 73%)` (0x55 / 0xFF).
-const ALPS_TOP_MASK_ALPHA: f32 = 85.0 / 255.0;
-/// Vertical ramp height where the Alps top mask reaches 100% opacity (`73%`).
-const ALPS_MASK_SOLID_STOP: f32 = 0.73;
+/// The website’s paintings (`site/horizon/landscapes.webp`), one for each part of the day, cut so their land shows over the browser.
+const FAR_DAWN_JPG: &[u8] = include_bytes!("../../assets/welcome/far-dawn.jpg");
+const FAR_ALPS_JPG: &[u8] = include_bytes!("../../assets/welcome/far-alps.jpg");
+const FAR_COAST_JPG: &[u8] = include_bytes!("../../assets/welcome/far-coast.jpg");
+const FAR_NIGHT_JPG: &[u8] = include_bytes!("../../assets/welcome/far-night.jpg");
 
 /// Display order for import browser choices matching `design.html`.
 const IMPORT_BROWSER_ORDER: [BrowserKind; 5] = [
@@ -177,7 +173,7 @@ pub enum RevealKind {
 }
 
 impl RevealKind {
-    /// Duration of the preview reveal in seconds (320–380ms, paired with 400ms Alps parallax).
+    /// Duration of the preview reveal in seconds (320–380ms, paired with 400ms backdrop parallax).
     pub fn duration_secs(self) -> f64 {
         match self {
             RevealKind::Command => 0.36,
@@ -188,7 +184,7 @@ impl RevealKind {
     }
 }
 
-/// Duration of the subtle Alps backdrop parallax settling alongside every reveal (`400ms`).
+/// Duration of the subtle backdrop parallax settling alongside every reveal (`400ms`).
 pub const PARALLAX_SECS: f64 = 0.40;
 /// Duration of the sidebar colour wash transition (`320ms`).
 pub const WASH_SECS: f64 = 0.32;
@@ -390,8 +386,8 @@ impl WelcomeState {
             Some(r) => {
                 let dur = r.kind.duration_secs().max(0.01);
                 let t_scene = (r.elapsed / dur).clamp(0.0, 1.0) as f32;
-                let t_alps = (r.elapsed / PARALLAX_SECS).clamp(0.0, 1.0) as f32;
-                (ease_onboarding(t_scene), ease_onboarding(t_alps))
+                let t_far = (r.elapsed / PARALLAX_SECS).clamp(0.0, 1.0) as f32;
+                (ease_onboarding(t_scene), ease_onboarding(t_far))
             }
             None => (1.0, 1.0),
         }
@@ -428,7 +424,6 @@ pub fn ease_onboarding(t: f32) -> f32 {
 #[derive(Clone, Copy)]
 enum AssetTransform {
     None,
-    WelcomeAlps,
     /// The browser at night, from its picture by day.
     Night(&'static night::Picture),
 }
@@ -505,28 +500,6 @@ impl Drop for ReadyGuard {
     }
 }
 
-/// Applies the approved Alps backdrop filter: `saturate(0.68)` plus the vertical top fade mask
-/// `linear-gradient(#0005, #000 73%)` in straight-alpha RGBA8 space.
-pub fn apply_alps_backdrop_filter(rgba: &mut [u8], width: u32, height: u32) {
-    crate::start::apply_saturation(rgba, ALPS_SATURATION);
-    let w = width as usize;
-    let h = height as usize;
-    if w == 0 || h == 0 {
-        return;
-    }
-    let denom = (h.saturating_sub(1)).max(1) as f32;
-    for y in 0..h {
-        let y_frac = if h > 1 { y as f32 / denom } else { 1.0 };
-        let t = (y_frac / ALPS_MASK_SOLID_STOP).clamp(0.0, 1.0);
-        let mask = ALPS_TOP_MASK_ALPHA + (1.0 - ALPS_TOP_MASK_ALPHA) * t;
-        let row_start = y * w * 4;
-        let row_end = (row_start + w * 4).min(rgba.len());
-        for px in rgba[row_start..row_end].chunks_exact_mut(4) {
-            px[3] = (f32::from(px[3]) * mask).round().clamp(0.0, 255.0) as u8;
-        }
-    }
-}
-
 fn prepare_asset_into(
     bytes: &'static [u8],
     transform: AssetTransform,
@@ -542,9 +515,6 @@ fn prepare_asset_into(
     let Some((w, h, mut rgba)) = raw.to_rgba() else {
         return;
     };
-    if matches!(transform, AssetTransform::WelcomeAlps) {
-        apply_alps_backdrop_filter(&mut rgba, w, h);
-    }
     if let AssetTransform::Night(picture) = transform {
         night::turn(picture, &mut rgba, w as usize, h as usize);
     }
@@ -553,11 +523,6 @@ fn prepare_asset_into(
     if mip_cache.try_rgba_into(&target, w, h, rgba).is_err() {
         mark_ready(&ready);
     }
-}
-
-fn asset_alps() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("alps", ALPS_JPG, AssetTransform::WelcomeAlps)).pixels()
 }
 
 fn asset_command(night: bool) -> &'static Pixels {
@@ -590,15 +555,28 @@ fn asset_personal(night: bool) -> &'static Pixels {
     CELLS[usize::from(night)].get_or_init(|| ImageLoader::new("personal", PREVIEW_PERSONAL_JPG, transform)).pixels()
 }
 
-fn asset_beacon() -> &'static Pixels {
-    static CELL: OnceLock<ImageLoader> = OnceLock::new();
-    CELL.get_or_init(|| ImageLoader::new("beacon", BEACON_PNG, AssetTransform::None)).pixels()
+/// The far landscape of a step: a day from its dawn to its night, which on a dark Mac is there from
+/// the start.
+fn asset_far(step: Step, night: bool) -> &'static Pixels {
+    static CELLS: [OnceLock<ImageLoader>; 4] = [const { OnceLock::new() }; 4];
+    let (i, name, bytes) = match step {
+        _ if night => (3, "far-night", FAR_NIGHT_JPG),
+        Step::Welcome => (0, "far-dawn", FAR_DAWN_JPG),
+        // The calmest of them, beside the colour that is being picked.
+        Step::MakeItYours => (1, "far-alps", FAR_ALPS_JPG),
+        Step::Agent => (2, "far-coast", FAR_COAST_JPG),
+        Step::Ready => (3, "far-night", FAR_NIGHT_JPG),
+    };
+    CELLS[i].get_or_init(|| ImageLoader::new(name, bytes, AssetTransform::None)).pixels()
 }
 
 /// Ensures all onboarding assets finish decoding (used in deterministic tests).
 #[cfg(test)]
 pub(crate) fn wait_assets_ready() {
-    let _ = (asset_alps(), asset_command(false), asset_active(false), asset_split(false), asset_agent(false), asset_personal(false), asset_beacon());
+    let _ = (asset_command(false), asset_active(false), asset_split(false), asset_agent(false), asset_personal(false));
+    for step in Step::ALL {
+        let _ = asset_far(step, false);
+    }
 }
 
 // ---- State transitions & background polling -----------------------------------------------------
@@ -691,7 +669,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 
     let mut changed = false;
 
-    // 1. Step one-shot reveal + Alps parallax motion (320–400ms, never loops).
+    // 1. Step one-shot reveal + backdrop parallax motion (320–400ms, never loops).
     if s.welcome.open {
         if s.welcome.is_reduced_motion() {
             if s.welcome.reveal.take().is_some() {
@@ -1281,12 +1259,22 @@ mod tests {
                     );
                     assert!(
                         (panel_rects[idx][axis] - panel_rects[0][axis]).abs() < 0.5,
-                        "{size:?}: photographic Alps panel shifted at step {idx}: {:?} vs {:?}",
+                        "{size:?}: landscape panel shifted at step {idx}: {:?} vs {:?}",
                         panel_rects[idx],
                         panel_rects[0]
                     );
                 }
             }
+        }
+    }
+
+    /// Measured in Georgia, which only a Mac has.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_first_title_stays_on_one_line_in_every_window() {
+        for size in [(720.0, 480.0), (900.0, 600.0), (1320.0, 860.0), (1520.0, 950.0), (1920.0, 1200.0), (2560.0, 1440.0)] {
+            let [_, _, _, h] = rect_of(&welcome_runtime(size, Step::Welcome), "welcome-title").unwrap();
+            assert!(h < 60.0, "{size:?}: the title is {h} tall, which is two lines");
         }
     }
 
@@ -1567,7 +1555,7 @@ mod tests {
             "split reveal pane must render during active transition"
         );
 
-        // Advance past 400ms so both split reveal (380ms) and Alps parallax (400ms) settle.
+        // Advance past 400ms so both split reveal (380ms) and the parallax (400ms) settle.
         for _ in 0..40 {
             rt.frame(1.0 / 60.0);
         }
@@ -1895,20 +1883,5 @@ mod tests {
         assert!(rect_of(&rt, "welcome-summary-agent").is_none());
         click_key(&mut rt, "welcome-back");
         assert_eq!(rt.state.welcome.step, Step::MakeItYours);
-    }
-
-    #[test]
-    fn alps_backdrop_filter_desaturates_and_applies_top_alpha_ramp() {
-        let mut rgba = [
-            255u8, 0, 0, 255, // y = 0 (top: alpha ~ 85)
-            255, 0, 0, 255,   // y = 1 (50%: alpha ~ 197)
-            255, 0, 0, 255,   // y = 2 (100% >= 73%: alpha = 255)
-        ];
-        apply_alps_backdrop_filter(&mut rgba, 1, 3);
-        assert!((i32::from(rgba[3]) - 85).abs() <= 2, "top alpha got {}", rgba[3]);
-        assert!(rgba[7] > rgba[3] && rgba[7] < 255, "mid alpha got {}", rgba[7]);
-        assert_eq!(rgba[11], 255, "bottom alpha must reach 255");
-        // Desaturated red keeps R > G == B.
-        assert!(rgba[0] < 255 && rgba[0] > rgba[1] && rgba[1] == rgba[2]);
     }
 }

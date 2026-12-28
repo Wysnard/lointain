@@ -8,7 +8,7 @@ use lointain_ui::button::IconButton;
 use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::popover::Popover;
-use lointain_ui::{Edges, Look, color, icons};
+use lointain_ui::{Edges, Look, color, horizon, icons};
 use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
 
 use crate::examples::{self, Example};
@@ -59,10 +59,10 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
-    let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
+    let name = row().gap(8.0).center_y().child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
-    let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
+    let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
 }
