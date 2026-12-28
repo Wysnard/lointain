@@ -7006,3 +7006,13 @@ ts	id	event	commit	hash	note	result
 2026-12-28T08:17:39Z	minimal-icons	sync	f9e8383d	eadde16b0dc3911e	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
 2026-12-28T08:17:39Z	agent-setup	run	f9e8383d	3b97f677857f121f	exit 0, 0.2 s	holds
 2026-12-28T08:17:40Z	agent-setup	sync	f9e8383d	3b97f677857f121f	Read the split of Settings, the Agent page and the words it shares with the welcome; the promise holds as written	holds
+2026-12-28T08:27:38Z	settings-fields	run	5cb01f14	3131a2f6bdded00a	exit 0, 67.5 s	holds
+2026-12-28T08:28:46Z	settings-fields	sync	5cb01f14	3131a2f6bdded00a	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:28:46Z	settings-places	run	5cb01f14	8af1c8d0bb85dbb2	exit 0, 59 s	holds
+2026-12-28T08:29:45Z	settings-places	sync	5cb01f14	8af1c8d0bb85dbb2	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:29:46Z	settings-parity	run	5cb01f14	19aeeaf59e8e26af	exit 0, 3 s	holds
+2026-12-28T08:29:49Z	settings-parity	sync	5cb01f14	19aeeaf59e8e26af	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:29:49Z	settings-config-edit	run	5cb01f14	a92dc343a17d8235	exit 0, 14.2 s	holds
+2026-12-28T08:30:03Z	settings-config-edit	sync	5cb01f14	a92dc343a17d8235	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds
+2026-12-28T08:30:04Z	minimal-icons	run	5cb01f14	eadde16b0dc3911e	exit 0, 2.7 s	holds
+2026-12-28T08:30:06Z	minimal-icons	sync	5cb01f14	eadde16b0dc3911e	Judge round 3: closing Settings says a refused value was not saved, three titles as on the page; rebased	holds

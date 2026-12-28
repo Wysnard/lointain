@@ -1556,9 +1556,9 @@ Command | Cancel | Keep your current settings | Back | Cancel | None | None | fa
 Command | Cancel | Keep your current settings | Back | Cancel | None | None | false
 Command | Reset all settings to defaults | Restores every config.toml parameter (keeps extensions) | Reset | ConfirmResetSettings | None | None | true
 ## settings default ""
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
-Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
@@ -1588,14 +1588,14 @@ Command | Reset settings to defaults | Restore all config.toml settings (keeps e
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · On | Turn off | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Show icon labels | icon_labels · Off | Turn on | SetConfig { key: "icon_labels", raw: "true" } | Some("Off") | Some("LOOK") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Private browsing look | private.look · Night | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
@@ -1628,12 +1628,12 @@ Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(Settin
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Unpacked extensions | extensions · None | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
 Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
-Command | Downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · On | Turn off | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("On") | Some("GENERAL") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Page colour scheme | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Tabs kept awake | tabs.max_awake · No limit | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
@@ -2362,9 +2362,9 @@ Command | Invalid value for ai.endpoint | endpoint URL must start with http:// o
 ## setting_edit default ai.endpoint "bad value"
 Command | Invalid value for ai.endpoint | endpoint URL cannot contain spaces | Fix input | Prompt | Some("Invalid") | Some("NEW VALUE") | false
 ## settings changed ""
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
-Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
@@ -2393,16 +2393,16 @@ Command | Reset settings to defaults | Restore all config.toml settings (keeps e
 ## settings changed "sleep"
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
+Command | Open saved PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
-Command | Preview PDFs in Lointain | downloads.preview_pdfs · Off | Turn on | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Show icon labels | icon_labels · On | Turn off | SetConfig { key: "icon_labels", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search suggestions | search.suggest · Off | Edit | EnterScope(SettingEdit("search.suggest")) | None | Some("SEARCH") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -2434,13 +2434,13 @@ Command | Window transparency | transparency · High | Choose | EnterScope(Setti
 Command | Unpacked extensions | extensions · one, two, three | Edit | EnterScope(SettingEdit("extensions")) | None | Some("EXTENSIONS") | false
 Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | EnterScope(SettingEdit("shelf.keep_days")) | None | Some("TABS") | false
 Command | Private browsing look | private.look · Air theme | Choose | EnterScope(SettingEdit("private.look")) | None | Some("LOOK") | false
-Command | Downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
+Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
+Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Page colour scheme | pages.scheme · Theme | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
-Command | Downloads folder | downloads.folder · ~/Downloads | Edit | EnterScope(SettingEdit("downloads.folder")) | None | Some("GENERAL") | false
 Command | Tabs kept awake | tabs.max_awake · 6 tabs | Choose | EnterScope(SettingEdit("tabs.max_awake")) | None | Some("TABS") | false
 Command | Enable Luau mods | mods.enabled · Off | Turn on | SetConfig { key: "mods.enabled", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
@@ -2451,16 +2451,16 @@ Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three 
 ## setting_edit changed downloads.sidebar ""
 Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
 Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.sidebar "on"
 Command | On | downloads.sidebar = true | Apply | SetConfig { key: "downloads.sidebar", raw: "true" } | None | None | false
 Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.sidebar "off"
 Command | Off | downloads.sidebar = false | Current | SetConfig { key: "downloads.sidebar", raw: "false" } | Some("Current") | None | false
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.sidebar "auto"
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.sidebar "90"
 ## setting_edit changed downloads.sidebar "3 h"
 ## setting_edit changed downloads.sidebar "30 m"
@@ -2470,21 +2470,21 @@ Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetCon
 ## setting_edit changed downloads.sidebar "duck"
 ## setting_edit changed downloads.sidebar "https://x.example/?q={}"
 ## setting_edit changed downloads.sidebar "two"
-Command | Reset Downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Show downloads in sidebar to default | Currently Off | Reset | SetConfig { key: "downloads.sidebar", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.sidebar "bad value"
 ## setting_edit changed downloads.preview_pdfs ""
 Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
 Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.preview_pdfs "on"
 Command | On | downloads.preview_pdfs = true | Apply | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | None | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.preview_pdfs "off"
 Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "downloads.preview_pdfs", raw: "false" } | Some("Current") | None | false
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.preview_pdfs "auto"
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
+Command | Reset Open saved PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.preview_pdfs "90"
 ## setting_edit changed downloads.preview_pdfs "3 h"
 ## setting_edit changed downloads.preview_pdfs "30 m"
@@ -2496,7 +2496,6 @@ Command | Off | downloads.preview_pdfs = false | Current | SetConfig { key: "dow
 ## setting_edit changed downloads.preview_pdfs "duck"
 ## setting_edit changed downloads.preview_pdfs "https://x.example/?q={}"
 ## setting_edit changed downloads.preview_pdfs "two"
-Command | Reset Preview PDFs in Lointain to default | Currently Off | Reset | SetConfig { key: "downloads.preview_pdfs", raw: "true" } | None | Some("ACTIONS") | false
 ## setting_edit changed downloads.preview_pdfs "bad value"
 ## setting_edit changed history.keep_days ""
 Command | 14 days | history.keep_days = 14 | Current | SetConfig { key: "history.keep_days", raw: "14" } | Some("Current") | None | false

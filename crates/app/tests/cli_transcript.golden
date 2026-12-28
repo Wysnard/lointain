@@ -820,7 +820,7 @@ stdout:
     "display": "~/Downloads",
     "key": "downloads.folder",
     "section": "GENERAL",
-    "title": "Downloads folder",
+    "title": "Download folder",
     "type": "folder path",
     "value": "~/Downloads"
   },
@@ -829,7 +829,7 @@ stdout:
     "display": "On",
     "key": "downloads.sidebar",
     "section": "GENERAL",
-    "title": "Downloads in sidebar",
+    "title": "Show downloads in sidebar",
     "type": "bool (true|false)",
     "value": true
   },
@@ -838,7 +838,7 @@ stdout:
     "display": "On",
     "key": "downloads.preview_pdfs",
     "section": "GENERAL",
-    "title": "Preview PDFs in Lointain",
+    "title": "Open saved PDFs in Lointain",
     "type": "bool (true|false)",
     "value": true
   },
