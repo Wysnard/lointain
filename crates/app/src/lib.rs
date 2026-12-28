@@ -15,6 +15,7 @@ pub mod bar;
 pub mod bar_modifiers;
 pub mod bar_numbers;
 pub mod bookmark_import;
+pub mod browser_db;
 pub mod cli;
 pub mod confirm;
 pub mod copy_hint;

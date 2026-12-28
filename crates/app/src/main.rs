@@ -246,7 +246,11 @@ fn main() {
     state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
     // What ⌥↵ in the bar starts: the person's own `claude`, with this program serving its tools.
     // What a Lointain that died left running and in the temporary folder.
-    std::thread::spawn(|| lointain::agent_proc::sweep_leftovers(&std::env::temp_dir()));
+    std::thread::spawn(|| {
+        let tmp = std::env::temp_dir();
+        lointain::agent_proc::sweep_leftovers(&tmp);
+        lointain::browser_db::sweep_leftovers(&tmp);
+    });
     state.tasks.starter = std::env::current_exe().ok().map(|lointain| lointain::agent_task::Starter {
         program: std::env::var_os("LOINTAIN_CLAUDE").filter(|v| !v.is_empty()).map(Into::into),
         lointain,

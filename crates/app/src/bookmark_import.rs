@@ -16,7 +16,7 @@ use lointain_core::bookmark_import::{
     parse_bookmarks_file_str,
 };
 use lointain_core::import::{
-    BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json, parse_tsv_bookmarks,
+    BrowserKind, ImportedBookmark, parse_chromium_bookmarks, parse_safari_bookmarks_json,
 };
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card};
@@ -25,6 +25,7 @@ use lointain_ui::inputs::Checkbox;
 use lointain_ui::labels::Message;
 use rune::{Color, Cursor, El, Key, KeyEvent, Tx, col, icon, row, text};
 
+use crate::browser_db::BrowserDb;
 use crate::icons;
 use crate::look::{Look, color};
 use crate::migrate::{self, DetectedBrowser};
@@ -146,9 +147,10 @@ pub fn read_browser_bookmarks(kind: BrowserKind, profile: &Path) -> Result<Bookm
             if !places.is_file() {
                 return Err("Firefox places.sqlite not found.".into());
             }
-            let sql = "SELECT p.url, replace(coalesce(b.title, p.title, ''), char(9), ' '), replace(coalesce(parent.title, ''), char(9), ' ') FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id LEFT JOIN moz_bookmarks parent ON b.parent = parent.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY parent.position ASC, b.position ASC;";
-            let tsv = query_sqlite_copy(&places, sql)?;
-            parse_tsv_bookmarks(&tsv)
+            let sql = "SELECT p.url, coalesce(b.title, p.title), parent.title FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id LEFT JOIN moz_bookmarks parent ON b.parent = parent.id WHERE b.type = 1 AND p.url LIKE 'http%' ORDER BY parent.position ASC, b.position ASC;";
+            BrowserDb::open(&places)
+                .and_then(|db| db.bookmarks(sql))
+                .map_err(|e| format!("Could not read Firefox bookmarks: {e}"))?
         }
     };
     let preview = group_bookmarks(raw);
@@ -187,26 +189,6 @@ pub fn read_bookmarks_file(path: &Path) -> Result<BookmarkPreview, String> {
         return Err("No web bookmarks found in this file.".into());
     }
     Ok(preview)
-}
-
-fn query_sqlite_copy(db: &Path, sql: &str) -> Result<String, String> {
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("lointain-bm-import-{}-{stamp}.sqlite", std::process::id()));
-    std::fs::copy(db, &tmp).map_err(|e| format!("Could not read Firefox database: {e}"))?;
-    let out = Command::new("sqlite3")
-        .args(["-readonly", "-separator", "\t"])
-        .arg(&tmp)
-        .arg(sql)
-        .output();
-    let _ = std::fs::remove_file(&tmp);
-    let out = out.map_err(|e| format!("sqlite3 unavailable: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn pick_bookmarks_file_dialog() -> Result<Option<(String, PathBuf, BookmarkPreview)>, String> {

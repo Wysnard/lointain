@@ -214,7 +214,8 @@ pub struct WashMotion {
 pub enum ImportState {
     Idle,
     Running,
-    Done { summary: ImportSummary, bookmarks_only: bool },
+    /// `unread` is what the browser has but could not be read.
+    Done { summary: ImportSummary, bookmarks_only: bool, unread: Vec<&'static str> },
     Failed(String),
 }
 
@@ -826,7 +827,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
                 s.import_history(pages);
                 s.dirty = true;
                 s.welcome.last_imported = Some(kind);
-                s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only });
+                s.welcome.import_state.insert(kind, ImportState::Done { summary, bookmarks_only, unread: bundle.unread });
             }
             Err(err) => {
                 s.welcome.import_state.insert(kind, ImportState::Failed(err));
@@ -1494,13 +1495,22 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         match rt.state.welcome.import_state.get(&BrowserKind::Chrome) {
-            Some(ImportState::Done { summary, bookmarks_only }) => {
+            Some(ImportState::Done { summary, bookmarks_only, .. }) => {
                 assert_eq!(summary.bookmarks_added, 2);
                 assert!(!bookmarks_only);
             }
             other => panic!("expected real import Done, got {other:?}"),
         }
         assert!(rt.state.history.iter().any(|h| h.url == "https://www.rust-lang.org/"));
+
+        // History that is there but cannot be read is said, beside what did come.
+        std::fs::write(profile.join("History"), "not a database ".repeat(100)).unwrap();
+        let sender = rt.state.welcome.add_job();
+        sender.send(BgMessage::Imported { kind, bookmarks_only: false, result: migrate::import_browser(kind, &profile) }).unwrap();
+        drop(sender);
+        rt.frame(0.02);
+        rt.frame(0.02);
+        assert_eq!(text_of(&rt, "welcome-import-note").as_deref(), Some("Imported 2 bookmarks · history could not be read"));
 
         // Ready step shows Imported from Chrome.
         click_key(&mut rt, "welcome-next");

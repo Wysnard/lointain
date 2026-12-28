@@ -710,7 +710,15 @@ fn import_note_for(
 ) -> (String, Color) {
     match state {
         ImportState::Running => (format!("Importing from {}…", source.short()), color("#171717")),
-        ImportState::Done { summary, bookmarks_only } => {
+        ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
+            let got = if unread.contains(&"history") {
+                format!("{} bookmarks", summary.bookmarks_added)
+            } else {
+                format!("{} history", summary.history_added)
+            };
+            (format!("Imported {got} · {} could not be read", unread.join(" and ")), l.danger_tone().ink)
+        }
+        ImportState::Done { summary, bookmarks_only, .. } => {
             let text = if *bookmarks_only {
                 format!("Imported {} bookmarks from {}", summary.bookmarks_added, source.short())
             } else {
