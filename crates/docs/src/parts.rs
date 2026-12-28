@@ -36,7 +36,7 @@ impl Width {
 pub fn heading(l: &Look, id: &str, words: &str, level: u32) -> El {
     let (size, lh, top) = match level {
         1 => (42.0, 48.0, 0.0),
-        2 => (24.0, 31.0, 64.0),
+        2 => (24.0, 31.0, 44.0),
         _ => (17.0, 24.0, 40.0),
     };
     // The horizon's serif, in the one title of the page.
@@ -52,7 +52,7 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
         let start = plain.len();
         plain.push_str(part);
         if i % 2 == 1 {
-            spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).bg(l.wash(0.07), 3.0));
+            spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).color(l.ink).bg(l.ink.alpha(0.08), 3.0));
         }
     }
     rich(plain, spans).font(l.font(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
@@ -62,12 +62,12 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
 const SHORT: usize = 5;
 
 fn rule(l: &Look) -> El {
-    el().w_full().h(1.0).fill(l.wash(0.10)).a11y_hidden()
+    el().w_full().h(1.0).fill(l.ink.alpha(0.13)).a11y_hidden()
 }
 
 /// A thin outline around an example, and nothing behind it: the page's own colour is inside too.
 pub fn frame(l: &Look, name: &str, parts: Vec<El>) -> El {
-    let mut f = col().key(format!("{name}-frame")).w_full().min_w(0.0).radius(12.0).clip_rounded(12.0).border(1.0, l.wash(0.12));
+    let mut f = col().key(format!("{name}-frame")).w_full().min_w(0.0).radius(12.0).clip_rounded(12.0).border(1.0, l.ink.alpha(if l.dark { 0.19 } else { 0.14 }));
     for (i, part) in parts.into_iter().enumerate() {
         if i > 0 {
             f = f.child(rule(l));
@@ -83,17 +83,23 @@ pub fn stage(w: Width, live: El, min_h: f32) -> El {
     row().w_full().min_h(min_h).px(pad).py(28.0).center().child(live)
 }
 
-/// Code with its Copy button, for inside a frame. A browser that gets only the HTML has no use for
-/// the button, so there it has none.
-pub fn listing<'a>(s: &Docs, l: &'a Look, name: &'static str, code: String) -> CodeBlock<'a> {
-    let block = CodeBlock::new(l, name, code).bare(true);
-    if crate::web::is_static_export() { block } else { block.copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name)) }
+/// Long examples show their start until asked for all. The HTML shows all.
+pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
+    listing(s, l, name, code, None)
 }
 
-/// The same, and more than a few lines show their start, until asked for all. The HTML shows all.
-pub fn code(s: &Docs, l: &Look, name: &'static str, code: String) -> El {
-    let block = listing(s, l, name, code);
-    if crate::web::is_static_export() { block.view() } else { block.fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name)).view() }
+/// Set source on a darker ground. In Try it, keep every line visible as changes light up.
+pub fn listing(s: &Docs, l: &Look, name: &'static str, code: String, lit: Option<&[usize]>) -> El {
+    let mut block = CodeBlock::new(l, name, code).bare(true);
+    if !crate::web::is_static_export() {
+        block = block.copy(s.copied == Some(name), move |s: &mut Docs, done| s.copied = done.then_some(name));
+    }
+    block = match lit {
+        Some(lines) => block.lit(lines),
+        None if !crate::web::is_static_export() => block.fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name)),
+        None => block,
+    };
+    block.view().fill(l.scrim.alpha(if l.dark { 0.26 } else { 0.04 }))
 }
 
 /// The live component with the code that makes it, in one frame.
@@ -116,7 +122,7 @@ pub fn options(l: &Look, w: Width, name: &str, rows: &[source::Opt]) -> El {
     };
     let mut t = col().key(format!("{name}-table")).role("table").label("Options").w_full().mt(12.0);
     if w != Width::Phone {
-        t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(small).color(l.muted).role("columnheader"))));
+        t = t.child(line("options-head".into(), ["Option", "Choices", "Default", "What it does"].map(|h| text(h).font(l.font(13.5, 600.0).lh(21.0)).color(l.ink).role("columnheader"))));
     }
     for o in rows {
         let cell = |t: &str| text(t.to_string()).font(small).color(l.muted).wrap().role("cell");

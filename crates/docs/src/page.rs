@@ -39,7 +39,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     cx.help_look(rune::HelpLook::system(l.dark).font(l.font(12.0, 500.0)));
     let page = &pages::ALL[s.page];
     let gutter = if w == Width::Phone { 16.0 } else { 24.0 };
-    let framed = |e: El| e.w_full().max_w(1240.0).px(gutter);
+    let framed = |e: El| e.w_full().px(gutter);
     let words = article(s, l, w, page);
     // As in the browser's window: the frame takes the colour, and the page is a sheet on it.
     let words = words.fill(l.surface);
@@ -49,7 +49,7 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     } else {
         let beside = |e: El| e.pt(SHEET);
         let mut b = row().items_start().gap(56.0 - SHEET).pt(20.0).pb(48.0).child(beside(components(s, l, false)))
-            .child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0 + 2.0 * SHEET).px(SHEET).pt(SHEET).pb(64.0).radius(14.0).shade(l.shadow_page).edge(l.border_page));
+            .child(words.w(0.0).grow(1.0).min_w(0.0).px(SHEET).pt(SHEET).pb(64.0).radius(14.0).shade(l.shadow_page).edge(l.border_page));
         if w == Width::Full {
             b = b.child(beside(contents(s, l, w, page)));
         }
@@ -64,7 +64,7 @@ fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
     let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
-    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.ink.alpha(0.12)).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
@@ -125,12 +125,14 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         let here = i == s.page;
         let will_open = enter_target == Some(i);
         let words = text(p.title).font(l.font(13.5, if here || will_open { 600.0 } else { 400.0 })).color(if here || will_open { l.ink } else { l.muted }).group_color(l.ink);
-        let mut e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().hover_fill(l.wash(0.05)).child(words);
+        let mut e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().child(words);
         if will_open {
             e = e.child(spacer()).child(text("↵").font(l.font(11.5, 500.0)).color(l.muted));
-            e = e.fill(l.wash(0.08)).border(1.0, l.wash(0.18));
+            e = e.fill(l.ink.alpha(0.10)).border(1.0, l.ink.alpha(0.24));
         } else if here {
-            e = e.fill(l.wash(0.07));
+            e = e.fill(l.query_tone().ink.alpha(0.15));
+        } else {
+            e = e.hover_fill(l.ink.alpha(0.06));
         }
         let e = if here { e.current(Current::Page) } else { e };
         // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while
@@ -184,10 +186,12 @@ fn contents(s: &Docs, l: &Look, w: Width, page: &Page) -> El {
         all.extend((!parts_of(page).is_empty()).then_some(("parts", "Its parts", false)));
         all.extend((!page.pieces.is_empty()).then_some(("pieces", pieces_heading(page).0, false)));
     }
-    let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0);
+    let mut nav = col().key("contents").role("navigation").label("On this page").w(150.0).shrink_by(0.0)
+        .child(text("On this page").font(l.font(13.5, 650.0)).color(l.ink).pb(8.0));
     for (id, words, inside) in all {
         let link = row().href(format!("#{id}")).h(28.0).pl(if inside { 14.0 } else { 0.0 }).center_y().hover_group();
-        nav = nav.child(link.child(text(words).font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink)));
+        let (weight, ink) = if inside { (400.0, l.muted) } else { (500.0, l.ink) };
+        nav = nav.child(link.child(text(words).font(l.font(13.0, weight)).color(ink).group_color(l.query_tone().ink)));
     }
     nav
 }
@@ -224,7 +228,7 @@ fn article(s: &Docs, l: &Look, w: Width, page: &'static Page) -> El {
     }
     let plain = examples::named(page.plain);
     let usage = format!("{}\n\n{}", page.import, source::code(page.plain));
-    let still = || parts::stage(w, (plain.draw)(l, s), 200.0);
+    let still = || parts::stage(w, (plain.draw)(l, s), 152.0);
     let code = parts::code(s, l, "usage", usage);
     // With the live one at the top, the plain one is beside the code that makes it.
     let (first, usage) = match page.live {
