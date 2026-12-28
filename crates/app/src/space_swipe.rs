@@ -13,7 +13,7 @@
 //! one Space per notch with the same slide. Under Reduce motion nothing slides: a swipe past the
 //! threshold switches at once.
 //!
-//! `[sidebar] swipe_spaces = false` (Settings → Sidebar, the bar's "Swipe between spaces", `lointain
+//! `[sidebar] swipe_spaces = false` (Settings → Sidebar, the bar's "Swipe between Spaces", `lointain
 //! config set sidebar.swipe_spaces false`) turns it off. Cut hint: delete this file, its `mod`
 //! line, the `on_wheel` and `pane` calls in `view/sidebar.rs`, the `blend` call in `view::look`, the
 //! `step` call in `lib.rs::poll`, and the setting.

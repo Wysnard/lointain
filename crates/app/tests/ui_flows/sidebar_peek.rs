@@ -412,19 +412,19 @@ fn keeps_open_during_sidebar_interactions_drag_space_overflow_and_overlays() {
         }
     }
 
-    // 4. Appearance opens inside peek without docking the sidebar, and keeps peek open.
+    // 4. The Space's menu opens inside peek without docking the sidebar, and keeps peek open.
     let (mut rt, _) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
         s.peek.show_sticky();
     });
     rt.pointer_move(120.0, 300.0);
     rt.frame(1.0 / 60.0);
-    click_key(&mut rt, "appearance-button");
-    assert!(rt.state.appearance_open);
-    assert!(!rt.state.sidebar, "Appearance inside peek must not dock sidebar");
+    click_key(&mut rt, "space-name");
+    assert!(rt.state.tab_menu.is_some());
+    assert!(!rt.state.sidebar, "the Space's menu inside peek must not dock sidebar");
     assert!(rt.state.peek.is_visible());
     rt.pointer_move(600.0, 400.0);
     step_ms(&mut rt, 450);
-    assert!(rt.state.peek.is_visible(), "open Appearance popover must hold peek open");
+    assert!(rt.state.peek.is_visible(), "an open Space menu must hold peek open");
 
     // 5. Clicking a Space dot inside peek switches Space and stays open even when CEF emits PageFocused.
     let (mut rt, replay) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
@@ -488,7 +488,8 @@ fn nested_escape_priorities_inside_peek_including_cef_escape_signal() {
     // 2. appearance custom picker -> popover -> peek (via CEF PeekSignal::Escape)
     let (mut rt, replay) = runtime_with((1280.0, 1024.0), Env::new(true, 1.0), |s| {
         s.peek.show_sticky();
-        s.appearance_open = true;
+        let id = s.b.active_space;
+        s.open_space_menu_at(id, [16.0, 99.0, 220.0, 22.0], "space-name", false);
         let sp = s.b.active_space;
         s.appearance.open = true;
         s.appearance.space = Some(sp);
@@ -496,12 +497,12 @@ fn nested_escape_priorities_inside_peek_including_cef_escape_signal() {
     replay.borrow_mut().deliver(Event::Peek(PeekSignal::Escape));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.appearance.open);
-    assert!(rt.state.appearance_open);
+    assert!(rt.state.tab_menu.is_some());
     assert!(rt.state.peek.is_visible());
 
     replay.borrow_mut().deliver(Event::Peek(PeekSignal::Escape));
     rt.frame(1.0 / 60.0);
-    assert!(!rt.state.appearance_open);
+    assert!(!rt.state.tab_menu.is_some());
     assert!(rt.state.peek.is_visible());
 
     replay.borrow_mut().deliver(Event::Peek(PeekSignal::Escape));

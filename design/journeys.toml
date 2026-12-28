@@ -122,7 +122,7 @@ name = "Go somewhere and look around"
 name = "An empty tab"
 scene = "start"
 mark = "start-content"
-note = "The start screen names the Space and leads to the command bar."
+note = "The start screen names the Space, leads to the command bar, and offers the pages last visited in this Space: 1 to 6 open them, or go to the tab that has one open."
 
 [[journey.row.step]]
 name = "Open the command bar"
@@ -591,7 +591,7 @@ from = "Already open"
 name = "Hide the sidebar"
 scene = "no-sidebar"
 mark = "collapsed-strip"
-note = "The page takes the window. A thin strip keeps the address."
+note = "The page takes the window. A thin strip keeps the address and the Space you are in, whose name opens its menu."
 
 [[journey.row.step]]
 name = "Full screen"
@@ -732,16 +732,22 @@ mark = "space-title"
 note = "The + at the foot of the sidebar starts a new Space. Its name is typed in place, with a colour already picked."
 
 [[journey.row.step]]
+name = "Space menu"
+scene = "space-menu"
+mark = "tab-menu"
+note = "A click on the Space's name opens everything to do with it: rename, colour, logins, the shelf, let go or delete. A right-click on the name or on a dot opens the same."
+
+[[journey.row.step]]
+name = "Its colour"
+scene = "space-menu-custom"
+mark = "swatches"
+note = "A swatch colours the Space at once. The # opens a picker for any other colour, and the window shows it before Apply keeps it."
+
+[[journey.row.step]]
 name = "Rename"
 scene = "space-rename-inline"
 mark = "space-title"
-note = "A double-click on the Space's name edits it where it stands."
-
-[[journey.row.step]]
-name = "Space menu"
-scene = "space-context-dot"
-mark = "tab-menu"
-note = "A right-click on a Space's dot offers everything to do with it: rename, change colour, let go or delete."
+note = "Rename Space in the menu, or a double-click on the name, edits it where it stands."
 
 [[journey.row.step]]
 name = "Reorder"
@@ -1047,12 +1053,6 @@ name = "Without leaving the page"
 from = "Search the settings"
 
 [[journey.row.step]]
-name = "Quick colours"
-scene = "appearance"
-mark = "appearance"
-note = "The palette at the foot of the sidebar changes the colour and the transparency on the spot."
-
-[[journey.row.step]]
 name = "From the command bar"
 scene = "bar-settings"
 mark = "bar"
@@ -1185,6 +1185,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
+"start" = ["start-new"]
 "bar-complete" = ["bar", "bar-pdf"]
 "bar-suggest" = ["bar-search", "bar-command", "bar-command-held", "bar-keys", "bar-scope-search", "bar-scope-search-carried", "bar-scope-search-query", "bar-long-scoped"]
 "nav-history-back" = ["nav-history-forward", "nav-history-private", "nav-history-strip", "nav-history-right", "nav-history-long", "nav-history-split"]
@@ -1221,8 +1222,10 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "split-group" = ["split", "split-group-left", "split-private", "split-work"]
 "split-controls-stacked" = ["split-stacked", "split-group-stacked"]
 "space-create-inline" = ["space-create-typed", "space-create-private", "space-create-right", "bar-scope-new-space"]
-"space-rename-inline" = ["space-rename-menu", "space-rename-bar", "space-rename-toast", "space-rename-right", "space-rename-peek"]
-"space-context-dot" = ["space-context-bg-dot", "space-context-private-dot", "space-context-bg-colour"]
+"space-rename-inline" = ["space-rename-bar", "space-rename-toast", "space-rename-right", "space-rename-peek"]
+"space-menu" = ["space-menu-keys", "space-menu-private", "space-context-dot", "space-context-bg-dot", "space-context-private-dot", "colour-own"]
+"space-menu-custom" = ["space-menu-preset-open", "space-menu-error", "space-menu-right", "space-context-bg-colour"]
+"no-sidebar" = ["no-sidebar-space-menu"]
 "space-reorder-drag" = ["space-reorder-undo", "space-reorder-compact", "space-reorder-overflow", "space-reorder-private"]
 "spaces-overflow-10" = ["spaces-overflow-4", "spaces-overflow-6", "spaces-picker", "spaces-overflow-scrolled", "spaces-overflow-drag-arrow", "spaces-overflow-private", "spaces-overflow-right", "spaces-overflow-compact"]
 "space-swipe" = ["space-swipe-far", "space-swipe-edge", "space-swipe-folders-in", "space-swipe-folders-landed", "space-swipe-back"]
@@ -1248,7 +1251,6 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "settings" = ["settings-colour", "settings-colour-named", "settings-private", "settings-split"]
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
 "settings-search" = ["sidebar-right", "settings-downloads"]
-"appearance" = ["appearance-custom", "appearance-preset-open", "appearance-error", "appearance-right", "appearance-private", "colour-own"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]
 "keys-typo" = ["toast-dark-scheme-error"]

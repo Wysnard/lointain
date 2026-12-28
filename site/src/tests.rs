@@ -114,7 +114,7 @@ fn the_script_plays_and_the_page_card_follows() {
         if b.typed > 0 {
             texts.push(b.text());
         }
-        assert_ne!(rt.state.bar.page, "New space", "a command must never appear as an open page");
+        assert_ne!(rt.state.bar.page, "New Space", "a command must never appear as an open page");
         if rt.state.bar.page == "Zoom Earth" {
             assert_eq!(rt.state.bar.host, "zoom.earth", "address host follows the opened page");
             saw_zoom_earth = true;

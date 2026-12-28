@@ -150,9 +150,8 @@ fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar(
     assert!(rect_of(&rt4, "spaces-next").is_none(), "no next chevron when 4 spaces fit");
     assert!(texts_in(&rt4, "spaces").is_empty(), "footer has no inline text labels");
     let plus4 = rect_of(&rt4, "new-space-button").unwrap();
-    let pal4 = rect_of(&rt4, "appearance-button").unwrap();
     let set4 = rect_of(&rt4, "settings-button").unwrap();
-    assert!(plus4[0] < pal4[0] && pal4[0] < set4[0], "trailing order: New Space, Palette, Settings");
+    assert!(plus4[0] < set4[0], "trailing order: New Space, Settings");
     assert!(set4[0] + set4[2] <= 242.5, "trailing buttons stay inside 252pt sidebar: {set4:?}");
     for sp in &rt4.state.b.spaces {
         let r = rect_of(&rt4, &format!("space-{}", sp.id.0)).unwrap();
@@ -171,13 +170,11 @@ fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar(
         let first_dot = rect_of(&rt, &format!("space-{}", vis[0].0)).unwrap();
         let last_dot = rect_of(&rt, &format!("space-{}", vis[3].0)).unwrap();
         let plus = rect_of(&rt, "new-space-button").unwrap();
-        let pal = rect_of(&rt, "appearance-button").unwrap();
         let set = rect_of(&rt, "settings-button").unwrap();
         assert!(prev[0] + prev[2] <= first_dot[0] + 0.5);
         assert!(last_dot[0] + last_dot[2] <= next[0] + 0.5);
         assert!(next[0] + next[2] <= plus[0] + 0.5, "next chevron clears New space button");
         assert!((plus[0] - plus4[0]).abs() < 0.5, "New space stays fixed at trailing edge");
-        assert!((pal[0] - pal4[0]).abs() < 0.5, "Palette stays fixed at trailing edge");
         assert!((set[0] - set4[0]).abs() < 0.5, "Settings stays fixed at trailing edge");
         for id in &vis {
             let r = rect_of(&rt, &format!("space-{}", id.0)).unwrap();
@@ -188,7 +185,7 @@ fn footer_geometry_for_4_6_10_spaces_trailing_buttons_compact_and_right_sidebar(
     }
 
     // 3. Compact sidebar widths adapt visible count without shrinking dots or clipping trailing buttons.
-    for (sb_w, expected_vis) in [(208.0_f32, 3usize), (180.0, 2), (160.0, 1)] {
+    for (sb_w, expected_vis) in [(208.0_f32, 3usize), (180.0, 2), (160.0, 2)] {
         let rt = runtime_for(make_spaces_state(10, sb_w, "left"), (720.0, 480.0));
         let vis = visible_space_ids(&rt);
         assert_eq!(vis.len(), expected_vis, "sidebar {sb_w}pt adapts to {expected_vis} visible dots");
@@ -598,7 +595,6 @@ fn space_dot_click_vs_horizontal_drag_reorder_tooltip_fixed_trailing_and_keyboar
     let mut rt = runtime_for(s, (1280.0, 860.0));
 
     let plus_before = rect_of(&rt, "new-space-button").unwrap();
-    let pal_before = rect_of(&rt, "appearance-button").unwrap();
     let set_before = rect_of(&rt, "settings-button").unwrap();
 
     // 1. Ordinary click (and small < 6pt wobble) switches active Space without reordering.
@@ -645,9 +641,8 @@ fn space_dot_click_vs_horizontal_drag_reorder_tooltip_fixed_trailing_and_keyboar
     assert_eq!(tip.label.as_deref(), Some("Work"));
     assert!(tip.rect[1] + tip.rect[3] <= w_rect[1], "tooltip sits above dot rail");
 
-    // Trailing New/Palette/Settings buttons remain completely fixed during drag.
+    // Trailing New/Settings buttons remain completely fixed during drag.
     assert!((rect_of(&rt, "new-space-button").unwrap()[0] - plus_before[0]).abs() < 0.5);
-    assert!((rect_of(&rt, "appearance-button").unwrap()[0] - pal_before[0]).abs() < 0.5);
     assert!((rect_of(&rt, "settings-button").unwrap()[0] - set_before[0]).abs() < 0.5);
 
     // Release to commit!

@@ -202,7 +202,8 @@ pub fn for_action(action: Action) -> &'static Icon {
         Action::RenameSpace => &PENCIL,
         Action::NewPrivate | Action::EndPrivate => &MASK,
         Action::DeleteSpace => &TRASH,
-        Action::ArchiveSpace | Action::LetGoFolder | Action::Shelf => &ARCHIVE,
+        Action::ArchiveSpace | Action::LetGoFolder => &ARCHIVE,
+        Action::Shelf => &SHELF,
         Action::SignOutSpace | Action::ForgetUnusedLogins => &COOKIE,
         Action::NextSpace | Action::PrevSpace => &SPACE,
         Action::ToggleSidebar | Action::FocusSidebar => &SIDEBAR,
@@ -305,6 +306,7 @@ mod tests {
         assert_valid_svg(&STACK, "stack");
         assert_valid_svg(&RETURN_ORIGIN, "return-origin");
         assert_valid_svg(&ARCHIVE, "archive");
+        assert_valid_svg(&SHELF, "shelf");
         assert_valid_svg(&VOLUME_HIGH, "volume-high");
         assert_valid_svg(&VOLUME_MUTED, "volume-muted");
         assert_valid_svg(&RECOVERY_UNAVAILABLE, "recovery-unavailable");

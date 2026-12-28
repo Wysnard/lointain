@@ -330,7 +330,7 @@ impl State {
             return false;
         }
         if !self.b.can_archive_normal() {
-            self.notify("The last space stays: make another one first");
+            self.notify("The last Space stays: make another one first");
             return false;
         }
         self.prepare_for_confirm(tx);
@@ -372,7 +372,7 @@ impl State {
             return false;
         }
         if !self.b.can_archive_normal() {
-            self.notify("The last space stays: make another one first");
+            self.notify("The last Space stays: make another one first");
             return false;
         }
         self.prepare_for_confirm(tx);
@@ -439,7 +439,7 @@ impl State {
         self.dismiss_page_menu_quiet();
         crate::switcher::dismiss_quiet(self);
         self.hover_preview.dismiss_hard();
-        self.close_appearance();
+        self.close_appearance_picker();
         self.close_site_info();
         self.close_zoom_popover();
         self.close_nav_history();

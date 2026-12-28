@@ -502,7 +502,7 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, _in_private: bool) -> Str
             SearchTarget::Site(name) => (*name).to_string(),
         },
         BarScope::Command(cmd) => match cmd {
-            CommandScope::NewSpace => "New space".into(),
+            CommandScope::NewSpace => "New Space".into(),
             CommandScope::RenameSpace { .. } => "Rename Space".into(),
             CommandScope::NewKeptFolder => "New kept folder".into(),
             CommandScope::NewRegularFolder => "New regular folder".into(),
@@ -513,7 +513,7 @@ pub fn chip_label(scope: &BarScope, saved_query: &str, _in_private: bool) -> Str
             CommandScope::EndPrivate => "End private browsing".into(),
             CommandScope::Shelf => "Shelf".into(),
             CommandScope::Zoom => "Zoom".into(),
-            CommandScope::Spaces => "Switch space".into(),
+            CommandScope::Spaces => "Switch Space".into(),
             CommandScope::Extensions => "Extensions".into(),
             CommandScope::Settings => "Settings".into(),
             CommandScope::SettingEdit(key) => settings::find(key).map(|s| s.title).unwrap_or(key).into(),
@@ -540,18 +540,18 @@ pub fn field_label(scope: Option<&BarScope>, _in_private: bool) -> String {
             SearchTarget::Site(name) => format!("Search {name}"),
         },
         BarScope::Command(cmd) => match cmd {
-            CommandScope::NewSpace => "New space name".into(),
+            CommandScope::NewSpace => "New Space name".into(),
             CommandScope::RenameSpace { .. } => "Rename Space".into(),
             CommandScope::NewKeptFolder => "New kept folder name".into(),
             CommandScope::NewRegularFolder => "New regular folder name".into(),
             CommandScope::Appearance => "Filter colour or transparency".into(),
             CommandScope::SplitWith => "Filter tabs to open beside".into(),
             CommandScope::NewTabInSplit => "Address or search to open beside".into(),
-            CommandScope::MoveTab => "Filter space or tab move".into(),
+            CommandScope::MoveTab => "Filter Space or tab move".into(),
             CommandScope::EndPrivate => "Confirm ending private browsing".into(),
             CommandScope::Shelf => "Find on the shelf".into(),
             CommandScope::Zoom => "Filter zoom options".into(),
-            CommandScope::Spaces => "Filter spaces".into(),
+            CommandScope::Spaces => "Filter Spaces".into(),
             CommandScope::Extensions => "Filter extensions".into(),
             CommandScope::Settings => "Filter settings".into(),
             CommandScope::SettingEdit(key) => format!("Edit {}", settings::find(key).map(|s| s.title).unwrap_or(key)),
@@ -576,18 +576,18 @@ pub fn placeholder(scope: &BarScope, has_carried: bool) -> &'static str {
             SearchTarget::Site(_) => "Type your search…",
         },
         BarScope::Command(cmd) => match cmd {
-            CommandScope::NewSpace => "Name this space…",
+            CommandScope::NewSpace => "Name this Space…",
             CommandScope::RenameSpace { .. } => "Type a new Space name…",
             CommandScope::NewKeptFolder => "Name this kept folder…",
             CommandScope::NewRegularFolder => "Name this regular folder…",
             CommandScope::Appearance => "Colour, #hex, or transparency…",
             CommandScope::SplitWith => "Pick a tab to open beside…",
             CommandScope::NewTabInSplit => "Address or search to open beside…",
-            CommandScope::MoveTab => "Choose a space or tab action…",
+            CommandScope::MoveTab => "Choose a Space or tab action…",
             CommandScope::EndPrivate => "Press Enter to confirm, or Esc to cancel",
             CommandScope::Shelf => "Name, tab title or address…",
             CommandScope::Zoom => "Zoom in, out, or actual size…",
-            CommandScope::Spaces => "Filter spaces…",
+            CommandScope::Spaces => "Filter Spaces…",
             CommandScope::Extensions => "Pick an extension or manage…",
             CommandScope::Settings => "Filter any setting or key…",
             CommandScope::SettingEdit(key) => match settings::find(key).map(|s| s.kind) {
@@ -861,11 +861,11 @@ pub fn new_space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem>
     } else if trimmed {
         format!("Trimmed to {MAX_SPACE_NAME} characters")
     } else if duplicate {
-        format!("A space named “{name}” already exists")
+        format!("A Space named “{name}” already exists")
     } else {
-        "New space, with its own logins".into()
+        "New Space, with its own logins".into()
     };
-    vec![FollowupItem::new(Kind::Space, format!("Create space “{name}”"), subtitle, "Create", FollowupTarget::CreateSpace(name))]
+    vec![FollowupItem::new(Kind::Space, format!("Create Space “{name}”"), subtitle, "Create", FollowupTarget::CreateSpace(name))]
 }
 
 /// Builds the follow-up row for `CommandScope::RenameSpace`, aligning validation with Space
@@ -902,7 +902,7 @@ pub fn rename_space_followups(browser: &Browser, target: Option<SpaceId>, filter
     } else if trimmed {
         format!("Trimmed to {MAX_SPACE_NAME} characters")
     } else if duplicate {
-        format!("Another space is already named “{name}”")
+        format!("Another Space is already named “{name}”")
     } else {
         format!("Keeps tabs, folders, colour, and position")
     };
@@ -968,7 +968,7 @@ pub fn split_with_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem
         .map(|t| FollowupItem::new(Kind::Tab, t.label(), url::display(&t.url), "Open beside", FollowupTarget::SplitWithTab(t.id)))
         .collect();
     if rows.is_empty() {
-        let subtitle = "No other tabs in this space. Open a new page beside this one.";
+        let subtitle = "No other tabs in this Space. Open a new page beside this one.";
         rows.push(FollowupItem::command("New tab in split", subtitle, "Open", FollowupTarget::Action(Action::NewTabInSplit)));
         return rows;
     }
@@ -1019,7 +1019,7 @@ pub fn space_followups(browser: &Browser, filter: &str) -> Vec<FollowupItem> {
             FollowupItem::new(Kind::Space, s.name.clone(), subtitle, if here { "Current" } else { "Switch" }, FollowupTarget::Space(s.id))
         })
         .collect();
-    rows.push(action_row(Action::NewSpace, "Create a new space", "Create"));
+    rows.push(action_row(Action::NewSpace, "Create a new Space", "Create"));
     filter_followups(rows, filter)
 }
 
@@ -1199,7 +1199,7 @@ pub fn folder_scope_followups(browser: &Browser, fid: FolderId, filter: &str) ->
         rows.push(act(Action::SplitInFolder, "Two of its pages side by side".into(), "Split"));
     }
     rows.push(act(Action::DuplicateFolder, format!("A copy of “{}”", f.name), "Duplicate"));
-    rows.push(act(Action::FolderColour, "Its space’s colour, a palette colour, or #hex".into(), "Pick"));
+    rows.push(act(Action::FolderColour, "Its Space’s colour, a palette colour, or #hex".into(), "Pick"));
     if open > 0 {
         let sub = if kept { "Pages close, links stay" } else { "Pages close, the folder stays" };
         rows.push(act(Action::CloseFolderTabs, sub.into(), "Close"));

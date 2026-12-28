@@ -113,6 +113,7 @@ stroke!(GLASS_MEDIUM, "glass-medium", r#"<rect x="4.5" y="4.5" width="15" height
 stroke!(GLASS_HIGH, "glass-high", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3" stroke-dasharray="2.6 2.2"/><path d="M8 10.5l4-4M8 15.5l8-8M13 16.5l3-3"/>"#);
 stroke!(TRASH, "trash", r#"<path d="M4.5 7h15"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/><path d="M6.5 7l1 11.8A1.8 1.8 0 0 0 9.3 20.5h5.4a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/>"#);
 stroke!(ARCHIVE, "archive", r#"<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>"#);
+stroke!(SHELF, "shelf", r#"<path d="M3.5 19.5h17M6 5v11M10 5v11M13.6 5.8l3.5 10.2"/>"#);
 stroke!(ZOOM_IN, "zoom-in", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5M11 8.5v5"/>"#);
 stroke!(ZOOM_OUT, "zoom-out", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><path d="M8.5 11h5"/>"#);
 stroke!(ZOOM_RESET, "zoom-reset", r#"<circle cx="11" cy="11" r="6.2"/><path d="M15.6 15.6L20 20"/><circle cx="11" cy="11" r="1.4" fill="currentColor" stroke="none"/>"#);
@@ -210,6 +211,7 @@ pub static ALL: &[(&str, &Icon)] = &[
     ("GLASS_HIGH", &GLASS_HIGH),
     ("TRASH", &TRASH),
     ("ARCHIVE", &ARCHIVE),
+    ("SHELF", &SHELF),
     ("ZOOM_IN", &ZOOM_IN),
     ("ZOOM_OUT", &ZOOM_OUT),
     ("ZOOM_RESET", &ZOOM_RESET),

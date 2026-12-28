@@ -75,6 +75,14 @@ pub fn click_point(rt: &mut Runtime<State>, x: f32, y: f32) {
     rt.frame(1.0 / 60.0);
 }
 
+/// Moves the clock on, so that the next click is no second half of a double click.
+pub fn a_while_later(rt: &mut Runtime<State>) {
+    use std::cell::Cell;
+    thread_local!(static CLOCK: Cell<f64> = const { Cell::new(1.0) });
+    CLOCK.set(CLOCK.get() + 2.0);
+    rt.frame(CLOCK.get());
+}
+
 pub fn right_click_key(rt: &mut Runtime<State>, key: &str) {
     let r = rect_of(rt, key).unwrap_or_else(|| panic!("missing element {key:?}"));
     let x = r[0] + r[2] * 0.5;

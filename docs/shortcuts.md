@@ -24,6 +24,7 @@ Every shortcut can be rebound or cleared in **Settings → Shortcuts (`⌘,`)** 
 | `⌘D` / `⌃D` | Keep the tab / keep its folder (press again to stop keeping) |
 | `⌃W` / `⇧⌘W` | Let go of the tab's folder, with Undo / let go of the Space, asking first |
 | `⌘1`…`⌘8`, `⌘9` | With the bar closed: jump to tab *n* (`⌘9` jumps to the last tab. A split counts as one, press again for its other side. Tabs in a closed folder, or in one an agent works in, are skipped. Hold `⌘` to see the numbers) |
+| `1`…`6` | On the start screen: open the recent page with that number, or go to its tab |
 | `⌃Tab` / `⌃⇧Tab`, `⌃⌘↓` / `⌃⌘↑` | Next / previous tab |
 | `⌥⇧⌘↓` / `⌥⇧⌘↑` | Move tab down / up |
 | `⌃⌘→` / `⌃⌘←` | Next / previous Space (or two-finger swipe on the sidebar, above the Space dots) |

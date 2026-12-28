@@ -226,7 +226,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar.query = rune::TextEdit::new("rust async");
         s.bar.last_len = s.bar.query.text.len();
     }),
-    // Command follow-up after pressing Tab on "New space" (name input).
+    // Command follow-up after pressing Tab on "New Space" (name input).
     ("bar-scope-new-space", |s| {
         s.bar.open = true;
         s.bar_inline = true;
@@ -499,12 +499,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.mode = state::BarMode::SplitWith;
     }),
+    // A Space with no tab open: the start screen, with the pages visited there.
     ("start", |s| {
-        // A space with no tabs: the start screen.
-        if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
-            let _ = s.b.switch_space(id);
-        }
+        start_visits(s);
+        go_empty_space(s);
     }),
+    // The same in a Space where nothing was visited yet.
+    ("start-new", go_empty_space),
     // ---- Find -----------------------------------------------------------------------------------
     ("find", |s| {
         s.bar.open = true;
@@ -858,48 +859,53 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.sidebar = false;
         s.sidebar_shown = 0.45;
     }),
-    // ---- Appearance & space colour --------------------------------------------------------------
-    // The palette button's panel: the space's colour and the transparency.
-    ("appearance", |s| {
-        s.appearance_open = true;
+    // ---- A Space's menu & its colour -------------------------------------------------------------
+    // A click on the Space's name: everything to do with the Space, in one menu.
+    ("space-menu", |s| demo_space_menu(s, false)),
+    // The same from the keyboard, the keys on a swatch.
+    ("space-menu-keys", |s| {
+        demo_space_menu(s, true);
+        if let Some(m) = &mut s.tab_menu {
+            m.keys = ListKeys::on(1);
+            m.swatch = 3;
+        }
     }),
-    // Inline custom colour picker open with a transient custom preview draft.
-    ("appearance-custom", |s| {
-        s.appearance_open = true;
+    // The custom colour picker open in it, with a draft the window already shows.
+    ("space-menu-custom", |s| {
+        demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         s.appearance.picked.set_hsv(217.0, 0.43, 0.91);
     }),
-    // Inline custom picker open after clicking a recommended swatch (Pink): stays open, synced.
-    ("appearance-preset-open", |s| {
-        s.appearance_open = true;
-        s.appearance.open_for(s.b.active_space, "#C8C8C8");
+    // The picker after a click on a swatch (Pink): it stays open, on that colour.
+    ("space-menu-preset-open", |s| {
+        demo_space_menu(s, false);
         let pink = s.theme.space_color(1).to_string();
-        s.appearance.preview(s.b.active_space, &pink);
+        s.appearance.open_for(s.b.active_space, &pink);
     }),
-    // Inline custom picker showing inline hex validation error.
-    ("appearance-error", |s| {
-        s.appearance_open = true;
+    // What was typed in the picker is no colour.
+    ("space-menu-error", |s| {
+        demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         s.appearance.picked.typed = rune::TextEdit::new("#12");
         s.appearance.picked.error = true;
     }),
-    // Right-side sidebar with the inline custom colour picker open.
-    ("appearance-right", |s| {
+    // The sidebar on the right, the picker open.
+    ("space-menu-right", |s| {
         s.config.sidebar.side = "right".into();
-        s.appearance_open = true;
+        demo_space_menu(s, false);
         s.appearance.open_for(s.b.active_space, "#C8C8C8");
         s.appearance.picked.set_hsv(152.0, 0.36, 0.86);
     }),
-    // The appearance panel inside private browsing: swatches hidden, only transparency shown.
-    ("appearance-private", |s| {
+    // The private Space's name: its menu has the one way out.
+    ("space-menu-private", |s| {
         demo_private(s);
-        s.appearance_open = true;
+        demo_space_menu(s, false);
     }),
-    // A space in a colour of its own, the panel open on it.
+    // A Space in a colour of its own, its menu open.
     ("colour-own", |s| {
         let id = s.b.active_space;
         s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
-        s.appearance_open = true;
+        demo_space_menu(s, false);
     }),
     // The second space: its palette colour washes the frame.
     ("work", |s| {
@@ -976,6 +982,15 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         demo_extensions(s);
         s.sidebar = false;
         s.sidebar_shown = 0.0;
+    }),
+    // The Space's name in the strip opens the same menu.
+    ("no-sidebar-space-menu", |s| {
+        let work = s.b.spaces[1].id;
+        s.b.switch_space(work).unwrap();
+        s.sidebar = false;
+        s.sidebar_shown = 0.0;
+        s.bar_inline = true;
+        s.open_space_menu_at(work, [165.0, 6.0, 74.0, 27.0], tab_menu::STRIP_SPACE, false);
     }),
     // The window in macOS full screen: its three buttons are Lointain's own.
     ("full-screen", |s| s.full_screen_scene = true),
@@ -2825,21 +2840,6 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         ed.focused = true;
         s.renaming = Some((sp, ed));
     }),
-    // Right-click Space header context menu showing Rename Space alongside folder & let go actions.
-    ("space-rename-menu", |s| {
-        s.bar_inline = true;
-        s.tab_menu = Some(tab_menu::TabMenu {
-            target: tab_menu::MenuTarget::Sidebar(None),
-            tab: lointain_core::TabId(0),
-            section: tab_menu::Section::Root,
-            keys: ListKeys::on(0),
-            anchor: [10.0, 102.0, 232.0, 22.0],
-            return_key: "space-name".into(),
-            keyboard: false,
-            blurred: None,
-            pointer_pos: None,
-        });
-    }),
     // Command bar Rename Space scope with prefilled/typed new name.
     ("space-rename-bar", |s| {
         let sp = s.b.active_space;
@@ -2957,36 +2957,36 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let extra = s.b.new_tab(priv_id, "https://private.example/draft").unwrap();
         s.close(extra);
     }),
-    // Right-click active Space dot context menu (Rename Space, Change colour, Let go of Space…).
+    // Right-click active Space dot context menu (its whole menu).
     ("space-context-dot", |s| {
         s.bar_inline = true;
         let sp = s.b.active_space;
-        s.open_space_menu_at(sp, [10.0, 982.0, 28.0, 28.0], format!("space-{}", sp.0), false);
+        s.open_space_menu_at(sp, [10.0, 820.0, 28.0, 28.0], format!("space-{}", sp.0), false);
     }),
     // Right-click background Space dot context menu targeting Work while Personal stays active.
     ("space-context-bg-dot", |s| {
         s.bar_inline = true;
         let work = s.b.spaces[1].id;
-        s.open_space_menu_at(work, [42.0, 982.0, 28.0, 28.0], format!("space-{}", work.0), false);
+        s.open_space_menu_at(work, [42.0, 820.0, 28.0, 28.0], format!("space-{}", work.0), false);
     }),
     // Right-click the private Space's dot, inside it: one way out, on the key that lets a Space go.
     ("space-context-private-dot", |s| {
         demo_private(s);
         s.bar_inline = true;
         let sp = s.b.active_space;
-        s.open_space_menu_at(sp, [106.0, 982.0, 28.0, 28.0], format!("space-{}", sp.0), false);
+        s.open_space_menu_at(sp, [106.0, 820.0, 28.0, 28.0], format!("space-{}", sp.0), false);
     }),
     // ⇧⌘W in private browsing: ending it is asked like letting any Space go.
     ("confirm-end-private", |s| {
         demo_private(s);
         s.confirm = Some(confirm::SpaceConfirm::EndPrivate { return_focus: None });
     }),
-    // Persistent Appearance picker opened for background Space Work without switching off Personal.
+    // The colour picker in the menu of Work, a Space in the background: Personal keeps its colour.
     ("space-context-bg-colour", |s| {
         s.bar_inline = true;
         let work = s.b.spaces[1].id;
-        s.appearance_space = Some(work);
-        s.appearance_open = true;
+        s.open_space_menu_at(work, [42.0, 820.0, 28.0, 28.0], format!("space-{}", work.0), false);
+        s.appearance.open_for(work, "#6E9AE8");
     }),
     // ---- Empty states & duplicate tabs ----------------------------------------------------------
     // Expanded empty Kept folder showing the subtle "Drag tabs here" drop hint.
@@ -4183,6 +4183,13 @@ fn demo_tab_search(s: &mut State, sel: usize) {
     s.bar.sel = sel;
 }
 
+/// The menu of the Space on screen, opened from its name.
+fn demo_space_menu(s: &mut State, keyboard: bool) {
+    s.bar_inline = true;
+    let (key, y, h) = if s.b.in_private() { ("private-name", 88.0, 34.0) } else { ("space-name", 93.0, 22.0) };
+    s.open_space_menu_at(s.b.active_space, [10.0, y, 232.0, h], key, keyboard);
+}
+
 /// A private session with three pages, the second one active.
 fn demo_private(s: &mut State) {
     let (p, _) = s.b.open_private("Private");
@@ -4334,4 +4341,31 @@ fn demo_downloads_showcase(s: &mut State, private: bool) {
 fn demo_crash(s: &mut State) {
     s.bar_inline = true;
     s.reports.card = Some(report::Card::demo_crash());
+}
+
+/// Switches to the demo's Space with no tabs.
+fn go_empty_space(s: &mut State) {
+    if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
+        let _ = s.b.switch_space(id);
+    }
+}
+
+/// Pages visited in the demo's empty Space, and one in Work.
+pub(crate) fn start_visits(s: &mut State) {
+    let visits = [
+        ("Reading", "https://en.wikipedia.org/wiki/Alta_Via_1", "Alta Via 1 - Wikipedia"),
+        ("Reading", "https://www.are.na/block/2041", "Paper and ink, a channel"),
+        ("Reading", "https://craigmod.com/essays/walking/", "Walking as a platform"),
+        ("Reading", "https://doc.rust-lang.org/book/", "The Rust Programming Language"),
+        ("Work", "https://linear.app/roadmap", "Roadmap for the spring"),
+        ("Reading", "https://fieldwork.press/dolomites", "The Dolomites, hut to hut in eleven days with a tent"),
+        ("Reading", "https://news.ycombinator.com/", "Hacker News"),
+    ];
+    let mut store = crate::history_store::HistoryStore::in_memory(&[]);
+    for (i, (space, url, title)) in visits.into_iter().enumerate() {
+        if let Some(sp) = s.b.spaces.iter().find(|sp| sp.name == space) {
+            store.add_visit(url, title, 1_800_000_000 + i as u64 * 600, sp.jar);
+        }
+    }
+    s.use_history(store);
 }

@@ -1490,16 +1490,6 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.close_downloads_drawer(tx);
         return true;
     }
-    if ev.key == rune::Key::Escape && s.appearance_open {
-        if s.appearance.open {
-            appearance::Place::Panel.cancel(s, tx);
-        } else {
-            s.close_appearance();
-            tx.focus("appearance-button", true);
-        }
-        tx.animated();
-        return true;
-    }
     if ev.key == rune::Key::Escape && s.copy_hint.is_active() {
         let was_visible = s.copy_hint.dismiss_escape();
         if was_visible {
@@ -1573,7 +1563,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let key = keys::Key::Char(char::from(b'0' + n as u8));
         (m.cmd && !m.shift).then_some(keys::Chord { cmd: true, ctrl: m.ctrl, alt: m.alt, shift: false, key })
     };
-    let Some(id) = chord_of(ev).and_then(bound).or_else(|| by_place().and_then(bound)) else { return false };
+    let Some(id) = chord_of(ev).and_then(bound).or_else(|| by_place().and_then(bound)) else { return start::on_key(s, ev, tx) };
     // A page-first key belongs to the text field it is typed in, as to a page's (⌃D deletes
     // forward): nothing of Lointain's runs while someone types.
     if keys::page_first(&id) && tx.text_focused() {

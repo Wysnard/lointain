@@ -525,38 +525,37 @@ pub fn jar_owner(space: &str) -> String {
     format!("{space}\u{2019}s logins")
 }
 
-/// The quiet line that says a Space keeps its own logins (the Space panel).
+/// The quiet line that says a Space keeps its own logins, in its menu.
 pub fn jar_line(space: &str) -> String {
     format!("{space} keeps its own cookies and site data. Other Spaces sign in on their own.")
 }
 
-/// The Space panel's logins group: "Logins", the quiet line naming the Space, and a "Reset…"
-/// button, which lists what goes and asks before it resets the Space's logins and site data.
-pub fn logins_group(l: &Look, sp: &Space) -> El {
+/// The logins of a Space, in its menu: "Logins", a "Reset…" button, which lists what goes and asks
+/// before it resets them, and the quiet line that says they are this Space's alone. `lit`: the keys
+/// are on it.
+pub fn logins_group(l: &Look, c: &lointain_ui::menu::Colors, sp: &Space, lit: bool) -> El {
     let space = sp.id;
-    let sign_out = Button::new(l, "Reset…")
+    let mut reset = Button::new(l, "Reset…")
         .small()
-        .press(move |s: &mut State, tx: &mut rune::Tx| {
-            // The panel closes under the dialog: the keys go back to the button that opens it.
-            s.open_sign_out_space_popup(space, Some("appearance-button".into()), tx);
-        })
+        .press(move |s: &mut State, tx: &mut rune::Tx| s.run_tab_menu_action(crate::tab_menu::Action::ResetLogins(space), tx))
         .label(format!("Reset {}’s logins and site data", sp.name))
-        .key("appearance-sign-out");
+        .key("space-logins-reset");
+    if lit {
+        reset = reset.outline(2.0, 2.0, l.accent);
+    }
     let head = row()
-        .key("appearance-logins-head")
         .w_full()
-        .px(2.0)
-        .gap(6.0)
+        .gap(10.0)
         .center_y()
-        .child(icon(&icons::COOKIE, 13.0).color(l.muted).shrink_by(0.0))
-        .child(text("Logins").key("appearance-logins").font(l.font(12.5, 580.0).tracking(-0.015 * 12.5)).color(l.ink).truncate().grow(1.0).min_w(0.0))
-        .child(sign_out);
+        .child(icon(&icons::COOKIE, 15.0).color(c.muted).shrink_by(0.0))
+        .child(text("Logins").font(l.font(12.5, 450.0)).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(reset);
     col()
-        .key("appearance-logins-group")
+        .key("space-logins")
         .w_full()
         .gap(5.0)
         .child(head)
-        .child(text(jar_line(&sp.name)).key("appearance-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(l.muted).wrap().w_full().px(2.0))
+        .child(text(jar_line(&sp.name)).key("space-logins-line").font(l.font(10.5, 450.0).lh(14.0)).color(c.muted).wrap().w_full())
 }
 
 #[cfg(test)]

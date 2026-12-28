@@ -229,7 +229,7 @@ impl State {
     /// Opens or focuses the Settings tab (`lointain://settings`) in the current space; if it is
     /// already the active tab, closes it cleanly.
     pub fn open_settings(&mut self) {
-        self.close_appearance();
+        self.close_appearance_picker();
         self.settings.colour_space = None;
         let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
         if let Some(existing) = existing {
@@ -247,7 +247,7 @@ impl State {
     /// Opens or focuses the Settings tab (`lointain://settings`) in the current space and
     /// navigates directly to `section` (never toggling the tab closed if it is already active).
     pub fn open_settings_section(&mut self, section: Section) {
-        self.close_appearance();
+        self.close_appearance_picker();
         self.settings.colour_space = None;
         self.settings.section = section;
         if section != Section::General {
@@ -1826,13 +1826,13 @@ mod tests {
         rt.state.settings.search = TextEdit::new("downloads");
         assert_eq!(appearance::preview_colour(&rt.state), None, "a search that hides the picker hides its draft");
         rt.state.settings.search = TextEdit::new("");
-        // The panel's picker takes over: one draft at a time.
-        rt.click("appearance-button");
+        // The picker in the Space's menu takes over: one draft at a time.
+        rt.click("space-name");
         rt.frame(1.2);
         rt.click("swatch-own");
         rt.frame(1.2);
         assert!(rt.state.appearance.open && !rt.state.settings.picker.open);
-        rt.update(|s, _| _ = s.close_appearance());
+        rt.update(|s, tx| s.close_tab_menu(tx, false));
         rt.frame(1.2);
         rt.click("settings-swatch-own");
         rt.frame(1.2);

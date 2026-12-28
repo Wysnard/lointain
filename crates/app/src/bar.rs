@@ -914,7 +914,7 @@ fn scope_chip(s: &State, l: &Look, look_key: u64, scope: &BarScope, parts: BarPa
     memo("scope-chip", chip_key, || {
         let lead = match scope {
             BarScope::Space(_) | BarScope::Folder(_) => ScopeLead::Dot(space_dot.unwrap_or(l.muted)),
-            BarScope::Command(CommandScope::Shelf) => ScopeLead::Place(&icons::ARCHIVE),
+            BarScope::Command(CommandScope::Shelf) => ScopeLead::Place(&icons::SHELF),
             BarScope::SearchPicker => ScopeLead::Picker { words: !saved_empty },
             BarScope::SearchQuery { target } => ScopeLead::Search(match target {
                 SearchTarget::Split => Some(icon(&icons::SPLIT, 15.0).color(tone.ink)),

@@ -1,15 +1,20 @@
 //! Air Refined atmospheric start screen: bottom-anchored alpine horizon over white, keeping
-//! the native Space title, "Go anywhere" command bar pill, recent pages, and all interactions.
+//! the native Space title, "Go anywhere" command bar pill, the pages last visited in this Space
+//! ([`State::recents`]) with the digits that open them, and all interactions.
 //!
 //! Cut: drop this file, `pub mod start;` in `lib.rs`, and the single call in `view::single_card`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 
-use lointain_core::url;
+use lointain_core::history::host_label;
+use lointain_core::{TabId, duplicate, url};
 use lointain_ui::labels::Dot;
-use rune::{Cursor, El, ImageCache, Pixels, SurfaceFit, col, el, icon, row, text};
+use lointain_ui::result_row::ResultRow;
+use rune::{Cursor, El, ImageCache, Key, KeyEvent, Pixels, SurfaceFit, Tx, col, el, icon, row, text};
 
+use crate::history::site_glyph;
+use crate::history_store::Recent;
 use crate::icons;
 use crate::look::Look;
 use crate::state::{BarMode, State};
@@ -230,34 +235,14 @@ fn view_with_horizon<'a>(
         .fill(l.wash(0.06))
         .hover_fill(l.wash(0.10))
         .cursor(Cursor::Pointer)
+        .role("button")
+        .label("Go anywhere")
+        .focusable(true).press_on_return()
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 17.0).color(l.muted))
         .child(text("Go anywhere").font(l.body()).color(l.muted))
         .child(el().w(40.0))
         .child(lointain_ui::sidebar::chord(l, &s.keymap.hint("bar.open")));
-
-    let mut recent = row().key("start-recents").gap(8.0).flex_wrap().justify_center().max_w(560.0);
-    let mut hist = s.history.clone();
-    hist.sort_by_key(|h| std::cmp::Reverse(h.last));
-    // Only pages that loaded (they have a title): a failed address is no place to go back to.
-    for h in hist.into_iter().filter(|h| !h.title.is_empty()).take(6) {
-        let u = h.url.clone();
-        let label = if h.title.is_empty() { url::display(&h.url) } else { h.title.clone() };
-        recent = recent.child(
-            row()
-                .h(30.0)
-                .px(12.0)
-                .center_y()
-                .radius(15.0)
-                .fill(l.page)
-                .border(1.0, l.line)
-                .hover_fill(l.wash(0.06))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut State| s.open_tab(&u))
-                .child(text(label).font(l.small()).color(l.muted).truncate().max_w(220.0)),
-        );
-    }
-
     // Gentle upward optical lift (up to 48pt padding-bottom -> 24pt center shift, matching the
     // approved reference's `-mt-12`) so the controls rest calmly above the lower mist.
     let lift = if card_h.is_finite() && card_h > 0.0 { (card_h * 0.06).min(48.0) } else { 0.0 };
@@ -286,8 +271,66 @@ fn view_with_horizon<'a>(
                 }
             })
             .child(hint)
-            .child(recent),
+            .children(recents(s, l)),
     )
+}
+
+/// The key of the `n`th recent page, from 1.
+fn recent_key(n: usize) -> String {
+    format!("start-recent-{n}")
+}
+
+/// The tab of this Space that has `url` open.
+fn open_here(s: &State, url: &str) -> Option<TabId> {
+    duplicate::matching_open_tabs(&s.b, url).into_iter().find(|t| t.space == s.b.active_space).map(|t| t.id)
+}
+
+/// Goes to a recent page: to its tab when it is open in this Space, else in a new one.
+fn go(s: &mut State, url: &str) {
+    match open_here(s, url) {
+        Some(tab) => s.select(tab),
+        None => s.open_tab(url),
+    }
+}
+
+/// 1 to 6, with nothing held, open the recent page that wears the number. ⌘1 to ⌘9 stay the
+/// tabs': a Space can show this screen and have pins and kept links.
+pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let m = ev.mods;
+    let covered = s.bar.open || s.confirm.is_some() || s.tab_menu.is_some() || s.page_menu.is_some();
+    if m.cmd || m.ctrl || m.alt || covered || s.b.current().active.is_some() || tx.text_focused() {
+        return false;
+    }
+    let Key::Text(typed) = &ev.key else { return false };
+    // On a layout whose digits need shift (AZERTY), by where the key sits.
+    let digit = typed.parse().ok().or_else(|| crate::bar_numbers::physical_digit(tx).filter(|_| !m.shift));
+    let Some(url) = digit.and_then(|n: usize| s.recents().get(n.checked_sub(1)?)).map(|r| r.url.clone()) else { return false };
+    if !tx.key_repeat() {
+        go(s, &url);
+        tx.animated();
+    }
+    true
+}
+
+/// The pages last visited in this Space, in the command bar's rows. Nothing before the first one.
+fn recents(s: &State, l: &Look) -> Option<El> {
+    let line = |(n, r): (usize, &Recent)| {
+        let host = url::host(&r.url).unwrap_or_default();
+        let line = ResultRow::new(l, r.title.clone()).height(38.0);
+        let note = open_here(s, &r.url).map(|_| "Switch to tab");
+        let to = r.url.clone();
+        line.face([line.lead(site_glyph(s, &host, 18.0)), line.words(&host_label(&r.url)), line.note(note), line.keys(&n.to_string())])
+            .key(recent_key(n))
+            .role("button")
+            .label(r.title.clone())
+            .shortcut_hint(n.to_string())
+            .focusable(true)
+            .press_on_return()
+            .hover_fill(l.wash(0.05))
+            .on_press(move |s: &mut State| go(s, &to))
+    };
+    let rows: Vec<El> = (1..).zip(s.recents()).map(line).collect();
+    (!rows.is_empty()).then(|| col().key("start-recents").w_full().max_w(480.0).children(rows))
 }
 
 #[cfg(test)]
@@ -369,6 +412,7 @@ mod tests {
         } else if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
             let _ = s.b.switch_space(id);
         }
+        crate::scenes::start_visits(&mut s);
         s.bar_inline = true;
         s
     }

@@ -441,7 +441,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
 
     // Dismiss competing transient popovers so overlays never stack.
     s.dismiss_tab_menu_quiet();
-    s.close_appearance();
+    s.close_appearance_picker();
     s.close_site_info();
     s.close_zoom_popover();
     s.private_info_open = false;
