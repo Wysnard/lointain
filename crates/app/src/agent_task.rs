@@ -351,6 +351,9 @@ fn ask_in(s: &mut State, sp: SpaceId, words: &str, clock: f64) -> Option<FolderI
 
 /// Runs the task of a handed-back folder again with `other`, this task only.
 pub fn run_instead(s: &mut State, fid: FolderId, other: Provider, clock: f64) -> bool {
+    // Of folders that are gone nothing is kept.
+    let b = &s.b;
+    s.tasks.instead.retain(|f, _| b.folder_space(*f).is_some());
     let before = s.tasks.instead.insert(fid, (other, s.config.agents.program.clone()));
     let runs = run_again(s, fid, clock);
     if runs {

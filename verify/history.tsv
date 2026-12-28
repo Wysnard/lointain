@@ -7146,3 +7146,13 @@ ts	id	event	commit	hash	note	result
 2026-12-28T15:25:50Z	codex-lock	sync	d1040d0a	96c27146b80f92fb	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
 2026-12-28T15:25:50Z	claude-lock	run	d1040d0a	394dd4f53c3fa5f8	exit 0, 0.2 s	holds
 2026-12-28T15:25:50Z	claude-lock	sync	d1040d0a	394dd4f53c3fa5f8	Read the change after review round 2: the other agent is offered whenever the trouble is the first one's own; the promise holds and its check was run after it	holds
+2026-12-28T15:36:44Z	agent-choice	run	6e8e6877	21f2917cc5f6d601	exit 0, 6.6 s	holds
+2026-12-28T15:36:50Z	agent-choice	sync	6e8e6877	21f2917cc5f6d601	Read the change after review round 3: names on the card, the bar row, a map cleaned; no effect on the promise, and its check was run after it	holds
+2026-12-28T15:36:50Z	task-words	run	6e8e6877	9272b9d6170afdb5	exit 0, 0.2 s	holds
+2026-12-28T15:36:51Z	task-words	sync	6e8e6877	9272b9d6170afdb5	Read the change after review round 3: names on the card, the bar row, a map cleaned; no effect on the promise, and its check was run after it	holds
+2026-12-28T15:36:51Z	agent-words-kept	run	6e8e6877	5018ab56d1894641	exit 0, 16.4 s	holds
+2026-12-28T15:37:07Z	agent-words-kept	sync	6e8e6877	5018ab56d1894641	Read the change after review round 3: names on the card, the bar row, a map cleaned; no effect on the promise, and its check was run after it	holds
+2026-12-28T15:37:07Z	task-process	run	6e8e6877	d33653ed9c4554a4	exit 0, 8.6 s	holds
+2026-12-28T15:37:16Z	task-process	sync	6e8e6877	d33653ed9c4554a4	Read the change after review round 3: names on the card, the bar row, a map cleaned; no effect on the promise, and its check was run after it	holds
+2026-12-28T15:37:16Z	codex-lock	run	6e8e6877	96c27146b80f92fb	exit 0, 0.2 s	holds
+2026-12-28T15:37:16Z	codex-lock	sync	6e8e6877	96c27146b80f92fb	Read the change after review round 3: names on the card, the bar row, a map cleaned; no effect on the promise, and its check was run after it	holds

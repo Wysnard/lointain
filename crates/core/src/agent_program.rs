@@ -101,6 +101,16 @@ pub fn next_step(outcome: Outcome, agent: Option<Provider>) -> &'static str {
     }
 }
 
+/// What happened, as `Outcome::line` says it. With both agents on this Mac the one it happened to is
+/// named: "your agent" could be either, and the card offers the other by name.
+pub fn what_happened(outcome: Outcome, agent: Option<Provider>, both: bool) -> String {
+    let line = outcome.line();
+    match agent.filter(|_| both) {
+        Some(a) => line.replace("Your agent", a.name()).replace("your agent", a.name()),
+        None => line.into(),
+    }
+}
+
 // ---- Finding the program ------------------------------------------------------------------------
 
 /// The places `agent`'s program may be, in order: the search path, then where its installers put

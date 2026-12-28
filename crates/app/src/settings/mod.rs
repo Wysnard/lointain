@@ -1229,6 +1229,13 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     let has_dot = ql.contains('.');
     let word_count = ql.split_whitespace().count();
     if !explicit_prefix && !has_dot && word_count < 2 {
+        // One word finds no setting, but for the agents' own names: whoever wants Codex types that.
+        // It opens the choice and never makes it, so Return still searches for the word.
+        if ["agent", "codex", "claude"].contains(&&*ql)
+            && let Some(spec) = find("agents.program")
+        {
+            out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(&s.config, spec)), keywords: format!("agent codex claude {q}") });
+        }
         return out;
     }
 

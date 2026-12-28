@@ -14,6 +14,7 @@ use lointain::state::State;
 use lointain_core::agent_row::{Provider, Verb};
 use lointain_core::agent_task::Outcome;
 use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
+use lointain_core::commands::Target;
 use lointain_core::toast::ToastAction;
 use lointain_core::{FolderId, Section, TabId};
 use rune::{Key, Mods, Runtime};
@@ -1440,6 +1441,21 @@ fn a_task_goes_to_the_chosen_agent_and_wears_its_mark_everywhere() {
         // Run again is a new start: it goes to the one chosen now.
         click(&mut rt, "agent-again");
         assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent.other()));
+    }
+}
+
+/// The choice is found by the names a person would type, and Return still searches for the word.
+#[test]
+fn the_bar_finds_the_choice_by_the_agents_names() {
+    for word in ["agent", "codex", "Claude"] {
+        let mut rt = run_scene("bar-empty", STANDARD, |_| {});
+        type_text(&mut rt, word);
+        frames(&mut rt, 3);
+        let rows = rt.state.results();
+        assert!(rows.iter().any(|i| i.target == Target::Mod("setting:open:agents.program".into())), "{word}: {:?}", rows.iter().map(|i| &i.title).collect::<Vec<_>>());
+        press(&mut rt, Key::Enter);
+        frames(&mut rt, 3);
+        assert!(!rt.state.bar.open && rt.state.config.agents.program == "auto", "{word}: Return is a search");
     }
 }
 

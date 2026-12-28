@@ -130,6 +130,17 @@ fn the_chosen_agent_is_used_and_with_none_chosen_the_first_on_this_mac() {
 }
 
 #[test]
+fn with_both_agents_here_the_words_say_which_it_was() {
+    assert_eq!(what_happened(Outcome::NotSignedIn, Some(Provider::Claude), true), "Claude Code is not signed in.");
+    assert_eq!(what_happened(Outcome::Busy, Some(Provider::Codex), true), "Codex’s server is busy.");
+    for o in Outcome::ALL {
+        assert_eq!(what_happened(o, Some(Provider::Codex), false), o.line());
+        assert_eq!(what_happened(o, None, true), o.line());
+        assert!(!what_happened(o, Some(Provider::Codex), true).to_lowercase().contains("your agent"), "{o:?}");
+    }
+}
+
+#[test]
 fn each_agent_is_known_by_its_key_and_its_name_and_told_its_own_way_to_update() {
     for p in Provider::ALL {
         assert_eq!(Provider::from_key(p.key()), Some(p));
