@@ -10,6 +10,7 @@ pub mod agent_run;
 pub mod agent_task;
 pub mod bookmark_import;
 pub mod agent_setup;
+pub mod chatgpt;
 pub mod claude_code;
 pub mod codex;
 pub mod cli;

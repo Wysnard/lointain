@@ -1054,7 +1054,7 @@ note = "Each Space keeps its own logins. Reset signs one of them out everywhere.
 name = "Agent"
 scene = "settings-agent"
 mark = "settings-content"
-note = "Claude Code or Codex, whether it is here and signed in, the keys that hand it a task, and what it may do, asks about and cannot reach."
+note = "Claude Code or Codex, whether it is here and signed in, the ChatGPT account Codex can run on, the keys that hand it a task, and what it may do, asks about and cannot reach."
 
 [[journey.row.step]]
 name = "Shortcuts"
@@ -1312,7 +1312,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "full-screen" = ["full-screen-no-sidebar", "full-screen-right", "full-screen-private"]
 "settings-general" = ["sidebar-right", "settings-downloads"]
 "settings-search" = ["settings-field-error"]
-"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex", "settings-agent-codex-install"]
+"settings-agent" = ["settings-agent-sign-in", "settings-agent-install", "settings-agent-looking", "settings-agent-waiting", "settings-agent-unsure", "settings-agent-trouble", "settings-agent-private", "settings-agent-off", "settings-agent-codex", "settings-agent-codex-install", "settings-agent-chatgpt", "settings-agent-chatgpt-signing-in", "settings-agent-chatgpt-ended", "settings-agent-chatgpt-again"]
 "settings-spaces" = ["settings-logins"]
 "bar-setting-edit" = ["bar-setting-search"]
 "bar-colour" = ["bar-colour-list", "bar-scope-colour"]

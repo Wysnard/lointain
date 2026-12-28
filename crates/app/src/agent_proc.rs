@@ -25,6 +25,8 @@ use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::{self, Event, Stream};
 use lointain_core::codex::{self, Do, Session};
 
+use crate::chatgpt;
+
 /// Set in every process of one task, so that one that left its group is still found.
 const MARKER: &str = "LOINTAIN_TASK";
 /// How long the agent may take to say whether it is signed in.
@@ -49,6 +51,8 @@ pub struct Job {
     pub token: String,
     /// The person's words.
     pub task: String,
+    /// Codex runs on the ChatGPT account connected in the profile `home`, asked for here.
+    pub plan: Option<chatgpt::Server>,
 }
 
 /// What the thread tells the app.
@@ -645,11 +649,56 @@ fn converse(mut session: Session, codex: Command, tools: Option<Command>, limit:
     Ok(())
 }
 
-/// `codex app-server` for one task or one look.
-fn codex_command(program: &Path, dir: &RunDir, marker: &str) -> Command {
-    let mut env = codex::env(program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
+/// `codex app-server` for one task or one look, on its own sign-in or on `plan`'s token.
+fn codex_command(program: &Path, dir: &RunDir, marker: &str, plan: Option<&Plan>) -> Command {
+    let (var, tmp) = (|k: &str| std::env::var(k).ok(), dir.0.join("tmp"));
+    let (args, mut env) = match plan {
+        Some(plan) => (codex::plan_args(&plan.file, &plan.server.api), codex::plan_env(program, &tmp, &plan.home, var)),
+        None => (codex::args(), codex::env(program, &tmp, var)),
+    };
     env.push((MARKER.into(), marker.into()));
-    command(program, &codex::args(), &env, &dir.0.join("work"))
+    command(program, &args, &env, &dir.0.join("work"))
+}
+
+/// Between two looks whether a running task's token has to be renewed.
+const RENEW_EVERY: Duration = Duration::from_secs(30);
+
+/// A connected ChatGPT account, for one task: its token in a private file that is kept good while
+/// the task runs, and an empty folder for Codex.
+struct Plan {
+    server: chatgpt::Server,
+    file: PathBuf,
+    home: PathBuf,
+    model: Option<(String, Option<String>)>,
+    /// Dropped with the task: the renewing ends.
+    _runs: mpsc::Sender<()>,
+}
+
+impl Plan {
+    /// It waits for OpenAI's answers.
+    fn new(server: &chatgpt::Server, profile: &Path, dir: &RunDir) -> Result<Plan, (Outcome, Option<String>)> {
+        let mut token = chatgpt::access(profile, server).map_err(|why| why.outcome())?;
+        let model = chatgpt::model(server, &token).map_err(|why| {
+            if why == chatgpt::Trouble::Ended {
+                chatgpt::turned_away(profile, &token);
+            }
+            why.outcome()
+        })?;
+        let (file, home) = (dir.0.join("plan-token"), dir.0.join("codex"));
+        chatgpt::write_private(&file, &token).and_then(|()| std::fs::create_dir(&home)).map_err(|_| (Outcome::Failed, Some("Lointain could not write the run’s private files.".into())))?;
+        let (runs, ended) = mpsc::channel::<()>();
+        let (server, profile, renewed) = (server.clone(), profile.to_path_buf(), file.clone());
+        let plan = Plan { server: server.clone(), file, home, model, _runs: runs };
+        std::thread::spawn(move || {
+            while ended.recv_timeout(RENEW_EVERY) == Err(RecvTimeoutError::Timeout) {
+                match chatgpt::access(&profile, &server) {
+                    Ok(new) if new != token && chatgpt::write_private(&renewed, &new).is_ok() => token = new,
+                    _ => {}
+                }
+            }
+        });
+        Ok(plan)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -657,7 +706,12 @@ fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str
     let cwd = dir.0.join("work");
     let env = [("HOME", std::env::var("HOME").unwrap_or_default()), ("TMPDIR", dir.0.join("tmp").display().to_string()), ("LOINTAIN_HOME", job.home.display().to_string()), (MARKER, marker.to_string())];
     let tools = command(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.map(|(k, v)| (k.to_string(), v)), &cwd);
+    let plan = job.plan.as_ref().map(|server| Plan::new(server, &job.home, dir)).transpose()?;
     let session = Session::task(&job.task, &cwd, env!("CARGO_PKG_VERSION"));
+    let session = match &plan {
+        Some(plan) => session.on_plan(plan.model.clone()),
+        None => session,
+    };
     let mut hear = |said: Do| match said {
         Do::Locked => tell(Msg::Locked),
         Do::Unlocked(what) => {
@@ -671,7 +725,7 @@ fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str
         Do::Over(end) => tell(Msg::Over(end)),
         Do::SignedIn(_) | Do::TellCodex(_) | Do::TellTools(_) => {}
     };
-    converse(session, codex_command(program, dir, marker), Some(tools), START_WAIT, marker, handle, &mut hear, alive)
+    converse(session, codex_command(program, dir, marker, plan.as_ref()), Some(tools), START_WAIT, marker, handle, &mut hear, alive)
 }
 
 /// With `LOINTAIN_DEBUG`: what kind of line it was and which tool or item it named, never its words.
@@ -719,9 +773,17 @@ fn asked_signed_in(program: &Path, settings: Option<&Path>, env: &[(String, Stri
 }
 
 /// Whether the person's agent is on this Mac and signed in, as a task would find it. It waits for
-/// the agent's answer, so never on the UI thread. `program` is what [`find`] found.
-pub fn check(agent: Provider, program: Option<PathBuf>) -> Found {
+/// the agent's answer, so never on the UI thread. `program` is what [`find`] found; `plan`, the
+/// profile and the server of a connected ChatGPT account, which then answers in Codex's place.
+pub fn check(agent: Provider, program: Option<PathBuf>, plan: Option<(PathBuf, chatgpt::Server)>) -> Found {
     let Some(program) = program.filter(|p| runs_as_program(p)) else { return Found::NotInstalled };
+    if let Some((profile, server)) = plan {
+        return Found::of(true, match chatgpt::access(&profile, &server) {
+            Ok(_) => Some(true),
+            Err(chatgpt::Trouble::Ended | chatgpt::Trouble::NoPlan) => Some(false),
+            Err(_) => None,
+        });
+    }
     let ask = || -> Option<bool> {
         let marker = random_name();
         let dir = RunDir::new(&marker).ok()?;
@@ -731,7 +793,7 @@ pub fn check(agent: Provider, program: Option<PathBuf>) -> Found {
         if agent == Provider::Codex {
             let (mut said, mut alive) = (None, vec![]);
             let mut hear = |d: Do| if let Do::SignedIn(is) = d { said = is };
-            let _ = converse(Session::look(env!("CARGO_PKG_VERSION")), codex_command(&program, &dir, &marker), None, STATUS_WAIT, &marker, &Handle::default(), &mut hear, &mut alive);
+            let _ = converse(Session::look(env!("CARGO_PKG_VERSION")), codex_command(&program, &dir, &marker, None), None, STATUS_WAIT, &marker, &Handle::default(), &mut hear, &mut alive);
             left(alive);
             return said;
         }

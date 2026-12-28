@@ -20,10 +20,10 @@ When to run one, and the rules on focus and on the installed app, are in `AGENTS
 
 ## After a Codex release, and before one of ours
 
-Lointain gives Codex a task only while Codex confirms its lock, and stops at anything it does not know. So a new Codex can end every task until Lointain knows it. These two run the Codex on this Mac against a stand-in model (no model is called, no focus taken, about 20 s):
+Lointain gives Codex a task only while Codex confirms its lock, and stops at anything it does not know. So a new Codex can end every task until Lointain knows it. These three run the Codex on this Mac against a stand-in model (no model is called, no focus taken, about 20 s):
 
 ```sh
 cargo test -p lointain --test whole_app -- --ignored the_real_codex --nocapture
 ```
 
-`the_real_codex_is_locked` prints the tools a model would be sent (Lointain's ten, and none of Codex's own) and shows that the same check fails without the lock. `the_real_codex_says_soon_that_it_reaches_no_server` has nobody at the model's address.
+`the_real_codex_is_locked` prints the tools a model would be sent (Lointain's ten, and none of Codex's own) and shows that the same check fails without the lock. `the_real_codex_runs_on_a_connected_plan` does the first on a connected ChatGPT account, with a stand-in OpenAI. `the_real_codex_says_soon_that_it_reaches_no_server` has nobody at the model's address.

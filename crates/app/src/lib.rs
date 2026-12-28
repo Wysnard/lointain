@@ -8,6 +8,7 @@ pub mod agent_proc;
 pub mod agent_rows;
 pub mod agent_task;
 pub mod ai;
+pub mod chatgpt;
 pub mod answer;
 pub mod appearance;
 pub mod audio;
@@ -620,6 +621,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= ipc::poll(s, tx);
     changed |= agent_rows::poll(s, clock, tx);
     changed |= agent_task::poll(s, clock, tx);
+    changed |= chatgpt::poll(s);
     changed |= agent_pill::poll(s, clock, tx);
     changed |= report::poll(s, tx);
     changed |= poke::poll(s, tx);

@@ -243,6 +243,8 @@ pub enum Act {
     SignIn,
     Install,
     Again,
+    /// See and change what the connected ChatGPT plan lets Lointain use.
+    Usage,
     /// Go on with this agent instead, for this task.
     Use(Provider),
 }
@@ -257,11 +259,12 @@ impl Act {
             Act::SignIn => "signin",
             Act::Install => "install",
             Act::Again => "again",
+            Act::Usage => "usage",
             Act::Use(_) => "use",
         }
     }
 
-    pub const ALL: [Act; 8] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again, Act::Use(Provider::Claude), Act::Use(Provider::Codex)];
+    pub const ALL: [Act; 9] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again, Act::Usage, Act::Use(Provider::Claude), Act::Use(Provider::Codex)];
 
     pub fn words(self) -> &'static str {
         match self {
@@ -271,6 +274,7 @@ impl Act {
             Act::SignIn => "Sign in",
             Act::Install => "How to install it",
             Act::Again => "Run again",
+            Act::Usage => "Manage usage",
             Act::Use(Provider::Claude) => "Go on with Claude Code",
             Act::Use(Provider::Codex) => "Go on with Codex",
         }
@@ -291,8 +295,10 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
         Fix::SignIn => Act::SignIn,
         Fix::Install => Act::Install,
     });
+    // A connected plan has a limit for Lointain alone, which the person can raise there.
+    let usage = (outcome == Some(Outcome::PlanLimit) && crate::agent_task::ran(f).is_some_and(|a| crate::chatgpt::pays_for(s, a))).then_some(Act::Usage);
     let other = outcome.filter(|_| s.config.agents.ask).and_then(|o| crate::agent_task::stand_in(s, f, o)).map(Act::Use);
-    fix.into_iter().chain(other).chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+    fix.into_iter().chain(usage).chain(other).chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
 }
 
 /// The agent that ran the task on `fid`.
@@ -314,6 +320,7 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
             s.copy_answer(fid, tx);
         }
         Act::SignIn => crate::agent_task::sign_in(s, agent_of(s, fid)),
+        Act::Usage => crate::chatgpt::open_usage(s),
         Act::Install => crate::agent_task::read_how(s, agent_of(s, fid)),
         Act::Again | Act::Use(_) => {
             let now = crate::agent_pill::now(s, tx);

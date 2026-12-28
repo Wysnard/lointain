@@ -186,6 +186,36 @@ fn the_agent_page_is_true_in_every_state() {
     }
 }
 
+/// The row of the ChatGPT account: only with Codex, and in each state the ways on that make sense
+/// there, whole inside the card down to the narrowest pane.
+#[test]
+fn the_chatgpt_row_offers_what_can_be_done_now() {
+    const ALL: [&str; 5] = ["settings-chatgpt-connect", "settings-chatgpt-another", "settings-chatgpt-cancel", "settings-chatgpt-usage", "settings-chatgpt-disconnect"];
+    for (scene, buttons, trouble) in [
+        ("settings-agent", &[][..], false),
+        ("settings-agent-codex", &["settings-chatgpt-connect"], false),
+        ("settings-agent-chatgpt-signing-in", &["settings-chatgpt-cancel"], false),
+        ("settings-agent-chatgpt", &["settings-chatgpt-usage", "settings-chatgpt-disconnect"], false),
+        ("settings-agent-chatgpt-ended", &["settings-chatgpt-connect", "settings-chatgpt-disconnect"], true),
+        ("settings-agent-chatgpt-again", &["settings-chatgpt-connect", "settings-chatgpt-another"], true),
+    ] {
+        for size in [STANDARD, (720.0, 480.0)] {
+            let rt = settled_scene(scene, size);
+            let shown: Vec<&str> = ALL.into_iter().filter(|k| draws(&rt, k)).collect();
+            assert_eq!(shown, ALL.into_iter().filter(|k| buttons.contains(k)).collect::<Vec<_>>(), "{scene}");
+            assert_eq!(draws(&rt, "settings-chatgpt-trouble"), trouble, "{scene}");
+            // One way to sign in at a time: an ended connection is not also Terminal's to mend.
+            assert!(!draws(&rt, "settings-agent-setup"), "{scene}");
+            let els = rt.elements();
+            let card = find_el(&els, "settings-card-agent").rect;
+            for key in &shown {
+                let r = find_el(&els, key).rect;
+                assert!(r[0] >= card[0] && r[0] + r[2] <= card[0] + card[2], "{scene} {size:?} {key}: {r:?} in {card:?}");
+            }
+        }
+    }
+}
+
 /// What was found of Claude Code wraps inside its card in the narrowest pane.
 #[test]
 fn a_narrow_pane_wraps_the_agent_s_words() {

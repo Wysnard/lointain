@@ -14,9 +14,12 @@ the task's words say, one step per `;`:
 
 Files next to it change how it starts: FAKE_SIGNED_OUT (it has no account), FAKE_UNLOCKED (it does
 not know `isolatedDynamicTools`, and leaves it out of its answer), FAKE_OLD (no app-server at all),
-FAKE_MUTE (it never answers)."""
+FAKE_MUTE (it never answers), FAKE_ON_PLAN (it has no sign-in of its own and needs none, as on a
+connected ChatGPT account: it reads its token the way it was told to, and writes that, its arguments
+and its environment to started.json)."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -148,6 +151,10 @@ def main(argv):
         return 2
     if here("FAKE_MUTE"):
         time.sleep(600)
+    plan = here("FAKE_ON_PLAN") and {"args": argv, "env": dict(os.environ)}
+    if plan:
+        auth = re.search(r'auth=\{command="([^"]+)",args=\["([^"]+)"\]', " ".join(argv))
+        plan["token"] = subprocess.run(auth.groups(), capture_output=True, text=True, check=True).stdout
     task = None
     while True:
         msg = hear()
@@ -157,11 +164,14 @@ def main(argv):
             reply({"userAgent": "fake/0.180.0"})
         elif method == "account/read":
             account = None if here("FAKE_SIGNED_OUT") else {"type": "chatgpt", "email": "someone@example.com", "planType": "plus"}
-            reply({"account": account, "requiresOpenaiAuth": True})
+            reply({"account": None, "requiresOpenaiAuth": False} if plan else {"account": account, "requiresOpenaiAuth": True})
         elif method == "model/list":
             reply({"data": [{"model": "gpt-9-sol", "isDefault": True, "hidden": False, "defaultReasoningEffort": "low"}]})
         elif method == "thread/start":
             task = Task(params["dynamicTools"])
+            if plan:
+                with open(os.path.join(HERE, "started.json"), "w") as f:
+                    json.dump({**plan, "model": params.get("model")}, f)
             isolated = {} if here("FAKE_UNLOCKED") else {"isolatedDynamicTools": params.get("isolatedDynamicTools") is True}
             reply({"thread": {"id": "t-1"}, "model": params.get("model"), "instructionSources": [], **isolated})
         elif method == "turn/start":

@@ -67,6 +67,8 @@ struct Live {
     finished_ms: Option<u64>,
     /// How many of the task's added words the agent has been told.
     told: usize,
+    /// It runs on the connected ChatGPT account (`chatgpt.rs`).
+    on_plan: bool,
     /// The step the person last said yes to, on which site, and until when that covers the press.
     granted: Option<Granted>,
 }
@@ -419,16 +421,17 @@ fn start(s: &mut State, fid: FolderId, secret: &[u8], words: String, clock: f64)
         format!("Previous conversation (context only):\n{context}\nCurrent request: {words}")
     };
     s.tasks.handed.push((fid, words.clone()));
+    let on_plan = crate::chatgpt::pays_for(s, who);
     let handle = s.tasks.starter.clone().map(|starter| {
         let tell = s.tasks.inbox.get_or_insert_with(mpsc::channel).0.clone();
-        let job = Job { agent: who, program: starter.find(who), lointain: starter.lointain, home: s.dir.clone(), token, task: words };
+        let job = Job { agent: who, program: starter.find(who), lointain: starter.lointain, home: s.dir.clone(), token, task: words, plan: on_plan.then(|| s.chatgpt.server.clone()) };
         agent_proc::start(job, move |msg| {
             if tell.send((generation, fid, msg)).is_ok() {
                 crate::hover_preview::wake_ui();
             }
         })
     });
-    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, granted: None });
+    s.tasks.live.insert(fid, Live { generation, handle, started: false, worked_ms: 0, last_ms: now, finished_ms: None, told, on_plan, granted: None });
     s.dirty = true;
 }
 
@@ -453,6 +456,14 @@ pub fn stop(s: &mut State, fid: FolderId) {
         });
     }
     end(s, fid, Outcome::Stopped, None);
+}
+
+/// The ChatGPT account is being disconnected: what runs on it stops.
+pub fn stop_on_plan(s: &mut State) {
+    let on_it: Vec<FolderId> = s.tasks.live.iter().filter(|(_, l)| l.on_plan).map(|(&fid, _)| fid).collect();
+    for fid in on_it {
+        end(s, fid, Outcome::Stopped, None);
+    }
 }
 
 /// Ends a task that has no answer: the folder waits for the person with why on it.
@@ -599,6 +610,11 @@ fn deliver(s: &mut State, generation: u64, fid: FolderId, msg: Msg) {
                 s.reports.record_subsystem_failure(private, "agent.failed");
             } else if matches!(outcome, Outcome::Stopped) {
                 s.reports.note(private, "agent stopped");
+            }
+            // The connection may have ended with it.
+            if outcome == Outcome::NotSignedIn && s.tasks.live.get(&fid).is_some_and(|l| l.on_plan) {
+                let dir = s.dir.clone();
+                s.chatgpt.reload(&dir);
             }
             end(s, fid, outcome, detail);
         }
@@ -781,8 +797,12 @@ pub fn read_how(s: &mut State, agent: Provider) {
 }
 
 /// Hands over to `agent`'s own sign-in, in Terminal, so the person sees who is asking.
-/// Lointain takes no part in it and reads nothing of it.
+/// Lointain takes no part in it and reads nothing of it. With a ChatGPT account connected for
+/// Codex, that is what has to be connected again.
 pub fn sign_in(s: &mut State, agent: Provider) {
+    if crate::chatgpt::pays_for(s, agent) {
+        return crate::chatgpt::connect(s, false);
+    }
     if let Err(why) = open_sign_in(s, agent) {
         s.warn(why);
     }

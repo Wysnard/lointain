@@ -280,6 +280,7 @@ fn main() {
         terminal: !background,
     });
     lointain::agent_task::look_for_agents(&mut state);
+    state.chatgpt.reload(&dir);
     // jars.json as this start wrote it: every save of the session rewrites it from here.
     state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not

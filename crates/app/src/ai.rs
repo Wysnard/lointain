@@ -1,5 +1,5 @@
-//! AI provider linking for Lointain: OpenRouter (OAuth PKCE loopback), ChatGPT (Sign in with
-//! ChatGPT OAuth PKCE + API key), and Ollama (local auto-detect on 127.0.0.1:11434).
+//! AI provider linking for Lointain: OpenRouter (OAuth PKCE loopback), ChatGPT (an API key; the
+//! person's plan is `chatgpt.rs`), and Ollama (local auto-detect on 127.0.0.1:11434).
 //!
 //! Secrets are stored in macOS Keychain on signed builds or `0600` `auth.json` when
 //! `LOINTAIN_MOCK_KEYCHAIN=1` — never in `config.toml`. All network/keychain work runs off-thread.
@@ -213,49 +213,6 @@ pub fn run_openrouter_oauth(dir: &Path, real_keychain: bool) -> Result<String, S
         .ok_or_else(|| "OpenRouter did not return an API key.".to_string())?;
     save_secret(dir, real_keychain, AiProvider::OpenRouter.id(), key)?;
     Ok("Connected with OpenRouter".into())
-}
-
-/// Runs OpenAI's Sign in with ChatGPT OAuth PKCE loopback flow (`dynamic_agent_client`).
-pub fn run_chatgpt_oauth(dir: &Path, real_keychain: bool) -> Result<String, String> {
-    let (verifier, challenge) = pkce_pair();
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Loopback listener failed: {e}"))?;
-    let port = listener.local_addr().map_err(|e| format!("Loopback port failed: {e}"))?.port();
-    let callback = format!("http://127.0.0.1:{port}/callback");
-    let state_token = &verifier[..16.min(verifier.len())];
-    let auth_url = format!(
-        "https://auth.openai.com/api/accounts/authorize?response_type=code&client_id=dynamic_agent_client&redirect_uri={}&scope={}&code_challenge={}&code_challenge_method=S256&state={}",
-        url_encode(&callback),
-        url_encode("openid profile email offline_access"),
-        url_encode(&challenge),
-        url_encode(state_token),
-    );
-    open_external_url(&auth_url)?;
-    let code = wait_for_oauth_code(listener, Duration::from_secs(180))?;
-
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(12)))
-        .build()
-        .new_agent();
-    let form = [
-        ("grant_type", "authorization_code"),
-        ("client_id", "dynamic_agent_client"),
-        ("code", code.as_str()),
-        ("code_verifier", verifier.as_str()),
-        ("redirect_uri", callback.as_str()),
-    ];
-    let mut resp = agent
-        .post("https://auth.openai.com/api/accounts/oauth/token")
-        .send_form(form)
-        .map_err(|e| format!("ChatGPT sign-in exchange failed ({e}). You can also paste an OpenAI API key below."))?;
-    let body = resp.body_mut().read_to_string().map_err(|e| format!("Read response: {e}"))?;
-    let json: serde_json::Value = serde_json::from_str(&body).map_err(|e| format!("Invalid token JSON: {e}"))?;
-    let token = json
-        .get("access_token")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "ChatGPT did not return an access token.".to_string())?;
-    save_secret(dir, real_keychain, AiProvider::ChatGpt.id(), token)?;
-    Ok("Signed in with ChatGPT".into())
 }
 
 fn open_external_url(url: &str) -> Result<(), String> {

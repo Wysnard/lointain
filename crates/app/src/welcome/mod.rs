@@ -797,6 +797,11 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
         }
         BgMessage::Agent(about, found) => {
             s.welcome.agents_said[about as usize] = Some(found);
+            // A look may have found that the connected account's connection ended.
+            if crate::chatgpt::pays_for(s, about) && found == Found::SignedOut {
+                let dir = s.dir.clone();
+                s.chatgpt.reload(&dir);
+            }
             let news = s.welcome.agent.waiting() && found == Found::Ready;
             if found == Found::Ready {
                 s.welcome.agent_trouble = None;
@@ -974,9 +979,10 @@ fn start_agent_look(s: &mut State) {
     let Some(starter) = &s.tasks.starter else { return };
     let agent = s.welcome.agent_is;
     let program = starter.find(agent);
+    let plan = crate::chatgpt::pays_for(s, agent).then(|| (s.dir.clone(), s.chatgpt.server.clone()));
     let sender = s.welcome.add_job();
     std::thread::spawn(move || {
-        let _ = sender.send(BgMessage::Agent(agent, crate::agent_proc::check(agent, program)));
+        let _ = sender.send(BgMessage::Agent(agent, crate::agent_proc::check(agent, program, plan)));
     });
 }
 
@@ -992,6 +998,9 @@ pub(crate) fn choose_agent(s: &mut State, program: &str) {
 pub(crate) fn set_up_agent(s: &mut State, clock: f64) {
     let Some(need) = s.welcome.agent.need() else { return };
     let agent = s.welcome.agent_is;
+    if need == Need::SignIn && crate::chatgpt::pays_for(s, agent) {
+        return crate::chatgpt::connect(s, false);
+    }
     let opened = match need {
         Need::Install => crate::agent_task::open_install(s, agent),
         Need::SignIn => crate::agent_task::open_sign_in(s, agent),

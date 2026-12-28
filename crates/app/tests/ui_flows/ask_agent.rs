@@ -45,6 +45,26 @@ fn option_return(rt: &mut Runtime<State>) {
     frames(rt, 5);
 }
 
+/// A plan's limit can be Lointain's alone, set at OpenAI: the card leads there, and only when the
+/// connected account paid for the task.
+#[test]
+fn a_connected_plan_s_limit_leads_to_where_it_is_set() {
+    for (agent, on, first) in [(Provider::Codex, true, "agent-usage"), (Provider::Codex, false, "agent-again"), (Provider::Claude, true, "agent-again")] {
+        let mut rt = run_scene("ask-bar", STANDARD, move |s| {
+            s.config.agents.program = agent.key().into();
+            s.chatgpt.on = on;
+        });
+        option_return(&mut rt);
+        frames(&mut rt, 95);
+        let fid = tasks(&rt.state)[0].0;
+        say(&mut rt, fid, Msg::Over(Err((Outcome::PlanLimit, None))));
+        assert_eq!(has_key(&rt, "agent-usage"), first == "agent-usage", "{agent:?} {on}");
+        click(&mut rt, first);
+        let there = rt.state.b.active_tab().is_some_and(|t| t.url == "https://chatgpt.com/settings/usage");
+        assert_eq!(there, first == "agent-usage", "{agent:?} {on}");
+    }
+}
+
 /// The folders that have a task, with whether each runs.
 fn tasks(s: &State) -> Vec<(FolderId, bool)> {
     s.b.spaces.iter().flat_map(|sp| &sp.folders).filter(|f| f.task.is_some()).map(|f| (f.id, f.agent_running())).collect()

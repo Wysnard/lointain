@@ -11,8 +11,10 @@
 //! ignores it: so the task's words leave only once Codex has said that the thread is isolated
 //! ([`Session`]), and the first sign of a tool that is not Lointain's ends the task.
 //!
-//! Lointain never reads a credential. Codex finds its own sign-in, and of its account only whether
-//! there is one is looked at.
+//! Lointain never reads a credential of Codex's. Codex finds its own sign-in, and of its account
+//! only whether there is one is looked at. A ChatGPT account connected to Lointain itself
+//! (`chatgpt.rs`) takes its place: Codex then starts with an empty folder of its own and none of
+//! the person's keys ([`plan_args`], [`plan_env`]).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -27,13 +29,28 @@ use crate::mcp::{PROTOCOL_LATEST, TOOL_NAMES};
 pub const NAME: &str = "Codex";
 /// The family of models a task asks for: Codex's everyday ones, lighter on a plan's limits than
 /// its largest, as `claude_code::MODEL` is.
-const MODEL_FAMILY: &str = "-sol";
+pub(crate) const MODEL_FAMILY: &str = "-sol";
 
 // ---- The command line, the settings and the environment -----------------------------------------
 
 /// The arguments of `codex`. No word of the task and no token is in them.
 pub fn args() -> Vec<String> {
     ["app-server", "--disable", "plugins", "--disable", "apps"].map(String::from).to_vec()
+}
+
+/// The arguments for a connected ChatGPT account, after OpenAI's guide: its public address, and the
+/// token read from `token`, a private file the app renews, as Codex asks for it again now and then.
+/// The account's own list of models tells Codex how each takes its tools.
+pub fn plan_args(token: &Path, api: &str) -> Vec<String> {
+    let q = |s: &str| json!(s).to_string();
+    let provider = format!(
+        "{{name=\"ChatGPT plan\",base_url={},model_catalog_url={},wire_api=\"responses\",requires_openai_auth=false,supports_websockets=false,auth={{command=\"/bin/cat\",args=[{}],timeout_ms=5000,refresh_interval_ms=30000}}}}",
+        q(api),
+        q(&format!("{api}/models")),
+        q(&token.display().to_string()),
+    );
+    let settings = ["model_provider=\"chatgpt_plan\"".to_string(), format!("model_providers.chatgpt_plan={provider}"), "features.api_key_model_discovery=true".into()];
+    args().into_iter().chain(settings.into_iter().flat_map(|s| ["-c".to_string(), s])).collect()
 }
 
 /// Codex's features that are a tool or an add-on of its own.
@@ -101,6 +118,19 @@ const INHERITED: &[&str] = &[
     "CODEX_CA_CERTIFICATE",
     "SSL_CERT_FILE",
 ];
+
+/// What of [`INHERITED`] is a way to the network, not a way to be signed in.
+fn is_network(key: &str) -> bool {
+    key.to_ascii_uppercase().ends_with("_PROXY") || matches!(key, "CODEX_CA_CERTIFICATE" | "SSL_CERT_FILE")
+}
+
+/// [`env`] for a connected ChatGPT account: `home` is Codex's folder for this one run, and no key
+/// or address of the person's own reaches it, so nothing else can pay for the task.
+pub fn plan_env(program: &Path, tmp: &Path, home: &Path, var: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let mut env = env(program, tmp, |k| var(k).filter(|_| !INHERITED.contains(&k) || is_network(k)));
+    env.push(("CODEX_HOME".into(), home.display().to_string()));
+    env
+}
 
 /// The whole environment of a task's `codex`. `var` reads Lointain's own; `tmp` is the run's
 /// private folder.
@@ -191,6 +221,8 @@ pub struct Session {
     trouble: Option<(Outcome, Option<String>)>,
     /// Tries in a row that reached no server.
     offline: u32,
+    /// It runs on a connected ChatGPT account's plan, with this model of the account's.
+    plan: Option<Option<(String, Option<String>)>>,
 }
 
 fn request(id: u64, method: &str, params: &Value) -> String {
@@ -254,7 +286,21 @@ impl Session {
 
     /// Asks only whether it is signed in.
     pub fn look(version: &str) -> Session {
-        Session { stage: Stage::Hello, task: None, cwd: String::new(), version: version.into(), tools: None, tools_gone: false, calls: BTreeMap::new(), next_call: FIRST_CALL, words: String::new(), trouble: None, offline: 0 }
+        Session { stage: Stage::Hello, task: None, cwd: String::new(), version: version.into(), tools: None, tools_gone: false, calls: BTreeMap::new(), next_call: FIRST_CALL, words: String::new(), trouble: None, offline: 0, plan: None }
+    }
+
+    /// On a connected ChatGPT account's plan, with `model` of the account's list.
+    pub fn on_plan(self, model: Option<(String, Option<String>)>) -> Session {
+        Session { plan: Some(model), ..self }
+    }
+
+    /// [`why`], where the plan's own limit has no kind in Codex: it comes as too many requests, or
+    /// only in OpenAI's words.
+    fn why(&self, error: &Value) -> (Outcome, Option<String>) {
+        let (outcome, said) = why(error);
+        let many = error["codexErrorInfo"]["responseTooManyFailedAttempts"]["httpStatusCode"] == 429;
+        let limit = said.as_deref().is_some_and(|s| s.to_lowercase().contains("usage limit"));
+        (if self.plan.is_some() && (many || limit) { Outcome::PlanLimit } else { outcome }, said)
     }
 
     /// The first lines, once both processes run.
@@ -316,7 +362,8 @@ impl Session {
             if self.stage == Stage::Models {
                 return self.ready(None);
             }
-            return self.fail(why(error));
+            let why = self.why(error);
+            return self.fail(why);
         }
         let answer = &msg["result"];
         match self.stage {
@@ -356,7 +403,7 @@ impl Session {
             self.stage = Stage::Tools { model };
             return vec![];
         };
-        let (model, effort) = model.map_or((None, None), |(m, e)| (Some(m), e));
+        let (model, effort) = model.or_else(|| self.plan.clone().flatten()).map_or((None, None), |(m, e)| (Some(m), e));
         let start = json!({
             "cwd": self.cwd,
             "model": model,
@@ -429,7 +476,7 @@ impl Session {
             }
             // It tries again by itself; kept for a process that ends before it says more.
             "error" if params["willRetry"] == true => {
-                let why = why(&params["error"]);
+                let why = self.why(&params["error"]);
                 self.offline = if why.0 == Outcome::Offline { self.offline + 1 } else { 0 };
                 if self.offline >= OFFLINE_TRIES {
                     return self.fail(why);
@@ -438,7 +485,7 @@ impl Session {
                 vec![]
             }
             "error" => {
-                let why = why(&params["error"]);
+                let why = self.why(&params["error"]);
                 self.fail(why)
             }
             "turn/completed" if matches!(self.stage, Stage::Working { .. }) => match params["turn"]["status"].as_str() {
@@ -447,7 +494,7 @@ impl Session {
                     self.over(Do::Over(Ok(words)))
                 }
                 _ => {
-                    let why = why(&params["turn"]["error"]);
+                    let why = self.why(&params["turn"]["error"]);
                     self.fail(why)
                 }
             },

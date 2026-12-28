@@ -206,6 +206,8 @@ pub struct State {
     pub agent_rows: crate::agent_rows::AgentRows,
     /// Tasks handed to the person's own agent from the bar.
     pub tasks: crate::agent_task::Tasks,
+    /// The ChatGPT account connected for Codex's tasks (`chatgpt.rs`).
+    pub chatgpt: crate::chatgpt::ChatGpt,
     /// Each Space's agent as its pill shows it (`agent_pill.rs`).
     pub pills: crate::agent_pill::Pills,
     /// Open sidebar tab/folder/section right-click or keyboard context menu.
@@ -570,6 +572,7 @@ impl State {
             runs: Default::default(),
             agent_rows: Default::default(),
             tasks: Default::default(),
+            chatgpt: Default::default(),
             pills: Default::default(),
             tab_menu: None,
             page_menu: None,

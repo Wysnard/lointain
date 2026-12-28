@@ -1120,6 +1120,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::Agent);
         demo_codex(s, Found::NotInstalled, false);
     }),
+    // A ChatGPT account in the place of Codex's own sign-in: while it is connected, connected, ended.
+    ("settings-agent-chatgpt-signing-in", |s| demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(false, false, None, true))),
+    ("settings-agent-chatgpt", |s| demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(true, true, Some("mira@example.com"), false))),
+    ("settings-agent-chatgpt-ended", |s| demo_chatgpt(s, Found::SignedOut, crate::chatgpt::ChatGpt::seeded(true, false, Some("mira@example.com"), false))),
+    ("settings-agent-chatgpt-again", |s| {
+        demo_chatgpt(s, Found::Ready, crate::chatgpt::ChatGpt::seeded(false, false, Some("mira@example.com"), false));
+        s.chatgpt.trouble = Some(crate::chatgpt::Trouble::OtherAccount);
+    }),
     ("settings-agent-off", |s| {
         s.config.agents.ask = false;
         s.open_settings_section(settings::Section::Agent);
@@ -4112,6 +4120,12 @@ fn demo_codex(s: &mut State, found: Found, waiting: bool) {
     s.config.agents.program = Provider::Codex.key().into();
     s.welcome.agent_is = Provider::Codex;
     s.welcome.agent = Setup::seeded(Some(found), waiting);
+}
+
+fn demo_chatgpt(s: &mut State, found: Found, chatgpt: crate::chatgpt::ChatGpt) {
+    s.open_settings_section(settings::Section::Agent);
+    demo_codex(s, found, false);
+    s.chatgpt = chatgpt;
 }
 
 fn demo_welcome_task(s: &mut State) {

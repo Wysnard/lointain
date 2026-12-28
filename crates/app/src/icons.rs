@@ -122,6 +122,11 @@ pub fn agent_el(l: &Look, name: &str, size: f32) -> El {
     brand_el(px, size, size * 0.2).shrink_by(0.0).label(format!("Agent: {name}"))
 }
 
+/// OpenAI's mark at `size` pt, on a button that leads to ChatGPT.
+pub fn chatgpt_el(l: &Look, size: f32) -> El {
+    brand_el(px_codex(l.dark), size, 0.0).shrink_by(0.0)
+}
+
 /// Official full-colour browser icon for migration and default-browser steps.
 pub fn browser_pixels(kind: BrowserKind) -> &'static Pixels {
     match kind {

@@ -1,8 +1,9 @@
 //! Settings → Agent: which agent it is, Claude Code or Codex, whether it is here and signed in, the
 //! switch, the keys that hand a task over, and what it may do. The look at the agent, its words and its one button are
-//! the welcome's (`welcome`, `lointain_core::agent_setup`). Lointain has no login of its own.
+//! the welcome's (`welcome`, `lointain_core::agent_setup`). With Codex, also the ChatGPT account that
+//! can be connected in the place of Codex's own sign-in (`chatgpt.rs`).
 
-use lointain_core::agent_setup::Found;
+use lointain_core::agent_setup::{Found, Need};
 use lointain_ui::bar::key_cap;
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card, ControlRow};
@@ -63,7 +64,11 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
         return;
     }
     let pad = if compact { 14.0 } else { 20.0 };
-    let mut rows = vec![status(s, l, compact || narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
+    let mut rows = vec![status(s, l, compact || narrow)];
+    if s.welcome.agent_is == Provider::Codex {
+        rows.push(chatgpt(s, l, compact || narrow));
+    }
+    rows.push(ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l)));
     // While it is looked at the row keeps its place. Off, with no agent to hand it to, or in private browsing, the keys do nothing.
     if crate::agent_task::offered(s) && !matches!(s.welcome.agent.found(), Some(Found::NotInstalled | Found::SignedOut)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
@@ -103,7 +108,9 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         row().w_full().min_w(0.0).gap(16.0).center_y().child(who).child(which(s, l, false))
     };
     let block = col().key("settings-agent-status").w_full().min_w(0.0).gap(12.0).child(line);
-    if setup.need().is_none() && s.welcome.agent_trouble.is_none() {
+    // A connection that ended is the next row's to mend.
+    let mended_below = setup.need() == Some(Need::SignIn) && crate::chatgpt::pays_for(s, s.welcome.agent_is);
+    if (setup.need().is_none() || mended_below) && s.welcome.agent_trouble.is_none() {
         return block;
     }
     // What is missing, and the button that sees to it.
@@ -126,6 +133,59 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
     } else {
         row().w_full().min_w(0.0).gap(16.0).center_y().child(what.grow(1.0)).child(buttons)
     })
+}
+
+/// The ChatGPT account Codex's tasks run on instead of Codex's own sign-in: how to connect one, or
+/// what is connected, and the ways out.
+fn chatgpt(s: &State, l: &Look, stack: bool) -> El {
+    let c = &s.chatgpt;
+    let connect = |words: &str, another: bool| Button::new(l, words).press(move |s: &mut State, tx: &mut Tx| {
+        crate::chatgpt::connect(s, another);
+        tx.animated();
+    });
+    let first = || {
+        let b = Button::new(l, "Continue with ChatGPT").mark(icons::chatgpt_el(l, 14.0));
+        b.press(|s: &mut State, tx: &mut Tx| {
+            crate::chatgpt::connect(s, false);
+            tx.animated();
+        }).key("settings-chatgpt-connect")
+    };
+    let disconnect = || Button::new(l, "Disconnect").press(|s: &mut State, tx: &mut Tx| {
+        crate::chatgpt::disconnect(s);
+        tx.animated();
+    }).key("settings-chatgpt-disconnect");
+    let who = c.account.clone().flatten().map(|email| format!("{email}. ")).unwrap_or_default();
+    let (title, note, buttons) = if c.signing_in() {
+        let cancel = Button::new(l, "Cancel").press(|s: &mut State, tx: &mut Tx| {
+            crate::chatgpt::cancel(s);
+            tx.animated();
+        }).key("settings-chatgpt-cancel");
+        ("Use your ChatGPT plan", "Finish signing in on the page that opened in a new tab.".to_string(), vec![cancel])
+    } else if c.live {
+        let usage = Button::new(l, "Manage usage").press(|s: &mut State, tx: &mut Tx| {
+            crate::chatgpt::open_usage(s);
+            tx.animated();
+        }).key("settings-chatgpt-usage");
+        ("Using your ChatGPT plan", format!("{who}Codex uses this account for your tasks, not its own sign-in."), vec![usage, disconnect()])
+    } else if c.on {
+        ("Use your ChatGPT plan", "To use another account, or Codex’s own sign-in, disconnect first.".to_string(), vec![disconnect(), first()])
+    } else {
+        // Another account is only another one once there was a first.
+        let another = c.account.is_some().then(|| connect("Use another account", true).key("settings-chatgpt-another"));
+        ("Use your ChatGPT plan", "Instead of Codex’s own sign-in, connect your account to Lointain. For ChatGPT Plus and Pro.".to_string(), another.into_iter().chain([first()]).collect())
+    };
+    let trouble = c.trouble.as_ref().map(|why| why.words()).or((c.on && !c.live && !c.signing_in()).then(|| crate::chatgpt::Trouble::Ended.words()));
+    let words = col().min_w(0.0).gap(2.0)
+        .child(text(title).key("settings-chatgpt-title").font(l.font(13.0, 550.0)).color(l.ink).wrap())
+        .child(text(note).key("settings-chatgpt-note").font(l.small()).color(muted_fg(l)).wrap())
+        .children(trouble.map(|why| text(why).key("settings-chatgpt-trouble").role("status").font(l.small()).color(l.danger_tone().ink).wrap()));
+    let buttons = row().gap(8.0).shrink_by(0.0).children(buttons);
+    let row = if stack {
+        col().w_full().min_w(0.0).gap(10.0).child(words.w_full()).child(buttons)
+    } else {
+        row().w_full().min_w(0.0).gap(16.0).center_y().child(words.grow(1.0)).child(buttons)
+    };
+    row.key("settings-chatgpt")
 }
 
 fn chosen(s: &State) -> Option<Provider> {

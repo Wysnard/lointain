@@ -115,6 +115,7 @@ pub struct Button<'a> {
     disabled: bool,
     selected: bool,
     lead: Option<&'static Icon>,
+    mark: Option<El>,
     trail: Option<&'static Icon>,
     keys: String,
 }
@@ -122,7 +123,7 @@ pub struct Button<'a> {
 impl<'a> Button<'a> {
     /// A medium, secondary button that says `words`.
     pub fn new(l: &'a Look, words: impl Into<String>) -> Self {
-        Button { l, words: words.into(), size: Size::Medium, variant: Variant::Secondary, danger: false, disabled: false, selected: false, lead: None, trail: None, keys: String::new() }
+        Button { l, words: words.into(), size: Size::Medium, variant: Variant::Secondary, danger: false, disabled: false, selected: false, lead: None, mark: None, trail: None, keys: String::new() }
     }
 
     /// Its height, and the size of its text.
@@ -186,6 +187,13 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Another company's mark before the words, where the button leads to it: drawn by the caller, as
+    /// that company has it.
+    pub fn mark(mut self, mark: El) -> Self {
+        self.mark = Some(mark);
+        self
+    }
+
     /// An icon after the words, for where the button leads.
     pub fn trailing_icon(mut self, glyph: &'static Icon) -> Self {
         self.trail = Some(glyph);
@@ -217,6 +225,7 @@ impl<'a> Button<'a> {
         if let Some(g) = self.lead {
             b = b.child(glyph(g));
         }
+        b = b.children(self.mark);
         b = b.child(text(self.words).font(l.font(size.text(), if self.selected { 600.0 } else { 550.0 })).color(c.ink).truncate().min_w(0.0));
         if !self.keys.is_empty() {
             b = b.child(text(self.keys).font(l.font(size.text() - 1.0, 450.0)).color(crate::bar::meta(l, false)).shrink_by(0.0));

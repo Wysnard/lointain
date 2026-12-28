@@ -10,19 +10,19 @@ use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::Found;
 use lointain_core::agent_task::Outcome;
 
-fn fake(agent: Provider) -> PathBuf {
+pub(crate) fn fake(agent: Provider) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fake_{}.py", agent.key()))
 }
 
-const TOKEN: &str = "5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e";
+pub(crate) const TOKEN: &str = "5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e";
 
 fn job(agent: Provider, task: &str, program: PathBuf) -> Job {
-    Job { agent, program: Some(program), lointain: PathBuf::from(env!("CARGO_BIN_EXE_lointain")), home: std::env::temp_dir().join("lointain-no-browser-here"), token: TOKEN.into(), task: task.into() }
+    Job { agent, program: Some(program), lointain: PathBuf::from(env!("CARGO_BIN_EXE_lointain")), home: std::env::temp_dir().join("lointain-no-browser-here"), token: TOKEN.into(), task: task.into(), plan: None }
 }
 
-struct Ran {
-    msgs: mpsc::Receiver<Msg>,
-    handle: agent_proc::Handle,
+pub(crate) struct Ran {
+    pub msgs: mpsc::Receiver<Msg>,
+    pub handle: agent_proc::Handle,
 }
 
 /// A test that failed part way leaves no process behind either.
@@ -45,7 +45,7 @@ fn start_at(agent: Provider, task: &str, program: PathBuf) -> Ran {
 }
 
 /// Every message until the processes are gone.
-fn rest(ran: &Ran) -> Vec<Msg> {
+pub(crate) fn rest(ran: &Ran) -> Vec<Msg> {
     let mut out = vec![];
     loop {
         let m = ran.msgs.recv_timeout(Duration::from_secs(60)).expect("the task ends");
@@ -57,7 +57,7 @@ fn rest(ran: &Ran) -> Vec<Msg> {
     }
 }
 
-fn ended(msgs: &[Msg]) -> &Result<String, (Outcome, Option<String>)> {
+pub(crate) fn ended(msgs: &[Msg]) -> &Result<String, (Outcome, Option<String>)> {
     let over: Vec<_> = msgs.iter().filter_map(|m| if let Msg::Over(end) = m { Some(end) } else { None }).collect();
     assert_eq!(over.len(), 1, "one ending: {msgs:?}");
     assert_eq!(msgs.last(), Some(&Msg::Gone { alive: vec![] }), "nothing left: {msgs:?}");
@@ -146,23 +146,23 @@ fn each_way_an_agent_fails_is_told_apart() {
 }
 
 /// A Codex in a folder of its own, where files next to it change how it starts.
-struct Own(PathBuf);
+pub(crate) struct Own(pub PathBuf);
 
 impl Own {
-    fn new(tag: &str) -> Own {
+    pub(crate) fn new(tag: &str) -> Own {
         let dir = std::env::temp_dir().join(format!("lointain-own-codex-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy(fake(Provider::Codex), dir.join("codex")).unwrap();
         Own(dir)
     }
 
-    fn with(tag: &str, file: &str) -> Own {
+    pub(crate) fn with(tag: &str, file: &str) -> Own {
         let own = Own::new(tag);
         std::fs::write(own.0.join(file), "").unwrap();
         own
     }
 
-    fn codex(&self) -> PathBuf {
+    pub(crate) fn codex(&self) -> PathBuf {
         self.0.join("codex")
     }
 }
@@ -197,7 +197,7 @@ fn codex_has_lointain_s_ten_tools_and_no_approval() {
 
 #[test]
 fn whether_codex_is_signed_in_is_what_it_says_itself() {
-    let look = |own: &Own| agent_proc::check(Provider::Codex, Some(own.codex()));
+    let look = |own: &Own| agent_proc::check(Provider::Codex, Some(own.codex()), None);
     let own = Own::with("look", "FAKE_SIGNED_OUT");
     assert_eq!(look(&own), Found::SignedOut);
     std::fs::remove_file(own.0.join("FAKE_SIGNED_OUT")).unwrap();
@@ -222,13 +222,13 @@ fn a_claude_that_says_it_is_signed_out_is_not_given_the_task() {
     assert_eq!(ended(&msgs), &Err((Outcome::NotSignedIn, None)), "{msgs:?}");
 
     // The welcome's look finds what a task would.
-    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude"))), Found::SignedOut);
+    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude")), None), Found::SignedOut);
     std::fs::remove_file(dir.join("FAKE_SIGNED_OUT")).unwrap();
-    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude"))), Found::Ready);
+    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude")), None), Found::Ready);
     std::fs::write(dir.join("claude"), "#!/bin/sh\necho 'unknown command auth' >&2\nexit 1\n").unwrap();
-    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude"))), Found::Unsure);
+    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude")), None), Found::Unsure);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude"))), Found::NotInstalled);
+    assert_eq!(agent_proc::check(Provider::Claude, Some(dir.join("claude")), None), Found::NotInstalled);
 }
 
 #[test]
@@ -325,7 +325,7 @@ fn what_a_dead_lointain_left_running_is_ended_at_the_next_start() {
 }
 
 /// The tools' names as the model's API lists them, those of a group with the group's before them.
-fn tool_names(tool: &serde_json::Value) -> Vec<String> {
+pub(crate) fn tool_names(tool: &serde_json::Value) -> Vec<String> {
     let name = tool["name"].as_str().or(tool["type"].as_str()).unwrap_or("?");
     match tool["tools"].as_array() {
         Some(inner) => inner.iter().flat_map(tool_names).map(|n| format!("{name}.{n}")).collect(),

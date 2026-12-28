@@ -620,6 +620,9 @@ pub(crate) fn agent_say(s: &State) -> &'static str {
     if setup.waiting() {
         return "Finish in the Terminal window. This page updates by itself.";
     }
+    if setup.need() == Some(Need::SignIn) && crate::chatgpt::pays_for(s, s.welcome.agent_is) {
+        return crate::chatgpt::Trouble::Ended.words();
+    }
     match setup.need() {
         Some(_) if setup.found() == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.",
         Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.",

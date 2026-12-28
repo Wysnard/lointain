@@ -350,3 +350,43 @@ fn codex_gets_its_ways_to_sign_in_and_nothing_else_of_the_environment() {
         assert!(args.windows(2).any(|w| w == ["--disable", off]), "{off}");
     }
 }
+
+// ---- A connected ChatGPT account ----------------------------------------------------------------
+
+/// No key, address or folder of the person's own reaches a Codex that runs on the plan, and the
+/// token is in neither its arguments nor its environment.
+#[test]
+fn on_the_plan_codex_has_nothing_else_to_pay_with() {
+    let var = |k: &str| Some(format!("own-{k}"));
+    let env = plan_env(Path::new("/opt/codex"), Path::new("/run/tmp"), Path::new("/run/codex"), var);
+    let has = |k: &str| env.iter().filter(|(x, _)| x == k).map(|(_, v)| v.as_str()).collect::<Vec<_>>();
+    assert_eq!(has("CODEX_HOME"), ["/run/codex"]);
+    for key in INHERITED.iter().filter(|k| !is_network(k) && **k != "CODEX_HOME") {
+        assert!(has(key).is_empty(), "{key}");
+    }
+    for key in ["HTTPS_PROXY", "no_proxy", "SSL_CERT_FILE", "HOME"] {
+        assert_eq!(has(key).len(), 1, "{key}");
+    }
+    let args = plan_args(Path::new("/run/plan token"), "https://api.openai.com/v1").join(" ");
+    assert!(args.starts_with("app-server ") && args.contains(r#"command="/bin/cat",args=["/run/plan token"]"#), "{args}");
+    assert!(args.contains(r#"base_url="https://api.openai.com/v1""#) && args.contains("requires_openai_auth=false"));
+}
+
+#[test]
+fn on_the_plan_the_account_s_model_is_asked_for_and_its_limit_is_a_limit() {
+    let many = json!({ "message": "exceeded retry limit, last status: 429 Too Many Requests", "codexErrorInfo": { "responseTooManyFailedAttempts": { "httpStatusCode": 429 } } });
+    let own = Session::task("t", Path::new("/w"), "1");
+    assert_eq!(own.why(&many).0, Outcome::Busy);
+    let plan = own.on_plan(Some(("gpt-9-sol".into(), Some("low".into()))));
+    assert_eq!(plan.why(&many).0, Outcome::PlanLimit);
+    assert_eq!(plan.why(&json!({ "message": "Usage limit reached for this app" })).0, Outcome::PlanLimit);
+    assert_eq!(plan.why(&json!({ "message": "x", "codexErrorInfo": "serverOverloaded" })).0, Outcome::Busy);
+    // Its provider needs no sign-in of Codex's, so Codex's own list is not asked for.
+    let mut s = plan;
+    s.stage = Stage::Account;
+    s.tools = Some(vec![json!({ "name": "tabs" })]);
+    let out = s.answered(ACCOUNT, &json!({ "result": { "account": null, "requiresOpenaiAuth": false } }));
+    let [Do::TellCodex(line)] = &out[..] else { panic!("{out:?}") };
+    let start: Value = serde_json::from_str(line).unwrap();
+    assert_eq!((&start["method"], &start["params"]["model"], &start["params"]["config"]["model_reasoning_effort"]), (&json!("thread/start"), &json!("gpt-9-sol"), &json!("low")));
+}
