@@ -4,7 +4,7 @@ use lointain_core::config::Appearance;
 use lointain_core::derive::Mode;
 use lointain_core::theme::{SPACE_NAMES, SPACE_ORDER};
 use lointain_ui::behaviour::{MENUS, Popup};
-use lointain_ui::button::Button;
+use lointain_ui::button::IconButton;
 use lointain_ui::color_picker::{ColorPicker, Swatch};
 use lointain_ui::inputs::{Segmented, Switch};
 use lointain_ui::popover::Popover;
@@ -19,10 +19,8 @@ use crate::{Docs, jump, play, source, web};
 /// The board of the paths a person takes through the app (`scripts/board.py`).
 const BOARD: &str = "https://lointain-board.pages.dev/";
 
-/// How wide the button for the colour is, whatever it says, and how wide and high it is with the
-/// switch beside it.
-const THEME_W: f32 = 112.0;
-const LOOKS: (f32, f32) = (293.0, 30.0);
+/// How wide and high the button for the colour and the modes beside it are.
+const LOOKS: (f32, f32) = (134.0, 30.0);
 
 /// The room between the page's sheet and its words.
 const SHEET: f32 = 28.0;
@@ -38,19 +36,20 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     s.still.set(cx.system_reduced_motion());
     s.system_dark.set(cx.system_dark());
     let l = &s.look();
+    cx.help_look(rune::HelpLook::system(l.dark).font(l.font(12.0, 500.0)));
     let page = &pages::ALL[s.page];
     let gutter = if w == Width::Phone { 16.0 } else { 24.0 };
     let framed = |e: El| e.w_full().max_w(1240.0).px(gutter);
     let words = article(s, l, w, page);
     // As in the browser's window: the frame takes the colour, and the page is a sheet on it.
-    let words = words.fill(l.surface).shade(l.shadow_page).edge(l.border_page);
+    let words = words.fill(l.surface);
     let body = if w == Width::Phone || w == Width::Narrow {
         // From one side of the window to the other.
         col().w_full().gap(20.0).pt(20.0).child(components(s, l, true).px(gutter - 10.0)).child(words.w_full().px(gutter).pt(SHEET).pb(96.0))
     } else {
         let beside = |e: El| e.pt(SHEET);
         let mut b = row().items_start().gap(56.0 - SHEET).pt(20.0).pb(48.0).child(beside(components(s, l, false)))
-            .child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0 + 2.0 * SHEET).px(SHEET).pt(SHEET).pb(64.0).radius(14.0));
+            .child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0 + 2.0 * SHEET).px(SHEET).pt(SHEET).pb(64.0).radius(14.0).shade(l.shadow_page).edge(l.border_page));
         if w == Width::Full {
             b = b.child(beside(contents(s, l, w, page)));
         }
@@ -60,49 +59,42 @@ pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
-    let phone = w == Width::Phone;
     let name = row().gap(6.0).center_y().child(text("Lointain").font(l.font(14.0, 600.0)).color(l.ink));
-    // Where the two switches leave no room, one word less.
-    let name = if matches!(w, Width::Phone | Width::Narrow) { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
+    // A phone has room for one word less.
+    let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
     let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).children((!phone).then(|| looks(s, l, false))));
-    // On a phone they have a line of their own.
-    let under = phone.then(|| framed(looks(s, l, true)));
-    col().key("top").role("banner").w_full().items_center().child(bar).children(under).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
+    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
 /// change them: it has their room, so nothing moves when the live page comes.
-fn looks(s: &Docs, l: &Look, stretch: bool) -> El {
-    let both = row().key("looks").gap(8.0).center_y();
-    let below = if stretch { 12.0 } else { 0.0 };
+fn looks(s: &Docs, l: &Look) -> El {
+    let both = row().key("looks").gap(8.0).center_y().shrink_by(0.0);
     if web::is_static_export() {
-        let room = both.h(LOOKS.1 + below).shrink_by(0.0).a11y_hidden();
-        return if stretch { room } else { room.w(LOOKS.0) };
+        return both.size(LOOKS.0, LOOKS.1).a11y_hidden();
     }
     // Private Night is always dark.
     let mode = Segmented::new(l, "scheme")
         .options([(Appearance::Light, "Light"), (Appearance::Dark, "Dark"), (Appearance::System, "System")].map(|(v, word)| (v.id(), word)))
+        .icons([&icons::SUN, &icons::MOON, &icons::MONITOR])
         .current(s.scheme.id())
-        .stretch(stretch)
         .disabled(s.night)
         .pick(|s: &mut Docs, v, _| s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System));
-    let mode = row().role("group").label("Mode").child(mode);
-    let share = |e: El| if stretch { e.w(0.0).grow(1.0).min_w(0.0) } else { e };
-    both.pb(below).shrink_by(0.0).child(share(theme(s, l).w(THEME_W))).child(share(mode))
+    both.child(theme(s, l)).child(row().role("group").label("Mode").child(mode))
 }
 
-/// The button that says the colour, and its menu: the same swatches and picker as a Space's menu in
+/// The button for the colour, and its menu: the same swatches and picker as a Space's menu in
 /// the browser. Here nothing is only tried, so the picker has no Apply.
 fn theme(s: &Docs, l: &Look) -> El {
     let palette = &crate::theme_for(Mode::Light).spaces;
     let at = palette.iter().position(|hex| hex.eq_ignore_ascii_case(s.colour.hex()));
     let name = at.map_or("Custom", |i| SPACE_NAMES[i]);
     let name = if s.night { "Private" } else { name };
-    let button = Button::new(l, name).small().icon(&icons::PALETTE).trailing_icon(&icons::CHEVRON_DOWN);
-    let button = button.press(|s: &mut Docs, _| s.theme_open = !s.theme_open).label(format!("Theme, {name}")).key("theme").expanded(s.theme_open);
+    let button = IconButton::new(l, &icons::PALETTE, format!("Theme, {name}")).secondary().open(s.theme_open);
+    let button = button.press(|s: &mut Docs, _| s.theme_open = !s.theme_open).key("theme").expanded(s.theme_open);
     if !s.theme_open {
-        return button;
+        return button.help(format!("Theme: {name}"));
     }
     let press = |swatch: Swatch, key: &str, f: fn(&mut Docs, &str), hex: String| swatch.press(move |s: &mut Docs, _| f(s, &hex)).key(format!("theme-{key}"));
     let swatches = SPACE_ORDER.iter().map(|&i| {

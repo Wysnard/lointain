@@ -105,6 +105,7 @@ stroke!(DOCUMENT, "document", r#"<path d="M7 3.5h6.8L18.5 8.2V19a1.5 1.5 0 0 1-1
 
 stroke!(SUN, "sun", r#"<circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>"#);
 stroke!(MOON, "moon", r#"<path d="M19.2 14.5A7.5 7.5 0 1 1 9.5 4.8a6 6 0 0 0 9.7 9.7z"/>"#);
+stroke!(MONITOR, "monitor", r#"<rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2"/><path d="M12 16v3.5M8.5 19.5h7"/>"#);
 stroke!(CONTRAST, "contrast", r#"<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>"#);
 stroke!(AIR_LOOK, "air-look", r#"<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="M8 15.5l6.5-6.5M12.5 16l4-4" opacity="0.75"/>"#);
 stroke!(GLASS_NONE, "glass-none", r#"<rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="currentColor"/>"#);
@@ -203,6 +204,7 @@ pub static ALL: &[(&str, &Icon)] = &[
     ("DOCUMENT", &DOCUMENT),
     ("SUN", &SUN),
     ("MOON", &MOON),
+    ("MONITOR", &MONITOR),
     ("CONTRAST", &CONTRAST),
     ("AIR_LOOK", &AIR_LOOK),
     ("GLASS_NONE", &GLASS_NONE),

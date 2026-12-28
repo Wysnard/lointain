@@ -305,6 +305,17 @@ examples! {
         )
     }
 
+    /// With icons
+    /// For options whose icons everyone knows, where there is little room. Each still has its word, which
+    /// shows when it is pointed at.
+    fn segmented_icons(l, s) {
+        Segmented::new(l, "mode")
+            .options([("light", "Light"), ("dark", "Dark"), ("system", "System")])
+            .icons([&icons::SUN, &icons::MOON, &icons::MONITOR])
+            .current(s.light)
+            .pick(|s: &mut State, mode, _| s.light = mode)
+    }
+
     /// Disabled
     /// No option looks picked while it is disabled.
     fn segmented_disabled(l, s) {

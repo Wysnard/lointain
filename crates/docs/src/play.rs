@@ -58,6 +58,7 @@ pub struct Play {
     open: bool,
     pub on: bool,
     stretch: bool,
+    icons: bool,
     many: bool,
     pub side: &'static str,
     browser: String,
@@ -236,15 +237,23 @@ pub fn segmented(s: &Docs, l: &Look) -> Shown {
     let all = [("none", "None"), ("low", "Low"), ("medium", "Medium"), ("high", "High")];
     let options = if p.many { &all[..] } else { &few[..] };
     let now = if options.iter().any(|o| o.0 == p.side) { p.side } else { "low" };
-    let live = Segmented::new(l, "play-live").options(options.iter().copied()).current(now).stretch(p.stretch).disabled(p.disabled).pick(|s: &mut Docs, v, _| s.play.side = v);
+    let glyphs: &[(&'static rune::Icon, &str)] = if p.many {
+        &[(&icons::GLASS_NONE, "GLASS_NONE"), (&icons::GLASS_LOW, "GLASS_LOW"), (&icons::GLASS_MEDIUM, "GLASS_MEDIUM"), (&icons::GLASS_HIGH, "GLASS_HIGH")]
+    } else {
+        &[(&icons::GLASS_LOW, "GLASS_LOW"), (&icons::GLASS_HIGH, "GLASS_HIGH")]
+    };
+    let glyphs = if p.icons { glyphs } else { &[] };
+    let live = Segmented::new(l, "play-live").options(options.iter().copied()).icons(glyphs.iter().map(|g| g.0)).current(now).stretch(p.stretch).disabled(p.disabled).pick(|s: &mut Docs, v, _| s.play.side = v);
     let listed = options.iter().map(|(v, w)| format!("({v:?}, {w:?})")).collect::<Vec<_>>().join(", ");
+    let shown = format!(".icons([{}])", glyphs.iter().map(|g| format!("&icons::{}", g.1)).collect::<Vec<_>>().join(", "));
     let (listed, current) = (format!(".options([{listed}])"), format!(".current({now:?})"));
     Shown {
         live: if p.stretch { row().w_full().max_w(300.0).child(live) } else { live },
-        code: chain("Segmented::new(l, \"glass\")".into(), &[(true, &listed), (true, &current), (p.stretch, ".stretch(true)"), (p.disabled, ".disabled(true)"), (true, ".pick(set)")]),
+        code: chain("Segmented::new(l, \"glass\")".into(), &[(true, &listed), (p.icons, &shown), (true, &current), (p.stretch, ".stretch(true)"), (p.disabled, ".disabled(true)"), (true, ".pick(set)")]),
         choices: vec![],
         switches: vec![
             flip(l, "4 options", p.many, |p| p.many = !p.many),
+            flip(l, "Icons", p.icons, |p| p.icons = !p.icons),
             flip(l, "Stretched", p.stretch, |p| p.stretch = !p.stretch),
             flip(l, "Disabled", p.disabled, |p| p.disabled = !p.disabled),
         ],
