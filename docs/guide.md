@@ -90,7 +90,7 @@ Lointain draws its own chrome pages in Rune instead of burying you in Chromium's
 
 - **After a crash.** Lointain opens again with your tabs, and a card in the corner soon offers to send a report. Press **Send report**, or close it and carry on: it is offered once for each crash, and until you quit you can still report it from **Send feedback**. A tab that stopped working has **Send a report** too.
 - **Feedback.** Type *feedback* in **⌘T**, or use **Settings → General → Feedback**, to say what is broken or what you would like.
-- **You see what is sent.** Nothing leaves your Mac before you press Send. **Read it all** shows the exact text: where in Lointain it stopped, what Lointain was doing in the last minutes (such as `tab.close` or `page loaded`), and your Lointain, macOS and Mac versions. It holds no page addresses, no page titles, nothing typed in a page, and nothing from private browsing. What you write yourself, and your email address if you give one, go with it.
+- **You see what is sent.** Nothing leaves your Mac before you press Send. **Read it all** shows the exact text: where Lointain stopped or how a page closed, any recent internal failures when you report something broken, what Lointain was doing in the last minutes (such as `tab.close` or `page loaded`), and your Lointain, macOS and Mac versions. Ideas send only your setup. It holds no page addresses, no page titles, nothing typed in a page, and nothing from private browsing. What you write yourself, and your email address if you give one, go with it.
 - **Who reads it.** Only Lointain's maker, and the coding agent that helps them. Reports are deleted after 90 days.
 
 ## Install

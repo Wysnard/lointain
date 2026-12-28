@@ -7048,3 +7048,41 @@ ts	id	event	commit	hash	note	result
 2026-12-28T10:30:30Z	dark-screens	sync	eb4124e2	e751d1b81e5df155	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
 2026-12-28T10:30:30Z	dark-look	sync	eb4124e2	19a5ebf2563e173e	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
 2026-12-28T10:30:30Z	settings-parity	sync	eb4124e2	96073baa037dd2ff	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
+2026-12-28T13:30:15Z	report-only-a-real-crash	amend	01fcae8f	3059530cfac10fb0	was {"property":"A crash is offered only when macOS wrote a crash file for that very process since it started, or it panicked on its main thread; a quit, a force quit and another process's crash offer nothing","covers":"crates/core/src/report.rs,crates/app/src/report.rs","command":"sh verify/cargo-test.sh -q -p lointain -p lointain-core --lib report::tests","level":"sampled"} evidence: crates/core/src/report.rs and crates/app/src/report.rs fatal-signal capture	unchecked
+2026-12-28T13:30:15Z	report-says-nothing-private	run	01fcae8f	03ec8751adc12c3a	exit 0, 8.2 s	holds
+2026-12-28T13:30:24Z	report-only-a-real-crash	run	01fcae8f	3059530cfac10fb0	exit 0, 19.3 s	holds
+2026-12-28T13:30:43Z	report-sent-as-shown	run	01fcae8f	304c555403c766f2	exit 0, 6.7 s	holds
+2026-12-28T13:30:50Z	report-send-ends	run	01fcae8f	304c555403c766f2	exit 0, 0.3 s	holds
+2026-12-28T13:30:50Z	report-says-nothing-private	sync	01fcae8f	03ec8751adc12c3a	Broadened CrashFacts (subtype, termination, bug_type, helper processes), SignalCrash, Failures, bug_text, and page_text all verified against planted privacy traps and proptest	holds
+2026-12-28T13:30:50Z	report-only-a-real-crash	sync	01fcae8f	3059530cfac10fb0	Added fatal-signal proof, multi-folder .ips lookup, early startup crash recovery, and worker-panic non-crash separation	holds
+2026-12-28T13:30:50Z	report-sent-as-shown	sync	01fcae8f	304c555403c766f2	Added Bug/Idea toggle text sync, summary height hold, and Recent failures display; all 18 report ui_flows pass	holds
+2026-12-28T13:30:51Z	report-send-ends	sync	01fcae8f	304c555403c766f2	Send lifecycle unchanged; verified with ui_flows report::a_failed and report::after_a_crash	holds
+2026-12-28T13:32:12Z	report-says-nothing-private	mutate	01fcae8f	03ec8751adc12c3a	killed 7, survived 3, invalid 0. 10 planted of 1372 possible, seed 1. Report in verify/mutation/report-says-nothing-private.txt	killed 7 of 10
+2026-12-28T13:50:36Z	report-says-nothing-private	mutate	eacef5e3	53e334de538ef749	killed 11, survived 1, invalid 0. 12 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 11 of 12
+2026-12-28T13:50:36Z	report-says-nothing-private	run	eacef5e3	53e334de538ef749	exit 0, 0.4 s	holds
+2026-12-28T13:50:37Z	report-only-a-real-crash	run	eacef5e3	199c15c0d63f842e	exit 0, 8.2 s	holds
+2026-12-28T13:50:45Z	report-sent-as-shown	run	eacef5e3	336f51789f4302ce	exit 0, 0.7 s	holds
+2026-12-28T13:50:46Z	report-send-ends	run	eacef5e3	336f51789f4302ce	exit 0, 0.3 s	holds
+2026-12-28T13:50:46Z	report-says-nothing-private	sync	eacef5e3	53e334de538ef749	12/12 written privacy defects killed (including bug_type, subtype, termination, signal, worker panic, page status)	holds
+2026-12-28T13:50:46Z	report-only-a-real-crash	sync	eacef5e3	199c15c0d63f842e	Matched helper parentPid, private_ended_at guard, SA_ONSTACK, exact crash timestamp, version in early crash marks	holds
+2026-12-28T13:50:46Z	report-sent-as-shown	sync	eacef5e3	336f51789f4302ce	Reopened feedback refreshes diagnostics, 19/19 ui_flows::report pass	holds
+2026-12-28T13:50:46Z	report-send-ends	sync	eacef5e3	336f51789f4302ce	Send lifecycle verified after Round 1 review fixes	holds
+2026-12-28T13:52:18Z	report-says-nothing-private	mutate	eacef5e3	850a4c9277ac4335	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 12 of 12
+2026-12-28T13:52:18Z	report-says-nothing-private	run	eacef5e3	850a4c9277ac4335	exit 0, 4.8 s	holds
+2026-12-28T13:52:23Z	report-only-a-real-crash	run	eacef5e3	50f38c9ed938734d	exit 0, 8 s	holds
+2026-12-28T13:52:31Z	report-says-nothing-private	sync	eacef5e3	850a4c9277ac4335	12/12 written privacy defects killed (100%)	holds
+2026-12-28T13:52:31Z	report-only-a-real-crash	sync	eacef5e3	50f38c9ed938734d	Synced with updated report.rs tests	holds
+2026-12-28T14:10:30Z	report-says-nothing-private	run	c9c2b6e2	94f101be76e4b2be	exit 0, 7.2 s	holds
+2026-12-28T14:10:37Z	report-only-a-real-crash	run	c9c2b6e2	1fe9723bb5cdf0e5	exit 0, 15.3 s	holds
+2026-12-28T14:10:53Z	report-sent-as-shown	run	c9c2b6e2	c2294bff1e64ff44	exit 0, 12.7 s	holds
+2026-12-28T14:11:05Z	report-send-ends	run	c9c2b6e2	c2294bff1e64ff44	exit 0, 0.3 s	holds
+2026-12-28T14:11:06Z	report-says-nothing-private	sync	c9c2b6e2	94f101be76e4b2be	Filtered bare numeric error strings from page_text, plain subsystem failure labels, all privacy checks pass	holds
+2026-12-28T14:11:06Z	report-only-a-real-crash	sync	c9c2b6e2	1fe9723bb5cdf0e5	Private browsing permanently sets had_private=true disabling helper .ips scanning for the run	holds
+2026-12-28T14:11:06Z	report-sent-as-shown	sync	c9c2b6e2	c2294bff1e64ff44	Added page_retry on Read it all, private browsing notice row, signal-only subtitle; 19/19 report ui_flows pass	holds
+2026-12-28T14:11:06Z	report-send-ends	sync	c9c2b6e2	c2294bff1e64ff44	Send lifecycle verified after Round 2 fixes	holds
+2026-12-28T14:27:04Z	report-only-a-real-crash	run	0d573a56	f78313f34a64aa3c	exit 0, 6.7 s	holds
+2026-12-28T14:27:11Z	report-sent-as-shown	run	0d573a56	fa87eb0c17ceda5e	exit 0, 6.9 s	holds
+2026-12-28T14:27:18Z	report-send-ends	run	0d573a56	fa87eb0c17ceda5e	exit 0, 0.3 s	holds
+2026-12-28T14:27:18Z	report-only-a-real-crash	sync	0d573a56	f78313f34a64aa3c	Reduced PANIC_WAIT from 60s to 8s so signal/panic crashes are offered promptly even when macOS throttles .ips	holds
+2026-12-28T14:27:18Z	report-sent-as-shown	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds
+2026-12-28T14:27:18Z	report-send-ends	sync	0d573a56	fa87eb0c17ceda5e	Synced with PANIC_WAIT change	holds

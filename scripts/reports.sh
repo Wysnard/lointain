@@ -96,7 +96,19 @@ decode() {
   if [[ -f "${1:-}" ]]; then text=$(< "$1"); else id "${1:-}"; text=$(print_as text "/$1") || exit 1; fi
   version=$(sed -n '/^THE CRASH/,/^$/s/^Lointain //p' <<< "$text" | head -1)
   build=$(sed -n 's/^build \([0-9a-f-]\{36\}\)$/\1/p' <<< "$text" | head -1)
-  [ -n "$build" ] || die "this report has no crash of Lointain's own to decode"
+  if grep -q '^A page stopped working$' <<< "$text"; then
+    sed -n '/^THE CRASH/,/^$/p' <<< "$text" | sed 's/^/| /'
+    echo "(page/helper crash: no bundled helper dSYM to symbolicate)"
+    return 0
+  fi
+  if [ -z "$build" ]; then
+    if grep -qE '^(panic at |signal |termination )' <<< "$text"; then
+      sed -n '/^THE CRASH/,/^$/p' <<< "$text" | sed 's/^/| /'
+      echo "(no macOS .ips build UUID to symbolicate; panic/signal/termination details shown above)"
+      return 0
+    fi
+    die "this report has no crash of Lointain's own to decode"
+  fi
   dsym=$(symbols "$version" "$build") || exit 1
   dwarf=("$dsym"/Contents/Resources/DWARF/*) # cargo names it lointain-HASH
   sed -n '/^THE CRASH/,/^$/p' <<< "$text" | python3 -Ic "$decode_py" "${dwarf[0]}" | c++filt

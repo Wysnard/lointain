@@ -119,6 +119,7 @@ fn main() {
     }
     let dir = files::config_dir();
     files::ensure_defaults(&dir);
+    lointain::report::install_early_hooks(&dir);
     let loaded = files::load(&dir);
 
     let mut missing = vec![];
@@ -222,6 +223,9 @@ fn main() {
     let history = lointain::history_store::HistoryStore::open(&dir);
 
     let mods = if loaded.config.mods.enabled { mods::Mods::load(&dir.join("mods")) } else { mods::Mods::default() };
+    let had_mod_problems = !mods.problems.is_empty();
+    let had_session_problem = session_problem.is_some();
+    let had_missing_ext = !missing.is_empty();
     let mut problems = loaded.problems.clone();
     problems.extend(mods.problems.clone());
     problems.extend(session_problem);
@@ -242,6 +246,24 @@ fn main() {
     problems.extend(state.history_store.problem());
     state.saver = Some(files::Saver::new(&dir));
     state.reports.begin(last_run);
+    if !loaded.problems.is_empty() {
+        state.reports.record_subsystem_failure(false, "startup.config");
+    }
+    if had_mod_problems {
+        state.reports.record_subsystem_failure(false, "startup.mods");
+    }
+    if had_session_problem {
+        state.reports.record_subsystem_failure(false, "startup.session");
+    }
+    if (from_session && !start_empty.is_empty()) || !engine::jar_seed_failures().is_empty() {
+        state.reports.record_subsystem_failure(false, "startup.jars");
+    }
+    if had_missing_ext {
+        state.reports.record_subsystem_failure(false, "startup.extensions");
+    }
+    if state.history_store.problem().is_some() {
+        state.reports.record_subsystem_failure(false, "startup.history");
+    }
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
     // What ⌥↵ in the bar starts: the person's own `claude`, with this program serving its tools.

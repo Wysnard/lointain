@@ -2762,15 +2762,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.reports.card = Some(report::Card::demo_feedback());
     }),
+    ("report-feedback-failures", |s| {
+        s.bar_inline = true;
+        s.reports.card = Some(report::Card::demo_feedback_failures());
+    }),
+    ("report-signal", |s| {
+        demo_crash(s);
+        let mut c = report::Card::demo_signal_crash();
+        c.reading = true;
+        s.reports.card = Some(c);
+    }),
     ("report-page", |s| {
         SCENES.iter().find(|(n, _)| *n == "recovery-crashed").unwrap().1(s);
         s.bar_inline = true;
         s.reports.card = Some(report::Card::demo_page());
     }),
+    ("report-page-read", |s| {
+        SCENES.iter().find(|(n, _)| *n == "recovery-crashed").unwrap().1(s);
+        s.bar_inline = true;
+        let mut c = report::Card::demo_page_helper();
+        c.reading = true;
+        s.reports.card = Some(c);
+    }),
     ("report-private", |s| {
         demo_private(s);
         s.bar_inline = true;
-        s.reports.card = Some(report::Card::demo_feedback());
+        s.reports.card = Some(report::Card::demo_feedback_private());
     }),
     // ---- Copy hint & tab selection --------------------------------------------------------------
     // Quiet noninteractive "Copy link" shortcut discovery tooltip (inline on short domain, Air light).
