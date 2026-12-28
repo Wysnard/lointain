@@ -922,7 +922,11 @@ impl State {
             self.copy_hint.learned_private = true;
         } else if !self.copy_hint.learned {
             self.copy_hint.learned = true;
-            files::save_copy_hint_learned(&self.dir);
+            if let Some(saver) = &self.saver {
+                saver.save_copy_hint_learned();
+            } else {
+                files::save_copy_hint_learned(&self.dir);
+            }
         }
     }
 

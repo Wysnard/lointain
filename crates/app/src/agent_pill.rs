@@ -1067,8 +1067,8 @@ fn moved(s: &mut State, d: &mut rune::Drag, tx: &mut Tx) {
             if d.cancelled() {
                 s.pills.place = held.place;
                 crate::place_agent(s, tx);
-            } else if let Some(place) = s.pills.place.filter(|_| s.saver.is_some()) {
-                crate::files::save_agent_place(&s.dir, place);
+            } else if let (Some(place), Some(saver)) = (s.pills.place, &s.saver) {
+                saver.save_agent_place(place);
             }
             tx.instant();
         }

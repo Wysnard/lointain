@@ -244,17 +244,37 @@ impl State {
             E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),
             E::FaviconRgba(k, w, h, rgba) => {
                 // A private page's icon is drawn, never kept: no file, no icon for its site.
-                let px = rune::Pixels::from_rgba(w, h, rgba.clone());
-                if let Some(host) = self.b.tab(TabId(k)).and_then(|t| url::host(&t.url)) {
-                    if self.b.is_private(TabId(k)) {
-                        let clean = host.strip_prefix("www.").unwrap_or(&host).to_string();
-                        self.nav_history.record_private_icon(TabId(k), clean, px.clone());
-                    } else {
-                        crate::files::save_icon(&self.dir, &host, w, h, &rgba);
-                        self.host_icons.insert(host, px.clone());
-                    }
+                let id = TabId(k);
+                let host = self.b.tab(id).and_then(|t| url::host(&t.url));
+                let private = self.b.is_private(id);
+                if !private
+                    && let Some(host) = host.as_deref()
+                    && let Some(existing) = self.host_icons.get(host)
+                    && existing.with_rgba(|ew, eh, eb| ew == w && eh == h && eb == rgba.as_slice()) == Some(true)
+                {
+                    let unchanged_tab = self.favicons.get(&id).is_some_and(|cur| cur.signature() == existing.signature());
+                    self.favicons.insert(id, existing.clone());
+                    return !unchanged_tab;
                 }
-                self.favicons.insert(TabId(k), px);
+                let px = if !private && let Some(host) = host {
+                    let shared: std::sync::Arc<[u8]> = std::sync::Arc::from(rgba);
+                    let px = rune::Pixels::from_shared(w, h, shared.clone());
+                    if let Some(saver) = &self.saver {
+                        saver.save_icon(host.clone(), w, h, shared);
+                    } else {
+                        crate::files::save_icon(&self.dir, &host, w, h, &shared);
+                    }
+                    self.host_icons.insert(host, px.clone());
+                    px
+                } else {
+                    let px = rune::Pixels::from_rgba(w, h, rgba);
+                    if let Some(host) = host {
+                        let clean = host.strip_prefix("www.").unwrap_or(&host).to_string();
+                        self.nav_history.record_private_icon(id, clean, px.clone());
+                    }
+                    px
+                };
+                self.favicons.insert(id, px);
             }
             E::OpenTab { from, url, foreground, private } => {
                 // Web pages cannot open Lointain's internal `lointain://` tabs.

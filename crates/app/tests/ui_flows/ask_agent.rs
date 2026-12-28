@@ -665,6 +665,7 @@ fn it_is_where_it_was_left_after_a_restart() {
     assert_eq!(lointain::files::read_agent_place(&dir), None);
     drag(&mut rt, "agent-pill", [-200.0, -300.0]);
     let left = rect_of(&rt, "agent-pill").unwrap();
+    rt.state.saver.as_ref().unwrap().flush();
     let kept = lointain::files::read_agent_place(&dir);
     assert!(kept.is_some());
     let next = run_scene("agent-pill", STANDARD, |s| s.pills.place = kept);
