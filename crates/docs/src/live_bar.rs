@@ -806,8 +806,8 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
         Some(words) => Notice::new(l, words).width(420.0).view(None),
         None => text(idle).font(l.font(13.0, 400.0)).color(l.muted).wrap().max_w_full(),
     };
-    // A press beside a row leaves the keys in the field.
-    let keep = |e: El| e.focusable(false).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));
+    // A press beside a row leaves the keys in the field without blurring on pointer_down.
+    let keep = |e: El| e.preserve_focus_on_press(true).cursor(rune::Cursor::Default).on_press(|_: &mut Docs, tx: &mut Tx| tx.focus("live-bar", false));
     keep(col()).w_full().h(HEIGHT).items_center()
         // In the page, not over it.
         .child(keep(card.view()).role("group"))

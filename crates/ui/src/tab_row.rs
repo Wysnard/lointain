@@ -168,7 +168,7 @@ impl<'a> TabRow<'a> {
             (false, true) => l.ink,
             (false, false) => l.ink.alpha(0.85),
         });
-        Some(row().size(21.0, 23.0).center().radius(6.0).role("button").focusable(true).press_on_return().hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph))
+        Some(rune_headless::Button::new(row().size(21.0, 23.0).center().radius(6.0).hover_group().hover_fill(button_hover(l)).cursor(Cursor::Pointer).shrink_by(0.0).child(glyph)).build())
     }
 
     /// The page's icon, then its title, in the room that is left. The icon fades while no page is
@@ -233,16 +233,15 @@ impl<'a> TabRow<'a> {
         let ink = if !l.dark && !self.lit() { l.muted.alpha(0.68) } else { l.muted };
         let (w, h, glyph, radius) = if self.half { (18.0, 18.0, 11.0, 5.0) } else { (22.0, 23.0, 14.0, 6.0) };
         let glyph = icon(if self.kept { &icons::MINUS } else { &icons::CLOSE }, glyph).color(ink);
-        Some(row()
-            .size(w, h)
-            .center()
-            .radius(radius)
-            .role("button")
-            .focusable(true)
-            .press_on_return()
-            .hover_group()
-            .hover_fill(button_hover(l))
-            .child(if l.dark { glyph } else { glyph.group_color(l.ink) }))
+        Some(rune_headless::Button::new(
+            row()
+                .size(w, h)
+                .center()
+                .radius(radius)
+                .hover_group()
+                .hover_fill(button_hover(l))
+                .child(if l.dark { glyph } else { glyph.group_color(l.ink) }),
+        ).build())
     }
 
     /// The close button's room, for a row that has something before it, which then stays in place.

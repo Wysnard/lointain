@@ -1,6 +1,6 @@
 //! What a person sets: the switch, the checkbox and the segmented control, and the inks they share.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, el, icon, row, text};
+use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
 
 use crate::{Look, color, icons, mix_oklab};
 
@@ -64,18 +64,14 @@ impl<'a> Switch<'a> {
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let track = if self.on { active_accent(self.l) } else { self.l.wash(0.18) };
         let thumb = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(0.0, 2.0, Color::BLACK.alpha(0.20));
-        let b = el()
-            .role("switch")
-            .checked(self.on)
-            .label(self.label)
-            .focusable(!self.disabled)
-            .aria_disabled(self.disabled)
+        let face = el()
             .size(38.0, 22.0)
             .shrink_by(0.0)
             .radius(11.0)
             .fill(track)
             .child(thumb.pin(Some(if self.on { 18.0 } else { 2.0 }), Some(2.0), None, None).transition(Transition::none()));
-        if self.disabled { b.opacity(0.45) } else { b.press_on_return().cursor(Cursor::Pointer).on_press(f) }
+        let face = if self.disabled { face.opacity(0.45) } else { face.cursor(Cursor::Pointer) };
+        rune_headless::Switch::new(self.on, face).label(self.label).disabled(self.disabled).on_toggle_tx(f).build()
     }
 }
 
@@ -122,8 +118,10 @@ impl<'a> Checkbox<'a> {
     /// The box, which runs `f` when it is ticked or cleared: a click, Return or Space.
     pub fn press<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
         let (label, on, disabled) = (self.label.clone(), self.on, self.disabled);
-        let b = self.face().role("checkbox").checked(on).label(label).focusable(!disabled).aria_disabled(disabled);
-        if disabled { b } else { b.press_on_return().cursor(Cursor::Pointer).on_press(f) }
+        let face = if disabled { self.face() } else { self.face().cursor(Cursor::Pointer) };
+        let b = rune_headless::Checkbox::new(on, face).label(label).disabled(disabled).on_toggle_tx(f).build();
+        // Until `rune_headless::Checkbox` exposes `.press_on_return(bool)` (anomalyco/rune#13052).
+        if disabled { b } else { b.press_on_return() }
     }
 }
 
@@ -180,12 +178,15 @@ impl<'a> Segmented<'a> {
     pub fn pick<S: 'static>(self, f: impl Fn(&mut S, &'static str, &mut Tx) + Copy + 'static) -> El {
         let Segmented { l, key, options, current, stretch, disabled } = self;
         let r = l.t.radius.control;
-        let mut bar = row().role("radiogroup").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
+        let mut bar = row().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
         if stretch {
             bar = bar.w_full().min_w(0.0);
         }
+        if disabled {
+            bar = bar.opacity(0.55);
+        }
         let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
-        for (idx, (val, label)) in options.into_iter().enumerate() {
+        let items = options.into_iter().map(|(val, label)| {
             let on = current.eq_ignore_ascii_case(val) && !disabled;
             let weight = segment_weight(&label);
             let words = text(label.clone())
@@ -194,12 +195,6 @@ impl<'a> Segmented<'a> {
                 .truncate();
             let mut b = row()
                 .key(format!("{key}-{val}"))
-                .role("radio")
-                .checked(on)
-                .aria_disabled(disabled)
-                .focusable(!disabled)
-                .focus_selected(on)
-                .label(label)
                 .h(26.0)
                 .px(if stretch { 5.0 } else { 11.0 })
                 .center()
@@ -211,19 +206,7 @@ impl<'a> Segmented<'a> {
                 b = b.grow(weight).w(0.0).min_w(0.0);
             }
             if !disabled {
-                let next = vals[(idx + 1) % vals.len()];
-                let prev = vals[(idx + vals.len() - 1) % vals.len()];
-                let (next_key, prev_key) = (format!("{key}-{next}"), format!("{key}-{prev}"));
-                b = b.cursor(Cursor::Pointer).on_press(move |s: &mut S, tx: &mut Tx| f(s, val, tx)).on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    let (to, at) = match ev.key {
-                        Key::Right => (next, &next_key),
-                        Key::Left => (prev, &prev_key),
-                        _ => return false,
-                    };
-                    f(s, to, tx);
-                    tx.focus(at.clone(), true);
-                    true
-                });
+                b = b.cursor(Cursor::Pointer);
             }
             if on {
                 b = b
@@ -232,8 +215,13 @@ impl<'a> Segmented<'a> {
             } else if !disabled {
                 b = b.hover_fill(l.wash(0.05));
             }
-            bar = bar.child(b);
-        }
-        if disabled { bar.opacity(0.55) } else { bar }
+            rune_headless::SegmentedItem::new(val, label).selected(on).visual(b)
+        }).collect::<Vec<_>>();
+        rune_headless::Segmented::new(key)
+            .container(bar)
+            .disabled(disabled)
+            .items(items)
+            .on_select_tx(move |s: &mut S, i, _, tx| f(s, vals[i], tx))
+            .build()
     }
 }

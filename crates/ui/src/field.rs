@@ -1,7 +1,7 @@
 //! Text inputs: [`Field`] for a single line at the same sizes as the buttons beside it, and
 //! [`TextArea`] for a few lines that grow and scroll.
 
-use rune::{Align, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
+use rune::{Align, Cursor, El, Family, Icon, Key, KeyEvent, TextEdit, Tx, auto_grow, icon, row, text_input};
 use rune_headless::TextField;
 
 use crate::Look;
@@ -34,12 +34,16 @@ fn finish_box(mut b: El, l: &Look, error: bool, disabled: bool) -> El {
     if error {
         b = b.border(1.0, edge.alpha(0.55));
     }
+    if !disabled {
+        b = b.cursor(Cursor::Text);
+    }
     // The box lights, not the line of text inside it, and never for a button after the text.
     b = TextField::textbox_container(b.focus_within_ring(1.5, -1.0, edge.alpha(0.8)));
     if disabled { b.opacity(0.5) } else { b }
 }
 
-/// Shared inner text editor configuration for [`Field`] and [`TextArea`].
+/// Shared inner text editor configuration for [`Field`] and [`TextArea`], built on
+/// [`rune_headless::TextField`].
 #[allow(clippy::too_many_arguments)]
 fn build_input<S: 'static>(
     l: &Look,
@@ -48,6 +52,8 @@ fn build_input<S: 'static>(
     key: String,
     label: String,
     placeholder: String,
+    multiline: bool,
+    error: bool,
     disabled: bool,
     autofocus: bool,
     change: Option<Run<S>>,
@@ -55,40 +61,43 @@ fn build_input<S: 'static>(
     keys: Option<OnKey<S>>,
     f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static,
 ) -> El {
-    let mut input = text_input(value, style)
-        .key(key)
-        .label(label)
-        .placeholder(placeholder, muted_fg(l))
+    let raw = text_input(value, style)
         .color(l.ink)
         .caret(l.accent, l.accent.alpha(0.3))
         .min_w(0.0)
         .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
-    if disabled {
-        input = input.read_only(true).focusable(false).aria_disabled(true);
-    } else {
-        input = input.on_edit(f);
-        if autofocus {
-            input = input.autofocus();
-        }
-        if let Some(change) = change {
-            input = input.on_input_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
-        }
-        if enter.is_some() || keys.is_some() {
-            input = input.on_input_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
-                    return true;
-                }
-                match &enter {
-                    Some(enter) if ev.key == Key::Enter => {
-                        enter(s, tx);
-                        true
-                    }
-                    _ => false,
-                }
-            });
-        }
+    let mut field = TextField::wrap(raw)
+        .key(key)
+        .multiline(multiline)
+        .label(label)
+        .placeholder(placeholder, muted_fg(l))
+        .disabled(disabled)
+        .on_edit(f);
+    if multiline {
+        field = field.return_inserts_newline(true);
     }
-    input
+    if error {
+        field = field.invalid(true);
+    }
+    if let Some(change) = change {
+        field = field.on_change(move |s: &mut S, tx: &mut Tx| change(s, tx));
+    }
+    if enter.is_some() || keys.is_some() {
+        field = field.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+            if keys.as_ref().is_some_and(|k| k(s, ev, tx)) {
+                return true;
+            }
+            match &enter {
+                Some(enter) if ev.key == Key::Enter => {
+                    enter(s, tx);
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+    let input = field.build();
+    if !disabled && autofocus { input.autofocus() } else { input }
 }
 
 /// One line of text to type into. The caller keeps what is typed (a `TextEdit`) and gives the
@@ -190,8 +199,7 @@ impl<'a, S: 'static> Field<'a, S> {
         if self.mono {
             style = style.family(Family::SystemMono);
         }
-        let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
-            .single_line()
+        let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, false, self.error, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
             .grow(1.0)
             .align_y(Align::Center)
             .h(size.height() - 4.0);
@@ -273,8 +281,7 @@ impl<'a, S: 'static> TextArea<'a, S> {
         let size = Size::Medium;
         let line = (size.text() * 1.45).round();
         let style = self.l.font(size.text(), 450.0).lh(line);
-        let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, self.disabled, self.autofocus, self.change, None, self.keys, f)
-            .return_inserts_newline(true)
+        let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, true, self.error, self.disabled, self.autofocus, self.change, None, self.keys, f)
             .align_y(Align::Start)
             .grow(0.0)
             .w_full();

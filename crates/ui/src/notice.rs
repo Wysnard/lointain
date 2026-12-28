@@ -100,28 +100,20 @@ impl<'a> Notice<'a> {
         let c = self.c;
         self.action_w = 25.0 + words.chars().count() as f32 * 7.2;
         let b = row().h(28.0).px(8.0).fill(c.action_fill).hover_fill(c.action_hover).child(text(words.to_string()).font(self.l.font(12.5, 600.0)).color(c.action));
-        self.action = Some(self.control(b, words).on_press(f).key("toast-action"));
+        self.action = Some(self.control(b, words, f).key("toast-action"));
         self
     }
 
     /// A cross that closes it.
     pub fn dismiss<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         let b = row().size(26.0, 28.0).hover_fill(self.c.action_fill).child(icon(&icons::CLOSE, 12.0).color(self.c.muted));
-        self.dismiss = Some(self.control(b, "Dismiss").on_press(f).key("toast-dismiss"));
+        self.dismiss = Some(self.control(b, "Dismiss", f).key("toast-dismiss"));
         self
     }
 
-    fn control(&self, b: El, name: &str) -> El {
-        b.center()
-            .radius(7.0)
-            .role("button")
-            .label(name.to_string())
-            .focusable(true)
-            .focus_ring(2.0, 1.0, self.c.action)
-            .press_on_return()
-            .tab_always(true)
-            .cursor(Cursor::Pointer)
-            .shrink_by(0.0)
+    fn control<S: 'static>(&self, b: El, name: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+        let face = b.center().radius(7.0).focus_ring(2.0, 1.0, self.c.action).tab_always(true).cursor(Cursor::Pointer).shrink_by(0.0);
+        rune_headless::Button::new(face).label(name).on_press(f).build()
     }
 
     /// Changes the action's button, once there is one: its name for a screen reader, or who hears
@@ -150,8 +142,6 @@ impl<'a> Notice<'a> {
         // instead of pushing them out.
         let words_w = (self.width - 18.0 - lead_w - GAP - self.action_w - 26.0 - GAP).max(100.0);
         let mut p = row()
-            .key("notice")
-            .role(if self.error { "alert" } else { "status" })
             .min_h(MIN_H)
             .max_w(self.width)
             .pl(12.0)
@@ -174,6 +164,7 @@ impl<'a> Notice<'a> {
         for b in [self.action, self.dismiss].into_iter().flatten() {
             p = p.child(b);
         }
-        p
+        let toast = if self.error { rune_headless::Toast::alert("notice") } else { rune_headless::Toast::new("notice") };
+        toast.content(p).build()
     }
 }
