@@ -426,7 +426,11 @@ impl State {
     /// when the tab cannot sleep (it is in view, private, or already has no page). The tab is
     /// asleep at once, or a moment later when its page first hands over a Snapshot.
     pub fn sleep_tab(&mut self, id: TabId, clock: f64) -> bool {
-        can_sleep(self, id) && send_to_sleep(self, id, clock) != Sent::No
+        let slept = can_sleep(self, id) && send_to_sleep(self, id, clock) != Sent::No;
+        if slept {
+            self.reports.note(self.b.private_space().is_some(), "tab slept");
+        }
+        slept
     }
 
     /// "Sleep other tabs": every tab of the current space that can sleep. How many it took.

@@ -10,13 +10,13 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lointain_core::TabId;
-use lointain_core::report::{self as rules, Crash, CrashFacts, Kind, Panic, Recent, Report, Running, Setup};
+use lointain_core::report::{self as rules, Crash, CrashFacts, Failure, Failures, Kind, Panic, ProcessKind, Recent, Report, Running, Setup, SignalCrash};
 use lointain_engine::{Command, Event};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, hairline};
@@ -33,11 +33,12 @@ use crate::state::State;
 
 const RUNNING: &str = "last-run.json";
 const PANIC: &str = "last-run.panic";
+const SIGNAL: &str = "last-run.signal";
 const RECENT: &str = "last-run.log";
 /// How long macOS is given to write its crash file after a start. It mostly takes seconds, but a
 /// busy Mac took two and a half minutes (2026-12-27).
 const CRASH_FILE_WAIT: Duration = Duration::from_secs(600);
-/// The same after a panic, which is proof already: the file only says more.
+/// The same after a panic or fatal signal, which is proof already: the file only says more.
 const PANIC_WAIT: Duration = Duration::from_secs(60);
 /// The log's file is written afresh past this size, from the lines still kept.
 const LOG_BYTES: u64 = 16 * 1024;
@@ -46,32 +47,245 @@ fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// Shared state between the process-wide panic hook and the UI's `poll()` loop.
+struct PanicBridge {
+    file: Mutex<Option<PathBuf>>,
+    main_panicked: AtomicBool,
+    worker_panicked: AtomicBool,
+    /// `(main_thread, code_place)` events recorded by the panic hook.
+    events: Mutex<Vec<(bool, String)>>,
+}
+
+static PANIC_BRIDGE: OnceLock<Arc<PanicBridge>> = OnceLock::new();
+
+fn panic_bridge() -> Arc<PanicBridge> {
+    PANIC_BRIDGE
+        .get_or_init(|| {
+            Arc::new(PanicBridge {
+                file: Mutex::new(None),
+                main_panicked: AtomicBool::new(false),
+                worker_panicked: AtomicBool::new(false),
+                events: Mutex::new(Vec::new()),
+            })
+        })
+        .clone()
+}
+
+/// Installs the panic hook and async-signal-safe fatal signal handler as early as possible during
+/// startup (before `engine::start`), without touching `last-run.json` so a second launch exiting
+/// via Chromium's ProcessSingleton never clobbers the running instance's files.
+pub fn install_early_hooks(dir: &Path) {
+    let bridge = panic_bridge();
+    if let Ok(mut f) = bridge.file.lock() {
+        *f = Some(dir.join(PANIC));
+    }
+    install_panic_hook_once();
+    install_signal_handlers(&dir.join(SIGNAL));
+}
+
+fn install_panic_hook_once() {
+    static INSTALLED: AtomicBool = AtomicBool::new(false);
+    if INSTALLED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let bridge = panic_bridge();
+    let before = std::panic::take_hook();
+    let main = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |info| {
+        let is_main = std::thread::current().id() == main;
+        let at = info.location().map_or_else(|| "unknown".into(), |l| rules::code_place(l.file(), l.line()));
+        if is_main {
+            bridge.main_panicked.store(true, Ordering::Relaxed);
+            if let Ok(guard) = bridge.file.lock()
+                && let Some(file) = guard.as_ref()
+                && let Ok(bytes) = serde_json::to_vec(&Panic { pid: std::process::id(), at: at.clone(), when: unix_now(), main_thread: true })
+            {
+                let _ = std::fs::write(file, bytes);
+            }
+        } else {
+            bridge.worker_panicked.store(true, Ordering::Relaxed);
+        }
+        if let Ok(mut q) = bridge.events.lock()
+            && q.len() < rules::MAX_FAILURES
+        {
+            q.push((is_main, at));
+        }
+        before(info);
+    }));
+}
+
+// ---- Async-signal-safe fatal signal capture -----------------------------------------------------
+
+#[cfg(unix)]
+mod sig {
+    use super::*;
+
+    const MAX_PATH: usize = 512;
+    static mut SIGNAL_PATH: [u8; MAX_PATH] = [0; MAX_PATH];
+    static SIGNAL_PATH_LEN: AtomicUsize = AtomicUsize::new(0);
+    static SIGNAL_PID: AtomicU32 = AtomicU32::new(0);
+
+    fn signal_name(sig: libc::c_int) -> Option<&'static [u8]> {
+        match sig {
+            libc::SIGSEGV => Some(b"SIGSEGV"),
+            libc::SIGBUS => Some(b"SIGBUS"),
+            libc::SIGABRT => Some(b"SIGABRT"),
+            libc::SIGILL => Some(b"SIGILL"),
+            libc::SIGFPE => Some(b"SIGFPE"),
+            libc::SIGTRAP => Some(b"SIGTRAP"),
+            _ => None,
+        }
+    }
+
+    fn fmt_u64(mut n: u64, buf: &mut [u8; 24]) -> &[u8] {
+        let mut i = buf.len();
+        if n == 0 {
+            i -= 1;
+            buf[i] = b'0';
+            return &buf[i..];
+        }
+        while n > 0 && i > 0 {
+            i -= 1;
+            buf[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+        }
+        &buf[i..]
+    }
+
+    /// Async-signal-safe fatal signal handler: writes `<pid> <SIGNAL> <when>\n` to `last-run.signal`
+    /// using only POSIX async-signal-safe syscalls, then re-raises the signal with default
+    /// disposition (`SA_RESETHAND`) so macOS's `ReportCrash` still writes the `.ips` file.
+    extern "C" fn on_fatal_signal(sig: libc::c_int) {
+        let path_len = SIGNAL_PATH_LEN.load(Ordering::Acquire);
+        let pid = SIGNAL_PID.load(Ordering::Relaxed);
+        if path_len > 0
+            && pid > 0
+            && let Some(name) = signal_name(sig)
+        {
+            // SAFETY: `SIGNAL_PATH` is written before `SIGNAL_PATH_LEN` is published with Release
+            // and is NUL-terminated. Only async-signal-safe syscalls are invoked here.
+            unsafe {
+                let path_ptr = std::ptr::addr_of!(SIGNAL_PATH) as *const libc::c_char;
+                let fd = libc::open(path_ptr, libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC, 0o600 as libc::c_uint);
+                if fd >= 0 {
+                    let mut out = [0u8; 64];
+                    let mut pos = 0usize;
+                    let mut push = |slice: &[u8]| {
+                        let n = slice.len().min(out.len().saturating_sub(pos));
+                        out[pos..pos + n].copy_from_slice(&slice[..n]);
+                        pos += n;
+                    };
+                    let mut num = [0u8; 24];
+                    push(fmt_u64(u64::from(pid), &mut num));
+                    push(b" ");
+                    push(name);
+                    push(b" ");
+                    let now = libc::time(std::ptr::null_mut());
+                    push(fmt_u64(if now > 0 { now as u64 } else { 0 }, &mut num));
+                    push(b"\n");
+                    let _ = libc::write(fd, out.as_ptr().cast(), pos);
+                    let _ = libc::close(fd);
+                }
+            }
+        }
+        // SAFETY: `SA_RESETHAND` restored `SIG_DFL`, so `raise` terminates with the original signal
+        // and lets macOS `ReportCrash` write the `.ips` file.
+        unsafe {
+            libc::raise(sig);
+        }
+    }
+
+    pub fn install(path: &Path) {
+        use std::os::unix::ffi::OsStrExt;
+        let bytes = path.as_os_str().as_bytes();
+        if bytes.is_empty() || bytes.len() >= MAX_PATH {
+            return;
+        }
+        SIGNAL_PATH_LEN.store(0, Ordering::Release);
+        SIGNAL_PID.store(std::process::id(), Ordering::Relaxed);
+        // SAFETY: `SIGNAL_PATH_LEN` is 0 while we copy the NUL-terminated path into `SIGNAL_PATH`.
+        unsafe {
+            let dst = std::ptr::addr_of_mut!(SIGNAL_PATH) as *mut u8;
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+            *dst.add(bytes.len()) = 0;
+        }
+        SIGNAL_PATH_LEN.store(bytes.len(), Ordering::Release);
+        let signals = [libc::SIGSEGV, libc::SIGBUS, libc::SIGABRT, libc::SIGILL, libc::SIGFPE, libc::SIGTRAP];
+        // SAFETY: `sigaction` with our async-signal-safe `on_fatal_signal` and `SA_RESETHAND`.
+        unsafe {
+            let mut sa: libc::sigaction = std::mem::zeroed();
+            sa.sa_sigaction = on_fatal_signal as *const () as usize;
+            sa.sa_flags = libc::SA_RESETHAND;
+            libc::sigemptyset(&mut sa.sa_mask);
+            for s in signals {
+                libc::sigaction(s, &sa, std::ptr::null_mut());
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn install_signal_handlers(path: &Path) {
+    sig::install(path);
+}
+
+#[cfg(not(unix))]
+fn install_signal_handlers(_path: &Path) {}
+
 /// This run's log, and the last run's crash if it had one.
 pub struct LastRun {
     log: Option<Log>,
     crash: Option<Receiver<String>>,
-    panicked: Arc<AtomicBool>,
+    started: u64,
+    bridge: Arc<PanicBridge>,
+}
+
+/// The macOS folders where `ReportCrash` and system diagnostics write `.ips` files.
+fn diagnostic_folders() -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    if let Some(home) = std::env::home_dir() {
+        let user = home.join("Library/Logs/DiagnosticReports");
+        folders.push(user.join("Retired"));
+        folders.insert(0, user);
+    }
+    folders.push(PathBuf::from("/Library/Logs/DiagnosticReports"));
+    folders
 }
 
 /// Reads what the last run left, starts this run's own, and looks for proof of a crash on a thread
 /// of its own. Call it once Chromium has started, when no other Lointain has this profile.
 pub fn start(dir: &Path) -> LastRun {
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
-    let left: Option<Running> = read(RUNNING).and_then(|t| serde_json::from_str(&t).ok());
+    let mut left: Option<Running> = read(RUNNING).and_then(|t| serde_json::from_str(&t).ok());
     let panic: Option<Panic> = read(PANIC).and_then(|t| serde_json::from_str(&t).ok());
+    let signal: Option<SignalCrash> = read(SIGNAL).and_then(|t| SignalCrash::parse_line(&t));
     let recent = Recent::read(&read(RECENT).unwrap_or_default());
-    let me = Running { pid: std::process::id(), started: unix_now(), version: env!("CARGO_PKG_VERSION").into() };
+    let now = unix_now();
+    let my_pid = std::process::id();
+    // If an early startup panic or fatal signal killed the previous process before `last-run.json`
+    // was written, synthesize `Running` from that proof so the crash is still caught.
+    if left.is_none() {
+        if let Some(p) = panic.as_ref().filter(|p| p.pid != my_pid && p.main_thread) {
+            left = Some(Running { pid: p.pid, started: p.when.saturating_sub(60), version: env!("CARGO_PKG_VERSION").into() });
+        } else if let Some(s) = signal.as_ref().filter(|s| s.pid != my_pid) {
+            left = Some(Running { pid: s.pid, started: s.when.saturating_sub(60), version: env!("CARGO_PKG_VERSION").into() });
+        }
+    }
+    let me = Running { pid: my_pid, started: now, version: env!("CARGO_PKG_VERSION").into() };
     let _ = std::fs::remove_file(dir.join(PANIC));
+    let _ = std::fs::remove_file(dir.join(SIGNAL));
     let _ = std::fs::remove_file(dir.join(RECENT));
     let _ = serde_json::to_vec(&me).map(|t| std::fs::write(dir.join(RUNNING), t));
-    let panicked = Arc::new(AtomicBool::new(false));
-    hook_panics(dir.join(PANIC), panicked.clone());
+    install_early_hooks(dir);
+    let bridge = panic_bridge();
     let crash = left.filter(|_| available()).map(|left| {
         let (tx, rx) = channel();
-        let folder = std::env::home_dir().unwrap_or_default().join("Library/Logs/DiagnosticReports");
+        let folders = diagnostic_folders();
         std::thread::spawn(move || {
-            let panicked = panic.as_ref().is_some_and(|p| p.pid == left.pid);
-            if let Some((crash, end)) = find_crash(&left, panic, &folder, if panicked { PANIC_WAIT } else { CRASH_FILE_WAIT }) {
+            let has_proof = panic.as_ref().is_some_and(|p| p.pid == left.pid && p.main_thread)
+                || signal.as_ref().is_some_and(|s| s.pid == left.pid);
+            let patience = if has_proof { PANIC_WAIT } else { CRASH_FILE_WAIT };
+            if let Some((crash, end)) = find_crash(&left, panic, signal, &folders, patience) {
                 let _ = tx.send(rules::crash_text(&crash, &recent, end, &setup()));
                 crate::hover_preview::wake_ui();
             }
@@ -79,58 +293,82 @@ pub fn start(dir: &Path) -> LastRun {
         rx
     });
     // With nowhere to send a report, nothing is noted for one.
-    LastRun { log: available().then(|| Log::new(dir.join(RECENT))).flatten(), crash, panicked }
-}
-
-/// Writes where the main thread panicked, for the next start. A panic elsewhere ends no more than
-/// its thread. `panicked` is set too: much of what macOS calls catches a panic and Lointain lives on,
-/// and then the frame loop takes the note back (`poll`).
-fn hook_panics(file: PathBuf, panicked: Arc<AtomicBool>) {
-    let before = std::panic::take_hook();
-    let main = std::thread::current().id();
-    std::panic::set_hook(Box::new(move |info| {
-        if std::thread::current().id() == main {
-            let at = info.location().map_or_else(|| "unknown".into(), |l| rules::code_place(l.file(), l.line()));
-            panicked.store(true, Ordering::Relaxed);
-            let _ = serde_json::to_vec(&Panic { pid: std::process::id(), at, when: unix_now() }).map(|t| std::fs::write(&file, t));
-        }
-        before(info);
-    }));
+    LastRun { log: available().then(|| Log::new(dir.join(RECENT))).flatten(), crash, started: now, bridge }
 }
 
 /// The crash of the run that left `left`, and when it was: macOS writes its file a moment after, so
-/// it is looked for until `patience` is over. A panic is proof enough, but the file says more.
-fn find_crash(left: &Running, panic: Option<Panic>, folder: &Path, patience: Duration) -> Option<(Crash, u64)> {
+/// it is looked for until `patience` is over. A panic or fatal signal is proof enough, but the file
+/// says more.
+fn find_crash(left: &Running, panic: Option<Panic>, signal: Option<SignalCrash>, folders: &[PathBuf], patience: Duration) -> Option<(Crash, u64)> {
     let began = std::time::Instant::now();
     loop {
-        if let Some((facts, at)) = crash_file(left, folder) {
-            return rules::crashed(left, panic, Some(facts)).map(|c| (c, at));
+        if let Some((facts, at)) = crash_file_in(left, folders) {
+            return rules::crashed(left, panic, signal, Some(facts)).map(|c| (c, at));
         }
         let (waited, left_to_wait) = (began.elapsed(), patience.saturating_sub(began.elapsed()));
         if left_to_wait.is_zero() {
-            let at = panic.as_ref().map(|p| p.when).filter(|w| *w > 0).unwrap_or_else(unix_now);
-            return rules::crashed(left, panic, None).map(|c| (c, at));
+            let at = panic
+                .as_ref()
+                .filter(|p| p.pid == left.pid && p.when > 0)
+                .map(|p| p.when)
+                .or_else(|| signal.as_ref().filter(|s| s.pid == left.pid && s.when > 0).map(|s| s.when))
+                .unwrap_or_else(unix_now);
+            return rules::crashed(left, panic, signal, None).map(|c| (c, at));
         }
         std::thread::sleep(left_to_wait.min(Duration::from_secs(if waited.as_secs() < 30 { 1 } else { 5 })));
     }
 }
 
-/// macOS's crash file for that very process, written since it started.
-fn crash_file(left: &Running, folder: &Path) -> Option<(CrashFacts, u64)> {
-    std::fs::read_dir(folder).ok()?.flatten().find_map(|e| {
-        let name = e.file_name();
-        let name = name.to_str()?;
-        if !name.starts_with("lointain-") || !name.ends_with(".ips") {
-            return None;
-        }
-        let meta = e.metadata().ok()?;
-        let at = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
-        if at < left.started || meta.len() > 8 * 1024 * 1024 {
-            return None;
-        }
-        let facts = CrashFacts::read(&std::fs::read_to_string(e.path()).ok()?)?;
-        (facts.pid == left.pid).then_some((facts, at))
+/// macOS's crash file for that very process, written since it started, across all diagnostic folders.
+fn crash_file_in(left: &Running, folders: &[PathBuf]) -> Option<(CrashFacts, u64)> {
+    folders.iter().find_map(|folder| {
+        std::fs::read_dir(folder).ok()?.flatten().find_map(|e| {
+            let name = e.file_name();
+            let name = name.to_str()?;
+            if !name.starts_with("lointain-") || !name.ends_with(".ips") {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            let at = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs();
+            if at < left.started || meta.len() > 8 * 1024 * 1024 {
+                return None;
+            }
+            let facts = CrashFacts::read(&std::fs::read_to_string(e.path()).ok()?)?;
+            (facts.pid == left.pid).then_some((facts, at))
+        })
     })
+}
+
+/// The newest macOS `.ips` file for a Lointain CEF helper process written since `since`.
+fn find_helper_crash(folders: &[PathBuf], since: u64, only: Option<ProcessKind>) -> Option<(CrashFacts, u64)> {
+    let mut best: Option<(CrashFacts, u64)> = None;
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder) else { continue };
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let helper_name = (name.starts_with("lointain Helper") || name.starts_with("lointain_helper-")) && name.ends_with(".ips");
+            if !helper_name {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            let Ok(at) = meta.modified().and_then(|m| m.duration_since(UNIX_EPOCH).map_err(std::io::Error::other)) else { continue };
+            let at = at.as_secs();
+            if at < since || meta.len() > 8 * 1024 * 1024 {
+                continue;
+            }
+            if best.as_ref().is_some_and(|(_, prev)| at <= *prev) {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(e.path()) else { continue };
+            let Some(facts) = CrashFacts::read_helper(&raw) else { continue };
+            if only.is_some_and(|k| facts.process != k) {
+                continue;
+            }
+            best = Some((facts, at));
+        }
+    }
+    best
 }
 
 /// What Lointain did lately, on disk as it goes: a crash leaves no time to write it.
@@ -249,6 +487,10 @@ pub struct Card {
     pub email: TextEdit,
     /// What goes with their words. Made once: what is read is what is sent.
     text: String,
+    /// Snapshot of the `Kind::Bug` diagnostic text so toggling Bug <-> Idea keeps "what is shown
+    /// is what is sent" truthful.
+    bug_text: Option<String>,
+    has_failures: bool,
     setup: String,
     sending: bool,
     pub problem: Option<String>,
@@ -266,24 +508,77 @@ pub enum Fault {
 
 impl Card {
     pub fn new(kind: Kind, text: String) -> Self {
-        Card { kind, reading: false, note: TextEdit::new(""), email: TextEdit::new(""), text: text.trim_end().into(), setup: setup().line(), sending: false, problem: None, fault: Fault::Sending }
+        let trimmed = text.trim_end().to_string();
+        let has_failures = trimmed.contains("RECENT FAILURES\n");
+        let bug_text = (kind == Kind::Bug).then(|| trimmed.clone());
+        Card {
+            kind,
+            reading: false,
+            note: TextEdit::new(""),
+            email: TextEdit::new(""),
+            text: trimmed,
+            bug_text,
+            has_failures,
+            setup: setup().line(),
+            sending: false,
+            problem: None,
+            fault: Fault::Sending,
+        }
+    }
+
+    /// Switches between `Kind::Bug` and `Kind::Idea`, updating `text` so "Read it all" always
+    /// matches what will be sent.
+    fn set_feedback_kind(&mut self, kind: Kind) {
+        if self.kind == kind || !kind.feedback() {
+            return;
+        }
+        self.kind = kind;
+        self.text = match kind {
+            Kind::Idea => self.setup.clone(),
+            Kind::Bug => self.bug_text.clone().unwrap_or_else(|| self.setup.clone()),
+            _ => return,
+        };
     }
 
     /// Made up, for the scenes.
     pub(crate) fn demo_feedback() -> Self {
-        Self::new(Kind::Bug, rules::feedback_text(&setup()))
+        let recent = Recent::read("5 page loaded\n26 space.next\n79 download\n");
+        Self::new(Kind::Bug, rules::bug_text(&recent, &Failures::default(), 100, &setup()))
     }
 
     pub(crate) fn demo_crash() -> Self {
         let frames = ["lointain + 0x4a1f20", "lointain + 0x49e0b8", "AppKit + 0x1c4d8  -[NSWindow close]", "lointain + 0x11c4d4"].map(String::from).to_vec();
-        let facts = CrashFacts { pid: 1, exception: "EXC_BAD_ACCESS".into(), signal: "SIGSEGV".into(), build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(), main_thread: true, frames };
+        let facts = CrashFacts {
+            pid: 1,
+            process: ProcessKind::Browser,
+            bug_type: "309".into(),
+            exception: "EXC_BAD_ACCESS".into(),
+            subtype: "KERN_INVALID_ADDRESS".into(),
+            signal: "SIGSEGV".into(),
+            termination_namespace: "SIGNAL".into(),
+            termination_code: "0xb".into(),
+            build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(),
+            main_thread: true,
+            frames,
+        };
         let recent = Recent::read("5 page loaded\n26 space.next\n79 download\n99 split.end\n100 page closed\n");
-        let crash = Crash { version: env!("CARGO_PKG_VERSION").into(), panic: None, facts: Some(facts) };
+        let crash = Crash { version: env!("CARGO_PKG_VERSION").into(), panic: None, signal: None, facts: Some(facts) };
         Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
     }
 
     pub(crate) fn demo_page() -> Self {
-        Self::new(Kind::Page, rules::page_text(Some(11), None, &Recent::read("5 page loaded\n26 space.next\n100 page crashed\n"), 100, &setup()))
+        Self::new(
+            Kind::Page,
+            rules::page_text(
+                Some("The page process crashed."),
+                Some(11),
+                None,
+                None,
+                &Recent::read("5 page loaded\n26 space.next\n100 page crashed\n"),
+                100,
+                &setup(),
+            ),
+        )
     }
 
     /// As long as one can be.
@@ -313,10 +608,14 @@ pub struct Reports {
     /// The same for a page that stopped working, for "Send a report" on its tab.
     page_aside: Option<Card>,
     log: Option<Log>,
+    /// Whitelisted runtime failures observed in this session.
+    failures: Failures,
+    /// When this run started (Unix seconds), for matching recent helper `.ips` files.
+    started: u64,
     crash: Option<Receiver<String>>,
     answer: Option<Receiver<Result<(), String>>>,
-    /// The main thread panicked (`hook_panics`).
-    panicked: Arc<AtomicBool>,
+    /// Shared bridge with the process-wide panic hook.
+    bridge: Arc<PanicBridge>,
     pub sender: Sender,
     pub window: Option<rune::WindowHandle>,
     pub excluded: bool,
@@ -325,6 +624,8 @@ pub struct Reports {
     measured: Option<f32>,
     /// How tall the kind and the two fields are, as last laid out.
     fields: Option<f32>,
+    /// How tall the collapsed "What will be sent" rows are, so "Read it all" never jumps.
+    summary_h: Option<f32>,
     /// Its window has the keys; it is to be given them; when it took them.
     keys: bool,
     wants_keys: bool,
@@ -337,15 +638,37 @@ pub struct Reports {
 impl Default for Reports {
     fn default() -> Self {
         Reports {
-            card: None, next: None, crash_aside: None, words_aside: None, page_aside: None, log: None, crash: None, answer: None, panicked: Default::default(), sender: over_the_network, window: None, excluded: false, attached: false,
-            overlay_rect: None, measured: None, fields: None, keys: false, wants_keys: false, away: false, took_keys: None, nowhere: TextEdit::new(""),
+            card: None,
+            next: None,
+            crash_aside: None,
+            words_aside: None,
+            page_aside: None,
+            log: None,
+            failures: Failures::default(),
+            started: unix_now(),
+            crash: None,
+            answer: None,
+            bridge: panic_bridge(),
+            sender: over_the_network,
+            window: None,
+            excluded: false,
+            attached: false,
+            overlay_rect: None,
+            measured: None,
+            fields: None,
+            summary_h: None,
+            keys: false,
+            wants_keys: false,
+            away: false,
+            took_keys: None,
+            nowhere: TextEdit::new(""),
         }
     }
 }
 
 impl Reports {
     pub fn begin(&mut self, last: LastRun) {
-        (self.log, self.crash, self.panicked) = (last.log, last.crash, last.panicked);
+        (self.log, self.crash, self.started, self.bridge) = (last.log, last.crash, last.started, last.bridge);
     }
 
     /// Writes `word` in the log. Nothing is written while there is `private` browsing, on screen or
@@ -356,10 +679,36 @@ impl Reports {
         }
     }
 
+    /// Records a whitelisted non-fatal failure for this session. Silent during private browsing.
+    pub fn record_failure(&mut self, private: bool, failure: Failure) {
+        if !private {
+            self.failures.add(unix_now(), failure);
+        }
+    }
+
+    /// Records a whitelisted startup or subsystem failure code (e.g. `"startup.session"`).
+    pub fn record_subsystem_failure(&mut self, private: bool, code: &'static str) {
+        if !private {
+            let now = unix_now();
+            if self.failures.add(now, Failure::Subsystem(code)) {
+                let event = if code.starts_with("startup.") {
+                    "startup problem"
+                } else if code == "session.save" {
+                    "session save failed"
+                } else if code.starts_with("history.") {
+                    "history failed"
+                } else {
+                    "agent failed"
+                };
+                self.note(false, event);
+            }
+        }
+    }
+
     /// Lointain quits: there is no crash to speak of at the next start.
     pub fn quit(&mut self, dir: &Path) {
         self.log = None;
-        for f in [RUNNING, PANIC, RECENT] {
+        for f in [RUNNING, PANIC, SIGNAL, RECENT] {
             let _ = std::fs::remove_file(dir.join(f));
         }
     }
@@ -387,6 +736,7 @@ impl Reports {
             _ => self.card = Some(card),
         }
         self.measured = None;
+        self.summary_h = None;
     }
 }
 
@@ -402,9 +752,22 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
         s.notify("This build of Lointain cannot send feedback.");
         return;
     }
+    // Check for any recent helper crash in this session (only when the user opens feedback, never
+    // while idle) so GPU/Plugin/Renderer helper crashes appear in "Something is broken" reports.
+    let private = s.b.private_space().is_some();
+    if !private && !s.bar_inline {
+        let folders = diagnostic_folders();
+        if let Some((h, at)) = find_helper_crash(&folders, s.reports.started, None) {
+            s.reports.failures.add(at, Failure::HelperCrashed { process: h.process, exception: h.exception, signal: h.signal });
+            s.reports.note(false, "helper crashed");
+        }
+    }
     // A card with words on it stays: closing it is the person's to do.
     if !s.reports.card.as_ref().is_some_and(|c| c.kind.feedback() || c.written() || c.sending) {
-        let card = s.reports.words_aside.take().unwrap_or_else(|| Card::new(Kind::Bug, rules::feedback_text(&setup())));
+        let card = s.reports.words_aside.take().unwrap_or_else(|| {
+            let text = rules::bug_text(&s.reports.recent(), &s.reports.failures, unix_now(), &setup());
+            Card::new(Kind::Bug, text)
+        });
         s.reports.show(card);
     }
     take_keys(s, tx);
@@ -414,7 +777,22 @@ pub fn open_feedback(s: &mut State, tx: &mut Tx) {
 /// "Send a report", on the page of a tab that stopped working.
 pub fn open_page(s: &mut State, id: TabId, tx: &mut Tx) {
     let Some(rec) = s.recovery.get(&id) else { return };
-    let text = rules::page_text(rec.code, rec.error_name.as_deref(), &s.reports.recent(), unix_now(), &setup());
+    let private = s.b.private_space().is_some();
+    let helper = if !private && !s.bar_inline {
+        let folders = diagnostic_folders();
+        find_helper_crash(&folders, s.reports.started, Some(ProcessKind::HelperRenderer)).map(|(f, _)| f)
+    } else {
+        None
+    };
+    let text = rules::page_text(
+        rec.termination_status.as_deref(),
+        rec.code,
+        rec.error_name.as_deref(),
+        helper.as_ref(),
+        &s.reports.recent(),
+        unix_now(),
+        &setup(),
+    );
     let mut card = Card::new(Kind::Page, text);
     if let Some(c) = s.reports.page_aside.take() {
         (card.note, card.email) = (c.note, c.email);
@@ -451,6 +829,7 @@ fn back_to_crash(s: &mut State, tx: &mut Tx) {
     if let Some(crash) = s.reports.crash_aside.take() {
         s.reports.words_aside = s.reports.card.replace(crash).filter(Card::written);
         s.reports.measured = None;
+        s.reports.summary_h = None;
         take_keys(s, tx);
         tx.animated();
     }
@@ -458,7 +837,7 @@ fn back_to_crash(s: &mut State, tx: &mut Tx) {
 
 fn end(s: &mut State, tx: &mut Tx) {
     s.reports.card = s.reports.next.take();
-    (s.reports.measured, s.reports.answer) = (None, None);
+    (s.reports.measured, s.reports.summary_h, s.reports.answer) = (None, None, None);
     give_back(s, tx);
     tx.animated();
 }
@@ -489,11 +868,30 @@ pub(crate) fn submit(s: &mut State, tx: &mut Tx) {
     tx.animated();
 }
 
-/// Takes what the threads found: a crash of the last run, the inbox's answer.
+/// Takes what the threads found: a crash of the last run, caught/worker panics, the inbox's answer.
 pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
-    if s.reports.panicked.load(Ordering::Relaxed) && s.reports.panicked.swap(false, Ordering::Relaxed) {
+    let main_panicked = s.reports.bridge.main_panicked.load(Ordering::Relaxed)
+        && s.reports.bridge.main_panicked.swap(false, Ordering::Relaxed);
+    let worker_panicked = s.reports.bridge.worker_panicked.load(Ordering::Relaxed)
+        && s.reports.bridge.worker_panicked.swap(false, Ordering::Relaxed);
+    if main_panicked {
+        // Lointain lived through a caught main-thread panic: take the crash-proof note back so the
+        // next start does not falsely claim it crashed.
         let _ = std::fs::remove_file(s.dir.join(PANIC));
+    }
+    if main_panicked || worker_panicked {
+        let drained: Vec<(bool, String)> = s.reports.bridge.events.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+        let private = s.b.private_space().is_some();
+        for (is_main, at) in drained {
+            if is_main {
+                s.reports.record_failure(private, Failure::CaughtPanic(at));
+                s.reports.note(private, "panic caught");
+            } else {
+                s.reports.record_failure(private, Failure::WorkerPanic(at));
+                s.reports.note(private, "worker panic");
+            }
+        }
     }
     if let Some(rx) = &s.reports.crash {
         match rx.try_recv() {
@@ -719,15 +1117,19 @@ fn sent(c: &Card, l: &Look, text_h: f32) -> El {
             .child(whole.py(8.0));
         b = b.child(block);
     } else {
+        let mut rows = col().w_full().gap(10.0).on_layout(|s: &mut State, r: [f32; 4]| s.reports.summary_h = Some(r[3].ceil()));
         if c.kind == Kind::Crash {
-            b = b.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "Where in Lointain it stopped".into()));
+            rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "Where in Lointain it stopped".into()));
         } else if c.kind == Kind::Page {
-            b = b.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "How the page stopped, not which page".into()));
+            rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "How the page stopped, not which page".into()));
+        } else if c.kind == Kind::Bug && c.has_failures {
+            rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "Recent failures", "What went wrong in Lointain, not which pages".into()));
         }
-        if !c.kind.feedback() {
-            b = b.child(part(l, &icons::HISTORY, "The last minutes", "What Lointain was doing, not which pages".into()));
+        if c.kind != Kind::Idea {
+            rows = rows.child(part(l, &icons::HISTORY, "The last minutes", "What Lointain was doing, not which pages".into()));
         }
-        b = b.child(part(l, &icons::SETTINGS, "Your setup", c.setup.clone()));
+        rows = rows.child(part(l, &icons::SETTINGS, "Your setup", c.setup.clone()));
+        b = b.child(rows);
     }
     let promise = "No page addresses, titles or text typed in pages.";
     b.child(hairline(l)).child(text(promise).font(l.font(11.5, 500.0)).color(muted_fg(l)).wrap()).view()
@@ -743,21 +1145,22 @@ fn edited(field: Fault) -> impl Fn(&mut State, &mut Tx) {
     }
 }
 
-/// How tall the block is that the report's own text scrolls in: as tall as what is there before it
-/// is read, so that the card keeps its size and nothing in it jumps. (The three parts of a crash.)
+/// Fallback height of the block that the report's own text scrolls in, when the collapsed summary
+/// has not yet been measured.
 const TEXT_H: f32 = 113.0;
 /// What is around that text in its box: the heading, the promise and the gaps.
 const TEXT_AROUND: f32 = 122.0;
 
 /// `crash`: one was put aside, and can be reported in place of this. `fields`: how tall the fields
-/// are. `room`: what there is for all of it.
-fn form(c: &Card, l: &Look, crash: bool, fields: f32, room: f32) -> El {
+/// are. `summary_h`: how tall the collapsed summary was, so expanding "Read it all" keeps the card
+/// the exact same size. `room`: what there is for all of it.
+fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32) -> El {
     // The text is the one thing that scrolls. Where a low window has no room for a few lines of it
     // beside the fields, they fold away while it is read.
     let room = room - TEXT_AROUND;
-    let some = (c.text.lines().count() as f32 * 16.0 + 16.0).min(TEXT_H);
+    let some = (c.text.lines().count() as f32 * 16.0 + 16.0).min(summary_h);
     let fold = c.reading && room - fields - 10.0 < some;
-    let text_h = if fold { room.max(48.0) } else { TEXT_H };
+    let text_h = if fold { room.max(48.0) } else { summary_h };
     if fold {
         return sent(c, l, text_h);
     }
@@ -768,7 +1171,8 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, room: f32) -> El {
                 return back_to_crash(s, tx);
             }
             if let Some(c) = &mut s.reports.card {
-                c.kind = if v == "idea" { Kind::Idea } else { Kind::Bug };
+                c.set_feedback_kind(if v == "idea" { Kind::Idea } else { Kind::Bug });
+                s.reports.summary_h = None;
             }
             tx.animated();
         };
@@ -803,14 +1207,22 @@ struct Around {
     crash: bool,
     /// `Reports::fields`.
     fields: f32,
+    /// `Reports::summary_h`.
+    summary_h: f32,
     inline: bool,
 }
 
 fn around(s: &State, inline: bool) -> Around {
-    Around { back: s.config.restore_session, crash: s.reports.crash_aside.is_some(), fields: s.reports.fields.unwrap_or(112.0), inline }
+    Around {
+        back: s.config.restore_session,
+        crash: s.reports.crash_aside.is_some(),
+        fields: s.reports.fields.unwrap_or(112.0),
+        summary_h: s.reports.summary_h.unwrap_or(TEXT_H),
+        inline,
+    }
 }
 
-fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, inline }: Around) -> El {
+fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, summary_h, inline }: Around) -> El {
     let title = if c.kind.feedback() { "Send feedback" } else if c.kind == Kind::Page { "Send a report" } else { "Lointain crashed" };
     let head = row()
         .w_full()
@@ -852,7 +1264,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, in
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.
     let rest = 116.0 + if c.kind == Kind::Crash { 31.0 } else { 0.0 } + c.problem.as_ref().map_or(0.0, |why| if why.len() < 48 { 46.0 } else { 66.0 });
-    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash, fields, max_h - rest)));
+    b = b.child(col().key("report-form").w_full().max_h((max_h - rest).max(80.0)).scroll(ScrollSpec::default()).scroll_edge_fade(18.0).child(form(c, l, crash, fields, summary_h, max_h - rest)));
     if let Some(why) = &c.problem {
         b = b.child(Message::new(l, why.clone()).error(true).view().key("report-problem").shrink_by(0.0));
     }
@@ -882,35 +1294,73 @@ mod tests {
         format!("{{}}\n{{\"pid\":{pid},\"procName\":\"{process}\",\"exception\":{{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"}},\"faultingThread\":0}}")
     }
 
-    /// A panic Lointain lived through is no crash: the frame loop that goes on takes the note back.
+    /// A panic Lointain lived through is no crash: the frame loop that goes on takes the note back
+    /// and records the caught panic as a session failure instead.
     #[test]
-    fn a_panic_it_lived_through_leaves_no_note() {
+    fn a_panic_it_lived_through_leaves_no_note_and_records_failure() {
         let mut s = State::demo();
         s.dir = folder("lived");
+        s.reports.bridge = Arc::new(PanicBridge {
+            file: Mutex::new(None),
+            main_panicked: AtomicBool::new(true),
+            worker_panicked: AtomicBool::new(true),
+            events: Mutex::new(vec![(true, "app/src/lib.rs:10".into()), (false, "app/src/files.rs:20".into())]),
+        });
         std::fs::write(s.dir.join(PANIC), "{}").unwrap();
-        s.reports.panicked.store(true, Ordering::Relaxed);
         let mut rt = rune::Runtime::new(s, |_: &State, _: &mut Cx<State>| el(), (100.0, 100.0), rune::Env::new(true, 1.0));
         rt.update(|s, tx| {
             poll(s, tx);
         });
         assert!(!rt.state.dir.join(PANIC).exists());
+        let text = rules::bug_text(&rt.state.reports.recent(), &rt.state.reports.failures, unix_now(), &setup());
+        assert!(text.contains("caught panic at app/src/lib.rs:10"), "{text}");
+        assert!(text.contains("worker panic at app/src/files.rs:20"), "{text}");
     }
 
     /// Only a crash file of that very process, written since it started, is proof. A force quit
-    /// leaves none, and neither does another process that crashed meanwhile.
+    /// leaves none, and neither does another process that crashed meanwhile. Retired folders are
+    /// searched too.
     #[test]
     fn a_crash_is_found_by_its_own_file_only() {
         let d = folder("find");
+        let retired = d.join("Retired");
+        std::fs::create_dir_all(&retired).unwrap();
+        let folders = vec![d.clone(), retired.clone()];
         let left = Running { pid: 41, started: unix_now() - 60, version: "0.7.0".into() };
-        let find = |left: &Running| find_crash(left, None, &d, Duration::ZERO);
+        let find = |left: &Running| find_crash(left, None, None, &folders, Duration::ZERO);
         std::fs::write(d.join("lointain-1.ips"), ips(40, "lointain")).unwrap();
         std::fs::write(d.join("lointain Helper-2.ips"), ips(41, "lointain")).unwrap();
         std::fs::write(d.join("lointain-3.ips"), ips(41, "lointain Helper")).unwrap();
         std::fs::write(d.join("lointain-4.ips"), "cut short").unwrap();
         assert!(find(&left).is_none());
-        std::fs::write(d.join("lointain-5.ips"), ips(41, "lointain")).unwrap();
+        std::fs::write(retired.join("lointain-5.ips"), ips(41, "lointain")).unwrap();
         assert_eq!(find(&left).unwrap().0.facts.unwrap().signal, "SIGABRT");
         assert!(find(&Running { started: unix_now() + 60, ..left }).is_none(), "older than the run");
+    }
+
+    /// A fatal signal note proves a crash even when macOS wrote no `.ips` file.
+    #[test]
+    fn a_fatal_signal_note_proves_a_crash_without_ips() {
+        let d = folder("signal");
+        let left = Running { pid: 41, started: unix_now() - 60, version: "0.7.0".into() };
+        let sig = SignalCrash::parse_line(&format!("41 SIGSEGV {}", unix_now() - 5)).unwrap();
+        let (crash, _) = find_crash(&left, None, Some(sig), &[d], Duration::ZERO).expect("signal proof");
+        assert_eq!(crash.signal.as_deref(), Some("SIGSEGV"));
+        let text = rules::crash_text(&crash, &Recent::default(), unix_now(), &setup());
+        assert!(text.contains("signal SIGSEGV"), "{text}");
+    }
+
+    /// Helper `.ips` crashes (Renderer and GPU) are discovered without being mistaken for browser crashes.
+    #[test]
+    fn helper_crashes_are_found_by_kind() {
+        let d = folder("helper");
+        let since = unix_now() - 60;
+        std::fs::write(d.join("lointain Helper (GPU)-1.ips"), ips(90, "lointain Helper (GPU)")).unwrap();
+        std::fs::write(d.join("lointain Helper (Renderer)-2.ips"), ips(91, "lointain Helper (Renderer)")).unwrap();
+        let (ren, _) = find_helper_crash(&[d.clone()], since, Some(ProcessKind::HelperRenderer)).expect("renderer");
+        assert_eq!(ren.process, ProcessKind::HelperRenderer);
+        let (gpu, _) = find_helper_crash(&[d], since, Some(ProcessKind::HelperGpu)).expect("gpu");
+        assert_eq!(gpu.process, ProcessKind::HelperGpu);
     }
 
     /// macOS writes the file a moment after the crash: a quick relaunch still finds it.
@@ -923,7 +1373,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(300));
             std::fs::write(at, ips(41, "lointain")).unwrap();
         });
-        assert!(find_crash(&left, None, &d, Duration::from_secs(5)).is_some());
+        assert!(find_crash(&left, None, None, &[d], Duration::from_secs(5)).is_some());
     }
 
     #[test]
@@ -931,10 +1381,14 @@ mod tests {
         let d = folder("quit");
         let mut r = Reports { log: Log::new(d.join(RECENT)), ..Default::default() };
         std::fs::write(d.join(RUNNING), "{}").unwrap();
+        std::fs::write(d.join(SIGNAL), "1 SIGSEGV 10").unwrap();
         r.note(true, "tab.close");
         r.note(false, "tab.pin");
+        r.record_subsystem_failure(true, "startup.session");
+        r.record_subsystem_failure(false, "session.save");
         let log = std::fs::read_to_string(d.join(RECENT)).unwrap();
-        assert!(log.contains("started") && log.contains("tab.pin") && !log.contains("tab.close"), "{log}");
+        assert!(log.contains("started") && log.contains("tab.pin") && log.contains("session save failed") && !log.contains("tab.close") && !log.contains("startup problem"), "{log}");
+        assert_eq!(r.failures.len(), 1);
         r.quit(&d);
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
     }

@@ -347,6 +347,35 @@ fn a_card_at_rest_asks_for_no_redraw() {
     assert_eq!(redraws(), before);
 }
 
+/// "Something is broken" includes recent failures and the last minutes; toggling to "An idea"
+/// switches to setup only, and toggling back restores them so what is shown is always what is sent.
+#[test]
+fn bug_feedback_carries_failures_and_toggling_idea_updates_text() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| {
+        s.reports.record_subsystem_failure(false, "startup.session");
+        s.run(Action::Feedback, tx);
+    });
+    frames(&mut rt);
+    assert!(says(&rt, "Recent failures") && says(&rt, "The last minutes"));
+    click(&mut rt, "report-read");
+    let bug_shown = info_of(&rt, "report-text").unwrap().text.unwrap();
+    assert!(bug_shown.contains("RECENT FAILURES") && bug_shown.contains("startup.session") && bug_shown.contains("THE LAST MINUTES"), "{bug_shown}");
+    click(&mut rt, "report-kind-idea");
+    let idea_shown = info_of(&rt, "report-text").unwrap().text.unwrap();
+    assert!(!idea_shown.contains("THE LAST MINUTES") && !idea_shown.contains("RECENT FAILURES"), "{idea_shown}");
+    click(&mut rt, "report-kind-bug");
+    let bug_again = info_of(&rt, "report-text").unwrap().text.unwrap();
+    assert_eq!(bug_again, bug_shown);
+    click(&mut rt, "report-note");
+    type_text(&mut rt, "session was missing");
+    click(&mut rt, "report-send");
+    answered(&mut rt);
+    let r = &sent("session was missing")[0];
+    assert_eq!(r.kind, Kind::Bug);
+    assert_eq!(r.text, bug_shown);
+}
+
 fn scene_state(s: &mut State, name: &str) {
     lointain::SCENES.iter().find(|(n, _)| *n == name).unwrap().1(s);
 }

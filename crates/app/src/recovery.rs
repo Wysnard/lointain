@@ -44,6 +44,8 @@ pub struct RecoveryState {
     pub code: Option<i32>,
     /// Canonical Chromium error symbol (e.g. `ERR_NAME_NOT_RESOLVED`) when reported.
     pub error_name: Option<String>,
+    /// Canonical Chromium renderer termination summary when reported.
+    pub termination_status: Option<String>,
     /// Truthful crash termination summary or additional engine note when reported.
     pub detail_note: Option<String>,
     /// Whether the user expanded the technical details disclosure.
@@ -59,6 +61,7 @@ impl RecoveryState {
             url: url.into(),
             code: None,
             error_name: None,
+            termination_status: None,
             detail_note: None,
             details_open: false,
             retrying: false,
@@ -71,6 +74,7 @@ impl RecoveryState {
             url: url.into(),
             code: Some(-106),
             error_name: Some("ERR_INTERNET_DISCONNECTED".into()),
+            termination_status: None,
             detail_note: None,
             details_open: false,
             retrying: false,
@@ -83,6 +87,7 @@ impl RecoveryState {
             url: url.into(),
             code: None,
             error_name: None,
+            termination_status: None,
             detail_note: Some("The page process ended unexpectedly.".into()),
             details_open: false,
             retrying: false,
@@ -125,6 +130,8 @@ impl RecoveryState {
             (true, false) => err.to_string(),
             (true, true) => "The page process ended unexpectedly.".to_string(),
         };
+        self.termination_status = (!status.is_empty()).then(|| status.to_string());
+        self.error_name = (!err.is_empty()).then(|| err.to_string());
         self.detail_note = Some(note);
         self.code = (code != 0).then_some(code);
         true

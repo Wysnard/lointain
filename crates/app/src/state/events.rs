@@ -475,6 +475,14 @@ impl State {
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let id = TabId(tab);
+                let private = self.b.private_space().is_some();
+                self.reports.record_failure(
+                    private,
+                    lointain_core::report::Failure::PageCrashed {
+                        status: lointain_core::report::known_page_status(&status),
+                        code: (code != 0).then_some(code),
+                    },
+                );
                 if let Some(rec) = self.recovery.get_mut(&id) {
                     return rec.apply_crash_detail(&status, code, &error);
                 }

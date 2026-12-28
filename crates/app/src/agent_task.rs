@@ -517,15 +517,25 @@ fn deliver(s: &mut State, generation: u64, fid: FolderId, msg: Msg) {
             if let Some(l) = s.tasks.live.get_mut(&fid) {
                 l.started = true;
             }
+            s.reports.note(s.b.private_space().is_some(), "agent started");
         }
         Msg::Over(Ok(words)) if current => answered(s, fid, &words),
-        Msg::Over(Err((outcome, detail))) if current => end(s, fid, outcome, detail),
+        Msg::Over(Err((outcome, detail))) if current => {
+            let private = s.b.private_space().is_some();
+            if matches!(outcome, Outcome::Failed | Outcome::Crashed) {
+                s.reports.record_subsystem_failure(private, "agent.failed");
+            } else if matches!(outcome, Outcome::Stopped) {
+                s.reports.note(private, "agent stopped");
+            }
+            end(s, fid, outcome, detail);
+        }
         Msg::Gone { alive } => {
             if !alive.is_empty() {
                 eprintln!("lointain: processes of a task would not end: {alive:?}");
             }
             if current {
                 // It ended without a word on how: a crash.
+                s.reports.record_subsystem_failure(s.b.private_space().is_some(), "agent.failed");
                 end(s, fid, Outcome::Crashed, None);
                 s.tasks.live.remove(&fid);
             }

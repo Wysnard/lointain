@@ -14,10 +14,30 @@ use crate::commands::Action;
 
 // ---- The last minutes ---------------------------------------------------------------------------
 
-/// What Chromium's news is called in the log. A command is called by its id.
-pub const EVENTS: [&str; 9] = [
-    "started", "chromium ready", "page loaded", "page did not load", "page crashed", "page closed", "page opened a tab",
-    "download", "link from another app",
+/// What Chromium's news and internal lifecycle failures are called in the log. A command is called
+/// by its id.
+pub const EVENTS: [&str; 21] = [
+    "started",
+    "chromium ready",
+    "page loaded",
+    "page did not load",
+    "page crashed",
+    "page closed",
+    "page opened a tab",
+    "download",
+    "link from another app",
+    "panic caught",
+    "worker panic",
+    "helper crashed",
+    "startup problem",
+    "session save failed",
+    "history failed",
+    "agent started",
+    "agent failed",
+    "agent stopped",
+    "extension failed",
+    "tab slept",
+    "tab woke",
 ];
 
 /// How many lines are kept.
@@ -86,6 +106,146 @@ impl Recent {
     }
 }
 
+// ---- Session failures ---------------------------------------------------------------------------
+
+/// How many runtime failures are kept in one session.
+pub const MAX_FAILURES: usize = 16;
+
+/// Whitelisted startup and subsystem failure codes. Never a path, URL, or user string.
+pub const SUBSYSTEM_FAILURES: [&str; 9] = [
+    "startup.config",
+    "startup.session",
+    "startup.history",
+    "startup.jars",
+    "startup.mods",
+    "startup.extensions",
+    "session.save",
+    "history.write",
+    "agent.failed",
+];
+
+/// Whitelisted Chromium renderer termination summaries (matching `termination_status_summary`).
+pub const PAGE_STATUSES: [&str; 7] = [
+    "The page process was terminated.",
+    "The page process crashed.",
+    "The page ran out of memory.",
+    "The page process failed to start.",
+    "The page process was terminated due to an integrity failure.",
+    "The page process was terminated to reclaim memory.",
+    "The page process ended unexpectedly.",
+];
+
+/// Returns the static whitelisted subsystem failure code, if known.
+pub fn known_subsystem(code: &str) -> Option<&'static str> {
+    SUBSYSTEM_FAILURES.into_iter().find(|c| *c == code)
+}
+
+/// Returns the static whitelisted renderer termination summary, if known.
+pub fn known_page_status(status: &str) -> Option<&'static str> {
+    let s = status.trim();
+    PAGE_STATUSES.into_iter().find(|k| *k == s)
+}
+
+/// One non-fatal runtime failure noticed during a session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// A panic on the main thread that was caught (Lointain kept running).
+    CaughtPanic(String),
+    /// A panic on a background/worker thread.
+    WorkerPanic(String),
+    /// A page renderer process terminated unexpectedly.
+    PageCrashed { status: Option<&'static str>, code: Option<i32> },
+    /// A Chromium helper process (GPU, Renderer, Plugin, Alerts) crashed.
+    HelperCrashed { process: ProcessKind, exception: String, signal: String },
+    /// A whitelisted startup or subsystem failure code.
+    Subsystem(&'static str),
+}
+
+impl Failure {
+    fn sanitize(self) -> Option<Self> {
+        match self {
+            Failure::CaughtPanic(at) => Some(Failure::CaughtPanic(place(&at).unwrap_or("an unknown place").into())),
+            Failure::WorkerPanic(at) => Some(Failure::WorkerPanic(place(&at).unwrap_or("an unknown place").into())),
+            Failure::PageCrashed { status, code } => Some(Failure::PageCrashed {
+                status: status.and_then(known_page_status),
+                code,
+            }),
+            Failure::HelperCrashed { process, exception, signal } => {
+                if process == ProcessKind::Browser {
+                    return None;
+                }
+                Some(Failure::HelperCrashed {
+                    process,
+                    exception: token(&Value::from(exception)),
+                    signal: token(&Value::from(signal)),
+                })
+            }
+            Failure::Subsystem(code) => known_subsystem(code).map(Failure::Subsystem),
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            Failure::CaughtPanic(at) => format!("caught panic at {at}"),
+            Failure::WorkerPanic(at) => format!("worker panic at {at}"),
+            Failure::PageCrashed { status, code } => match (status, code) {
+                (Some(s), Some(c)) => format!("page crashed: {s} (code {c})"),
+                (Some(s), None) => format!("page crashed: {s}"),
+                (None, Some(c)) => format!("page crashed (code {c})"),
+                (None, None) => "page crashed".into(),
+            },
+            Failure::HelperCrashed { process, exception, signal } => {
+                let kind = process.label();
+                match (exception.is_empty(), signal.is_empty()) {
+                    (false, false) => format!("{kind} crashed ({exception} {signal})"),
+                    (false, true) => format!("{kind} crashed ({exception})"),
+                    (true, false) => format!("{kind} crashed ({signal})"),
+                    (true, true) => format!("{kind} crashed"),
+                }
+            }
+            Failure::Subsystem(code) => format!("subsystem failure: {code}"),
+        }
+    }
+}
+
+/// Bounded ring buffer of whitelisted runtime failures in this session.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Failures(VecDeque<(u64, Failure)>);
+
+impl Failures {
+    /// Records `failure` at `at` (Unix seconds), sanitizing it through the whitelist.
+    pub fn add(&mut self, at: u64, failure: Failure) -> bool {
+        let Some(failure) = failure.sanitize() else { return false };
+        if self.0.iter().rev().any(|(t, f)| *f == failure && at.saturating_sub(*t) < REPEAT_SECS) {
+            return false;
+        }
+        self.0.push_back((at, failure));
+        while self.0.len() > MAX_FAILURES {
+            self.0.pop_front();
+        }
+        true
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn told(&self, end: u64) -> String {
+        self.0
+            .iter()
+            .filter(|(at, _)| end.saturating_sub(*at) < LAST_SECS)
+            .map(|(at, f)| {
+                let ago = end.saturating_sub(*at);
+                format!("{:>7}  {}\n", format!("-{}:{:02}", ago / 60, ago % 60), f.describe())
+            })
+            .collect()
+    }
+}
+
 // ---- Did it crash? ------------------------------------------------------------------------------
 
 /// Written when Lointain starts and removed when it quits: found at a start, the last one did not
@@ -98,8 +258,12 @@ pub struct Running {
     pub version: String,
 }
 
-/// A panic on the main thread, as the panic hook wrote it. Never its message, which can hold
-/// anything: only where in the code it was.
+fn default_main_thread() -> bool {
+    true
+}
+
+/// A panic as the panic hook wrote it. Never its message, which can hold anything: only where in
+/// the code it was, and whether it was on the main thread.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Panic {
     pub pid: u32,
@@ -107,6 +271,37 @@ pub struct Panic {
     /// Unix seconds.
     #[serde(default)]
     pub when: u64,
+    #[serde(default = "default_main_thread")]
+    pub main_thread: bool,
+}
+
+/// Fatal signals caught by the async-signal-safe handler.
+pub const FATAL_SIGNALS: [&str; 6] = ["SIGSEGV", "SIGBUS", "SIGABRT", "SIGILL", "SIGFPE", "SIGTRAP"];
+
+/// Returns the static whitelisted fatal signal name, if known.
+pub fn known_signal(s: &str) -> Option<&'static str> {
+    FATAL_SIGNALS.into_iter().find(|k| *k == s)
+}
+
+/// Written by the async-signal-safe signal handler before re-raising the default signal, so a crash
+/// is still proved even if macOS does not write a `.ips` file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignalCrash {
+    pub pid: u32,
+    pub signal: String,
+    #[serde(default)]
+    pub when: u64,
+}
+
+impl SignalCrash {
+    /// Parses the simple line format written by the signal handler: `<pid> <SIGNAL> <when>`.
+    pub fn parse_line(s: &str) -> Option<Self> {
+        let mut parts = s.split_whitespace();
+        let pid: u32 = parts.next()?.parse().ok()?;
+        let signal = known_signal(parts.next()?)?.to_string();
+        let when: u64 = parts.next().and_then(|w| w.parse().ok()).unwrap_or(0);
+        Some(SignalCrash { pid, signal, when })
+    }
 }
 
 /// Where a panic was, with no folder of the Mac that built it.
@@ -118,12 +313,58 @@ pub fn code_place(file: &str, line: u32) -> String {
     format!("{}:{line}", parts[from..].join("/"))
 }
 
+/// Which Lointain process a macOS `.ips` crash file came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProcessKind {
+    #[default]
+    Browser,
+    HelperGpu,
+    HelperRenderer,
+    HelperPlugin,
+    HelperAlerts,
+    Helper,
+}
+
+impl ProcessKind {
+    pub fn from_proc_name(name: &str) -> Option<Self> {
+        match name {
+            "lointain" => Some(Self::Browser),
+            "lointain Helper (GPU)" => Some(Self::HelperGpu),
+            "lointain Helper (Renderer)" => Some(Self::HelperRenderer),
+            "lointain Helper (Plugin)" => Some(Self::HelperPlugin),
+            "lointain Helper (Alerts)" => Some(Self::HelperAlerts),
+            "lointain Helper" | "lointain_helper" => Some(Self::Helper),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Browser => "lointain",
+            Self::HelperGpu => "GPU helper",
+            Self::HelperRenderer => "Renderer helper",
+            Self::HelperPlugin => "Plugin helper",
+            Self::HelperAlerts => "Alerts helper",
+            Self::Helper => "Helper process",
+        }
+    }
+}
+
 /// What is taken from a macOS crash file (`.ips`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CrashFacts {
     pub pid: u32,
+    pub process: ProcessKind,
+    /// `.ips` header `bug_type`, e.g. `"309"` (crash), `"202"` (hang/CPU), `"298"` (jetsam).
+    pub bug_type: String,
     pub exception: String,
+    /// Leading whitelisted token of `exception.subtype`, e.g. `KERN_INVALID_ADDRESS`.
+    pub subtype: String,
     pub signal: String,
+    /// `termination.namespace`, e.g. `SIGNAL`, `JETSAM`, `GUARD`, `CODESIGNING`, `DYLD`.
+    pub termination_namespace: String,
+    /// `termination.code` formatted as hex or digits only, never `termination.indicator`.
+    pub termination_code: String,
     /// Which build it was, to find its symbols.
     pub build: String,
     pub main_thread: bool,
@@ -135,7 +376,53 @@ const MAX_FRAMES: usize = 48;
 /// `v` as a name of capitals, digits and underscores (`EXC_BAD_ACCESS`), or nothing.
 fn token(v: &Value) -> String {
     let s = v.as_str().unwrap_or("");
-    if s.len() <= 40 && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') { s.into() } else { String::new() }
+    if !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') {
+        s.into()
+    } else {
+        String::new()
+    }
+}
+
+/// Leading safe token of `exception.subtype` (e.g. `KERN_INVALID_ADDRESS` from
+/// `KERN_INVALID_ADDRESS at 0x0`), discarding anything after whitespace or comma.
+fn subtype_token(v: &Value) -> String {
+    let s = v.as_str().unwrap_or("");
+    let first = s.split(|c: char| c.is_whitespace() || c == ',').next().unwrap_or("");
+    if first.len() >= 3 && first.contains('_') {
+        token(&Value::from(first))
+    } else {
+        String::new()
+    }
+}
+
+/// Numeric or hex termination code (`0x8badf00d` or `9`), never freeform text.
+fn termination_code(v: &Value) -> String {
+    if let Some(n) = v.as_u64() {
+        return format!("0x{n:x}");
+    }
+    let s = v.as_str().unwrap_or("");
+    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))
+        && !hex.is_empty()
+        && hex.len() <= 16
+        && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return format!("0x{}", hex.to_ascii_lowercase());
+    }
+    if !s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_digit()) {
+        return s.into();
+    }
+    String::new()
+}
+
+/// Short numeric/token `bug_type` from the `.ips` header JSON line.
+fn bug_type_token(header: &str) -> String {
+    let Ok(h) = serde_json::from_str::<Value>(header) else { return String::new() };
+    let s = h["bug_type"].as_str().unwrap_or("");
+    if !s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.') {
+        s.into()
+    } else {
+        String::new()
+    }
 }
 
 /// A build's id: hexadecimal and dashes, or nothing.
@@ -149,7 +436,17 @@ fn uuid(v: &Value) -> String {
 fn image(v: &Value) -> Option<String> {
     let name = v["name"].as_str()?;
     let path = v["path"].as_str().unwrap_or("");
-    let ours = ["lointain", "Chromium Embedded Framework", "Sparkle"];
+    let ours = [
+        "lointain",
+        "lointain Helper",
+        "lointain Helper (GPU)",
+        "lointain Helper (Renderer)",
+        "lointain Helper (Plugin)",
+        "lointain Helper (Alerts)",
+        "lointain_helper",
+        "Chromium Embedded Framework",
+        "Sparkle",
+    ];
     let macos = (path.starts_with("/System/") || path.starts_with("/usr/lib/")) && !path.contains("/Users/");
     (ours.contains(&name) || macos).then(|| name.chars().take(60).collect())
 }
@@ -168,27 +465,85 @@ fn frames(list: &Value, images: &Value) -> Vec<String> {
 }
 
 impl CrashFacts {
-    /// Reads a crash file: a line of JSON about it, then the JSON itself. Nothing for a file that is
-    /// not one, or not the browser's (a page's own process has another name).
-    pub fn read(file: &str) -> Option<Self> {
-        let v: Value = serde_json::from_str(file.split_once('\n')?.1).ok()?;
-        if v["procName"].as_str() != Some("lointain") {
-            return None;
-        }
+    /// Reads a macOS `.ips` file for Lointain or any of its CEF helper processes.
+    pub fn read_any(file: &str) -> Option<Self> {
+        let (header, body) = file.split_once('\n')?;
+        let v: Value = serde_json::from_str(body).ok()?;
+        let proc_name = v["procName"].as_str()?;
+        let process = ProcessKind::from_proc_name(proc_name)?;
         let images = &v["usedImages"];
         let faulting = v["faultingThread"].as_u64();
         let mut all = frames(&v["lastExceptionBacktrace"], images);
         if all.is_empty() {
             all = faulting.map(|i| frames(&v["threads"][i as usize]["frames"], images)).unwrap_or_default();
         }
+        let build = images
+            .as_array()
+            .and_then(|l| l.iter().find(|i| i["name"].as_str() == Some(proc_name)).or_else(|| l.iter().find(|i| i["name"] == "lointain")))
+            .map(|i| uuid(&i["uuid"]))
+            .unwrap_or_default();
         Some(CrashFacts {
             pid: u32::try_from(v["pid"].as_u64()?).ok()?,
+            process,
+            bug_type: bug_type_token(header),
             exception: token(&v["exception"]["type"]),
+            subtype: subtype_token(&v["exception"]["subtype"]),
             signal: token(&v["exception"]["signal"]),
-            build: images.as_array().and_then(|l| l.iter().find(|i| i["name"] == "lointain")).map(|i| uuid(&i["uuid"])).unwrap_or_default(),
+            termination_namespace: token(&v["termination"]["namespace"]),
+            termination_code: termination_code(&v["termination"]["code"]),
+            build,
             main_thread: faulting == Some(0),
             frames: all,
         })
+    }
+
+    /// Reads a crash file for the main browser process (`lointain`). Nothing for a file that is
+    /// not one, or is a helper process.
+    pub fn read(file: &str) -> Option<Self> {
+        Self::read_any(file).filter(|f| f.process == ProcessKind::Browser)
+    }
+
+    /// Reads a crash file for a Lointain helper process (GPU, Renderer, Plugin, Alerts).
+    pub fn read_helper(file: &str) -> Option<Self> {
+        Self::read_any(file).filter(|f| f.process != ProcessKind::Browser)
+    }
+
+    fn format_details(&self) -> String {
+        let mut t = String::new();
+        let mut head = Vec::new();
+        if !self.exception.is_empty() {
+            head.push(self.exception.as_str());
+        }
+        if !self.subtype.is_empty() {
+            head.push(self.subtype.as_str());
+        }
+        if !self.signal.is_empty() {
+            head.push(self.signal.as_str());
+        }
+        let thread = if self.main_thread { "main thread" } else { "another thread" };
+        if !head.is_empty() {
+            t += &format!("{}, {thread}\n", head.join(" "));
+        } else {
+            t += &format!("{thread}\n");
+        }
+        if !self.termination_namespace.is_empty() || !self.termination_code.is_empty() {
+            match (self.termination_namespace.is_empty(), self.termination_code.is_empty()) {
+                (false, false) => t += &format!("termination {} {}\n", self.termination_namespace, self.termination_code),
+                (false, true) => t += &format!("termination {}\n", self.termination_namespace),
+                (true, false) => t += &format!("termination {}\n", self.termination_code),
+                (true, true) => {}
+            }
+        }
+        if !self.bug_type.is_empty() && self.bug_type != "309" {
+            t += &format!("report type {}\n", self.bug_type);
+        }
+        if !self.build.is_empty() {
+            t += &format!("build {}\n", self.build);
+        }
+        for (i, frame) in self.frames.iter().enumerate() {
+            t += &format!("{i:<2} {frame}\n");
+        }
+        t
     }
 }
 
@@ -197,6 +552,7 @@ impl CrashFacts {
 pub struct Crash {
     pub version: String,
     pub panic: Option<String>,
+    pub signal: Option<String>,
     pub facts: Option<CrashFacts>,
 }
 
@@ -217,15 +573,38 @@ fn place(s: &str) -> Option<&str> {
     (folder && s.len() <= 120 && parts[at..].iter().all(|p| name(p)) && line.parse::<u32>().is_ok()).then_some(s)
 }
 
-/// Whether the run that left `running` crashed: macOS wrote a crash file for it, or it panicked.
-/// Without either it was force quit, or the Mac stopped: nothing is said.
-pub fn crashed(running: &Running, panic: Option<Panic>, facts: Option<CrashFacts>) -> Option<Crash> {
-    let panic = panic.filter(|p| p.pid == running.pid).map(|p| place(&p.at).unwrap_or("an unknown place").to_string());
-    let facts = facts.filter(|f| f.pid == running.pid);
-    (panic.is_some() || facts.is_some()).then(|| Crash { version: version(&running.version).unwrap_or("of an unknown version").into(), panic, facts })
+/// Whether the run that left `running` crashed: macOS wrote a crash file for it, it panicked on
+/// its main thread, or it caught a fatal signal. Without proof it was force quit or the Mac
+/// stopped: nothing is said.
+pub fn crashed(running: &Running, panic: Option<Panic>, signal: Option<SignalCrash>, facts: Option<CrashFacts>) -> Option<Crash> {
+    let panic = panic.filter(|p| p.pid == running.pid && p.main_thread).map(|p| place(&p.at).unwrap_or("an unknown place").to_string());
+    let signal = signal.filter(|s| s.pid == running.pid).and_then(|s| known_signal(&s.signal).map(str::to_string));
+    let facts = facts.filter(|f| f.pid == running.pid && f.process == ProcessKind::Browser);
+    (panic.is_some() || signal.is_some() || facts.is_some()).then(|| Crash {
+        version: version(&running.version).unwrap_or("of an unknown version").into(),
+        panic,
+        signal,
+        facts,
+    })
 }
 
 // ---- The text that is sent ----------------------------------------------------------------------
+
+/// The most text a report may carry, in bytes (matching `inbox/`'s 16,000-char cap).
+pub const MAX_TEXT: usize = 16_000;
+
+/// Truncates `s` to at most `MAX_TEXT` bytes on a UTF-8 char boundary.
+fn cap_text(mut s: String) -> String {
+    if s.len() <= MAX_TEXT {
+        return s;
+    }
+    let mut end = MAX_TEXT;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+    s
+}
 
 /// The Mac a report is from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -252,30 +631,61 @@ pub fn crash_text(crash: &Crash, recent: &Recent, end: u64, setup: &Setup) -> St
     if let Some(at) = &crash.panic {
         t += &format!("panic at {at}\n");
     }
-    if let Some(f) = &crash.facts {
-        t += &format!("{} {}, {}\n", f.exception, f.signal, if f.main_thread { "main thread" } else { "another thread" });
-        t += &format!("build {}\n", f.build);
-        for (i, frame) in f.frames.iter().enumerate() {
-            t += &format!("{i:<2} {frame}\n");
-        }
+    if let Some(sig) = &crash.signal
+        && crash.facts.as_ref().is_none_or(|f| f.signal != *sig)
+    {
+        t += &format!("signal {sig}\n");
     }
-    t + &format!("\nTHE LAST MINUTES\n{}\n{}", recent.told(end), setup.told())
+    if let Some(f) = &crash.facts {
+        t += &f.format_details();
+    }
+    cap_text(t + &format!("\nTHE LAST MINUTES\n{}\n{}", recent.told(end), setup.told()))
 }
 
-/// The text of a report on a page that stopped working. `error` is Chromium's name for it.
-pub fn page_text(code: Option<i32>, error: Option<&str>, recent: &Recent, now: u64, setup: &Setup) -> String {
+/// The text of a report on a page that stopped working. `status` is Chromium's whitelisted
+/// termination summary, `error` is Chromium's error symbol, and `helper` is a matching renderer
+/// `.ips` crash file if macOS wrote one.
+pub fn page_text(
+    status: Option<&str>,
+    code: Option<i32>,
+    error: Option<&str>,
+    helper: Option<&CrashFacts>,
+    recent: &Recent,
+    now: u64,
+    setup: &Setup,
+) -> String {
+    let status = status.and_then(known_page_status);
     let error = error.map(|e| token(&Value::from(e))).filter(|e| !e.is_empty());
     let mut t = String::from("THE CRASH\nA page stopped working\n");
+    if let Some(s) = status {
+        t += &format!("{s}\n");
+    }
     if let Some(e) = error {
         t += &format!("{e}\n");
     }
     if let Some(c) = code {
         t += &format!("exit code {c}\n");
     }
-    t + &format!("\nTHE LAST MINUTES\n{}\n{}", recent.told(now), setup.told())
+    if let Some(h) = helper.filter(|h| h.process != ProcessKind::Browser) {
+        t += &format!("process {}\n", h.process.label());
+        t += &h.format_details();
+    }
+    cap_text(t + &format!("\nTHE LAST MINUTES\n{}\n{}", recent.told(now), setup.told()))
 }
 
-/// The text that goes with feedback: one line, as tall in the card as what it says before.
+/// The text that goes with "Something is broken" (`Kind::Bug`): recent failures (when any), the
+/// last minutes of whitelisted activity, and setup.
+pub fn bug_text(recent: &Recent, failures: &Failures, now: u64, setup: &Setup) -> String {
+    let mut t = String::new();
+    let failed = failures.told(now);
+    if !failed.is_empty() {
+        t += &format!("RECENT FAILURES\n{failed}\n");
+    }
+    t += &format!("THE LAST MINUTES\n{}\n{}", recent.told(now), setup.told());
+    cap_text(t)
+}
+
+/// The text that goes with an idea (`Kind::Idea`): one line, as tall in the card as what it says before.
 pub fn feedback_text(setup: &Setup) -> String {
     setup.line()
 }
@@ -341,13 +751,14 @@ mod tests {
     const SECRETS: [&str; 6] = ["margaux", "/Users/", "bank.example", "My diary", "hunter2", "Library/"];
 
     /// A crash file in the shape macOS writes, with something private in every place that has room.
-    fn planted(pid: u32) -> String {
+    fn planted_for(pid: u32, proc_name: &str) -> String {
         let body = serde_json::json!({
-            "pid": pid, "procName": "lointain", "procPath": "/Users/margaux/Applications/Lointain.app/Contents/MacOS/lointain",
+            "pid": pid, "procName": proc_name, "procPath": "/Users/margaux/Applications/Lointain.app/Contents/MacOS/lointain",
             "userID": 501, "crashReporterKey": "hunter2", "responsibleProc": "My diary",
             "exception": {"type": "EXC_BAD_ACCESS", "signal": "SIGSEGV", "subtype": "KERN_INVALID_ADDRESS bank.example"},
-            "termination": {"indicator": "hunter2", "byProc": "margaux"},
+            "termination": {"namespace": "SIGNAL", "code": 11, "indicator": "hunter2", "byProc": "margaux", "reasons": ["https://bank.example/My diary"]},
             "asi": {"libsystem_c.dylib": ["abort: https://bank.example/hunter2"]},
+            "vmRegionInfo": "0x10 is in /Users/margaux/Library/secret",
             "faultingThread": 0,
             "threads": [{"name": "My diary", "queue": "bank.example", "frames": [
                 {"imageOffset": 4857632, "imageIndex": 0},
@@ -356,12 +767,16 @@ mod tests {
                 {"imageOffset": 48, "imageIndex": 99}
             ]}],
             "usedImages": [
-                {"name": "lointain", "uuid": "65EA738A-81F5-3266-B185-DCE44BF92EAD", "path": "/Users/margaux/Lointain.app/lointain"},
+                {"name": proc_name, "uuid": "65EA738A-81F5-3266-B185-DCE44BF92EAD", "path": "/Users/margaux/Lointain.app/lointain"},
                 {"name": "libobjc.A.dylib", "path": "/usr/lib/libobjc.A.dylib"},
                 {"name": "margaux-tool.dylib", "path": "/Users/margaux/Library/margaux-tool.dylib"}
             ]
         });
-        format!("{{\"app_name\":\"lointain\"}}\n{body}")
+        format!("{{\"app_name\":\"{proc_name}\",\"bug_type\":\"309\"}}\n{body}")
+    }
+
+    fn planted(pid: u32) -> String {
+        planted_for(pid, "lointain")
     }
 
     fn running() -> Running {
@@ -375,36 +790,123 @@ mod tests {
     #[test]
     fn a_report_holds_nothing_private_a_crash_file_or_the_log_was_given() {
         let recent = Recent::read("990 started\n995 https://bank.example/hunter2\n996 My diary\n997 tab.close\nmargaux\n");
-        let crash = crashed(&running(), None, CrashFacts::read(&planted(7))).expect("proof");
+        let crash = crashed(&running(), None, None, CrashFacts::read(&planted(7))).expect("proof");
         let text = crash_text(&crash, &recent, 1000, &setup());
         for s in SECRETS {
             assert!(!text.contains(s), "{s:?} in {text}");
         }
-        for s in ["EXC_BAD_ACCESS SIGSEGV, main thread", "lointain + 0x4a1f20", "objc_msgSend", "2  other", "3  other", "65ea738a-", "-0:10  started", "-0:03  tab.close", "macOS 26.6", "Lointain 0.7.0", "Lointain 0.7.1"] {
+        for s in [
+            "EXC_BAD_ACCESS KERN_INVALID_ADDRESS SIGSEGV, main thread",
+            "termination SIGNAL 0xb",
+            "lointain + 0x4a1f20",
+            "objc_msgSend",
+            "2  other",
+            "3  other",
+            "65ea738a-",
+            "-0:10  started",
+            "-0:03  tab.close",
+            "macOS 26.6",
+            "Lointain 0.7.0",
+            "Lointain 0.7.1",
+        ] {
             assert!(text.contains(s), "{s:?} not in {text}");
         }
         // What the last run left on disk is checked too.
-        let told = |at: &str, version: &str| crash_text(&crashed(&Running { version: version.into(), ..running() }, Some(Panic { pid: 7, at: at.into(), when: 0 }), None).unwrap(), &recent, 1000, &setup());
+        let told = |at: &str, version: &str| {
+            crash_text(
+                &crashed(
+                    &Running { version: version.into(), ..running() },
+                    Some(Panic { pid: 7, at: at.into(), when: 0, main_thread: true }),
+                    None,
+                    None,
+                )
+                .unwrap(),
+                &recent,
+                1000,
+                &setup(),
+            )
+        };
         assert!(told("app/src/lib.rs:1", "0.7.0").contains("panic at app/src/lib.rs:1"));
         assert!(told("serde-1.0.2/src/de/mod.rs:7", "0.7.0").contains("serde-1.0.2/src/de/mod.rs:7"));
-        for (at, version) in [("https://bank.example/hunter2", "My diary"), ("margaux/Library/Mail/plan.rs:3", "bank.example"), ("margaux/src/My diary.rs:3", "0.7.0.margaux")] {
+        for (at, version) in [
+            ("https://bank.example/hunter2", "My diary"),
+            ("margaux/Library/Mail/plan.rs:3", "bank.example"),
+            ("margaux/src/My diary.rs:3", "0.7.0.margaux"),
+        ] {
             let odd = told(at, version);
             assert!(SECRETS.iter().all(|s| !odd.contains(s)), "{odd}");
         }
-        let page = page_text(Some(11), Some("https://bank.example/hunter2"), &recent, 1000, &setup());
+        // Page crash with planted renderer helper crash and private strings in status/error.
+        let renderer = CrashFacts::read_helper(&planted_for(88, "lointain Helper (Renderer)")).expect("renderer");
+        let page = page_text(
+            Some("https://bank.example/My diary"),
+            Some(11),
+            Some("https://bank.example/hunter2"),
+            Some(&renderer),
+            &recent,
+            1000,
+            &setup(),
+        );
         assert!(SECRETS.iter().all(|s| !page.contains(s)), "{page}");
+        assert!(page.contains("process Renderer helper") && page.contains("lointain Helper (Renderer) + 0x4a1f20"), "{page}");
+
+        // Bug report with planted failures.
+        let mut failures = Failures::default();
+        failures.add(995, Failure::WorkerPanic("https://bank.example/hunter2".into()));
+        failures.add(996, Failure::CaughtPanic("app/src/state/mod.rs:42".into()));
+        failures.add(997, Failure::HelperCrashed { process: ProcessKind::HelperGpu, exception: "https://bank.example".into(), signal: "SIGABRT".into() });
+        failures.add(998, Failure::PageCrashed { status: Some("The page ran out of memory."), code: Some(9) });
+        failures.add(999, Failure::Subsystem("startup.session"));
+        let bug = bug_text(&recent, &failures, 1000, &setup());
+        assert!(SECRETS.iter().all(|s| !bug.contains(s)), "{bug}");
+        for s in ["RECENT FAILURES", "worker panic at an unknown place", "caught panic at app/src/state/mod.rs:42", "GPU helper crashed (SIGABRT)", "The page ran out of memory.", "startup.session", "THE LAST MINUTES", "YOUR SETUP"] {
+            assert!(bug.contains(s), "{s:?} not in {bug}");
+        }
     }
 
     #[test]
     fn only_a_crash_there_is_proof_of_is_one() {
         let r = running();
-        let panic = |pid| Some(Panic { pid, at: "app/src/lib.rs:1".into(), when: 0 });
-        assert_eq!(crashed(&r, None, None), None, "a force quit or a power cut");
-        assert_eq!(crashed(&r, panic(8), CrashFacts::read(&planted(9))), None, "another process");
-        assert!(crashed(&r, panic(7), None).is_some());
-        assert!(crashed(&r, None, CrashFacts::read(&planted(7))).is_some());
-        assert_eq!(CrashFacts::read(&planted(7).replace("\"procName\":\"lointain\"", "\"procName\":\"lointain Helper (Renderer)\"")), None);
+        let panic = |pid, main_thread| Some(Panic { pid, at: "app/src/lib.rs:1".into(), when: 0, main_thread });
+        let sig = |pid, signal: &str| Some(SignalCrash { pid, signal: signal.into(), when: 1005 });
+        assert_eq!(crashed(&r, None, None, None), None, "a force quit or a power cut");
+        assert_eq!(crashed(&r, panic(8, true), sig(8, "SIGSEGV"), CrashFacts::read(&planted(9))), None, "another process");
+        assert_eq!(crashed(&r, panic(7, false), None, None), None, "worker panic alone does not prove main crash");
+        assert_eq!(crashed(&r, None, sig(7, "https://bank.example"), None), None, "unknown signal is ignored");
+        assert!(crashed(&r, panic(7, true), None, None).is_some());
+        assert!(crashed(&r, None, sig(7, "SIGSEGV"), None).is_some());
+        assert!(crashed(&r, None, None, CrashFacts::read(&planted(7))).is_some());
+        assert_eq!(CrashFacts::read(&planted_for(7, "lointain Helper (Renderer)")), None);
+        assert!(CrashFacts::read_helper(&planted_for(7, "lointain Helper (Renderer)")).is_some());
+        assert!(CrashFacts::read_helper(&planted_for(7, "lointain Helper (GPU)")).is_some());
+        assert_eq!(CrashFacts::read_any(&planted_for(7, "Safari")), None);
         assert_eq!(CrashFacts::read("not a crash file"), None);
+    }
+
+    #[test]
+    fn signal_crash_line_parses_strictly() {
+        assert_eq!(SignalCrash::parse_line("42 SIGSEGV 1700000000"), Some(SignalCrash { pid: 42, signal: "SIGSEGV".into(), when: 1700000000 }));
+        assert_eq!(SignalCrash::parse_line("42 SIGKILL 1700000000"), None);
+        assert_eq!(SignalCrash::parse_line("42 margaux 1700000000"), None);
+        assert_eq!(SignalCrash::parse_line("not-a-pid SIGABRT"), None);
+    }
+
+    #[test]
+    fn jetsam_and_hang_ips_metadata_is_captured_safely() {
+        let body = serde_json::json!({
+            "pid": 7, "procName": "lointain",
+            "termination": {"namespace": "JETSAM", "code": "0x8badf00d", "indicator": "/Users/margaux/secret"},
+            "faultingThread": 0,
+            "threads": [{"frames": []}],
+            "usedImages": []
+        });
+        let raw = format!("{{\"app_name\":\"lointain\",\"bug_type\":\"202\"}}\n{body}");
+        let facts = CrashFacts::read(&raw).expect("jetsam/hang ips");
+        assert_eq!(facts.bug_type, "202");
+        assert_eq!(facts.termination_namespace, "JETSAM");
+        assert_eq!(facts.termination_code, "0x8badf00d");
+        let text = crash_text(&crashed(&running(), None, None, Some(facts)).unwrap(), &Recent::default(), 1000, &setup());
+        assert!(text.contains("termination JETSAM 0x8badf00d") && text.contains("report type 202") && !text.contains("margaux"), "{text}");
     }
 
     #[test]
@@ -423,9 +925,10 @@ mod tests {
         assert!(!r.add(12, "download"));
         assert!(r.add(12, "tab.close"));
         assert!(r.add(15, "download"));
+        assert!(r.add(16, "worker panic"));
         assert!(!r.add(99, "https://bank.example") && !r.add(99, "private.open") && !r.add(99, "private.end"));
         assert_eq!(Recent::read(&r.file()), r);
-        assert_eq!(r.told(20), "  -0:10  download\n  -0:08  tab.close\n  -0:05  download\n");
+        assert_eq!(r.told(20), "  -0:10  download\n  -0:08  tab.close\n  -0:05  download\n  -0:04  worker panic\n");
         assert_eq!(r.told(9000), "nothing noted\n", "hours ago is not the last minutes");
     }
 
@@ -441,7 +944,7 @@ mod tests {
     proptest! {
         /// Whatever is in the log's file, only words of the code come out, and never too many.
         #[test]
-        fn the_log_only_ever_says_words_of_the_code(lines in proptest::collection::vec("([0-9]{1,4} )?(started|tab\\.close|[a-z./:]{0,12})", 0..200)) {
+        fn the_log_only_ever_says_words_of_the_code(lines in proptest::collection::vec("([0-9]{1,4} )?(started|tab\\.close|worker panic|[a-z./:]{0,12})", 0..200)) {
             let r = Recent::read(&lines.join("\n"));
             prop_assert!(r.0.len() <= RECENT_LINES);
             prop_assert!(r.0.iter().all(|(_, w)| known(w) == Some(*w)));
@@ -449,11 +952,12 @@ mod tests {
 
         /// A crash file cut short or altered anywhere is read or refused, never a panic.
         #[test]
-        fn a_broken_crash_file_does_no_harm(cut in 0usize..1400, junk in "[\\[\\]{}\",:a-z0-9]{0,6}") {
+        fn a_broken_crash_file_does_no_harm(cut in 0usize..1600, junk in "[\\[\\]{}\",:a-z0-9]{0,6}") {
             let f = planted(7);
             let cut = cut.min(f.len());
             let _ = CrashFacts::read(&format!("{}{junk}{}", &f[..cut], &f[cut..]));
             let _ = CrashFacts::read(&f[..cut]);
+            let _ = CrashFacts::read_helper(&f[..cut]);
         }
     }
 }
