@@ -514,9 +514,6 @@ impl CrashFacts {
         if !self.exception.is_empty() {
             head.push(self.exception.as_str());
         }
-        if !self.subtype.is_empty() {
-            head.push(self.subtype.as_str());
-        }
         if !self.signal.is_empty() {
             head.push(self.signal.as_str());
         }
@@ -526,7 +523,11 @@ impl CrashFacts {
         } else {
             t += &format!("{thread}\n");
         }
-        if !self.termination_namespace.is_empty() || !self.termination_code.is_empty() {
+        if !self.subtype.is_empty() {
+            t += &format!("subtype {}\n", self.subtype);
+        }
+        let redundant_signal = self.termination_namespace == "SIGNAL" && !self.signal.is_empty();
+        if !redundant_signal && (!self.termination_namespace.is_empty() || !self.termination_code.is_empty()) {
             match (self.termination_namespace.is_empty(), self.termination_code.is_empty()) {
                 (false, false) => t += &format!("termination {} {}\n", self.termination_namespace, self.termination_code),
                 (false, true) => t += &format!("termination {}\n", self.termination_namespace),
@@ -796,8 +797,8 @@ mod tests {
             assert!(!text.contains(s), "{s:?} in {text}");
         }
         for s in [
-            "EXC_BAD_ACCESS KERN_INVALID_ADDRESS SIGSEGV, main thread",
-            "termination SIGNAL 0xb",
+            "EXC_BAD_ACCESS SIGSEGV, main thread",
+            "subtype KERN_INVALID_ADDRESS",
             "lointain + 0x4a1f20",
             "objc_msgSend",
             "2  other",
