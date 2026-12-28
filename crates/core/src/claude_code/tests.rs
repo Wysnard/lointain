@@ -289,8 +289,83 @@ fn the_sign_in_script_runs_claude_s_own_login_and_quotes_its_path() {
     let s = sign_in_script(Path::new("/Users/o'k/.local/bin/claude"), Some("/c d"));
     assert!(s.starts_with("#!/bin/sh\n"));
     assert!(s.contains("export CLAUDE_CONFIG_DIR='/c d'\n"));
-    assert!(s.contains("'/Users/o'\\''k/.local/bin/claude' auth login\n"), "{s}");
+    assert!(s.contains("'/Users/o'\\''k/.local/bin/claude' auth login;"), "{s}");
     assert!(!sign_in_script(Path::new("/bin/claude"), None).contains("export"));
+}
+
+/// The install script as Terminal runs it, with a stand-in `curl` in place of the network:
+/// what it printed, whether it said it went well, and the home it ran in.
+#[cfg(unix)]
+fn install(tag: &str, typed: &str, installer: Option<&str>) -> (String, bool, PathBuf) {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Stdio};
+    let root = std::env::temp_dir().join(format!("lointain-install-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, bin, here) = (root.join("home"), root.join("bin"), root.join(format!("{SCRIPT_DIR}x")));
+    for d in [&home, &bin, &here] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let program = |path: &Path, text: &str| {
+        std::fs::write(path, text).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    std::fs::write(root.join("installer"), installer.unwrap_or_default()).unwrap();
+    let curl = if installer.is_some() { "echo \"$2\" > \"$HOME/asked\"; cp \"$HOME/../installer\" \"$4\"" } else { "exit 22" };
+    program(&bin.join("curl"), &format!("#!/bin/sh\n{curl}\n"));
+    program(&here.join("setup.command"), &install_script(None));
+    let mut child = Command::new(here.join("setup.command"))
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _ = child.stdin.take().unwrap().write_all(typed.as_bytes());
+    let out = child.wait_with_output().unwrap();
+    assert!(!here.exists(), "{tag}: the script leaves nothing behind");
+    (String::from_utf8(out.stdout).unwrap(), out.status.success(), home)
+}
+
+#[test]
+#[cfg(unix)]
+fn the_install_script_asks_first_then_installs_then_signs_in() {
+    let good = "mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\necho \"$@\" > \"$HOME/ran\"\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\"";
+    let read = |home: &Path, name: &str| std::fs::read_to_string(home.join(name)).ok();
+
+    let (said, ok, home) = install("yes", "\n\ny\n", Some(good));
+    assert!(ok, "{said}");
+    assert!(said.find(INSTALLER).unwrap() < said.find("Install it?").unwrap(), "it names what it runs before it asks: {said}");
+    assert_eq!(read(&home, "asked").as_deref(), Some("https://claude.ai/install.sh\n"));
+    assert_eq!(read(&home, "ran").as_deref(), Some("auth login\n"));
+
+    let (_, ok, home) = install("yes", "Yes\n", Some(good));
+    assert!(ok && read(&home, "ran").is_some(), "a typed yes is a yes");
+
+    // The window closed, or any other word: nothing was fetched.
+    for typed in ["", "\n", "\n\n\n", "n\n", "no\n", "what?\n", "yes no\n"] {
+        let (_, ok, home) = install("no", typed, Some(good));
+        assert!(!ok && read(&home, "asked").is_none(), "{typed:?}");
+    }
+
+    // It installed and then complained: what is there is what counts.
+    let (_, ok, home) = install("grumbles", "y\n", Some(&format!("{good}; exit 1")));
+    assert!(ok && read(&home, "ran").as_deref() == Some("auth login\n"));
+    // A sign-in that failed is not told as done.
+    let (said, ok, _) = install("refused", "y\n", Some("mkdir -p \"$HOME/.local/bin\"; printf '#!/bin/sh\\nexit 1\\n' > \"$HOME/.local/bin/claude\"; chmod +x \"$HOME/.local/bin/claude\""));
+    assert!(!ok && said.contains("did not finish") && !said.contains("All done"), "{said}");
+
+    // No network, an installer that fails, one that installs nothing: it says so, and no sign-in.
+    for (tag, installer) in [("offline", None), ("fails", Some("exit 3")), ("nothing", Some("true"))] {
+        let (said, ok, home) = install(tag, "y\n", installer);
+        assert!(!ok && said.contains("Claude Code was not installed") && said.contains(INSTALL_URL), "{tag}: {said}");
+        assert!(read(&home, "ran").is_none() && !said.contains("All done"), "{tag}");
+    }
+    for tag in ["yes", "no", "grumbles", "refused", "offline", "fails", "nothing"] {
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("lointain-install-{tag}-{}", std::process::id())));
+    }
 }
 
 #[test]

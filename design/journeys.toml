@@ -21,7 +21,7 @@ number = 1
 name = "First run"
 
 [[journey.row]]
-name = "Set up in three steps"
+name = "Set up in four steps"
 
 [[journey.row.step]]
 name = "Welcome"
@@ -52,6 +52,24 @@ name = "Pick a colour"
 scene = "welcome-look-blue"
 mark = "welcome-swatches"
 note = "The picture takes the colour at once, so people see what a Space's colour does."
+
+[[journey.row.step]]
+name = "Set up the agent"
+scene = "welcome-setup"
+mark = "welcome-setup-btn"
+note = "It looks for Claude Code on this Mac and says what is missing. One button opens Terminal, which asks before it installs anything and then signs the person in. Set up later goes on without it."
+
+[[journey.row.step]]
+name = "Finish in Terminal"
+scene = "welcome-setup-waiting"
+mark = "welcome-setup-say"
+note = "Claude Code installs and signs in by itself, in Terminal. Lointain never sees the login and looks every three seconds, for ten minutes at most, and whenever the person comes back to its window."
+
+[[journey.row.step]]
+name = "The agent is ready"
+scene = "welcome-setup-ready"
+mark = "welcome-setup-try"
+note = "The page turns by itself, only once Claude Code says it is signed in, and shows the two keys that hand over a task."
 
 [[journey.row.step]]
 name = "Ready"
@@ -1153,12 +1171,13 @@ note = "One quiet notice says where the question is, and that Space's dot is mar
 
 [scenes_without_a_step]
 # Not part of any path: the plain demo, pictures made for the site and the welcome, design checks.
-no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
+no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "welcome-motion", "welcome-setup-turn", "small-downloads", "toast-light-done", "toast-dark-done", "toast-space-tint"]
 
 # Another look of a step: the step's scene, then the scenes that show the same moment in another
 # theme, size, place or detail.
 [scenes_without_a_step.looks_of]
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
+"welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
 "bar-complete" = ["bar", "bar-pdf"]
 "bar-suggest" = ["bar-search", "bar-command", "bar-command-held", "bar-keys", "bar-scope-search", "bar-scope-search-carried", "bar-scope-search-query", "bar-long-scoped"]

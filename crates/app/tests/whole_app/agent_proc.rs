@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use lointain::agent_proc::{self, Job, Msg};
+use lointain_core::agent_setup::Found;
 use lointain_core::agent_task::Outcome;
 
 fn fake() -> PathBuf {
@@ -152,8 +153,16 @@ fn a_claude_that_says_it_is_signed_out_is_not_given_the_task() {
         let _ = tx.send(m);
     });
     let msgs = rest(&Ran { msgs, handle });
-    let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(ended(&msgs), &Err((Outcome::NotSignedIn, None)), "{msgs:?}");
+
+    // The welcome's look finds what a task would.
+    assert_eq!(agent_proc::check(Some(&dir.join("claude"))), Found::SignedOut);
+    std::fs::remove_file(dir.join("FAKE_SIGNED_OUT")).unwrap();
+    assert_eq!(agent_proc::check(Some(&dir.join("claude"))), Found::Ready);
+    std::fs::write(dir.join("claude"), "#!/bin/sh\necho 'unknown command auth' >&2\nexit 1\n").unwrap();
+    assert_eq!(agent_proc::check(Some(&dir.join("claude"))), Found::Unsure);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(agent_proc::check(Some(&dir.join("claude"))), Found::NotInstalled);
 }
 
 #[test]
