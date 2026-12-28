@@ -22,7 +22,7 @@ use lointain_core::config_edit::{TomlValue, save_config_key};
 use lointain_engine::Command;
 use lointain_ui::button::{Button, IconButton, Variant};
 use lointain_ui::popover::Popover;
-use rune::{Color, El, TextEdit, el, icon, row, spacer, text};
+use rune::{El, TextEdit, el, icon, row, spacer, text};
 
 use crate::extensions::Extension;
 use crate::icons;
@@ -949,7 +949,7 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
             .size(size, size)
             .center()
             .radius(7.0)
-            .fill(l.wash(0.05))
+            .fill(l.muted)
             .shrink_by(0.0)
             .child(el().size((size - 8.0).max(16.0), (size - 8.0).max(16.0)).radius(4.0).pixels(px)),
         None => {
@@ -971,14 +971,6 @@ fn extension_tile(s: &State, e: &Extension, l: &Look, size: f32) -> El {
 }
 
 // ---- Dock pin button ----------------------------------------------------------------------------
-
-fn card_border(l: &Look) -> Color {
-    if l.dark { l.border.alpha(0.24) } else { l.border }
-}
-
-fn muted_fg(l: &Look) -> Color {
-    l.muted_foreground
-}
 
 /// The pin that keeps an extension in the sidebar's dock (Settings → Extensions).
 pub(crate) fn pin_button(e: &Extension, l: &Look, pinned: bool, key: String) -> El {
@@ -1058,19 +1050,19 @@ pub fn popup_panel(s: &State, l: &Look, card_w: f32) -> Option<El> {
         .padding(16.0)
         .gap(10.0)
         .child(header)
-        .child(el().w_full().h(1.0).fill(card_border(l)))
+        .child(el().w_full().h(1.0).fill(l.border))
         .child(
             row()
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(icon(&icons::LOCK, 12.0).color(muted_fg(l)))
+                .child(icon(&icons::LOCK, 12.0).color(l.muted_foreground))
                 .child(text(host).font(l.font(12.5, 540.0)).color(l.foreground).truncate()),
         )
         .child(
             text(format!("{} · {}", site_access.label(), site_access.detail()))
                 .font(l.font(12.0, 420.0))
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         )
         .child(footer);

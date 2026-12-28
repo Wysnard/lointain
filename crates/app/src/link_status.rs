@@ -310,10 +310,10 @@ struct Palette {
     rest_ink: Color,
 }
 
-fn palette(l: &Look, private: bool) -> Palette {
+fn palette(l: &Look) -> Palette {
     Palette {
-        bg: l.card.alpha(0.97),
-        border: if private && l.dark && !l.deep { l.private.alpha(0.18) } else { l.border },
+        bg: l.glass(l.card),
+        border: l.border,
         shadow: l.shadow_chip,
         host_ink: l.foreground,
         rest_ink: l.muted_foreground,
@@ -336,7 +336,7 @@ fn pill_in_pane(s: &State, win_size: (f32, f32)) -> Option<El> {
     }
 
     let l = look(s);
-    let p = palette(&l, s.b.in_private());
+    let p = palette(&l);
     let inner_max = (max_w - PAD_X * 2.0).max(16.0);
     let host_max = if active.formatted.rest.is_empty() {
         inner_max
@@ -428,12 +428,12 @@ mod tests {
     fn palettes_meet_wcag_aa_in_air_and_private_night() {
         let air = lointain_core::theme::Theme::default_theme();
         let night = crate::private::night(&air);
-        for (name, theme, private, page_bg) in [
+        for (name, theme, _, page_bg) in [
             ("air", &air, false, Color::WHITE),
             ("private-night", &night, true, lointain_ui::paint(night.colors.background)),
         ] {
             let l = Look::new(theme, theme.space_color(0));
-            let p = palette(&l, private);
+            let p = palette(&l);
             let surf = blend(p.bg, page_bg);
             let host_cr = wcag_contrast(p.host_ink, surf);
             let rest_cr = wcag_contrast(p.rest_ink, surf);

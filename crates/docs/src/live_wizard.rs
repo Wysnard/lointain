@@ -187,7 +187,7 @@ fn picture(v: &LiveWizard, l: &Look, fit: Fit) -> El {
             let (across, down) = (w_in / 7.0, (h_in - 26.0) / 5.0);
             let day = |d: u32| {
                 let trip = (10..10 + nights).contains(&d);
-                let (fill, ink) = if trip && v.connected { (l.foreground, l.background) } else if trip { (l.wash(0.12), l.foreground) } else { (l.background, l.muted_foreground) };
+                let (fill, ink) = if trip && v.connected { (l.foreground, l.background) } else if trip { (l.accent, l.foreground) } else { (l.background, l.muted_foreground) };
                 let side = across.min(down) - 3.0;
                 row().w(across).h(down).center().child(row().size(side, side).center().radius(side / 2.0).fill(fill).child(text(d.to_string()).font(l.font(11.0, if trip { 620.0 } else { 450.0 })).color(ink)))
             };

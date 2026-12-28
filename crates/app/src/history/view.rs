@@ -27,10 +27,6 @@ use crate::state::State;
 
 // ---- Visual helpers ----------------------------------------------------------------------------
 
-fn quiet_line(l: &Look) -> Color {
-    l.row_line
-}
-
 fn control_border(l: &Look) -> Color {
     l.border
 }
@@ -39,12 +35,8 @@ fn muted_ink(l: &Look) -> Color {
     l.quiet
 }
 
-fn row_hover_bg(l: &Look) -> Color {
-    l.row_hover
-}
-
 fn row_selected_bg(l: &Look) -> Color {
-    if l.dark { l.space.alpha(if l.deep { 0.065 } else { 0.14 }) } else { l.row_lit }
+    l.selected
 }
 
 fn danger_hover_ink(l: &Look) -> Color {
@@ -98,7 +90,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     let short = card_h < 280.0;
 
 
-    let divider = quiet_line(l);
+    let divider = l.border;
     let header = header_bar(s, l, compact, narrow, stacked_toolbar, short);
     let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short);
     let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact, stacked_toolbar, short));
@@ -197,7 +189,7 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
-    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.row_lit, l.foreground) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.secondary, l.muted_foreground) };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()
         .key("history-header-badge")
@@ -331,7 +323,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             + usize::from(s.history_ui.sort != HistorySort::MostRecent)
             + usize::from(s.history_ui.group != HistoryGroup::ByDate);
         let bg = if open {
-            l.row_lit
+            l.selected
         } else {
             l.card
         };
@@ -355,7 +347,7 @@ fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -
             .radius(7.0)
             .fill(bg)
             .border(1.0, control_border(l))
-            .hover_fill(l.row_hover)
+            .hover_fill(l.accent)
             .cursor(Cursor::Pointer)
             .shrink_by(0.0)
             .on_press(|s: &mut State, tx: &mut rune::Tx| {
@@ -607,7 +599,7 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
 
 /// The quiet ink of a row and its fill under the pointer, for the Shelf view's rows (`shelf.rs`).
 pub(super) fn row_colours(l: &Look) -> (Color, Color) {
-    (muted_ink(l), row_hover_bg(l))
+    (muted_ink(l), l.accent)
 }
 
 /// How much of a line a pane has room for.
@@ -743,7 +735,7 @@ fn fold_line(s: &State, l: &Look, shown: &Shown, fold: usize, open: bool, fit: F
             s.history_ui.open_menu(&on_menu, pos, tx.by_keys());
             tx.animated();
         });
-    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(row_hover_bg(l)) };
+    r = if s.history_ui.context.as_ref().is_some_and(|c| c.on == key) { r.fill(row_selected_bg(l)) } else { r.hover_fill(l.accent) };
     if !fit.narrow {
         // Open, its first row says when.
         r = r.child(if open { el().w(41.0).shrink_by(0.0) } else { time_of(l, &rows[0]) });
@@ -863,9 +855,9 @@ fn history_row(s: &State, l: &Look, item: &HistoryRow, key: String, by_date: boo
     if checked || targeted {
         r = r.fill(row_selected_bg(l));
     } else if hovered {
-        r = r.fill(row_hover_bg(l));
+        r = r.fill(l.accent);
     } else {
-        r = r.hover_fill(row_hover_bg(l));
+        r = r.hover_fill(l.accent);
     }
 
     // 1. Multi-select checkbox (only in Select mode).
@@ -1205,7 +1197,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
             .gap(10.0)
             .center_y()
             .radius(7.0)
-            .hover_fill(l.wash(0.06))
+            .hover_fill(l.accent)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 s.keep_history_entries(&batch, sp_id, None, None);
@@ -1215,7 +1207,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                 el().size(11.0, 11.0)
                     .radius(5.5)
                     .fill(dot_c)
-                    .border(1.0, l.foreground.alpha(0.12))
+                    .border(1.0, l.border)
                     .shrink_by(0.0),
             )
             .child(text(sp.name.clone()).font(l.font(if short_modal { 12.5 } else { 13.0 }, 480.0)).color(l.foreground).truncate().grow(1.0));
@@ -1240,7 +1232,7 @@ fn keep_in_space_dialog(s: &State, l: &Look, entries: &[(String, String)], short
                 .gap(10.0)
                 .center_y()
                 .radius(7.0)
-                .hover_fill(l.wash(0.06))
+                .hover_fill(l.accent)
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     let mut name = TextEdit::new("");

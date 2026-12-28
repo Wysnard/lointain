@@ -32,18 +32,17 @@ pub fn colors(l: &Look, glass: f32) -> Colors {
         // Even a white page behind the notice must leave the coral sign legible.
         mix_oklab(l.card, wash, 0.14).alpha(1.0 - glass * 0.12)
     } else {
-        mix_oklab(l.gloss, wash, 0.34).alpha(1.0 - glass * 0.38)
+        mix_oklab(l.on_dark, wash, 0.34).alpha(1.0 - glass * 0.38)
     };
-    let raised = |strength: f32| if l.dark { l.foreground.alpha(strength) } else { l.gloss.alpha(0.42 + strength * 5.4) };
     Colors {
         fill,
-        edge: l.foreground.alpha(if l.dark { 0.18 } else { 0.13 }),
+        edge: l.border,
         ink: l.foreground,
         // A notice is over any page: its quieter words are nearer to the ink than a card's.
         muted: mix_oklab(l.muted_foreground, l.foreground, if l.dark { 0.40 } else { 0.15 }),
         action: l.foreground,
-        action_fill: raised(if l.dark && !l.deep { 0.06 } else { 0.03 }),
-        action_hover: raised(if l.dark && !l.deep { 0.10 } else { 0.08 }),
+        action_fill: l.raised_quiet,
+        action_hover: if l.dark { l.accent } else { l.raised },
         error: l.danger_ink,
         shadow: l.shadow_chip,
     }

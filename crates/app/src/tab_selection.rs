@@ -169,7 +169,7 @@ pub fn tray(s: &State, l: &Look, reduced_motion: bool) -> Option<El> {
     let compact = s.theme.layout.sidebar_width < 220.0;
     let btn_w = if compact { 26.0 } else { 30.0 };
 
-    let (bg, border, shadow) = (l.popover.alpha(0.96), l.border_float, l.shadow_chip);
+    let (bg, border, shadow) = (l.glass(l.popover), l.border_float, l.shadow_chip);
 
     let folder_tip = if can_folder {
         "New folder"

@@ -604,8 +604,8 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
 
     let (emblem_bg, emblem_fg) = if info.secure { (l.good_fill, l.good_ink) } else { (l.warn_fill, l.warn_ink) };
     let danger_fg = l.danger_ink;
-    let subtle_bg = if l.dark { l.wash(0.08) } else { l.row_hover };
-    let hover_bg = if l.dark { l.wash(0.09) } else { l.foreground.alpha(0.06) };
+    let subtle_bg = l.accent;
+    let hover_bg = l.accent;
     let icon_muted = l.muted_foreground;
 
     // Header: 25×25 circular emblem + domain + connection state + Close (×)
@@ -754,7 +754,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                                 .font(l.font(12.0, if is_open { 550.0 } else { 450.0 }))
                                 .color(if is_open { l.foreground } else { l.muted_foreground }),
                         )
-                        .child(icon(&icons::CHEVRONS_UP_DOWN, 11.0).color(l.muted_foreground.alpha(0.85)));
+                        .child(icon(&icons::CHEVRONS_UP_DOWN, 11.0).color(l.quiet));
                     if !is_open {
                         btn = btn.press_on_return();
                     }
@@ -873,7 +873,7 @@ pub fn panel(s: &State, l: &Look, win_h: f32, peeking: bool) -> Option<El> {
                         .color(l.muted_foreground)
                         .shrink_by(0.0),
                 )
-                .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(l.muted_foreground.alpha(0.85)).shrink_by(0.0));
+                .child(icon(&icons::CHEVRON_RIGHT, 12.0).color(l.quiet).shrink_by(0.0));
 
             inner = inner.child(data_row);
         }

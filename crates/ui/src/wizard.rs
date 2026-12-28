@@ -304,7 +304,7 @@ impl<'a> Wizard<'a> {
                     .px(6.0)
                     .center_y()
                     .radius(7.0)
-                    .hover_fill(l.wash(0.05))
+                    .hover_fill(l.accent)
                     .cursor(Cursor::Pointer)
                     .role("tab")
                     .focusable(true)

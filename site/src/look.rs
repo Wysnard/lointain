@@ -12,18 +12,19 @@ pub struct Look {
     pub t: Theme,
     /// The demo window frame, tinted by the first space's colour as the app tints it.
     pub frame: Color,
-    /// The marketing page's background, as the browser's own pages (`t.colors.page`).
-    pub bg: Color,
-    /// Soft warm-grey card fill (`t.colors.frame`, `#F7F7F5`).
+    // The theme's own roles (`Colors`, crates/core/src/derive.rs), for a grey Space.
+    pub background: Color,
+    pub sidebar: Color,
     pub card: Color,
-    /// Elevated white surface (`t.colors.card`, `#FFFFFF`).
-    pub surface: Color,
-    pub ink: Color,
-    pub muted: Color,
-    pub line: Color,
+    pub foreground: Color,
+    pub muted_foreground: Color,
+    pub quiet: Color,
+    pub primary: Color,
+    pub primary_foreground: Color,
+    pub secondary: Color,
     pub accent: Color,
-    /// The demo window's page card fill (`t.colors.page`).
-    pub page: Color,
+    pub selected: Color,
+    pub border: Color,
     pub scrim: Color,
     pub page_shadow: Color,
     pub tab_shadow: Color,
@@ -39,19 +40,21 @@ impl Look {
     }
 
     pub fn new(t: Theme) -> Look {
-        let card = paint(t.colors.sidebar);
-        let bg = paint(t.colors.background);
-        let line = paint(t.colors.border);
+        let c = &t.colors;
         Look {
             frame: lointain_ui::Look::new(&t, t.space_color(0)).sidebar,
-            bg,
-            card,
-            surface: paint(t.colors.card),
-            ink: paint(t.colors.foreground),
-            muted: paint(t.colors.muted_foreground),
-            line,
-            accent: paint(t.colors.primary),
-            page: bg,
+            background: paint(c.background),
+            sidebar: paint(c.sidebar),
+            card: paint(c.card),
+            foreground: paint(c.foreground),
+            muted_foreground: paint(c.muted_foreground),
+            quiet: paint(c.quiet),
+            primary: paint(c.primary),
+            primary_foreground: paint(c.primary_foreground),
+            secondary: paint(c.secondary),
+            accent: paint(c.accent),
+            selected: paint(c.selected),
+            border: paint(c.border),
             scrim: paint(t.colors.scrim),
             page_shadow: paint(t.shadows.page.color),
             tab_shadow: paint(t.shadows.active_tab.color),
@@ -74,11 +77,6 @@ impl Look {
     /// colour first eased to a pastel wash).
     pub fn frame_for(&self, i: usize) -> Color {
         self.browser(i).sidebar
-    }
-
-    /// Soft ink wash for subtle surfaces, borders and shadows.
-    pub fn wash(&self, alpha: f32) -> Color {
-        self.ink.alpha(alpha)
     }
 
     /// Body copy: Inter 400, comfortable measure.

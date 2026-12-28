@@ -414,7 +414,7 @@ pub fn inline_el(
     if keycaps.is_empty() {
         return None;
     }
-    let cap_bg = l.foreground.alpha(if l.deep { 0.05 } else if l.dark { 0.12 } else { 0.075 });
+    let cap_bg = l.accent;
     let aria_shortcut = keycaps.concat();
     let mut cluster = row()
         .key(TOOLTIP_KEY)
@@ -464,7 +464,7 @@ pub fn panel(
     }
 
     let panel_top = if peeking { PANEL_TOP_PEEK } else { PANEL_TOP_ABOVE };
-    let cap_bg = l.foreground.alpha(if l.deep { 0.05 } else if l.dark { 0.11 } else { 0.075 });
+    let cap_bg = l.accent;
 
     let aria_shortcut = keycaps.concat();
     let mut card = row()
@@ -478,7 +478,7 @@ pub fn panel(
         .gap(2.0)
         .center_y()
         .radius(8.0)
-        .fill(if l.dark { l.popover } else { l.card })
+        .fill(l.card)
         .edge(l.border_float)
         .shade(l.shadow_chip)
         .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })

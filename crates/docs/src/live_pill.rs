@@ -11,7 +11,7 @@ use lointain_core::agent_task::Outcome;
 use lointain_ui::agent_pill::{self, AgentCard, AgentPill};
 use lointain_ui::button::Button;
 use lointain_ui::tab_row;
-use lointain_ui::{Look, bar, icons};
+use lointain_ui::{Look, icons};
 use rune::{Cursor, El, Key, KeyEvent, TextEdit, Transition, Tx, col, el, row, text};
 
 use crate::Docs;
@@ -540,7 +540,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
     };
     let list = rows.iter().enumerate().map(|(i, row)| {
         let (title, detail, mark) = match *row {
-            Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(bar::icon_ink(l))),
+            Row::Answer(a) => (if a == Answer::Yes { sc.yes } else { sc.no }, "", rune::icon(if a == Answer::Yes { &icons::CHECK } else { &icons::CLOSE }, 14.0).color(l.muted_foreground)),
             Row::Page => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
         let row = *row;

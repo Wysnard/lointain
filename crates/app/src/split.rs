@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use lointain_core::{Axis, Side, Split, TabId};
 
-use lointain_ui::tab_row::{space_tone, tray_ink};
 use rune::{Color, Cursor, El, PayloadHover, PointerEvent, Transition, Tx, col, el, icon, row, text};
 
 use crate::icons;
@@ -478,45 +477,19 @@ fn half(e: El, axis: Axis) -> El {
     }
 }
 
-/// Stronger keyboard focus cue (`:focus-visible` ring) for split panes and controls.
-pub(crate) fn focus_ring_color(l: &Look) -> Color {
-    if l.dark { l.space } else { space_tone(l.space, 0.565, 0.080) }
-}
-
 /// Outer active-pane outline drawn outside the pane's border box so it stays completely visible
 /// around the 1pt-inset real Chromium page window without changing pane rects or drag geometry.
 pub(crate) fn focused_pane_outline(s: &State, l: &Look) -> (f32, Color) {
-    if s.b.in_private() {
-        let m = l.private;
-        return (1.5, m.alpha(0.85));
-    }
-    if l.dark {
-        return (1.5, l.space.alpha(0.78));
-    }
-    // Air: calm 1.5pt space-harmonized slate outline (matching #5b6674 on Personal Blue / neutral).
-    (1.5, space_tone(l.space, 0.451, 0.065).alpha(0.62))
+    (1.5, if s.b.in_private() { l.private } else { l.ring })
 }
 
 fn focused_pane_shadow(s: &State, l: &Look) -> Option<(f32, f32, Color)> {
-    if s.b.in_private() {
-        return Some(crate::private::page_glow(l));
-    }
-    if l.dark {
-        return l.shadow_page;
-    }
-    // Air Refined: soft elevation shadow (0 2px 8px rgba(33,59,89,.085) on Personal Blue).
-    Some((2.0, 8.0, space_tone(l.space, 0.347, 0.062).alpha(0.085)))
+    if s.b.in_private() { Some(crate::private::page_glow(l)) } else { l.shadow_page }
 }
 
 fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
-    if s.b.in_private() {
-        let m = l.private;
-        return (m.alpha(0.45), m.alpha(0.92));
-    }
-    if l.dark {
-        return (l.space.alpha(0.42), l.space.alpha(0.90));
-    }
-    (space_tone(l.space, 0.663, 0.062), space_tone(l.space, 0.434, 0.080))
+    let c = if s.b.in_private() { l.private } else { l.ring };
+    (l.tint_edge(c), c)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -533,7 +506,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
     let mut c = col().key(key).radius(s.theme.radius.page).fill(if web { l.sheet } else { l.background }).shade(shade).edge(edge);
     if show_focus {
         let (ow, oc) = focused_pane_outline(s, l);
-        c = c.outline(ow, 0.0, oc).focus_visible_within_ring(2.0, 0.0, focus_ring_color(l));
+        c = c.outline(ow, 0.0, oc).focus_visible_within_ring(2.0, 0.0, l.ring);
     }
     if let Some(id) = tab {
         if s.is_native_tab(id) {
@@ -626,7 +599,7 @@ fn divider(s: &State, l: &Look, sp: Split) -> El {
         .role("separator")
         .label("Resize the split")
         .cursor(cursor)
-        .focus_ring(2.0, 0.0, focus_ring_color(l))
+        .focus_ring(2.0, 0.0, l.ring)
         .child(handle)
         .on_drag(move |s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             let Some(card) = s.slot else { return };
@@ -759,29 +732,9 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
     let live_w = drop_pane_width(card_w, g, side, zone_share);
     let content_alpha = ((live_w - FADE_IN_START_W) / FADE_IN_SPAN_W).clamp(0.0, 1.0);
 
-    let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border) = if s.b.in_private() {
-        let m = l.private;
-        (m.alpha(0.11), m.alpha(0.68), l.foreground, l.muted_foreground, l.card.alpha(0.96), (1.0, m.alpha(0.35)))
-    } else if l.dark {
-        (
-            l.space.alpha(if l.deep { 0.035 } else { 0.11 }),
-            l.space.alpha(0.68),
-            l.foreground,
-            if l.deep { l.foreground.alpha(0.84) } else { l.muted_foreground },
-            l.card.alpha(0.96),
-            (1.0, l.space.alpha(0.35)),
-        )
-    } else {
-        let ink = space_tone(l.space, 0.411, 0.070);
-        (
-            l.gloss.alpha(0.35),
-            space_tone(l.space, 0.673, 0.079),
-            ink,
-            ink.alpha(0.74),
-            l.card,
-            (0.0, Color::TRANSPARENT),
-        )
-    };
+    let colour = if s.b.in_private() { l.private } else { l.ring };
+    let (zone_fill, border_color, cue_ink, caption_ink) = (l.tint(colour), colour, l.foreground, l.foreground);
+    let (pill_fill, pill_border) = (l.glass(l.card), (1.0, l.tint_edge(colour)));
 
     let mut zone = col()
         .key(DROP)
@@ -859,10 +812,10 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     let sp = s.b.active_split()?;
     let in_private = s.b.in_private();
 
-    let ink = if in_private { l.foreground.alpha(0.92) } else { tray_ink(l) };
+    let ink = if in_private { l.foreground } else { l.foreground };
     let active_ink = l.foreground;
-    let btn_hover = if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.55) };
-    let ring = focus_ring_color(l);
+    let btn_hover = l.raised_quiet;
+    let ring = l.ring;
     let btn_radius = (s.theme.radius.control - 1.0).max(4.0);
     let button = |key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: Option<bool>, f: fn(&mut State)| {
         let is_on = pressed == Some(true);
@@ -894,11 +847,9 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         if is_on {
             b = if in_private {
                 let m = l.private;
-                b.fill(m.alpha(0.24)).border(1.0, m.alpha(0.45))
-            } else if l.dark {
-                b.fill(l.foreground.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
-            } else {
-                b.fill(l.gloss).shade(l.shadow_tab).edge(l.border_tab)
+                b.fill(l.tint_lit(m)).border(1.0, l.tint_edge(m))
+                        } else {
+                b.fill(l.raised).shade(l.shadow_tab).edge(l.border_tab)
             };
         } else {
             b = b.hover_fill(btn_hover);
@@ -913,7 +864,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         Axis::Row => (col(), el().size(15.0, 1.0).my(2.0)),
         Axis::Column => (row(), el().size(1.0, 15.0).mx(2.0)),
     };
-    let tint = l.card.alpha(if opaque { 1.0 } else { 0.90 });
+    let tint = if opaque { l.card } else { l.glass(l.card) };
     if inline {
         rail = rail.absolute(x, y).shade(l.shadow_lifted).fill(tint).border(1.0, l.border);
     } else if !opaque {
@@ -1096,22 +1047,17 @@ mod tests {
         let s = State::demo();
         let theme = lointain_core::theme::Theme::default_theme();
 
-        // Personal Blue matches the approved subtle 1.5pt outer active outline & soft elevation shadow.
         let blue = Look::new(&theme, theme.space_color(0));
-        let (w, outline_c) = focused_pane_outline(&s, &blue);
-        assert_eq!(w, 1.5);
-        assert!((outline_c.a - 0.62).abs() < 1e-3);
-        let (sy, sb, sc) = focused_pane_shadow(&s, &blue).expect("focused pane has subtle shadow");
-        assert_eq!((sy, sb), (2.0, 8.0));
-        assert!((sc.a - 0.085).abs() < 1e-3);
+        assert_eq!(focused_pane_outline(&s, &blue), (1.5, blue.ring));
+        assert_eq!(focused_pane_shadow(&s, &blue), blue.shadow_page);
 
         // Every Air space and extreme custom hex preserves WCAG AA/AAA legibility for split controls & drop preview.
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#FFFFFF", "#1B2A4A", "#F2A65A", "#FF0000"]) {
             let l = Look::new(&theme, hex);
-            let tray_bg = blend(lointain_ui::tab_row::tray_fill(&l), l.sidebar);
-            assert!(contrast(tray_ink(&l), tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
-            let drop_bg = blend(l.gloss.alpha(0.35), l.sidebar);
-            let drop_ink = space_tone(l.space, 0.411, 0.070);
+            let tray_bg = blend(l.muted, l.sidebar);
+            assert!(contrast(l.foreground, tray_bg) >= 7.0, "{hex}: split tray ink contrast < 7.0");
+            let drop_bg = blend(l.tint(l.ring), l.sidebar);
+            let drop_ink = l.muted_foreground;
             assert!(contrast(drop_ink, drop_bg) >= 4.5, "{hex}: drop zone ink contrast < 4.5");
         }
 
@@ -1121,7 +1067,7 @@ mod tests {
         let pl = crate::private::look(&ps);
         let (pw, pc) = focused_pane_outline(&ps, &pl);
         assert!(pw >= 1.5 && pc.a >= 0.80, "private night focused outline must stay crisp");
-        assert!(contrast(tray_ink(&pl), pl.sidebar) >= 7.0, "private night split tray ink contrast < 7.0");
+        assert!(contrast(pl.foreground, pl.sidebar) >= 7.0, "private night split tray ink contrast < 7.0");
     }
 
     #[test]

@@ -220,7 +220,7 @@ pub fn stacked_lifted_badge(
     let sz = BADGE_SIZE;
     let radius = s.theme.radius.control;
     let border = if s.b.in_private() {
-        l.private.alpha(0.36)
+        l.tint_edge(l.private)
     } else {
         l.border_float.1
     };

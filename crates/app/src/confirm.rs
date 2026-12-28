@@ -594,9 +594,9 @@ pub struct ConfirmPalette {
 pub fn palette(l: &Look) -> ConfirmPalette {
     ConfirmPalette {
         scrim: l.scrim,
-        bg: l.card.alpha(0.96),
+        bg: l.glass(l.card),
         border: l.border_float,
-        tile_bg: l.foreground.alpha(if l.dark { 0.08 } else { 0.055 }),
+        tile_bg: l.muted,
         tile_danger_bg: l.danger_fill,
         ink: l.foreground,
         muted: l.muted_foreground,

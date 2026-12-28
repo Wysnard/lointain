@@ -985,7 +985,7 @@ pub struct Palette {
 /// Proposal 05 surface tokens harmonized with Air light and Private Night / dark themes.
 pub fn palette(l: &Look, blur: bool) -> Palette {
     Palette {
-        bg: l.card.alpha(if blur { 0.96 } else { 1.0 }),
+        bg: if blur { l.glass(l.card) } else { l.card },
         border: l.border_float.1,
         rim: l.rim,
         sep: l.border,
@@ -1132,7 +1132,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                         .size(20.0, 20.0)
                         .center()
                         .radius(5.0)
-                        .fill(l.primary.alpha(0.2))
+                        .fill(l.selected)
                         .child(text("!").font(l.font(12.0, 800.0)).color(l.primary))
                 } else {
                     favicon(s, &l, id, 20.0).opacity(0.65)
@@ -1143,7 +1143,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                     .h(TWIN_SHOT_H)
                     .center()
                     .radius(8.0)
-                    .fill(l.wash(0.04))
+                    .fill(l.muted)
                     .border(1.0, pal.shot_border)
                     .child(fallback)
             };
@@ -1208,7 +1208,7 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> Option<El> {
                     .size(16.0, 16.0)
                     .center()
                     .radius(4.0)
-                    .fill(l.primary.alpha(0.2))
+                    .fill(l.selected)
                     .child(text("!").font(l.font(11.0, 800.0)).color(l.primary))
             } else {
                 favicon(s, &l, id, 16.0)

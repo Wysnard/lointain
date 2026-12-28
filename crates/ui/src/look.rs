@@ -36,12 +36,18 @@ pub struct Look {
     // What each of these is for is said once, in `Colors` (crates/core/src/theme.rs).
     pub popover: Color,
     pub popover_high: Color,
-    pub popover_lit: Color,
     pub rim: Color,
-    pub row_line: Color,
-    pub row_hover: Color,
-    pub row_lit: Color,
-    pub picked: Color,
+    pub muted: Color,
+    pub accent: Color,
+    pub secondary: Color,
+    pub selected: Color,
+    pub input: Color,
+    pub raised: Color,
+    pub raised_quiet: Color,
+    pub primary_foreground: Color,
+    /// The colour of what is on, and of the ring around what has the keys: the Space's, deep enough to be
+    /// seen, or a calm blue in a Space with no colour.
+    pub ring: Color,
     pub danger_ink: Color,
     pub danger_fill: Color,
     pub destructive: Color,
@@ -62,10 +68,7 @@ pub struct Look {
     pub sky_low: Color,
     pub on_dark: Color,
     pub on_light: Color,
-    pub gloss: Color,
     pub frost: Color,
-    /// A control that is on, in a Space with no colour of its own.
-    pub calm: Color,
     /// The active space's colour. In the dark a colour too deep to be seen there is lifted.
     pub space: Color,
     /// Normalized light pastel wash colour for the active space (clamped lightness and chroma on
@@ -156,6 +159,8 @@ impl Look {
     pub(crate) fn build(t: &Theme, space: &str) -> Look {
         let Palette { colors: c, borders: b, shadows: s, space, wash } = t.palette(derive::read(space));
         let (dark, deep) = (t.dark(), t.mode == Mode::Dark);
+        let bare = Color::TRANSPARENT;
+        let plain = ModeTone { ink: bare, fill: bare, border: bare, row_fill: bare };
         let mut look = Look {
             border_page: edge(b.page),
             border_bar: edge(b.bar),
@@ -186,12 +191,16 @@ impl Look {
             scrim: paint(c.scrim),
             popover: paint(c.popover),
             popover_high: paint(c.popover_high),
-            popover_lit: paint(c.popover_lit),
             rim: paint(c.rim),
-            row_line: paint(c.row_line),
-            row_hover: paint(c.row_hover),
-            row_lit: paint(c.row_lit),
-            picked: paint(c.picked),
+            muted: paint(c.muted),
+            accent: paint(c.accent),
+            secondary: paint(c.secondary),
+            selected: paint(c.selected),
+            input: paint(c.input),
+            raised: paint(c.raised),
+            raised_quiet: paint(c.raised_quiet),
+            primary_foreground: paint(c.primary_foreground),
+            ring: ring(dark, paint(space), paint(c.foreground), paint(c.calm)),
             danger_ink: paint(c.danger_ink),
             danger_fill: paint(c.danger_fill),
             destructive: paint(c.destructive),
@@ -212,26 +221,19 @@ impl Look {
             sky_low: paint(c.sky_low),
             on_dark: paint(c.on_dark),
             on_light: paint(c.on_light),
-            gloss: paint(c.gloss),
             frost: paint(c.frost),
-            calm: paint(c.calm),
             space: paint(space),
             wash: paint(wash),
             size: t.font.size,
             family: family(&t.font.family),
             fp: 0,
-            query_tone: tone_of(dark, paint(c.query)),
-            command_tone: tone_of(dark, paint(c.command)),
-            danger_tone: tone_of(dark, paint(c.danger)),
+            query_tone: plain,
+            command_tone: plain,
+            danger_tone: plain,
             t: Rc::new(t.clone()),
         };
-        if dark {
-            // As for a wash: what is a tint on a nearly black ground is a pale block on a lighter one.
-            for tone in [&mut look.query_tone, &mut look.command_tone, &mut look.danger_tone] {
-                tone.fill.a = look.t.lift(tone.fill.a);
-                tone.row_fill.a *= look.t.scheme().overlay;
-            }
-        }
+        let tone = |ink: Color| ModeTone { ink, fill: look.tint(ink), border: look.tint_edge(ink), row_fill: look.tint(ink) };
+        (look.query_tone, look.command_tone, look.danger_tone) = (tone(paint(c.query)), tone(paint(c.command)), tone(paint(c.danger)));
         look.fp = look.compute_fingerprint();
         look
     }
@@ -252,11 +254,12 @@ impl Look {
         self.size.to_bits().hash(&mut h);
         let colors = [self.sidebar, self.card, self.foreground, self.muted_foreground, self.border, self.primary, self.background, self.sheet, self.quiet, self.scrim, self.space, self.wash];
         let meant = [
-            self.popover, self.popover_high, self.popover_lit, self.rim, self.row_line, self.row_hover,
-            self.row_lit, self.picked, self.danger_ink, self.danger_fill, self.destructive, self.destructive_hover,
+            self.muted, self.accent, self.secondary, self.selected, self.input, self.raised, self.raised_quiet, self.primary_foreground,
+            self.popover, self.popover_high, self.rim, 
+            self.danger_ink, self.danger_fill, self.destructive, self.destructive_hover,
             self.failed, self.warn_ink, self.warn_fill, self.good_ink, self.good_fill, self.private,
             self.private_ink, self.file_archive, self.file_pdf, self.file_text, self.file_data, self.file_image,
-            self.sky, self.sky_low, self.on_dark, self.on_light, self.gloss, self.frost, self.calm,
+            self.sky, self.sky_low, self.on_dark, self.on_light, self.frost, self.ring,
         ];
         let edges = [self.border_page, self.border_bar, self.border_notice, self.border_float, self.border_tab];
         let shades = [self.shadow_page, self.shadow_bar, self.shadow_tab, self.shadow_notice, self.shadow_control, self.shadow_chip, self.shadow_near, self.shadow_lifted, self.shadow_float, self.shadow_dialog];
@@ -279,12 +282,6 @@ impl Look {
         h.finish()
     }
 
-    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look
-    /// keeps the faint one.
-    pub fn quiet_for(&self, faint: Color) -> Color {
-        if self.dark { faint } else { self.quiet }
-    }
-
     /// A space's colour: the one it picked, else its palette colour.
     pub fn space_of(&self, sp: &lointain_core::Space) -> Color {
         self.seen(color(sp.color(&self.t)))
@@ -296,10 +293,47 @@ impl Look {
         if self.deep { paint(derive::seen_in_the_dark([colour.r, colour.g, colour.b, colour.a])) } else { colour }
     }
 
-    /// The tile and the glyph of an icon in `colour`, in a dark look.
+    // ---- The one place that mixes a colour ------------------------------------------------------
+    // A view takes a role, and these where the colour itself is somebody's: a Space's, a sign's,
+    // private browsing's. `views_mix_no_colour_of_their_own` (lib.rs) holds it.
+
+    /// Behind something in the colour `c`, as `muted` is behind plain things.
+    pub fn tint(&self, c: Color) -> Color {
+        c.alpha(0.14 * self.t.scheme().overlay)
+    }
+
+    /// The same, for what is on or pointed at.
+    pub fn tint_lit(&self, c: Color) -> Color {
+        c.alpha(0.27 * self.t.scheme().overlay)
+    }
+
+    /// The edge of what is filled with [`Look::tint`].
+    pub fn tint_edge(&self, c: Color) -> Color {
+        c.alpha(0.5 * self.t.scheme().overlay)
+    }
+
+    /// A pale colour as a sign or a ring: deep enough in the light to be seen. In the dark it is.
+    pub fn deeper(&self, c: Color) -> Color {
+        if self.dark { c } else { mix_oklab(c, self.foreground, 0.28) }
+    }
+
+    /// `c` as the fill of a card that floats, with the system's blur behind it.
+    pub fn glass(&self, c: Color) -> Color {
+        c.alpha(0.95)
+    }
+
+    /// The trail a moving caret leaves.
+    pub fn caret_trail(&self) -> Color {
+        self.primary.alpha(0.3)
+    }
+
+    /// The tile and the glyph of an icon in `colour`.
     pub fn tile(&self, colour: Color) -> (Color, Color) {
+        if !self.dark {
+            return (mix_oklab(self.card, colour, 0.27), mix_oklab(colour, self.foreground, 0.55));
+        }
         if !self.deep {
-            return (colour.alpha(0.18), colour);
+            return (self.tint_lit(colour), colour);
         }
         let mut lab = colour.to_oklab();
         lab[0] = lab[0].max(0.82);
@@ -312,11 +346,6 @@ impl Look {
         // A clear wash would show the Space through it: a grey of its own does not.
         let [light, a, b, ..] = mix_oklab(self.sidebar, self.foreground, 0.12).to_oklab();
         (Color::from_oklab([light, a * 0.25, b * 0.25, 1.0]), self.foreground.alpha(0.86))
-    }
-
-    /// Private Night's `violet`, and `deep` on Air in the dark.
-    pub fn night_or(&self, violet: Color, deep: Color) -> Color {
-        if self.deep { deep } else { violet }
     }
 
     /// Text at `size` and `weight` in the theme's `[font] family` (the system font when empty).
@@ -357,22 +386,6 @@ impl Look {
         tint.alpha((1.0 - transparency * 0.95).clamp(0.38, 1.0))
     }
 
-    /// A soft wash of ink for hover and selection.
-    pub fn wash(&self, strength: f32) -> Color {
-        self.foreground.alpha(strength * self.t.scheme().overlay)
-    }
-
-    /// The fill of the one that is on, in a dark look: ink at `strength`. Air's dark frame and
-    /// pages are lighter than Private Night's, so less of it does the same there.
-    pub fn lift(&self, strength: f32) -> Color {
-        self.foreground.alpha(self.t.lift(strength))
-    }
-
-    /// Text that sits on a filled space colour.
-    pub fn on_space(&self) -> Color {
-        if self.space.luminance() > 0.45 { self.on_light } else { self.on_dark }
-    }
-
     /// Near-black or white, whichever reads better on `fill` (a theme may pick any accent), and pure
     /// black on the few mid greys where neither does.
     pub fn on_fill(&self, fill: Color) -> Color {
@@ -410,7 +423,7 @@ impl Look {
     /// The bar's quiet tone: plain ink on a soft ink wash, for everything that is not
     /// destructive (the bar keeps colour for Delete space and End private only).
     pub fn quiet_tone(&self) -> ModeTone {
-        ModeTone { ink: if self.dark { self.primary } else { self.foreground }, fill: self.wash(0.06), border: self.border, row_fill: self.wash(0.075) }
+        ModeTone { ink: self.primary, fill: self.muted, border: self.border, row_fill: self.accent }
     }
 
     /// Semantic rose tone for destructive confirmations (Delete space) in the command bar.
@@ -419,11 +432,16 @@ impl Look {
     }
 }
 
-fn tone_of(dark: bool, ink: Color) -> ModeTone {
-    let fill = ink.alpha(if dark { 0.13 } else { 0.10 });
-    let border = ink.alpha(if dark { 0.36 } else { 0.26 });
-    let row_fill = ink.alpha(if dark { 0.10 } else { 0.095 });
-    ModeTone { ink, fill, border, row_fill }
+/// [`Look::ring`]. A Space with next to no colour has the theme's own calm blue.
+fn ring(dark: bool, space: Color, ink: Color, calm: Color) -> Color {
+    let lab = space.to_oklab();
+    if dark {
+        space
+    } else if lab[1].hypot(lab[2]) < 0.04 {
+        calm
+    } else {
+        mix_oklab(space, ink, 0.35)
+    }
 }
 
 /// The theme's font family; none when it names none. Rune keeps each distinct name once, so editing
@@ -481,7 +499,7 @@ mod tests {
         for hex in spaces(&air) {
             let l = Look::new(&air, &hex);
             // The deepest a row of a list gets on each: the one that is picked.
-            for (on, bg) in [("page", l.background), ("card", l.card), ("lit row", crate::wcag::blend(l.row_lit, l.background)), ("lit row of a menu", crate::wcag::blend(l.popover_lit, l.popover))] {
+            for (on, bg) in [("page", l.background), ("card", l.card), ("picked row", crate::wcag::blend(l.selected, l.background)), ("picked row of a menu", crate::wcag::blend(l.selected, l.popover)), ("picked row of the sidebar", crate::wcag::blend(l.selected, l.sidebar))] {
                 for (what, ink, least) in [("ink", l.foreground, 7.0), ("muted", l.muted_foreground, 4.5), ("quiet", l.quiet, 4.5)] {
                     let got = wcag_contrast(ink, bg);
                     assert!(got >= least, "{hex}: {what} on the {on} is {got:.2}");
@@ -534,6 +552,35 @@ mod tests {
                 let l = Look::new(t, &hex);
                 let step = l.card.to_oklab()[0] - l.background.to_oklab()[0];
                 assert!(step > 0.015, "{name}, {hex}: a card is {step:.4} lighter than its page");
+            }
+        }
+    }
+
+    /// Two greys a hair apart, side by side, look like a mistake: each step of ink is seen from the next,
+    /// on a page and on a card.
+    #[test]
+    fn each_step_of_ink_is_seen_from_the_next() {
+        // As the screen mixes them, in sRGB.
+        let drawn = |ink: Color, on: Color| {
+            let mix = |i: f32, o: f32| rune::color::srgb_decode(rune::color::srgb_encode(i) * ink.a + rune::color::srgb_encode(o) * (1.0 - ink.a));
+            Color { r: mix(ink.r, on.r), g: mix(ink.g, on.g), b: mix(ink.b, on.b), a: 1.0 }
+        };
+        let (air, dark) = (Theme::default_theme(), Theme::dark_theme());
+        let night = lointain_core::theme::night(&air);
+        for (name, t) in [("light", &air), ("dark", &dark), ("night", &night)] {
+            // Private browsing has one colour, whatever the Space.
+            for hex in if name == "night" { vec![t.space_color(0).to_string()] } else { spaces(t) } {
+                let l = Look::new(t, &hex);
+                assert_eq!(l.accent, l.secondary, "one grey, by two names");
+                for (on, ground) in [("the page", l.background), ("a card", l.card)] {
+                    let mut last = ("nothing", ground);
+                    for (what, ink) in [("muted", l.muted), ("accent", l.accent), ("selected", l.selected), ("border", l.border), ("input", l.input)] {
+                        let (a, b) = (drawn(ink, ground), last.1);
+                        let step = (a.to_oklab()[0] - b.to_oklab()[0]).abs();
+                        assert!(step > 0.012, "{name}, {hex}: {what} on {on} is {step:.4} from {}", last.0);
+                        last = (what, a);
+                    }
+                }
             }
         }
     }

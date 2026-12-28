@@ -34,8 +34,8 @@ mod tests {
                 assert!(cr_sub >= 4.5, "{label}/{name}: muted subtitle on selected row contrast {cr_sub:.2} < 4.5");
             }
             // Also verify muted text on Back button fill and footer fill meets >= 4.5:1.
-            let back_bg = blend(l.foreground.alpha(0.06), l.card);
-            let foot_bg = blend(l.foreground.alpha(0.035), l.card);
+            let back_bg = blend(l.accent, l.card);
+            let foot_bg = blend(l.muted, l.card);
             assert!(wcag_contrast(l.muted_foreground, back_bg) >= 4.5, "{label}: Back button contrast < 4.5");
             assert!(wcag_contrast(l.muted_foreground, foot_bg) >= 4.5, "{label}: Footer hint contrast < 4.5");
             // All three modes must be visually distinct hues (pairwise OKLab chroma distance).

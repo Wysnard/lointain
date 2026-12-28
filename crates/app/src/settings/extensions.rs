@@ -15,7 +15,7 @@ use lointain_ui::labels::Badge;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::Card;
 
-use super::view::{display_path, err_fg, inline_err_text, muted_fg, quiet_line, Switch};
+use super::view::{display_path, inline_err_text, Switch};
 use super::*;
 use crate::extensions::Extension;
 
@@ -62,7 +62,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
-        .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.foreground } else { muted_fg(l) }))
+        .child(text("Developer mode").font(l.font(12.0, 520.0)).color(if snap.is_some() { l.foreground } else { l.muted_foreground }))
         .child(
             Switch::new(l, "Developer mode").on(dev).press(move |s: &mut State, tx| {
                 if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode_locked) {
@@ -87,7 +87,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .w_full()
             .min_w(0.0)
             .gap(8.0)
-            .child(text("EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+            .child(text("EXTENSIONS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
             .child(controls)
     } else {
         row()
@@ -96,7 +96,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .min_w(0.0)
             .gap(8.0)
             .center_y()
-            .child(text("EXTENSIONS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+            .child(text("EXTENSIONS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
             .child(spacer())
             .child(controls)
     };
@@ -109,10 +109,10 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         card = card.child(developer_tools(s, l));
     }
     if let Some(e) = &s.ext_bridge.error {
-        card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(err_fg(l))).child(inline_err_text(l, e)));
+        card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     } else if snap.is_none() {
         let why = if s.engine_live { "Reading your extensions from Chromium…" } else { "Changes wait for Chromium to start. Showing the extensions on disk." };
-        card = card.child(text(why).key("settings-ext-status").font(l.small()).color(muted_fg(l)).wrap());
+        card = card.child(text(why).key("settings-ext-status").font(l.small()).color(l.muted_foreground).wrap());
     }
 
     let list = rows(s);
@@ -120,7 +120,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         card = card.child(
             text("No extensions yet. Get one from the Chrome Web Store; it lands here, and its consent comes from Chromium.")
                 .font(l.small())
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         );
     } else {
@@ -134,10 +134,10 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     card.child(
         text("Chromium makes and enforces every change here, and asks you when an extension wants more.")
             .font(l.small())
-            .color(muted_fg(l))
+            .color(l.muted_foreground)
             .wrap(),
     )
-    .children(spaces_lines(s).into_iter().map(|line| text(line).font(l.small()).color(muted_fg(l)).wrap()))
+    .children(spaces_lines(s).into_iter().map(|line| text(line).font(l.small()).color(l.muted_foreground).wrap()))
 }
 
 /// Each Space is its own Chromium profile (`jars.rs`), and extensions follow profiles: say how,
@@ -181,7 +181,7 @@ fn developer_tools(s: &State, l: &Look) -> El {
     let mut out = col().w_full().min_w(0.0).gap(8.0);
     if !pending.is_empty() {
         // Folders `lointain extensions add` put in config.toml: Chromium loads them at launch.
-        tools = tools.child(text("Loads at next launch:").font(l.small()).color(muted_fg(l)));
+        tools = tools.child(text("Loads at next launch:").font(l.small()).color(l.muted_foreground));
         for (raw, abs) in pending {
             let key = format!("settings-ext-pending-{}", raw.replace(['/', ' ', '~', '.'], "-"));
             let folder = raw.clone();
@@ -193,7 +193,7 @@ fn developer_tools(s: &State, l: &Look) -> El {
                     .gap(4.0)
                     .center_y()
                     .radius(6.0)
-                    .fill(l.wash(0.05))
+                    .fill(l.muted)
                     .child(text(display_path(&abs)).font(l.font(11.5, 500.0)).color(l.foreground).truncate().max_w(260.0))
                     .child(
                         IconButton::new(l, &icons::CLOSE, format!("Don't load {raw}")).small().press(move |s: &mut State, tx: &mut Tx| {
@@ -220,20 +220,20 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
 
     let glyph = match s.extension_icons.get(&m.id) {
         Some(px) => el().size(18.0, 18.0).radius(4.0).pixels(px),
-        None => icon(&icons::PUZZLE, 15.0).color(muted_fg(l)),
+        None => icon(&icons::PUZZLE, 15.0).color(l.muted_foreground),
     };
-    let icon_box = row().size(28.0, 28.0).center().radius(7.0).fill(l.wash(0.06)).shrink_by(0.0).opacity(if enabled { 1.0 } else { 0.5 }).child(glyph);
+    let icon_box = row().size(28.0, 28.0).center().radius(7.0).fill(l.muted).shrink_by(0.0).opacity(if enabled { 1.0 } else { 0.5 }).child(glyph);
 
     let mut title_line = row()
         .w_full()
         .min_w(0.0)
         .gap(6.0)
         .center_y()
-        .child(text(m.name.clone()).font(l.font(13.0, 550.0)).color(if enabled { l.foreground } else { muted_fg(l) }).truncate().min_w(0.0).shrink());
+        .child(text(m.name.clone()).font(l.font(13.0, 550.0)).color(if enabled { l.foreground } else { l.muted_foreground }).truncate().min_w(0.0).shrink());
     if let Some(i) = m.info
         && !i.version.is_empty()
     {
-        title_line = title_line.child(text(i.version.clone()).font(l.font(11.0, 450.0)).color(muted_fg(l)).shrink_by(0.0));
+        title_line = title_line.child(text(i.version.clone()).font(l.font(11.0, 450.0)).color(l.muted_foreground).shrink_by(0.0));
     }
     let kind = match m.ext {
         Some(e) if e.popup => Some("Popup"),
@@ -259,7 +259,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         .min_w(0.0)
         .gap(1.0)
         .child(title_line)
-        .child(text(summary).key(format!("settings-ext-summary-{}", m.id)).font(l.font(11.5, 450.0)).color(muted_fg(l)).truncate());
+        .child(text(summary).key(format!("settings-ext-summary-{}", m.id)).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate());
 
     let mut ctrls: Vec<El> = vec![];
     if let Some(e) = m.ext
@@ -324,7 +324,7 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, narrow: bool, stack: bool, dev: bo
         .px(if narrow { 10.0 } else { 14.0 })
         .py(10.0)
         .gap(10.0)
-        .hover_fill(l.wash(0.03))
+        .hover_fill(l.accent)
         .child(head);
     if expanded {
         out = out.child(details(s, l, m, narrow, dev));
@@ -340,15 +340,15 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
         return d.child(
             text("Chromium has not answered yet. Its settings for this extension appear here when it does.")
                 .font(l.small())
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         );
     };
     if !i.description.is_empty() {
-        d = d.child(text(i.description.clone()).font(l.small()).color(muted_fg(l)).wrap());
+        d = d.child(text(i.description.clone()).font(l.small()).color(l.muted_foreground).wrap());
     }
     if let Some(c) = &i.controlled_by {
-        d = d.child(row().gap(6.0).center_y().child(icon(&icons::LOCK, 12.0).color(muted_fg(l))).child(text(c.clone()).font(l.small()).color(muted_fg(l)).wrap()));
+        d = d.child(row().gap(6.0).center_y().child(icon(&icons::LOCK, 12.0).color(l.muted_foreground)).child(text(c.clone()).font(l.small()).color(l.muted_foreground).wrap()));
     }
     if let Some(access) = i.host_access {
         d = d.child(site_access(s, l, i, access));
@@ -356,7 +356,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
     if !i.permissions.is_empty() {
         let mut list = col().w_full().min_w(0.0).gap(3.0).child(text("Permissions").font(l.font(12.0, 600.0)).color(l.foreground));
         for p in &i.permissions {
-            list = list.child(text(format!("• {p}")).font(l.small()).color(muted_fg(l)).wrap());
+            list = list.child(text(format!("• {p}")).font(l.small()).color(l.muted_foreground).wrap());
         }
         d = d.child(list);
     }
@@ -394,7 +394,7 @@ fn switch_row(l: &Look, title: &str, note: &str, key: String, on: bool, f: impl 
                 .min_w(0.0)
                 .gap(1.0)
                 .child(text(title.to_string()).font(l.font(12.5, 540.0)).color(l.foreground).wrap())
-                .child(text(note.to_string()).font(l.font(11.5, 430.0)).color(muted_fg(l)).wrap()),
+                .child(text(note.to_string()).font(l.font(11.5, 430.0)).color(l.muted_foreground).wrap()),
         )
         .child(Switch::new(l, label).on(on).press(move |s: &mut State, tx| {
             f(s);
@@ -406,7 +406,7 @@ fn switch_row(l: &Look, title: &str, note: &str, key: String, on: bool, f: impl 
 /// granted or not), the ones granted beyond those, and a field to grant one more.
 fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
     let r = s.theme.radius.control;
-    let mut seg = row().role("radiogroup").label("Site access").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
+    let mut seg = row().role("radiogroup").label("Site access").focus_group().padding(2.0).gap(2.0).radius(r).fill(l.muted).border(1.0, l.border);
     for a in HostAccess::ALL {
         let on = a == current;
         let id = i.id.clone();
@@ -428,11 +428,11 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                 }
                 tx.animated();
             })
-            .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { muted_fg(l) }));
+            .child(text(a.label()).font(l.font(11.5, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
         if on {
-            b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
+            b = b.fill(l.raised).shade(l.shadow_control);
         } else {
-            b = b.hover_fill(l.wash(0.05));
+            b = b.hover_fill(l.accent);
         }
         seg = seg.child(b);
     }
@@ -460,7 +460,7 @@ fn site_access(s: &State, l: &Look, i: &ExtInfo, current: HostAccess) -> El {
                     .min_w(0.0)
                     .gap(10.0)
                     .center_y()
-                    .child(icon(&icons::GLOBE, 13.0).color(muted_fg(l)))
+                    .child(icon(&icons::GLOBE, 13.0).color(l.muted_foreground))
                     .child(text(site_label(&site)).font(l.font(12.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                     .child(Switch::new(l, format!("Allow on {}", site_label(&site))).on(granted).press(move |s: &mut State, tx| {
                         let now = s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&id)).is_some_and(|i| i.hosts.iter().any(|h| h.site == pattern && h.granted));
@@ -521,10 +521,10 @@ pub fn add_typed_site(s: &mut State, id: &str) {
 
 /// Developer mode's details: the id, the folder, errors, reload and inspect.
 fn developer_details(l: &Look, i: &ExtInfo) -> El {
-    let mut c = col().key(format!("settings-ext-dev-{}", i.id)).w_full().min_w(0.0).gap(6.0).padding(10.0).radius(8.0).fill(l.wash(0.035));
-    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(i.id.clone()).font(l.font(11.5, 500.0)).color(l.foreground)));
+    let mut c = col().key(format!("settings-ext-dev-{}", i.id)).w_full().min_w(0.0).gap(6.0).padding(10.0).radius(8.0).fill(l.muted);
+    c = c.child(row().gap(6.0).center_y().child(text("ID").font(l.font(11.5, 600.0)).color(l.muted_foreground)).child(text(i.id.clone()).font(l.font(11.5, 500.0)).color(l.foreground)));
     if let Some(p) = &i.path {
-        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(11.5, 600.0)).color(muted_fg(l))).child(text(p.clone()).font(l.font(11.5, 500.0)).color(l.foreground).truncate().min_w(0.0)));
+        c = c.child(row().gap(6.0).center_y().min_w(0.0).child(text("Folder").font(l.font(11.5, 600.0)).color(l.muted_foreground)).child(text(p.clone()).font(l.font(11.5, 500.0)).color(l.foreground).truncate().min_w(0.0)));
     }
     let id = i.id.clone();
     let mut tools = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
@@ -575,7 +575,7 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
     f = f.child(spacer());
     let id = i.id.clone();
     if !i.can_remove() {
-        return f.child(text("Your organization keeps this extension installed").font(l.small()).color(muted_fg(l)));
+        return f.child(text("Your organization keeps this extension installed").font(l.small()).color(l.muted_foreground));
     }
     if s.ext_manager.removing.as_deref() == Some(i.id.as_str()) {
         let ask = format!("Chromium is asking you to confirm removing {} in the dialog over this window.", i.name);
@@ -587,7 +587,7 @@ fn footer(s: &State, l: &Look, i: &ExtInfo) -> El {
                     .shrink()
                     .gap(6.0)
                     .center_y()
-                    .child(icon(&icons::ALERT, 13.0).color(err_fg(l)))
+                    .child(icon(&icons::ALERT, 13.0).color(l.danger_ink))
                     .child(text(ask).font(l.font(12.0, 550.0)).color(l.foreground).wrap()),
             )
             .child(
@@ -625,7 +625,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         tx.animated();
     }).key("settings-ext-shortcuts-back");
     let head = if stack {
-        col().key("settings-ext-shortcuts-head").w_full().min_w(0.0).gap(8.0).child(text("KEYBOARD SHORTCUTS").font(l.label()).color(muted_fg(l))).child(back)
+        col().key("settings-ext-shortcuts-head").w_full().min_w(0.0).gap(8.0).child(text("KEYBOARD SHORTCUTS").font(l.label()).color(l.muted_foreground)).child(back)
     } else {
         row()
             .key("settings-ext-shortcuts-head")
@@ -633,7 +633,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             .min_w(0.0)
             .gap(8.0)
             .center_y()
-            .child(text("KEYBOARD SHORTCUTS").font(l.label()).color(muted_fg(l)).shrink_by(0.0))
+            .child(text("KEYBOARD SHORTCUTS").font(l.label()).color(l.muted_foreground).shrink_by(0.0))
             .child(spacer())
             .child(back)
     };
@@ -641,11 +641,11 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         .key("settings-card-ext-shortcuts")
         .child(head);
     if let Some(e) = &s.ext_bridge.error {
-        card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(err_fg(l))).child(inline_err_text(l, e)));
+        card = card.child(row().key("settings-ext-error").w_full().min_w(0.0).gap(6.0).child(icon(&icons::ALERT, 13.0).color(l.danger_ink)).child(inline_err_text(l, e)));
     }
     let Some(snap) = &s.ext_bridge.snapshot else {
         let why = if s.engine_live { "Reading your extensions' shortcuts from Chromium…" } else { "Shortcuts are Chromium's: they show once it starts." };
-        return card.child(text(why).key("settings-ext-status").font(l.small()).color(muted_fg(l)).wrap());
+        return card.child(text(why).key("settings-ext-status").font(l.small()).color(l.muted_foreground).wrap());
     };
     let with: Vec<&ExtInfo> = snap.items.iter().filter(|i| i.enabled() && !i.commands.is_empty()).collect();
     if with.is_empty() {
@@ -653,7 +653,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
             text("None of your turned-on extensions offers a keyboard shortcut.")
                 .key("settings-ext-shortcuts-empty")
                 .font(l.small())
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         );
     }
@@ -680,7 +680,7 @@ pub(super) fn shortcuts_card(s: &State, l: &Look, compact: bool, narrow: bool, s
     card.child(
         text("Chromium keeps these and runs them; a shortcut set to work everywhere reaches the extension even when Lointain is in the background.")
             .font(l.small())
-            .color(muted_fg(l))
+            .color(l.muted_foreground)
             .wrap(),
     )
 }
@@ -691,7 +691,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
     let key = format!("{}-{}", i.id, c.name.replace(|ch: char| !ch.is_ascii_alphanumeric(), "-"));
     let recording = s.ext_manager.recording_shortcut.as_ref().is_some_and(|(e, n)| *e == i.id && *n == c.name);
     let busy = s.ext_bridge.busy().is_some_and(|op| matches!(op, ExtOp::SetShortcut { id, command, .. } | ExtOp::SetShortcutScope { id, command, .. } if *id == i.id && *command == c.name));
-    let accent = super::view::active_accent(l);
+    let accent = l.ring;
     let mut keys = row().key(format!("settings-ext-keys-{key}")).gap(5.0).center_y();
     if recording {
         keys = keys.child(
@@ -705,7 +705,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                 .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(super::view::accent_words(l))),
         );
     } else if c.keybinding.is_empty() {
-        keys = keys.child(text("Not set").font(l.small()).color(l.quiet_for(muted_fg(l).alpha(0.8))));
+        keys = keys.child(text("Not set").font(l.small()).color(l.quiet));
     } else {
         keys = keys.child(super::view::shortcut_cap(l, &keybinding_glyphs(&c.keybinding), false).opacity(if busy { 0.5 } else { 1.0 }));
     }
@@ -736,7 +736,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
         .min_w(0.0)
         .gap(1.0)
         .child(text(c.title()).font(l.font(12.5, 520.0)).color(l.foreground).truncate())
-        .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate());
+        .child(text(if c.action { "Opens its popup".to_string() } else { c.name.clone() }).font(l.font(11.0, 450.0)).color(l.muted_foreground).truncate());
     let mut out = col()
         .key(format!("settings-ext-command-{key}"))
         .w_full()
@@ -744,7 +744,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
         .px(if narrow { 10.0 } else { 14.0 })
         .py(9.0)
         .gap(6.0)
-        .fill(if recording { l.wash(0.04) } else { Color::TRANSPARENT });
+        .fill(if recording { l.muted } else { Color::TRANSPARENT });
     out = if narrow {
         out.child(title).child(row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y().child(keys).child(spacer()).child(actions))
     } else {
@@ -753,7 +753,7 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
     // A shortcut with keys can work everywhere on the Mac; the popup's own cannot (Chromium).
     if !c.keybinding.is_empty() && !c.action {
         let r = s.theme.radius.control;
-        let mut seg = row().role("radiogroup").label("Where it works").padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
+        let mut seg = row().role("radiogroup").label("Where it works").padding(2.0).gap(2.0).radius(r).fill(l.muted).border(1.0, l.border);
         for (global, label) in [(false, "In Lointain"), (true, "Everywhere")] {
             let on = c.global == global;
             let (e, n) = (ext.clone(), cmd.clone());
@@ -775,15 +775,15 @@ fn command_row(s: &State, l: &Look, i: &ExtInfo, c: &ExtCommand, narrow: bool) -
                     }
                     tx.animated();
                 })
-                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { muted_fg(l) }));
+                .child(text(label).font(l.font(11.0, if on { 600.0 } else { 500.0 })).color(if on { l.foreground } else { l.muted_foreground }));
             if on {
-                b = b.fill(if l.dark { l.lift(0.16) } else { l.card }).shade(l.shadow_control);
+                b = b.fill(l.raised).shade(l.shadow_control);
             } else {
-                b = b.hover_fill(l.wash(0.05));
+                b = b.hover_fill(l.accent);
             }
             seg = seg.child(b);
         }
-        out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(seg));
+        out = out.child(row().w_full().min_w(0.0).gap(8.0).center_y().child(text("Works").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(seg));
     }
     out
 }

@@ -387,9 +387,9 @@ fn does(e: El, key: String, name: &str, f: impl Fn(&mut LiveSide) + 'static) -> 
 }
 
 /// A row or a tile that opens its tab.
-fn opens(e: El, v: &LiveSide, l: &Look, id: TabId, said: String) -> El {
+fn opens(e: El, v: &LiveSide, id: TabId, said: String) -> El {
     let on = v.b.current().active == Some(id);
-    let e = does(e, Row::Tab(id).key(), &said, move |v| v.select(id)).role("tab").focus_ring(0.0, 0.0, l.primary.alpha(0.0));
+    let e = does(e, Row::Tab(id).key(), &said, move |v| v.select(id)).role("tab").focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
     e.checked(on).on_hover_change(on_tab(id))
 }
 
@@ -403,7 +403,7 @@ fn tile(v: &LiveSide, l: &Look, id: TabId) -> El {
         })
     });
     let icon = look.icon(tab_row::page_icon(l, &icons::GLOBE, l.space, 20.0));
-    pin_tile::pin_cell(opens(look.view([icon, v.number(id).and_then(|keys| look.number(&keys)), close]), v, l, id, name))
+    pin_tile::pin_cell(opens(look.view([icon, v.number(id).and_then(|keys| look.number(&keys)), close]), v, id, name))
 }
 
 fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<El> {
@@ -419,7 +419,7 @@ fn tab(v: &LiveSide, l: &Look, id: TabId, first: bool, nested: bool) -> Option<E
     let icon = tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0);
     let r = line.view([line.title(icon, name.clone()), end]);
     let said = if v.asleep(id) { format!("{name}, asleep") } else { name };
-    Some(tab_row::cell(opens(r, v, l, id, said), first, nested).key(format!("side-cell-{}", id.0)))
+    Some(tab_row::cell(opens(r, v, id, said), first, nested).key(format!("side-cell-{}", id.0)))
 }
 
 fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
@@ -429,7 +429,7 @@ fn folder(v: &LiveSide, l: &Look, sp: &Space, f: &Folder) -> El {
     let shown = folder_row::peek_shown(&f.name, f.tabs.len(), l.t.layout.sidebar_width - 2.0 * sidebar::PAD);
     let pages = f.tabs[..shown].iter().map(|t| folder_row::page_letter(l, &v.b.tab(*t).map(|t| t.label()).unwrap_or_default(), l.space, folder_row::PEEK_ICON));
     let r = line.view([line.name(f.name.clone()), line.peek(pages, f.tabs.len() - shown)]);
-    let r = does(r, Row::Folder(id).key(), &f.name, move |v| v.fold(id)).focus_ring(0.0, 0.0, l.primary.alpha(0.0));
+    let r = does(r, Row::Folder(id).key(), &f.name, move |v| v.fold(id)).focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
     let r = r.expanded(f.open).on_hover_change(move |s: &mut Docs, inside: bool, _: &mut Tx| {
         let now = &mut side(s).folder;
         if inside {
@@ -527,7 +527,7 @@ pub fn view(v: &LiveSide, l: &Look, w: Width) -> El {
             .child(sidebar::address_icon(l, &icons::SEARCH))
             .child(sidebar::address_words(l, "Search or type a URL", false)),
     };
-    let lights = row().pin(Some(14.0), Some(13.0), None, None).gap(8.0).children((0..3).map(|_| el().size(12.0, 12.0).radius(6.0).fill(l.foreground.alpha(0.14))).collect::<Vec<_>>()).a11y_hidden();
+    let lights = row().pin(Some(14.0), Some(13.0), None, None).gap(8.0).children((0..3).map(|_| el().size(12.0, 12.0).radius(6.0).fill(l.selected)).collect::<Vec<_>>()).a11y_hidden();
     let bar = Sidebar::new(l).toolbar(toolbar(l)).address(address.key("side-address")).space(space(v, l)).foot(foot(v, l)).over(Some(lights)).view().key("side").shrink_by(0.0).on_key(on_key);
     let window = row().key("side-window").h(HEIGHT).radius(12.0).clip_rounded(12.0).fill(l.sidebar).border(1.0, l.border);
     if matches!(w, Width::Phone) {

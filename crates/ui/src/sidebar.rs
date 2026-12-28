@@ -8,7 +8,7 @@
 use rune::{Color, El, Icon, TextStyle, col, el, icon, row, spacer, text};
 
 use crate::labels::Dot;
-use crate::{Edges, Look, icons, mix_oklab};
+use crate::{Edges, Look, icons};
 
 // ---- Tokens -------------------------------------------------------------------------------------
 
@@ -17,46 +17,10 @@ pub fn regular(l: &Look) -> TextStyle {
     l.font(l.size, 400.0)
 }
 
-/// Opaque space-harmonized slate for inactive sidebar labels (~#343d49 on Personal Blue,
-/// keeping >= 7:1 WCAG AAA contrast across every Space pastel tint in linear sRGB).
-pub fn ink(l: &Look) -> Color {
-    mix_oklab(l.foreground, l.sidebar, 0.20)
-}
-
-/// Opaque space-harmonized slate for quiet sidebar icons at rest (~#404957 on Personal Blue).
-pub fn icon_ink(l: &Look) -> Color {
-    mix_oklab(l.foreground, l.sidebar, 0.28)
-}
-
-/// A sidebar control's hover wash on Air.
-pub fn hover(l: &Look) -> Color {
-    l.foreground.alpha(0.075)
-}
-
-/// A pinned tile's resting fill on Air.
-pub fn pin_fill(l: &Look) -> Color {
-    l.foreground.alpha(0.05)
-}
-
-/// The active tab's or tile's lifted white on Air.
-pub fn active_fill(l: &Look) -> Color {
-    l.gloss.alpha(0.94)
-}
-
-/// A quiet icon in the sidebar, dark themes included.
-pub fn glyph_ink(l: &Look) -> Color {
-    if l.dark { l.muted_foreground } else { icon_ink(l) }
-}
-
 /// `glyph` in the quiet ink, darker on Air while the pointer is on the control it is in.
 pub(crate) fn quiet_glyph(l: &Look, glyph: &'static Icon, size: f32, ink: Color) -> El {
     let g = icon(glyph, size).color(ink);
     if l.dark { g } else { g.group_color(l.foreground) }
-}
-
-/// The hover wash of a small button in a row (mark, close): lighter in dark themes.
-pub(crate) fn button_hover(l: &Look) -> Color {
-    if l.dark { l.wash(0.10) } else { hover(l) }
 }
 
 // ---- The column ---------------------------------------------------------------------------------
@@ -177,14 +141,14 @@ pub fn address(l: &Look, site: bool, badge: bool) -> El {
         .gap(if site { 3.0 } else { 8.0 })
         .center_y()
         .radius(l.t.radius.control)
-        .fill(if l.dark { l.wash(0.065) } else { l.gloss.alpha(0.68) })
-        .hover_fill(if l.dark { l.wash(0.10) } else { l.gloss.alpha(0.86) })
+        .fill(l.raised_quiet)
+        .hover_fill(l.raised)
         .hover_group()
 }
 
 /// The icon at the start of an address with nothing to say about its site.
 pub fn address_icon(l: &Look, glyph: &'static Icon) -> El {
-    quiet_glyph(l, glyph, 14.0, glyph_ink(l))
+    quiet_glyph(l, glyph, 14.0, l.muted_foreground)
 }
 
 /// The lock at the start of an address, a button to what the site may do.
@@ -194,10 +158,10 @@ pub fn site_button(l: &Look, glyph: El, open: bool) -> El {
         .center()
         .radius((l.t.radius.control - 3.0).max(4.0))
         .hover_group()
-        .hover_fill(if l.dark { l.wash(0.12) } else { hover(l) })
+        .hover_fill(l.accent)
         .shrink_by(0.0)
         .child(glyph);
-    if open { b.fill(if l.dark { l.wash(0.14) } else { l.foreground.alpha(0.09) }) } else { b }
+    if open { b.fill(l.selected) } else { b }
 }
 
 /// The address itself, or, with no `page`, what to do here.
@@ -206,8 +170,7 @@ pub fn address_words(l: &Look, words: &str, page: bool) -> El {
         .font(if l.dark { l.body() } else { regular(l) })
         .color(match page {
             false => l.muted_foreground,
-            true if l.dark => l.foreground,
-            true => ink(l),
+            true => l.foreground,
         })
         .truncate()
         .min_w(0.0)
@@ -231,8 +194,8 @@ pub fn space_name(l: &Look, name: &str) -> El {
         .px(3.0)
         .center_y()
         .radius(5.0)
-        .hover_fill(if l.dark { l.wash(0.06) } else { l.foreground.alpha(0.045) })
-        .child(text(name.to_uppercase()).font(l.label()).color(l.foreground.alpha(0.78)).truncate().shrink())
+        .hover_fill(l.accent)
+        .child(text(name.to_uppercase()).font(l.label()).color(l.muted_foreground).truncate().shrink())
 }
 
 /// How many Spaces there are, after the name, when their dots do not all fit at the foot.
@@ -244,8 +207,8 @@ pub fn spaces_count(l: &Look, n: usize) -> El {
         .center_y()
         .shrink_by(0.0)
         .radius(6.0)
-        .fill(l.wash(0.045))
-        .hover_fill(l.wash(0.09))
+        .fill(l.muted)
+        .hover_fill(l.accent)
         .child(text(n.to_string()).font(l.font(11.5, 550.0)).color(l.foreground))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(l.foreground))
 }
@@ -255,7 +218,7 @@ pub fn spaces_count(l: &Look, n: usize) -> El {
 pub fn name_box(l: &Look, wrong: bool) -> El {
     let border = match (wrong, l.dark) {
         (true, _) => l.danger_tone().ink,
-        (_, true) => l.primary.alpha(0.65),
+        (_, true) => l.ring,
         _ => l.quiet,
     };
     let b = row().w_full().h(28.0).pl(6.0).pr(3.0).gap(6.0).center_y().radius(l.t.radius.control).fill(l.card).border(1.0, border);
@@ -280,8 +243,7 @@ pub const KEYS_FOOT_H: f32 = 58.0;
 
 /// The line that opens a new tab, with the key that does it.
 pub fn new_tab(l: &Look, keys: &str) -> El {
-    let quiet = if l.dark { l.muted_foreground } else { ink(l) };
-    let words = text("New tab").font(if l.dark { l.body() } else { regular(l) }).color(quiet).grow(1.0);
+    let words = text("New tab").font(if l.dark { l.body() } else { regular(l) }).color(l.foreground).grow(1.0);
     let r = row()
         .w_full()
         .h(l.t.layout.row_height)
@@ -290,13 +252,13 @@ pub fn new_tab(l: &Look, keys: &str) -> El {
         .center_y()
         .radius(l.t.radius.control)
         .hover_group()
-        .hover_fill(if l.dark { l.wash(0.07) } else { hover(l) })
-        .child(quiet_glyph(l, &icons::PLUS, 16.0, glyph_ink(l)))
-        .child(if l.dark { words } else { words.group_color(l.foreground) });
+        .hover_fill(l.accent)
+        .child(quiet_glyph(l, &icons::PLUS, 16.0, l.muted_foreground))
+        .child(words);
     match keys {
         "" => r,
         _ if l.dark => r.child(chord(l, keys)),
-        _ => r.child(text(keys).font(l.font(11.0, 600.0)).color(l.muted_foreground.alpha(0.85))),
+        _ => r.child(text(keys).font(l.font(11.0, 600.0)).color(l.quiet)),
     }
 }
 
@@ -319,5 +281,5 @@ pub fn foot() -> El {
 
 /// Lights an icon button of the foot whose panel or page is open.
 pub fn foot_open(b: El, l: &Look) -> El {
-    b.fill(if l.dark { l.lift(0.14) } else { active_fill(l) }).shade(l.shadow_tab)
+    b.fill(l.raised).shade(l.shadow_tab)
 }

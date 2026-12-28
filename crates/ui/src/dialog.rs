@@ -2,7 +2,6 @@
 
 use rune::{El, Icon, Transition, Tx, col, el, icon, row, text};
 
-use crate::inputs::muted_fg;
 use crate::{Edges, Look};
 
 /// A question over the page. The caller's buttons answer it.
@@ -29,7 +28,7 @@ impl<'a> Dialog<'a> {
     /// What will happen, in a sentence or two.
     pub fn words(self, words: impl Into<String>) -> Self {
         let (l, key) = (self.l, format!("{}-body", self.key));
-        self.body(text(words.into()).key(key).font(l.font(13.0, 440.0)).color(muted_fg(l)).wrap().w_full())
+        self.body(text(words.into()).key(key).font(l.font(13.0, 440.0)).color(l.muted_foreground).wrap().w_full())
     }
 
     /// Something other than words between the title and the buttons.
@@ -89,7 +88,7 @@ impl<'a> Dialog<'a> {
         if self.icon.is_some() || self.tag.is_some() {
             let mut head = row().w_full().center_y().gap(10.0);
             if let Some(g) = self.icon {
-                let (ink, fill) = if self.danger { (l.danger_ink, l.danger_fill) } else { (l.foreground, l.wash(0.06)) };
+                let (ink, fill) = if self.danger { (l.danger_ink, l.danger_fill) } else { (l.foreground, l.muted) };
                 head = head.child(row().size(36.0, 36.0).center().radius(10.0).fill(fill).shrink_by(0.0).child(icon(g, 16.5).color(ink)));
             }
             c = c.child(if let Some(t) = self.tag { head.child(t) } else { head });

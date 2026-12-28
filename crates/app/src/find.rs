@@ -231,9 +231,9 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     let field = text_input(&s.bar.query, l.font(14.0, 450.0))
         .key(crate::bar::INPUT)
         .label("Find in page")
-        .placeholder("Find in page", l.quiet_for(l.muted_foreground.alpha(0.75)))
+        .placeholder("Find in page", l.quiet)
         .color(l.foreground)
-        .caret(l.primary, l.primary.alpha(0.3))
+        .caret(l.primary, l.caret_trail())
         .grow(1.0)
         .min_w(0.0)
         .h(28.0)
@@ -313,7 +313,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .pr(6.0)
         .gap(2.0)
         .center_y()
-        .child(icon(&icons::SEARCH, 15.0).color(if l.dark { l.muted_foreground } else { l.foreground.alpha(0.62) }))
+        .child(icon(&icons::SEARCH, 15.0).color(l.muted_foreground))
         .child(field);
     if let Some(badge) = count_el {
         content = content.child(badge);
@@ -326,7 +326,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
 
     let blur = s.theme.effects.bar_blur && !reduced_transparency;
     let fill = if blur {
-        l.card.alpha(if l.dark { 0.92 } else { 0.94 })
+        l.glass(l.card)
     } else {
         l.card
     };

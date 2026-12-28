@@ -375,7 +375,7 @@ fn kind_mark(item: &Item, ul: &lointain_ui::Look) -> El {
         // The demo has no tab of its own to act on.
         Kind::Here => "",
     };
-    text(glyph).font(ul.font(13.0, 500.0)).color(ui_bar::icon_ink(ul))
+    text(glyph).font(ul.font(13.0, 500.0)).color(ul.muted_foreground)
 }
 
 /// The browser's command bar (`lointain_ui::bar`) floating over the page, at the sizes of a small
@@ -427,8 +427,8 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
             .on_input_key(bar_field_key)
     } else {
         row().key(BAR_INPUT).grow(1.0).min_w(0.0).h(input_h - 6.0).center_y()
-            .child(text(query.clone()).font(look.ui_medium()).color(look.ink))
-            .child(el().size(1.5, 16.0).fill(look.accent).ml(1.0))
+            .child(text(query.clone()).font(look.ui_medium()).color(look.foreground))
+            .child(el().size(1.5, 16.0).fill(look.primary).ml(1.0))
     };
 
     let input = ui_bar::head().h(input_h).px(14.0).gap(10.0)
@@ -440,7 +440,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
             tx.focus(BAR_INPUT, false);
             tx.instant();
         })
-        .child(text("›").font(TextStyle::new(16.0, 500.0)).color(look.ink).a11y_hidden())
+        .child(text("›").font(TextStyle::new(16.0, 500.0)).color(look.foreground).a11y_hidden())
         .child(field)
         .child(ui_bar::key_cap(ul, "⌘T").key("bar-hint").a11y_hidden());
 
@@ -449,10 +449,10 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
     // The browser's selected-row wash and leading marker, sliding between rows on a spring.
     rows = rows.child(
         el().key("bar-sel").w((width - 12.0).max(0.0)).h(row_h).radius(ui_bar::row_radius(look.t.radius.bar))
-            .fill(if !b.interactive && b.beat.chosen { ul.wash(0.11) } else { ui_bar::selected_wash(ul) })
+            .fill(if !b.interactive && b.beat.chosen { ul.selected } else { ul.accent })
             .absolute(6.0, sel_y)
             .opacity(if items.is_empty() { 0.0 } else { 1.0 })
-            .child(ui_bar::marker(ul, ul.primary, row_h)),
+            .child(ui_bar::marker(ul.primary, row_h)),
     );
     let selected = b.sel_now().round() as usize;
     for i in 0..ROWS {
@@ -488,7 +488,7 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
         .child(ui_bar::hint(ul, "↑↓", "Move"))
         .child(ui_bar::hint(ul, "↵", "Open"))
         .child(spacer())
-        .child(text(foot_hint).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().min_w(0.0));
+        .child(text(foot_hint).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate().min_w(0.0));
 
     // Part of the page, not a dialog over it.
     CommandBar::new(ul).width(width).head(input).list(rows).foot(foot).view().role("group")
@@ -501,13 +501,13 @@ fn bar(s: &State, look: &Look, ul: &lointain_ui::Look, bp: Bp, width: f32) -> El
 /// A minimal geometric site mark drawn in Air tokens (no generic capital-letter squares).
 /// Every variant emits the exact same three-primitive tree so switching spaces never churns nodes.
 fn site_mark(variant: usize, tint: rune::Color, look: &Look, box_size: f32) -> El {
-    let fg = look.ink.alpha(0.74);
+    let fg = look.muted_foreground;
     let (a, b, c) = match variant % 6 {
         // Split window mark (Rune / Figma).
         0 => (
             el().size(3.0, 9.0).radius(1.0).fill(fg.alpha(0.48)).absolute(0.0, 0.5),
             el().size(5.5, 9.0).radius(1.5).fill(fg).absolute(4.5, 0.5),
-            el().size(2.0, 2.0).radius(1.0).fill(look.page.alpha(0.85)).absolute(6.2, 2.2),
+            el().size(2.0, 2.0).radius(1.0).fill(look.background.alpha(0.85)).absolute(6.2, 2.2),
         ),
         // Three stacked bars (Hacker News / Linear).
         1 => (
@@ -781,12 +781,12 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
 
     // Top window chrome inside sidebar: traffic lights + subtle nav glyphs.
     let lights = row().key("lights").w_full().h(if bp.phone() { 18.0 } else { 24.0 }).px(6.0).center_y().gap(6.0)
-        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
-        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
-        .child(el().size(9.5, 9.5).radius(4.75).fill(look.wash(0.16)))
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.selected))
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.selected))
+        .child(el().size(9.5, 9.5).radius(4.75).fill(look.selected))
         .child(spacer())
-        .child(text("‹").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.45)))
-        .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.ink.alpha(0.25)));
+        .child(text("‹").font(TextStyle::new(14.0, 400.0)).color(look.quiet))
+        .child(text("›").font(TextStyle::new(14.0, 400.0)).color(look.quiet));
 
     // Clickable address pill: reopens and focuses the command bar anytime (like ⌘L in Lointain).
     let addr = ui_sidebar::address(&ul, false, false).key("address").role("button").label("Open command bar")
@@ -839,12 +839,12 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         spaces = spaces.child(
             row().key(format!("space-dot-{i}")).role("button").label(format!("Space {}", sp.name))
                 .size(44.0, 44.0).radius(22.0).center()
-                .cursor(Cursor::Pointer).hover(look.wash(0.06))
+                .cursor(Cursor::Pointer).hover(look.accent)
                 .on_press(move |s: &mut State| s.select_browser_space(i))
                 .child(dot),
         );
     }
-    spaces = spaces.child(text("+").font(TextStyle::new(13.0, 400.0)).color(look.muted).ml(8.0).a11y_hidden());
+    spaces = spaces.child(text("+").font(TextStyle::new(13.0, 400.0)).color(look.muted_foreground).ml(8.0).a11y_hidden());
 
     let sidebar = col().key("side").w(side_w).min_w(side_w).clip_soft(0.0).h_full()
         .pt(2.0).pb(0.0).px(if bp.phone() { 4.0 } else { 6.0 }).gap(if bp.phone() { 5.0 } else { 7.0 })
@@ -861,21 +861,21 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     // for every demo page (zero empty grey boxes or leaked GNU copy).
     let pc = page_content(&chosen, &s.bar.host);
     let content_rows = col().w_full().gap(5.0).mt(4.0)
-        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.page).border(1.0, look.wash(0.05)).center_y()
-            .child(text(pc.rows[0].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.7)).truncate())
-            .child(text(pc.rows[0].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().grow(1.0).min_w(0.0)))
-        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.page).border(1.0, look.wash(0.05)).center_y()
-            .child(text(pc.rows[1].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.7)).truncate())
-            .child(text(pc.rows[1].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().grow(1.0).min_w(0.0)))
-        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.page).border(1.0, look.wash(0.05)).center_y()
-            .child(text(pc.rows[2].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.7)).truncate())
-            .child(text(pc.rows[2].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate().grow(1.0).min_w(0.0)));
+        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.background).border(1.0, look.border).center_y()
+            .child(text(pc.rows[0].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).truncate())
+            .child(text(pc.rows[0].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate().grow(1.0).min_w(0.0)))
+        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.background).border(1.0, look.border).center_y()
+            .child(text(pc.rows[1].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).truncate())
+            .child(text(pc.rows[1].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate().grow(1.0).min_w(0.0)))
+        .child(row().w_full().px(9.0).py(6.0).gap(8.0).radius(7.0).fill(look.background).border(1.0, look.border).center_y()
+            .child(text(pc.rows[2].0.clone()).font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).truncate())
+            .child(text(pc.rows[2].1.clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate().grow(1.0).min_w(0.0)));
 
     let left_card = col().w_full().min_w(0.0).grow(if bp.phone() { 1.0 } else { 1.35 }).h_full()
         .padding(if bp.phone() { 10.0 } else { 14.0 }).gap(4.0)
-        .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
-        .child(text(pc.left_tag).font(TextStyle::new(12.0, 500.0)).color(look.muted).wrap())
-        .child(text(pc.left_title).font(TextStyle::new(if bp.phone() { 13.0 } else { 13.5 }, 500.0)).color(look.ink).wrap())
+        .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.sidebar)
+        .child(text(pc.left_tag).font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).wrap())
+        .child(text(pc.left_title).font(TextStyle::new(if bp.phone() { 13.0 } else { 13.5 }, 500.0)).color(look.foreground).wrap())
         .child(content_rows);
 
     let right_cards = col().w(0.0).min_w(0.0).grow(if bp.phone() { 0.0 } else { 0.95 })
@@ -885,13 +885,13 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .clip_rounded(0.0)
         .gap(10.0)
         .child(col().w_full().min_w(0.0).grow(1.0).padding(12.0).gap(3.0)
-            .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
-            .child(text(pc.right_top_title).font(TextStyle::new(12.5, 500.0)).color(look.ink).truncate())
-            .child(text(pc.right_top_sub).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate()))
+            .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.sidebar)
+            .child(text(pc.right_top_title).font(TextStyle::new(12.5, 500.0)).color(look.foreground).truncate())
+            .child(text(pc.right_top_sub).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate()))
         .child(col().w_full().min_w(0.0).grow(1.0).padding(12.0).gap(3.0)
-            .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.card)
-            .child(text(pc.right_bot_title).font(TextStyle::new(12.5, 500.0)).color(look.ink).truncate())
-            .child(text(pc.right_bot_sub).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate()));
+            .radius(look.t.radius.control + 2.0).clip_rounded(look.t.radius.control + 2.0).fill(look.sidebar)
+            .child(text(pc.right_bot_title).font(TextStyle::new(12.5, 500.0)).color(look.foreground).truncate())
+            .child(text(pc.right_bot_sub).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate()));
 
     let card_grid = if bp.phone() {
         col().key("card-media").w_full().min_w(0.0).grow(1.0).mt(6.0).gap(0.0)
@@ -906,22 +906,22 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
         .max_w(if bp.phone() { 0.0 } else { 260.0 })
         .max_h(if bp.phone() { 0.0 } else { 24.0 })
         .clip_rounded(0.0)
-        .child(text(pc.nav[0].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate())
-        .child(text(pc.nav[1].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate())
-        .child(text(pc.nav[2].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted).truncate());
+        .child(text(pc.nav[0].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate())
+        .child(text(pc.nav[1].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate())
+        .child(text(pc.nav[2].clone()).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).truncate());
 
     let card = col().key("card").grow(1.0).min_w(0.0).h_full()
-        .fill(look.page).radius(look.t.radius.page).clip_rounded(look.t.radius.page)
+        .fill(look.background).radius(look.t.radius.page).clip_rounded(look.t.radius.page)
         .shadow(look.t.shadows.page.y, look.t.shadows.page.blur, look.page_shadow)
         .padding(if bp.phone() { 14.0 } else { 20.0 }).gap(5.0)
         .child(row().key("card-kicker").w_full().gap(10.0).center_y()
             .child(row().gap(6.0).center_y().min_w(0.0)
                 .child(el().size(6.0, 6.0).radius(3.0).fill(space_tint))
-                .child(text(s.bar.host.clone()).font(TextStyle::new(12.0, 500.0)).color(look.ink.alpha(0.75)).truncate()))
+                .child(text(s.bar.host.clone()).font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).truncate()))
             .child(spacer())
             .child(page_nav))
-        .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 17.0 } else { 20.0 }, 500.0).lh(if bp.phone() { 22.0 } else { 25.0 }).tracking(-0.3)).color(look.ink).wrap().mt(1.0))
-        .child(text(pc.summary).key("card-summary").font(TextStyle::new(12.5, 400.0).lh(17.5)).color(look.muted).wrap())
+        .child(text(chosen).key("card-title").font(TextStyle::new(if bp.phone() { 17.0 } else { 20.0 }, 500.0).lh(if bp.phone() { 22.0 } else { 25.0 }).tracking(-0.3)).color(look.foreground).wrap().mt(1.0))
+        .child(text(pc.summary).key("card-summary").font(TextStyle::new(12.5, 400.0).lh(17.5)).color(look.muted_foreground).wrap())
         .child(card_grid);
 
     // Center the command bar over the white page card on tablet/desktop, matching static and canvas.
@@ -941,12 +941,12 @@ fn window(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     // sidebar), so Blue reads unmistakably pastel blue and transparency smoothly aerates the frame.
     let win_r = look.t.radius.page + gutter;
     el().key("window").w_full().h(h).radius(win_r).clip_rounded(win_r)
-        .fill(look.page)
-        .border(1.0, look.wash(0.08))
-        .shadow(22.0, 60.0, look.wash(0.14))
+        .fill(look.background)
+        .border(1.0, look.border)
+        .shadow(22.0, 60.0, look.page_shadow)
         .role("region")
         .label("Interactive Lointain Air window demo")
-        .child(el().key("win-backdrop").w_full().h_full().fill(look.card.alpha(0.55)).a11y_hidden().absolute(0.0, 0.0))
+        .child(el().key("win-backdrop").w_full().h_full().fill(look.sidebar).a11y_hidden().absolute(0.0, 0.0))
         .child(
             row().key("window-frame").w_full().h_full().padding(gutter).gap(gutter)
                 .fill(frame_bg)
@@ -962,12 +962,12 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let title_col = col().key("hero-title").items_start().min_w(0.0)
         .child(tag("eyebrow", "Preview · macOS", look))
         .child(text("Type where you want to go.").key("hero-h").role("heading").level(1)
-            .font(bp.h1()).color(look.ink).wrap().selectable(true)
+            .font(bp.h1()).color(look.foreground).wrap().selectable(true)
             .max_w(if bp.phone() { 260.0 } else { 340.0 })
             .mt(if bp.phone() { 6.0 } else { 8.0 }));
     let copy_col = col().key("hero-copy").items_start().min_w(0.0)
         .child(text("Lointain is a minimal browser for macOS that you drive from one command bar, for people who would rather type than click. Real Chromium draws the page and runs unpacked Chrome extensions. Press ⌥↵ instead of ↵ to hand a task to your own agent: Lointain runs the Claude Code or Codex you already have, in your Space, with the accounts you are signed in to there.")
-            .key("lede").font(bp.lede()).color(look.muted).wrap().selectable(true).max_w(MEASURE))
+            .key("lede").font(bp.lede()).color(look.muted_foreground).wrap().selectable(true).max_w(MEASURE))
         .child(row().key("actions").flex_wrap().gap(10.0).mt(if bp.phone() { 12.0 } else { 14.0 })
             .child(button("get", "Get the preview", "#download", Button::Primary, look))
             .child(button("tour", "See how it works", "#features", Button::Quiet, look)));
@@ -982,9 +982,9 @@ pub fn hero(s: &State, cx: &Cx<State>, look: &Look, bp: Bp) -> El {
     let stage = col().key("shown").w_full().min_w(0.0)
         .padding(if bp.phone() { 10.0 } else { 16.0 })
         .radius(if bp.phone() { 16.0 } else { 22.0 })
-        .fill(look.card)
-        .border(1.0, look.wash(0.05))
-        .shadow(20.0, 64.0, look.wash(0.08))
+        .fill(look.sidebar)
+        .border(1.0, look.border)
+        .shadow(20.0, 64.0, look.page_shadow)
         .on_visible(move |s: &mut State, on: bool, _tx: &mut Tx| s.bar.visible(on && autoplay, reduced))
         .child(window(s, cx, look, bp));
 

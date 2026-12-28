@@ -461,17 +461,17 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        panel_bg: l.card.alpha(0.96),
+        panel_bg: l.glass(l.card),
         panel_border: l.border_float.1,
         panel_shadow: l.shadow_dialog,
-        card_sel_bg: if l.deep { l.lift(0.11) } else { l.primary.alpha(if l.dark { 0.14 } else { 0.055 }) },
-        card_hover_bg: l.foreground.alpha(if l.deep { 0.03 } else if l.dark { 0.06 } else { 0.035 }),
+        card_sel_bg: l.selected,
+        card_hover_bg: l.accent,
         card_sel_border: l.primary,
         thumb_bg: if l.dark { l.background } else { l.sheet },
         thumb_border: l.border,
         thumb_heading: l.foreground,
-        thumb_bar: l.foreground.alpha(if l.dark { 0.10 } else { 0.08 }),
-        foot_bg: l.foreground.alpha(if l.deep { 0.015 } else { 0.04 }),
+        thumb_bar: l.accent,
+        foot_bg: l.muted,
         ink: l.foreground,
         muted: l.muted_foreground,
     }
@@ -481,9 +481,9 @@ fn palette(l: &Look) -> Palette {
 /// terracotta / sage / slate document bars without reading any private page pixels).
 fn placeholder_bar_color(l: &Look, idx: usize) -> Color {
     if l.dark {
-        return (if l.deep { l.space } else { l.private }).alpha(0.52);
+        return l.tint_edge(if l.deep { l.space } else { l.private });
     }
-    l.badge(idx).alpha(0.68)
+    l.tint_edge(l.badge(idx))
 }
 
 /// Renders the lightweight Ctrl+Tab switcher overlay.

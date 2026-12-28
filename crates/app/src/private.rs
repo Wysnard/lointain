@@ -243,12 +243,12 @@ pub fn look(s: &State) -> Look {
 
 /// The page card's edge in private browsing: a violet hairline you see from across the room.
 pub fn page_edge(l: &Look) -> (f32, Color) {
-    (1.5, l.private.alpha(0.6))
+    (1.5, l.private)
 }
 
 /// And its glow, the same violet, soft.
 pub fn page_glow(l: &Look) -> (f32, f32, Color) {
-    (0.0, 30.0, l.private.alpha(0.30))
+    (0.0, 30.0, l.tint_lit(l.private))
 }
 
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
@@ -266,8 +266,8 @@ pub fn title(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(s.theme.radius.control + 2.0)
-        .fill(m.alpha(0.13))
-        .border(1.0, m.alpha(0.22))
+        .fill(l.tint(m))
+        .border(1.0, l.tint_edge(m))
         .child(
             row()
                 .key("private-name")
@@ -291,7 +291,7 @@ pub fn title(s: &State, l: &Look) -> El {
                 .radius(5.0)
                 .child(icon(&icons::MASK, 15.0).color(l.private_ink))
                 .child(text("PRIVATE").font(l.label()).color(l.private_ink))
-                .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.foreground.alpha(0.7))),
+                .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted_foreground)),
         )
         .child(end_button(s, l))
 }
@@ -318,9 +318,9 @@ fn end_button(s: &State, l: &Look) -> El {
         .gap(5.0)
         .center_y()
         .radius(12.0)
-        .border(1.0, l.private.alpha(if armed { 0.9 } else { 0.45 }))
-        .fill(l.private.alpha(if armed { 0.22 } else { 0.0 }))
-        .hover_fill(l.private.alpha(0.16))
+        .border(1.0, if armed { l.private } else { l.tint_edge(l.private) })
+        .fill(if armed { l.tint_lit(l.private) } else { Color::TRANSPARENT })
+        .hover_fill(l.tint_lit(l.private))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let n = s.b.current().ordered().count();
@@ -388,9 +388,9 @@ fn start_with_horizon<'a>(
         .size(badge_size, badge_size)
         .center()
         .radius(badge_size * 0.5)
-        .fill(m.alpha(0.08))
-        .border(1.0, m.alpha(0.28))
-        .shadow(0.0, 38.0, m.alpha(0.13))
+        .fill(l.tint(m))
+        .border(1.0, l.tint_edge(m))
+        .shadow(0.0, 38.0, l.tint_lit(l.private))
         .child(icon(&icons::MASK, badge_icon).color(ink));
 
     let heading = text("Private browsing")
@@ -418,7 +418,7 @@ fn start_with_horizon<'a>(
             .px(6.0)
             .center_y()
             .radius(5.0)
-            .fill(l.wash(0.06))
+            .fill(l.muted)
             .border(1.0, l.border)
             .child(text(go_keys).font(l.font(11.0, 600.0)).color(l.muted_foreground))
     };
@@ -439,10 +439,10 @@ fn start_with_horizon<'a>(
         .mb(if compact { 8.0 } else { 17.0 })
         .center_y()
         .radius(s.theme.radius.control + 5.0)
-        .fill(l.wash(0.06))
-        .border(1.0, m.alpha(0.25))
+        .fill(l.muted)
+        .border(1.0, l.tint_edge(m))
         .shade(l.shadow_control)
-        .hover_fill(m.alpha(0.11))
+        .hover_fill(l.tint_lit(m))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 16.0).color(ink))
@@ -473,7 +473,7 @@ fn start_with_horizon<'a>(
         .mb(4.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.05))
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             s.private_info_open = !s.private_info_open;
@@ -501,7 +501,7 @@ fn start_with_horizon<'a>(
             .py(if short { 7.0 } else { 12.0 })
             .radius(10.0)
             .fill(l.background)
-            .border(1.0, m.alpha(0.20))
+            .border(1.0, l.tint_edge(m))
             .shade(l.shadow_lifted)
             .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .child(
@@ -581,11 +581,11 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(14.0)
-        .fill(m.alpha(0.14))
-        .border(1.0, m.alpha(0.25))
+        .fill(l.tint(m))
+        .border(1.0, l.tint_edge(m))
         .child(icon(&icons::MASK, 14.0).color(l.private_ink))
         .child(text("PRIVATE").font(l.label()).color(l.private_ink))
-        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.foreground.alpha(0.7)))
+        .child(text(match n { 0 => String::new(), 1 => "· 1 tab".into(), _ => format!("· {n} tabs") }).font(l.small()).color(l.muted_foreground))
         .child(end_button(s, l))
 }
 
@@ -606,13 +606,13 @@ pub fn away_badge(s: &State, l: &Look) -> El {
         .gap(6.0)
         .center_y()
         .radius(13.0)
-        .fill(m.alpha(0.14))
-        .border(1.0, m.alpha(0.4))
-        .hover_fill(m.alpha(0.24))
+        .fill(l.tint(m))
+        .border(1.0, l.tint_edge(m))
+        .hover_fill(l.tint_lit(m))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State| s.open_private())
         .child(icon(&icons::MASK, 13.0).color(l.private_ink))
-        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.foreground.alpha(0.8)))
+        .child(text(match n { 0 => "Private".to_string(), 1 => "Private · 1 tab".into(), _ => format!("Private · {n} tabs") }).font(l.font(11.5, 650.0)).color(l.muted_foreground))
 }
 
 /// The ending's own notice, in place of the plain one: the mask, "Private browsing ended",
@@ -633,10 +633,10 @@ pub fn ended_notice(s: &State, l: &Look, msg: &str) -> Option<El> {
             .center_y()
             .radius(s.theme.radius.control + 2.0)
             .fill(l.card)
-            .border(1.0, m.alpha(0.45))
-            .shadow(0.0, 24.0, m.alpha(0.22))
+            .border(1.0, l.tint_edge(m))
+            .shadow(0.0, 24.0, l.tint_lit(l.private))
             .transition(Transition::offset(0.0, 8.0).combined(Transition::opacity()))
-            .child(row().size(30.0, 30.0).center().radius(15.0).fill(m.alpha(0.16)).child(icon(&icons::MASK, 16.0).color(m)))
+            .child(row().size(30.0, 30.0).center().radius(15.0).fill(l.tint(m)).child(icon(&icons::MASK, 16.0).color(m)))
             .child(
                 col()
                     .grow(1.0)
@@ -669,9 +669,9 @@ pub fn ended_strip(l: &Look, msg: &str) -> Option<El> {
             .center_y()
             .radius(14.0)
             .fill(l.card)
-            .border(1.0, m.alpha(0.45))
+            .border(1.0, l.tint_edge(m))
             .transition(Transition::offset(0.0, -6.0).combined(Transition::opacity()))
-            .child(row().size(20.0, 20.0).center().radius(10.0).fill(m.alpha(0.18)).child(icon(&icons::MASK, 12.0).color(m)))
+            .child(row().size(20.0, 20.0).center().radius(10.0).fill(l.tint(m)).child(icon(&icons::MASK, 12.0).color(m)))
             .child(text("Private browsing ended").font(l.font(l.size - 1.0, 650.0)).color(l.foreground))
             .child(if detail.is_empty() { el() } else { text(format!("· {detail}")).font(l.small()).color(l.muted_foreground) }),
     )

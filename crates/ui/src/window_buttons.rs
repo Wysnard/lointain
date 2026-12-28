@@ -61,7 +61,7 @@ impl<'a, S: 'static> WindowButtons<'a, S> {
             .hit()
             .hover_group_pointer()
             .child(lit("window-close", "Close window", RED, &CLOSE, self.close))
-            .child(button("Minimize window", face("window-minimize").fill(l.wash(if l.dark { 0.22 } else { 0.16 }))).disabled(true).build())
+            .child(button("Minimize window", face("window-minimize").fill(l.selected)).disabled(true).build())
             .child(lit("window-leave-full-screen", "Exit full screen", GREEN, &LEAVE, self.leave))
     }
 }

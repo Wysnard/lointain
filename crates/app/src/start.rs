@@ -309,8 +309,8 @@ fn view_with_horizon<'a>(
         .px(16.0)
         .h(44.0)
         .radius(s.theme.radius.control + 4.0)
-        .fill(l.wash(0.06))
-        .hover_fill(l.wash(0.10))
+        .fill(l.muted)
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .role("button")
         .label("Go anywhere")
@@ -403,7 +403,7 @@ fn recents(s: &State, l: &Look) -> Option<El> {
             .shortcut_hint(n.to_string())
             .focusable(true)
             .press_on_return()
-            .hover_fill(l.wash(0.05))
+            .hover_fill(l.accent)
             .on_press(move |s: &mut State| go(s, &to))
     };
     let rows: Vec<El> = (1..).zip(s.recents()).map(line).collect();

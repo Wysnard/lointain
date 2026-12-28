@@ -73,7 +73,7 @@ fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted_foreground)) };
     let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted_foreground).group_color(l.foreground));
     let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
-    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.foreground.alpha(0.12)).a11y_hidden())
+    col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.selected).a11y_hidden())
 }
 
 /// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
@@ -137,11 +137,11 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
         let mut e = row().key(format!("nav-{}", p.slug)).h(32.0).px(10.0).center_y().radius(8.0).hover_group().child(words);
         if will_open {
             e = e.child(spacer()).child(text("↵").font(l.font(11.5, 500.0)).color(l.muted_foreground));
-            e = e.fill(l.foreground.alpha(0.10)).border(1.0, l.foreground.alpha(0.24));
+            e = e.fill(l.secondary).border(1.0, l.border);
         } else if here {
-            e = e.fill(l.query_tone().ink.alpha(0.15));
+            e = e.fill(l.query_tone().fill);
         } else {
-            e = e.hover_fill(l.foreground.alpha(0.06));
+            e = e.hover_fill(l.accent);
         }
         let e = if here { e.current(Current::Page) } else { e };
         // Keep a real `<a href>` for static HTML, Cmd-click, right-click and screen readers, while

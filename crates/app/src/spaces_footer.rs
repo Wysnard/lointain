@@ -987,7 +987,7 @@ fn view_inner(s: &State, l: &Look, reduced_motion: bool, dock_above: bool) -> El
         let inner = if sp.private {
             face.mark()
         } else if is_lifted {
-            let ring = if l.dark { c.alpha(0.0) } else { crate::look::mix_oklab(c, l.foreground, 0.34) };
+            let ring = l.deeper(c);
             el().key(format!("space-dot-{}", id.0))
                 .size(13.0, 13.0)
                 .radius(6.5)

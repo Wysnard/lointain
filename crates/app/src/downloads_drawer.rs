@@ -137,9 +137,9 @@ struct DrawerPalette {
 
 fn palette(l: &Look) -> DrawerPalette {
     DrawerPalette {
-        paper: if l.dark { l.popover } else { l.card.alpha(0.95) },
+        paper: if l.dark { l.popover } else { l.glass(l.card) },
         doc_bg: l.popover_high,
-        wash: l.foreground.alpha(if l.deep { 0.025 } else if l.dark { 0.07 } else { 0.06 }),
+        wash: l.accent,
         line: l.border,
         bar: crate::downloads::file_mark(l),
         coral: l.failed,
@@ -308,7 +308,7 @@ pub fn view(s: &State, l: &Look, top: El, peeking: bool, reduced_motion: bool) -
         .hover_fill(pal.wash)
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.close_downloads_drawer(tx))
-        .child(icon(&icons::SIDEBAR, 15.0).color(if l.dark { l.foreground.alpha(0.84) } else { crate::view::sidebar_icon(l) }))
+        .child(icon(&icons::SIDEBAR, 15.0).color(l.muted_foreground))
         .child(text("Tabs").font(l.font(12.0, 550.0)).color(l.foreground));
 
     let count_el = text(count_label)
@@ -420,11 +420,11 @@ fn file_row(s: &State, l: &Look, pal: &DrawerPalette, item: &Item, in_private: b
         } else {
             0.0
         };
-        let fill_color = if paused { pal.bar.alpha(0.45) } else { pal.bar };
+        let fill_color = if paused { l.quiet } else { pal.bar };
         let bar = if item.total > 0 {
             el().h_full().w_frac(frac).radius(1.5).fill(fill_color)
         } else {
-            el().h_full().w(24.0).radius(1.5).fill(fill_color.alpha(0.65))
+            el().h_full().w(24.0).radius(1.5).fill(pal.bar).opacity(0.6)
         };
         middle = middle.child(
             el()

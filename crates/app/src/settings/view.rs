@@ -1,4 +1,4 @@
-pub(super) use lointain_ui::inputs::{Segmented, Switch, accent_words, active_accent, muted_fg, quiet_line};
+pub(super) use lointain_ui::inputs::{Segmented, Switch, accent_words};
 use lointain_ui::card::{self, Card, ControlRow, EmptyState};
 use lointain_ui::field::Field;
 use lointain_ui::labels::Message;
@@ -7,33 +7,6 @@ use lointain_ui::button::{Button, IconButton};
 use super::*;
 
 // ---- colour helpers -----------------------------------------------------------------------------
-
-pub(super) fn err_fg(l: &Look) -> Color {
-    l.danger_ink
-}
-
-pub(super) fn err_bg(l: &Look) -> Color {
-    err_fg(l).alpha(if l.dark { 0.16 } else { 0.09 })
-}
-
-pub(super) fn err_border(l: &Look) -> Color {
-    err_fg(l).alpha(if l.dark { 0.55 } else { 0.45 })
-}
-
-/// Crisp card outline matching `border-on-surface/10` on Air and theme line in dark mode.
-pub(super) fn card_border(l: &Look) -> Color {
-    if l.dark { l.border } else { l.foreground.alpha(0.10) }
-}
-
-/// Subtle fill wash paired with `active_accent(l)`.
-fn active_tint_bg(l: &Look) -> Color {
-    if l.dark {
-        return l.space.alpha(if l.deep { 0.055 } else { 0.20 });
-    }
-    let lab = l.space.to_oklab();
-    let chroma = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt();
-    if chroma < 0.04 { l.calm.alpha(0.10) } else { l.space.alpha(0.18) }
-}
 
 /// Formats a filesystem path cleanly for display, resolving `..` when possible and shortening
 /// `$HOME` to `~`.
@@ -59,7 +32,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
     let query = s.settings.search.text.trim().to_ascii_lowercase();
     let searching = !query.is_empty();
 
-    let divider = quiet_line(l);
+    let divider = l.border;
     let header = header_bar(s, l, compact, narrow);
     let body = if compact {
         let pills = compact_nav(s, l, narrow, card_w < 520.0);
@@ -92,7 +65,7 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
 // ---- Header, nav rail & compact nav -------------------------------------------------------------
 
 fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
-    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.wash(0.105), l.foreground.alpha(0.68)) };
+    let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.secondary, l.muted_foreground) };
     let badge = row()
         .key("settings-header-badge")
         .size(24.0, 24.0)
@@ -164,7 +137,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
         && let Some(fb) = &s.settings.feedback
         && !fb.is_err
     {
-        let pill_bg = if l.dark { l.space.alpha(if l.deep { 0.10 } else { 0.22 }) } else { l.wash(0.105) };
+        let pill_bg = l.tint(l.ring);
         let pill_fg = l.foreground;
         bar = bar.child(
             row()
@@ -175,7 +148,7 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool) -> El {
                 .center_y()
                 .radius(12.0)
                 .fill(pill_bg)
-                .child(icon(&icons::CHECK, 11.5).color(if l.dark { l.space } else { muted_fg(l) }))
+                .child(icon(&icons::CHECK, 11.5).color(l.ring))
                 .child(text(fb.msg.clone()).font(l.font(12.0, 500.0)).color(pill_fg).truncate()),
         );
     }
@@ -231,18 +204,18 @@ fn nav_rail(s: &State, l: &Look) -> El {
                 }
                 _ => false,
             });
-        let fg = if active { l.foreground } else { l.foreground.alpha(0.82) };
+        let fg = if active { l.foreground } else { l.foreground };
         let ic = if active {
-            if l.dark { l.space } else { l.foreground.alpha(0.72) }
+            l.ring
         } else {
-            muted_fg(l)
+            l.muted_foreground
         };
         item = if active {
-            item.fill(if l.dark { l.lift(0.11) } else { l.card })
+            item.fill(l.raised)
                 .shade(l.shadow_control)
                 .edge(l.border_tab)
         } else {
-            item.hover_fill(l.wash(0.055))
+            item.hover_fill(l.accent)
         };
         rail = rail.child(item.child(icon(sec.icon(), 15.0).color(ic)).child(text(sec.title().to_string()).font(if active { l.strong() } else { l.body() }).color(fg).truncate()));
     }
@@ -258,7 +231,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.055))
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::OpenConfig, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
@@ -268,8 +241,8 @@ fn nav_rail(s: &State, l: &Look) -> El {
             }
             _ => false,
         })
-        .child(icon(&icons::FOLDER, 14.5).color(muted_fg(l)))
-        .child(text("Config folder").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.foreground.alpha(0.78) }));
+        .child(icon(&icons::FOLDER, 14.5).color(l.muted_foreground))
+        .child(text("Config folder").font(l.font(12.0, 450.0)).color(l.muted_foreground));
 
     let chrome_btn = row()
         .key("settings-chrome-privacy")
@@ -282,7 +255,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
         .gap(10.0)
         .center_y()
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.055))
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.run(Action::ChromiumSettings, tx))
         .on_key(|_s: &mut State, ev: &KeyEvent, tx: &mut Tx| match ev.key {
@@ -296,8 +269,8 @@ fn nav_rail(s: &State, l: &Look) -> El {
             }
             _ => false,
         })
-        .child(icon(&icons::LOCK, 14.5).color(muted_fg(l)))
-        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.foreground.alpha(0.78) }).truncate());
+        .child(icon(&icons::LOCK, 14.5).color(l.muted_foreground))
+        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(l.muted_foreground).truncate());
 
     rail.child(spacer())
         .child(card::hairline(l).mx(8.0).mb(5.0))
@@ -356,21 +329,21 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
         pill = if named { pill.px(8.0).shrink_by(0.0) } else { pill.grow(1.0).min_w(0.0) };
         let name = text(sec.short_title().to_string())
             .font(l.font(11.5, if active { 650.0 } else { 500.0 }))
-            .color(if active { l.foreground } else { muted_fg(l) });
+            .color(if active { l.foreground } else { l.muted_foreground });
         pill = if icons {
             let ic = if active {
-                if l.dark { l.space } else { mix_oklab(l.space, l.foreground, 0.45) }
+                l.ring
             } else {
-                muted_fg(l)
+                l.muted_foreground
             };
             pill.help(sec.title()).child(icon(sec.icon(), 14.0).color(ic)).children(named.then_some(name))
         } else {
             pill.child(name)
         };
         pill = if active {
-            pill.fill(if l.dark { l.lift(0.14) } else { l.card }).border(1.0, l.border)
+            pill.fill(l.raised).border(1.0, l.border)
         } else {
-            pill.hover_fill(l.wash(0.06))
+            pill.hover_fill(l.accent)
         };
         bar = bar.child(pill);
     }
@@ -428,7 +401,7 @@ fn content_pane(
             let cards = section_cards(s, l, sec, reduced_transparency, Some(query), compact, narrow, card_inner_w);
             if !cards.is_empty() {
                 any = true;
-                inner = inner.child(text(sec.title().to_uppercase()).key(format!("settings-results-{}", sec.id())).font(l.label()).color(muted_fg(l)));
+                inner = inner.child(text(sec.title().to_uppercase()).key(format!("settings-results-{}", sec.id())).font(l.label()).color(l.muted_foreground));
                 for card in cards {
                     inner = inner.child(card);
                 }
@@ -461,7 +434,7 @@ fn content_pane(
                     .min_w(0.0)
                     .gap(3.0)
                     .child(text(sec.title().to_string()).font(l.font(22.0, 650.0).tracking(-0.5)).color(l.foreground))
-                    .child(text(sec.subtitle().to_string()).font(l.font(13.0, 450.0)).color(muted_fg(l)).wrap()),
+                    .child(text(sec.subtitle().to_string()).font(l.font(13.0, 450.0)).color(l.muted_foreground).wrap()),
             );
         } else if narrow {
             inner = inner.child(text(sec.title().to_string()).font(l.strong()).color(l.foreground));
@@ -564,7 +537,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
     if matches_query(query, SPACE_COLOUR_WORDS) {
         let mut sec = col().key("settings-card-space-colour").w_full().min_w(0.0).gap(14.0);
         if !compact {
-            sec = sec.child(el().key("settings-space-colour-divider").w_full().h(1.0).fill(quiet_line(l))).pt(2.0);
+            sec = sec.child(el().key("settings-space-colour-divider").w_full().h(1.0).fill(l.border)).pt(2.0);
         }
         if s.b.in_private() {
             sec = sec
@@ -572,7 +545,7 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                 .child(
                     text("Private browsing keeps its own look. Switch to a normal space to pick a space colour.")
                         .font(l.small())
-                        .color(muted_fg(l))
+                        .color(l.muted_foreground)
                         .wrap(),
                 );
             out.push(sec);
@@ -590,8 +563,8 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                     .padding(2.0)
                     .gap(2.0)
                     .radius(r)
-                    .fill(l.wash(0.055))
-                    .border(1.0, quiet_line(l))
+                    .fill(l.muted)
+                    .border(1.0, l.border)
                     .center_y();
                 if narrow {
                     picker = picker.w_full().min_w(0.0);
@@ -619,17 +592,17 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
                         .child(
                             text(space.name.clone())
                                 .font(l.font(if narrow { 11.0 } else { 12.0 }, if selected { 600.0 } else { 500.0 }))
-                                .color(if selected { l.foreground } else { muted_fg(l) })
+                                .color(if selected { l.foreground } else { l.muted_foreground })
                                 .truncate(),
                         );
                     if narrow {
                         seg = seg.grow(1.0).w(0.0).min_w(0.0);
                     }
                     seg = if selected {
-                        seg.fill(if l.dark { l.lift(0.16) } else { l.card })
+                        seg.fill(l.raised)
                             .shade(l.shadow_control)
                     } else {
-                        seg.hover_fill(l.wash(0.05))
+                        seg.hover_fill(l.accent)
                     };
                     picker = picker.child(seg);
                 }
@@ -814,19 +787,19 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         (
             mix_oklab(l.sidebar, m, 0.12),
             l.sidebar,
-            m.alpha(0.32),
-            m.alpha(0.45),
+            l.tint_edge(m),
+            l.tint_edge(m),
         )
     } else if l.deep {
         // The more it lets through, the nearer the sidebar is to the dark glass behind it.
         let glass = |c: Color| mix_oklab(l.frost, c, tint_strength.clamp(0.55, 1.0));
-        (glass(preview_look.card), glass(preview_look.sidebar), l.border, l.foreground.alpha(0.16))
+        (glass(preview_look.card), glass(preview_look.sidebar), l.border, l.selected)
     } else if l.dark {
         (
             mix_oklab(l.card, preview_space, 0.14),
             preview_look.sidebar,
             l.border,
-            l.foreground.alpha(0.20),
+            l.selected,
         )
     } else {
         // Use Look::new's normalized frame so Grey (#F3F3F3), Stone, pastel swatches, and custom
@@ -834,19 +807,19 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
         let lab = preview_space.to_oklab();
         let neutral = (lab[1] * lab[1] + lab[2] * lab[2]).sqrt() < 0.03;
         let mat_target = if neutral { mix_oklab(preview_look.sidebar, l.foreground, 0.02) } else { preview_look.sidebar };
-        let mat = mix_oklab(l.gloss, mat_target, tint_strength.clamp(0.45, 1.0));
-        let sidebar = mix_oklab(l.gloss, preview_look.sidebar, tint_strength.clamp(0.42, 1.0));
-        (mat, sidebar, l.foreground.alpha(0.11), l.foreground.alpha(0.10))
+        let mat = mix_oklab(l.raised, mat_target, tint_strength.clamp(0.45, 1.0));
+        let sidebar = mix_oklab(l.raised, preview_look.sidebar, tint_strength.clamp(0.42, 1.0));
+        (mat, sidebar, l.selected, l.accent)
     };
 
-    let dot_outline = l.foreground.alpha(0.23);
+    let dot_outline = l.border;
     let mini_sidebar = col()
         .w(112.0)
         .h_full()
         .padding(8.0)
         .justify_between()
         .fill(mini_sidebar_fill)
-        .border_sides([0.0, 1.0, 0.0, 0.0], quiet_line(l))
+        .border_sides([0.0, 1.0, 0.0, 0.0], l.border)
         .child(
             col()
                 .w_full()
@@ -854,21 +827,21 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                 .child(
                     row()
                         .gap(4.0)
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24)))
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24)))
-                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.24))),
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.selected))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.selected))
+                        .child(el().size(6.0, 6.0).radius(3.0).fill(l.selected)),
                 )
-                .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.foreground.alpha(0.09)))
-                .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.foreground.alpha(0.09)))
-                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(if l.dark { l.foreground.alpha(0.15) } else { l.gloss.alpha(0.85) }))
-                .child(el().w(76.0).h(10.0).radius(3.0).fill(l.foreground.alpha(0.055))),
+                .child(el().w_full().h(14.0).mt(4.0).radius(4.0).fill(l.secondary))
+                .child(el().w(56.0).h(8.0).mt(4.0).radius(3.0).fill(l.secondary))
+                .child(el().w_full().h(12.0).mt(2.0).radius(4.0).fill(l.raised_quiet))
+                .child(el().w(76.0).h(10.0).radius(3.0).fill(l.muted)),
         )
         .child(
             row()
                 .gap(4.0)
                 .center_y()
                 .child(el().size(8.0, 8.0).radius(4.0).fill(preview_space).border(1.0, dot_outline))
-                .child(el().size(6.0, 6.0).radius(3.0).fill(l.foreground.alpha(0.20))),
+                .child(el().size(6.0, 6.0).radius(3.0).fill(l.selected)),
         );
 
     let bar_hint = s.keymap.hint("bar.open");
@@ -886,7 +859,7 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
     let mini_page = if s.b.in_private() {
         let page_bg = l.background;
         let page_ink = l.foreground;
-        let page_muted = muted_fg(l);
+        let page_muted = l.muted_foreground;
         let mark_c = l.private_ink;
         col()
             .grow(1.0)
@@ -909,8 +882,8 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .px(10.0)
                     .center_y()
                     .radius(6.0)
-                    .fill(page_ink.alpha(0.06))
-                    .border(1.0, l.private.alpha(0.28))
+                    .fill(l.muted)
+                    .border(1.0, l.tint_edge(l.private))
                     .child(text(go_label).font(l.font(11.0, 500.0)).color(page_muted)),
             )
     } else {
@@ -940,8 +913,8 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
                     .px(9.0)
                     .center_y()
                     .radius(6.0)
-                    .fill(if l.deep { preview_look.wash(0.05) } else { page_ink.alpha(0.05) })
-                    .border(1.0, page_ink.alpha(0.10))
+                    .fill(preview_look.muted)
+                    .border(1.0, preview_look.border)
                     .child(text(go_label).font(l.font(11.0, 500.0)).color(if l.deep { preview_look.quiet } else { preview_look.muted_foreground })),
             )
     };
@@ -976,12 +949,12 @@ fn live_window_preview(s: &State, l: &Look, reduced_transparency: bool) -> El {
             text(words)
                 .key("settings-preview-words")
                 .font(l.font(11.5, 500.0))
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(text("Live preview").font(l.font(11.5, 500.0)).color(l.quiet_for(muted_fg(l).alpha(0.75))));
+        .child(text("Live preview").font(l.font(11.5, 500.0)).color(l.quiet));
 
     col()
         .key("settings-appearance-preview")
@@ -1009,7 +982,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .min_w(0.0)
             .grid_columns(&tracks)
             .gap(10.0);
-        let accent = active_accent(l);
+        let accent = l.ring;
         for p in SEARCH_PRESETS {
             let active = s.config.search.url.eq_ignore_ascii_case(p.url);
             let name = p.name;
@@ -1044,7 +1017,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 })
                 .child(match icons::site_pixels(name) {
                     Some(px) => icons::brand_el(px, 20.0, 5.0).shrink_by(0.0),
-                    None => icon(&icons::SEARCH, 18.0).color(muted_fg(l)).shrink_by(0.0),
+                    None => icon(&icons::SEARCH, 18.0).color(l.muted_foreground).shrink_by(0.0),
                 })
                 .child(
                     col()
@@ -1052,15 +1025,15 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .min_w(0.0)
                         .gap(1.0)
                         .child(text(name.to_string()).font(l.font(12.5, if active { 650.0 } else { 500.0 })).color(l.foreground).truncate())
-                        .child(text(host.to_string()).font(l.font(11.0, 450.0)).color(muted_fg(l)).truncate()),
+                        .child(text(host.to_string()).font(l.font(11.0, 450.0)).color(l.muted_foreground).truncate()),
                 );
             if active {
                 tile = tile
-                    .fill(active_tint_bg(l))
+                    .fill(l.tint(l.ring))
                     .border(1.5, accent)
                     .child(icon(&icons::CHECK, 14.0).color(accent));
             } else {
-                tile = tile.fill(l.wash(0.032)).hover_fill(l.wash(0.068)).border(1.0, quiet_line(l));
+                tile = tile.fill(l.muted).hover_fill(l.accent).border(1.0, l.border);
             }
             grid = grid.child(tile);
         }
@@ -1088,7 +1061,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l)))
+                        .child(text("Engine name").font(l.font(11.5, 500.0)).color(l.muted_foreground))
                         .child(name_box).children(name_err.map(|why| inline_err_text(l, why))),
                 )
                 .child(
@@ -1096,7 +1069,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Search URL").font(l.font(11.5, 500.0)).color(muted_fg(l)))
+                        .child(text("Search URL").font(l.font(11.5, 500.0)).color(l.muted_foreground))
                         .child(url_box).children(url_err.map(|why| inline_err_text(l, why))),
                 )
         } else {
@@ -1105,13 +1078,13 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(name_box).children(name_err.map(|why| inline_err_text(l, why))))
-                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(url_box).children(url_err.map(|why| inline_err_text(l, why))))
+                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(name_box).children(name_err.map(|why| inline_err_text(l, why))))
+                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL").font(l.font(11.5, 500.0)).color(l.muted_foreground)).child(url_box).children(url_err.map(|why| inline_err_text(l, why))))
         };
         let custom = col().w_full().min_w(0.0).gap(6.0)
             .child(custom_inputs)
             .children((name_err.is_none() && url_err.is_none()).then(|| {
-                text("Any other engine: give its name and its URL, with {} where your search words go.").font(l.small()).color(muted_fg(l)).wrap()
+                text("Any other engine: give its name and its URL, with {} where your search words go.").font(l.small()).color(l.muted_foreground).wrap()
             }));
 
         // Search suggestions mode (Auto / Off / Custom URL)
@@ -1135,7 +1108,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .min_w(0.0)
             .gap(8.0)
             .child(ControlRow::new(l, "Search suggestions").note("Autocomplete suggestions in the command bar (always off in private browsing).").stacked(compact || narrow).control(sug_seg))
-            .child(text("Suggestions URL, if you want your own").font(l.font(11.5, 500.0)).color(muted_fg(l)))
+            .child(text("Suggestions URL, if you want your own").font(l.font(11.5, 500.0)).color(l.muted_foreground))
             .child(saves_on_leave(sug_input, FeedbackField::SearchSuggest));
         if let Some(msg) = sug_err {
             suggest_block = suggest_block.child(inline_err_text(l, msg));
@@ -1212,8 +1185,8 @@ fn spaces_card(s: &State, l: &Look, query: Option<&str>, compact: bool, out: &mu
                 .gap(4.0)
                 .center_y()
                 .radius(14.0)
-                .fill(l.wash(0.045))
-                .border(1.0, card_border(l))
+                .fill(l.muted)
+                .border(1.0, l.border)
                 .child(text(name.clone()).font(l.font(12.5, 500.0)).color(l.foreground));
             if s.config.spaces.len() > 1 {
                 chip = chip.child(
@@ -1323,7 +1296,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                 text(format!("Now {}, set in config.toml.", lointain_core::settings::minutes_label(minutes)))
                     .key("settings-sleep-after-custom")
                     .font(l.small())
-                    .color(muted_fg(l))
+                    .color(l.muted_foreground)
                     .wrap(),
             );
         }
@@ -1348,7 +1321,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                 text(format!("Now {}, set in config.toml.", lointain_core::settings::max_awake_label(count)))
                     .key("settings-max-awake-custom")
                     .font(l.small())
-                    .color(muted_fg(l))
+                    .color(l.muted_foreground)
                     .wrap(),
             );
         }
@@ -1359,7 +1332,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
                 text(format!("{asleep} {noun} asleep right now."))
                     .key("settings-asleep-count")
                     .font(l.small())
-                    .color(muted_fg(l))
+                    .color(l.muted_foreground)
                     .wrap(),
             );
         }
@@ -1393,7 +1366,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
             text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Never")))
                 .key("settings-keep-days-custom")
                 .font(l.small())
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         );
     }
@@ -1423,7 +1396,7 @@ fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
             text(format!("Now {}, set in config.toml.", lointain_core::settings::days_label(days, "Forever")))
                 .key("settings-keep-history-custom")
                 .font(l.small())
-                .color(muted_fg(l))
+                .color(l.muted_foreground)
                 .wrap(),
         );
     }
@@ -1520,7 +1493,7 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                     ))
                     .key("settings-privacy-space")
                     .font(l.small())
-                    .color(muted_fg(l))
+                    .color(l.muted_foreground)
                     .wrap(),
                 ),
         );
@@ -1578,12 +1551,12 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text(label).font(l.font(13.0, 550.0)).color(l.foreground).truncate().min_w(0.0))
-                .child(text("No Space uses these logins now").font(l.small()).color(muted_fg(l)).truncate().min_w(0.0));
+                .child(text("No Space uses these logins now").font(l.small()).color(l.muted_foreground).truncate().min_w(0.0));
             row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
         .collect();
     let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
-    let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(muted_fg(l)).wrap()];
+    let mut children = vec![text(line).key("settings-logins-line").font(l.small()).color(l.muted_foreground).wrap()];
     children.extend(card::divided(l, rows.into_iter().chain(kept)));
     out.push(general_card(l, "Logins per Space", compact, children));
 }
@@ -1651,7 +1624,7 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
             .min_w(0.0)
             .gap(6.0)
             .child(text("Model & local endpoint").font(l.body()).color(l.foreground))
-            .child(text("API keys and OAuth tokens stay in your keychain, never in config.toml.").font(l.small()).color(muted_fg(l)).wrap())
+            .child(text("API keys and OAuth tokens stay in your keychain, never in config.toml.").font(l.small()).color(l.muted_foreground).wrap())
             .child(ai_inputs);
         if let Some(msg) = ep_err {
             ai_detail_block = ai_detail_block.child(inline_err_text(l, msg));
@@ -1679,7 +1652,7 @@ fn config_folder_card(l: &Look, query: Option<&str>, out: &mut Vec<El>) {
 const RESETS: &str = "Every setting goes back to its default, except your extensions, keyboard shortcuts, Space colours and logins.";
 
 fn reset_words(l: &Look) -> El {
-    col().min_w(0.0).gap(8.0).child(card::heading(l, "Reset")).child(text(RESETS).font(l.small()).color(muted_fg(l)).wrap())
+    col().min_w(0.0).gap(8.0).child(card::heading(l, "Reset")).child(text(RESETS).font(l.small()).color(l.muted_foreground).wrap())
 }
 
 /// 6. Reset defaults
@@ -1699,7 +1672,7 @@ fn reset_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
                         .child(
                             text(RESETS)
                                 .font(l.small())
-                                .color(muted_fg(l))
+                                .color(l.muted_foreground)
                                 .wrap(),
                         ),
                 )
@@ -1779,7 +1752,7 @@ fn updates_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out:
             Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
                 .key("settings-card-updates")
                 .child(body)
-                .child(text(subtitle).font(l.small()).color(muted_fg(l)).wrap()),
+                .child(text(subtitle).font(l.small()).color(l.muted_foreground).wrap()),
         );
     }
 }
@@ -1800,7 +1773,7 @@ fn feedback_card(l: &Look, query: Option<&str>, compact: bool, narrow: bool, out
         Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(8.0).view()
             .key("settings-card-feedback")
             .child(body)
-            .child(text("Tell us what is broken, or what you would like. You see what is sent before it goes.").font(l.small()).color(muted_fg(l)).wrap()),
+            .child(text("Tell us what is broken, or what you would like. You see what is sent before it goes.").font(l.small()).color(l.muted_foreground).wrap()),
     );
 }
 
@@ -1831,14 +1804,14 @@ pub(super) fn shortcut_cap(l: &Look, keys: &str, conflict: bool) -> El {
         .px(7.0)
         .center_y()
         .radius(5.0)
-        .fill(if conflict { err_bg(l) } else { l.wash(0.045) })
-        .border(1.0, if conflict { err_border(l) } else { card_border(l) })
-        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { err_fg(l) } else { l.foreground }))
+        .fill(if conflict { l.danger_fill } else { l.muted })
+        .border(1.0, if conflict { l.tint_edge(l.danger_ink) } else { l.border })
+        .child(text(keys.to_string()).font(l.font(11.5, 600.0)).color(if conflict { l.danger_ink } else { l.foreground }))
 }
 
 fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool) -> Vec<El> {
     let defaults = Keymap::default();
-    let accent = active_accent(l);
+    let accent = l.ring;
 
     let mut entries: Vec<(&'static str, &'static str)> = BINDINGS.iter().map(|&(id, title, _)| (id, title)).collect();
     for a in Action::ALL.into_iter().filter(|a| *a != Action::Feedback || crate::report::available()) {
@@ -1902,7 +1875,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                         .child(text(if narrow { "Press…" } else { "Press shortcut…" }).font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
             } else if current.is_empty() {
-                keys_view = keys_view.child(text("Unbound").font(l.small()).color(l.quiet_for(muted_fg(l).alpha(0.80))));
+                keys_view = keys_view.child(text("Unbound").font(l.small()).color(l.quiet));
             } else {
                 for ch in &current {
                     keys_view = keys_view.child(shortcut_cap(l, &ch.glyphs(), false));
@@ -1911,7 +1884,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
 
             let mut actions_row = row().gap(6.0).center_y();
             if is_builtin_quit {
-                actions_row = actions_row.child(text("Built-in").font(l.font(11.5, 500.0)).color(muted_fg(l)));
+                actions_row = actions_row.child(text("Built-in").font(l.font(11.5, 500.0)).color(l.muted_foreground));
             } else if recording && !has_conflict {
                 if !current.is_empty() {
                     let unb_id = id_owned.clone();
@@ -1955,7 +1928,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .min_w(0.0)
                     .gap(1.0)
                     .child(text(title.to_string()).font(l.font(13.0, 500.0)).color(l.foreground).truncate())
-                    .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(muted_fg(l)).truncate())
+                    .child(text(id.to_string()).font(l.font(10.5, 450.0)).color(l.muted_foreground).truncate())
             } else {
                 col().grow(1.0).min_w(0.0).child(text(title.to_string()).font(if compact { l.small() } else { l.font(13.0, 500.0) }).color(l.foreground).truncate())
             };
@@ -1978,8 +1951,8 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .child(actions_row)
             };
 
-            let row_bg = if recording && !has_conflict { active_tint_bg(l) } else { Color::TRANSPARENT };
-            let row_hover = if recording && !has_conflict { active_tint_bg(l) } else { l.wash(0.03) };
+            let row_bg = if recording && !has_conflict { l.tint(l.ring) } else { Color::TRANSPARENT };
+            let row_hover = if recording && !has_conflict { l.tint(l.ring) } else { l.accent };
             let mut item_col = col()
                 .key(format!("settings-key-row-{id}-{}", if narrow { "n" } else if compact { "c" } else { "w" }))
                 .w_full()
@@ -2023,7 +1996,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
                     .w_full()
                     .min_w(0.0)
                     .gap(8.0)
-                    .child(text(group_name.to_uppercase()).font(l.label()).color(muted_fg(l)).px(4.0))
+                    .child(text(group_name.to_uppercase()).font(l.label()).color(l.muted_foreground).px(4.0))
                     .child(
                         Card::new(l).rows(rows).view(),
                     ),
@@ -2047,7 +2020,7 @@ fn shortcuts_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narr
         .gap(10.0)
         .flex_wrap()
         .center_y()
-        .child(text("Changes save automatically and apply right away.").font(l.font(12.0, 450.0)).color(muted_fg(l)).wrap().grow(1.0).min_w(0.0))
+        .child(text("Changes save automatically and apply right away.").font(l.font(12.0, 450.0)).color(l.muted_foreground).wrap().grow(1.0).min_w(0.0))
         .child(open_keys_btn);
     cards.push(footer);
     cards
@@ -2089,7 +2062,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     if !toolbar_rows.is_empty() {
         let mut card = Card::new(l).padding(pad).gap(14.0).view()
             .key("settings-card-toolbar-&-popups")
-            .child(text("TOOLBAR & POPUPS").font(l.label()).color(muted_fg(l)));
+            .child(text("TOOLBAR & POPUPS").font(l.label()).color(l.muted_foreground));
         for ch in card::divided(l, toolbar_rows) {
             card = card.child(ch);
         }
@@ -2118,11 +2091,11 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(2.0)
-                    .child(text("LUAU MODS").font(l.label()).color(muted_fg(l)))
+                    .child(text("LUAU MODS").font(l.label()).color(l.muted_foreground))
                     .child(
                         text("Load custom command-bar scripts from the mods/ folder in your config directory.")
                             .font(l.small())
-                            .color(muted_fg(l))
+                            .color(l.muted_foreground)
                             .wrap(),
                     ),
             )
@@ -2139,7 +2112,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
             card = card.child(
                 text("No mod commands loaded. Add .luau files in mods/ to register custom commands.")
                     .font(l.small())
-                    .color(muted_fg(l))
+                    .color(l.muted_foreground)
                     .wrap(),
             );
         } else {
@@ -2157,7 +2130,7 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                         .py(10.0)
                         .gap(10.0)
                         .center_y()
-                        .child(icon(&icons::TERMINAL, 15.0).color(muted_fg(l)))
+                        .child(icon(&icons::TERMINAL, 15.0).color(l.muted_foreground))
                         .child(text(label).font(l.font(13.0, 500.0)).color(l.foreground).truncate().grow(1.0).min_w(0.0))
                         .child(text("Active").font(l.font(11.5, 550.0)).color(accent_words(l))),
                 );
@@ -2204,5 +2177,5 @@ fn extensions_cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
 // ---- reusable primitives ------------------------------------------------------------------------
 
 pub(super) fn inline_err_text(l: &Look, msg: &str) -> El {
-    text(msg.to_string()).font(l.font(11.5, 550.0)).color(err_fg(l)).wrap()
+    text(msg.to_string()).font(l.font(11.5, 550.0)).color(l.danger_ink).wrap()
 }

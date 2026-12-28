@@ -33,13 +33,13 @@ pub struct Colors {
 /// The colours of a menu; `glass` when the system blurs what is behind it.
 pub fn colors(l: &Look, glass: bool) -> Colors {
     Colors {
-        fill: l.popover.alpha(if glass { 0.96 } else { 1.0 }),
+        fill: if glass { l.glass(l.popover) } else { l.popover },
         edge: l.border_float.1,
         rim: l.rim,
         line: l.border,
         ink: l.foreground,
         muted: l.quiet,
-        lit: l.popover_lit,
+        lit: l.accent,
         danger_ink: l.danger_ink,
         danger_lit: l.danger_fill,
         far: l.shadow_float,
@@ -85,7 +85,7 @@ pub fn colors_in_space(l: &Look, glass: Option<f32>) -> Colors {
     } else {
         // A lit row is ink over the card, so it takes the colour from under it. The red one too:
         // its pale red would not show on a pink card.
-        Colors { fill: as_the_frame(l, glass.unwrap_or(0.0), c.fill.a), danger_lit: c.danger_ink.alpha(0.13), ..c }
+        Colors { fill: as_the_frame(l, glass.unwrap_or(0.0), c.fill.a), danger_lit: l.tint(c.danger_ink), ..c }
     }
 }
 

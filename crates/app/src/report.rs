@@ -21,7 +21,7 @@ use lointain_engine::{Command, Event};
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::card::{self, hairline};
 use lointain_ui::field::{Field, TextArea};
-use lointain_ui::inputs::{Segmented, muted_fg};
+use lointain_ui::inputs::Segmented;
 use lointain_ui::labels::Message;
 use rune::{Cx, El, Family, Icon, Key, KeyEvent, LiveRegion, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 
@@ -1175,8 +1175,8 @@ fn part(l: &Look, glyph: &'static Icon, title: &str, about: String) -> El {
         .min_w(0.0)
         .gap(1.0)
         .child(text(title.to_string()).font(l.font(12.5, 550.0)).color(l.foreground))
-        .child(text(about).font(l.font(11.5, 440.0)).color(muted_fg(l)).wrap());
-    row().w_full().gap(10.0).child(icon(glyph, 15.0).color(muted_fg(l)).mt(1.0).shrink_by(0.0)).child(words)
+        .child(text(about).font(l.font(11.5, 440.0)).color(l.muted_foreground).wrap());
+    row().w_full().gap(10.0).child(icon(glyph, 15.0).color(l.muted_foreground).mt(1.0).shrink_by(0.0)).child(words)
 }
 
 /// What goes with the person's words: named, or whole.
@@ -1220,7 +1220,7 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
             .max_h(text_h)
             .px(10.0)
             .radius(l.t.radius.control)
-            .fill(l.wash(0.04))
+            .fill(l.muted)
             .scroll(ScrollSpec::default())
             .scroll_edge_fade(14.0)
             .child(whole.py(8.0));
@@ -1251,7 +1251,7 @@ fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>, private: bool) -> 
         b = b.child(rows);
     }
     let promise = "No page addresses, titles or text typed in pages.";
-    b.child(hairline(l)).child(text(promise).font(l.font(11.5, 500.0)).color(muted_fg(l)).wrap()).view()
+    b.child(hairline(l)).child(text(promise).font(l.font(11.5, 500.0)).color(l.muted_foreground).wrap()).view()
 }
 
 /// What was wrong with a field is no longer said once it is being put right.
@@ -1363,7 +1363,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
         .gap(12.0)
         .radius(RADIUS)
         .fill(l.card)
-        .border(1.0, if l.dark { l.border } else { l.foreground.alpha(0.10) })
+        .border(1.0, l.border)
         .on_key(on_card_key)
         .on_layout_tx(|s: &mut State, r: [f32; 4], tx: &mut Tx| {
             let h = Some(r[3].ceil());
@@ -1380,7 +1380,7 @@ fn face(c: &Card, l: &Look, w: f32, max_h: f32, Around { back, crash, fields, su
     }
     b = b.child(head);
     if c.kind == Kind::Crash {
-        b = b.child(text(if back { "Your tabs are back. A report helps us fix it." } else { "A report helps us fix it." }).font(l.font(13.0, 440.0).lh(19.0)).color(muted_fg(l)).wrap().w_full().shrink_by(0.0));
+        b = b.child(text(if back { "Your tabs are back. A report helps us fix it." } else { "A report helps us fix it." }).font(l.font(13.0, 440.0).lh(19.0)).color(l.muted_foreground).wrap().w_full().shrink_by(0.0));
     }
     // On a low window the middle scrolls: the buttons are always in reach.
     // What the title, the line under it, a problem and the buttons take is left out of its height.

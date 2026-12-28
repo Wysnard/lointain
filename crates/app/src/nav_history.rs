@@ -677,8 +677,8 @@ pub fn panel(s: &State, l: &Look, win_size: (f32, f32), inline: bool) -> Option<
     let rect = compute_panel_rect(menu.anchor, menu.items.len(), win_size);
     let list_max_h = (rect[3] - PANEL_PAD * 2.0 - CAPTION_HEIGHT).max(ROW_HEIGHT);
 
-    let bg = l.card.alpha(0.97);
-    let hover_bg = if l.dark { l.wash(0.11) } else { l.foreground.alpha(0.055) };
+    let bg = l.glass(l.card);
+    let hover_bg = l.accent;
     let caption_color = l.muted_foreground;
     let host_color = l.muted_foreground;
 

@@ -6,7 +6,6 @@ use rune_headless::TextField;
 
 use crate::Look;
 use crate::button::Size;
-use crate::inputs::{active_accent, muted_fg};
 
 type Run<S> = Box<dyn Fn(&mut S, &mut Tx)>;
 type OnKey<S> = Box<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
@@ -23,22 +22,22 @@ fn edges(l: &Look, size: Size) -> El {
         .gap(7.0)
         .center_y()
         .radius(size.radius(l.t.radius.control))
-        .fill(l.wash(0.04))
-        .border(1.0, if l.dark { l.border } else { l.foreground.alpha(0.10) })
+        .fill(l.muted)
+        .border(1.0, l.border)
 }
 
 /// Shared outer box styling for [`Field`] and [`TextArea`]: error border, focus-within ring,
 /// `role="textbox"` container routing, and disabled opacity.
 fn finish_box(mut b: El, l: &Look, error: bool, disabled: bool) -> El {
-    let edge = if error { l.danger_ink } else { active_accent(l) };
+    let edge = if error { l.danger_ink } else { l.ring };
     if error {
-        b = b.border(1.0, edge.alpha(0.55));
+        b = b.border(1.0, edge);
     }
     if !disabled {
         b = b.cursor(Cursor::Text);
     }
     // The box lights, not the line of text inside it, and never for a button after the text.
-    b = TextField::textbox_container(b.focus_within_ring(1.5, -1.0, edge.alpha(0.8)));
+    b = TextField::textbox_container(b.focus_within_ring(1.5, -1.0, edge));
     if disabled { b.opacity(0.5) } else { b }
 }
 
@@ -63,14 +62,14 @@ fn build_input<S: 'static>(
 ) -> El {
     let raw = text_input(value, style)
         .color(l.foreground)
-        .caret(l.primary, l.primary.alpha(0.3))
+        .caret(l.primary, l.caret_trail())
         .min_w(0.0)
         .focus_ring(0.0, 0.0, rune::Color::TRANSPARENT);
     let mut field = TextField::wrap(raw)
         .key(key)
         .multiline(multiline)
         .label(label)
-        .placeholder(placeholder, muted_fg(l))
+        .placeholder(placeholder, l.muted_foreground)
         .disabled(disabled)
         .on_edit(f);
     if multiline {
@@ -205,7 +204,7 @@ impl<'a, S: 'static> Field<'a, S> {
             .h(size.height() - 4.0);
         let mut b = frame(l, size).min_w(0.0);
         if let Some(g) = self.lead {
-            b = b.child(icon(g, size.icon()).color(muted_fg(l)).shrink_by(0.0));
+            b = b.child(icon(g, size.icon()).color(l.muted_foreground).shrink_by(0.0));
         }
         finish_box(b.child(input), l, self.error, self.disabled)
     }

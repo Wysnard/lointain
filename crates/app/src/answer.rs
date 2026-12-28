@@ -60,7 +60,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
                 // The rule marks the words as the agent's, as quotes do on the row.
                 .px(12.0)
                 .py(2.0)
-                .border_sides([0.0, 0.0, 0.0, 2.0], l.primary.alpha(0.5))
+                .border_sides([0.0, 0.0, 0.0, 2.0], l.input)
                 .child(text(answer).key("answer-text").font(l.font(13.5, 440.0).lh(20.0)).color(pal.ink).wrap().wrap_anywhere().w_full().selectable(true)),
         );
     let close = Button::new(&l, "Close").press(|s: &mut State, tx: &mut Tx| {

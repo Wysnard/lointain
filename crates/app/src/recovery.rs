@@ -305,11 +305,11 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
     }
 
     let icon_color = if private_night {
-        l.private.alpha(0.86)
+        l.private
     } else if l.dark {
         l.muted_foreground
     } else {
-        crate::look::mix_oklab(l.foreground, l.background, 0.28)
+        l.muted_foreground
     };
 
     let pad_x = if compact_w { 16.0 } else { 24.0 };
@@ -382,7 +382,7 @@ pub fn view(s: &State, l: &Look, id: TabId, pane_w: Option<f32>, pane_h: Option<
         .items_center();
     if rec.details_open {
         let details_text = rec.technical_details(tab_url);
-        let detail_color = if l.dark { l.muted_foreground } else { crate::look::mix_oklab(l.foreground, l.background, 0.36) };
+        let detail_color = l.muted_foreground;
         details_anchor = details_anchor.child(
             col()
                 .key(format!("recovery-details-wrap-{}", id.0))

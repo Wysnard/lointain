@@ -67,10 +67,10 @@ fn the_look_is_air() {
     let air = lointain_core::theme::Theme::default_theme();
     assert_eq!(look.t.name, "Air");
     assert!(!look.t.dark());
-    assert_eq!(look.bg, look::paint(air.colors.background));
-    assert_eq!(look.card, look::paint(air.colors.sidebar));
-    assert_eq!(look.ink, look::paint(air.colors.foreground));
-    assert_eq!(look.accent, look::paint(air.colors.primary));
+    assert_eq!(look.background, look::paint(air.colors.background));
+    assert_eq!(look.sidebar, look::paint(air.colors.sidebar));
+    assert_eq!(look.foreground, look::paint(air.colors.foreground));
+    assert_eq!(look.primary, look::paint(air.colors.primary));
 }
 
 /// The bar's results are the browser's own ranking.

@@ -24,7 +24,7 @@ pub fn mark(l: &Look, fid: FolderId, f: &Folder, run: Option<&Running>) -> Optio
         let (glyph, ink, said) = match agent_rows::unanswered(f) {
             None => (&icons::CHECK, l.command_tone().ink, "Handed back"),
             Some(Outcome::Stopped) => (&icons::MINUS, l.muted_foreground, "Stopped"),
-            Some(_) => (&icons::ALERT, l.foreground.alpha(0.72), "Did not finish"),
+            Some(_) => (&icons::ALERT, l.muted_foreground, "Did not finish"),
         };
         return Some(base.label(format!("{said}: {}", o.agent)).child(icons::agent_el(l, &o.agent, 12.0)).child(icon(glyph, 11.0).color(ink).shrink_by(0.0)));
     }

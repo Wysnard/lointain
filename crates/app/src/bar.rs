@@ -13,7 +13,7 @@ use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, 
 
 // How the bar looks is `lointain_ui::bar`, shared with the site and the component docs. Here is
 // what it shows: the rows, the verbs, the keys, and the memos that keep a redraw cheap.
-use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint, icon_ink as bar_icon_color};
+use lointain_ui::bar::{self as ui_bar, BarParts, CommandBar, Glass, SCOPED_ROW, ScopeLead, Spacing, hint};
 use lointain_ui::result_row::ResultRow;
 use lointain_ui::button::{Button, IconButton};
 
@@ -767,7 +767,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option<&str>, busy: bool) -> El {
     memo("bar-ask-strip", (look_key, agent.name(), held, about, busy), || {
         let line = |key: &'static str, name: &'static str, detail: Option<&str>, keys: &'static str, next: bool| {
-            let mark = if next { icon(&icons::HISTORY, 15.0).color(bar_icon_color(l)) } else { icons::agent_el(l, agent.name(), 16.0) };
+            let mark = if next { icon(&icons::HISTORY, 15.0).color(l.muted_foreground) } else { icons::agent_el(l, agent.name(), 16.0) };
             ui_bar::agent_line(l, mark, name, detail, keys, held && !next)
                 .key(key)
                 .label(format!("{name}, {}", agent.name()))
@@ -978,7 +978,7 @@ fn here_row(s: &State, l: &Look, look_key: u64, items: &[Item], sel: usize, h: f
                 .label(item.title.clone())
                 .checked(i == sel)
                 .cursor(Cursor::Pointer)
-                .hover_fill(l.night_or(l.foreground.alpha(0.09), l.wash(0.09)))
+                .hover_fill(l.accent)
                 .on_press(move |s: &mut State, tx: &mut Tx| s.choose(Some(it.clone()), false, tx));
             if !keys.is_empty() {
                 p = p.shortcut_hint(keys.clone());
@@ -995,9 +995,9 @@ fn result_row(s: &State, l: &crate::look::Look, look_key: u64, item: &Item, i: u
     let tint = if let Some(dt) = danger_tone {
         dt.ink
     } else if selected {
-        if l.dark { l.foreground } else { l.foreground.alpha(0.88) }
+        l.foreground
     } else {
-        bar_icon_color(l)
+        l.muted_foreground
     };
     // Bare icons (Quiet Ink), drawn from the shared icon set: the action's own glyph, the
     // transparency level's glyph, a document for PDFs and files, the engine's favicon for a search.
@@ -1129,7 +1129,7 @@ fn followup_row(s: &State, l: &Look, look_key: u64, item: &FollowupItem, i: usiz
         scope_tone
     };
     let active_tint = tone.map_or(l.primary, |t| t.ink);
-    let muted_or_active = if selected { active_tint } else { bar_icon_color(l) };
+    let muted_or_active = if selected { active_tint } else { l.muted_foreground };
     let fav = match &item.target {
         FollowupTarget::SplitWithTab(id) => match s.icon(*id) {
             Some(px) => RowFav::Pixels(px, 18.0),
@@ -2279,9 +2279,9 @@ mod tests {
         use crate::look::wcag::{blend, wcag_contrast as wcag};
         for (name, theme) in [("Air", &air), ("Private Night", &night)] {
             let l = Look::new(theme, theme.space_color(0));
-            let meta_idle = ui_bar::meta(&l, false);
-            let meta_sel = ui_bar::meta(&l, true);
-            let sel_bg = blend(ui_bar::selected_wash(&l), l.card);
+            let meta_idle = l.quiet;
+            let meta_sel = l.quiet;
+            let sel_bg = blend(l.accent, l.card);
             assert!(wcag(blend(meta_idle, l.card), l.card) >= 4.5, "{name}: metadata on surface < 4.5");
             assert!(wcag(blend(meta_sel, sel_bg), sel_bg) >= 4.5, "{name}: metadata on selected row < 4.5");
         }

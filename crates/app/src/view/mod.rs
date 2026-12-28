@@ -388,14 +388,14 @@ fn strip_space(s: &State, l: &Look, win_w: f32) -> El {
         .shrink_by(0.0)
         .max_w(strip_space_most(win_w))
         .radius(s.theme.radius.control)
-        .hover_fill(l.wash(0.06))
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut Tx| s.press_space_name(crate::tab_menu::STRIP_SPACE, None, tx))
         .on_secondary_press_local(|s: &mut State, p, tx| s.open_space_menu(s.b.active_space, p, crate::tab_menu::STRIP_SPACE.into(), tx))
         .child(Dot::new(l, l.space).view().shrink_by(0.0))
-        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.foreground.alpha(0.85)).truncate().min_w(0.0).shrink());
+        .child(text(sp.name.clone()).font(l.font(12.0, 550.0)).color(l.foreground).truncate().min_w(0.0).shrink());
     if open {
-        b = b.fill(l.wash(0.08));
+        b = b.fill(l.secondary);
     }
     b
 }
@@ -421,7 +421,7 @@ fn strip_middle(s: &State, l: &Look, win_w: f32) -> El {
     } else if not_secure {
         r = r.child(text("Not secure").font(l.font(11.0, 600.0)).color(l.danger_tone().ink).shrink_by(0.0));
     }
-    let host_color = if l.dark { l.foreground.alpha(0.92) } else { l.foreground };
+    let host_color = l.foreground;
     let mut host_el = text(host).font(l.font(12.0, 600.0)).color(host_color).truncate();
     if show_title {
         host_el = host_el.shrink_by(0.0);
@@ -497,7 +497,6 @@ fn single_card(s: &State, l: &Look, reduced_transparency: bool, reduced_motion: 
 
 // Air Refined sidebar tokens (light mode only; dark / Private Night keeps its own tokens), shared
 // with the site (`lointain_ui::sidebar`).
-pub(crate) use lointain_ui::sidebar::{hover as sidebar_hover, icon_ink as sidebar_icon};
 
 fn icon_button(l: &Look, glyph: &'static rune::Icon, label: &str, enabled: bool, f: impl Fn(&mut State, &mut Tx) + 'static) -> El {
     // A click must not take the keys from the page.
@@ -570,7 +569,7 @@ fn nav_sidebar_button(s: &State, l: &Look, active: Option<TabId>, dir: crate::na
         crate::nav_history::on_arrow_hover(s, dir, inside, enabled, false, tx);
     });
     if expanded {
-        b = b.fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.065) });
+        b = b.fill(l.secondary);
     }
     if enabled {
         b = b.press_on_return().on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
@@ -620,7 +619,7 @@ fn page_colour(s: &State, l: &Look, id: TabId) -> rune::Color {
 /// The icon a page has of its own.
 fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     if s.is_settings_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.foreground, 0.48)) };
+        let (bg, fg) = l.tile(l.space);
         return Some(row()
             .size(size, size)
             .center()
@@ -635,7 +634,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
         return Some(crate::extensions::glyph(s, l, ext_id, name, size));
     }
     if s.is_history_tab(id) {
-        let (bg, fg) = if l.dark { l.tile(l.space) } else { (crate::look::mix_oklab(l.card, l.space, 0.24), crate::look::mix_oklab(l.space, l.foreground, 0.48)) };
+        let (bg, fg) = l.tile(l.space);
         return Some(row()
             .size(size, size)
             .center()
@@ -652,7 +651,7 @@ fn own_icon(s: &State, l: &Look, id: TabId, size: f32) -> Option<El> {
     } else if l.dark {
         l.tile(c)
     } else {
-        (crate::look::mix_oklab(l.card, c, 0.30).alpha(0.88), crate::look::mix_oklab(c, l.foreground, 0.58))
+        l.tile(c)
     };
     if s.b.tab(id).is_some_and(|t| url::is_pdf_url(&t.url)) {
         return Some(row()
@@ -699,9 +698,9 @@ fn audio_ink(s: &State, l: &Look) -> Color {
     if s.b.in_private() {
         l.private_ink
     } else if l.dark {
-        l.foreground.alpha(0.88)
+        l.foreground
     } else {
-        crate::look::mix_oklab(l.foreground, l.sidebar, 0.14)
+        l.foreground
     }
 }
 
@@ -738,7 +737,7 @@ fn audio_button(
         .focusable(true)
         .press_on_return()
         .hover_group()
-        .hover_fill(if l.dark { l.wash(0.10) } else { sidebar_hover(l) })
+        .hover_fill(l.accent)
         .cursor(hand(s, Cursor::Pointer))
         .shrink_by(0.0)
         .on_hover_change(move |s: &mut State, inside: bool, tx: &mut Tx| {
@@ -851,12 +850,12 @@ mod tests {
         let theme = lointain_core::theme::Theme::default_theme();
         for hex in theme.spaces.iter().map(String::as_str).chain(["#000000", "#1B2A4A", "#F2A65A"]) {
             let l = Look::new(&theme, hex);
-            let row_fg = blend(lointain_ui::sidebar::ink(&l), l.sidebar);
+            let row_fg = blend(l.foreground, l.sidebar);
             assert!(contrast(row_fg, l.sidebar) >= 4.5, "{hex}: inactive tab label contrast < 4.5");
             let addr_bg = blend(Color::WHITE.alpha(0.68), l.sidebar);
-            let addr_fg = blend(lointain_ui::sidebar::ink(&l), addr_bg);
+            let addr_fg = blend(l.foreground, addr_bg);
             assert!(contrast(addr_fg, addr_bg) >= 4.5, "{hex}: address label contrast < 4.5");
-            let active_bg = blend(lointain_ui::sidebar::active_fill(&l), l.sidebar);
+            let active_bg = blend(l.raised, l.sidebar);
             assert!(contrast(l.foreground, active_bg) >= 7.0, "{hex}: active tab label contrast < 7.0");
         }
     }

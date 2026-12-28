@@ -28,10 +28,10 @@ fn horizon_mark(d: f32, ink: rune::Color) -> El {
 
 /// Top bar: clean Air header with the app's Horizon mark, text nav, and a black pill CTA.
 pub fn topbar(look: &Look, bp: Bp) -> El {
-    let brand_mark = horizon_mark(16.0, look.ink).key("brand-mark");
+    let brand_mark = horizon_mark(16.0, look.foreground).key("brand-mark");
     let brand = row().key("brand").gap(8.0).center_y().h(44.0).href("/").label("Lointain")
         .child(brand_mark)
-        .child(text("Lointain").font(look.ui_strong()).color(look.ink));
+        .child(text("Lointain").font(look.ui_strong()).color(look.foreground));
     let nav = row().key("nav").role("navigation").label("Primary").gap(if bp.narrow() { 8.0 } else if bp.phone() { 14.0 } else { 20.0 }).center_y()
         .child(link("nav-features", "Features", "#features", look))
         .child(link("nav-build", "Build", "#download", look))
@@ -46,9 +46,9 @@ fn showcase_card(key: &str, child: El, look: &Look, bp: Bp) -> El {
     let pad = if bp.phone() { 14.0 } else { 20.0 };
     let r = if bp.phone() { 16.0 } else { 20.0 };
     col().key(key.to_owned()).w_full().min_w(0.0).padding(pad).radius(r)
-        .fill(look.card)
-        .border(1.0, look.wash(0.05))
-        .shadow(16.0, 48.0, look.wash(0.07))
+        .fill(look.sidebar)
+        .border(1.0, look.border)
+        .shadow(16.0, 48.0, look.page_shadow)
         .child(child)
 }
 
@@ -57,8 +57,8 @@ fn feature(id: &str, kicker: &str, title: &str, copy: &str, figure: El, look: &L
     let words = col().key(format!("{id}-words")).min_w(0.0).items_start()
         .child(tag(&format!("{id}-tag"), kicker, look))
         .child(text(title.to_owned()).key(format!("{id}-h")).role("heading").level(2)
-            .font(bp.h2()).color(look.ink).wrap().selectable(true).max_w(380.0).mt(12.0))
-        .child(text(copy.to_owned()).key(format!("{id}-p")).font(look.body()).color(look.muted).wrap().selectable(true).max_w(MEASURE).mt(12.0));
+            .font(bp.h2()).color(look.foreground).wrap().selectable(true).max_w(380.0).mt(12.0))
+        .child(text(copy.to_owned()).key(format!("{id}-p")).font(look.body()).color(look.muted_foreground).wrap().selectable(true).max_w(MEASURE).mt(12.0));
     let card = showcase_card(&format!("{id}-card"), figure, look, bp);
     let (words, card, body) = if bp.phone() {
         (words.w_full(), card, col().gap(22.0))
@@ -76,9 +76,9 @@ fn feature_wide(id: &str, kicker: &str, title: &str, copy: &str, figure: El, loo
     let left = col().key(format!("{id}-left")).min_w(0.0).items_start()
         .child(tag(&format!("{id}-tag"), kicker, look))
         .child(text(title.to_owned()).key(format!("{id}-h")).role("heading").level(2)
-            .font(bp.h2()).color(look.ink).wrap().selectable(true).max_w(420.0).mt(12.0));
+            .font(bp.h2()).color(look.foreground).wrap().selectable(true).max_w(420.0).mt(12.0));
     let right = col().key(format!("{id}-right")).min_w(0.0).items_start()
-        .child(text(copy.to_owned()).key(format!("{id}-p")).font(look.body()).color(look.muted).wrap().selectable(true).max_w(MEASURE));
+        .child(text(copy.to_owned()).key(format!("{id}-p")).font(look.body()).color(look.muted_foreground).wrap().selectable(true).max_w(MEASURE));
     let (left, right, head) = if bp.phone() {
         (left.w_full(), right.w_full(), col().gap(10.0))
     } else {
@@ -96,15 +96,15 @@ fn feature_wide(id: &str, kicker: &str, title: &str, copy: &str, figure: El, loo
 fn keys(look: &Look) -> El {
     let chip = |key: &str, k: &str, what: &str| {
         row().key(key.to_owned()).w_full().px(14.0).py(12.0).gap(14.0).center_y()
-            .radius(12.0).fill(look.surface)
-            .border(1.0, look.wash(0.05))
+            .radius(12.0).fill(look.card)
+            .border(1.0, look.border)
             .shadow(1.0, 4.0, look.tab_shadow)
-            .child(row().h(28.0).min_w(54.0).px(10.0).radius(7.0).fill(look.card)
-                .border(1.0, look.wash(0.1))
-                .shadow(1.0, 0.0, look.wash(0.06))
+            .child(row().h(28.0).min_w(54.0).px(10.0).radius(7.0).fill(look.sidebar)
+                .border(1.0, look.border)
+                .shadow(1.0, 0.0, look.page_shadow)
                 .center()
-                .child(text(k.to_owned()).font(TextStyle::new(12.0, 600.0)).color(look.ink)))
-            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap().min_w(0.0).grow(1.0))
+                .child(text(k.to_owned()).font(TextStyle::new(12.0, 600.0)).color(look.foreground)))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted_foreground).wrap().min_w(0.0).grow(1.0))
     };
     col().key("keys").role("figure").label("Command bar shortcuts").w_full().gap(10.0)
         .child(chip("key-t", "⌘ T", "New tab: the bar opens empty"))
@@ -117,16 +117,16 @@ fn keys(look: &Look) -> El {
 fn budgets(look: &Look, bp: Bp) -> El {
     let card = |key: &str, limit: &str, what: &str| {
         let base = col().key(key.to_owned()).padding(18.0).gap(8.0)
-            .radius(14.0).fill(look.surface)
-            .border(1.0, look.wash(0.05))
+            .radius(14.0).fill(look.card)
+            .border(1.0, look.border)
             .shadow(1.0, 4.0, look.tab_shadow)
-            .child(text(limit.to_owned()).font(TextStyle::new(24.0, 500.0).lh(28.0).tracking(-0.5)).color(look.ink))
-            .child(text(what.to_owned()).font(look.small()).color(look.muted).wrap());
+            .child(text(limit.to_owned()).font(TextStyle::new(24.0, 500.0).lh(28.0).tracking(-0.5)).color(look.foreground))
+            .child(text(what.to_owned()).font(look.small()).color(look.muted_foreground).wrap());
         if bp.phone() { base.w_full() } else { base.w(0.0).min_w(0.0).grow(1.0) }
     };
     let grid = if bp.phone() { col().gap(10.0) } else { row().gap(12.0) };
     col().key("budgets").role("figure").label("Work limits").w_full().gap(12.0)
-        .child(text("Per-commit limits on the interface's work").font(TextStyle::new(12.0, 500.0)).color(look.muted).wrap().px(2.0))
+        .child(text("Per-commit limits on the interface's work").font(TextStyle::new(12.0, 500.0)).color(look.muted_foreground).wrap().px(2.0))
         .child(grid.w_full()
             .child(card("budget-idle", "0", "Redraws and calls to Chromium while you only read"))
             .child(card("budget-switch", "1", "Command to Chromium when you switch tabs"))
@@ -153,30 +153,30 @@ fn appearance(s: &State, look: &Look, bp: Bp) -> El {
     let mut swatches = row().key("appear-swatches").role("group").label("Air space colours").w_full().flex_wrap().gap(0.0).center_y();
     for (i, name) in SWATCHES.iter().enumerate() {
         let on = i == s.space_idx;
-        let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.wash(0.14));
+        let dot = el().size(20.0, 20.0).radius(10.0).fill(look.space(i)).border(1.0, look.border);
         let ring = row().size(26.0, 26.0).radius(13.0).center()
-            .border(1.5, if on { look.ink.alpha(0.75) } else { look.ink.alpha(0.0) })
+            .border(1.5, if on { look.muted_foreground } else { look.border })
             .child(dot);
         swatches = swatches.child(
             row().key(format!("swatch-{i}")).role("button").label(format!("Space colour {name}"))
                 .size(swatch_hit, swatch_hit).radius(swatch_hit / 2.0).center()
-                .cursor(Cursor::Pointer).hover(look.wash(0.05))
+                .cursor(Cursor::Pointer).hover(look.accent)
                 .on_press(move |s: &mut State| s.select_space(i))
                 .child(ring),
         );
     }
     swatches = swatches.child(
-        text("+ any #hex").key("swatch-hex").font(TextStyle::new(12.0, 400.0)).color(look.muted).ml(6.0),
+        text("+ any #hex").key("swatch-hex").font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground).ml(6.0),
     );
 
     let palette_card = col().key("appear-palette").w_full().padding(14.0).gap(8.0)
-        .radius(14.0).fill(look.surface)
-        .border(1.0, look.wash(0.05))
+        .radius(14.0).fill(look.card)
+        .border(1.0, look.border)
         .shadow(1.0, 4.0, look.tab_shadow)
         .child(row().w_full().center_y()
-            .child(text("Six space colours").font(TextStyle::new(12.5, 500.0)).color(look.ink))
+            .child(text("Six space colours").font(TextStyle::new(12.5, 500.0)).color(look.foreground))
             .child(spacer())
-            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).key("swatch-active").font(TextStyle::new(12.0, 400.0)).color(look.muted)))
+            .child(text(SWATCHES[s.space_idx % SWATCHES.len()]).key("swatch-active").font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground)))
         .child(swatches);
 
     // Four miniature Air frames for None (0%), Low (25%), Medium (45%) and High (65%).
@@ -188,26 +188,26 @@ fn appearance(s: &State, look: &Look, bp: Bp) -> El {
         let label = format!("{}{}", &name[..1].to_uppercase(), &name[1..]);
         let pct = format!("{}%", (glass * 100.0).round() as u32);
         let preview = el().w_full().h(46.0).radius(8.0).clip_rounded(8.0)
-            .border(1.0, look.wash(0.1))
+            .border(1.0, look.border)
             .child(tile_wallpaper(look, format!("tile-wall-{name}")).absolute(0.0, 0.0))
             .child(row().w_full().h_full().padding(4.0).gap(4.0).fill(tint.alpha(1.0 - glass))
                 .child(col().w(20.0).h_full().pt(2.0).gap(3.0)
-                    .child(el().w(14.0).h(3.0).radius(1.5).fill(look.wash(0.24)))
-                    .child(el().w_full().h(6.0).radius(2.5).fill(look.page))
-                    .child(el().w(12.0).h(3.0).radius(1.5).fill(look.wash(0.16))))
-                .child(el().grow(1.0).h_full().radius(5.0).fill(look.page).border(1.0, look.wash(0.06))));
+                    .child(el().w(14.0).h(3.0).radius(1.5).fill(look.selected))
+                    .child(el().w_full().h(6.0).radius(2.5).fill(look.background))
+                    .child(el().w(12.0).h(3.0).radius(1.5).fill(look.selected)))
+                .child(el().grow(1.0).h_full().radius(5.0).fill(look.background).border(1.0, look.border)));
         col().key(format!("glass-{name}")).role("button").label(format!("Transparency {label}, {pct}"))
             .w(0.0).min_w(0.0).grow(1.0)
             .padding(6.0).gap(5.0).radius(11.0)
-            .fill(look.surface)
-            .border(if on { 1.5 } else { 1.0 }, if on { look.ink.alpha(0.65) } else { look.wash(0.08) })
+            .fill(look.card)
+            .border(if on { 1.5 } else { 1.0 }, if on { look.muted_foreground } else { look.border })
             .shadow(1.0, 3.0, look.tab_shadow)
-            .cursor(Cursor::Pointer).hover(look.wash(0.03))
+            .cursor(Cursor::Pointer).hover(look.accent)
             .on_press(move |s: &mut State| s.select_glass(i))
             .child(preview)
             .child(col().w_full().gap(1.0)
-                .child(text(label).font(TextStyle::new(12.0, if on { 600.0 } else { 500.0 })).color(look.ink))
-                .child(text(pct).font(TextStyle::new(12.0, 400.0)).color(look.muted)))
+                .child(text(label).font(TextStyle::new(12.0, if on { 600.0 } else { 500.0 })).color(look.foreground))
+                .child(text(pct).font(TextStyle::new(12.0, 400.0)).color(look.muted_foreground)))
     };
 
     let pair_a = row().key("appear-pair-0").gap(8.0).child(make_tile(0)).child(make_tile(1));
@@ -246,12 +246,12 @@ pub fn features(s: &State, look: &Look, bp: Bp) -> El {
 
 pub fn footer(look: &Look, bp: Bp) -> El {
     let heading = col().key("foot-text").min_w(0.0).gap(6.0)
-        .child(text("Lointain is a preview for macOS and isn't out yet.").key("foot-h").font(look.ui_strong()).color(look.ink).wrap())
-        .child(text("Build it from source on Apple silicon macOS with scripts/run.sh, or follow progress on GitHub.").key("foot-build-p").font(look.small()).color(look.muted).wrap().max_w(480.0));
+        .child(text("Lointain is a preview for macOS and isn't out yet.").key("foot-h").font(look.ui_strong()).color(look.foreground).wrap())
+        .child(text("Build it from source on Apple silicon macOS with scripts/run.sh, or follow progress on GitHub.").key("foot-build-p").font(look.small()).color(look.muted_foreground).wrap().max_w(480.0));
     let cta = button("foot-github", "Build from source", REPO, Button::Primary, look);
     let body = if bp.phone() { col().gap(20.0) } else { row().justify_between().items_center().gap(32.0) };
     let note = text("This page is a Rune app too. What you read before it loads is the same app, written out as HTML.")
-        .key("foot-p").font(look.small()).color(look.muted).wrap().max_w(440.0);
+        .key("foot-p").font(look.small()).color(look.muted_foreground).wrap().max_w(440.0);
     let links = row().key("foot-links").gap(20.0).center_y()
         .child(link("foot-source", "Source", REPO, look))
         .child(link("foot-rune", "Rune", RUNE, look));

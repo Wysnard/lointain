@@ -555,9 +555,9 @@ struct Palette {
 
 fn palette(l: &Look) -> Palette {
     Palette {
-        paper: if l.dark { l.popover } else { l.card },
+        paper: l.card,
         // Thin in the dark, so that the letters on a tile keep >= 4.5:1.
-        wash: l.foreground.alpha(if l.deep { 0.012 } else if l.dark { 0.035 } else { 0.055 }),
+        wash: l.muted,
         line: l.border,
         bar: file_mark(l),
         coral: l.failed,
@@ -676,7 +676,7 @@ pub fn view(s: &State, l: &Look, win_h: f32, budget: f32, reduced_motion: bool) 
                 let bar = if lead.total > 0 {
                     el().h_full().w_frac(frac).radius(1.5).fill(pal.bar)
                 } else {
-                    el().h_full().w(20.0).radius(1.5).fill(pal.bar.alpha(0.6))
+                    el().h_full().w(20.0).radius(1.5).fill(pal.bar).opacity(0.6)
                 };
                 body = body.child(
                     el().key(format!("download-track-{}", lead.id))
@@ -853,7 +853,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         .fill(pal.wash)
         .shrink_by(0.0)
         .child(tile_icon)
-        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(l.night_or(pal.bar, l.command_tone().ink)));
+        .child(text(kind(&i.name)).font(l.font(8.0, 650.0).tracking(0.2)).color(if l.deep { l.command_tone().ink } else { pal.bar }));
 
     let path = i.path.clone();
     let close = IconButton::new(l, if going { &icons::CANCEL_CIRCLE } else { &icons::CLOSE }, if going { "Cancel download" } else { "Dismiss" }).small().press(move |s: &mut State, tx: &mut rune::Tx| {
@@ -963,7 +963,7 @@ fn download_row(s: &State, l: &Look, pal: &Palette, i: &Item, reduced_motion: bo
         let bar = if i.total > 0 {
             el().h_full().w_frac(frac).radius(2.0).fill(pal.bar)
         } else {
-            el().h_full().w(24.0).radius(2.0).fill(pal.bar.alpha(0.6))
+            el().h_full().w(24.0).radius(2.0).fill(pal.bar).opacity(0.6)
         };
         body = body.child(el().key(format!("download-track-{id}")).w_full().h(3.0).mt(5.0).radius(2.0).fill(pal.wash).child(bar));
     }

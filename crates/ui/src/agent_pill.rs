@@ -260,7 +260,7 @@ impl<'a> AgentCard<'a> {
     pub fn choice(&self, title: &str, detail: &str, mark: El, selected: bool) -> El {
         let l = self.l;
         let r = ResultRow::new(l, title).selected(selected).ink(colors(l).ink).height(38.0);
-        beside_field(r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).hover_fill(l.night_or(l.foreground.alpha(0.05), l.wash(0.05)))).build()
+        beside_field(r.face([r.lead(mark), r.words(detail)]).radius(bar::row_radius(RADIUS)).hover_fill(l.accent)).build()
     }
 
     /// What typing here does, for its empty field.
@@ -276,7 +276,7 @@ impl<'a> AgentCard<'a> {
     /// Where you type. The caller adds its key, what it edits and what its keys do.
     pub fn field(&self, typed: &TextEdit, placeholder: &'static str) -> El {
         let (l, c) = (self.l, colors(self.l));
-        text_input(typed, l.font(14.0, 450.0)).label(placeholder).placeholder(placeholder, c.muted).color(c.ink).caret(l.primary, l.primary.alpha(0.3))
+        text_input(typed, l.font(14.0, 450.0)).label(placeholder).placeholder(placeholder, c.muted).color(c.ink).caret(l.primary, l.caret_trail())
             .single_line().grow(1.0).min_w(0.0).h(30.0).align_y(Align::Center)
     }
 
@@ -290,7 +290,7 @@ impl<'a> AgentCard<'a> {
             IconButton::new(l, &icons::ARROW_UP, "Send message").variant(Variant::Primary)
                 .disabled(disabled).press(send).key("agent-send").radius(IconButton::SIDE / 2.0).help("Send message")
         };
-        let edge = if self.typing { l.primary.alpha(0.48) } else { colors(l).edge };
+        let edge = if self.typing { l.ring } else { colors(l).edge };
         let input = row().w_full().h(40.0).pl(12.0).pr(6.0).gap(8.0).center_y()
             .fill(l.card).border(1.0, edge).radius(11.0).child(field).child(button);
         col().w_full().h(50.0).px(10.0).child(input)

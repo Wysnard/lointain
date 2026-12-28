@@ -31,31 +31,6 @@ pub fn agent_h(lines: usize) -> f32 {
 /// The height of the buttons for the tab on screen.
 pub const HERE_H: f32 = crate::button::Size::Medium.height();
 
-/// Subtle hairline used inside the command bar (header bottom, section dividers).
-pub fn line(l: &Look) -> Color {
-    if l.dark { l.border } else { l.foreground.alpha(0.07) }
-}
-
-/// Soft slate-charcoal tint for neutral bar icons on Air light, matching the refined palette.
-pub fn icon_ink(l: &Look) -> Color {
-    if l.dark { l.muted_foreground } else { l.foreground.alpha(0.75) }
-}
-
-/// Lighter secondary metadata colour for result subtitles and counts, keeping >= 4.5:1 WCAG AA
-/// contrast on both unselected and selected rows in Air and Private Night.
-pub fn meta(l: &Look, selected: bool) -> Color {
-    if l.dark {
-        if selected || l.deep { l.muted_foreground } else { l.muted_foreground.alpha(0.86) }
-    } else {
-        l.muted_foreground.alpha(0.92)
-    }
-}
-
-/// Selected row wash: quiet soft ink tint (`#17171710` on Air light, subtle lift on dark).
-pub fn selected_wash(l: &Look) -> Color {
-    if l.dark { l.wash(0.085) } else { l.foreground.alpha(0.063) }
-}
-
 /// A result row's corner radius under a bar of radius `bar_radius`.
 pub fn row_radius(bar_radius: f32) -> f32 {
     (bar_radius - 6.0).max(4.0)
@@ -65,11 +40,7 @@ pub fn row_radius(bar_radius: f32) -> f32 {
 
 /// The cap's fill, rim and ink at rest.
 fn cap_colors(l: &Look) -> (Color, Color, Color) {
-    if l.dark {
-        (l.wash(0.08), l.border, l.muted_foreground)
-    } else {
-        (l.gloss.alpha(0.76), l.foreground.alpha(0.13), l.foreground.alpha(0.80))
-    }
+    (l.raised_quiet, l.border, l.muted_foreground)
 }
 
 fn cap(bg: Color, border: Color, child: El) -> El {
@@ -100,7 +71,7 @@ pub fn key_cap(l: &Look, keys: &str) -> El {
 pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
     let (bg, border, ink) = if danger {
         let dt = l.danger_tone();
-        (if l.dark { dt.fill } else { l.gloss.alpha(0.80) }, dt.border, dt.ink)
+        (dt.fill, dt.border, dt.ink)
     } else {
         cap_colors(l)
     };
@@ -118,7 +89,7 @@ pub fn return_cap(l: &Look, danger: bool, chord: Option<&str>) -> El {
 /// reads as the command's own shortcut, which is a key cap. `lit` while ⌘ is held: the digit is
 /// all that is left to press.
 pub fn row_number(l: &Look, n: usize, lit: bool) -> El {
-    let (weight, ink) = if lit { (650.0, l.foreground) } else { (450.0, meta(l, false)) };
+    let (weight, ink) = if lit { (650.0, l.foreground) } else { (450.0, l.quiet) };
     row().w(22.0).shrink_by(0.0).center_y().child(text(format!("⌘{n}")).font(l.font(11.5, weight).features("'tnum' 1")).color(ink))
 }
 
@@ -202,13 +173,7 @@ impl<'a> CommandBar<'a> {
         let l = self.l;
         let r = l.t.radius.bar;
         let blur = self.glass != Glass::Opaque;
-        let fill = if !blur {
-            l.card
-        } else if l.dark {
-            l.card.alpha(0.88)
-        } else {
-            l.card.alpha(0.86)
-        };
+        let fill = if blur { l.glass(l.card) } else { l.card };
         // Quiet: no mode stripe; the selected row and its verb say what Return does.
         let mut content = col().w_full().fill(fill);
         let mut foot = self.foot;
@@ -220,7 +185,7 @@ impl<'a> CommandBar<'a> {
             foot = foot.map(|f| f.corners([0.0, 0.0, r, r]));
         }
         if let Some(head) = self.head {
-            content = content.child(head.key("bar-head")).child(el().key("bar-sep").w_full().h(1.0).fill(line(l)));
+            content = content.child(head.key("bar-head")).child(el().key("bar-sep").w_full().h(1.0).fill(l.border));
         }
         if let Some(list) = self.list {
             content = content.child(list.key("bar-list"));
@@ -335,7 +300,7 @@ impl<'a> BarParts<'a> {
         let ink = match (self.danger, l.dark) {
             (true, _) => l.danger_tone().ink,
             (false, true) => l.primary,
-            (false, false) => icon_ink(l),
+            (false, false) => l.muted_foreground,
         };
         icon(glyph, 20.0).color(ink).shrink_by(0.0)
     }
@@ -357,7 +322,7 @@ impl<'a> BarParts<'a> {
             .placeholder(placeholder, l.muted_foreground)
             .placeholder_font(if self.scoped { l.font(15.5, 450.0) } else { font })
             .color(l.foreground)
-            .caret(caret, caret.alpha(0.3))
+            .caret(caret, l.caret_trail())
             .w_full()
             .h(HEAD_H)
             .align_y(rune::Align::Center)
@@ -378,14 +343,14 @@ impl<'a> BarParts<'a> {
     /// What the rows under it are: "Tabs", drawn in capitals.
     pub fn heading(&self, words: &str) -> El {
         let l = self.l;
-        let words = text(words.to_uppercase()).font(l.font(10.0, 600.0).tracking(0.9)).color(meta(l, false));
+        let words = text(words.to_uppercase()).font(l.font(10.0, 600.0).tracking(0.9)).color(l.quiet);
         row().w_full().h(self.spacing().heading).px(12.0).center_y().child(words)
     }
 
     /// The hairline over every group but the first.
     pub fn divider(&self) -> El {
         let (above, below) = self.spacing().rule;
-        el().w_full().h(1.0).mt(above).mb(below).fill(line(self.l))
+        el().w_full().h(1.0).mt(above).mb(below).fill(self.l.border)
     }
 }
 
@@ -408,7 +373,7 @@ pub fn field_slot(field: El, completion: Option<El>) -> El {
 
 /// How many rows there are, at the end of the line: "8 results".
 pub fn count(l: &Look, words: impl Into<String>) -> El {
-    text(words.into()).font(l.font(12.0, 400.0)).color(meta(l, false)).shrink_by(0.0)
+    text(words.into()).font(l.font(12.0, 400.0)).color(l.quiet).shrink_by(0.0)
 }
 
 /// Where the choice opens when it is not a new tab: "Beside this tab".
@@ -420,7 +385,7 @@ pub fn place_badge(l: &Look, glyph: &'static Icon, words: &str) -> El {
         .gap(6.0)
         .center_y()
         .radius(6.0)
-        .fill(l.primary.alpha(if l.deep { 0.06 } else { 0.18 }))
+        .fill(l.tint_lit(l.primary))
         .child(icon(glyph, 12.0).color(l.primary))
         .child(text(words.to_string()).font(l.font(11.0, 650.0)).color(l.primary))
 }
@@ -447,7 +412,7 @@ fn scope_chip(l: &Look, tone: ModeTone, lead: ScopeLead, name: &str) -> El {
     };
     let leaves = |mark: El| {
         let cross = icon(&icons::CLOSE, 12.0).color(l.muted_foreground).shrink_by(0.0);
-        beside_field(chip(12.0, 7.0).hover_fill(l.foreground.alpha(0.11)).cursor(Cursor::Pointer).child(mark).child(words()).child(cross)).build()
+        beside_field(chip(12.0, 7.0).hover_fill(l.accent).cursor(Cursor::Pointer).child(mark).child(words()).child(cross)).build()
     };
     match lead {
         ScopeLead::Dot(c) => leaves(el().size(10.0, 10.0).radius(5.0).shrink_by(0.0).fill(c).border(1.0, l.border)),
@@ -458,7 +423,7 @@ fn scope_chip(l: &Look, tone: ModeTone, lead: ScopeLead, name: &str) -> El {
             if carried { c.child(rule()).child(words()) } else { c }
         }
         ScopeLead::Search(mark) => {
-            let c = chip(999.0, 6.0).label(format!("Scope: Search {name}")).child(icon(&icons::SEARCH, 14.0).color(tone.ink.alpha(0.84))).child(rule());
+            let c = chip(999.0, 6.0).label(format!("Scope: Search {name}")).child(icon(&icons::SEARCH, 14.0).color(tone.ink)).child(rule());
             c.child(mark.unwrap_or_else(words))
         }
     }
@@ -482,15 +447,15 @@ pub fn empty(l: &Look, words: impl Into<String>) -> El {
 }
 
 /// The fine 2pt mark flush at the selected row's leading edge, on a row `h` tall.
-pub fn marker(l: &Look, ink: Color, h: f32) -> El {
-    el().key("row-marker").absolute(0.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(if l.dark { ink } else { ink.alpha(0.95) })
+pub fn marker(ink: Color, h: f32) -> El {
+    el().key("row-marker").absolute(0.0, (h - 16.0) / 2.0).size(2.0, 16.0).radius(1.0).fill(ink)
 }
 
 // ---- The agent's line and the foot --------------------------------------------------------------
 
 /// The lines for the person's agent, under the rows.
 pub fn agent_strip(l: &Look, lines: Vec<El>) -> El {
-    let strip = col().w_full().h(agent_h(lines.len())).px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], line(l));
+    let strip = col().w_full().h(agent_h(lines.len())).px(8.0).justify_center().border_sides([1.0, 0.0, 0.0, 0.0], l.border);
     lines.into_iter().fold(strip, |s, e| s.child(e))
 }
 
@@ -498,7 +463,7 @@ pub fn agent_strip(l: &Look, lines: Vec<El>) -> El {
 /// so it has no number, and it is `lit` only while ⌥ is held.
 pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &str, lit: bool) -> El {
     let title = text(name.to_string()).font(l.font(13.5, 580.0)).color(l.foreground).min_w(0.0).truncate();
-    let detail = detail.filter(|d| !d.is_empty()).map(|d| text(d.to_string()).font(l.font(12.0, 400.0)).color(meta(l, lit)).truncate());
+    let detail = detail.filter(|d| !d.is_empty()).map(|d| text(d.to_string()).font(l.font(12.0, 400.0)).color(l.quiet).truncate());
     let h = AGENT_H - 9.0;
     let button = row()
         .w_full()
@@ -509,17 +474,16 @@ pub fn agent_line(l: &Look, mark: El, name: &str, detail: Option<&str>, keys: &s
         .gap(12.0)
         .center_y()
         .radius(9.0)
-        .hover_fill(if l.dark { l.wash(0.12) } else { l.foreground.alpha(0.085) })
+        .hover_fill(l.accent)
         .cursor(Cursor::Pointer)
         .child(lead_slot(mark, 20.0))
         .child(one_line(if detail.is_some() { title.shrink_by(0.0) } else { title }, detail));
     let button = if keys.is_empty() { button } else { button.shortcut_hint(keys.to_string()).child(key_cap(l, keys)) };
-    let button = if lit { button.fill(selected_wash(l)).child(marker(l, l.primary, h)) } else { button };
+    let button = if lit { button.fill(l.accent).child(marker(l.primary, h)) } else { button };
     beside_field(button).label(name).build()
 }
 
 /// The line at the bottom that says what the keys do now: `hint`s, with the way out at its end.
 pub fn foot(l: &Look) -> El {
-    let (fill, edge) = if l.deep { (0.012, l.border) } else if l.dark { (0.035, l.border) } else { (0.025, l.foreground.alpha(0.055)) };
-    row().w_full().h(FOOT_H).px(16.0).gap(16.0).center_y().fill(l.foreground.alpha(fill)).border_sides([1.0, 0.0, 0.0, 0.0], edge)
+    row().w_full().h(FOOT_H).px(16.0).gap(16.0).center_y().fill(l.muted).border_sides([1.0, 0.0, 0.0, 0.0], l.border)
 }

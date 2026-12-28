@@ -238,12 +238,6 @@ impl Theme {
         }
     }
 
-    /// How solid the fill of what is on is, for the strength a view asks for: a little more than a wash,
-    /// because its words are in the ink itself.
-    pub fn lift(&self, strength: f32) -> f32 {
-        strength * (self.scheme().overlay * 1.25).min(1.0)
-    }
-
     /// Everything a Space of this colour is drawn with.
     pub fn palette(&self, space: Rgba) -> Palette {
         let mut p = derive::derive(&self.inputs, self.mode, space);
@@ -392,9 +386,10 @@ mod tests {
         let word = |after: &str| !after.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-');
         let used = |what: &str| drawn.match_indices(what).any(|(i, w)| word(&drawn[i + w.len()..]));
         for (name, _) in Theme::default_theme().colors.named() {
-            // The shadows' own colour and the bar's three modes are read under other names.
+            // The shadows' own colour, the calm blue and the bar's three modes are read under other names.
             let by = match name {
                 "shade" => ".shadow_float".to_string(),
+                "calm" => ".ring".to_string(),
                 "query" | "command" | "danger" => format!(".{name}_tone()"),
                 _ => format!(".{name}"),
             };

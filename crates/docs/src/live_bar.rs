@@ -696,7 +696,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                     }
                     continue;
                 }
-                let ink = if destroys(it) { l.danger_tone().ink } else { bar::icon_ink(l) };
+                let ink = if destroys(it) { l.danger_tone().ink } else { l.muted_foreground };
                 let mark = match it.target {
                     Target::Space(id) => space_dot(l, id, 11.0),
                     _ => icon(glyph_of(it), 16.0).color(ink),
@@ -730,7 +730,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
                 if on {
                     does = it.action_label;
                 }
-                let ink = if it.danger { l.danger_tone().ink } else { bar::icon_ink(l) };
+                let ink = if it.danger { l.danger_tone().ink } else { l.muted_foreground };
                 let mark = match &it.target {
                     FollowupTarget::Space(id) if !matches!(b.scope, Some(BarScope::Space(_))) => space_dot(l, *id, 12.0),
                     FollowupTarget::Space(_) => icon(&icons::CHEVRON_RIGHT, 16.0).color(ink),
@@ -793,7 +793,7 @@ pub fn view(b: &LiveBar, l: &Look, w: Width) -> El {
     let mut card = CommandBar::new(l).head(head).list(list).foot(foot);
     if !scoped {
         let words = b.typed.text.trim();
-        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(bar::icon_ink(l)), "Ask your agent", b.agent.then_some(words), if phone { "" } else if b.asking { "↵" } else { "⌥↵" }, b.agent);
+        let line = bar::agent_line(l, icon(&icons::SPARK, 16.0).color(l.muted_foreground), "Ask your agent", b.agent.then_some(words), if phone { "" } else if b.asking { "↵" } else { "⌥↵" }, b.agent);
         card = card.agent(bar::agent_strip(l, vec![line.key("live-agent").on_press(|s: &mut Docs, tx: &mut Tx| {
             let b = bar_of(s);
             (b.agent, b.asking) = (true, b.typed.text.trim().is_empty());

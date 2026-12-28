@@ -47,7 +47,7 @@ fn grid(w: Width, cards: Vec<El>) -> El {
 
 /// A line of a list: what it is, a sample, and what is known about it.
 fn line(l: &Look, key: String, body: El) -> El {
-    col().key(key).w_full().child(body.py(14.0)).child(el().w_full().h(1.0).fill(l.wash(0.10)).a11y_hidden())
+    col().key(key).w_full().child(body.py(14.0)).child(el().w_full().h(1.0).fill(l.secondary).a11y_hidden())
 }
 
 // ---- Horizon ------------------------------------------------------------------------------------
@@ -55,7 +55,7 @@ fn line(l: &Look, key: String, body: El) -> El {
 pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     use lointain_ui::horizon::{self, PLACES};
     let part = |key: &str, shown: El, n: &str, about: &str| {
-        let shown = row().w_full().h(150.0).center().radius(10.0).fill(l.wash(0.04)).mb(8.0).child(shown);
+        let shown = row().w_full().h(150.0).center().radius(10.0).fill(l.muted).mb(8.0).child(shown);
         col().key(format!("part-{key}")).gap(3.0).child(shown).child(name(l, n)).child(small(l, about))
     };
     // The far landscape stays on the website and in the welcome, so here it is only its two ends.
@@ -107,7 +107,7 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
 
 fn swatch(l: &Look, key: &str, title: &str, fill: Color, about: String) -> El {
     col().key(format!("colour-{key}")).gap(3.0)
-        .child(el().w_full().h(64.0).radius(10.0).fill(fill).border(1.0, l.wash(0.14)).mb(6.0))
+        .child(el().w_full().h(64.0).radius(10.0).fill(fill).border(1.0, l.border).mb(6.0))
         .child(name(l, title))
         .child(small(l, about))
 }
@@ -118,7 +118,7 @@ pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let colors = if s.night { t.colors.clone() } else { t.palette(picked).colors };
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.background), l.background));
     let what = |name: &str| match name {
-        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
+        "foreground" | "muted_foreground" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
         _ => Colors::about(name).into(),
     };
     // Private Night is always dark. Air in the light says what it is in the dark too.
@@ -163,7 +163,7 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
     let corner = |n: &str, r: f32, about: &str| {
         col().key(format!("corner-{n}")).gap(3.0)
-            .child(el().w_full().h(64.0).radius(r).fill(l.wash(0.05)).border(1.0, l.wash(0.22)).mb(6.0))
+            .child(el().w_full().h(64.0).radius(r).fill(l.muted).border(1.0, l.border).mb(6.0))
             .child(name(l, format!("{r} pt")))
             .child(small(l, about.to_string()))
     };
@@ -182,7 +182,7 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
         ("A row in a menu", menu::ROW_H, "And in a dropdown"),
         ("A tab", t.layout.row_height, "[layout] row_height"),
     ] {
-        let mark = el().size(6.0, h).radius(3.0).fill(l.foreground.alpha(0.55)).shrink_by(0.0);
+        let mark = el().size(6.0, h).radius(3.0).fill(l.muted_foreground).shrink_by(0.0);
         heights = heights.child(line(l, format!("height-{h}"), row().w_full().gap(18.0).center_y()
             .child(row().w(12.0).child(mark))
             .child(col().w(0.0).grow(1.0).min_w(0.0).gap(2.0).child(name(l, n)).child(small(l, about)))
@@ -191,7 +191,7 @@ pub fn shape(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let lifted = |key: &str, n: &str, about: &str, shade: Option<(f32, f32, Color)>| {
         use lointain_ui::Edges;
         col().key(format!("lift-{key}")).gap(3.0)
-            .child(el().w_full().h(64.0).radius(12.0).fill(l.card).border(1.0, l.wash(0.10)).shade(shade).mb(20.0))
+            .child(el().w_full().h(64.0).radius(12.0).fill(l.card).border(1.0, l.border).shade(shade).mb(20.0))
             .child(name(l, n))
             .child(small(l, about.to_string()))
     };
@@ -220,8 +220,8 @@ pub fn icons(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
             .gap(10.0)
             .center()
             .radius(10.0)
-            .border(1.0, l.wash(0.12))
-            .hover_fill(l.wash(0.05))
+            .border(1.0, l.border)
+            .hover_fill(l.accent)
             .on_press(move |_: &mut Docs, tx: &mut Tx| tx.copy_then(format!("icons::{n}"), move |s: &mut Docs, done, _| s.copied = done.is_ok().then_some(n)))
             .child(icon(glyph, 20.0).color(l.foreground))
             .child(text(words).font(l.font(11.5, 450.0)).color(l.muted_foreground).truncate().max_w(130.0))

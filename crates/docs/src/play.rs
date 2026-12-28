@@ -19,7 +19,6 @@ use lointain_ui::notice::Notice;
 use lointain_ui::pin_tile::PinTile;
 use lointain_ui::popover::Popover;
 use lointain_ui::result_row::ResultRow;
-use lointain_ui::sidebar;
 use lointain_ui::space_dot::{self, SPACE_SIDE, SpaceDot};
 use lointain_ui::tab_row::TabRow;
 use lointain_ui::window_buttons::WindowButtons;
@@ -777,7 +776,7 @@ pub fn tab_row(s: &Docs, l: &Look) -> Shown {
     // On screen to begin with. A tab on screen is never asleep.
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
     let line = TabRow::new(l).active(on).asleep(asleep).kept(p.icon);
-    let glyph = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+    let glyph = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
     let end = if p.keys { line.number("⌘3") } else { line.close().map(|b| b.label("Close tab")) };
     let state = chain("let row = TabRow::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.icon, ".kept(true)")]);
     let last = if p.keys { "row.number(\"⌘3\")" } else { "row.close()" };
@@ -804,7 +803,7 @@ pub fn folder(s: &Docs, l: &Look) -> Shown {
     let under = p.open.then(|| {
         let tab = |title: &str| {
             let row = TabRow::new(l);
-            lointain_ui::tab_row::cell(row.view([row.title(icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l)), title)]), false, true)
+            lointain_ui::tab_row::cell(row.view([row.title(icon(&icons::GLOBE, 16.0).color(l.muted_foreground), title)]), false, true)
         };
         line.tabs(vec![tab("Trains"), tab("Huts")])
     });
@@ -826,7 +825,7 @@ pub fn tile(s: &Docs, l: &Look) -> Shown {
     let p = &s.play;
     let (on, asleep) = (!p.on && !p.disabled, p.disabled);
     let tile = PinTile::new(l).active(on).asleep(asleep).pointed(p.open);
-    let glyph = tile.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)));
+    let glyph = tile.icon(icon(&icons::GLOBE, 20.0).color(l.muted_foreground));
     let state = chain("let tile = PinTile::new(l)".into(), &[(on, ".active(true)"), (asleep, ".asleep(true)"), (p.open, ".pointed(true)")]);
     Shown {
         live: tile.view([glyph, p.keys.then(|| tile.number("⌘1")).flatten(), tile.close().map(|b| b.label("Close tab"))]).key("play-live").w(72.0),
@@ -906,11 +905,11 @@ pub fn result_row(s: &Docs, l: &Look) -> Shown {
     let (words, detail, verb, glyph, code) = if p.danger {
         ("Delete this Space", "Its tabs go with it", "Run command", &icons::TRASH, "icon(&icons::TRASH, 16.0).color(l.danger_tone().ink)")
     } else {
-        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, "icon(&icons::GLOBE, 16.0).color(bar::icon_ink(l))")
+        ("Rust async book", "rust-lang.github.io", "Switch", &icons::GLOBE, "icon(&icons::GLOBE, 16.0).color(l.muted_foreground)")
     };
     // Off by default here, on by default in a bar: Return needs a row to run.
     let selected = !p.on;
-    let ink = if p.danger { l.danger_tone().ink } else { bar::icon_ink(l) };
+    let ink = if p.danger { l.danger_tone().ink } else { l.muted_foreground };
     let r = ResultRow::new(l, words).selected(selected).danger(p.danger).two_lines(p.many).number(Some(3));
     let keys = if p.keys { "⇧⌘K" } else { "" };
     let live = r.view([r.lead(icon(glyph, 16.0).color(ink)), r.words(detail), r.keys(keys), r.digit(), r.action(verb, None)]);

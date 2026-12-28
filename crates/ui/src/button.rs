@@ -94,13 +94,10 @@ pub fn colors(l: &Look, variant: Variant, danger: bool) -> Colors {
         Variant::Primary if danger => {
             Colors { fill: l.destructive, hover: l.destructive_hover, ink: l.on_dark }
         }
-        Variant::Primary => Colors { fill: l.primary, hover: mix_oklab(l.primary, l.card, 0.12), ink: l.on_fill(l.primary) },
-        Variant::Secondary => {
-            // Red words need a fainter wash behind them on dark.
-            let (rest, hover) = if !l.dark { (0.06, 0.11) } else if l.deep { (0.045, 0.085) } else if danger { (0.07, 0.12) } else { (0.10, 0.16) };
-            Colors { fill: red.alpha(rest), hover: red.alpha(hover), ink: red }
-        }
-        Variant::Quiet => Colors { fill: Color::TRANSPARENT, hover: red.alpha(if l.dark { 0.10 } else { 0.06 }), ink: red },
+        Variant::Primary => Colors { fill: l.primary, hover: mix_oklab(l.primary, l.card, 0.12), ink: l.primary_foreground },
+        Variant::Secondary if danger => Colors { fill: l.secondary, hover: l.tint(red), ink: red },
+        Variant::Secondary => Colors { fill: l.secondary, hover: l.selected, ink: red },
+        Variant::Quiet => Colors { fill: Color::TRANSPARENT, hover: if danger { l.tint(red) } else { l.accent }, ink: red },
     }
 }
 
@@ -228,7 +225,7 @@ impl<'a> Button<'a> {
         b = b.children(self.mark);
         b = b.child(text(self.words).font(l.font(size.text(), if self.selected { 600.0 } else { 550.0 })).color(c.ink).truncate().min_w(0.0));
         if !self.keys.is_empty() {
-            b = b.child(text(self.keys).font(l.font(size.text() - 1.0, 450.0)).color(crate::bar::meta(l, false)).shrink_by(0.0));
+            b = b.child(text(self.keys).font(l.font(size.text() - 1.0, 450.0)).color(l.quiet).shrink_by(0.0));
         }
         if let Some(g) = self.trail {
             b = b.child(glyph(g));
@@ -313,7 +310,7 @@ impl<'a> IconButton<'a> {
         let (rest, lit) = match self.variant {
             Variant::Primary => (c.ink, c.ink),
             _ if self.open => (l.foreground, c.ink),
-            _ => (if l.dark { l.foreground.alpha(0.82) } else { crate::sidebar::icon_ink(l) }, c.ink),
+            _ => (l.muted_foreground, c.ink),
         };
         let (side, size) = if self.small { (Self::SMALL, 12.0) } else { (Self::SIDE, 16.0) };
         let control = l.t.radius.control;

@@ -149,7 +149,7 @@ fn tab_row() -> Story<Shown> {
         let state = s.pick(&FILL);
         let active = state == 1;
         let line = TabRow::new(l).active(active).chosen(state == 2).previewed(state == 3).asleep(s.on(&NO_PAGE) && !active).has_keys(s.on(&KEYS_ON));
-        let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+        let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
         let r = line.view([line.title(icon, s.title), line.close()]);
         on(l.sidebar, s.knobs.get(&WIDTH), r)
     })
@@ -186,7 +186,7 @@ fn folder() -> Story<Shown> {
 
         let page = |title: &&str| {
             let tab = TabRow::new(l);
-            let icon = icon(&icons::GLOBE, 16.0).color(sidebar::icon_ink(l));
+            let icon = icon(&icons::GLOBE, 16.0).color(l.muted_foreground);
             tab_row::cell(tab.view([tab.title(icon, *title)]), false, true)
         };
         let block = col().w_full().child(tab_row::cell(header, false, false));
@@ -224,7 +224,7 @@ fn tile() -> Story<Shown> {
     story("Lists/Tile", "", GROUPS, |s, l| {
         let state = s.pick(&TILE);
         let look = PinTile::new(l).active(state == 1).chosen(state == 2).asleep(state == 3).has_keys(s.on(&KEYS_ON)).private(l.dark && !l.deep);
-        let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(sidebar::icon_ink(l)))]);
+        let tile = look.view([look.icon(icon(&icons::GLOBE, 20.0).color(l.muted_foreground))]);
         on(l.sidebar, 72.0, tile)
     })
     .variant("At rest", |_| {})
@@ -243,7 +243,7 @@ fn result_row() -> Story<Shown> {
     const GROUPS: &[Group] = &[Group::new("Result row", "result-row", &[SELECTED, DANGER, BAR_W]), AROUND];
     story("Lists/Result row", "Rust async book", GROUPS, |s, l| {
         let (selected, danger) = (s.on(&SELECTED), s.on(&DANGER));
-        let tint = if danger { l.danger_tone().ink } else { bar::icon_ink(l) };
+        let tint = if danger { l.danger_tone().ink } else { l.muted_foreground };
         let (glyph, title, detail, verb) = if danger { (&icons::TRASH, "Delete space", "", "Run command") } else { (&icons::GLOBE, s.title, "rust-lang.github.io", "Switch") };
         let r = ResultRow::new(l, title).selected(selected).danger(danger).number(Some(3));
         let r = r.view([r.lead(icon(glyph, 16.0).color(tint)), r.words(detail), r.digit(), r.action(verb, None)]);

@@ -52,7 +52,7 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
         let start = plain.len();
         plain.push_str(part);
         if i % 2 == 1 {
-            spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).color(l.foreground).bg(l.foreground.alpha(0.08), 3.0));
+            spans.push(Span::new(start, plain.len()).mono().size(size - 1.5).color(l.foreground).bg(l.accent, 3.0));
         }
     }
     rich(plain, spans).font(l.font(size, 400.0).lh((size * 1.6).round())).color(ink).wrap().selectable(true)
@@ -62,12 +62,12 @@ pub fn prose(l: &Look, words: &str, size: f32, ink: Color) -> El {
 const SHORT: usize = 5;
 
 fn rule(l: &Look) -> El {
-    el().w_full().h(1.0).fill(l.foreground.alpha(0.13)).a11y_hidden()
+    el().w_full().h(1.0).fill(l.selected).a11y_hidden()
 }
 
 /// A thin outline around an example, and nothing behind it: the page's own colour is inside too.
 pub fn frame(l: &Look, name: &str, parts: Vec<El>) -> El {
-    let mut f = col().key(format!("{name}-frame")).w_full().min_w(0.0).radius(12.0).clip_rounded(12.0).border(1.0, l.foreground.alpha(if l.dark { 0.19 } else { 0.14 }));
+    let mut f = col().key(format!("{name}-frame")).w_full().min_w(0.0).radius(12.0).clip_rounded(12.0).border(1.0, l.border);
     for (i, part) in parts.into_iter().enumerate() {
         if i > 0 {
             f = f.child(rule(l));
@@ -99,7 +99,7 @@ pub fn listing(s: &Docs, l: &Look, name: &'static str, code: String, lit: Option
         None if !crate::web::is_static_export() => block.fold(SHORT, s.code.contains(name), move |s: &mut Docs, _| s.unfold(name)),
         None => block,
     };
-    block.view().fill(l.scrim.alpha(if l.dark { 0.26 } else { 0.04 }))
+    block.view().fill(l.muted)
 }
 
 /// The live component with the code that makes it, in one frame.

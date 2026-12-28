@@ -75,7 +75,7 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let close = if number.is_some() { None } else { line.close() };
     let close = close.map(|b| b.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)));
     let end = if close.is_some() { 3.0 } else { 7.0 };
-    let r = line.view([title, number.and_then(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, crate::split::focus_ring_color(l));
+    let r = line.view([title, number.and_then(|keys| line.number(&keys)), close]).pr(end).focus_ring(2.0, 0.0, l.ring);
     let mut r = opens_tab(s, r, id).label(row_label);
     if chosen {
         r = r.on_layout(move |s: &mut State, rect: [f32; 4]| {
@@ -249,7 +249,7 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     }
     if dragging == Some(id) {
         // Its place stays, faint, so the list does not jump while the tab is lifted.
-        r = r.opacity(0.4).fill(l.wash(0.04));
+        r = r.opacity(0.4).fill(l.muted);
     } else if s.is_in_drag_selection(id) {
         // Dim every selected source tab in place during a multi-tab drag (`.moving .selected`).
         r = r.opacity(0.53);

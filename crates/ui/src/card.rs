@@ -4,7 +4,6 @@
 use rune::{El, Icon, col, el, icon, row, text};
 
 use crate::Look;
-use crate::inputs::{muted_fg, quiet_line};
 
 // ---- Card ---------------------------------------------------------------------------------------
 
@@ -81,7 +80,7 @@ impl<'a> Card<'a> {
         let r = l.t.radius.control + if self.inset { 0.0 } else { 4.0 };
         let red = l.danger_ink;
         let (fill, edge) = if self.error {
-            (red.alpha(if l.deep { 0.08 } else if l.dark { 0.14 } else { 0.08 }), red.alpha(if l.dark { 0.45 } else { 0.35 }))
+            (l.tint(red), l.tint_edge(red))
         } else {
             (if self.inset { l.background } else { l.card }, l.border)
         };
@@ -103,7 +102,7 @@ pub fn heading(l: &Look, words: impl Into<String>) -> El {
 
 /// A quiet line across, between two things in one card or page.
 pub fn hairline(l: &Look) -> El {
-    el().w_full().h(1.0).fill(quiet_line(l))
+    el().w_full().h(1.0).fill(l.border)
 }
 
 /// `items` with a line between each two, and none before the first or after the last.
@@ -152,7 +151,7 @@ impl<'a> ControlRow<'a> {
         let font = if self.note.is_some() { l.font(13.0, 550.0) } else { l.body() };
         let mut words = col().min_w(0.0).gap(2.0).child(text(self.title).font(font).color(l.foreground).wrap());
         if let Some(note) = self.note {
-            words = words.child(text(note).font(l.small()).color(muted_fg(l)).wrap());
+            words = words.child(text(note).font(l.small()).color(l.muted_foreground).wrap());
         }
         if self.stacked {
             col().w_full().min_w(0.0).gap(8.0).child(words.w_full()).child(control)
@@ -210,11 +209,11 @@ impl<'a> EmptyState<'a> {
         let (gap, glyph, title, words) = if compact { (6.0, 22.0, 13.0, 11.5) } else { (10.0, 26.0, 14.0, 12.0) };
         let mut c = col().w_full().min_w(0.0).items_center().gap(gap);
         if let Some(g) = self.icon {
-            c = c.child(icon(g, glyph).color(muted_fg(l).alpha(0.68)));
+            c = c.child(icon(g, glyph).color(l.quiet));
         }
         c = c.child(text(self.title).font(l.font(title, 560.0)).color(l.foreground).wrap());
         if let Some(w) = self.words {
-            c = c.child(text(w).font(l.font(words, 430.0)).color(muted_fg(l)).wrap());
+            c = c.child(text(w).font(l.font(words, 430.0)).color(l.muted_foreground).wrap());
         }
         if self.actions.is_empty() {
             return c;

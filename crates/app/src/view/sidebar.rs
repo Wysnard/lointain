@@ -174,7 +174,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                     .px(5.0)
                     .center_y()
                     .radius(5.0)
-                    .hover_fill(if l.dark { l.wash(0.10) } else { warn_icon_color.alpha(0.10) })
+                    .hover_fill(l.accent)
                     .cursor(hand(s, Cursor::Pointer))
                     .shrink_by(0.0)
                     .on_press(|s: &mut State, tx: &mut rune::Tx| s.toggle_site_info(tx))
@@ -399,7 +399,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         .w_full()
         .px(4.0)
         .child(el().w_full().h(if divider_over_kept { 2.0 } else { 1.0 }).fill(if zone_up {
-            l.border.alpha(0.0)
+            rune::Color::TRANSPARENT
         } else if divider_over_kept {
             insert_line_color(s, l)
         } else {
@@ -689,7 +689,7 @@ fn space_title(s: &State, l: &Look) -> El {
             .label("New Space name")
             .placeholder("New Space", l.muted_foreground)
             .color(l.foreground)
-            .caret(l.primary, l.primary.alpha(0.28))
+            .caret(l.primary, l.caret_trail())
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
@@ -743,7 +743,7 @@ fn space_title(s: &State, l: &Look) -> El {
             .label("Space name")
             .placeholder("Space name", l.muted_foreground)
             .color(l.foreground)
-            .caret(l.primary, l.primary.alpha(0.28))
+            .caret(l.primary, l.caret_trail())
             .grow(1.0)
             .min_w(0.0)
             .h(24.0)
@@ -859,7 +859,7 @@ fn folder_editor_row(s: &State, l: &Look) -> El {
         .label("Folder name")
         .placeholder("Folder name", l.muted_foreground)
         .color(l.foreground)
-        .caret(l.primary, l.primary.alpha(0.28))
+        .caret(l.primary, l.caret_trail())
         .grow(1.0)
         .min_w(0.0)
         .h(28.0)
@@ -1281,13 +1281,13 @@ fn folder_block(s: &State, l: &Look, fid: FolderId, section_idx: usize, active: 
             let mut empty = line.over(empty_over).empty().key(format!("folder-empty-{}", fid.0));
             if empty_body_over {
                 empty = empty
-                    .fill(if l.dark { l.wash(0.10) } else { l.foreground.alpha(0.06) })
+                    .fill(l.secondary)
                     .border(1.0, insert_line_color(s, l));
                 if s.is_multi_tab_drag() {
                     empty = empty.border_dash(4.0, 3.0);
                 }
             } else if empty_over {
-                empty = empty.fill(if l.dark { l.wash(0.06) } else { l.foreground.alpha(0.035) });
+                empty = empty.fill(l.muted);
             }
             // A task's folder with no page has its own words above; the place to drop a tab
             // shows once one is dragged.

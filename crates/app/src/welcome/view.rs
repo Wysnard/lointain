@@ -73,7 +73,7 @@ fn around(l: &Look) -> Color {
 
 /// The line that is picked, on the page.
 fn picked(l: &Look) -> Color {
-    if l.deep { l.card } else { l.row_lit }
+    l.selected
 }
 
 /// Whether setting the agent up is what the page asks for: its button is the black one, and Return's.
@@ -124,7 +124,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
             .center_y()
             .radius(9.0)
             .fill(if active { picked(l) } else { Color::TRANSPARENT })
-            .hover_fill(if active { picked(l) } else { l.wash(0.05) })
+            .hover_fill(if active { picked(l) } else { l.accent })
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(active)
@@ -562,7 +562,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                 row().w_full().gap(6.0).center_y().children(mark)
                     .child(text(note).key(format!("welcome-agent-note-{}", p.key())).font(note_font.clone()).color(grey).wrap().grow(1.0).w(0.0).min_w(0.0)),
             ));
-        let pick = if on { pick } else { pick.hover_fill(l.wash(0.05)) };
+        let pick = if on { pick } else { pick.hover_fill(l.accent) };
         let card = row().w_full().center_y().radius(9.0).border(1.0, if on { l.foreground } else { l.border }).fill(if on { picked(l) } else { Color::TRANSPARENT });
         options = options.child(card.child(pick).children(if on { end.take().map(|b| el().pr(12.0).shrink_by(0.0).child(b)) } else { None }));
     }
