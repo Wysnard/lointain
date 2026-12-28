@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use lointain_core::agent_row::{self, AskRefused, Desk, Ending, Verb};
+use lointain_core::agent_row::{self, AskRefused, Desk, Ending, Provider, Verb};
 use lointain_core::agent_task::{Fix, Outcome};
 use lointain_core::cli::IpcResponse;
 use lointain_core::toast::{Toast, ToastAction, ToastSource};
@@ -243,6 +243,10 @@ pub enum Act {
     SignIn,
     Install,
     Again,
+    /// See and change what the connected ChatGPT plan lets Lointain use.
+    Usage,
+    /// Go on with this agent instead, for this task.
+    Use(Provider),
 }
 
 impl Act {
@@ -255,10 +259,12 @@ impl Act {
             Act::SignIn => "signin",
             Act::Install => "install",
             Act::Again => "again",
+            Act::Usage => "usage",
+            Act::Use(_) => "use",
         }
     }
 
-    pub const ALL: [Act; 6] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again];
+    pub const ALL: [Act; 9] = [Act::Stop, Act::Read, Act::Copy, Act::SignIn, Act::Install, Act::Again, Act::Usage, Act::Use(Provider::Claude), Act::Use(Provider::Codex)];
 
     pub fn words(self) -> &'static str {
         match self {
@@ -268,6 +274,9 @@ impl Act {
             Act::SignIn => "Sign in",
             Act::Install => "How to install it",
             Act::Again => "Run again",
+            Act::Usage => "Manage usage",
+            Act::Use(Provider::Claude) => "Go on with Claude Code",
+            Act::Use(Provider::Codex) => "Go on with Codex",
         }
     }
 }
@@ -286,7 +295,15 @@ pub fn fixes(s: &State, f: &Folder) -> Vec<Act> {
         Fix::SignIn => Act::SignIn,
         Fix::Install => Act::Install,
     });
-    fix.into_iter().chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+    // A connected plan has a limit for Lointain alone, which the person can raise there.
+    let usage = (outcome == Some(Outcome::PlanLimit) && crate::agent_task::ran(f).is_some_and(|a| crate::chatgpt::pays_for(s, a))).then_some(Act::Usage);
+    let other = outcome.filter(|_| s.config.agents.ask).and_then(|o| crate::agent_task::stand_in(s, f, o)).map(Act::Use);
+    fix.into_iter().chain(usage).chain(other).chain(s.config.agents.ask.then_some(Act::Again).filter(|_| outcome.is_some())).collect()
+}
+
+/// The agent that ran the task on `fid`.
+fn agent_of(s: &State, fid: FolderId) -> Provider {
+    s.b.folder_space(fid).and_then(|sp| s.b.space(sp)?.folder(fid)).and_then(crate::agent_task::ran).unwrap_or_else(|| crate::agent_task::agent(s))
 }
 
 /// The person pressed `act` on folder `fid`.
@@ -302,10 +319,13 @@ pub fn press(s: &mut State, fid: FolderId, act: Act, tx: &mut Tx) {
             crate::agent_task::seen(s, fid);
             s.copy_answer(fid, tx);
         }
-        Act::SignIn => crate::agent_task::sign_in(s),
-        Act::Install => crate::agent_task::get_claude(s),
-        Act::Again => {
-            if crate::agent_task::run_again(s, fid, crate::agent_pill::now(s, tx)) {
+        Act::SignIn => crate::agent_task::sign_in(s, agent_of(s, fid)),
+        Act::Usage => crate::chatgpt::open_usage(s),
+        Act::Install => crate::agent_task::read_how(s, agent_of(s, fid)),
+        Act::Again | Act::Use(_) => {
+            let now = crate::agent_pill::now(s, tx);
+            let runs = if let Act::Use(other) = act { crate::agent_task::run_instead(s, fid, other, now) } else { crate::agent_task::run_again(s, fid, now) };
+            if runs {
                 vacate(s, fid);
             }
         }

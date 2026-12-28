@@ -3,13 +3,16 @@
 
 pub mod agent_pill;
 pub mod agent_place;
+pub mod agent_program;
 pub mod agent_risk;
 pub mod agent_row;
 pub mod agent_run;
 pub mod agent_task;
 pub mod bookmark_import;
 pub mod agent_setup;
+pub mod chatgpt;
 pub mod claude_code;
+pub mod codex;
 pub mod cli;
 pub mod commands;
 pub mod config;

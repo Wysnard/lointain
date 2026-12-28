@@ -58,6 +58,7 @@ fn control(setting: &str) -> &'static str {
         "sidebar.swipe_spaces" => "settings-toggle-swipe-spaces",
         "spaces" => "settings-new-space-input",
         "agents.ask" => "settings-toggle-ask-agent",
+        "agents.program" => "settings-agent-program-",
         "sidebar.extensions" => "settings-toggle-sidebar-ext",
         "sidebar.extension_open" => "settings-extension-open-",
         "sidebar.popup" => "settings-popup-side-",
@@ -163,14 +164,14 @@ fn a_narrow_pane_never_cuts_a_section_s_name() {
     }
 }
 
-/// The keys that hand a task over show only where they work, and a person hears of the paid
+/// The keys that hand a task over show only where they work (or may: a look moves nothing), and a person hears of the paid
 /// account before the button that installs.
 #[test]
 fn the_agent_page_is_true_in_every_state() {
     for (scene, keys, needs) in [
         ("settings-agent", true, false),
         ("settings-agent-unsure", true, true),
-        ("settings-agent-looking", false, false),
+        ("settings-agent-looking", true, false),
         ("settings-agent-install", false, true),
         ("settings-agent-waiting", false, true),
         ("settings-agent-sign-in", false, true),
@@ -182,6 +183,36 @@ fn the_agent_page_is_true_in_every_state() {
         assert_eq!(draws(&rt, "settings-agent-keys"), keys, "{scene}: the keys");
         assert_eq!(draws(&rt, "settings-agent-needs"), needs, "{scene}: the paid account");
         assert_eq!(draws(&rt, "settings-agent-private"), scene.ends_with("private"), "{scene}");
+    }
+}
+
+/// The row of the ChatGPT account: only with Codex, and in each state the ways on that make sense
+/// there, whole inside the card down to the narrowest pane.
+#[test]
+fn the_chatgpt_row_offers_what_can_be_done_now() {
+    const ALL: [&str; 5] = ["settings-chatgpt-connect", "settings-chatgpt-another", "settings-chatgpt-cancel", "settings-chatgpt-usage", "settings-chatgpt-disconnect"];
+    for (scene, buttons, trouble) in [
+        ("settings-agent", &[][..], false),
+        ("settings-agent-codex", &["settings-chatgpt-connect"], false),
+        ("settings-agent-chatgpt-signing-in", &["settings-chatgpt-cancel"], false),
+        ("settings-agent-chatgpt", &["settings-chatgpt-usage", "settings-chatgpt-disconnect"], false),
+        ("settings-agent-chatgpt-ended", &["settings-chatgpt-connect", "settings-chatgpt-disconnect"], true),
+        ("settings-agent-chatgpt-again", &["settings-chatgpt-connect", "settings-chatgpt-another"], true),
+    ] {
+        for size in [STANDARD, (720.0, 480.0)] {
+            let rt = settled_scene(scene, size);
+            let shown: Vec<&str> = ALL.into_iter().filter(|k| draws(&rt, k)).collect();
+            assert_eq!(shown, ALL.into_iter().filter(|k| buttons.contains(k)).collect::<Vec<_>>(), "{scene}");
+            assert_eq!(draws(&rt, "settings-chatgpt-trouble"), trouble, "{scene}");
+            // One way to sign in at a time: an ended connection is not also Terminal's to mend.
+            assert!(!draws(&rt, "settings-agent-setup"), "{scene}");
+            let els = rt.elements();
+            let card = find_el(&els, "settings-card-agent").rect;
+            for key in &shown {
+                let r = find_el(&els, key).rect;
+                assert!(r[0] >= card[0] && r[0] + r[2] <= card[0] + card[2], "{scene} {size:?} {key}: {r:?} in {card:?}");
+            }
+        }
     }
 }
 

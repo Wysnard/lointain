@@ -3,7 +3,6 @@
 //! outside and the keys behave as theirs do. The agent's words are drawn as plain text under
 //! its mark, never as links or markup.
 
-use lointain_core::claude_code::NAME;
 use lointain_core::FolderId;
 use lointain_ui::button::Button;
 use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, row, spacer, text};
@@ -15,6 +14,7 @@ use crate::state::State;
 
 pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
     let found = s.b.folder_space(fid).and_then(|sp| s.b.space(sp)).and_then(|sp| sp.folder(fid).map(|f| (sp, f)));
+    let name = found.and_then(|(_, f)| crate::agent_task::ran(f)).unwrap_or_else(|| crate::agent_task::agent(s)).name();
     let Some((sp, t)) = found.and_then(|(sp, f)| f.task.as_deref().map(|t| (sp, t))) else { return el().w_full().h_full() };
     let reduced_motion = cx.system_reduced_motion();
     cx.reduced_motion(reduced_motion);
@@ -29,7 +29,7 @@ pub fn view(s: &State, cx: &mut Cx<State>, fid: FolderId) -> El {
         .w_full()
         .center_y()
         .gap(10.0)
-        .child(row().size(32.0, 32.0).center().radius(9.0).fill(pal.tile_bg).shrink_by(0.0).child(icons::agent_el(&l, NAME, 17.0)))
+        .child(row().size(32.0, 32.0).center().radius(9.0).fill(pal.tile_bg).shrink_by(0.0).child(icons::agent_el(&l, name, 17.0)))
         .child(
             col()
                 .grow(1.0)

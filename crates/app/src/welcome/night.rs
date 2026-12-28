@@ -61,7 +61,7 @@ pub(super) const AGENT: Picture = Picture {
     grounds: &[
         Ground { at: SIDEBAR, day: 0xF3, night: FRAME_NIGHT },
         Ground { at: [0.2015, 0.008, 0.993, 0.992], day: 0xFF, night: PAGE_NIGHT },
-        Ground { at: [0.342, 0.6855, 0.853, 0.971], day: 0xFB, night: 0.29 },
+        Ground { at: [0.4138, 0.774, 0.7805, 0.9707], day: 0xFB, night: 0.29 },
     ],
     photos: &[],
     land: None,
@@ -136,12 +136,13 @@ mod tests {
     /// page or its photograph would be off, and this says so.
     #[test]
     fn every_real_picture_turns_to_night() {
-        let cases: [(&str, &[u8], &Picture, Option<[f32; 2]>); 5] = [
+        let cases: [(&str, &[u8], &Picture, Option<[f32; 2]>); 6] = [
             ("active", crate::welcome::PREVIEW_ACTIVE_JPG, &ACTIVE, Some([0.6, 0.35])),
             ("command", crate::welcome::PREVIEW_COMMAND_JPG, &COMMAND, Some([0.6, 0.55])),
             ("split", crate::welcome::PREVIEW_SPLIT_JPG, &SPLIT, Some([0.4, 0.35])),
             ("personal", crate::welcome::PREVIEW_PERSONAL_JPG, &PERSONAL, None),
             ("agent", crate::welcome::PREVIEW_AGENT_JPG, &AGENT, None),
+            ("agent-codex", crate::welcome::PREVIEW_CODEX_JPG, &AGENT, None),
         ];
         for (name, jpg, picture, photo) in cases {
             let cache = rune::ImageCache::new(std::sync::Arc::new(|| {}));

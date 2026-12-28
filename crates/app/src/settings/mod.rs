@@ -706,6 +706,16 @@ pub fn toggle_ask_agent(s: &mut State) {
     persist_config(s, Some("agents"), "ask", &TomlValue::Bool(on), if on { "Ask your agent is on" } else { "Ask your agent is off" });
 }
 
+/// Which agent tasks go to, from now on; one at work goes on. What is known of the one before says
+/// nothing of this one, so it is looked at afresh where that shows.
+pub fn set_agent_program(s: &mut State, program: &str) {
+    s.config.agents.program = program.to_string();
+    // Also for the tasks the other one had gone on with.
+    crate::agent_task::back_to_chosen(s);
+    let label = lointain_core::settings::display_value(&s.config, lointain_core::settings::find("agents.program").expect("a setting"));
+    persist_config(s, Some("agents"), "program", &TomlValue::Str(program.into()), &format!("Your agent: {label}"));
+}
+
 pub fn toggle_icon_labels(s: &mut State) {
     s.config.icon_labels = !s.config.icon_labels;
     let on = s.config.icon_labels;
@@ -1221,6 +1231,13 @@ pub fn bar_commands(s: &State) -> Vec<lointain_core::commands::ModCommand> {
     let has_dot = ql.contains('.');
     let word_count = ql.split_whitespace().count();
     if !explicit_prefix && !has_dot && word_count < 2 {
+        // One word finds no setting, but for the agents' own names: whoever wants Codex types that.
+        // It opens the choice and never makes it, so Return still searches for the word.
+        if ["agent", "codex", "claude"].contains(&&*ql)
+            && let Some(spec) = find("agents.program")
+        {
+            out.push(ModCommand { id: format!("{SETTING_OPEN_PREFIX}{}", spec.key), title: format!("{}: {}", spec.title, display_value(&s.config, spec)), keywords: format!("agent codex claude {q}") });
+        }
         return out;
     }
 
@@ -1661,6 +1678,7 @@ mod tests {
             ("shelf.keep_days", "14".into()),
             ("history.keep_days", "3 months".into()),
             ("agents.ask", "false".into()),
+            ("agents.program", "codex".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::offered().count());
 

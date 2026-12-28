@@ -706,6 +706,7 @@ impl State {
                 lointain_core::toast::ToastAction::ShowQuestion(_) => "Show the agent's question".into(),
                 lointain_core::toast::ToastAction::ReadAnswer(_) => "Read the agent's answer".into(),
                 lointain_core::toast::ToastAction::CopyAnswer(_) => "Copy the agent's answer".into(),
+                lointain_core::toast::ToastAction::AlwaysUse(agent) => format!("Use {} for every task", agent.name()),
             };
             for it in &mut items {
                 if matches!(it.target, Target::Action(Action::ToastAction)) {
@@ -764,6 +765,13 @@ impl State {
         {
             let row = items.remove(pos);
             items.insert(0, row);
+        }
+        // An agent's bare name ("codex") finds the choice of agent, and Return still searches for it.
+        if !self.bar.query.text.trim().contains(char::is_whitespace)
+            && items.len() > 1
+            && matches!(&items[0].target, Target::Mod(m) if m == "setting:open:agents.program")
+        {
+            items.swap(0, 1);
         }
         // One heading per kind in the bar: rows of a kind sit together, under the top hit.
         if self.bar.mode == BarMode::Edit {

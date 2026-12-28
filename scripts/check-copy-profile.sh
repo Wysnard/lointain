@@ -15,7 +15,7 @@ copy() { scripts/copy-profile.sh "$@" >"$root/out" 2>&1; }
 backups() { find "$root/App Support" -maxdepth 1 -name '*.backup-*' | wc -l | tr -d ' '; }
 make() { # folder, word
   mkdir -p "$1/Profile/Default" "$1/Profile/Jar-1" "$1/sessions/$2"
-  for f in session.json config.toml .welcome-done Profile/jars.json Profile/Default/Cookies Profile/Jar-1/Cookies "sessions/$2/x"; do echo "$2" >"$1/$f"; done
+  for f in session.json config.toml .welcome-done chatgpt.json Profile/jars.json Profile/Default/Cookies Profile/Jar-1/Cookies "sessions/$2/x"; do echo "$2" >"$1/$f"; done
   chmod 600 "$1/Profile/Default/Cookies"
   ln -s "Other-Mac-99999" "$1/Profile/SingletonLock"
   (cd "$1" && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind("lointain.sock")')
@@ -38,6 +38,7 @@ ok "file modes are kept" '[ "$(stat -f %Lp "$D/Profile/Default/Cookies")" = 600 
 ok "nothing of the old profile is mixed in" '[ ! -e "$D/only-dev" ]'
 ok "no lock or socket is copied" '[ ! -L "$D/Profile/SingletonLock" ] && [ ! -e "$D/lointain.sock" ]'
 ok "headless sessions stay on their own side" 'is "$D/sessions/dev/x" dev && [ ! -e "$D/sessions/installed" ]'
+ok "each side keeps its own ChatGPT account" 'is "$D/chatgpt.json" dev && is "$I/chatgpt.json" installed'
 ok "the replaced profile is backed up whole" 'b=$(echo "$D".backup-*) && is "$b/session.json" dev && is "$b/only-dev" old'
 ok "the source is untouched" 'is "$I/session.json" installed && [ -L "$I/Profile/SingletonLock" ] && [ -S "$I/lointain.sock" ]'
 

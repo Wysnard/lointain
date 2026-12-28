@@ -17,3 +17,13 @@ When to run one, and the rules on focus and on the installed app, are in `AGENTS
   - It touches only this checkout's sessions. Stop them before `scripts/bundle.sh`, which replaces the app they run from.
   - Not the CLI's own `--session NAME`: that is Chromium alone, with no browser UI. After changing the script, run `scripts/check-session.sh`.
 - **`scripts/break-live.sh` takes no focus: the live break hunt** (after `scripts/bundle.sh`, about 7 min for all, or name scenarios: `scripts/break-live.sh 34-leave-dialog-control`). Each `scripts/break-live/*.sh` is a hostile user-shaped sequence (shortcuts, the bar, real AppKit clicks into the sidebar with `click-ui`/`cmd-click-ui`, keys and clicks into pages, `click-dialog` on Chromium's dialogs, the CLI or file edits in a `HOOK`, `KILL_AT` for a crash, `RELAUNCH`); hostile pages are in `crates/app/tests/pages/break/`. A run fails on a panic, a crash, a hang, focus taken, a plan cut short, or a `check?` step finding a broken invariant (`Browser::check`, two overlay modals, a page on screen that is not the active tab or its partner); A scenario setting `KNOWN="#N"` reproduces an open finding of the report: its `KNOWN_EXPECT`/`KNOWN_EXPECT2`/`KNOWN_REJECT` state the right behaviour, so it reads KNOWN until fixed (anything else wrong in it is still a FAIL); every planned step must log its line; the exit status is 1 only on a FAIL. `scripts/break-live.sh planted/p1-stray-page planted/p2-crash` must both FAIL. Logs and window shots (`shot=NAME`, no focus) in `target/break-live/<name>/`. Its findings of 2026-12-20: `docs/reports/live-break-hunt-2026-12-20.md`. Synthetic drags and right-clicks do not reach Rune, and a background run shows no bar window.
+
+## After a Codex release, and before one of ours
+
+Lointain gives Codex a task only while Codex confirms its lock, and stops at anything it does not know. So a new Codex can end every task until Lointain knows it. These three run the Codex on this Mac against a stand-in model (no model is called, no focus taken, about 20 s):
+
+```sh
+cargo test -p lointain --test whole_app -- --ignored the_real_codex --nocapture
+```
+
+`the_real_codex_is_locked` prints the tools a model would be sent (Lointain's ten, and none of Codex's own) and shows that the same check fails without the lock. `the_real_codex_runs_on_a_connected_plan` does the first on a connected ChatGPT account, with a stand-in OpenAI. `the_real_codex_says_soon_that_it_reaches_no_server` has nobody at the model's address.

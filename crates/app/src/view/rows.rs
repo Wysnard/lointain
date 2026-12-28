@@ -65,8 +65,8 @@ fn tab_half(s: &State, l: &Look, id: TabId, active: bool) -> El {
     let number = crate::tab_numbers::of(s, id);
     let row_label = tab_label(s, id, active);
     let line = tab_state(s, l, id, active).half(true);
-    let title = if crate::agent_task::working(s, id) {
-        line.title_after(icons::agent_el(l, lointain_core::claude_code::NAME, 14.0), t.label())
+    let title = if let Some(agent) = crate::agent_task::working(s, id) {
+        line.title_after(icons::agent_el(l, agent.name(), 14.0), t.label())
     } else if let Some(ind) = s.audio.indicator(s, id) {
         line.title_after(audio_button(s, l, id, ind, 20.0, 14.0, format!("tab-audio-{}", id.0)), t.label())
     } else {
@@ -184,7 +184,8 @@ pub(super) fn kept_tab_row(s: &State, l: &Look, look_key: u64, id: TabId, active
         | (u32::from(s.hover_preview.highlights(id)) << 19)
         | (u32::from(s.failed.contains(&id)) << 20)
         | (u32::from(s.sidebar_keys.on_tab(id)) << 21)
-        | (u32::from(crate::agent_task::working(s, id)) << 22)
+        | (u32::from(crate::agent_task::working(s, id).is_some()) << 22)
+        | (u32::from(crate::agent_task::working(s, id) == Some(lointain_core::agent_row::Provider::Codex)) << 29)
         | (u32::from(s.row_motion.borrow().beat_of_tab(id)) << 23)
         | ((s.row_motion.borrow().arrival_of(id) as u32) << 26)
         | (u32::from(s.row_motion.borrow().went_out(id)) << 28);
@@ -217,9 +218,9 @@ fn tab_row(s: &State, l: &Look, id: TabId, active: bool, is_first: bool, nested:
     let audio = s.audio.indicator(s, id).map(|ind| audio_button(s, l, id, ind, 22.0, 14.5, format!("tab-audio-{}", id.0)));
     let end = if let Some(keys) = crate::tab_numbers::of(s, id) {
         line.number(&keys)
-    } else if crate::agent_task::working(s, id) && !line.lit() {
+    } else if let Some(agent) = crate::agent_task::working(s, id).filter(|_| !line.lit()) {
         // The agent is on this page: its mark, in the close button's place until that is wanted.
-        Some(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, lointain_core::claude_code::NAME, 12.0)))
+        Some(row().key(format!("tab-agent-{}", id.0)).size(22.0, 23.0).center().shrink_by(0.0).child(icons::agent_el(l, agent.name(), 12.0)))
     } else if let Some(close) = line.close() {
         Some(close.key(format!("tab-close-{}", id.0)).label("Close tab").on_press(move |s: &mut State| s.close(id)))
     } else {

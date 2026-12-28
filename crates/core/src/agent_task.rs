@@ -63,8 +63,12 @@ pub enum Outcome {
     NotSignedIn,
     PlanLimit,
     NoCredit,
+    /// Its server has too much to do for a moment.
+    Busy,
     Offline,
     Outdated,
+    /// It did something of a kind this Lointain does not know.
+    TooNew,
     /// The agent showed a tool that is not Lointain's.
     Unlocked,
     Crashed,
@@ -85,13 +89,15 @@ pub enum Fix {
 }
 
 impl Outcome {
-    pub const ALL: [Outcome; 12] = [
+    pub const ALL: [Outcome; 14] = [
         Outcome::NotInstalled,
         Outcome::NotSignedIn,
         Outcome::PlanLimit,
         Outcome::NoCredit,
+        Outcome::Busy,
         Outcome::Offline,
         Outcome::Outdated,
+        Outcome::TooNew,
         Outcome::Unlocked,
         Outcome::Crashed,
         Outcome::Failed,
@@ -107,8 +113,10 @@ impl Outcome {
             Outcome::NotSignedIn => "not_signed_in",
             Outcome::PlanLimit => "plan_limit",
             Outcome::NoCredit => "no_credit",
+            Outcome::Busy => "busy",
             Outcome::Offline => "offline",
             Outcome::Outdated => "outdated",
+            Outcome::TooNew => "too_new",
             Outcome::Unlocked => "unlocked",
             Outcome::Crashed => "crashed",
             Outcome::Failed => "failed",
@@ -131,6 +139,8 @@ impl Outcome {
             Outcome::NoCredit => "The account your agent uses has no credit left.",
             Outcome::Offline => "Your agent could not reach its server.",
             Outcome::Outdated => "This version of your agent is too old for Lointain.",
+            Outcome::TooNew => "This version of your agent is too new for Lointain.",
+            Outcome::Busy => "Your agent’s server is busy.",
             Outcome::Unlocked => "Stopped: your agent had a tool that is not Lointain’s.",
             Outcome::Crashed => "Your agent stopped unexpectedly.",
             Outcome::Failed => "Your agent could not finish this.",
@@ -150,9 +160,21 @@ impl Outcome {
             Outcome::Offline => "Check your internet connection, then run this again.",
             Outcome::Outdated => "Run “claude update” in Terminal, then run this again.",
             Outcome::Unlocked => "Update it, then run this again.",
+            Outcome::TooNew => "Update Lointain, then run this again.",
+            Outcome::Busy => "Wait a minute, then run this again.",
             Outcome::Crashed | Outcome::Failed | Outcome::Interrupted => "Run this again.",
             Outcome::Stopped => "Run it again if you still want the answer.",
             Outcome::TimedOut => "Run it again, or ask for something smaller.",
+        }
+    }
+
+    /// Whether it says something of the agent that ran, its program, account or server, that would
+    /// not be so of another one.
+    pub fn of_the_agent(self) -> bool {
+        use Outcome::*;
+        match self {
+            NotInstalled | NotSignedIn | PlanLimit | NoCredit | Busy | Outdated | TooNew => true,
+            Offline | Unlocked | Crashed | Failed | Stopped | TimedOut | Interrupted => false,
         }
     }
 
