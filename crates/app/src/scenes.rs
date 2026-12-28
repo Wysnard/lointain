@@ -137,14 +137,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-general-import", |s| {
         s.open_settings_section(settings::Section::General);
     }),
-    // Settings → General, filtered to the per-Space logins card (each Space is its own cookie jar).
+    // Settings searched for the per-Space logins card (each Space is its own cookie jar).
     ("settings-logins", |s| {
-        s.open_settings_section(settings::Section::General);
+        s.open_settings_section(settings::Section::Spaces);
         s.settings.search = rune::TextEdit::new("logins");
         // A jar no Space uses now (a renamed Space's): its row offers Forget….
         s.jar_map.kept = vec![("Side".into(), 4)];
     }),
-    // Forgetting kept logins asks first (Settings → General → Logins per Space, the bar).
+    // Forgetting kept logins asks first (Settings → Spaces and logins, the bar).
     ("forget-jars-confirm", |s| {
         s.bar_inline = true;
         s.confirm = Some(crate::confirm::SpaceConfirm::ForgetJars { jars: vec![("Side".into(), 4)], return_focus: None });
@@ -1063,12 +1063,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     // ---- Settings & welcome ---------------------------------------------------------------------
     ("settings", |s| {
         demo_extensions(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
     }),
     // The colour picker open under the swatches, on a colour that is only tried.
     ("settings-colour", |s| {
         demo_extensions(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         s.settings.picker.open_for(s.b.active_space, "#6E9AE8");
     }),
     // The same with the swatches' names shown, on a colour of the space's own.
@@ -1076,18 +1076,68 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.config.icon_labels = true;
         let id = s.b.active_space;
         s.b.set_color(id, lointain_core::SpaceColor::Own("#F2A65A".into())).unwrap();
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         s.settings.picker.open_for(id, "#F2A65A");
         s.settings.picker.picked.typed = rune::TextEdit::new("#12");
         s.settings.picker.picked.error = true;
     }),
-    ("settings-search", |s| {
-        s.open_settings();
-        s.settings.section = settings::Section::General;
-    }),
+    ("settings-general", |s| s.open_settings()),
+    ("settings-search", |s| s.open_settings_section(settings::Section::Search)),
     ("settings-history", |s| {
         s.open_settings();
         s.settings.search = rune::TextEdit::new("keep history");
+    }),
+    // Settings → Agent: Claude Code here and signed in, and the one thing left to do when not.
+    ("settings-agent", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-agent-sign-in", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::SignedOut), false);
+    }),
+    ("settings-agent-install", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
+    }),
+    ("settings-agent-looking", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::default();
+    }),
+    ("settings-agent-waiting", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), true);
+    }),
+    ("settings-agent-unsure", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Unsure), false);
+    }),
+    ("settings-agent-trouble", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
+        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+    }),
+    // Private browsing, where an agent never works: no keys, and why.
+    ("settings-agent-private", |s| {
+        demo_private(s);
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-agent-off", |s| {
+        s.config.agents.ask = false;
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-tabs", |s| s.open_settings_section(settings::Section::Tabs)),
+    ("settings-spaces", |s| {
+        s.open_settings_section(settings::Section::Spaces);
+        s.jar_map.kept = vec![("Side".into(), 4)];
+    }),
+    // A value that can't be used: the reason stands under the field, and the saved one stays.
+    ("settings-field-error", |s| {
+        s.open_settings_section(settings::Section::Search);
+        s.settings.search_url = rune::TextEdit::new("https://kagi.com/search");
+        settings::save_field(s, &settings::FeedbackField::SearchUrl);
     }),
     ("settings-shortcuts", |s| {
         s.open_settings();
@@ -1107,12 +1157,12 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("settings-private", |s| {
         demo_private(s);
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
     }),
     ("settings-split", |s| {
         demo_extensions(s);
         let page = s.b.current().active.unwrap();
-        s.open_settings();
+        s.open_settings_section(settings::Section::Look);
         let settings_tab = s.b.current().active.unwrap();
         let _ = s.b.split(page, settings_tab, lointain_core::Side::Right);
     }),
@@ -1747,6 +1797,32 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.history_ui.date = lointain_core::history::DateFilter::Custom;
         s.history_ui.from = rune::TextEdit::new("2026-12-10");
         s.history_ui.to = rune::TextEdit::new("2026-12-13");
+    }),
+    // The Shelf view: folders and Spaces let go, the pointer on one; found by a tab inside; empty;
+    // out of reach in private browsing; in a narrow pane.
+    ("history-shelf", |s| {
+        demo_history_shelf(s);
+        let kyoto = s.b.archived.iter().find(|a| a.name == "Kyoto").map(|a| a.id).expect("Kyoto let go");
+        s.history_ui.hovered_row = Some(history::shelf::row_key(ShelfId::Space(kyoto)));
+    }),
+    ("history-shelf-search", |s| {
+        demo_history_shelf(s);
+        s.history_ui.search = rune::TextEdit::new("ski pass");
+    }),
+    ("history-shelf-empty", |s| {
+        s.open_history();
+        s.show_history_shelf(true);
+    }),
+    ("history-shelf-private", |s| {
+        demo_shelf(s);
+        demo_private(s);
+        s.open_history();
+        s.show_history_shelf(true);
+    }),
+    ("history-shelf-split", |s| {
+        demo_history_shelf(s);
+        let (hist, page) = (s.b.current().active.unwrap(), s.b.current().tabs[0]);
+        s.b.split(page, hist, lointain_core::Side::Right).unwrap();
     }),
     ("history-by-site", |s| {
         demo_history(s);
@@ -3547,6 +3623,13 @@ fn demo_scope(s: &mut State, from: &str, scope: lointain_core::scope::CommandSco
     s.bar.scope = Some(lointain_core::scope::BarScope::Command(scope));
 }
 
+/// The Shelf view of the History tab, on [`demo_shelf`].
+fn demo_history_shelf(s: &mut State) {
+    demo_shelf(s);
+    s.open_history();
+    s.show_history_shelf(true);
+}
+
 /// A shelf with some of everything: three Spaces, a kept folder, a regular one let go weeks ago, an
 /// agent's, and two closed tabs, the last still holding its text.
 fn demo_shelf(s: &mut State) {
@@ -3575,6 +3658,7 @@ fn demo_shelf(s: &mut State) {
         s.b.tab_mut(t).unwrap().title = title.into();
         s.created.insert(t);
         s.close(t); // sweep: allow, headless scene starting state, not app behaviour
+        s.closed.last_mut().expect("just closed").closed_at = NOW - 60;
         let (tab, req) = (s.closed.last().and_then(|c| c.page).expect("a page kept for its text"), 1);
         s.on_engine(lointain_engine::Event::BusyReason { tab, req, why: why.into() }, &mut Tx::default());
         s.on_engine(lointain_engine::Event::Busy { tab, req, busy: !why.is_empty() }, &mut Tx::default());

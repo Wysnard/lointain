@@ -389,6 +389,11 @@ impl Look {
     pub fn danger_tone(&self) -> ModeTone {
         self.danger_tone
     }
+
+    /// Green ink for the one mark that says a thing is ready.
+    pub fn good_ink(&self) -> Color {
+        color(if self.dark { "#7FD1A0" } else { "#1F6E43" })
+    }
 }
 
 /// How much darker than white, and how colourful, a clear Space's colour makes the page and the
@@ -434,11 +439,11 @@ const DEEP_WASH: (f32, f32) = (0.34, 0.060);
 const DEEP_LOUD: f32 = 0.022;
 /// The card behind a website that loads: no hue, and between Chromium's own dark page (#121212)
 /// and white, nearer the dark one, which is what most sites are asked for then.
-const DEEP_SHEET: &str = "#2E2E31";
+pub const DEEP_SHEET: &str = "#2E2E31";
 /// How much less ink a wash takes than on Private Night, whose ground is nearly black: pale ink over
 /// a dark colour lightens it fast, and the quiet words on it stop reading. `lift` is for what is on,
 /// whose words are in the ink itself, so it may stand out more.
-const DEEP_WASH_INK: f32 = 0.42;
+const DEEP_WASH_INK: f32 = 0.40;
 const DEEP_LIFT: f32 = 0.50;
 /// How the hues turn in the dark, in degrees of OKLCH, straight from one pair to the next. A deep
 /// yellow is olive, so yellows go to amber. A deep lilac is Private browsing's violet, so lilacs go

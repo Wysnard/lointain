@@ -17,7 +17,8 @@ accent = "#EDEDEF"
 page = "#1E1E1E"
 scrim = "#00000073"
 query = "#7BB8FF"
-command = "#C9B3F5"
+# Not drawn: the agent's mark takes the Space's own colour here (`command_tone` in look.rs).
+command = "#C8C8C8"
 danger = "#F28BA8"
 
 [borders]

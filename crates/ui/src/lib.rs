@@ -30,7 +30,7 @@ pub mod space_dot;
 pub mod tab_row;
 pub mod window_buttons;
 
-pub use look::{Look, ModeTone};
+pub use look::{DEEP_SHEET, Look, ModeTone};
 
 use rune::Color;
 

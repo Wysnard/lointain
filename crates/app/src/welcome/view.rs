@@ -123,11 +123,11 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
     root = if glass > 0.0 && rune::tooling::headless_run().is_none() {
         root.system_material(rune::SystemMaterial::Glass)
     } else {
-        root.fill(tone(l, "#F3F3F2"))
+        root.fill(tone(l, Role::Around, "#F3F3F2"))
     };
     if glass > 0.0 && rune::tooling::headless_run().is_none() {
         let tint_alpha = (1.0 - glass * 0.95).clamp(0.55, 1.0);
-        let tint = mix_oklab(tone(l, "#F3F3F2"), l.wash, (glass * 0.35).min(0.25));
+        let tint = mix_oklab(tone(l, Role::Around, "#F3F3F2"), l.wash, (glass * 0.35).min(0.25));
         root = root.child(el().w_full().h_full().fill(tint.alpha(tint_alpha)).absolute(0.0, 0.0).inert());
     }
 
@@ -187,7 +187,7 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         .min_h(0.0)
         .radius(12.0)
         .fill(l.page)
-        .shadow(1.0, 6.0, tone(l, "#00000018"))
+        .shadow(1.0, 6.0, tone(l, Role::CardShadow, "#00000018"))
         .clip_rounded(12.0)
         .child(left_col);
 
@@ -218,25 +218,42 @@ fn picked(l: &Look) -> Color {
     if l.deep { l.surface } else { l.on_page(color("#F3F3F2")) }
 }
 
-/// A colour of the welcome, written as it is in the light, and what stands for it in the dark.
-fn tone(l: &Look, light: &str) -> Color {
+/// What a colour of the welcome is for. The light one is written where it is used.
+#[derive(Clone, Copy)]
+enum Role {
+    Ink,
+    Muted,
+    /// It worked.
+    Good,
+    Line,
+    /// The window around the card.
+    Around,
+    /// A chip on the page.
+    Card,
+    /// A line that is pointed at.
+    Lit,
+    CardShadow,
+    /// Behind the photograph, which is dimmed in the dark: the evening's light.
+    Sky,
+    PictureShadow,
+}
+
+/// `light`, and in the dark what stands for it.
+fn tone(l: &Look, role: Role, light: &str) -> Color {
     if !l.deep {
         return color(light);
     }
-    match light {
-        "#171717" | "#2B2B2E" | "#333333" => l.ink,
-        "#646468" | "#68686C" => l.muted,
-        "#1F6E43" => color("#7ED7A7"),
-        // The window around the card, and a chip or a picked line on it.
-        "#F3F3F2" => l.frame,
-        "#FFFFFF" => l.surface,
-        "#00000009" => l.wash(0.05),
-        "#00000018" => Color::BLACK.alpha(0.40),
-        // Behind the photograph, which is dimmed there: the evening's light.
-        "#E6EDF3" | "#FAF6EE" => l.page,
-        "#17212D42" => Color::BLACK.alpha(0.55),
-        // The lines.
-        _ => l.line,
+    match role {
+        Role::Ink => l.ink,
+        Role::Muted => l.muted,
+        Role::Good => l.good_ink(),
+        Role::Line => l.line,
+        Role::Around => l.frame,
+        Role::Card => l.surface,
+        Role::Lit => l.wash(0.05),
+        Role::CardShadow => Color::BLACK.alpha(0.40),
+        Role::Sky => l.page,
+        Role::PictureShadow => Color::BLACK.alpha(0.55),
     }
 }
 
@@ -246,7 +263,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
     let mut stepper = row().key("welcome-stepper").gap(10.0).center_y();
     for (idx, step) in Step::offered(s.config.agents.ask).enumerate() {
         if idx > 0 && show_lines {
-            stepper = stepper.child(el().w(26.0).h(1.0).fill(tone(l, "#CCCCCC")));
+            stepper = stepper.child(el().w(26.0).h(1.0).fill(tone(l, Role::Line, "#CCCCCC")));
         }
         let active = step == s.welcome.step;
         let item = row()
@@ -255,7 +272,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .px(6.0)
             .center_y()
             .radius(7.0)
-            .hover_fill(tone(l, "#00000009"))
+            .hover_fill(tone(l, Role::Lit, "#00000009"))
             .cursor(Cursor::Pointer)
             .role("tab")
             .focusable(true)
@@ -265,7 +282,7 @@ fn top_header(s: &State, l: &Look, lay: Layout) -> El {
             .child(
                 text(step.label())
                     .font(l.font(12.0, if active { 620.0 } else { 450.0 }))
-                    .color(if active { tone(l, "#171717") } else { l.quiet }),
+                    .color(if active { tone(l, Role::Ink, "#171717") } else { l.quiet }),
             );
         stepper = stepper.child(item);
     }
@@ -330,7 +347,7 @@ fn step_footer(s: &State, l: &Look, lay: Layout) -> El {
         .w_full()
         .max_w(450.0)
         .h(lay.footer_h)
-        .child(el().w_full().h(1.0).fill(tone(l, "#E8E8E7")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#E8E8E7")))
         .child(
             row()
                 .w_full()
@@ -364,12 +381,12 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     let agent = s.config.agents.ask;
     let heading = text("Welcome to Lointain")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(tone(l, "#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Explore the browser before you set it up. Choose a feature to see it in action.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(tone(l, "#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
@@ -400,7 +417,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .center_y()
             .radius(9.0)
             .fill(if active { picked(l) } else { Color::TRANSPARENT })
-            .hover_fill(if active { picked(l) } else { tone(l, "#00000009") })
+            .hover_fill(if active { picked(l) } else { tone(l, Role::Lit, "#00000009") })
             .cursor(Cursor::Pointer)
             .role("radio")
             .checked(active)
@@ -411,9 +428,9 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
             .child(match demo {
                 // Its mark says which agent this is about: the words do not name it.
                 DemoView::Agent => crate::icons::agent_el(l, lointain_core::claude_code::NAME, 20.0),
-                _ => icon(glyph, 20.0).color(tone(l, "#171717")),
+                _ => icon(glyph, 20.0).color(tone(l, Role::Ink, "#171717")),
             })
-            .child(text(demo.title()).font(choice_font).color(tone(l, "#171717")).grow(1.0).min_w(0.0).truncate());
+            .child(text(demo.title()).font(choice_font).color(tone(l, Role::Ink, "#171717")).grow(1.0).min_w(0.0).truncate());
 
         if demo == DemoView::Agent {
             btn = btn.child(key_chip(l, "⌥↵"));
@@ -424,14 +441,14 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 .w_full()
                 .radius(9.0)
                 .fill(if active { picked(l) } else { Color::TRANSPARENT })
-                .border(1.0, tone(l, "#E4E4E3"))
+                .border(1.0, tone(l, Role::Line, "#E4E4E3"))
                 .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
                 .child(
                     el().w_full().pl(47.0).pr(14.0).pb(if lay.short_h { 8.0 } else { 12.0 }).child(
                         text(AGENT_STATEMENT)
                             .key("welcome-agent-statement")
                             .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
-                            .color(tone(l, "#2B2B2E"))
+                            .color(tone(l, Role::Ink, "#2B2B2E"))
                             .wrap()
                             .w_full(),
                     ),
@@ -455,7 +472,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
         .child(
             text(s.welcome.demo.tip(&bar_hint))
                 .font(l.font(13.0, 420.0).lh(13.0 * 1.45))
-                .color(tone(l, "#68686C"))
+                .color(tone(l, Role::Muted, "#68686C"))
                 .wrap()
                 .w_full(),
         );
@@ -491,9 +508,9 @@ fn key_chip(l: &Look, keys: &str) -> El {
         .py(3.0)
         .center_y()
         .radius(5.0)
-        .fill(tone(l, "#FFFFFF"))
-        .border(1.0, tone(l, "#DDDDDD"))
-        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(tone(l, "#171717")))
+        .fill(tone(l, Role::Card, "#FFFFFF"))
+        .border(1.0, tone(l, Role::Line, "#DDDDDD"))
+        .child(text(keys.to_string()).font(l.font(12.5, 450.0)).color(tone(l, Role::Ink, "#171717")))
 }
 
 fn format_kbd_spaced(hint: &str) -> String {
@@ -520,18 +537,18 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let heading = text("Make it yours")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(tone(l, "#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Choose how you search and give your Personal Space a colour. You can change both in Settings.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(tone(l, "#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     // 1. Real Search Engine selector
     let cur_engine = s.config.search.name.clone();
-    let ink = tone(l, "#171717");
+    let ink = tone(l, Role::Ink, "#171717");
     let engines = SEARCH_PRESETS.iter().map(|p| {
         Choice::new(p.name.to_ascii_lowercase(), p.name).mark(move || match icons::site_pixels(p.name) {
             Some(px) => icons::brand_el(px, 16.0, 4.0),
@@ -552,14 +569,14 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let search_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
                 .py(row_py)
                 .gap(8.0)
                 .center_y()
-                .child(text("Search engine").font(label_font).color(tone(l, "#171717")))
+                .child(text("Search engine").font(label_font).color(tone(l, Role::Ink, "#171717")))
                 .child(spacer())
                 .child(search_trigger),
         );
@@ -586,7 +603,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
         let hex = s.theme.space_color(i);
         let c = color(hex);
         let selected = !sp_has_own && sp_hue % s.theme.spaces.len() == i;
-        let ring_color = if selected { tone(l, "#333333") } else { Color::TRANSPARENT };
+        let ring_color = if selected { tone(l, Role::Ink, "#333333") } else { Color::TRANSPARENT };
         swatches = swatches.child(
             row()
                 .key(format!("welcome-swatch-{i}"))
@@ -613,7 +630,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let space_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
@@ -623,8 +640,8 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
                 .child(
                     col()
                         .gap(4.0)
-                        .child(text("Personal Space").font(label_font).color(tone(l, "#171717")))
-                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(tone(l, "#68686C"))),
+                        .child(text("Personal Space").font(label_font).color(tone(l, Role::Ink, "#171717")))
+                        .child(text(cur_colour_name).key("welcome-colour-name").font(l.font(13.0, 420.0)).color(tone(l, Role::Muted, "#68686C"))),
                 )
                 .child(spacer())
                 .child(swatches),
@@ -633,7 +650,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
             text("Each Space has its own logins, so you can use different accounts on the same site.")
                 .key("welcome-space-logins")
                 .font(l.font(13.0, 420.0))
-                .color(tone(l, "#68686C"))
+                .color(tone(l, Role::Muted, "#68686C"))
                 .wrap()
                 .w_full()
                 .mb(row_py),
@@ -684,7 +701,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     let import_row = col()
         .w_full()
-        .child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE")))
+        .child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")))
         .child(
             row()
                 .w_full()
@@ -696,7 +713,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Bookmarks and history").font(label_font).color(tone(l, "#171717")))
+                        .child(text("Bookmarks and history").font(label_font).color(tone(l, Role::Ink, "#171717")))
                         .child(
                             text(note_text)
                                 .key("welcome-import-note")
@@ -737,7 +754,7 @@ fn import_note_for(
     l: &Look,
 ) -> (String, Color) {
     match state {
-        ImportState::Running => (format!("Importing from {}…", source.short()), tone(l, "#171717")),
+        ImportState::Running => (format!("Importing from {}…", source.short()), tone(l, Role::Ink, "#171717")),
         ImportState::Done { summary, unread, .. } if !unread.is_empty() => {
             let got = if unread.contains(&"history") {
                 format!("{} bookmarks", summary.bookmarks_added)
@@ -755,22 +772,22 @@ fn import_note_for(
                     summary.bookmarks_added, summary.history_added
                 )
             };
-            (text, tone(l, "#1F6E43"))
+            (text, tone(l, Role::Good, "#1F6E43"))
         }
         ImportState::Failed(err) => (err.clone(), l.danger_tone().ink),
         ImportState::Idle => {
             if let Some(d) = det {
                 if !d.installed {
-                    ("Not found on this Mac".into(), tone(l, "#68686C"))
+                    ("Not found on this Mac".into(), tone(l, Role::Muted, "#68686C"))
                 } else if d.needs_permission {
-                    ("Choose a bookmarks file".into(), tone(l, "#68686C"))
+                    ("Choose a bookmarks file".into(), tone(l, Role::Muted, "#68686C"))
                 } else {
-                    ("Optional import".into(), tone(l, "#68686C"))
+                    ("Optional import".into(), tone(l, Role::Muted, "#68686C"))
                 }
             } else if !scanned {
-                ("Optional import".into(), tone(l, "#68686C"))
+                ("Optional import".into(), tone(l, Role::Muted, "#68686C"))
             } else {
-                ("Not found on this Mac".into(), tone(l, "#68686C"))
+                ("Not found on this Mac".into(), tone(l, Role::Muted, "#68686C"))
             }
         }
     }
@@ -790,7 +807,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     };
     let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
     let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
-    let grey = tone(l, "#68686C");
+    let grey = tone(l, Role::Muted, "#68686C");
     let setup = &s.welcome.agent;
     let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
 
@@ -798,20 +815,20 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         .key("welcome-setup-title")
         .role("status")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(tone(l, "#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
     let subtitle = text(if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
-        "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account."
+        AGENT_NEEDS
     })
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(tone(l, "#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     let line = |key: &'static str, label: &str, note: &str, end: Option<El>| {
-        col().key(key).w_full().child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE"))).child(
+        col().key(key).w_full().child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE"))).child(
             row()
                 .w_full()
                 .py(row_py)
@@ -822,7 +839,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text(label.to_string()).font(label_font.clone()).color(tone(l, "#171717")))
+                        .child(text(label.to_string()).font(label_font.clone()).color(tone(l, Role::Ink, "#171717")))
                         .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().w_full()),
                 )
                 .children(end),
@@ -831,9 +848,9 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     // One button in one place: it does whatever is left, and the words under it say what.
     let end = match found {
         None => None,
-        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(tone(l, "#1F6E43")).label("Done")),
+        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(l.good_ink()).label("Done")),
         Some(_) => Some(
-            Button::new(&buttons(l), if waiting { "Open Terminal again" } else { "Set up…" })
+            Button::new(&buttons(l), agent_button(setup))
                 .primary_if(agent_first(s))
                 .press(|s: &mut State, tx: &mut rune::Tx| {
                     set_up_agent(s, tx.clock());
@@ -842,30 +859,14 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
                 .key("welcome-setup-btn"),
         ),
     };
-    let note = match found {
-        None => "Looking for it on this Mac…",
-        Some(Found::NotInstalled) if waiting => "Setting up in Terminal…",
-        Some(Found::NotInstalled) => "Not on this Mac yet",
-        Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
-        Some(Found::SignedOut) => "Installed, not signed in yet",
-        Some(Found::Unsure) => "Installed. Could not tell if it is signed in",
-        Some(Found::Ready) => "Installed and signed in",
-    };
+    let note = agent_note(setup);
     let program = line("welcome-setup-program", "Claude Code", note, end);
 
     // What happens now, in one place whatever the state.
-    let say = if let Some(why) = s.welcome.agent_trouble {
-        why.to_string()
-    } else if waiting {
-        "Finish in the Terminal window. This page updates by itself.".into()
-    } else {
-        match setup.need() {
-            Some(_) if found == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.".into(),
-            Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in. To do it later, type “Welcome” in ⌘T.".into(),
-            Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login. To do it later, type “Welcome” in ⌘T.".into(),
-            None => String::new(),
-        }
-    };
+    let mut say = agent_say(s).to_string();
+    if s.welcome.agent_trouble.is_none() && !waiting && matches!(found, Some(Found::NotInstalled | Found::SignedOut)) {
+        say.push_str(" To do it later, type “Welcome” in ⌘T.");
+    }
     let trouble = s.welcome.agent_trouble.is_some();
     // Terminal would not open: the page that says how, in a tab of the browser itself.
     let by_hand = (trouble && found == Some(Found::NotInstalled)).then(|| {
@@ -883,7 +884,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
             .key("welcome-setup-say")
             .role("status")
             .font(note_font.clone())
-            .color(if trouble { l.danger_tone().ink } else if waiting { tone(l, "#171717") } else { grey })
+            .color(if trouble { l.danger_tone().ink } else if waiting { tone(l, Role::Ink, "#171717") } else { grey })
             .wrap()
             .grow(1.0)
             .min_w(0.0),
@@ -897,7 +898,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
         line("welcome-setup-try", "Give it a task", "Open the bar, type it, then hand it over", Some(keys))
     } else {
-        col().w_full().child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE"))).child(foot)
+        col().w_full().child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE"))).child(foot)
     };
 
     col()
@@ -918,6 +919,46 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         )
         .child(program)
         .child(last)
+}
+
+/// What the agent is, said wherever it can be set up: before anything is installed.
+pub(crate) const AGENT_NEEDS: &str = "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.";
+
+/// What a look at the agent found, beside its name. Settings → Agent says the same.
+pub(crate) fn agent_note(setup: &Setup) -> &'static str {
+    let waiting = setup.waiting();
+    match setup.found() {
+        None => "Looking for it on this Mac…",
+        Some(Found::NotInstalled) if waiting => "Setting up in Terminal…",
+        Some(Found::NotInstalled) => "Not on this Mac yet",
+        Some(Found::SignedOut) if waiting => "Installed. Signing in from Terminal…",
+        Some(Found::SignedOut) => "Installed, not signed in yet",
+        Some(Found::Unsure) => "Installed. Could not tell if it is signed in",
+        Some(Found::Ready) => "Installed and signed in",
+    }
+}
+
+/// What happens when the button is pressed, what is awaited, or why Terminal did not open. Empty
+/// when nothing is left to do.
+pub(crate) fn agent_say(s: &State) -> &'static str {
+    let setup = &s.welcome.agent;
+    if let Some(why) = s.welcome.agent_trouble {
+        return why;
+    }
+    if setup.waiting() {
+        return "Finish in the Terminal window. This page updates by itself.";
+    }
+    match setup.need() {
+        Some(_) if setup.found() == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.",
+        Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.",
+        Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login.",
+        None => "",
+    }
+}
+
+/// What the button that sets the agent up says.
+pub(crate) fn agent_button(setup: &Setup) -> &'static str {
+    if setup.waiting() { "Open Terminal again" } else { "Set up…" }
 }
 
 /// What the last step's summary says of the agent.
@@ -946,19 +987,19 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
     let heading = text("Ready to browse")
         .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(tone(l, "#171717"))
+        .color(tone(l, Role::Ink, "#171717"))
         .wrap();
 
     let subtitle = text("Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.")
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(tone(l, "#646468"))
+        .color(tone(l, Role::Muted, "#646468"))
         .wrap()
         .w_full();
 
     let engine_name = s.config.search.name.clone();
     let engine_icon = match icons::site_pixels(&engine_name) {
         Some(px) => icons::brand_el(px, 18.0, 4.0),
-        None => icon(&icons::SEARCH, 16.0).color(tone(l, "#171717")),
+        None => icon(&icons::SEARCH, 16.0).color(tone(l, Role::Ink, "#171717")),
     };
 
     let (colour_name, colour_hex, _) = personal_space_colour_info(s);
@@ -995,12 +1036,12 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
         DefaultBrowserStatus::Other { current_name: Some(name) } => {
             let ic = match icons::browser_name_pixels(name) {
                 Some(px) => icons::brand_el(px, 18.0, 4.0),
-                None => icon(&icons::GLOBE, 16.0).color(tone(l, "#68686C")),
+                None => icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C")),
             };
             (name.clone(), ic)
         }
-        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(tone(l, "#68686C"))),
-        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(tone(l, "#68686C"))),
+        DefaultBrowserStatus::Other { current_name: None } => ("Not set".into(), icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C"))),
+        DefaultBrowserStatus::NotBundled => ("Lointain.app required".into(), icon(&icons::GLOBE, 16.0).color(tone(l, Role::Muted, "#68686C"))),
     };
 
     let mut list = col()
@@ -1087,7 +1128,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
                 .child(
                     text(msg.clone())
                         .font(l.font(13.0, 420.0))
-                        .color(if *is_err { l.danger_tone().ink } else { tone(l, "#68686C") })
+                        .color(if *is_err { l.danger_tone().ink } else { tone(l, Role::Muted, "#68686C") })
                         .wrap()
                         .w_full(),
                 ),
@@ -1104,13 +1145,13 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
             .py(py)
             .gap(10.0)
             .center_y()
-            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(tone(l, "#171717")))
+            .child(text(left.to_string()).font(l.font(14.0, 450.0)).color(tone(l, Role::Ink, "#171717")))
             .child(spacer())
-            .child(text(right).font(l.font(14.0, 450.0)).color(tone(l, "#171717")))
+            .child(text(right).font(l.font(14.0, 450.0)).color(tone(l, Role::Ink, "#171717")))
             .child(badge),
     );
     if divider {
-        c = c.child(el().w_full().h(1.0).fill(tone(l, "#EEEEEE")));
+        c = c.child(el().w_full().h(1.0).fill(tone(l, Role::Line, "#EEEEEE")));
     }
     c
 }
@@ -1144,7 +1185,7 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .h_full()
         .radius(9.0)
         .clip_rounded(9.0)
-        .gradient(tone(l, "#E6EDF3"), tone(l, "#FAF6EE"))
+        .gradient(tone(l, Role::Sky, "#E6EDF3"), tone(l, Role::Sky, "#FAF6EE"))
         .center()
         .child(alps_layer)
         .child(figure);
@@ -1201,7 +1242,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
         .size(fig_w, fig_h)
         .radius(11.0)
         .clip_rounded(11.0)
-        .fill(tone(l, "#F3F3F2"))
+        .fill(tone(l, Role::Around, "#F3F3F2"))
         .transition(Transition::none())
         .instant_changes();
 
@@ -1361,7 +1402,7 @@ fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKi
         .radius(11.0)
         .transition(Transition::none())
         .instant_changes()
-        .shadow(26.0, 65.0, tone(l, "#17212D42"))
+        .shadow(26.0, 65.0, tone(l, Role::PictureShadow, "#17212D42"))
         .child(stage);
 
     if reveal_kind == Some(RevealKind::StepCard) && animating {

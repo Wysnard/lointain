@@ -783,7 +783,7 @@ fn command_bar() {
     rt.frame(1.0);
     rt.click("live-row-1");
     rt.frame(1.0);
-    assert!(has(&rt, "Settings") && has(&rt, "APPEARANCE"), "Cancel goes back to the settings, as in the browser");
+    assert!(has(&rt, "Settings") && has(&rt, "GENERAL"), "Cancel goes back to the settings, as in the browser");
     // No row is cut where the list ends, whatever it lists.
     for (show, words) in live_bar::SHOWS {
         for w in [390.0, 1200.0] {

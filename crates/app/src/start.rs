@@ -772,6 +772,19 @@ mod tests {
         assert!(rt.state.theme.dark());
         assert!(rect_of(&rt, "start-horizon").is_some(), "the landscape is there in the dark too");
         assert!(rect_of(&rt, "private-horizon").is_none());
+        // Once its picture is there, it asks for nothing more.
+        let _ = night_pixels();
+        while night_pixels().size() == (0, 0) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+        }
+        let (_, redraws) = ui_perf_counts();
+        for _ in 0..120 {
+            assert!(!rt.frame(1.0 / 120.0), "an idle dark start screen must not animate");
+        }
+        assert_eq!(ui_perf_counts().1, redraws);
 
         let loader = HorizonLoader::toned(moonlight);
         loader.ensure_started();

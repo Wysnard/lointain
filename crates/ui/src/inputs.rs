@@ -209,10 +209,13 @@ impl<'a> Segmented<'a> {
         if disabled {
             bar = bar.opacity(0.55);
         }
+        // Six words share a small pane by giving up the room beside them, each as wide as it is
+        // long, not their ends.
+        let crowded = options.len() > 5;
         let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
         let items = options.into_iter().map(|(val, label)| {
             let on = current.eq_ignore_ascii_case(val) && !disabled;
-            let weight = segment_weight(&label);
+            let weight = if crowded { (label.chars().count() as f32 / 3.0).clamp(0.75, 1.5) } else { segment_weight(&label) };
             let words = text(label.clone())
                 .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
                 .color(if on { l.ink } else { muted_fg(l) })
@@ -220,7 +223,7 @@ impl<'a> Segmented<'a> {
             let mut b = row()
                 .key(format!("{key}-{val}"))
                 .h(26.0)
-                .px(if stretch { 5.0 } else { 11.0 })
+                .px(if !stretch { 11.0 } else if crowded { 2.0 } else { 5.0 })
                 .center()
                 .radius((r - 2.0).max(4.0))
                 .child(words);

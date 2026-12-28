@@ -928,6 +928,9 @@ wrap_life_span_handler! {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
+                if key != MANAGER && key != SWEEPER {
+                    crate::loading::begin(key, &h);
+                }
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -1149,12 +1152,15 @@ wrap_load_handler! {
             }
             emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
         }
-        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+        fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let key = key_of(&self.key);
             if key != POPOVER && key != POPUP && key != STRAY
-                && frame.map(|f| f.is_main() != 0).unwrap_or(false)
+                && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
+                if let Some(h) = browser.and_then(|b| b.host()) {
+                    crate::loading::arrived(key, &CefString::from(&f.url()).to_string(), &h);
+                }
             }
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {

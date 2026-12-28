@@ -40,6 +40,7 @@ use crate::state::State;
 mod night;
 mod view;
 
+pub(crate) use view::{AGENT_NEEDS, agent_button, agent_note, agent_say};
 pub use view::view;
 
 // ---- Bundled onboarding photography & emblem ----------------------------------------------------
@@ -794,7 +795,7 @@ fn poll_confirm_wait(s: &mut State, clock: f64, tx: &mut Tx) {
 
 /// While the person is in Terminal for their agent, looks at it again now and then.
 fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    if !s.welcome.open {
+    if !s.welcome.open && !crate::settings::agent::shown(s) {
         return false;
     }
     let tick = s.welcome.agent.tick(clock);
@@ -815,7 +816,7 @@ fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
             if found == Found::Ready {
                 s.welcome.agent_trouble = None;
             }
-            if news && s.welcome.step == Step::Agent {
+            if news && s.welcome.open && s.welcome.step == Step::Agent {
                 // The person is back from Terminal: the picture becomes the agent's, sliding in.
                 s.welcome.trigger_reveal(RevealKind::Sidebar);
             }
@@ -891,7 +892,9 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     // From a step early, so the agent's own step opens with the answer; and each time, because a
     // sign-in or a sign-out happens elsewhere.
     if step != Step::Welcome {
-        look_at_agent(s);
+        if s.config.agents.ask {
+            look_at_agent(s);
+        }
     }
     if prev != step {
         let kind = match step {
@@ -925,14 +928,14 @@ fn select_demo(s: &mut State, demo: DemoView, tx: &mut Tx) {
 
 /// Lointain has the keys again: the person may have set their agent up meanwhile.
 pub(crate) fn came_back(s: &mut State) {
-    if s.welcome.open && matches!(s.welcome.step, Step::Agent | Step::Ready) {
+    if s.welcome.open && s.config.agents.ask && matches!(s.welcome.step, Step::Agent | Step::Ready) || crate::settings::agent::shown(s) {
         look_at_agent(s);
     }
 }
 
 /// Looks at the person's agent unless a look is under way. Previews and tests have no agent.
-fn look_at_agent(s: &mut State) {
-    if s.config.agents.ask && s.tasks.starter.is_some() && s.welcome.agent.look() {
+pub(crate) fn look_at_agent(s: &mut State) {
+    if s.tasks.starter.is_some() && s.welcome.agent.look() {
         start_agent_look(s);
     }
 }
@@ -945,9 +948,9 @@ fn start_agent_look(s: &mut State) {
     });
 }
 
-/// The step's one button: sends the person to Terminal for what is missing, and looks for it from
+/// The one button of the step, and of Settings → Agent: sends the person to Terminal for what is missing, and looks for it from
 /// then on. What they do there is theirs; only the agent's own answer changes the step.
-fn set_up_agent(s: &mut State, clock: f64) {
+pub(crate) fn set_up_agent(s: &mut State, clock: f64) {
     let Some(need) = s.welcome.agent.need() else { return };
     let opened = match need {
         Need::Install => crate::agent_task::open_install(s),
@@ -1830,6 +1833,51 @@ mod tests {
         rt.state.welcome.agent.sent(0.0);
         click_key(&mut rt, "welcome-skip");
         assert!(!rt.state.welcome.agent.waiting() && rt.state.welcome.bg_jobs.is_empty());
+    }
+
+    /// Settings → Agent makes the same look with the same words, each time it is opened, with the
+    /// switch off too, and stops waiting for Terminal when it is left.
+    #[test]
+    fn settings_agent_follows_the_same_setup() {
+        let stub = Stub::new("settings");
+        let mut rt = stub.runtime();
+        rt.update(|s, _| {
+            s.finish_welcome();
+            s.config.agents.ask = false;
+            s.open_settings_section(crate::settings::Section::Agent);
+        });
+        let settle = |rt: &mut Runtime<State>| {
+            rt.frame(0.001);
+            looked(rt);
+        };
+        settle(&mut rt);
+        assert_eq!(text_of(&rt, "settings-agent-note").as_deref(), Some("Not on this Mac yet"));
+        click_key(&mut rt, "settings-agent-setup");
+        assert!(rt.state.welcome.agent.waiting());
+        assert_eq!(text_of(&rt, "settings-agent-say").as_deref(), Some("Finish in the Terminal window. This page updates by itself."));
+
+        rt.update(|s, _| s.open_settings_section(crate::settings::Section::Tabs));
+        rt.frame(0.001);
+        assert!(!rt.state.welcome.agent.waiting(), "nothing waits once the page is left");
+
+        stub.install();
+        rt.update(|s, _| s.open_settings_section(crate::settings::Section::Agent));
+        settle(&mut rt);
+        assert_eq!(text_of(&rt, "settings-agent-note").as_deref(), Some("Installed, not signed in yet"));
+        std::fs::write(stub.0.join("in"), "").unwrap();
+        rt.update(|s, _| came_back(s));
+        settle(&mut rt);
+        assert_eq!(text_of(&rt, "settings-agent-note").as_deref(), Some("Installed and signed in"));
+        assert!(rect_of(&rt, "settings-agent-setup").is_none() && rect_of(&rt, "settings-agent-say").is_none());
+        // The keys show only while they do something.
+        assert!(rect_of(&rt, "settings-agent-keys").is_none());
+        click_key(&mut rt, "settings-toggle-ask-agent");
+        rt.frame(0.001);
+        assert!(rt.state.config.agents.ask && rect_of(&rt, "settings-agent-keys").is_some());
+        // It rests: no look by itself once nothing is awaited.
+        let asked = stub.asked();
+        rt.frame(30.0);
+        assert_eq!(stub.asked(), asked);
     }
 
     #[test]

@@ -393,6 +393,8 @@ impl State {
 
     pub fn apply_theme(&mut self) {
         self.engine.host(Host::CornerRadius(self.theme.radius.page as f64));
+        let sheet = lointain_core::theme::parse_hex(lointain_ui::DEEP_SHEET).expect("a colour");
+        self.engine.host(Host::LoadingColour(self.theme.dark().then(|| [sheet[0], sheet[1], sheet[2]].map(|c| (c * 255.0).round() as u8))));
         // The extension popup panel takes the command bar's corners and edge, so it belongs
         // to the theme like the bar does; it fades in at half the bar's spring.
         let edge = &self.theme.borders.bar;

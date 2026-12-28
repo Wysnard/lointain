@@ -151,17 +151,18 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
         .w_full()
         .min_w(0.0)
         .grow(1.0)
-        .min_h(0.0)
-        .child(toolbar);
-    if let Some(rb) = range_bar {
-        body = body.child(rb);
-    }
-    if s.b.in_private() {
-        body = body.child(private_notice(l, compact));
-    }
-    body = body.child(list_scroll);
-    if s.history_ui.multi {
-        body = body.child(bulk_footer(s, l, compact, stacked_toolbar, short));
+        .min_h(0.0);
+    if s.history_ui.on_shelf {
+        body = body.child(super::shelf::view(s, l, Fit::of(card_w)));
+    } else {
+        body = body.child(toolbar).children(range_bar);
+        if s.b.in_private() {
+            body = body.child(private_notice(l, compact));
+        }
+        body = body.child(list_scroll);
+        if s.history_ui.multi {
+            body = body.child(bulk_footer(s, l, compact, stacked_toolbar, short));
+        }
     }
 
     let size_cell = s.history_ui.card_size.clone();
@@ -207,8 +208,9 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         .shrink_by(0.0)
         .child(icon(&icons::HISTORY, if short { 14.0 } else { 15.0 }).color(badge_fg));
 
-    let mut search_box = Field::new(l, SEARCH_KEY, "Search history", &s.history_ui.search)
-        .placeholder("Search history")
+    let what = if s.history_ui.on_shelf { "Search the shelf" } else { "Search history" };
+    let mut search_box = Field::new(l, SEARCH_KEY, what, &s.history_ui.search)
+        .placeholder(what)
         .small()
         .icon(&icons::SEARCH)
         .on_change(|s: &mut State, tx| {
@@ -258,7 +260,9 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
     } else {
         Button::new(l, "Clear history").small().quiet().icon(&icons::TRASH).press(clear)
     };
-    let clear_btn = clear_btn.key("history-clear-btn");
+    // It is about the pages.
+    let clear_btn = (!s.history_ui.on_shelf).then(|| clear_btn.key("history-clear-btn"));
+    let switch = super::shelf::switch(s, l).shrink_by(0.0);
 
     let title = text("History")
         .font(l.font(if compact { 14.0 } else { 15.0 }, 640.0).tracking(-0.25))
@@ -272,9 +276,10 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
             .gap(7.0)
             .center_y()
             .child(badge)
-            .child(title)
+            // No room for the title beside it: the tab says History.
+            .child(switch)
             .child(spacer())
-            .child(clear_btn);
+            .children(clear_btn);
         return col()
             .key("history-header")
             .w_full()
@@ -297,9 +302,10 @@ fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, s
         .shrink_by(0.0)
         .child(badge)
         .child(title)
+        .child(switch.ml(if compact { 2.0 } else { 6.0 }))
         .child(spacer())
         .child(search_box)
-        .child(clear_btn)
+        .children(clear_btn)
 }
 
 fn toolbar_bar(s: &State, l: &Look, compact: bool, stacked: bool, short: bool) -> El {
@@ -599,15 +605,20 @@ fn group_heading(s: &State, l: &Look, sec: &TimelineGroup, group: usize, compact
     }
 }
 
+/// The quiet ink of a row and its fill under the pointer, for the Shelf view's rows (`shelf.rs`).
+pub(super) fn row_colours(l: &Look) -> (Color, Color) {
+    (muted_ink(l), row_hover_bg(l))
+}
+
 /// How much of a line a pane has room for.
 #[derive(Clone, Copy)]
-struct Fit {
-    compact: bool,
-    narrow: bool,
+pub(super) struct Fit {
+    pub(super) compact: bool,
+    pub(super) narrow: bool,
     stacked: bool,
     /// How wide the site's column is, and the Space's: none when there is no room for it.
     site: f32,
-    space: f32,
+    pub(super) space: f32,
 }
 
 impl Fit {
@@ -626,9 +637,9 @@ pub(super) const ROW_H: f32 = 38.0;
 /// How lines make room for others, and close over them.
 const FOLD: rune::Spring = rune::Spring::new(0.24, 0.0);
 /// The Space's column, with room for its name.
-const SPACE_W: f32 = 128.0;
+pub(super) const SPACE_W: f32 = 128.0;
 /// How wide the list gets: past it the columns would stand too far from their titles.
-const LIST_MAX_W: f32 = 1060.0;
+pub(super) const LIST_MAX_W: f32 = 1060.0;
 /// The room of the × at the end of a row, which a fold's line leaves empty.
 const END_W: f32 = 28.0;
 

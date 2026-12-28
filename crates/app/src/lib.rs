@@ -345,8 +345,8 @@ fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_d
     let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     match o {
         Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
-        Overlay::Toast | Overlay::NavHistory | Overlay::Agent | Overlay::Report => w.set_color_scheme(of(chrome_dark)),
-        _ => {}
+        // The rest draw every colour themselves, but what macOS draws in a window follows it.
+        _ => w.set_color_scheme(of(chrome_dark)),
     }
 }
 
@@ -625,6 +625,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= history::poll(s, tx);
     changed |= welcome::poll(s, clock, tx);
     changed |= bookmark_import::poll(s, tx);
+    settings::agent::poll(s, clock, tx);
+    changed |= settings::poll(s);
     changed |= keychain_hint(s, tx);
     spaces_footer::sync(s);
     // Each Space's list opens at its top, as the swipe between Spaces draws it.
@@ -731,6 +733,9 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     changed |= place_report(s, tx);
     place_toast(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
+    // The file or a command changed it after the windows were told: told now, the glass turns in the
+    // same frame as the words on it. One comparison when nothing did.
+    follow_theme_appearance(s, tx);
     s.save_session();
     if changed && s.bar.open {
         // Rows that moved are stamped on the next frame (`bar_numbers::poll`).
@@ -749,6 +754,7 @@ pub static LAST_FRAME: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::ne
 /// (⌘Q, the bar's Quit, the Dock, a script): Rune's quit hook runs before the process ends, so
 /// what changed in its last half second is kept too.
 pub fn on_quit(s: &mut State, _tx: &mut Tx) {
+    settings::save_fields(s);
     ipc::stop_server();
     agent_rows::quit(s);
     agent_task::quit(s);
@@ -856,15 +862,8 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     }
     let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     tx.set_color_scheme(of(dark));
-    for (o, w) in [
-        (Overlay::Bar, &s.bar_window),
-        (Overlay::Peek, &s.peek_window),
-        (Overlay::Toast, &s.toast_window),
-        (Overlay::NavHistory, &s.nav_history.overlay_window),
-        (Overlay::Agent, &s.pills.window),
-        (Overlay::Report, &s.reports.window),
-    ] {
-        if let Some(w) = w {
+    for o in Overlay::ALL {
+        if let (Some(w), _) = o.slot(s) {
             apply_overlay_scheme(o, w, dark, chrome_dark);
         }
     }

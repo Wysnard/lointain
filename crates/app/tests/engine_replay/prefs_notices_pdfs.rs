@@ -119,6 +119,10 @@ fn settings_controls_apply_live_and_persist() {
     settle(&mut rt);
     assert!(rt.state.settings_active());
 
+    // It opens on General, the first section; the colour scheme is in Look.
+    rt.click("settings-nav-look");
+    settle(&mut rt);
+
     // One press on Dark turns the window (its next frame) and websites (SetColorScheme(Some(true))).
     assert!(!rt.state.theme.dark());
     rt.click("settings-scheme-dark");
@@ -127,8 +131,8 @@ fn settings_controls_apply_live_and_persist() {
     settle(&mut rt);
     assert_eq!(rt.state.config.pages.scheme, "dark");
 
-    // Switch to General & Search -> pick Kagi preset
-    rt.click("settings-nav-general");
+    // Switch to Search -> pick Kagi preset
+    rt.click("settings-nav-search");
     settle(&mut rt);
     rt.click("settings-preset-kagi");
     settle(&mut rt);
@@ -1032,7 +1036,8 @@ fn collapsed_strip_nav_controls_and_find_toggle() {
 }
 
 /// The Mac turns dark while Lointain runs, and back: with System the very next frame is drawn dark,
-/// every window that has glass is told in that frame, nothing is sent to Chromium, which follows the
+/// the windows' own look is asked for in that frame (`State::scheme`; there are no overlay windows
+/// here to hear it), nothing is sent to Chromium, which follows the
 /// Mac by itself, and the frames after it do nothing. With Light or Dark picked, nothing changes.
 #[test]
 fn the_window_turns_with_the_mac() {
@@ -1060,6 +1065,10 @@ fn the_window_turns_with_the_mac() {
             assert_eq!(rt.state.theme.dark(), dark, "{scheme} on a dark Mac: {mac}");
         }
     }
-    let r = replay.borrow();
-    assert!(r.mismatches.is_empty(), "{:#?}", r.mismatches);
+    // A saved config.toml changes it in the middle of a frame: the glass is told in that same one.
+    let _ = std::fs::create_dir_all(&rt.state.dir);
+    std::fs::write(rt.state.dir.join("config.toml"), "[pages]\nscheme = \"light\"\n").unwrap();
+    rt.state.reload_files = true;
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.theme.dark(), rt.state.scheme), (false, Some((false, false))), "the words and the glass turn together");
 }

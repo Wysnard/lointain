@@ -131,4 +131,39 @@ mod tests {
         assert!(got(100, 710)[0] > 0xC0 && got(500, 710)[0] > 0xC0);
         assert_eq!(got(500, 400), [144, 86, 43]);
     }
+
+    /// The rectangles above are measured on the real pictures: with another one, its sidebar, its
+    /// page or its photograph would be off, and this says so.
+    #[test]
+    fn every_real_picture_turns_to_night() {
+        let cases: [(&str, &[u8], &Picture, Option<[f32; 2]>); 5] = [
+            ("active", crate::welcome::PREVIEW_ACTIVE_JPG, &ACTIVE, Some([0.6, 0.35])),
+            ("command", crate::welcome::PREVIEW_COMMAND_JPG, &COMMAND, Some([0.6, 0.55])),
+            ("split", crate::welcome::PREVIEW_SPLIT_JPG, &SPLIT, Some([0.4, 0.35])),
+            ("personal", crate::welcome::PREVIEW_PERSONAL_JPG, &PERSONAL, None),
+            ("agent", crate::welcome::PREVIEW_AGENT_JPG, &AGENT, None),
+        ];
+        for (name, jpg, picture, photo) in cases {
+            let cache = rune::ImageCache::new(std::sync::Arc::new(|| {}));
+            let raw = cache.load(jpg);
+            raw.wait().unwrap();
+            let (w, h, day) = raw.to_rgba().unwrap();
+            let (w, h) = (w as usize, h as usize);
+            let mut night = day.clone();
+            turn(picture, &mut night, w, h);
+            let luma = |px: &[u8], [x, y]: [f32; 2]| {
+                let i = ((y * h as f32) as usize * w + (x * w as f32) as usize) * 4;
+                0.2126 * f32::from(px[i]) + 0.7152 * f32::from(px[i + 1]) + 0.0722 * f32::from(px[i + 2])
+            };
+            for (what, at) in [("sidebar", [0.1, 0.7]), ("page", [0.95, 0.3])] {
+                assert!(luma(&day, at) > 200.0 && luma(&night, at) < 60.0, "{name}: the {what} is {} by night", luma(&night, at));
+            }
+            // No pale ground is left anywhere but in a photograph and its words.
+            let pale = night.chunks_exact(4).filter(|p| p[..3].iter().all(|c| *c > 150)).count();
+            assert!(pale * 100 < w * h * 4, "{name}: {}% is pale", pale * 100 / (w * h));
+            if let Some(at) = photo {
+                assert!(luma(&night, at) < luma(&day, at) && luma(&night, at) > luma(&day, at) * 0.4, "{name}: the photograph is only dimmer");
+            }
+        }
+    }
 }

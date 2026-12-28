@@ -635,9 +635,9 @@ fn run_config(dir: &Path, cc: &ConfigCmd, json: bool) -> Result<i32, String> {
             let (spec, tv) = settings_schema::parse_assignment(key, value)?;
             if spec.key == "downloads.folder"
                 && let TomlValue::Str(ref folder) = tv
-                && !files::resolve(dir, folder).exists()
+                && let Err(why) = files::check_folder(dir, folder)
             {
-                return Err(format!("download folder '{}' does not exist", folder));
+                return Err(format!("downloads.folder = '{folder}': {why}"));
             }
             let updated = config_edit::save_config_key(&path, spec.table, spec.field, &tv)?;
             let new_val = get_config_field(&updated, spec.key).unwrap_or(serde_json::Value::Null);
@@ -1675,7 +1675,6 @@ mod tests {
         let dir = temp_dir("all-settings");
         let updates: &[(&str, &str)] = &[
             ("transparency", "high"),
-            ("home", "https://example.com"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("spaces", "Home, Work, Reading"),
             ("restore_session", "false"),
@@ -1726,7 +1725,6 @@ mod tests {
         let loaded = files::load(&dir);
         assert!(loaded.config_ok, "problems: {:?}", loaded.problems);
         assert_eq!(loaded.config.transparency, "high");
-        assert_eq!(loaded.config.home, "https://example.com");
         assert_eq!(loaded.config.extensions, vec!["/tmp/ext-a", "/tmp/ext-b"]);
         assert_eq!(loaded.config.spaces, vec!["Home", "Work", "Reading"]);
         assert!(!loaded.config.restore_session);
@@ -1769,6 +1767,7 @@ mod tests {
         assert!(run_config(&dir, &ConfigCmd::Set("spaces".into(), "".into()), false).is_err());
         assert!(run_config(&dir, &ConfigCmd::Set("ai.provider".into(), "unknown".into()), false).is_err());
         assert!(run_config(&dir, &ConfigCmd::Set("downloads.folder".into(), "/nonexistent/lointain/dl".into()), false).is_err());
+        assert!(run_config(&dir, &ConfigCmd::Set("downloads.folder".into(), "/etc/hosts".into()), false).unwrap_err().contains("a file, not a folder"));
         assert!(run_config(&dir, &ConfigCmd::Set("does.not.exist".into(), "1".into()), false).is_err());
 
         // Reset one key restores only that key.

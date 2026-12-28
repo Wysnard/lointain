@@ -54,15 +54,17 @@ fn faults(rt: &Runtime<State>) -> (Vec<String>, Vec<String>) {
             }
         }
         let (Some(words), Some(ink)) = (e.text.as_deref().map(str::trim).filter(|w| !w.is_empty()), e.text_color) else { continue };
-        // A white letter on a site's own colour is the same in the light.
-        if e.disabled || shown < 0.98 || ink == Color::WHITE {
+        // A white letter on a site's own colour is the same in the light. The row a held tab left is
+        // faded while the tab itself is in the hand.
+        if e.disabled || ink == Color::WHITE || shown < 0.98 && rt.state.drag.is_some() || shown < 0.05 {
             continue;
         }
         let at = [e.rect[0] + e.rect[2].min(30.0) / 2.0, e.rect[1] + e.rect[3] / 2.0];
         let on = all[..n].iter().filter(|b| b.rect[0] <= at[0] && at[0] <= b.rect[0] + b.rect[2] && b.rect[1] <= at[1] && at[1] <= b.rect[1] + b.rect[3]);
         let ground = on.filter_map(|b| b.effective_fill.map(|c| faded(c, b.opacity * b.layer_opacity))).fold(Color::BLACK, |under, c| blend(c, under));
-        let ratio = wcag_contrast(blend(ink, ground), ground);
-        if ratio < 4.5 {
+        let ratio = wcag_contrast(blend(faded(ink, shown), ground), ground);
+        // What is set aside on purpose, or on its way in, is faded, and still has to be read.
+        if ratio < if shown < 0.98 { 4.2 } else { 4.5 } {
             unread.push(format!("{ratio:.2} “{words}” {}", e.path));
         }
     }

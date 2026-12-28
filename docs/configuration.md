@@ -20,7 +20,6 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `transparency` | `"medium"` | Desktop glass blur on the frame, and how much shows through a right-click menu: `"none"`, `"low"`, `"medium"`, `"high"`. Pages stay solid. |
 | `spaces` | `["Personal", "Work"]` | Spaces created on first run. |
 | `restore_session` | `true` | Restore spaces, tabs, splits, and folders at launch. |
-| `home` | `""` | Optional URL opened in a new tab (empty opens the command bar). |
 | `icon_labels` | `false` | Show short text captions on icon pickers in Settings and Welcome. |
 | `extensions` | `[]` | Unpacked Chrome extension folders loaded at startup (next launch). |
 | `[search] name, url` | DuckDuckGo | Default search engine (`{}` becomes your query). |
@@ -61,7 +60,7 @@ The key is called `[pages] scheme` because it once set websites only. It kept it
 | `"system"` | websites followed the Mac | so does the window |
 | `"light"` | light websites | and a light window: nothing changes |
 | `"dark"` | dark websites in a light window | a dark window too |
-| `"theme"` | websites matched Lointain | the same as `"system"`: they always match now |
+| `"theme"` | websites matched Lointain | the same as `"system"`: they always match now. It still loads, but is no longer offered |
 
 <details>
 <summary><strong><code>keys.toml</code> syntax and bindable commands</strong></summary>
@@ -116,9 +115,9 @@ See `mods/examples.luau` in your config folder for working examples.
 <summary><strong>Per-Space logins: reset, let go, delete, and unused jars</strong></summary>
 
 - Disk layout: `Profile/Default` holds the original profile (the first Space), and each other Space gets `Profile/Jar-N`. `Profile/jars.json` maps every Space to its jar so a crash or lost session never mixes them up.
-- Resetting a Space: **Reset…** (the Space’s menu, Settings → General → Logins per Space, or **⌘T → Reset this Space’s logins and site data**) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
+- Resetting a Space: **Reset…** (the Space’s menu, Settings → Spaces and logins, or **⌘T → Reset this Space’s logins and site data**) clears cookies, site data, saved passwords, autofill, site permissions, and Space-installed extensions. On the first Space, cookies clear immediately and saved passwords/autofill clear on next launch. Its Web Store extensions and shared site storage stay intact.
 - Letting go vs. deleting: A Space on the shelf keeps its logins for as long as it is there. Deleting a Space, from the sidebar or the shelf, removes its logins.
-- Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → General → Logins per Space** or with **⌘T → Forget unused logins…**.
+- Unused jars: Lointain never deletes a Space's logins unless you explicitly delete, reset, or forget them. Orphaned jars stay on disk until you remove them in **Settings → Spaces and logins** or with **⌘T → Forget unused logins…**.
 - Upgrading: Upgrading from an older build copies your existing logins into each Space so you stay signed in, and each Space diverges from there.
 - Private browsing (`⇧⌘N`): Uses an in-memory throwaway jar. Closing the last private tab, clicking **End**, or quitting wipes its cookies and history.
 

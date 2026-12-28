@@ -201,6 +201,8 @@ pub enum Host {
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
+    /// What a new page shows until its site arrives (`None`: Chromium's white).
+    LoadingColour(Option<[u8; 3]>),
     PopoverLook(crate::PopoverLook),
     PopoverLeft(bool),
     /// Sidebar button in window points, consumed by the next popup attempt.
@@ -401,6 +403,7 @@ impl Engine for Cef {
             Host::ParentFromKeyWindowOnce => crate::set_parent_from_key_window_once(),
             Host::SetWindowFrame(r) => crate::set_window_frame(r),
             Host::CornerRadius(r) => crate::set_corner_radius(r),
+            Host::LoadingColour(c) => crate::loading::set_loading_colour(c),
             Host::PopoverLook(l) => crate::set_popover_look(l),
             Host::PopoverLeft(left) => crate::set_popover_left(left),
             Host::PopoverTile(rect) => crate::NEXT_TILE.with(|tile| tile.set(Some(rect))),

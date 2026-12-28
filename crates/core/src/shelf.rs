@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use crate::commands::{self, Kind};
-use crate::model::{ArchiveId, ArchivedTab, Browser, Section, Tab, TabKind};
+use crate::model::{ArchiveId, ArchivedTab, Browser, Section, SpaceId, Tab, TabKind};
 use crate::scope::{self, FollowupItem, FollowupTarget};
 use crate::url;
 
@@ -106,17 +106,39 @@ struct Entry<'a> {
     holds: String,
     /// The titles and addresses inside, searched after the name.
     tabs: Vec<(&'a str, &'a str)>,
+    /// The Space it came from, when it is still there.
+    space: Option<SpaceId>,
 }
 
 fn inside(t: &ArchivedTab) -> (&str, &str) {
     (&t.title, url::display_str(&t.url))
 }
 
-/// The shelf as the bar lists it: folders and Spaces let go and closed tabs, in one list, newest
-/// first, found by name, by the title of a tab inside and by its address. `waiting` says what still
-/// waits with one ("Text kept for now"). Empty in private browsing, which neither sees the shelf
-/// nor reaches it.
-pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Option<&'static str>, now: u64, filter: &str) -> Vec<FollowupItem> {
+/// One thing on the shelf, as a list of it says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shelved {
+    pub id: ShelfId,
+    pub kind: Kind,
+    pub name: String,
+    /// When it left (unix seconds).
+    pub left: u64,
+    /// "Shelved folder".
+    pub what: &'static str,
+    /// The name of the Space it came from, and that Space when it is still there.
+    pub from: Option<String>,
+    pub space: Option<SpaceId>,
+    /// What is in it ("3 tabs"), or a tab's address.
+    pub holds: String,
+    /// What still waits with it ("Text kept for now").
+    pub waiting: Option<&'static str>,
+    /// The tab inside that a search found, when the name was not it.
+    pub found: Option<String>,
+}
+
+/// What is on the shelf: folders and Spaces let go and closed tabs, in one list, newest first,
+/// found by name, by the title of a tab inside and by its address. `waiting` says what still
+/// waits with one. Empty in private browsing, which neither sees the shelf nor reaches it.
+pub fn list(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Option<&'static str>, filter: &str) -> Vec<Shelved> {
     if b.in_private() {
         return vec![];
     }
@@ -130,6 +152,7 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         from: None,
         holds: a.counts_label(),
         tabs: a.ordered().map(inside).collect(),
+        space: None,
     }));
     all.extend(b.archived_folders.iter().map(|a| {
         let n = a.folder.tabs.len();
@@ -144,6 +167,7 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
             from: Some(b.space(a.space).map_or(a.space_name.as_str(), |s| s.name.as_str())),
             holds: format!("{n} {one}{}", if n == 1 { "" } else { "s" }),
             tabs: a.folder.tabs.iter().map(inside).collect(),
+            space: b.space(a.space).map(|s| s.id),
         }
     }));
     let private = b.private_space();
@@ -156,12 +180,10 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         from: Some(b.space(c.tab.space).map_or(c.space_name.as_str(), |s| s.name.as_str())),
         holds: url::display(&c.tab.url),
         tabs: vec![],
+        space: b.space(c.tab.space).map(|s| s.id),
     }));
     // A kept tab's link is still in the sidebar: only what waits in its page makes it worth a row.
     all.retain(|e| !matches!(e.id, ShelfId::Tab(id) if closed.iter().any(|c| c.id == id && c.row_stays)) || waiting(e.id).is_some());
-    if all.is_empty() {
-        return vec![scope::back_row("The shelf is empty", "Folders and Spaces you let go of wait here, and tabs you close, until you quit")];
-    }
     all.sort_by_key(|e| std::cmp::Reverse(e.at));
     let q = filter.trim();
     // The tab inside that matched best, when the name itself did not.
@@ -185,16 +207,37 @@ pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Opti
         found.into_iter().map(|(_, e, i)| (e, i)).collect()
     };
     hits.into_iter()
-        .map(|(e, tab)| {
+        .map(|(e, tab)| Shelved {
+            id: e.id,
+            kind: e.kind,
+            left: e.at.0,
+            what: e.what,
+            from: e.from.filter(|f| !f.is_empty()).map(String::from),
+            space: e.space,
+            waiting: waiting(e.id),
+            found: tab.map(|i| e.tabs[i]).map(|(title, address)| if title.trim().is_empty() { address } else { title }.to_string()),
+            name: e.name.into_owned(),
+            holds: e.holds,
+        })
+        .collect()
+}
+
+/// [`list`] as the bar's rows, or the one that says there is nothing.
+pub fn rows(b: &Browser, closed: &[ClosedTab], waiting: &dyn Fn(ShelfId) -> Option<&'static str>, now: u64, filter: &str) -> Vec<FollowupItem> {
+    let found = list(b, closed, waiting, filter);
+    if found.is_empty() && !b.in_private() && list(b, closed, waiting, "").is_empty() {
+        return vec![scope::back_row("The shelf is empty", "Folders and Spaces you let go of wait here, and tabs you close, until you quit")];
+    }
+    found
+        .into_iter()
+        .map(|e| {
             let mut sub: Vec<Cow<str>> = vec![e.what.into()];
-            sub.extend(waiting(e.id).map(Cow::Borrowed));
-            if let Some((title, address)) = tab.map(|i| e.tabs[i]) {
-                sub.push(format!("has “{}”", if title.trim().is_empty() { address } else { title }).into());
-            }
-            sub.extend(e.from.filter(|f| !f.is_empty()).map(|f| format!("from {f}").into()));
-            sub.extend(ago(e.at.0, now));
+            sub.extend(e.waiting.map(Cow::Borrowed));
+            sub.extend(e.found.map(|f| format!("has “{f}”").into()));
+            sub.extend(e.from.map(|f| format!("from {f}").into()));
+            sub.extend(ago(e.left, now));
             sub.push(e.holds.into());
-            FollowupItem::new(e.kind, e.name.into_owned(), sub.join(" · "), "Restore", FollowupTarget::Restore(e.id))
+            FollowupItem::new(e.kind, e.name, sub.join(" · "), "Restore", FollowupTarget::Restore(e.id))
         })
         .collect()
 }

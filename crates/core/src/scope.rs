@@ -1868,7 +1868,7 @@ mod tests {
 
         // Filtering by canonical dot-key finds the exact setting.
         let filtered = settings_followups(&cfg, "downloads.preview_pdfs");
-        assert_eq!(filtered[0].title, "Preview PDFs in Lointain");
+        assert_eq!(filtered[0].title, "Open saved PDFs in Lointain");
         assert_eq!(
             filtered[0].target,
             FollowupTarget::SetConfig { key: "downloads.preview_pdfs", raw: "false".into() }

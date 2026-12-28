@@ -18,6 +18,7 @@ pub mod seam;
 mod audio;
 mod bench;
 mod handlers;
+mod loading;
 mod jars;
 
 /// The space jars that have a folder under a profile root (see `jars::on_disk`).
@@ -1356,7 +1357,10 @@ thread_local! {
 static RADIUS: Mutex<f64> = Mutex::new(10.0);
 
 pub fn set_corner_radius(r: f64) {
-    *RADIUS.lock().unwrap() = r;
+    // The hidden window below is made again only for another radius, not each time the theme is.
+    if std::mem::replace(&mut *RADIUS.lock().unwrap(), r) == r {
+        return;
+    }
     #[cfg(target_os = "macos")]
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
@@ -2109,6 +2113,7 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
 }
 
 pub fn close_tab(key: TabKey) {
+    loading::closed(key);
     // A page still waiting for its jar's profile is never made.
     JAR_WAIT.with(|w| w.borrow_mut().values_mut().for_each(|v| v.retain(|(k, _)| *k != key)));
     if let Some((shadow, _)) = SHADOW_BY_TAB.with(|m| m.borrow_mut().remove(&key)) {

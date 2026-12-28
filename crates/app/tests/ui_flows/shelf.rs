@@ -486,3 +486,148 @@ fn the_key_reaches_back_past_a_restart() {
     run(&mut rt, "tab.reopen");
     assert!(has_space(&rt, "Work") && !is_open(&rt, OLD));
 }
+
+// ---- The Shelf view of the History tab ----------------------------------------------------------
+
+/// The shelf of [`shelf`], seen from History through its switch.
+fn in_history() -> Runtime<State> {
+    let mut rt = shelf();
+    press(&mut rt, Key::Escape, false);
+    press(&mut rt, Key::Escape, false);
+    run(&mut rt, "history.open");
+    rt.click("history-view-shelf");
+    frames(&mut rt);
+    assert!(rt.state.history_ui.on_shelf && !rt.state.bar.open);
+    rt
+}
+
+fn listed(rt: &Runtime<State>) -> Vec<String> {
+    rt.state.history_shelf().into_iter().map(|it| it.name).collect()
+}
+
+fn row_of(rt: &Runtime<State>, name: &str) -> String {
+    lointain::history::shelf::row_key(rt.state.history_shelf().iter().find(|it| it.name == name).unwrap().id)
+}
+
+/// Folders and Spaces by the day they left; no closed tab, and no button that says Restore.
+#[test]
+fn the_history_page_lists_folders_and_spaces_only() {
+    let mut rt = in_history();
+    assert_eq!(listed(&rt), ["Recipes", "Work", "Trains"]);
+    let texts = texts_in(&rt, "history-root");
+    for word in ["Recipes", "1 kept link", "Work", "2 tabs · 0 kept links", "Trains"] {
+        assert!(texts.iter().any(|t| t == word), "{word}: {texts:?}");
+    }
+    assert!(!texts.iter().any(|t| t == "Forecast" || t.contains("Restore") || t == "Clear history"), "{texts:?}");
+    rt.click("history-view-pages");
+    frames(&mut rt);
+    assert!(texts_in(&rt, "history-root").iter().any(|t| t == "Clear history"));
+    // The way it was left is the way it opens again.
+    rt.click("history-view-shelf");
+    let other = rt.state.b.current().tabs[0];
+    rt.update(move |s, _| s.select(other));
+    run(&mut rt, "history.open");
+    assert!(rt.state.history_ui.on_shelf);
+}
+
+#[test]
+fn a_press_in_history_brings_a_folder_or_a_space_back_whole() {
+    let mut rt = in_history();
+    let key = row_of(&rt, "Recipes");
+    rt.click(&key);
+    frames(&mut rt);
+    assert!(has_folder(&rt, "Recipes") && rt.state.history_active(), "the page stays, for the next one");
+    assert_eq!(listed(&rt), ["Work", "Trains"]);
+    let key = row_of(&rt, "Work");
+    rt.click(&key);
+    frames(&mut rt);
+    assert!(rt.state.b.current().name == "Work" && rt.state.b.current().tabs.len() == 2);
+}
+
+/// The search field looks through the shelf, inside folders too, and keeps the order of days.
+#[test]
+fn the_search_in_history_finds_a_folder_by_a_tab_inside() {
+    let mut rt = in_history();
+    run(&mut rt, "find.open");
+    type_str(&mut rt, "risotto");
+    assert_eq!(listed(&rt), ["Recipes"]);
+    assert!(texts_in(&rt, "history-root").iter().any(|t| t.contains("has “Risotto, step by step”")));
+    type_str(&mut rt, " nothing like it");
+    assert!(texts_in(&rt, "history-shelf-empty").iter().any(|t| t == "Nothing on the shelf matches"));
+    rt.click("history-clear-search");
+    frames(&mut rt);
+    assert_eq!(listed(&rt).len(), 3);
+}
+
+/// The bin asks first and Cancel changes nothing; neither leads to the command bar's shelf.
+#[test]
+fn deleting_in_history_asks_first() {
+    let mut rt = in_history();
+    // The bin shows while the pointer is on the row.
+    let row = row_of(&rt, "Work");
+    let bin = format!("history-shelf-delete-{row}");
+    let point = |rt: &mut Runtime<State>| {
+        let row = row.clone();
+        rt.update(move |s, _| s.history_ui.hovered_row = Some(row));
+        frames(rt);
+    };
+    point(&mut rt);
+    rt.click(&bin);
+    frames(&mut rt);
+    assert!(texts_in(&rt, "confirm-dialog").join(" ").contains("can’t be undone"));
+    press(&mut rt, Key::Enter, false);
+    assert!(rt.state.confirm.is_none() && !rt.state.bar.open);
+    assert_eq!(listed(&rt).len(), 3, "Return cancels");
+    point(&mut rt);
+    rt.click(&bin);
+    frames(&mut rt);
+    rt.click("confirm-primary");
+    frames(&mut rt);
+    assert_eq!(listed(&rt), ["Recipes", "Trains"]);
+    assert!(!rt.state.bar.open && rt.state.history_active());
+}
+
+/// Tab reaches a row, Down the next, Delete asks about it and Return brings it back, the focus
+/// going to the row beside.
+#[test]
+fn the_keys_work_the_shelf_in_history() {
+    let mut rt = in_history();
+    let (first, second, third) = (row_of(&rt, "Recipes"), row_of(&rt, "Work"), row_of(&rt, "Trains"));
+    let on = |rt: &Runtime<State>| rt.state.history_ui.focused_row.clone().unwrap_or_default();
+    for _ in 0..80 {
+        if on(&rt) == first {
+            break;
+        }
+        press(&mut rt, Key::Tab, false);
+    }
+    assert_eq!(on(&rt), first);
+    press(&mut rt, Key::Down, false);
+    assert_eq!(on(&rt), second);
+    press(&mut rt, Key::Delete, false);
+    assert!(matches!(rt.state.confirm, Some(SpaceConfirm::DeleteShelved { item: ShelfId::Space(_), .. })));
+    press(&mut rt, Key::Escape, false);
+    assert_eq!(on(&rt), second, "back on the row it was asked about");
+    press(&mut rt, Key::Up, false);
+    press(&mut rt, Key::Enter, false);
+    assert!(has_folder(&rt, "Recipes"));
+    assert_eq!(on(&rt), second);
+    press(&mut rt, Key::Down, false);
+    assert_eq!(on(&rt), third);
+}
+
+/// Private browsing sees none of it, and nothing goes from under the eyes while the view is open.
+#[test]
+fn the_view_in_history_follows_the_shelfs_rules() {
+    let mut rt = in_history();
+    pass(&mut rt, 40 * DAY);
+    pass(&mut rt, 3_601);
+    assert_eq!(on_the_shelf(&rt).len(), 3, "the view is open");
+    rt.update(|s, _| s.open_private());
+    rt.update(|s, _| {
+        s.open_history();
+    });
+    frames(&mut rt);
+    assert!(listed(&rt).is_empty());
+    let texts = texts_in(&rt, "history-root");
+    assert!(texts.iter().any(|t| t == "The shelf is outside private browsing") && !texts.iter().any(|t| t == "Work"), "{texts:?}");
+}

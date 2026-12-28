@@ -133,10 +133,10 @@ fn scenario_16_command_bar_and_url_parser_fuzzing() {
 #[test]
 fn bar_settings_has_single_extensions_and_mods_section_unique_keys_and_working_keyboard_filter() {
     // M26 regression: repeated group heading keys receive unique occurrence suffixes.
-    let (d0, h0) = lointain::bar::group_heading_keys("EXTENSIONS & MODS", 0);
-    let (d1, h1) = lointain::bar::group_heading_keys("EXTENSIONS & MODS", 1);
-    assert_eq!(d0, "group-div-EXTENSIONS & MODS");
-    assert_eq!(h0, "group-EXTENSIONS & MODS");
+    let (d0, h0) = lointain::bar::group_heading_keys("SPACES AND LOGINS", 0);
+    let (d1, h1) = lointain::bar::group_heading_keys("SPACES AND LOGINS", 1);
+    assert_eq!(d0, "group-div-SPACES AND LOGINS");
+    assert_eq!(h0, "group-SPACES AND LOGINS");
     assert_ne!(d0, d1, "repeated group divider key must carry occurrence suffix");
     assert_ne!(h0, h1, "repeated group heading key must carry occurrence suffix");
 
@@ -146,7 +146,7 @@ fn bar_settings_has_single_extensions_and_mods_section_unique_keys_and_working_k
 
         let ext_heads: Vec<_> = els
             .iter()
-            .filter(|e| e.text.as_deref() == Some("EXTENSIONS & MODS") && !e.exiting)
+            .filter(|e| e.text.as_deref() == Some("SPACES AND LOGINS") && !e.exiting)
             .collect();
         assert_eq!(ext_heads.len(), 1);
 

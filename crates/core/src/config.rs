@@ -11,8 +11,6 @@ pub struct Config {
     /// or "high". The page itself always stays solid.
     pub transparency: String,
     pub search: Search,
-    /// What a new tab opens before you type ("" = the command bar only).
-    pub home: String,
     /// Unpacked extension folders loaded at startup. `~` is your home folder; relative paths are
     /// under the config folder.
     pub extensions: Vec<String>,
@@ -140,11 +138,23 @@ pub enum Appearance {
     Dark,
 }
 
+impl Appearance {
+    /// As config.toml writes it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Appearance::System => "system",
+            Appearance::Light => "light",
+            Appearance::Dark => "dark",
+        }
+    }
+}
+
 impl Pages {
+    /// Asked before every frame, so it makes no copy.
     pub fn appearance(&self) -> Appearance {
-        match self.scheme.trim().to_ascii_lowercase().as_str() {
-            "light" => Appearance::Light,
-            "dark" => Appearance::Dark,
+        match self.scheme.trim() {
+            s if s.eq_ignore_ascii_case("light") => Appearance::Light,
+            s if s.eq_ignore_ascii_case("dark") => Appearance::Dark,
             _ => Appearance::System,
         }
     }
@@ -274,7 +284,6 @@ impl Default for Config {
         Config {
             transparency: "medium".into(),
             search: Search::default(),
-            home: String::new(),
             extensions: vec![],
             sidebar: Sidebar::default(),
             spaces: vec!["Personal".into(), "Work".into()],
@@ -376,7 +385,7 @@ mod tests {
 
     #[test]
     fn errors_are_reported() {
-        assert!(Config::parse("home = 3").is_err());
+        assert!(Config::parse("icon_labels = 3").is_err());
         assert_eq!(Config::parse("transparency = \"lots\"").unwrap_err(), "transparency = \"lots\" is not one of none, low, medium, high");
     }
 

@@ -393,7 +393,7 @@ impl State {
         true
     }
 
-    /// Asks before forgetting kept logins (Settings → General → Logins per Space, the bar).
+    /// Asks before forgetting kept logins (Settings → Spaces and logins, the bar).
     pub(crate) fn open_forget_jars_popup(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, tx: &mut Tx) {
         if jars.is_empty() {
             self.notify("No unused logins: every set belongs to a Space");
@@ -509,6 +509,9 @@ impl State {
                 self.archive_space(space);
             }
             SpaceConfirm::DeleteShelved { item, return_filter, .. } => {
+                if self.on_history_shelf() {
+                    tx.focus_when_shown(crate::history::shelf::beside(self, item), tx.by_keys());
+                }
                 self.delete_from_shelf(item);
                 if return_filter.is_some() {
                     self.open_shelf(tx);

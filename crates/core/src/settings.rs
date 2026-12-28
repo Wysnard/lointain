@@ -7,28 +7,58 @@ use crate::config::{Config, Suggest};
 use crate::config_edit::{TomlValue, validate_search_url};
 use crate::keys::{BINDINGS, Chord, Key};
 
-/// Logical grouping of settings parameters (used by CLI listings and the command bar).
+/// The page of Settings a parameter is on. The bar and the CLI group their lists by the same names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingSection {
-    Appearance,
-    Search,
-    Sidebar,
-    Downloads,
     General,
+    Look,
+    Search,
+    Tabs,
+    Spaces,
+    Agent,
+    Extensions,
     Ai,
-    ExtensionsAndMods,
 }
 
 impl SettingSection {
+    /// Its name in an address: `lointain://settings/<id>`.
+    pub fn id(self) -> &'static str {
+        match self {
+            SettingSection::General => "general",
+            SettingSection::Look => "look",
+            SettingSection::Search => "search",
+            SettingSection::Tabs => "tabs",
+            SettingSection::Spaces => "spaces",
+            SettingSection::Agent => "agent",
+            SettingSection::Extensions => "extensions",
+            SettingSection::Ai => "ai",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            SettingSection::General => "General",
+            SettingSection::Look => "Look",
+            SettingSection::Search => "Search",
+            SettingSection::Tabs => "Tabs",
+            SettingSection::Spaces => "Spaces and logins",
+            SettingSection::Agent => "Agent",
+            SettingSection::Extensions => "Extensions",
+            SettingSection::Ai => "AI",
+        }
+    }
+
+    /// The title as a heading over a group of rows.
     pub fn group_label(self) -> &'static str {
         match self {
-            SettingSection::Appearance => "APPEARANCE",
-            SettingSection::Search => "SEARCH",
-            SettingSection::Sidebar => "SIDEBAR",
-            SettingSection::Downloads => "DOWNLOADS",
             SettingSection::General => "GENERAL",
+            SettingSection::Look => "LOOK",
+            SettingSection::Search => "SEARCH",
+            SettingSection::Tabs => "TABS",
+            SettingSection::Spaces => "SPACES AND LOGINS",
+            SettingSection::Agent => "AGENT",
+            SettingSection::Extensions => "EXTENSIONS",
             SettingSection::Ai => "AI",
-            SettingSection::ExtensionsAndMods => "EXTENSIONS & MODS",
         }
     }
 }
@@ -283,13 +313,53 @@ pub fn parse_days(raw: &str, zero: &str) -> Option<u32> {
 /// Tested exhaustively against `Config::default()` so no field can be added without registering it.
 pub const SETTINGS: &[SettingSpec] = &[
     SettingSpec {
+        key: "downloads.folder",
+        table: Some("downloads"),
+        field: "folder",
+        title: "Download folder",
+        description: "Folder where downloaded files are saved automatically",
+        keywords: "downloads directory path save files",
+        section: SettingSection::General,
+        kind: SettingKind::DownloadsFolder,
+    },
+    SettingSpec {
+        key: "downloads.sidebar",
+        table: Some("downloads"),
+        field: "sidebar",
+        title: "Show downloads in sidebar",
+        description: "Show active and recent download cards at the foot of the sidebar",
+        keywords: "downloads cards sidebar tray",
+        section: SettingSection::General,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "downloads.preview_pdfs",
+        table: Some("downloads"),
+        field: "preview_pdfs",
+        title: "Open saved PDFs in Lointain",
+        description: "Open local and downloaded PDFs in Lointain tabs instead of Preview.app",
+        keywords: "pdf viewer preview downloads files",
+        section: SettingSection::General,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "history.keep_days",
+        table: Some("history"),
+        field: "keep_days",
+        title: "Keep history for",
+        description: "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
+        keywords: "history visits pages delete expire old retention privacy days months year forever",
+        section: SettingSection::General,
+        kind: SettingKind::Days(KEEP_HISTORY_CHOICES, "Forever"),
+    },
+    SettingSpec {
         key: "transparency",
         table: None,
         field: "transparency",
         title: "Window transparency",
         description: "How much shows through the frame and right-click menus",
         keywords: "glass translucent opacity blur frame appearance",
-        section: SettingSection::Appearance,
+        section: SettingSection::Look,
         kind: SettingKind::Enum(TRANSPARENCY_CHOICES),
     },
     SettingSpec {
@@ -299,7 +369,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Light or dark",
         description: "Light or dark for Lointain and websites, or as your Mac is",
         keywords: "dark mode light mode night system mac theme page colour color scheme appearance websites window",
-        section: SettingSection::Appearance,
+        section: SettingSection::Look,
         kind: SettingKind::Enum(PAGE_SCHEME_CHOICES),
     },
     SettingSpec {
@@ -309,7 +379,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Private browsing look",
         description: "A dark Night frame, or Lointain's own look, in private browsing",
         keywords: "incognito private night theme appearance",
-        section: SettingSection::Appearance,
+        section: SettingSection::Look,
         kind: SettingKind::Enum(PRIVATE_LOOK_CHOICES),
     },
     SettingSpec {
@@ -319,7 +389,27 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Show icon labels",
         description: "Show short text captions on icon pickers in Settings and Welcome",
         keywords: "captions text accessibility labels icons",
-        section: SettingSection::Appearance,
+        section: SettingSection::Look,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "sidebar.side",
+        table: Some("sidebar"),
+        field: "side",
+        title: "Sidebar side",
+        description: "Place the sidebar on the left or right edge of the window",
+        keywords: "sidebar position edge left right",
+        section: SettingSection::Look,
+        kind: SettingKind::Enum(SIDEBAR_SIDE_CHOICES),
+    },
+    SettingSpec {
+        key: "sidebar.visible",
+        table: Some("sidebar"),
+        field: "visible",
+        title: "Show sidebar on launch",
+        description: "Whether the sidebar starts visible when Lointain opens",
+        keywords: "sidebar launch startup visible collapse hide",
+        section: SettingSection::Look,
         kind: SettingKind::Bool,
     },
     SettingSpec {
@@ -353,123 +443,13 @@ pub const SETTINGS: &[SettingSpec] = &[
         kind: SettingKind::Suggest,
     },
     SettingSpec {
-        key: "sidebar.visible",
-        table: Some("sidebar"),
-        field: "visible",
-        title: "Show sidebar on launch",
-        description: "Whether the sidebar starts visible when Lointain opens",
-        keywords: "sidebar launch startup visible collapse hide",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "sidebar.side",
-        table: Some("sidebar"),
-        field: "side",
-        title: "Sidebar side",
-        description: "Place the sidebar on the left or right edge of the window",
-        keywords: "sidebar position edge left right",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Enum(SIDEBAR_SIDE_CHOICES),
-    },
-    SettingSpec {
-        key: "sidebar.swipe_spaces",
-        table: Some("sidebar"),
-        field: "swipe_spaces",
-        title: "Swipe between Spaces",
-        description: "Swipe sideways with two fingers on the sidebar to move to the next or previous Space",
-        keywords: "swipe gesture trackpad two fingers horizontal scroll switch spaces arc",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "sidebar.extensions",
-        table: Some("sidebar"),
-        field: "extensions",
-        title: "Extension dock in sidebar",
-        description: "Show installed extensions in a dock above the Spaces bar",
-        keywords: "extensions toolbar dock tiles buttons icons sidebar pinned",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "sidebar.extension_open",
-        table: Some("sidebar"),
-        field: "extension_open",
-        title: "Open extensions in",
-        description: "Open extensions in a small popup window over the page (default) or a full tab",
-        keywords: "extension open tab page popover popup bitwarden",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
-    },
-    SettingSpec {
-        key: "sidebar.popup",
-        table: Some("sidebar"),
-        field: "popup",
-        title: "Extension popup corner",
-        description: "Open extension popups at top right or top left of the page",
-        keywords: "extension popover popup corner left right",
-        section: SettingSection::Sidebar,
-        kind: SettingKind::Enum(SIDEBAR_POPUP_CHOICES),
-    },
-    SettingSpec {
-        key: "downloads.folder",
-        table: Some("downloads"),
-        field: "folder",
-        title: "Downloads folder",
-        description: "Folder where downloaded files are saved automatically",
-        keywords: "downloads directory path save files",
-        section: SettingSection::Downloads,
-        kind: SettingKind::DownloadsFolder,
-    },
-    SettingSpec {
-        key: "downloads.sidebar",
-        table: Some("downloads"),
-        field: "sidebar",
-        title: "Downloads in sidebar",
-        description: "Show active and recent download cards at the foot of the sidebar",
-        keywords: "downloads cards sidebar tray",
-        section: SettingSection::Downloads,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "downloads.preview_pdfs",
-        table: Some("downloads"),
-        field: "preview_pdfs",
-        title: "Preview PDFs in Lointain",
-        description: "Open local and downloaded PDFs in Lointain tabs instead of Preview.app",
-        keywords: "pdf viewer preview downloads files",
-        section: SettingSection::Downloads,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
         key: "restore_session",
         table: None,
         field: "restore_session",
         title: "Restore previous session",
         description: "Bring back your Spaces and tabs when Lointain starts",
         keywords: "session startup reopen tabs history",
-        section: SettingSection::General,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "home",
-        table: None,
-        field: "home",
-        title: "Home page URL",
-        description: "Optional page opened in a new tab (empty = command bar only)",
-        keywords: "homepage start page new tab url",
-        section: SettingSection::General,
-        kind: SettingKind::Text { placeholder: "https://… (leave empty for command bar)" },
-    },
-    SettingSpec {
-        key: "agents.ask",
-        table: Some("agents"),
-        field: "ask",
-        title: "Ask your agent from the command bar",
-        description: "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
-        keywords: "agent agents claude code ask task hand automate assistant option return",
-        section: SettingSection::General,
+        section: SettingSection::Tabs,
         kind: SettingKind::Bool,
     },
     SettingSpec {
@@ -479,7 +459,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Sleep tabs after",
         description: "Minutes a tab stays out of view before its page is let go (0 = never)",
         keywords: "sleeping tabs asleep unload discard suspend memory idle minutes never wake",
-        section: SettingSection::General,
+        section: SettingSection::Tabs,
         kind: SettingKind::Minutes(SLEEP_AFTER_CHOICES),
     },
     SettingSpec {
@@ -489,7 +469,7 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Tabs kept awake",
         description: "Past this many, the tab you left longest ago sleeps 30 s after you leave it (0 = no limit)",
         keywords: "awake tabs limit memory ram sleep cap unlimited",
-        section: SettingSection::General,
+        section: SettingSection::Tabs,
         kind: SettingKind::Count(MAX_AWAKE_CHOICES),
     },
     SettingSpec {
@@ -499,18 +479,18 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Delete shelved items after",
         description: "Days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (0 = never)",
         keywords: "shelf shelved let go archive delete expire keep days weeks forever never folders spaces",
-        section: SettingSection::General,
+        section: SettingSection::Tabs,
         kind: SettingKind::Days(KEEP_DAYS_CHOICES, "Never"),
     },
     SettingSpec {
-        key: "history.keep_days",
-        table: Some("history"),
-        field: "keep_days",
-        title: "Keep history for",
-        description: "Days a visited page stays in history before it is deleted for good (0 = forever). A change takes effect at the next start, or about a day later",
-        keywords: "history visits pages delete expire old retention privacy days months year forever",
-        section: SettingSection::General,
-        kind: SettingKind::Days(KEEP_HISTORY_CHOICES, "Forever"),
+        key: "sidebar.swipe_spaces",
+        table: Some("sidebar"),
+        field: "swipe_spaces",
+        title: "Swipe between Spaces",
+        description: "Swipe sideways with two fingers on the sidebar to move to the next or previous Space",
+        keywords: "swipe gesture trackpad two fingers horizontal scroll switch spaces arc",
+        section: SettingSection::Spaces,
+        kind: SettingKind::Bool,
     },
     SettingSpec {
         key: "spaces",
@@ -519,13 +499,93 @@ pub const SETTINGS: &[SettingSpec] = &[
         title: "Startup Spaces",
         description: "Spaces created on first run (at least one required)",
         keywords: "default spaces workspaces first run startup",
-        section: SettingSection::General,
+        section: SettingSection::Spaces,
         kind: SettingKind::StringList {
             min_items: 1,
             max_item_len: 48,
             dedupe_ci: true,
             item_noun: "space",
         },
+    },
+    SettingSpec {
+        key: "agents.ask",
+        table: Some("agents"),
+        field: "ask",
+        title: "Ask your agent from the command bar",
+        description: "⌥↵ hands what you typed to your agent, which works in your Space with the accounts you are signed in to there",
+        keywords: "agent agents claude code ask task hand automate assistant option return",
+        section: SettingSection::Agent,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "sidebar.extensions",
+        table: Some("sidebar"),
+        field: "extensions",
+        title: "Extension dock in sidebar",
+        description: "Show installed extensions in a dock above the Spaces bar",
+        keywords: "extensions toolbar dock tiles buttons icons sidebar pinned",
+        section: SettingSection::Extensions,
+        kind: SettingKind::Bool,
+    },
+    SettingSpec {
+        key: "sidebar.extension_open",
+        table: Some("sidebar"),
+        field: "extension_open",
+        title: "Open extensions in",
+        description: "Open extensions in a small popup window over the page (default) or a full tab",
+        keywords: "extension open tab page popover popup bitwarden",
+        section: SettingSection::Extensions,
+        kind: SettingKind::Enum(SIDEBAR_EXTENSION_OPEN_CHOICES),
+    },
+    SettingSpec {
+        key: "sidebar.popup",
+        table: Some("sidebar"),
+        field: "popup",
+        title: "Extension popup corner",
+        description: "Open extension popups at top right or top left of the page",
+        keywords: "extension popover popup corner left right",
+        section: SettingSection::Extensions,
+        kind: SettingKind::Enum(SIDEBAR_POPUP_CHOICES),
+    },
+    SettingSpec {
+        key: "sidebar.pinned_extensions",
+        table: Some("sidebar"),
+        field: "pinned_extensions",
+        title: "Pinned dock extensions",
+        description: "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
+        keywords: "extensions pin dock toolbar sidebar buttons",
+        section: SettingSection::Extensions,
+        kind: SettingKind::StringList {
+            min_items: 0,
+            max_item_len: 64,
+            dedupe_ci: true,
+            item_noun: "extension",
+        },
+    },
+    SettingSpec {
+        key: "extensions",
+        table: None,
+        field: "extensions",
+        title: "Unpacked extensions",
+        description: "Chrome extension folders loaded at startup (applies on next launch)",
+        keywords: "chrome extensions addons unpacked folders",
+        section: SettingSection::Extensions,
+        kind: SettingKind::StringList {
+            min_items: 0,
+            max_item_len: 512,
+            dedupe_ci: false,
+            item_noun: "extension",
+        },
+    },
+    SettingSpec {
+        key: "mods.enabled",
+        table: Some("mods"),
+        field: "enabled",
+        title: "Enable Luau mods",
+        description: "Load Luau scripts from mods/ into the command bar",
+        keywords: "mods luau scripts plugins automation",
+        section: SettingSection::Extensions,
+        kind: SettingKind::Bool,
     },
     SettingSpec {
         key: "ai.provider",
@@ -556,46 +616,6 @@ pub const SETTINGS: &[SettingSpec] = &[
         keywords: "ai ollama endpoint url server local",
         section: SettingSection::Ai,
         kind: SettingKind::EndpointUrl,
-    },
-    SettingSpec {
-        key: "sidebar.pinned_extensions",
-        table: Some("sidebar"),
-        field: "pinned_extensions",
-        title: "Pinned dock extensions",
-        description: "Extension ids kept in the sidebar's dock, in order (empty: every extension with a page)",
-        keywords: "extensions pin dock toolbar sidebar buttons",
-        section: SettingSection::ExtensionsAndMods,
-        kind: SettingKind::StringList {
-            min_items: 0,
-            max_item_len: 64,
-            dedupe_ci: true,
-            item_noun: "extension",
-        },
-    },
-    SettingSpec {
-        key: "mods.enabled",
-        table: Some("mods"),
-        field: "enabled",
-        title: "Enable Luau mods",
-        description: "Load Luau scripts from mods/ into the command bar",
-        keywords: "mods luau scripts plugins automation",
-        section: SettingSection::ExtensionsAndMods,
-        kind: SettingKind::Bool,
-    },
-    SettingSpec {
-        key: "extensions",
-        table: None,
-        field: "extensions",
-        title: "Unpacked extensions",
-        description: "Chrome extension folders loaded at startup (applies on next launch)",
-        keywords: "chrome extensions addons unpacked folders",
-        section: SettingSection::ExtensionsAndMods,
-        kind: SettingKind::StringList {
-            min_items: 0,
-            max_item_len: 512,
-            dedupe_ci: false,
-            item_noun: "extension",
-        },
     },
 ];
 
@@ -755,7 +775,6 @@ pub fn default_value(spec: &SettingSpec) -> TomlValue {
 pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
     match spec.key {
         "transparency" => TomlValue::Str(cfg.transparency.clone()),
-        "home" => TomlValue::Str(cfg.home.clone()),
         "extensions" => TomlValue::StrArray(cfg.extensions.clone()),
         "spaces" => TomlValue::StrArray(cfg.spaces.clone()),
         "restore_session" => TomlValue::Bool(cfg.restore_session),
@@ -796,7 +815,6 @@ pub fn value_of(cfg: &Config, spec: &SettingSpec) -> TomlValue {
 pub fn apply_to_config(cfg: &mut Config, spec: &SettingSpec, val: &TomlValue) -> Result<(), String> {
     match (spec.key, val) {
         ("transparency", TomlValue::Str(s)) => cfg.transparency = s.clone(),
-        ("home", TomlValue::Str(s)) => cfg.home = s.clone(),
         ("extensions", TomlValue::StrArray(v)) => cfg.extensions = v.clone(),
         ("spaces", TomlValue::StrArray(v)) => cfg.spaces = v.clone(),
         ("restore_session", TomlValue::Bool(b)) => cfg.restore_session = *b,
@@ -1002,7 +1020,7 @@ mod tests {
         assert_eq!(offered().count() + hidden.len(), SETTINGS.len());
         assert!(unknown_key("x").contains(&format!("all {} keys", offered().count())));
 
-        let src = "home = \"https://a.example\"\n\n[ai] # mine\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nendpoint = \"http://127.0.0.1:11434\"\n";
+        let src = "icon_labels = true\n\n[ai] # mine\nprovider = \"ollama\"\nmodel = \"llama3.2\"\nendpoint = \"http://127.0.0.1:11434\"\n";
         let cfg = Config::parse(src).expect("a file with [ai] loads");
         assert_eq!((cfg.ai.provider.as_str(), cfg.ai.model.as_str()), ("ollama", "llama3.2"));
 
@@ -1014,6 +1032,23 @@ mod tests {
         assert_eq!(reset, Config { ai: cfg.ai.clone(), ..Config::default() });
         let written = edits.iter().fold(edited, |t, (table, field, v)| set_config_key(&t, *table, field, v));
         assert_eq!(Config::parse(&written).unwrap(), reset, "the file says what the app runs with");
+    }
+
+    /// The home page setting did nothing and is gone. A file that still has it loads, and keeps it.
+    #[test]
+    fn an_old_home_page_in_the_file_is_left_alone() {
+        assert!(find("home").is_none() && parse_assignment("home", "https://a.example").is_err());
+        let src = "home = \"https://a.example\" # mine\nicon_labels = true\n";
+        assert!(Config::parse(src).expect("loads").icon_labels);
+        let edited = set_config_key(src, None, "icon_labels", &TomlValue::Bool(false));
+        assert!(edited.contains("home = \"https://a.example\" # mine") && Config::parse(&edited).is_ok());
+    }
+
+    #[test]
+    fn a_section_s_heading_is_its_title() {
+        for spec in SETTINGS {
+            assert_eq!(spec.section.group_label(), spec.section.title().to_uppercase());
+        }
     }
 
     #[test]
@@ -1038,7 +1073,6 @@ mod tests {
     fn every_setting_round_trips_through_config_edit_and_config_parse() {
         let samples: &[(&str, &str)] = &[
             ("transparency", "high"),
-            ("home", "https://example.com"),
             ("extensions", "/tmp/ext-a, /tmp/ext-b"),
             ("spaces", "Personal, Work, Research"),
             ("restore_session", "false"),
@@ -1173,7 +1207,7 @@ mod tests {
     #[test]
     fn sleep_after_takes_any_whole_minutes_and_shows_them_truthfully() {
         let spec = find("tabs.sleep_after").expect("registered");
-        assert_eq!(spec.section, SettingSection::General);
+        assert_eq!(spec.section, SettingSection::Tabs);
         assert_eq!(spec.title, "Sleep tabs after");
         assert_eq!(default_value(spec), TomlValue::Int(120));
         assert_eq!(SLEEP_AFTER_CHOICES.iter().map(|(_, l)| *l).collect::<Vec<_>>(), ["Never", "30 min", "1 h", "2 h", "4 h", "12 h"]);
