@@ -296,8 +296,10 @@ impl<'a, S: 'static> ColorPicker<'a, S> {
         // The handle is thinner than the grip a press takes hold of. Its middle goes from half a
         // grip inside one end to half a grip inside the other.
         let middle = GRIP * 0.5 + p.hue / 360.0 * (width - GRIP).max(0.0);
-        // The track parts around it. A piece shows its own stretch of the one rainbow.
+        // The track parts around it. A piece shows its own stretch of the one rainbow, and none is
+        // left at an end too short to be more than a speck.
         let piece = |from: f32, to: f32, end: f32| {
+            let to = if to - from < TRACK_H { from } else { to };
             let hues = el().size((width - GRIP).max(0.0), TRACK_H).pixels(hue_pixels()).absolute(GRIP * 0.5 - from, 0.0);
             let e = el().size((to - from).max(0.0), TRACK_H).radius(TRACK_H * 0.5).clip_rounded(TRACK_H * 0.5).instant_changes();
             e.fill(at_hue(end)).child(hues).absolute(from, (SLIDER_H - TRACK_H) * 0.5)
