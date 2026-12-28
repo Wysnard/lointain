@@ -7032,3 +7032,13 @@ ts	id	event	commit	hash	note	result
 2026-12-28T08:23:20Z	dark-screens	sync	b7f166a2	aa919a9679045349	written with the code in this change	holds
 2026-12-28T08:23:20Z	dark-follows-the-mac	sync	b7f166a2	a5c5a94291db4a08	written with the code in this change	holds
 2026-12-28T08:23:20Z	dark-scheme-carries-over	sync	b7f166a2	67a2e3accce51dd1	written with the code in this change	holds
+2026-12-28T09:38:21Z	dark-look	run	e7831b00	f13380645b0b2ef5	exit 0, 23 s	holds
+2026-12-28T09:38:44Z	dark-screens	run	e7831b00	42c010d0266a0b5d	exit 0, 27.6 s	holds
+2026-12-28T09:39:12Z	dark-follows-the-mac	run	e7831b00	4cf46ed808fffa89	exit 0, 3.1 s	holds
+2026-12-28T09:39:15Z	dark-scheme-carries-over	run	e7831b00	e524f0b38ac23785	exit 0, 13 s	holds
+2026-12-28T09:39:35Z	theme-tokens	run	e7831b00	3f4d6365e752663e	exit 0, 1.1 s	holds
+2026-12-28T09:39:36Z	dark-look	sync	e7831b00	f13380645b0b2ef5	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
+2026-12-28T09:39:37Z	dark-screens	sync	e7831b00	42c010d0266a0b5d	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
+2026-12-28T09:39:37Z	dark-follows-the-mac	sync	e7831b00	4cf46ed808fffa89	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
+2026-12-28T09:39:37Z	dark-scheme-carries-over	sync	e7831b00	e524f0b38ac23785	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
+2026-12-28T09:39:37Z	theme-tokens	sync	e7831b00	3f4d6365e752663e	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
