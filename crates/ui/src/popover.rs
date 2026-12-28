@@ -29,7 +29,7 @@ impl<'a> Popover<'a> {
     /// The panel, as wide as the caller makes it, and keyed as the caller likes.
     pub fn view(self) -> El {
         let l = self.l;
-        let p = col().radius(RADIUS).fill(l.surface);
+        let p = col().radius(RADIUS).fill(l.raised(l.surface, 0.045));
         let p = if l.dark {
             p.edge(l.border_notice).shadow(8.0, 24.0, Color::BLACK.alpha(0.45))
         } else {
