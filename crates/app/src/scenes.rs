@@ -1047,6 +1047,34 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
     }),
+    ("settings-agent-looking", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::default();
+    }),
+    ("settings-agent-waiting", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), true);
+    }),
+    ("settings-agent-unsure", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Unsure), false);
+    }),
+    ("settings-agent-trouble", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
+        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+    }),
+    // Private browsing, where an agent never works: no keys, and why.
+    ("settings-agent-private", |s| {
+        demo_private(s);
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    ("settings-agent-off", |s| {
+        s.config.agents.ask = false;
+        s.open_settings_section(settings::Section::Agent);
+        s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
     ("settings-tabs", |s| s.open_settings_section(settings::Section::Tabs)),
     ("settings-spaces", |s| {
         s.open_settings_section(settings::Section::Spaces);

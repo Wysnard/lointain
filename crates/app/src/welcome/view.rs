@@ -775,7 +775,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     let subtitle = text(if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
-        "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account."
+        AGENT_NEEDS
     })
         .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
         .color(color("#646468"))
@@ -803,7 +803,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     // One button in one place: it does whatever is left, and the words under it say what.
     let end = match found {
         None => None,
-        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(color("#1F6E43")).label("Done")),
+        Some(Found::Ready) => Some(icon(&icons::CHECK, 18.0).color(l.good_ink()).label("Done")),
         Some(_) => Some(
             Button::new(&air(), agent_button(setup))
                 .primary_if(agent_first(s))
@@ -875,6 +875,9 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
         .child(program)
         .child(last)
 }
+
+/// What the agent is, said wherever it can be set up: before anything is installed.
+pub(crate) const AGENT_NEEDS: &str = "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.";
 
 /// What a look at the agent found, beside its name. Settings → Agent says the same.
 pub(crate) fn agent_note(setup: &Setup) -> &'static str {

@@ -39,7 +39,7 @@ use crate::state::State;
 
 mod view;
 
-pub(crate) use view::{agent_button, agent_note, agent_say};
+pub(crate) use view::{AGENT_NEEDS, agent_button, agent_note, agent_say};
 pub use view::view;
 
 // ---- Bundled onboarding photography & emblem ----------------------------------------------------

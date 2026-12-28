@@ -6,7 +6,7 @@ use lointain_core::agent_setup::Found;
 use lointain_ui::bar::key_cap;
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card, ControlRow};
-use lointain_ui::inputs::{Switch, active_accent, muted_fg};
+use lointain_ui::inputs::{Switch, muted_fg};
 
 use super::view::finds;
 use super::*;
@@ -62,9 +62,11 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     }
     let pad = if compact { 14.0 } else { 20.0 };
     let mut rows = vec![status(s, l, narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
-    // Off, or with no agent to hand it to, the keys do nothing.
-    if s.config.agents.ask && matches!(s.welcome.agent.found(), Some(Found::Ready | Found::Unsure)) {
+    // Off, with no agent to hand it to, or in private browsing, the keys do nothing.
+    if crate::agent_task::offered(s) && matches!(s.welcome.agent.found(), Some(Found::Ready | Found::Unsure)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
+    } else if s.config.agents.ask && s.b.in_private() {
+        rows.push(text("Your agent does not work in private browsing. Switch to another Space to give it a task.").key("settings-agent-private").font(l.small()).color(muted_fg(l)).wrap());
     }
     out.push(Card::new(l).padding(pad).children(card::divided(l, rows)).view().key("settings-card-agent"));
     let may = [(&icons::CHECK, "It may", MAY), (&icons::BELL, "It is told to ask first", ASKS), (&icons::LOCK, "It cannot reach", NEVER)].map(|(ic, title, words)| {
@@ -74,31 +76,31 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
                 .child(text(title).font(l.font(13.0, 550.0)).color(l.ink))
                 .child(text(words).font(l.small()).color(muted_fg(l)).wrap()))
     });
-    out.push(Card::new(l).title("What it may do").padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
+    out.push(Card::new(l).title(if s.config.agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
 }
 
 /// Claude Code, what a look found, and the one button while something is missing.
 fn status(s: &State, l: &Look, stack: bool) -> El {
     let setup = &s.welcome.agent;
-    let end = match setup.found() {
-        None => None,
-        Some(Found::Ready) => Some(icon(&icons::CHECK, 16.0).color(active_accent(l)).label("Ready")),
-        Some(_) => Some(
-            Button::new(l, welcome::agent_button(setup))
-                .primary_if(!setup.waiting())
-                .press(|s: &mut State, tx: &mut Tx| {
-                    welcome::set_up_agent(s, tx.clock());
-                    tx.animated();
-                })
-                .key("settings-agent-setup"),
-        ),
-    };
-    let words = col()
-        .grow(1.0)
+    let ready = setup.ready();
+    let end = setup.need().map(|_| {
+        Button::new(l, welcome::agent_button(setup))
+            .primary_if(!setup.waiting())
+            .press(|s: &mut State, tx: &mut Tx| {
+                welcome::set_up_agent(s, tx.clock());
+                tx.animated();
+            })
+            .key("settings-agent-setup")
+    });
+    // Its mark stands by the words it belongs to.
+    let note = row()
+        .w_full()
         .min_w(0.0)
-        .gap(2.0)
-        .child(text("Claude Code").font(l.font(13.0, 550.0)).color(l.ink))
-        .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(muted_fg(l)).wrap());
+        .gap(5.0)
+        .center_y()
+        .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink()).shrink_by(0.0)))
+        .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink() } else { muted_fg(l) }).wrap().min_w(0.0));
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Claude Code").font(l.font(13.0, 550.0)).color(l.ink)).child(note);
     let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, lointain_core::claude_code::NAME, 28.0)).child(words);
     let line = if stack && setup.need().is_some() {
         col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).children(end)
@@ -107,6 +109,9 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
     };
     let say = welcome::agent_say(s);
     let mut block = col().key("settings-agent-status").w_full().min_w(0.0).gap(10.0).child(line);
+    if matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut)) {
+        block = block.child(text(welcome::AGENT_NEEDS).key("settings-agent-needs").font(l.small()).color(muted_fg(l)).wrap());
+    }
     if !say.is_empty() {
         let trouble = s.welcome.agent_trouble.is_some();
         block = block.child(text(say).key("settings-agent-say").role("status").font(l.small()).color(if trouble { l.danger_tone().ink } else { muted_fg(l) }).wrap());

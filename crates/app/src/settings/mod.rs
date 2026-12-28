@@ -98,7 +98,7 @@ impl Section {
             Section::Look => "Space colour, transparency, page scheme, and the sidebar",
             Section::Search => "The engine the command bar searches with, and its suggestions",
             Section::Tabs => "What comes back at the start, sleeping tabs, and the shelf",
-            Section::Spaces => "Each Space keeps its own logins, passwords and site permissions",
+            Section::Spaces => "Reset a Space’s logins, and choose what a new profile starts with",
             Section::Agent => "Hand a task to your own agent from the command bar",
             Section::Shortcuts => "Choose Edit and press any key combination to rebind",
             Section::Extensions => "Install, turn on and off, site access, the dock, popups, and Luau mods",
@@ -591,7 +591,7 @@ pub fn apply_custom_search_suggest(s: &mut State) {
         return;
     }
     if let Err(err) = validate_search_url(&raw) {
-        refuse(s, FeedbackField::SearchSuggest, err);
+        refuse(s, FeedbackField::SearchSuggest, err.replace("Search URL", "Suggestions URL"));
         return;
     }
     s.settings.clear_error(&FeedbackField::SearchSuggest);

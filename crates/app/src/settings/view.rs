@@ -300,7 +300,7 @@ fn nav_rail(s: &State, l: &Look) -> El {
             _ => false,
         })
         .child(icon(&icons::LOCK, 14.5).color(muted_fg(l)))
-        .child(text("Passwords & privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }).truncate());
+        .child(text("Passwords and privacy").font(l.font(12.0, 450.0)).color(if l.dark { muted_fg(l) } else { l.ink.alpha(0.78) }).truncate());
 
     rail.child(spacer())
         .child(card::hairline(l).mx(8.0).mb(5.0))
@@ -367,7 +367,7 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
             } else {
                 muted_fg(l)
             };
-            pill.child(icon(sec.icon(), 14.0).color(ic)).children(named.then_some(name))
+            pill.help(sec.title()).child(icon(sec.icon(), 14.0).color(ic)).children(named.then_some(name))
         } else {
             pill.child(name)
         };
@@ -443,17 +443,16 @@ fn content_pane(
                 s.settings.search = TextEdit::new("");
                 tx.animated();
             });
-            let chromium = Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
-                s.run(Action::ChromiumSettings, tx);
-            });
-            inner = inner.child(
-                EmptyState::new(l, format!("No settings match \"{}\"", s.settings.search.text.trim()))
-                    .icon(&icons::SEARCH)
-                    .words("Passwords, cookies, and site permissions live in Chromium settings.")
-                    .actions([clear, chromium])
-                    .view()
-                    .py(36.0),
-            );
+            let empty = EmptyState::new(l, format!("No settings match \"{}\"", s.settings.search.text.trim())).icon(&icons::SEARCH);
+            // What a page may do and keep is Chromium's: only a search for that is sent there.
+            let chromiums = "camera microphone location notifications popups javascript autofill payment addresses cards permission certificates language";
+            let empty = if query.split_whitespace().any(|w| w.len() > 2 && chromiums.contains(w)) {
+                let chromium = Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| s.run(Action::ChromiumSettings, tx));
+                empty.words("What sites may do, and what is filled in for you, is in Chromium settings.").actions([clear, chromium])
+            } else {
+                empty.words("Try another word, or look through the pages.").actions([clear])
+            };
+            inner = inner.child(empty.view().py(36.0));
         }
     } else if s.settings.section.holds_import() && s.bookmark_import.active {
         inner = inner.child(crate::bookmark_import::view(s, l, compact, narrow));
@@ -546,6 +545,9 @@ fn section_cards(
             updates_card(l, query, compact, narrow, v);
             feedback_card(l, query, compact, narrow, v);
             reset_card(s, l, query, compact, narrow, v);
+            if compact {
+                config_folder_card(l, query, v);
+            }
         }
     }
     out
@@ -723,6 +725,24 @@ fn appearance_cards(s: &State, l: &Look, reduced_transparency: bool, query: Opti
         out.push(page_list(l, "settings-card-all-spaces", "All Spaces", rows));
     }
     out
+}
+
+/// A choice's name, short enough that a narrow pane shows six of them whole: "30 days" is "30d".
+fn choice_name(label: &str, narrow: bool) -> String {
+    if !narrow {
+        return label.to_string();
+    }
+    match label {
+        "No limit" | "Forever" => "∞".into(),
+        "Never" => "Off".into(),
+        "1 year" => "1y".into(),
+        "6 months" => "6m".into(),
+        _ => match label.split_once(' ') {
+            Some((n, "tabs")) => n.into(),
+            Some((n, unit)) => format!("{n}{}", &unit[..1]),
+            None => label.to_string(),
+        },
+    }
 }
 
 /// `control` as wide as it is under its words, not stretched over an empty track, but in a small
@@ -1154,7 +1174,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .error(name_err.is_some()), FeedbackField::SearchName)
             .edit(|s: &mut State| &mut s.settings.search_name)
             .w_full(), FeedbackField::SearchName);
-        let url_box = saves_on_leave(saves(Field::new(l, "settings-search-url", "Search URL template", &s.settings.search_url)
+        let url_box = saves_on_leave(saves(Field::new(l, "settings-search-url", "Search URL", &s.settings.search_url)
             .placeholder("https://example.com/?q={}")
             .error(url_err.is_some()), FeedbackField::SearchUrl)
             .edit(|s: &mut State| &mut s.settings.search_url)
@@ -1171,15 +1191,15 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                         .min_w(0.0)
                         .gap(4.0)
                         .child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l)))
-                        .child(name_box),
+                        .child(name_box).children(name_err.map(|why| inline_err_text(l, why))),
                 )
                 .child(
                     col()
                         .w_full()
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text("Search URL template").font(l.font(11.5, 500.0)).color(muted_fg(l)))
-                        .child(url_box),
+                        .child(text("Search URL").font(l.font(11.5, 500.0)).color(muted_fg(l)))
+                        .child(url_box).children(url_err.map(|why| inline_err_text(l, why))),
                 )
         } else {
             row()
@@ -1187,14 +1207,13 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(name_box))
-                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL template").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(url_box))
+                .child(col().w(156.0).gap(4.0).child(text("Engine name").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(name_box).children(name_err.map(|why| inline_err_text(l, why))))
+                .child(col().grow(1.0).min_w(0.0).gap(4.0).child(text("Search URL").font(l.font(11.5, 500.0)).color(muted_fg(l))).child(url_box).children(url_err.map(|why| inline_err_text(l, why))))
         };
         let custom = col().w_full().min_w(0.0).gap(6.0)
             .child(custom_inputs)
-            .children([name_err, url_err].into_iter().flatten().map(|why| inline_err_text(l, why)))
             .children((name_err.is_none() && url_err.is_none()).then(|| {
-                text("Any other engine: give its name and its address, with {} where your search words go.").font(l.small()).color(muted_fg(l)).wrap()
+                text("Any other engine: give its name and its URL, with {} where your search words go.").font(l.small()).color(muted_fg(l)).wrap()
             }));
 
         // Search suggestions mode (Auto / Off / Custom URL)
@@ -1203,13 +1222,13 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             lointain_core::config::Suggest::Off => "off",
             lointain_core::config::Suggest::Url(_) => "custom",
         };
-        let sug_seg = Segmented::new(l, "settings-search-suggest-mode").options([("auto", "Auto"), ("off", "Off")]).current(sug_mode).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
+        let sug_seg = Segmented::new(l, "settings-search-suggest-mode").options([("auto", "Auto"), ("off", "Off")].into_iter().chain((sug_mode == "custom").then_some(("custom", "Your own")))).current(sug_mode).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 set_search_suggest_mode(s, val);
                 tx.animated();
             });
         let sug_err = field_has_err(s, &FeedbackField::SearchSuggest);
-        let sug_input = saves(Field::new(l, "settings-search-suggest-url", "Custom suggest URL template", &s.settings.search_suggest)
-            .placeholder("Custom suggest URL with {} (optional)")
+        let sug_input = saves(Field::new(l, "settings-search-suggest-url", "Suggestions URL", &s.settings.search_suggest)
+            .placeholder("https://example.com/suggest?q={}")
             .error(sug_err.is_some()), FeedbackField::SearchSuggest)
             .edit(|s: &mut State| &mut s.settings.search_suggest)
             .w_full();
@@ -1218,6 +1237,7 @@ fn search_engine_card(s: &State, l: &Look, query: Option<&str>, compact: bool, n
             .min_w(0.0)
             .gap(8.0)
             .child(ControlRow::new(l, "Search suggestions").note("Autocomplete suggestions in the command bar (always off in private browsing).").stacked(compact || narrow).control(sug_seg))
+            .child(text("Suggestions URL, if you want your own").font(l.font(11.5, 500.0)).color(muted_fg(l)))
             .child(saves_on_leave(sug_input, FeedbackField::SearchSuggest));
         if let Some(msg) = sug_err {
             suggest_block = suggest_block.child(inline_err_text(l, msg));
@@ -1390,7 +1410,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         let options: Vec<(&'static str, String)> = SLEEP_AFTER_KEYS
             .iter()
             .zip(lointain_core::settings::SLEEP_AFTER_CHOICES)
-            .map(|(key, (_, label))| (*key, (*label).to_string()))
+            .map(|(key, (_, label))| (*key, choice_name(label, narrow)))
             .collect();
         let sleep_seg = Segmented::new(l, "settings-sleep-after").options(options.clone()).current(&minutes.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 if let Ok(minutes) = val.parse::<u32>() {
@@ -1416,7 +1436,7 @@ fn tabs_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bo
         let options: Vec<(&'static str, String)> = MAX_AWAKE_KEYS
             .iter()
             .zip(lointain_core::settings::MAX_AWAKE_CHOICES)
-            .map(|(key, (_, label))| (*key, (*label).to_string()))
+            .map(|(key, (_, label))| (*key, choice_name(label, narrow)))
             .collect();
         let awake_seg = Segmented::new(l, "settings-max-awake").options(options.clone()).current(&count.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
                 if let Ok(count) = val.parse::<u32>() {
@@ -1461,7 +1481,7 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
     let options: Vec<(&'static str, String)> = KEEP_DAYS_KEYS
         .iter()
         .zip(lointain_core::settings::KEEP_DAYS_CHOICES)
-        .map(|(key, (_, label))| (*key, (*label).to_string()))
+        .map(|(key, (_, label))| (*key, choice_name(label, narrow)))
         .collect();
     let seg = Segmented::new(l, "settings-keep-days").options(options.clone()).current(&days.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
@@ -1484,14 +1504,14 @@ fn shelf_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: b
 
 /// 2d. History: how long a visit is kept.
 fn history_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    if !finds(query, &["history.keep_days"], "keep history for visits pages delete old expire retention privacy days months year forever") {
+    if !finds(query, &["history.keep_days"], "keep history for visits pages delete clear erase old expire retention privacy days months year forever") {
         return;
     }
     let days = s.config.history.keep_days;
     let options: Vec<(&'static str, String)> = KEEP_HISTORY_KEYS
         .iter()
         .zip(lointain_core::settings::KEEP_HISTORY_CHOICES)
-        .map(|(key, (_, label))| (*key, (*label).to_string()))
+        .map(|(key, (_, label))| (*key, choice_name(label, narrow)))
         .collect();
     let seg = Segmented::new(l, "settings-keep-history").options(options.clone()).current(&days.to_string()).stretch(compact || narrow).pick(|s: &mut State, val, tx| {
         if let Ok(days) = val.parse::<u32>() {
@@ -1567,24 +1587,19 @@ fn downloads_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narro
 /// 4. Privacy & site data (explicitly names passwords, cookies, and site permissions)
 fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
     if matches_query(query, "privacy passwords cookies site permissions security history cache chromium chrome://settings") {
-        let mut actions = row()
+        let actions = row()
             .gap(8.0)
             .flex_wrap()
             .center_y()
             .child(Button::new(l, "Open Chromium settings").press(|s: &mut State, tx| {
                 s.run(Action::ChromiumSettings, tx);
             }));
-        if compact {
-            actions = actions.child(Button::new(l, "Config folder").press(|s: &mut State, tx| {
-                s.run(Action::OpenConfig, tx);
-            }));
-        }
         let body = if compact || narrow {
             col()
                 .w_full()
                 .min_w(0.0)
                 .gap(10.0)
-                .child(card::heading(l, "Privacy & site data"))
+                .child(card::heading(l, "Passwords and privacy"))
                 .child(actions)
         } else {
             row()
@@ -1592,17 +1607,17 @@ fn privacy_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow:
                 .min_w(0.0)
                 .gap(16.0)
                 .center_y()
-                .child(card::heading(l, "Privacy & site data").grow(1.0).min_w(0.0))
+                .child(card::heading(l, "Passwords and privacy").grow(1.0).min_w(0.0))
                 .child(actions)
         };
         out.push(
             Card::new(l).padding(if compact { 14.0 } else { 20.0 }).gap(10.0).view()
-                .key("settings-card-privacy-&-site-data")
+                .key("settings-card-passwords-and-privacy")
                 .child(body)
                 // Chromium's settings open as a tab in this Space, so they are this Space's.
                 .child(
                     text(format!(
-                        "Chromium settings open in {}: each Space has its own saved passwords, autofill and site permissions.",
+                        "Saved passwords, autofill and site permissions are in Chromium\u{2019}s settings, which open in {}.",
                         s.b.current().name
                     ))
                     .key("settings-privacy-space")
@@ -1642,11 +1657,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
                 .child(el().size(8.0, 8.0).radius(4.0).fill(color(sp.color(&s.theme))).shrink_by(0.0))
                 .child(text(sp.name.clone()).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0));
             let info = col().min_w(0.0).child(title);
-            if compact || narrow {
-                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
-            } else {
-                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
-            }
+            row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
         .collect();
     // Kept logins: jars no Space uses now (a renamed or re-made Space, a start that did not
@@ -1670,11 +1681,7 @@ fn logins_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: 
                 .gap(2.0)
                 .child(text(label).font(l.font(13.0, 550.0)).color(l.ink).truncate().min_w(0.0))
                 .child(text("No Space uses these logins now").font(l.small()).color(muted_fg(l)).truncate().min_w(0.0));
-            if compact || narrow {
-                col().w_full().min_w(0.0).gap(8.0).child(info.w_full()).child(button)
-            } else {
-                row().w_full().min_w(0.0).gap(16.0).center_y().child(info.grow(1.0).min_w(0.0)).child(button)
-            }
+            row().w_full().min_w(0.0).gap(if narrow { 8.0 } else { 16.0 }).center_y().child(info.grow(1.0).min_w(0.0)).child(button.shrink_by(0.0))
         })
         .collect();
     let line = "Each Space keeps its own cookies, logins and site data: signing in to a site in one never signs you in to another.";
@@ -1760,6 +1767,14 @@ fn ai_card(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool
                     ai_detail_block,
                 ]),
         ));
+    }
+}
+
+/// The way to the config folder where the pane has no rail to hold it.
+fn config_folder_card(l: &Look, query: Option<&str>, out: &mut Vec<El>) {
+    if matches_query(query, "config folder files config.toml keys.toml open finder") {
+        let open = Button::new(l, "Open").press(|s: &mut State, tx| s.run(Action::OpenConfig, tx)).key("settings-config-folder").label("Open config folder");
+        out.push(Card::new(l).padding(14.0).view().key("settings-card-config-folder").child(row().w_full().min_w(0.0).gap(16.0).center_y().child(card::heading(l, "Config folder").grow(1.0).min_w(0.0)).child(open)));
     }
 }
 

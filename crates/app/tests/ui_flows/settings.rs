@@ -163,3 +163,41 @@ fn a_narrow_pane_never_cuts_a_section_s_name() {
         }
     }
 }
+
+/// The keys that hand a task over show only where they work, and a person hears of the paid
+/// account before the button that installs.
+#[test]
+fn the_agent_page_is_true_in_every_state() {
+    for (scene, keys, needs) in [
+        ("settings-agent", true, false),
+        ("settings-agent-unsure", true, false),
+        ("settings-agent-looking", false, false),
+        ("settings-agent-install", false, true),
+        ("settings-agent-waiting", false, true),
+        ("settings-agent-sign-in", false, true),
+        ("settings-agent-trouble", false, true),
+        ("settings-agent-private", false, false),
+        ("settings-agent-off", false, false),
+    ] {
+        let rt = settled_scene(scene, STANDARD);
+        assert_eq!(draws(&rt, "settings-agent-keys"), keys, "{scene}: the keys");
+        assert_eq!(draws(&rt, "settings-agent-needs"), needs, "{scene}: the paid account");
+        assert_eq!(draws(&rt, "settings-agent-private"), scene.ends_with("private"), "{scene}");
+    }
+}
+
+/// A choice is never cut to an ellipsis, down to the narrowest pane of a split.
+#[test]
+fn a_narrow_pane_shows_every_choice_whole() {
+    for size in [(900.0, 700.0), (720.0, 480.0)] {
+        for section in [Section::General, Section::Tabs] {
+            let mut rt = settled_scene("settings-split", size);
+            rt.update(|s, _| s.open_settings_section(section));
+            rt.frame(20.0);
+            rt.frame(21.0);
+            for e in rt.elements().iter().filter(|e| !e.exiting && ["/settings-sleep-after-", "/settings-max-awake-", "/settings-keep-"].iter().any(|k| e.path.contains(k)) && e.text.is_some()) {
+                assert!(!e.text_cut, "{size:?} {section:?}: {:?} is cut", e.text);
+            }
+        }
+    }
+}
