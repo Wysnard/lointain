@@ -1699,6 +1699,7 @@ mod tests {
             ("shelf.keep_days", "2 weeks"),
             ("history.keep_days", "forever"),
             ("agents.ask", "false"),
+            ("agents.program", "codex"),
         ];
         assert_eq!(updates.len(), SETTINGS.len(), "test must exercise every Config parameter");
 

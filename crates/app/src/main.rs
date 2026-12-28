@@ -5,6 +5,7 @@
 
 use lointain::state::State;
 use lointain::{files, mods};
+use lointain_core::agent_row::Provider;
 use lointain_core::{Browser, session};
 use lointain_engine as engine;
 use rune::{App, Chrome};
@@ -266,7 +267,7 @@ fn main() {
     }
     state.history_sweeps = lointain::history_sweep::HistorySweeps::read(&dir);
     state.history_expiry = lointain::history_expiry::HistoryExpiry::start(keep_history);
-    // What ⌥↵ in the bar starts: the person's own `claude`, with this program serving its tools.
+    // What ⌥↵ in the bar starts: the person's own agent, with this program serving its tools.
     // What a Lointain that died left running and in the temporary folder.
     std::thread::spawn(|| {
         let tmp = std::env::temp_dir();
@@ -274,10 +275,11 @@ fn main() {
         lointain::browser_db::sweep_leftovers(&tmp);
     });
     state.tasks.starter = std::env::current_exe().ok().map(|lointain| lointain::agent_task::Starter {
-        program: std::env::var_os("LOINTAIN_CLAUDE").filter(|v| !v.is_empty()).map(Into::into),
+        programs: [(Provider::Claude, "LOINTAIN_CLAUDE"), (Provider::Codex, "LOINTAIN_CODEX")].into_iter().filter_map(|(p, var)| Some((p, std::env::var_os(var).filter(|v| !v.is_empty())?.into()))).collect(),
         lointain,
         terminal: !background,
     });
+    lointain::agent_task::look_for_agents(&mut state);
     // jars.json as this start wrote it: every save of the session rewrites it from here.
     state.jar_map = jar_map;
     // Chromium is starting: restored tabs out of view show asleep from the first frame, not

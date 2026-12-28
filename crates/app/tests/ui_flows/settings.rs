@@ -58,6 +58,7 @@ fn control(setting: &str) -> &'static str {
         "sidebar.swipe_spaces" => "settings-toggle-swipe-spaces",
         "spaces" => "settings-new-space-input",
         "agents.ask" => "settings-toggle-ask-agent",
+        "agents.program" => "settings-agent-program-",
         "sidebar.extensions" => "settings-toggle-sidebar-ext",
         "sidebar.extension_open" => "settings-extension-open-",
         "sidebar.popup" => "settings-popup-side-",

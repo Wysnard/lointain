@@ -62,6 +62,7 @@ use lointain_core::agent_pill::{Phase, Pill, Shape};
 use lointain_core::agent_place::{self, Across, Down, Place};
 use lointain_core::agent_row::ANSWER_GUARD_MS;
 use lointain_core::agent_task::Outcome;
+use lointain_core::agent_program::next_step;
 use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
@@ -1422,7 +1423,7 @@ fn failure(s: &State, l: &Look, card: AgentCard, f: &Folder) -> El {
     let buttons = agent_rows::fixes(s, f).into_iter().enumerate().map(|(i, act)| {
         Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx))).key(format!("agent-{}", act.name()))
     });
-    card.failed(outcome.line(), outcome.next(), detail, buttons)
+    card.failed(outcome.line(), next_step(outcome, agent_task::ran(f)), detail, buttons)
 }
 
 /// The shape `is` is about to take the place of: not laid out yet, it is drawn at that one's size.

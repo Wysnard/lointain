@@ -1,5 +1,6 @@
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
+use lointain_ui::inputs::Segmented;
 use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
@@ -133,7 +134,7 @@ fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
             .on_press(move |s: &mut State, tx: &mut rune::Tx| select_demo(s, demo, tx))
             .child(match demo {
                 // Its mark says which agent this is about: the words do not name it.
-                DemoView::Agent => crate::icons::agent_el(l, lointain_core::claude_code::NAME, 20.0),
+                DemoView::Agent => crate::icons::agent_el(l, crate::agent_task::agent(s).name(), 20.0),
                 _ => icon(glyph, 20.0).color(l.ink),
             })
             .child(text(demo.title()).font(choice_font).color(l.ink).grow(1.0).min_w(0.0).truncate());
@@ -488,10 +489,11 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
     let subtitle = wizard::lead(l, fit, if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
-        AGENT_NEEDS
+        agent_needs(s.welcome.agent_is)
     });
 
-    let line = |key: &'static str, label: &str, note: &str, end: Option<El>| {
+    let name = |label: &'static str| text(label).font(label_font.clone()).color(l.ink);
+    let line = |key: &'static str, label: El, note: &str, end: Option<El>| {
         col().key(key).w_full().child(el().w_full().h(1.0).fill(l.line)).child(
             row()
                 .w_full()
@@ -503,7 +505,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(4.0)
-                        .child(text(label.to_string()).font(label_font.clone()).color(l.ink))
+                        .child(label)
                         .child(text(note.to_string()).key(format!("{key}-note")).font(note_font.clone()).color(grey).wrap().w_full()),
                 )
                 .children(end),
@@ -524,7 +526,15 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
         ),
     };
     let note = agent_note(setup);
-    let program = line("welcome-setup-program", "Claude Code", note, end);
+    // Which one is the label: a press on the other name chooses it.
+    let which = Segmented::new(&buttons(l), "welcome-agent-program")
+        .options(Provider::ALL.map(|p| (p.key(), p.name())))
+        .current(s.welcome.agent_is.key())
+        .pick(|s: &mut State, program, tx| {
+            choose_agent(s, program);
+            tx.animated();
+        });
+    let program = line("welcome-setup-program", row().pb(3.0).child(which), note, end);
 
     // What happens now, in one place whatever the state.
     let mut say = agent_say(s).to_string();
@@ -537,7 +547,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
         Button::new(&buttons(l), "Read how")
             .press(|s: &mut State, tx: &mut rune::Tx| {
                 s.finish_welcome();
-                crate::agent_task::get_claude(s);
+                crate::agent_task::read_how(s, s.welcome.agent_is);
                 tx.animated();
             })
             .key("welcome-setup-read")
@@ -560,7 +570,7 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
         let bar = s.keymap.hint("bar.open");
         let bar = format_kbd_spaced(if bar.is_empty() { "⌘T" } else { &bar });
         let keys = row().gap(6.0).center_y().shrink_by(0.0).child(key_chip(l, &bar)).child(key_chip(l, "⌥↵"));
-        line("welcome-setup-try", "Give it a task", "Open the bar, type it, then hand it over", Some(keys))
+        line("welcome-setup-try", name("Give it a task"), "Open the bar, type it, then hand it over", Some(keys))
     } else {
         col().w_full().child(el().w_full().h(1.0).fill(l.line)).child(foot)
     };
@@ -574,7 +584,12 @@ fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
 }
 
 /// What the agent is, said wherever it can be set up: before anything is installed.
-pub(crate) const AGENT_NEEDS: &str = "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.";
+pub(crate) fn agent_needs(agent: Provider) -> &'static str {
+    match agent {
+        Provider::Claude => "Lointain works with Claude Code, by Anthropic. It runs on your Mac and needs a paid Claude account.",
+        Provider::Codex => "Lointain works with Codex, by OpenAI. It runs on your Mac and signs in with your ChatGPT account.",
+    }
+}
 
 /// What a look at the agent found, beside its name. Settings → Agent says the same.
 pub(crate) fn agent_note(setup: &Setup) -> &'static str {
@@ -603,7 +618,10 @@ pub(crate) fn agent_say(s: &State) -> &'static str {
     match setup.need() {
         Some(_) if setup.found() == Some(Found::Unsure) => "You can try a task already. If your agent does not start, set it up here.",
         Some(Need::Install) => "Terminal opens, asks before it installs anything, then signs you in.",
-        Some(Need::SignIn) => "Terminal opens and Claude Code signs you in. Lointain never sees your login.",
+        Some(Need::SignIn) => match s.welcome.agent_is {
+            Provider::Claude => "Terminal opens and Claude Code signs you in. Lointain never sees your login.",
+            Provider::Codex => "Terminal opens and Codex signs you in. Lointain never sees your login.",
+        },
         None => "",
     }
 }
@@ -689,7 +707,7 @@ fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
         list = list.child(imp);
     }
     if s.config.agents.ask {
-        let mark = crate::icons::agent_el(l, lointain_core::claude_code::NAME, 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
+        let mark = crate::icons::agent_el(l, s.welcome.agent_is.name(), 18.0).opacity(if s.welcome.agent.ready() { 1.0 } else { 0.4 });
         list = list.child(summary_line(l, "welcome-summary-agent", "Your agent", agent_summary(&s.welcome.agent).into(), mark, line_py, true));
     }
     list = list.child(summary_line(

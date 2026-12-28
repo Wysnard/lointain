@@ -1,18 +1,19 @@
-//! Settings → Agent: whether Claude Code is here and signed in, the switch, the keys that hand a
-//! task over, and what the agent may do. The look at Claude Code, its words and its one button are
+//! Settings → Agent: which agent it is, Claude Code or Codex, whether it is here and signed in, the
+//! switch, the keys that hand a task over, and what it may do. The look at the agent, its words and its one button are
 //! the welcome's (`welcome`, `lointain_core::agent_setup`). Lointain has no login of its own.
 
 use lointain_core::agent_setup::Found;
 use lointain_ui::bar::key_cap;
 use lointain_ui::button::Button;
 use lointain_ui::card::{self, Card, ControlRow};
-use lointain_ui::inputs::{Switch, muted_fg};
+use lointain_core::agent_row::Provider;
+use lointain_ui::inputs::{Segmented, Switch, muted_fg};
 
 use super::view::finds;
 use super::*;
 use crate::welcome;
 
-const WORDS: &str = "ask your agent claude code command bar option return task installed signed in sign in login set up terminal keys allowed may do permissions ai assistant";
+const WORDS: &str = "ask your agent claude code codex openai chatgpt anthropic which command bar option return task installed signed in sign in login set up terminal keys allowed may do permissions ai assistant";
 
 /// Whether the agent's card is on screen, by its page or by a search.
 pub(crate) fn shown(s: &State) -> bool {
@@ -23,10 +24,10 @@ pub(crate) fn shown(s: &State) -> bool {
     if query.is_empty() {
         return s.settings.section == Section::Agent;
     }
-    finds(Some(&Section::Agent.query_within(&query.to_ascii_lowercase())), &["agents.ask"], WORDS)
+    finds(Some(&Section::Agent.query_within(&query.to_ascii_lowercase())), &["agents.ask", "agents.program"], WORDS)
 }
 
-/// How long a search shows the agent's card before Claude Code is asked: a letter on its way to
+/// How long a search shows the agent's card before the agent is asked: a letter on its way to
 /// "downloads" finds it too.
 const SETTLED: f64 = 0.6;
 
@@ -57,11 +58,11 @@ const ASKS: &str = "Before it pays, books, sends, posts or deletes. Lointain als
 const NEVER: &str = "Your other Spaces, private browsing, your files, or a shell on your Mac.";
 
 pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, narrow: bool, out: &mut Vec<El>) {
-    if !finds(query, &["agents.ask"], WORDS) {
+    if !finds(query, &["agents.ask", "agents.program"], WORDS) {
         return;
     }
     let pad = if compact { 14.0 } else { 20.0 };
-    let mut rows = vec![status(s, l, narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
+    let mut rows = vec![ControlRow::new(l, "Your agent").note("Tasks go to this one. It is the program on your Mac, signed in as you signed it in.").stacked(compact || narrow).control(which(s, l, compact || narrow)), status(s, l, narrow), ControlRow::new(l, "Ask your agent from the command bar").control(switch(s, l))];
     // Off, with no agent to hand it to, or in private browsing, the keys do nothing.
     if crate::agent_task::offered(s) && matches!(s.welcome.agent.found(), Some(Found::Ready | Found::Unsure)) {
         rows.push(ControlRow::new(l, "Give it a task").note("Open the bar, type it, then hand it over.").control(keys(s, l)).key("settings-agent-keys"));
@@ -79,7 +80,7 @@ pub(super) fn cards(s: &State, l: &Look, query: Option<&str>, compact: bool, nar
     out.push(Card::new(l).title(if s.config.agents.ask { "What it may do" } else { "What it may do once it is on" }).padding(pad).children(card::divided(l, may)).view().key("settings-card-agent-may"));
 }
 
-/// Claude Code, what a look found, and the one button while something is missing.
+/// The agent, what a look found, and the one button while something is missing.
 fn status(s: &State, l: &Look, stack: bool) -> El {
     let setup = &s.welcome.agent;
     let ready = setup.ready();
@@ -100,8 +101,8 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
         .center_y()
         .children(ready.then(|| icon(&icons::CHECK, 13.0).color(l.good_ink).shrink_by(0.0)))
         .child(text(welcome::agent_note(setup)).key("settings-agent-note").role("status").font(l.small()).color(if ready { l.good_ink } else { muted_fg(l) }).wrap().grow(1.0).w(0.0).min_w(0.0));
-    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text("Claude Code").font(l.font(13.0, 550.0)).color(l.ink)).child(note);
-    let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, lointain_core::claude_code::NAME, 28.0)).child(words);
+    let words = col().grow(1.0).min_w(0.0).gap(2.0).child(text(s.welcome.agent_is.name()).font(l.font(13.0, 550.0)).color(l.ink)).child(note);
+    let who = row().grow(1.0).min_w(0.0).gap(12.0).center_y().child(icons::agent_el(l, s.welcome.agent_is.name(), 28.0)).child(words);
     let line = if stack && setup.need().is_some() {
         col().w_full().min_w(0.0).gap(10.0).child(who.grow(0.0).w_full()).children(end)
     } else {
@@ -110,7 +111,7 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
     let say = welcome::agent_say(s);
     let mut block = col().key("settings-agent-status").w_full().min_w(0.0).gap(10.0).child(line);
     if matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut | Found::Unsure)) {
-        block = block.child(text(welcome::AGENT_NEEDS).key("settings-agent-needs").font(l.small()).color(muted_fg(l)).wrap());
+        block = block.child(text(welcome::agent_needs(s.welcome.agent_is)).key("settings-agent-needs").font(l.small()).color(muted_fg(l)).wrap());
     }
     if !say.is_empty() {
         let trouble = s.welcome.agent_trouble.is_some();
@@ -118,11 +119,19 @@ fn status(s: &State, l: &Look, stack: bool) -> El {
     }
     if s.welcome.agent_trouble.is_some() && setup.found() == Some(Found::NotInstalled) {
         block = block.child(row().child(Button::new(l, "Read how").small().press(|s: &mut State, tx: &mut Tx| {
-            crate::agent_task::get_claude(s);
+            crate::agent_task::read_how(s, s.welcome.agent_is);
             tx.animated();
         }).key("settings-agent-read")));
     }
     block
+}
+
+/// Claude Code or Codex. With none chosen, the one on this Mac is lit.
+fn which(s: &State, l: &Look, stretch: bool) -> El {
+    Segmented::new(l, "settings-agent-program").options(Provider::ALL.map(|p| (p.key(), p.name()))).current(s.welcome.agent_is.key()).stretch(stretch).pick(|s: &mut State, program, tx| {
+        welcome::choose_agent(s, program);
+        tx.animated();
+    })
 }
 
 fn switch(s: &State, l: &Look) -> El {

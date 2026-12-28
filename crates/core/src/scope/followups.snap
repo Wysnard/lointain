@@ -1575,6 +1575,7 @@ Command | Delete shelved items after | shelf.keep_days · 30 days | Choose | Ent
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
+Command | Your agent | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Open extensions in | sidebar.extension_open · Popup over page | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
@@ -1595,6 +1596,7 @@ Command | Search suggestions | search.suggest · Auto | Edit | EnterScope(Settin
 Command | Light or dark | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · On | Turn off | SetConfig { key: "sidebar.visible", raw: "false" } | Some("On") | Some("LOOK") | false
 Command | Startup Spaces | spaces · Personal, Work | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
+Command | Your agent | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Search engine name | search.name · DuckDuckGo | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -1616,6 +1618,7 @@ Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConf
 Command | Sleep tabs after | tabs.sleep_after · 2 h | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
 Command | Extension dock in sidebar | sidebar.extensions · On | Turn off | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("On") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · None | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Your agent | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 1 year | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings default "search"
@@ -1630,6 +1633,7 @@ Command | Show downloads in sidebar | downloads.sidebar · On | Turn off | SetCo
 Command | Light or dark | pages.scheme · System | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Sidebar side | sidebar.side · Left | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · On | Turn off | SetConfig { key: "sidebar.swipe_spaces", raw: "false" } | Some("On") | Some("SPACES AND LOGINS") | false
+Command | Your agent | agents.program · Automatic | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Ask your agent from the command bar | agents.ask · On | Turn off | SetConfig { key: "agents.ask", raw: "false" } | Some("On") | Some("AGENT") | false
 Command | Extension popup corner | sidebar.popup · Top right | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
 Command | Window transparency | transparency · Medium | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -2134,6 +2138,28 @@ Command | Off | agents.ask = false | Apply | SetConfig { key: "agents.ask", raw:
 ## setting_edit default agents.ask "https://x.example/?q={}"
 ## setting_edit default agents.ask "two"
 ## setting_edit default agents.ask "bad value"
+## setting_edit default agents.program ""
+Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Codex | agents.program = "codex" | Apply | SetConfig { key: "agents.program", raw: "codex" } | None | None | false
+## setting_edit default agents.program "on"
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Codex | agents.program = "codex" | Apply | SetConfig { key: "agents.program", raw: "codex" } | None | None | false
+Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
+## setting_edit default agents.program "off"
+## setting_edit default agents.program "auto"
+Command | Automatic | agents.program = "auto" | Current | SetConfig { key: "agents.program", raw: "auto" } | Some("Current") | None | false
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+## setting_edit default agents.program "90"
+## setting_edit default agents.program "3 h"
+## setting_edit default agents.program "30 m"
+## setting_edit default agents.program "never"
+## setting_edit default agents.program "soonish"
+## setting_edit default agents.program "Kagi"
+## setting_edit default agents.program "duck"
+## setting_edit default agents.program "https://x.example/?q={}"
+## setting_edit default agents.program "two"
+## setting_edit default agents.program "bad value"
 ## setting_edit default sidebar.extensions ""
 Command | On | sidebar.extensions = true | Current | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Current") | None | false
 Command | Off | sidebar.extensions = false | Apply | SetConfig { key: "sidebar.extensions", raw: "false" } | None | None | false
@@ -2363,6 +2389,7 @@ Command | Delete shelved items after | shelf.keep_days · 14 days | Choose | Ent
 Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Startup Spaces | spaces · one, two, three | Edit | EnterScope(SettingEdit("spaces")) | None | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
+Command | Your agent | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
@@ -2383,6 +2410,7 @@ Command | Search suggestions | search.suggest · Off | Edit | EnterScope(Setting
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show sidebar on launch | sidebar.visible · Off | Turn on | SetConfig { key: "sidebar.visible", raw: "true" } | Some("Off") | Some("LOOK") | false
 Command | Open extensions in | sidebar.extension_open · Full tab | Choose | EnterScope(SettingEdit("sidebar.extension_open")) | None | Some("EXTENSIONS") | false
+Command | Your agent | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Search engine name | search.name · Custom | Edit | EnterScope(SettingEdit("search.name")) | None | Some("SEARCH") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
@@ -2402,6 +2430,7 @@ Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConf
 Command | Sleep tabs after | tabs.sleep_after · 45 min | Choose | EnterScope(SettingEdit("tabs.sleep_after")) | None | Some("TABS") | false
 Command | Extension dock in sidebar | sidebar.extensions · Off | Turn on | SetConfig { key: "sidebar.extensions", raw: "true" } | Some("Off") | Some("EXTENSIONS") | false
 Command | Pinned dock extensions | sidebar.pinned_extensions · one, two, three | Edit | EnterScope(SettingEdit("sidebar.pinned_extensions")) | None | Some("EXTENSIONS") | false
+Command | Your agent | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Window transparency | transparency · High | Choose | EnterScope(SettingEdit("transparency")) | None | Some("LOOK") | false
 Command | Keep history for | history.keep_days · 14 days | Choose | EnterScope(SettingEdit("history.keep_days")) | None | Some("GENERAL") | false
 ## settings changed "search"
@@ -2416,6 +2445,7 @@ Command | Download folder | downloads.folder · ~/Downloads | Edit | EnterScope(
 Command | Light or dark | pages.scheme · Dark | Choose | EnterScope(SettingEdit("pages.scheme")) | None | Some("LOOK") | false
 Command | Show downloads in sidebar | downloads.sidebar · Off | Turn on | SetConfig { key: "downloads.sidebar", raw: "true" } | Some("Off") | Some("GENERAL") | false
 Command | Sidebar side | sidebar.side · Right | Choose | EnterScope(SettingEdit("sidebar.side")) | None | Some("LOOK") | false
+Command | Your agent | agents.program · Codex | Choose | EnterScope(SettingEdit("agents.program")) | None | Some("AGENT") | false
 Command | Swipe between Spaces | sidebar.swipe_spaces · Off | Turn on | SetConfig { key: "sidebar.swipe_spaces", raw: "true" } | Some("Off") | Some("SPACES AND LOGINS") | false
 Command | Ask your agent from the command bar | agents.ask · Off | Turn on | SetConfig { key: "agents.ask", raw: "true" } | Some("Off") | Some("AGENT") | false
 Command | Extension popup corner | sidebar.popup · Top left | Choose | EnterScope(SettingEdit("sidebar.popup")) | None | Some("EXTENSIONS") | false
@@ -3014,6 +3044,31 @@ Command | Reset Ask your agent from the command bar to default | Currently Off |
 ## setting_edit changed agents.ask "https://x.example/?q={}"
 ## setting_edit changed agents.ask "two"
 ## setting_edit changed agents.ask "bad value"
+## setting_edit changed agents.program ""
+Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Codex | agents.program = "codex" | Current | SetConfig { key: "agents.program", raw: "codex" } | Some("Current") | None | false
+Command | Reset Your agent to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.program "on"
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Reset Your agent to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+Command | Codex | agents.program = "codex" | Current | SetConfig { key: "agents.program", raw: "codex" } | Some("Current") | None | false
+Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
+## setting_edit changed agents.program "off"
+## setting_edit changed agents.program "auto"
+Command | Automatic | agents.program = "auto" | Apply | SetConfig { key: "agents.program", raw: "auto" } | None | None | false
+Command | Claude Code | agents.program = "claude" | Apply | SetConfig { key: "agents.program", raw: "claude" } | None | None | false
+Command | Reset Your agent to default | Currently Codex | Reset | SetConfig { key: "agents.program", raw: "auto" } | None | Some("ACTIONS") | false
+## setting_edit changed agents.program "90"
+## setting_edit changed agents.program "3 h"
+## setting_edit changed agents.program "30 m"
+## setting_edit changed agents.program "never"
+## setting_edit changed agents.program "soonish"
+## setting_edit changed agents.program "Kagi"
+## setting_edit changed agents.program "duck"
+## setting_edit changed agents.program "https://x.example/?q={}"
+## setting_edit changed agents.program "two"
+## setting_edit changed agents.program "bad value"
 ## setting_edit changed sidebar.extensions ""
 Command | On | sidebar.extensions = true | Apply | SetConfig { key: "sidebar.extensions", raw: "true" } | None | None | false
 Command | Off | sidebar.extensions = false | Current | SetConfig { key: "sidebar.extensions", raw: "false" } | Some("Current") | None | false

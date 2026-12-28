@@ -34,13 +34,16 @@ pub struct Config {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Agents {
-    /// ⌥↵ in the command bar hands what you typed to your own agent (it runs Claude Code).
+    /// ⌥↵ in the command bar hands what you typed to your own agent.
     pub ask: bool,
+    /// Which agent that is: "claude" (Claude Code), "codex", or "auto" (the default), the one that
+    /// is on this Mac, Claude Code when both are (`agent_program::pick`).
+    pub program: String,
 }
 
 impl Default for Agents {
     fn default() -> Self {
-        Agents { ask: true }
+        Agents { ask: true, program: crate::agent_program::AUTO.into() }
     }
 }
 

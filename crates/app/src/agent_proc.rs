@@ -1,10 +1,13 @@
-//! One task's Claude Code process, on a thread of its own: found, started locked to
-//! `lointain mcp` (`lointain_core::claude_code`), followed line by line, and ended with
-//! everything it started. Nothing here runs on the UI thread but [`Handle::stop`] (a flag) and,
-//! at quit, [`Handle::kill_now`].
+//! One task's agent, Claude Code or Codex, on a thread of its own: started locked to `lointain mcp`
+//! (`lointain_core::claude_code`, `lointain_core::codex`), followed line by line, and ended with
+//! everything it started. Nothing here runs on the UI thread but [`find`] (a few looks at the
+//! disk), [`Handle::stop`] (a flag) and, at quit, [`Handle::kill_now`].
+//!
+//! Claude Code starts `lointain mcp` itself. Codex, locked, starts nothing: the `lointain mcp` of
+//! its task is started here, and `codex::Session` passes the calls on.
 //!
 //! The run's token goes into a private file that `lointain mcp` reads, never onto a command line,
-//! and nothing Claude Code prints is written anywhere.
+//! and nothing the agent prints is written anywhere.
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -15,14 +18,19 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use lointain_core::agent_program;
+use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::Found;
 use lointain_core::agent_task::Outcome;
 use lointain_core::claude_code::{self, Event, Stream};
+use lointain_core::codex::{self, Do, Session};
 
 /// Set in every process of one task, so that one that left its group is still found.
 const MARKER: &str = "LOINTAIN_TASK";
-/// How long `claude auth status` may take.
+/// How long the agent may take to say whether it is signed in.
 const STATUS_WAIT: Duration = Duration::from_secs(20);
+/// How long Codex may take from its start to being locked: it reads its settings and its account.
+const START_WAIT: Duration = Duration::from_secs(60);
 /// How long a finished turn's processes are given to end by themselves.
 const END_GRACE: Duration = Duration::from_secs(3);
 /// Between two looks at what the task has started.
@@ -30,7 +38,8 @@ const FAMILY_EVERY: Duration = Duration::from_millis(500);
 
 /// What one task starts with.
 pub struct Job {
-    /// `claude`, when it is not to be looked for (`LOINTAIN_CLAUDE`, tests).
+    pub agent: Provider,
+    /// Its program ([`find`]); `None` when it is not on this Mac.
     pub program: Option<PathBuf>,
     /// The `lointain` program that serves the tools.
     pub lointain: PathBuf,
@@ -56,8 +65,8 @@ pub enum Msg {
 #[derive(Default)]
 struct Shared {
     stop: bool,
-    /// The task's own process, which leads its group, while it runs.
-    pid: Option<u32>,
+    /// The processes started here, each of which leads a group, while the task runs.
+    pids: Vec<u32>,
     marker: String,
     dir: Option<PathBuf>,
     /// Every process seen descending from the task's, with when each started (so that a number
@@ -129,16 +138,16 @@ impl Handle {
     /// Ends the task's processes before this returns: Lointain is quitting, and the thread will
     /// not get to it.
     pub fn kill_now(&self) {
-        let (pid, marker, dir, mut family) = {
+        let (pids, marker, dir, mut family) = {
             let mut s = self.shared();
             s.stop = true;
-            (s.pid, s.marker.clone(), s.dir.take(), s.family.clone())
+            (s.pids.clone(), s.marker.clone(), s.dir.take(), s.family.clone())
         };
-        if let Some(pid) = pid {
-            look(pid, &mut family);
-            signal_group(pid, libc::SIGTERM);
+        if !pids.is_empty() {
+            pids.iter().for_each(|&pid| look(pid, &mut family));
+            pids.iter().for_each(|&pid| signal_group(pid, libc::SIGTERM));
             std::thread::sleep(Duration::from_millis(150));
-            signal_group(pid, libc::SIGKILL);
+            pids.iter().for_each(|&pid| signal_group(pid, libc::SIGKILL));
             for stray in still(&family).into_iter().chain(marked(&marker)) {
                 signal(stray, libc::SIGKILL);
             }
@@ -255,31 +264,26 @@ impl Drop for RunDir {
     }
 }
 
-fn runs_as_program(p: &Path) -> bool {
+pub(crate) fn runs_as_program(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-/// `claude`: the one given, else the first in the places it is installed.
-pub fn find(given: Option<&Path>) -> Option<PathBuf> {
-    match given {
-        Some(p) => Some(p.to_path_buf()).filter(|p| runs_as_program(p)),
-        None => {
-            let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-            find_in(&std::env::var("PATH").unwrap_or_default(), &home)
-        }
-    }
+/// The program of `agent`: the first in the places it is installed.
+pub fn find(agent: Provider) -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    find_in(agent, &std::env::var("PATH").unwrap_or_default(), &home)
 }
 
-/// `claude` in the search path or `home`: the usual places, then each version of Node, newest
-/// first.
-pub fn find_in(path: &str, home: &Path) -> Option<PathBuf> {
-    let versioned = claude_code::VERSIONED.iter().flat_map(|(root, bin)| {
+/// The program of `agent` in the search path or `home`: the usual places, then each version of
+/// Node, newest first.
+pub fn find_in(agent: Provider, path: &str, home: &Path) -> Option<PathBuf> {
+    let versioned = agent_program::VERSIONED.iter().flat_map(|(root, bin)| {
         let root = home.join(root);
         let names = std::fs::read_dir(&root).into_iter().flatten().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
-        claude_code::newest_first(names).into_iter().map(move |v| root.join(v).join(bin).join("claude"))
+        agent_program::newest_first(names).into_iter().map(move |v| root.join(v).join(bin).join(agent.key()))
     });
-    claude_code::places(path, home).into_iter().chain(versioned).find(|p| runs_as_program(p))
+    agent_program::places(agent, path, home).into_iter().chain(versioned).find(|p| runs_as_program(p))
 }
 
 /// What of the person's own Claude Code settings signs it in, read from its `settings.json`.
@@ -372,7 +376,7 @@ pub fn start(job: Job, tell: impl Fn(Msg) + Send + 'static) -> Handle {
             tell(Msg::Over(Err(why)));
         }
         let mut s = ours.shared();
-        s.pid = None;
+        s.pids.clear();
         s.dir = None;
         drop(s);
         tell(Msg::Gone { alive });
@@ -382,7 +386,7 @@ pub fn start(job: Job, tell: impl Fn(Msg) + Send + 'static) -> Handle {
 
 fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
     let failed = |what: &str| (Outcome::Failed, Some(what.to_string()));
-    let Some(program) = find(job.program.as_deref()) else { return Err((Outcome::NotInstalled, None)) };
+    let Some(program) = job.program.clone().filter(|p| runs_as_program(p)) else { return Err((Outcome::NotInstalled, None)) };
     let marker = random_name();
     let dir = RunDir::new(&marker).map_err(|_| failed("Lointain could not make the run’s private folder."))?;
     {
@@ -393,13 +397,17 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
         s.marker = marker.clone();
         s.dir = Some(dir.0.clone());
     }
+    let unwritten = |_| failed("Lointain could not write the run’s private files.");
+    let token = dir.private("run-token", &job.token).map_err(unwritten)?;
+    if job.agent == Provider::Codex {
+        return run_codex(&job, &program, &token, &dir, &marker, handle, tell, alive);
+    }
     let written = || -> std::io::Result<(PathBuf, Option<PathBuf>)> {
-        let token = dir.private("run-token", &job.token)?;
         let config = dir.private("mcp.json", &claude_code::mcp_config(&job.lointain, &token, &job.home).to_string())?;
         let settings = carried_settings().map(|s| dir.private("settings.json", &s)).transpose()?;
         Ok((config, settings))
     };
-    let (config, settings) = written().map_err(|_| failed("Lointain could not write the run’s private files."))?;
+    let (config, settings) = written().map_err(unwritten)?;
     let mut env = claude_code::env(&program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
     env.push((MARKER.into(), marker.clone()));
     let cwd = dir.0.join("work");
@@ -419,27 +427,8 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
     };
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
     let (tx, lines) = mpsc::channel();
-    std::thread::spawn(move || {
-        if let Some(out) = stdout {
-            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if tx.send(line).is_err() {
-                    break;
-                }
-            }
-        }
-    });
-    let (err_tx, err_rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut last = String::new();
-        if let Some(err) = stderr {
-            for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
-                if !line.trim().is_empty() {
-                    last = line;
-                }
-            }
-        }
-        let _ = err_tx.send(last);
-    });
+    read_lines(stdout, tx, |line| line);
+    let err_rx = last_line(stderr);
     let mut stdin = child.stdin.take();
     if let Some(stdin) = stdin.as_mut() {
         let _ = writeln!(stdin, "{}", claude_code::first_message(&job.task)).and_then(|()| stdin.flush());
@@ -501,6 +490,199 @@ fn run(job: Job, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> 
     Ok(())
 }
 
+/// Sends each line of `out` to `tx` until either ends.
+fn read_lines<T: Send + 'static>(out: Option<impl std::io::Read + Send + 'static>, tx: mpsc::Sender<T>, line: impl Fn(String) -> T + Send + 'static) {
+    std::thread::spawn(move || {
+        for text in out.into_iter().flat_map(|o| std::io::BufReader::new(o).lines().map_while(Result::ok)) {
+            if tx.send(line(text)).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// The last line with words that `err` held, once it ends.
+fn last_line(err: Option<impl std::io::Read + Send + 'static>) -> mpsc::Receiver<String> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let lines = err.into_iter().flat_map(|e| std::io::BufReader::new(e).lines().map_while(Result::ok));
+        let _ = tx.send(lines.filter(|l| !l.trim().is_empty()).last().unwrap_or_default());
+    });
+    rx
+}
+
+// ---- Codex --------------------------------------------------------------------------------------
+
+/// A process that is spoken to in lines.
+struct Talk {
+    child: Child,
+    stdin: Option<std::process::ChildStdin>,
+}
+
+impl Talk {
+    /// Starts `cmd`; its lines reach `tx` through `line`. `None` when it could not be started.
+    #[allow(clippy::type_complexity)]
+    fn start<T: Send + 'static>(handle: &Handle, mut cmd: Command, tx: mpsc::Sender<T>, line: impl Fn(String) -> T + Send + 'static) -> Result<Option<(Talk, mpsc::Receiver<String>)>, (Outcome, Option<String>)> {
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let Ok(mut child) = start_unless_stopped(handle, cmd)? else { return Ok(None) };
+        read_lines(child.stdout.take(), tx, line);
+        let err = last_line(child.stderr.take());
+        let stdin = child.stdin.take();
+        Ok(Some((Talk { child, stdin }, err)))
+    }
+
+    /// Writes one line. One that has gone is found out by its silence.
+    fn say(&mut self, line: &str) {
+        if let Some(stdin) = self.stdin.as_mut() {
+            let _ = writeln!(stdin, "{line}").and_then(|()| stdin.flush());
+        }
+    }
+
+    fn ended(&mut self) -> bool {
+        self.child.try_wait().ok().flatten().is_some()
+    }
+}
+
+/// Holds `session` with Codex, and with the `lointain mcp` of `tools` when it is for a task, until
+/// it is over, stopped, or Codex goes. `hear` gets what it comes to; both processes have then
+/// ended. `limit` is the longest it may take to be locked, or to answer a look.
+#[allow(clippy::too_many_arguments)]
+fn converse(mut session: Session, codex: Command, tools: Option<Command>, limit: Duration, marker: &str, handle: &Handle, hear: &mut impl FnMut(Do), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
+    enum Said {
+        Codex(String),
+        Tools(String),
+    }
+    let failed = |what: &str| (Outcome::Failed, Some(what.to_string()));
+    let (tx, lines) = mpsc::channel();
+    // The tools first: with none there is nothing to start Codex for.
+    let mut tools = match tools {
+        Some(cmd) => Some(Talk::start(handle, cmd, tx.clone(), Said::Tools)?.ok_or_else(|| failed("Your agent could not start Lointain’s tools."))?.0),
+        None => None,
+    };
+    // Kept, so that two closed pipes are still waited on, not spun on.
+    let started = Talk::start(handle, codex, tx.clone(), Said::Codex);
+    let (mut codex, err) = match started {
+        Ok(Some(started)) => started,
+        other => {
+            // Stopped in between, or it would not start: the tools go too.
+            if let Some(t) = tools.as_mut() {
+                alive.extend(end(&mut t.child, marker, &mut Family::new(), Duration::ZERO));
+            }
+            return Err(other.err().unwrap_or_else(|| failed("Your agent could not be started.")));
+        }
+    };
+    let trace = std::env::var_os("LOINTAIN_DEBUG").is_some();
+    let mut family = Family::new();
+    let mut looked = Instant::now() - FAMILY_EVERY;
+    let until = Instant::now() + limit;
+    let mut locked = false;
+    let mut todo = session.begin();
+    loop {
+        for step in todo.drain(..) {
+            match step {
+                Do::TellCodex(line) => codex.say(&line),
+                Do::TellTools(line) => {
+                    if let Some(t) = tools.as_mut() {
+                        t.say(&line);
+                    }
+                }
+                Do::Unlocked(what) => {
+                    // Before its next step: no grace.
+                    signal_group(codex.child.id(), libc::SIGKILL);
+                    hear(Do::Unlocked(what));
+                }
+                other => {
+                    locked |= other == Do::Locked;
+                    hear(other);
+                }
+            }
+        }
+        if session.is_over() || handle.stopped() {
+            break;
+        }
+        if looked.elapsed() >= FAMILY_EVERY {
+            look(codex.child.id(), &mut family);
+            handle.shared().family.clone_from(&family);
+            looked = Instant::now();
+        }
+        if !locked && Instant::now() >= until {
+            hear(Do::Over(Err(failed("Your agent did not start in time."))));
+            break;
+        }
+        let gone = |codex: &mut Talk, e| if codex.ended() { lines.recv_timeout(Duration::from_millis(500)) } else { Err(e) };
+        match lines.recv_timeout(Duration::from_millis(100)).or_else(|e| gone(&mut codex, e)) {
+            Ok(Said::Codex(line)) => {
+                if trace {
+                    trace_codex(&line);
+                }
+                todo = session.codex_said(&line);
+            }
+            Ok(Said::Tools(line)) => todo = session.tools_said(&line),
+            // Nothing more to read from either: a process that ended has said all it had to.
+            Err(_) => {
+                if codex.ended() {
+                    let last = err.recv_timeout(Duration::from_millis(500)).unwrap_or_default();
+                    hear(Do::Over(Err(session.ended_early(&last))));
+                    break;
+                }
+                if tools.as_mut().is_some_and(Talk::ended) {
+                    tools = None;
+                    todo = session.tools_ended();
+                }
+            }
+        }
+    }
+    // Nothing more to say to either. Codex does not leave when its input closes: it is asked to at
+    // once. The tools do.
+    if let Some(t) = tools.as_mut() {
+        t.stdin = None;
+    }
+    codex.stdin = None;
+    alive.extend(end(&mut codex.child, marker, &mut family, Duration::ZERO));
+    if let Some(t) = tools.as_mut() {
+        alive.extend(end(&mut t.child, marker, &mut Family::new(), if handle.stopped() { Duration::ZERO } else { END_GRACE }));
+    }
+    Ok(())
+}
+
+/// `codex app-server` for one task or one look.
+fn codex_command(program: &Path, dir: &RunDir, marker: &str) -> Command {
+    let mut env = codex::env(program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
+    env.push((MARKER.into(), marker.into()));
+    command(program, &codex::args(), &env, &dir.0.join("work"))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_codex(job: &Job, program: &Path, token: &Path, dir: &RunDir, marker: &str, handle: &Handle, tell: &impl Fn(Msg), alive: &mut Vec<u32>) -> Result<(), (Outcome, Option<String>)> {
+    let cwd = dir.0.join("work");
+    let env = [("HOME", std::env::var("HOME").unwrap_or_default()), ("TMPDIR", dir.0.join("tmp").display().to_string()), ("LOINTAIN_HOME", job.home.display().to_string()), (MARKER, marker.to_string())];
+    let tools = command(&job.lointain, &["mcp".into(), "--token-file".into(), token.display().to_string()], &env.map(|(k, v)| (k.to_string(), v)), &cwd);
+    let session = Session::task(&job.task, &cwd, env!("CARGO_PKG_VERSION"));
+    let mut hear = |said: Do| match said {
+        Do::Locked => tell(Msg::Locked),
+        Do::Unlocked(what) => {
+            eprintln!("lointain: Codex had a tool that is not Lointain's ({}): stopped", lointain_core::agent_row::agent_text(&what, 60));
+            tell(Msg::Over(Err((Outcome::Unlocked, None))));
+        }
+        Do::Over(end) => tell(Msg::Over(end)),
+        Do::SignedIn(_) | Do::TellCodex(_) | Do::TellTools(_) => {}
+    };
+    converse(session, codex_command(program, dir, marker), Some(tools), START_WAIT, marker, handle, &mut hear, alive)
+}
+
+/// With `LOINTAIN_DEBUG`: what kind of line it was and which tool or item it named, never its words.
+fn trace_codex(line: &str) {
+    let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { return };
+    let named = m["params"]["tool"].as_str().or_else(|| m["params"]["item"]["type"].as_str()).unwrap_or("");
+    if m["result"].get("isolatedDynamicTools").is_some() {
+        eprintln!("[codex] thread isolated={} model={} instructionSources={}", m["result"]["isolatedDynamicTools"], m["result"]["model"], m["result"]["instructionSources"].as_array().map_or(0, Vec::len));
+    } else if let Some(method) = m["method"].as_str().filter(|n| !n.ends_with("/delta") && !n.ends_with("Delta")) {
+        eprintln!("[codex] {method} {named}");
+    }
+}
+
+// ---- Whether it is signed in --------------------------------------------------------------------
+
 /// Asks Claude Code itself whether it is signed in: nothing else of its answer is read. `None` when
 /// it did not say. The processes that would not end are added to `alive`.
 fn asked_signed_in(program: &Path, settings: Option<&Path>, env: &[(String, String)], cwd: &Path, marker: &str, handle: &Handle, alive: &mut Vec<u32>) -> Result<Option<bool>, (Outcome, Option<String>)> {
@@ -533,12 +715,18 @@ fn asked_signed_in(program: &Path, settings: Option<&Path>, env: &[(String, Stri
 }
 
 /// Whether the person's agent is on this Mac and signed in, as a task would find it. It waits for
-/// Claude Code's answer, so never on the UI thread.
-pub fn check(given: Option<&Path>) -> Found {
-    let Some(program) = find(given) else { return Found::NotInstalled };
+/// the agent's answer, so never on the UI thread. `program` is what [`find`] found.
+pub fn check(agent: Provider, program: Option<PathBuf>) -> Found {
+    let Some(program) = program.filter(|p| runs_as_program(p)) else { return Found::NotInstalled };
     let ask = || -> Option<bool> {
         let marker = random_name();
         let dir = RunDir::new(&marker).ok()?;
+        if agent == Provider::Codex {
+            let (mut said, mut alive) = (None, vec![]);
+            let mut hear = |d: Do| if let Do::SignedIn(is) = d { said = is };
+            let _ = converse(Session::look(env!("CARGO_PKG_VERSION")), codex_command(&program, &dir, &marker), None, STATUS_WAIT, &marker, &Handle::default(), &mut hear, &mut alive);
+            return said;
+        }
         let settings = carried_settings().and_then(|s| dir.private("settings.json", &s).ok());
         let mut env = claude_code::env(&program, &dir.0.join("tmp"), |k| std::env::var(k).ok());
         env.push((MARKER.into(), marker.clone()));
@@ -560,7 +748,7 @@ fn start_unless_stopped(handle: &Handle, cmd: Command) -> Result<std::io::Result
     }
     let child = spawn(cmd);
     if let Ok(c) = &child {
-        s.pid = Some(c.id());
+        s.pids.push(c.id());
     }
     Ok(child)
 }

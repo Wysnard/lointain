@@ -706,6 +706,14 @@ pub fn toggle_ask_agent(s: &mut State) {
     persist_config(s, Some("agents"), "ask", &TomlValue::Bool(on), if on { "Ask your agent is on" } else { "Ask your agent is off" });
 }
 
+/// Which agent tasks go to, from now on; one at work goes on. What is known of the one before says
+/// nothing of this one, so it is looked at afresh where that shows.
+pub fn set_agent_program(s: &mut State, program: &str) {
+    s.config.agents.program = program.to_string();
+    let label = lointain_core::settings::display_value(&s.config, lointain_core::settings::find("agents.program").expect("a setting"));
+    persist_config(s, Some("agents"), "program", &TomlValue::Str(program.into()), &format!("Your agent: {label}"));
+}
+
 pub fn toggle_icon_labels(s: &mut State) {
     s.config.icon_labels = !s.config.icon_labels;
     let on = s.config.icon_labels;
@@ -1661,6 +1669,7 @@ mod tests {
             ("shelf.keep_days", "14".into()),
             ("history.keep_days", "3 months".into()),
             ("agents.ask", "false".into()),
+            ("agents.program", "codex".into()),
         ];
         assert_eq!(updates.len(), lointain_core::settings::offered().count());
 

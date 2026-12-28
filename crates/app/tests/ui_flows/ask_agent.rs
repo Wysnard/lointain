@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use lointain::agent_pill::{CardRow, card_open, has_keys, rows, typed};
 use lointain::agent_proc::Msg;
 use lointain::state::State;
-use lointain_core::agent_row::Verb;
+use lointain_core::agent_row::{Provider, Verb};
 use lointain_core::agent_task::Outcome;
 use lointain_core::cli::{FolderCmd, IpcRequest, IpcResponse, RunToken};
 use lointain_core::{FolderId, Section, TabId};
@@ -1320,7 +1320,7 @@ fn signing_in_hands_over_to_claude_code_s_own_login_and_keeps_the_task() {
     let (mut rt, fid) = running();
     say(&mut rt, fid, Msg::Over(Err((Outcome::NotSignedIn, None))));
     click(&mut rt, "agent-signin");
-    let script = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
+    let (_, script) = rt.state.tasks.sign_in.clone().expect("a script, and no Terminal in a test");
     let text = std::fs::read_to_string(&script).unwrap();
     assert!(text.contains(" auth login;"), "{text}");
     let _ = std::fs::remove_dir_all(script.parent().unwrap());
@@ -1409,4 +1409,58 @@ fn an_answer_panel_goes_with_its_folder() {
     rt.state.let_go_folder(fid);
     frames(&mut rt, 5);
     assert!(rt.state.confirm.is_none(), "no dialog is left over nothing");
+}
+
+// ---- Claude Code or Codex -----------------------------------------------------------------------
+
+/// The agent whose mark an element wears, by what a screen reader says of it.
+fn marks(rt: &Runtime<State>) -> Vec<String> {
+    let mut all: Vec<String> = rt.elements().iter().filter(|e| !e.exiting).filter_map(|e| e.label.clone()?.strip_prefix("Agent: ").map(str::to_string)).collect();
+    all.dedup();
+    all
+}
+
+#[test]
+fn a_task_goes_to_the_chosen_agent_and_wears_its_mark_everywhere() {
+    for agent in Provider::ALL {
+        let mut rt = run_scene("ask-bar", STANDARD, |s| s.config.agents.program = agent.key().into());
+        assert_eq!(marks(&rt), [agent.name()], "the bar's line");
+        option_return(&mut rt);
+        let fid = tasks(&rt.state)[0].0;
+        assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent));
+        assert_eq!(marks(&rt), [agent.name()], "its pill and its folder");
+        // Another is chosen while it works: this task stays with the one that is on it.
+        rt.state.config.agents.program = agent.other().key().into();
+        frames(&mut rt, 3);
+        assert_eq!(marks(&rt), [agent.name()]);
+        assert_eq!(lointain::agent_task::spoken_to(&rt.state), agent, "what is added goes to it");
+        say(&mut rt, fid, Msg::Over(Err((Outcome::Outdated, None))));
+        assert!(texts_in(&rt, "agent-card").iter().any(|t| t.contains(&format!("{} update", agent.key()))), "{:?}", texts_in(&rt, "agent-card"));
+        // Run again is a new start: it goes to the one chosen now.
+        click(&mut rt, "agent-again");
+        assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(agent.other()));
+    }
+}
+
+#[test]
+fn a_task_stopped_by_one_plan_s_limit_goes_on_with_the_other_agent() {
+    for outcome in Outcome::ALL {
+        for both in [false, true] {
+            let (mut rt, fid) = running();
+            rt.state.tasks.here = if both { Provider::ALL.to_vec() } else { vec![Provider::Claude] };
+            say(&mut rt, fid, Msg::Over(Err((outcome, None))));
+            let offered = both && matches!(outcome, Outcome::PlanLimit | Outcome::NoCredit);
+            assert_eq!(has_key(&rt, "agent-use"), offered, "{outcome:?} {both}");
+            if !offered {
+                continue;
+            }
+            assert!(has_key(&rt, "agent-again"), "or later, with the same one");
+            assert_eq!(texts_in(&rt, "agent-use"), ["Use Codex"]);
+            click(&mut rt, "agent-use");
+            assert_eq!(rt.state.config.agents.program, "codex", "and it stays: the next task would meet the same limit");
+            assert_eq!(tasks(&rt.state), [(fid, true)], "the same task, in its folder");
+            assert_eq!(rt.state.tasks.handed.last(), Some(&(fid, TASK.to_string())));
+            assert_eq!(rt.state.b.current().folder(fid).and_then(lointain::agent_task::ran), Some(Provider::Codex));
+        }
+    }
 }

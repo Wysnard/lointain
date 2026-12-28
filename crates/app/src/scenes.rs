@@ -1,5 +1,6 @@
 //! Named starting states for headless snapshots (`--scene NAME`) and the demo fixtures they build.
 
+use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::{Found, Setup};
 use lointain_core::agent_task::Outcome;
 use lointain_core::shelf::ShelfId;
@@ -1102,13 +1103,18 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("settings-agent-trouble", |s| {
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::NotInstalled), false);
-        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+        s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     // Private browsing, where an agent never works: no keys, and why.
     ("settings-agent-private", |s| {
         demo_private(s);
         s.open_settings_section(settings::Section::Agent);
         s.welcome.agent = Setup::seeded(Some(Found::Ready), false);
+    }),
+    // Codex chosen instead.
+    ("settings-agent-codex", |s| {
+        s.open_settings_section(settings::Section::Agent);
+        demo_codex(s, Found::Ready, false);
     }),
     ("settings-agent-off", |s| {
         s.config.agents.ask = false;
@@ -1201,9 +1207,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("welcome-setup-unsure", |s| demo_agent_setup(s, Found::Unsure, false)),
     ("welcome-setup-trouble", |s| {
         demo_agent_setup(s, Found::NotInstalled, false);
-        s.welcome.agent_trouble = Some(crate::agent_task::NO_TERMINAL_INSTALL);
+        s.welcome.agent_trouble = Some(crate::agent_task::no_terminal_install(Provider::Claude));
     }),
     ("welcome-setup-ready", |s| demo_agent_setup(s, Found::Ready, false)),
+    ("welcome-setup-codex", |s| {
+        demo_agent_setup(s, Found::SignedOut, false);
+        demo_codex(s, Found::SignedOut, false);
+    }),
     ("welcome-ready", |s| {
         s.welcome.seed_demo(welcome::Step::Ready);
     }),
@@ -1691,6 +1701,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("ask-not-installed", |s| demo_failed(s, Outcome::NotInstalled, None)),
     ("ask-signed-out", |s| demo_failed(s, Outcome::NotSignedIn, None)),
     ("ask-limit", |s| demo_failed(s, Outcome::PlanLimit, Some("You’ve hit your limit · resets 3pm"))),
+    // The same with the other agent on this Mac too: the task can go on with it.
+    ("ask-limit-other", |s| {
+        s.tasks.here = Provider::ALL.to_vec();
+        demo_failed(s, Outcome::PlanLimit, Some("You’ve hit your limit · resets 3pm"));
+    }),
+    // A task Codex is on.
+    ("ask-codex", |s| {
+        demo_codex(s, Found::Ready, false);
+        let fid = demo_task_at_work(s);
+        crate::agent_rows::say(s, fid, "reading the ferry times");
+    }),
     ("ask-offline", |s| demo_failed(s, Outcome::Offline, None)),
     ("ask-failed", |s| demo_failed(s, Outcome::Failed, Some("API Error: 529 Overloaded. This is a server-side issue, usually temporary."))),
     ("ask-stopped", |s| {
@@ -4054,6 +4075,13 @@ fn demo_card(s: &mut State) {
 
 fn demo_agent_setup(s: &mut State, found: Found, waiting: bool) {
     s.welcome.seed_demo(welcome::Step::Agent);
+    s.welcome.agent = Setup::seeded(Some(found), waiting);
+}
+
+/// Codex is the agent tasks go to.
+fn demo_codex(s: &mut State, found: Found, waiting: bool) {
+    s.config.agents.program = Provider::Codex.key().into();
+    s.welcome.agent_is = Provider::Codex;
     s.welcome.agent = Setup::seeded(Some(found), waiting);
 }
 

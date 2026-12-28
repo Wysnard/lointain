@@ -33,7 +33,8 @@ Profile/      Chromium profiles: Default (first Space), Jar-N, jars.json
 | `[sidebar] pinned_extensions` | `[]` | Extension IDs kept in the dock, in order (empty shows all with a page). |
 | `[tabs] sleep_after` | `120` | Minutes out of view before a tab sleeps (`0` turns off time-based sleeping). |
 | `[tabs] max_awake` | `0` | Optional cap on viewed, non-kept tabs kept awake at once; oldest idle tabs past this limit sleep after 30 s (`0` = no limit). |
-| `[agents] ask` | `true` | ⌥↵ in the bar hands what you typed to your agent (it runs Claude Code). |
+| `[agents] ask` | `true` | ⌥↵ in the bar hands what you typed to your agent. |
+| `[agents] program` | `"auto"` | Which agent that is: `"claude"` (Claude Code), `"codex"`, or `"auto"`, the one on your Mac, Claude Code when both are. |
 | `[shelf] keep_days` | `30` | Whole days a folder or Space you let go stays on the shelf before it is deleted for good, a Space with its logins (`0` = never). |
 | `[history] keep_days` | `365` | Whole days a visited page stays in History before it is deleted for good (`0` = forever); below 90, from Chromium's own copy too. A change takes effect at the next start, or about a day later if Lointain stays open. |
 | `[pages] scheme` | `"system"` | Light or dark for the whole of Lointain, websites and extension popups too: `"system"` (follows the Mac while Lointain runs), `"light"` or `"dark"`. [Why the key has this name](#light-or-dark). |

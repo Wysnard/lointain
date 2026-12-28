@@ -6,6 +6,7 @@ use std::hash::{Hash, Hasher};
 
 use lointain_core::commands::{Action, Item, Kind, Target};
 use lointain_core::TabId;
+use lointain_core::agent_row::Provider;
 use lointain_core::shelf::ShelfId;
 use lointain_core::scope::{self, BarScope, CommandScope, FollowupItem, FollowupTarget, SearchTarget, VisualMode};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Transition, Tx, col, el, icon, memo};
@@ -378,7 +379,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(sc) = scoped {
         head = head.child(scope_chip(s, &l, look_key, sc, parts, tone.unwrap_or_else(|| l.quiet_tone()))).child(input_slot);
     } else {
-        let glyph = if for_agent { icons::agent_el(&l, lointain_core::claude_code::NAME, 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
+        let glyph = if for_agent { icons::agent_el(&l, crate::agent_task::spoken_to(s).name(), 20.0) } else { leading_glyph(s, &l, vmode, items.get(sel), parts, tone) };
         head = head.child(glyph).child(input_slot);
     }
 
@@ -738,7 +739,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let Some(words) = asks {
         // Busy, the line says what the words would join.
         let task = crate::agent_task::busy_in(s, s.b.active_space).and_then(|f| s.b.current().folder(f)).and_then(|f| f.task.as_ref()).map(|t| t.words.as_str());
-        bar = bar.agent(ask_strip(&l, look_key, to_agent, if busy { task } else { to_agent.then_some(words) }, busy));
+        bar = bar.agent(ask_strip(&l, look_key, crate::agent_task::spoken_to(s), to_agent, if busy { task } else { to_agent.then_some(words) }, busy));
     }
     let panel = bar.view()
         .on_press(|_s: &mut State| {})
@@ -763,13 +764,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// key. Not a row of the list, so it has no number, and it is selected only while ⌥ is held.
 /// `about`: the words it would hand over, or, with the agent at work (`busy`, two lines), the task
 /// they would join.
-fn ask_strip(l: &Look, look_key: u64, held: bool, about: Option<&str>, busy: bool) -> El {
-    memo("bar-ask-strip", (look_key, held, about, busy), || {
+fn ask_strip(l: &Look, look_key: u64, agent: Provider, held: bool, about: Option<&str>, busy: bool) -> El {
+    memo("bar-ask-strip", (look_key, agent.name(), held, about, busy), || {
         let line = |key: &'static str, name: &'static str, detail: Option<&str>, keys: &'static str, next: bool| {
-            let mark = if next { icon(&icons::HISTORY, 15.0).color(bar_icon_color(l)) } else { icons::agent_el(l, lointain_core::claude_code::NAME, 16.0) };
+            let mark = if next { icon(&icons::HISTORY, 15.0).color(bar_icon_color(l)) } else { icons::agent_el(l, agent.name(), 16.0) };
             ui_bar::agent_line(l, mark, name, detail, keys, held && !next)
                 .key(key)
-                .label(format!("{name}, {}", lointain_core::claude_code::NAME))
+                .label(format!("{name}, {}", agent.name()))
                 .on_press(move |s: &mut State, tx: &mut Tx| crate::agent_task::ask_from_bar(s, next, tx))
         };
         ui_bar::agent_strip(l, if busy {

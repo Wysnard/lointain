@@ -4,8 +4,8 @@
 //! 1. Welcome — interactive Command bar, Sidebar, and Split view demonstrations
 //! 2. Make it yours — real search engine, 7 Personal Space swatches (neutral Grey default),
 //!    and optional real browser bookmarks/history import
-//! 3. Your agent — whether Claude Code is on this Mac and signed in, and the one thing left to do,
-//!    in Terminal (`lointain_core::agent_setup`); not there while "Ask your agent" is off
+//! 3. Your agent — Claude Code or Codex, whether it is on this Mac and signed in, and the one thing
+//!    left to do, in Terminal (`lointain_core::agent_setup`); not there while "Ask your agent" is off
 //! 4. Ready to browse — live setup summary and explicit native macOS default-browser action
 //!
 //! Layout invariants:
@@ -21,6 +21,7 @@ use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
 use lointain_core::SpaceColor;
+use lointain_core::agent_row::Provider;
 use lointain_core::agent_setup::{Found, Need, Setup};
 use lointain_core::config_edit::SEARCH_PRESETS;
 use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary, apply_import};
@@ -41,7 +42,7 @@ use crate::state::State;
 mod night;
 mod view;
 
-pub(crate) use view::{AGENT_NEEDS, agent_button, agent_note, agent_say};
+pub(crate) use view::{agent_button, agent_needs, agent_note, agent_say};
 pub use view::view;
 
 // ---- Bundled onboarding pictures ---------------------------------------------------------------
@@ -206,8 +207,8 @@ enum BgMessage {
     DefaultBrowser(DefaultBrowserStatus, Option<(String, bool)>),
     /// The default browser read again while macOS's own prompt is up.
     DefaultRecheck(DefaultBrowserStatus),
-    /// What a look at the person's agent found.
-    Agent(Found),
+    /// What a look at an agent of the person's found.
+    Agent(Provider, Found),
 }
 
 /// macOS asks the person to confirm and never says what they chose, so the last step reads the
@@ -242,6 +243,8 @@ pub struct WelcomeState {
     pub reduced_motion: AtomicBool,
     /// The person's agent: what is known of it, and the wait for them in Terminal.
     pub agent: Setup,
+    /// Which agent that is. When another is chosen, what was known is forgotten ([`follow_agent`]).
+    pub(crate) agent_is: Provider,
     /// Why Terminal could not be opened for it.
     pub agent_trouble: Option<&'static str>,
     confirm_wait: Option<ConfirmWait>,
@@ -268,6 +271,7 @@ impl Default for WelcomeState {
             wash_anim: None,
             reduced_motion: AtomicBool::new(false),
             agent: Setup::default(),
+            agent_is: Provider::Claude,
             agent_trouble: None,
             confirm_wait: None,
             bg_jobs: Vec::new(),
@@ -759,6 +763,10 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     if !s.welcome.open && !crate::settings::agent::shown(s) {
         return false;
     }
+    if follow_agent(s) {
+        look_at_agent(s);
+        return true;
+    }
     let tick = s.welcome.agent.tick(clock);
     if tick.look {
         start_agent_look(s);
@@ -772,7 +780,9 @@ fn poll_agent(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 /// Returns whether anything on screen changed.
 fn apply_bg_message(s: &mut State, msg: BgMessage) -> bool {
     match msg {
-        BgMessage::Agent(found) => {
+        // An answer about the agent that was chosen before says nothing of this one.
+        BgMessage::Agent(about, _) if about != s.welcome.agent_is => return false,
+        BgMessage::Agent(_, found) => {
             let news = s.welcome.agent.waiting() && found == Found::Ready;
             if found == Found::Ready {
                 s.welcome.agent_trouble = None;
@@ -924,26 +934,53 @@ pub(crate) fn came_back(s: &mut State) {
 
 /// Looks at the person's agent unless a look is under way. Previews and tests have no agent.
 pub(crate) fn look_at_agent(s: &mut State) {
-    if s.tasks.starter.is_some() && s.welcome.agent.look() {
-        start_agent_look(s);
+    if s.tasks.starter.is_some() {
+        // First which it is: with none chosen, one may have been installed since.
+        crate::agent_task::look_for_agents(s);
+        follow_agent(s);
+        if s.welcome.agent.look() {
+            start_agent_look(s);
+        }
     }
 }
 
+/// Starts afresh when what is known is of another agent than the one tasks go to. Returns whether it
+/// did.
+fn follow_agent(s: &mut State) -> bool {
+    let agent = crate::agent_task::agent(s);
+    let other = std::mem::replace(&mut s.welcome.agent_is, agent) != agent;
+    if other {
+        s.welcome.agent = Setup::default();
+        s.welcome.agent_trouble = None;
+    }
+    other
+}
+
 fn start_agent_look(s: &mut State) {
-    let Some(program) = s.tasks.starter.as_ref().map(|x| x.program.clone()) else { return };
+    let Some(starter) = &s.tasks.starter else { return };
+    let agent = s.welcome.agent_is;
+    let program = starter.find(agent);
     let sender = s.welcome.add_job();
     std::thread::spawn(move || {
-        let _ = sender.send(BgMessage::Agent(crate::agent_proc::check(program.as_deref())));
+        let _ = sender.send(BgMessage::Agent(agent, crate::agent_proc::check(agent, program)));
     });
+}
+
+/// The person chose which agent their tasks go to, here or in Settings.
+pub(crate) fn choose_agent(s: &mut State, program: &str) {
+    crate::settings::set_agent_program(s, program);
+    follow_agent(s);
+    look_at_agent(s);
 }
 
 /// The one button of the step, and of Settings → Agent: sends the person to Terminal for what is missing, and looks for it from
 /// then on. What they do there is theirs; only the agent's own answer changes the step.
 pub(crate) fn set_up_agent(s: &mut State, clock: f64) {
     let Some(need) = s.welcome.agent.need() else { return };
+    let agent = s.welcome.agent_is;
     let opened = match need {
-        Need::Install => crate::agent_task::open_install(s),
-        Need::SignIn => crate::agent_task::open_sign_in(s),
+        Need::Install => crate::agent_task::open_install(s, agent),
+        Need::SignIn => crate::agent_task::open_sign_in(s, agent),
     };
     s.welcome.agent_trouble = opened.err();
     if opened.is_ok() {
@@ -1218,7 +1255,7 @@ mod tests {
             for f in [Found::NotInstalled, Found::SignedOut, Found::Unsure, Found::Ready] {
                 states.extend([(Setup::seeded(Some(f), false), None), (Setup::seeded(Some(f), f != Found::Ready), None)]);
             }
-            states.push((Setup::seeded(Some(Found::NotInstalled), false), Some(crate::agent_task::NO_TERMINAL_INSTALL)));
+            states.push((Setup::seeded(Some(Found::NotInstalled), false), Some(crate::agent_task::no_terminal_install(Provider::Claude))));
             for (agent, trouble) in states {
                 let mut s = State::demo();
                 s.welcome.seed_demo(Step::Agent);
@@ -1627,7 +1664,7 @@ mod tests {
         fn runtime(&self) -> Runtime<State> {
             let mut rt = welcome_runtime((1320.0, 860.0), Step::Welcome);
             rt.state.welcome.agent = Setup::default();
-            rt.state.tasks.starter = Some(crate::agent_task::Starter { program: Some(self.0.join("claude")), lointain: "/bin/false".into(), terminal: false });
+            rt.state.tasks.starter = Some(crate::agent_task::Starter { programs: vec![(Provider::Claude, self.0.join("claude"))], lointain: "/bin/false".into(), terminal: false });
             rt
         }
     }
@@ -1681,7 +1718,7 @@ mod tests {
         // The picture changes and moves when the wait ends in ready.
         rt.state.welcome.reveal = None;
         let sender = rt.state.welcome.add_job();
-        sender.send(BgMessage::Agent(Found::Ready)).unwrap();
+        sender.send(BgMessage::Agent(Provider::Claude, Found::Ready)).unwrap();
         drop(sender);
         rt.frame(0.15);
         assert!(rt.state.welcome.reveal.is_some_and(|r| r.kind == RevealKind::Sidebar));
@@ -1702,7 +1739,7 @@ mod tests {
 
     /// The script the button had made, checked and thrown away.
     fn script(rt: &mut Runtime<State>, has: &str) {
-        let path = rt.state.tasks.sign_in.take().expect("a script, and no Terminal in a test");
+        let (_, path) = rt.state.tasks.sign_in.take().expect("a script, and no Terminal in a test");
         assert!(std::fs::read_to_string(&path).unwrap().contains(has));
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
@@ -1859,6 +1896,44 @@ mod tests {
         let asked = stub.asked();
         rt.frame(30.0);
         assert_eq!(stub.asked(), asked);
+    }
+
+    /// With none chosen the step is about the agent on this Mac; the other is one press away, and
+    /// what was known of the first, or is still being asked of it, says nothing of the second.
+    #[test]
+    fn the_agent_step_is_about_the_one_on_this_mac_until_the_other_is_chosen() {
+        let stub = Stub::new("which");
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_codex.py"), stub.0.join("codex")).unwrap();
+        let mut rt = stub.runtime();
+        rt.state.tasks.starter.as_mut().unwrap().programs.push((Provider::Codex, stub.0.join("codex")));
+        go(&mut rt, Step::Agent);
+        assert_eq!(rt.state.config.agents.program, "auto");
+        assert_eq!((rt.state.welcome.agent_is, rt.state.welcome.agent.found()), (Provider::Codex, Some(Found::Ready)));
+        assert_eq!(text_of(&rt, "welcome-setup-title").as_deref(), Some("Your agent is ready"));
+
+        click_key(&mut rt, "welcome-agent-program-claude");
+        assert_eq!(rt.state.config.agents.program, "claude");
+        assert!(!rt.state.welcome.agent.ready(), "Codex's answer is not Claude Code's");
+        looked(&mut rt);
+        assert_eq!(rt.state.welcome.agent.found(), Some(Found::NotInstalled));
+        assert!(all_texts(&rt).iter().any(|t| t.contains("by Anthropic")));
+        click_key(&mut rt, "welcome-setup-btn");
+        script(&mut rt, " auth login;");
+        assert!(rt.state.welcome.agent.waiting());
+
+        // Chosen elsewhere (the bar, the file), it follows; the wait for the other is over, and an
+        // answer about it that comes late is let go.
+        rt.state.config.agents.program = "codex".into();
+        rt.frame(0.001);
+        assert!(!rt.state.welcome.agent.waiting());
+        apply_bg_message(&mut rt.state, BgMessage::Agent(Provider::Claude, Found::SignedOut));
+        assert_ne!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
+        std::fs::write(stub.0.join("FAKE_SIGNED_OUT"), "").unwrap();
+        looked(&mut rt);
+        go(&mut rt, Step::Agent);
+        assert_eq!(rt.state.welcome.agent.found(), Some(Found::SignedOut));
+        click_key(&mut rt, "welcome-setup-btn");
+        script(&mut rt, "codex' login;");
     }
 
     #[test]
