@@ -464,6 +464,30 @@ fn frames(list: &Value, images: &Value) -> Vec<String> {
     list.as_array().map(|l| l.iter().take(MAX_FRAMES).map(of).collect()).unwrap_or_default()
 }
 
+/// POSIX signal number for known fatal signals, to avoid printing a redundant `termination SIGNAL`
+/// line when it repeats `exception.signal`.
+fn signal_number(sig: &str) -> Option<u64> {
+    match sig {
+        "SIGILL" => Some(4),
+        "SIGTRAP" => Some(5),
+        "SIGABRT" => Some(6),
+        "SIGFPE" => Some(8),
+        "SIGKILL" => Some(9),
+        "SIGBUS" => Some(10),
+        "SIGSEGV" => Some(11),
+        "SIGTERM" => Some(15),
+        _ => None,
+    }
+}
+
+fn parse_code_u64(code: &str) -> Option<u64> {
+    if let Some(hex) = code.strip_prefix("0x").or_else(|| code.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        code.parse().ok()
+    }
+}
+
 impl CrashFacts {
     /// Reads a macOS `.ips` file for Lointain or any of its CEF helper processes.
     pub fn read_any(file: &str) -> Option<Self> {
@@ -526,7 +550,8 @@ impl CrashFacts {
         if !self.subtype.is_empty() {
             t += &format!("subtype {}\n", self.subtype);
         }
-        let redundant_signal = self.termination_namespace == "SIGNAL" && !self.signal.is_empty();
+        let redundant_signal = self.termination_namespace == "SIGNAL"
+            && signal_number(&self.signal).is_some_and(|n| parse_code_u64(&self.termination_code) == Some(n));
         if !redundant_signal && (!self.termination_namespace.is_empty() || !self.termination_code.is_empty()) {
             match (self.termination_namespace.is_empty(), self.termination_code.is_empty()) {
                 (false, false) => t += &format!("termination {} {}\n", self.termination_namespace, self.termination_code),
@@ -812,6 +837,12 @@ mod tests {
         ] {
             assert!(text.contains(s), "{s:?} not in {text}");
         }
+        assert!(!text.contains("termination SIGNAL 0xb"), "redundant signal termination should be suppressed: {text}");
+        // When termination SIGNAL code differs from exception.signal, keep it.
+        let mut mismatched = CrashFacts::read(&planted(7)).unwrap();
+        mismatched.termination_code = "0x9".into();
+        let mismatch_text = crash_text(&crashed(&running(), None, None, Some(mismatched)).unwrap(), &recent, 1000, &setup());
+        assert!(mismatch_text.contains("termination SIGNAL 0x9"), "mismatched signal termination must be kept: {mismatch_text}");
         // What the last run left on disk is checked too.
         let told = |at: &str, version: &str| {
             crash_text(

@@ -546,6 +546,68 @@ impl Card {
         Self::new(Kind::Bug, rules::bug_text(&recent, &Failures::default(), 100, &setup()))
     }
 
+    pub(crate) fn demo_feedback_failures() -> Self {
+        let recent = Recent::read("5 page loaded\n26 worker panic\n79 helper crashed\n");
+        let mut failures = Failures::default();
+        failures.add(26, Failure::WorkerPanic("app/src/files.rs:84".into()));
+        failures.add(79, Failure::HelperCrashed { process: ProcessKind::HelperGpu, exception: "EXC_BAD_ACCESS".into(), signal: "SIGSEGV".into() });
+        failures.add(95, Failure::Subsystem("startup.session"));
+        Self::new(Kind::Bug, rules::bug_text(&recent, &failures, 100, &setup()))
+    }
+
+    pub(crate) fn demo_signal_crash() -> Self {
+        let recent = Recent::read("5 page loaded\n26 space.next\n99 split.end\n");
+        let crash = Crash { version: env!("CARGO_PKG_VERSION").into(), panic: None, signal: Some("SIGSEGV".into()), facts: None };
+        Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
+    }
+
+    pub(crate) fn demo_jetsam_crash() -> Self {
+        let facts = CrashFacts {
+            pid: 1,
+            process: ProcessKind::Browser,
+            bug_type: "202".into(),
+            exception: String::new(),
+            subtype: String::new(),
+            signal: String::new(),
+            termination_namespace: "JETSAM".into(),
+            termination_code: "0x8badf00d".into(),
+            build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(),
+            main_thread: true,
+            frames: vec!["lointain + 0x4a1f20".into(), "AppKit + 0x1c4d8  -[NSApplication run]".into()],
+        };
+        let recent = Recent::read("5 page loaded\n26 space.next\n99 download\n");
+        let crash = Crash { version: env!("CARGO_PKG_VERSION").into(), panic: None, signal: None, facts: Some(facts) };
+        Self::new(Kind::Crash, rules::crash_text(&crash, &recent, 100, &setup()))
+    }
+
+    pub(crate) fn demo_page_helper() -> Self {
+        let helper = CrashFacts {
+            pid: 88,
+            process: ProcessKind::HelperRenderer,
+            bug_type: "309".into(),
+            exception: "EXC_BAD_ACCESS".into(),
+            subtype: "KERN_INVALID_ADDRESS".into(),
+            signal: "SIGSEGV".into(),
+            termination_namespace: "SIGNAL".into(),
+            termination_code: "0xb".into(),
+            build: "65ea738a-81f5-3266-b185-dce44bf92ead".into(),
+            main_thread: true,
+            frames: vec!["lointain Helper (Renderer) + 0x12040".into(), "Chromium Embedded Framework + 0x9ab10".into()],
+        };
+        Self::new(
+            Kind::Page,
+            rules::page_text(
+                Some("The page process crashed."),
+                Some(11),
+                None,
+                Some(&helper),
+                &Recent::read("5 page loaded\n26 space.next\n100 page crashed\n"),
+                100,
+                &setup(),
+            ),
+        )
+    }
+
     pub(crate) fn demo_crash() -> Self {
         let frames = ["lointain + 0x4a1f20", "lointain + 0x49e0b8", "AppKit + 0x1c4d8  -[NSWindow close]", "lointain + 0x11c4d4"].map(String::from).to_vec();
         let facts = CrashFacts {
@@ -1089,7 +1151,7 @@ fn part(l: &Look, glyph: &'static Icon, title: &str, about: String) -> El {
 }
 
 /// What goes with the person's words: named, or whole.
-fn sent(c: &Card, l: &Look, text_h: f32) -> El {
+fn sent(c: &Card, l: &Look, text_h: f32, hold_h: Option<f32>) -> El {
     let button = Button::new(l, if c.reading { "Show less" } else { "Read it all" }).small().press(|s: &mut State, tx: &mut Tx| {
         if let Some(c) = &mut s.reports.card {
             c.reading = !c.reading;
@@ -1105,7 +1167,7 @@ fn sent(c: &Card, l: &Look, text_h: f32) -> El {
     if c.reading {
         let mono = TextStyle::new(11.0, 450.0).family(Family::SystemMono).lh(16.0);
         let whole = text(c.text.clone()).key("report-text").font(mono).color(l.ink).wrap_anywhere().selectable(true);
-        let block = col()
+        let mut block = col()
             .key("report-scroll")
             .w_full()
             .max_h(text_h)
@@ -1115,9 +1177,17 @@ fn sent(c: &Card, l: &Look, text_h: f32) -> El {
             .scroll(ScrollSpec::default())
             .scroll_edge_fade(14.0)
             .child(whole.py(8.0));
+        if let Some(h) = hold_h {
+            block = block.min_h(h);
+        }
         b = b.child(block);
     } else {
-        let mut rows = col().w_full().gap(10.0).on_layout(|s: &mut State, r: [f32; 4]| s.reports.summary_h = Some(r[3].ceil()));
+        let mut rows = col().w_full().gap(10.0);
+        if c.kind != Kind::Idea {
+            rows = rows.on_layout(|s: &mut State, r: [f32; 4]| s.reports.summary_h = Some(r[3].ceil()));
+        } else if let Some(h) = hold_h {
+            rows = rows.min_h(h);
+        }
         if c.kind == Kind::Crash {
             rows = rows.child(part(l, &icons::RECOVERY_CRASHED, "The crash", "Where in Lointain it stopped".into()));
         } else if c.kind == Kind::Page {
@@ -1161,8 +1231,9 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32)
     let some = (c.text.lines().count() as f32 * 16.0 + 16.0).min(summary_h);
     let fold = c.reading && room - fields - 10.0 < some;
     let text_h = if fold { room.max(48.0) } else { summary_h };
+    let hold_h = (!fold && c.kind == Kind::Idea).then_some(summary_h);
     if fold {
-        return sent(c, l, text_h);
+        return sent(c, l, text_h, None);
     }
     let mut f = col().key("report-fields").w_full().gap(10.0).on_layout(|s: &mut State, r: [f32; 4]| s.reports.fields = Some(r[3].ceil()));
     if c.kind.feedback() {
@@ -1172,7 +1243,6 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32)
             }
             if let Some(c) = &mut s.reports.card {
                 c.set_feedback_kind(if v == "idea" { Kind::Idea } else { Kind::Bug });
-                s.reports.summary_h = None;
             }
             tx.animated();
         };
@@ -1185,7 +1255,7 @@ fn form(c: &Card, l: &Look, crash: bool, fields: f32, summary_h: f32, room: f32)
     };
     let f = f.child(TextArea::new(l, NOTE, "Your words", &c.note).placeholder(hint).lines(3).error(c.problem.is_some() && c.fault == Fault::Note).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Note)).edit(|s: &mut State| note_of(s)).w_full())
         .child(Field::new(l, EMAIL, "Your email", &c.email).placeholder("Email, if you want an answer (optional)").error(c.problem.is_some() && c.fault == Fault::Email).disabled(c.sending).on_key(on_card_key).on_change(edited(Fault::Email)).edit(|s: &mut State| email_of(s)).w_full());
-    col().w_full().gap(10.0).child(f).child(sent(c, l, text_h))
+    col().w_full().gap(10.0).child(f).child(sent(c, l, text_h, hold_h))
 }
 
 /// The card's own text, or nowhere: an edit can arrive as the card closes.

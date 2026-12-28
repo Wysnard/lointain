@@ -376,6 +376,25 @@ fn bug_feedback_carries_failures_and_toggling_idea_updates_text() {
     assert_eq!(r.text, bug_shown);
 }
 
+/// Switching between "Something is broken" and "An idea" keeps the card and segmented control in
+/// place so the button stays under the pointer.
+#[test]
+fn toggling_bug_and_idea_moves_nothing() {
+    let mut rt = app(STANDARD, accept);
+    rt.update(|s, tx| s.run(Action::Feedback, tx));
+    frames(&mut rt);
+    let at = |rt: &Runtime<State>| ["report-card", "report-kind-idea", "report-send"].map(|k| rect_of(rt, k).unwrap());
+    let before = at(&rt);
+    click(&mut rt, "report-kind-idea");
+    for (a, b) in before.into_iter().zip(at(&rt)) {
+        assert!((0..4).all(|i| (a[i] - b[i]).abs() < 1.5), "bug -> idea jumped: {a:?} became {b:?}");
+    }
+    click(&mut rt, "report-kind-bug");
+    for (a, b) in before.into_iter().zip(at(&rt)) {
+        assert!((0..4).all(|i| (a[i] - b[i]).abs() < 1.5), "idea -> bug jumped: {a:?} became {b:?}");
+    }
+}
+
 fn scene_state(s: &mut State, name: &str) {
     lointain::SCENES.iter().find(|(n, _)| *n == name).unwrap().1(s);
 }
