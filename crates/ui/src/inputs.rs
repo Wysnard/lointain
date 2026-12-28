@@ -1,6 +1,6 @@
 //! What a person sets: the switch, the checkbox and the segmented control, and the inks they share.
 
-use rune::{Color, Cursor, El, Transition, Tx, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, Transition, Tx, el, icon, row, text};
 
 use crate::{Edges, Look, icons, mix_oklab};
 
@@ -162,6 +162,7 @@ pub struct Segmented<'a> {
     l: &'a Look,
     key: String,
     options: Vec<(&'static str, String)>,
+    icons: Vec<&'static Icon>,
     current: String,
     stretch: bool,
     disabled: bool,
@@ -171,12 +172,19 @@ impl<'a> Segmented<'a> {
     /// A segmented control with no options yet. `key` names it on the page: its segments are
     /// keyed `key-value`.
     pub fn new(l: &'a Look, key: impl Into<String>) -> Self {
-        Segmented { l, key: key.into(), options: Vec::new(), current: String::new(), stretch: false, disabled: false }
+        Segmented { l, key: key.into(), options: Vec::new(), icons: Vec::new(), current: String::new(), stretch: false, disabled: false }
     }
 
     /// The options, each a value and the word shown for it.
     pub fn options<T: Into<String>>(mut self, options: impl IntoIterator<Item = (&'static str, T)>) -> Self {
         self.options = options.into_iter().map(|(v, w)| (v, w.into())).collect();
+        self
+    }
+
+    /// An icon for each option, in their order, shown instead of its word. The word shows when it is
+    /// pointed at, and is what a screen reader says.
+    pub fn icons(mut self, icons: impl IntoIterator<Item = &'static Icon>) -> Self {
+        self.icons = icons.into_iter().collect();
         self
     }
 
@@ -200,7 +208,7 @@ impl<'a> Segmented<'a> {
 
     /// The control, which runs `f` with the value of the option chosen.
     pub fn pick<S: 'static>(self, f: impl Fn(&mut S, &'static str, &mut Tx) + Copy + 'static) -> El {
-        let Segmented { l, key, options, current, stretch, disabled } = self;
+        let Segmented { l, key, options, icons, current, stretch, disabled } = self;
         let r = l.t.radius.control;
         let mut bar = row().padding(2.0).gap(2.0).radius(r).fill(l.wash(0.055)).border(1.0, quiet_line(l));
         if stretch {
@@ -213,17 +221,19 @@ impl<'a> Segmented<'a> {
         // long, not their ends.
         let crowded = options.len() > 5;
         let vals: Vec<&'static str> = options.iter().map(|&(v, _)| v).collect();
-        let items = options.into_iter().map(|(val, label)| {
+        let items = options.into_iter().enumerate().map(|(i, (val, label))| {
             let on = current.eq_ignore_ascii_case(val) && !disabled;
             let weight = if crowded { (label.chars().count() as f32 / 3.0).clamp(0.75, 1.5) } else { segment_weight(&label) };
-            let words = text(label.clone())
-                .font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 }))
-                .color(if on { l.ink } else { muted_fg(l) })
-                .truncate();
+            let ink = if on { l.ink } else { muted_fg(l) };
+            let glyph = icons.get(i);
+            let words = match glyph {
+                Some(glyph) => icon(glyph, 15.0).color(ink).shrink_by(0.0),
+                None => text(label.clone()).font(l.font(if stretch { 11.0 } else { 12.0 }, if on { 600.0 } else { 500.0 })).color(ink).truncate(),
+            };
             let mut b = row()
                 .key(format!("{key}-{val}"))
                 .h(26.0)
-                .px(if !stretch { 11.0 } else if crowded { 2.0 } else { 5.0 })
+                .px(if !stretch { if glyph.is_some() { 7.5 } else { 11.0 } } else if crowded { 2.0 } else { 5.0 })
                 .center()
                 .radius((r - 2.0).max(4.0))
                 .child(words);
@@ -231,6 +241,9 @@ impl<'a> Segmented<'a> {
                 // A longer word ("Medium") takes width from its shorter neighbours ("Low", "High")
                 // so it never truncates.
                 b = b.grow(weight).w(0.0).min_w(0.0);
+            }
+            if glyph.is_some() {
+                b = b.help(label.clone());
             }
             if !disabled {
                 b = b.cursor(Cursor::Pointer);

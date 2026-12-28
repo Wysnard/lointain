@@ -111,9 +111,10 @@ impl Layout {
     }
 }
 
-/// A step's title: the horizon's serif. It is narrower than Inter, so a little larger.
+/// A step's title: the horizon's serif. It is narrower than Inter, so a little larger, up to where
+/// "Welcome to Lointain" still fits its column in one line.
 fn h1(size: f32) -> rune::TextStyle {
-    let size = (size * 1.1).round();
+    let size = (size * 1.1).round().min(48.0);
     horizon::title(size).lh(size * 1.09)
 }
 
@@ -353,6 +354,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
     // With the agent's card, a short window has no room for the pictures' extras.
     let agent = s.config.agents.ask;
     let heading = text("Welcome to Lointain")
+        .key("welcome-title")
         .font(h1(h1_sz))
         .color(l.ink)
         .wrap();

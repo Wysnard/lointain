@@ -1265,6 +1265,16 @@ mod tests {
         }
     }
 
+    /// Measured in Georgia, which only a Mac has.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_first_title_stays_on_one_line_in_every_window() {
+        for size in [(720.0, 480.0), (900.0, 600.0), (1320.0, 860.0), (1520.0, 950.0), (1920.0, 1200.0), (2560.0, 1440.0)] {
+            let [_, _, _, h] = rect_of(&welcome_runtime(size, Step::Welcome), "welcome-title").unwrap();
+            assert!(h < 60.0, "{size:?}: the title is {h} tall, which is two lines");
+        }
+    }
+
     #[test]
     fn step1_interactive_demos_switch_via_click_and_keyboard_and_update_tip() {
         let mut rt = welcome_runtime((1320.0, 860.0), Step::Welcome);

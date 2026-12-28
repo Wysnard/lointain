@@ -135,8 +135,6 @@ fn button() {
     rt.frame(1.0);
     rt.click("play-live");
     assert_eq!(rt.state.play.presses, 1, "a disabled button does nothing");
-    rt.click("look-night");
-    assert!(rt.state.night);
 }
 
 /// A change that writes several lines of the code lights them all, and nothing else.
@@ -209,6 +207,12 @@ fn segmented_control() {
     assert_eq!(rt.state.play.side, "none", "past the last is the first");
     press(&mut rt, Key::Left);
     assert_eq!(rt.state.play.side, "high", "and back: the keys follow the choice");
+    click(&mut rt, "play-icons");
+    assert_eq!(at(&rt, "play-live-low").label.as_deref(), Some("Low"), "an icon has its word for a screen reader");
+    click(&mut rt, "play-live-low");
+    press(&mut rt, Key::Left);
+    press(&mut rt, Key::Left);
+    assert_eq!(rt.state.play.side, "high", "with icons, the mouse and the keys do the same");
     click(&mut rt, "play-disabled");
     click(&mut rt, "play-live-low");
     assert_eq!(rt.state.play.side, "high", "disabled, a click does nothing");

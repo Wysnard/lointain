@@ -73,4 +73,27 @@ mod tests {
         let far: Vec<&str> = PLACES.iter().filter(|p| p.landscape).map(|p| p.name).collect();
         assert_eq!(far, ["Website", "Welcome", "Empty tab"]);
     }
+
+    /// In the browser only the welcome draws the ring and the serif, and the board, whose page is
+    /// written by hand, has the same serif.
+    #[test]
+    fn no_other_place_draws_it() {
+        fn others(dir: &std::path::Path, out: &mut Vec<String>) {
+            for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+                if path.is_dir() {
+                    others(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") && std::fs::read_to_string(&path).unwrap().contains("horizon::") {
+                    out.push(path.display().to_string());
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut found = Vec::new();
+        others(&root.join("crates/app/src"), &mut found);
+        assert!(found.iter().any(|f| f.contains("/welcome/")), "the welcome wears it");
+        found.retain(|f| !f.contains("/welcome/"));
+        assert!(found.is_empty(), "the everyday browser wears none of the horizon (see `PLACES`): {found:?}");
+        let board = std::fs::read_to_string(root.join("design/board.html")).unwrap();
+        assert!(board.contains(&format!("--serif: {SERIF};")), "the board's serif is `SERIF`");
+    }
 }

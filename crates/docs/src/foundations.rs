@@ -1,7 +1,7 @@
 //! The pages about no component: colour, type, shape and icons. Every value is read from the theme
 //! or measured on what is drawn, so they say what the browser does.
 
-use lointain_core::derive::{Colors, Shadows, hex};
+use lointain_core::derive::{Colors, Mode, Shadows, hex};
 use lointain_core::theme::{self, Theme};
 use lointain_ui::button::Size;
 use lointain_ui::wcag::{blend, wcag_contrast};
@@ -13,7 +13,7 @@ use crate::pages::Section;
 use crate::parts::Width;
 
 fn theme_of(s: &Docs) -> &'static Theme {
-    crate::theme_for(s.night)
+    crate::theme_for(s.mode())
 }
 
 fn small(l: &Look, words: impl Into<String>) -> El {
@@ -60,7 +60,7 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     };
     // The far landscape stays on the website and in the welcome, so here it is only its two ends.
     let blue = color(&theme_of(s).spaces[0]);
-    let hill = |x: f32, y: f32, d: f32, near: f32| el().absolute(x, y).size(d, d).radius(d * 0.5).fill(mix_oklab(mix_oklab(l.sky, blue, 0.55), l.ink, near));
+    let hill = |x: f32, y: f32, d: f32, near: f32| el().absolute(x, y).size(d, d).radius(d * 0.5).fill(mix_oklab(mix_oklab(l.sky, blue, 0.55), l.on_light, near));
     let far = el().size(150.0, 96.0).radius(8.0).clip_rounded(8.0).gradient(l.sky, l.sky_low).a11y_hidden()
         .child(hill(62.0, 40.0, 150.0, 0.0))
         .child(hill(-70.0, 52.0, 190.0, 0.22))
@@ -103,16 +103,19 @@ fn swatch(l: &Look, key: &str, title: &str, fill: Color, about: String) -> El {
 
 pub fn colour(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     let t = theme_of(s);
+    let picked = lointain_core::derive::read(s.colour.hex());
+    let colors = if s.night { t.colors.clone() } else { t.palette(picked).colors };
     let on = |ink: Color| format!("{:.1} on the page", wcag_contrast(blend(ink, l.page), l.page));
     let what = |name: &str| match name {
-        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**t.colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
+        "ink" | "muted" | "quiet" => format!("{} {}.", Colors::about(name), on(paint(**colors.named().iter().find_map(|(n, c)| (*n == name).then_some(c)).unwrap()))),
         _ => Colors::about(name).into(),
     };
-    // Private Night is always dark. Air has a dark look too, from the same rules.
-    let dark = Theme::dark_theme();
-    let values = |here: &str, dark: &str| if s.night || here == dark { here.to_string() } else { format!("{here}, dark {dark}") };
-    let roles = t.colors.named().into_iter().zip(dark.colors.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
-    let spaces = t.spaces.iter().zip(theme::SPACE_NAMES).map(|(hex, n)| swatch(l, &format!("space-{n}"), n, color(hex), hex.clone())).collect();
+    // Private Night is always dark. Air in the light says what it is in the dark too.
+    let dark = crate::theme_for(Mode::Dark).palette(picked).colors;
+    let values = |here: &str, dark: &str| if s.mode() != Mode::Light || here == dark { here.to_string() } else { format!("{here}, dark {dark}") };
+    let roles = colors.named().into_iter().zip(dark.named()).map(|((n, c), (_, dark))| swatch(l, n, n, paint(*c), format!("{}\n{}", values(&hex(*c), &hex(*dark)), what(n)))).collect();
+    // Private browsing is not one of them: they are the same in every look.
+    let spaces = crate::theme_for(Mode::Light).spaces.iter().zip(theme::SPACE_NAMES).map(|(hex, n)| swatch(l, &format!("space-{n}"), n, color(hex), hex.clone())).collect();
     vec![("roles", "What each colour is for", grid(w, roles)), ("spaces", "The Spaces’ colours", grid(w, spaces))]
 }
 

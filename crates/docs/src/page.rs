@@ -1,8 +1,14 @@
 //! How a page is laid out: the list of components, the page itself, and its sections.
 
-use lointain_ui::behaviour::MENUS;
-use lointain_ui::{Look, horizon};
-use lointain_ui::inputs::Segmented;
+use lointain_core::config::Appearance;
+use lointain_core::derive::Mode;
+use lointain_core::theme::{SPACE_NAMES, SPACE_ORDER};
+use lointain_ui::behaviour::{MENUS, Popup};
+use lointain_ui::button::IconButton;
+use lointain_ui::color_picker::{ColorPicker, Swatch};
+use lointain_ui::inputs::{Segmented, Switch};
+use lointain_ui::popover::Popover;
+use lointain_ui::{Edges, Look, color, horizon, icons};
 use rune::{Current, Cx, El, Tx, col, el, row, spacer, text};
 
 use crate::examples::{self, Example};
@@ -13,6 +19,12 @@ use crate::{Docs, jump, play, source, web};
 /// The board of the paths a person takes through the app (`scripts/board.py`).
 const BOARD: &str = "https://lointain-board.pages.dev/";
 
+/// How wide and high the button for the colour and the modes beside it are.
+const LOOKS: (f32, f32) = (134.0, 30.0);
+
+/// The room between the page's sheet and its words.
+const SHEET: f32 = 28.0;
+
 /// The examples that are `page`'s own.
 fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
     let prefix = page.prefix;
@@ -22,38 +34,88 @@ fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
 pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let w = cx.layout_with("page", |r| Width::of(r[2])).unwrap_or(Width::Full);
     s.still.set(cx.system_reduced_motion());
+    s.system_dark.set(cx.system_dark());
     let l = &s.look();
+    cx.help_look(rune::HelpLook::system(l.dark).font(l.font(12.0, 500.0)));
     let page = &pages::ALL[s.page];
     let gutter = if w == Width::Phone { 16.0 } else { 24.0 };
     let framed = |e: El| e.w_full().max_w(1240.0).px(gutter);
     let words = article(s, l, w, page);
+    // As in the browser's window: the frame takes the colour, and the page is a sheet on it.
+    let words = words.fill(l.surface);
     let body = if w == Width::Phone || w == Width::Narrow {
-        col().gap(28.0).pt(20.0).child(components(s, l, true)).child(words.w_full())
+        // From one side of the window to the other.
+        col().w_full().gap(20.0).pt(20.0).child(components(s, l, true).px(gutter - 10.0)).child(words.w_full().px(gutter).pt(SHEET).pb(96.0))
     } else {
-        let mut b = row().items_start().gap(56.0).pt(48.0).child(components(s, l, false)).child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0));
+        let beside = |e: El| e.pt(SHEET);
+        let mut b = row().items_start().gap(56.0 - SHEET).pt(20.0).pb(48.0).child(beside(components(s, l, false)))
+            .child(words.w(0.0).grow(1.0).min_w(0.0).max_w(720.0 + 2.0 * SHEET).px(SHEET).pt(SHEET).pb(64.0).radius(14.0).shade(l.shadow_page).edge(l.border_page));
         if w == Width::Full {
-            b = b.child(contents(s, l, w, page));
+            b = b.child(beside(contents(s, l, w, page)));
         }
-        b
+        framed(b)
     };
-    col().key("page").overlay_target(MENUS).w_full().fill(l.surface).items_center().child(top(s, l, w, framed)).child(framed(body.pb(96.0)))
+    col().key("page").overlay_target(MENUS).w_full().fill(l.frame).items_center().child(top(s, l, w, framed)).child(body)
 }
 
 fn top(s: &Docs, l: &Look, w: Width, framed: impl Fn(El) -> El) -> El {
-    let look = if web::is_static_export() {
-        el().h(28.0).w(120.0).a11y_hidden()
-    } else {
-        Segmented::new(l, "look").options([("air", "Air"), ("night", "Private Night")]).current(if s.night { "night" } else { "air" }).pick(|s: &mut Docs, v, _| {
-            s.night = v == "night";
-            web::write_night(s.night);
-        })
-    };
-    let name = row().gap(8.0).center_y().child(horizon::wordmark(l, 18.0));
+    let name = row().gap(8.0).center_y().child(horizon::wordmark(l, if w == Width::Phone { 14.0 } else { 18.0 }));
     // A phone has room for one word less.
     let name = if w == Width::Phone { name } else { name.child(text("components").font(l.font(14.0, 400.0)).color(l.muted)) };
-    let paths = row().href(BOARD).h(32.0).px(12.0).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
-    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(look));
+    let paths = row().href(BOARD).h(32.0).px(if w == Width::Phone { 6.0 } else { 12.0 }).center_y().hover_group().child(text("User paths").font(l.font(13.0, 400.0)).color(l.muted).group_color(l.ink));
+    let bar = framed(row().h(56.0).center_y().child(name).child(spacer()).child(paths).child(looks(s, l)));
     col().key("top").role("banner").w_full().items_center().child(bar).child(el().w_full().h(1.0).fill(l.wash(0.09)).a11y_hidden())
+}
+
+/// The colour of the page, and whether it is light or dark. A browser that gets only the HTML can't
+/// change them: it has their room, so nothing moves when the live page comes.
+fn looks(s: &Docs, l: &Look) -> El {
+    let both = row().key("looks").gap(8.0).center_y().shrink_by(0.0);
+    if web::is_static_export() {
+        return both.size(LOOKS.0, LOOKS.1).a11y_hidden();
+    }
+    // Private Night is always dark.
+    let mode = Segmented::new(l, "scheme")
+        .options([(Appearance::Light, "Light"), (Appearance::Dark, "Dark"), (Appearance::System, "System")].map(|(v, word)| (v.id(), word)))
+        .icons([&icons::SUN, &icons::MOON, &icons::MONITOR])
+        .current(s.scheme.id())
+        .disabled(s.night)
+        .pick(|s: &mut Docs, v, _| s.scheme = [Appearance::Light, Appearance::Dark].into_iter().find(|a| a.id() == v).unwrap_or(Appearance::System));
+    both.child(theme(s, l)).child(row().role("group").label("Mode").child(mode))
+}
+
+/// The button for the colour, and its menu: the same swatches and picker as a Space's menu in
+/// the browser. Here nothing is only tried, so the picker has no Apply.
+fn theme(s: &Docs, l: &Look) -> El {
+    let palette = &crate::theme_for(Mode::Light).spaces;
+    let at = palette.iter().position(|hex| hex.eq_ignore_ascii_case(s.colour.hex()));
+    let name = at.map_or("Custom", |i| SPACE_NAMES[i]);
+    let name = if s.night { "Private" } else { name };
+    let button = IconButton::new(l, &icons::PALETTE, format!("Theme, {name}")).secondary().open(s.theme_open);
+    let button = button.press(|s: &mut Docs, _| s.theme_open = !s.theme_open).key("theme").expanded(s.theme_open);
+    if !s.theme_open {
+        return button.help(format!("Theme: {name}"));
+    }
+    let press = |swatch: Swatch, key: &str, f: fn(&mut Docs, &str), hex: String| swatch.press(move |s: &mut Docs, _| f(s, &hex)).key(format!("theme-{key}"));
+    let swatches = SPACE_ORDER.iter().map(|&i| {
+        let on = !s.night && at == Some(i);
+        press(Swatch::new(l, SPACE_NAMES[i], color(&palette[i])).on(on), SPACE_NAMES[i], |s, hex| (s.night, _) = (false, s.colour.set(hex)), palette[i].clone())
+    });
+    let picks = s.any_colour && !s.night;
+    let any = Swatch::new(l, "Any other colour", color(s.colour.hex())).any(true).on(!s.night && at.is_none()).open(picks);
+    let any = press(any, "any", |s, _| (s.any_colour, s.night) = (!s.any_colour || s.night, false), String::new());
+    let line = |words: &str, end: El| row().w_full().center_y().child(text(words.to_string()).font(l.font(12.5, 450.0)).color(l.ink).grow(1.0)).child(end);
+    let shown = if s.night { "Its own" } else if at.is_some() { name } else { s.colour.hex() };
+    let shown = text(shown.to_string()).font(l.font(11.5, 450.0)).color(l.muted);
+    let mut body = col().w(260.0).padding(14.0).gap(10.0)
+        .child(line("Colour", shown))
+        .child(row().role("radiogroup").label("Colour").w_full().justify_between().children(swatches.chain([any]).collect::<Vec<_>>()));
+    if picks {
+        body = body.child(ColorPicker::new(l, "theme-colour", "Colour", &s.colour).width(232.0).edit(|s: &mut Docs| &mut s.colour));
+    }
+    let private = Switch::new(l, "Private Night").on(s.night).press(|s: &mut Docs, _| s.night = !s.night).key("theme-private");
+    let body = body.child(el().w_full().h(1.0).fill(l.line).a11y_hidden()).child(line("Private Night", private));
+    Popup::under("theme").mount(button, Popover::new(l, "Theme").body(body).view(), |s: &mut Docs, _| s.theme_open = false)
 }
 
 /// Every component, under what it is. In a line of links where there is no room for a column.
@@ -77,7 +139,7 @@ fn components(s: &Docs, l: &Look, inline: bool) -> El {
     };
     let nav = |e: El| e.key("components").role("navigation").label("Components");
     if inline {
-        return nav(pages::in_menu().fold(row().w_full().scroll_x().gap(4.0).ml(-10.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
+        return nav(pages::in_menu().fold(row().w_full().scroll_x().gap(4.0), |r, (i, p)| r.child(link(i, p).shrink_by(0.0))));
     }
     let mut list = col().w(168.0).shrink_by(0.0).gap(2.0).ml(-10.0);
     // Reserve the exact 38px height (28px small Field + 10px pb) in static HTML so links do not
