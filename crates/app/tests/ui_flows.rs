@@ -107,6 +107,8 @@ mod spaces_bar;
 mod spaces_footer;
 #[path = "ui_flows/split_toolbar.rs"]
 mod split_toolbar;
+#[path = "ui_flows/start_screen.rs"]
+mod start_screen;
 #[path = "ui_flows/switcher.rs"]
 mod switcher;
 #[path = "ui_flows/tab_events.rs"]

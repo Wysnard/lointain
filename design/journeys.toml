@@ -122,7 +122,7 @@ name = "Go somewhere and look around"
 name = "An empty tab"
 scene = "start"
 mark = "start-content"
-note = "The start screen names the Space and leads to the command bar."
+note = "The start screen names the Space, leads to the command bar, and offers the pages last visited in this Space: 1 to 6 open them, or go to the tab that has one open."
 
 [[journey.row.step]]
 name = "Open the command bar"
@@ -1179,6 +1179,7 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "welcome-look" = ["welcome-sidebar", "welcome-split"]
 "welcome-setup" = ["welcome-setup-looking", "welcome-setup-sign-in", "welcome-setup-unsure", "welcome-setup-trouble"]
 "bar-empty" = ["bar-empty-action", "bar-empty-kept", "bar-empty-folder", "bar-empty-split", "bar-empty-settings", "bar-empty-private"]
+"start" = ["start-new"]
 "bar-complete" = ["bar", "bar-pdf"]
 "bar-suggest" = ["bar-search", "bar-command", "bar-command-held", "bar-keys", "bar-scope-search", "bar-scope-search-carried", "bar-scope-search-query", "bar-long-scoped"]
 "nav-history-back" = ["nav-history-forward", "nav-history-private", "nav-history-strip", "nav-history-right", "nav-history-long", "nav-history-split"]

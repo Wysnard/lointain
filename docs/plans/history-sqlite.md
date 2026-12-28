@@ -37,7 +37,7 @@ Written 2026-12-23 against `main` at da26cd9 (after #112). Background: `docs/rep
 
 - **New module `crates/app/src/history_store.rs`.** `crates/core` stays free of SQLite, because the site builds it for the web.
 - **One thread owns the connection.** The UI sends it changes and questions and never waits for it. Answers arrive in `poll`, only when there are some.
-- **`State::history` stays**, as the newest 5,000 pages in memory. The bar, name completion and start screen keep reading it, unchanged.
+- **`State::history` stays**, as the newest 5,000 pages in memory. The bar and name completion keep reading it, unchanged. (The start screen did too; since then it reads its Space's pages from the database.)
 - **The History tab asks the database** for its rows, 200 at a time, with search, dates, sorting and grouping done there. Local days are worked out in Rust and passed as time ranges, so clock changes stay right. An answer to an outdated search is dropped.
 - **Tests and scenes** use an in-memory database that answers at once, so they stay repeatable and write no files.
 

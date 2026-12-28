@@ -499,12 +499,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.bar_inline = true;
         s.bar.mode = state::BarMode::SplitWith;
     }),
+    // A Space with no tab open: the start screen, with the pages visited there.
     ("start", |s| {
-        // A space with no tabs: the start screen.
-        if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
-            let _ = s.b.switch_space(id);
-        }
+        start_visits(s);
+        go_empty_space(s);
     }),
+    // The same in a Space where nothing was visited yet.
+    ("start-new", go_empty_space),
     // ---- Find -----------------------------------------------------------------------------------
     ("find", |s| {
         s.bar.open = true;
@@ -4325,4 +4326,31 @@ fn demo_downloads_showcase(s: &mut State, private: bool) {
 fn demo_crash(s: &mut State) {
     s.bar_inline = true;
     s.reports.card = Some(report::Card::demo_crash());
+}
+
+/// Switches to the demo's Space with no tabs.
+fn go_empty_space(s: &mut State) {
+    if let Some(id) = s.b.spaces.iter().find(|sp| sp.tabs.is_empty() && sp.pinned.is_empty()).map(|sp| sp.id) {
+        let _ = s.b.switch_space(id);
+    }
+}
+
+/// Pages visited in the demo's empty Space, and one in Work.
+pub(crate) fn start_visits(s: &mut State) {
+    let visits = [
+        ("Reading", "https://en.wikipedia.org/wiki/Alta_Via_1", "Alta Via 1 - Wikipedia"),
+        ("Reading", "https://www.are.na/block/2041", "Paper and ink, a channel"),
+        ("Reading", "https://craigmod.com/essays/walking/", "Walking as a platform"),
+        ("Reading", "https://doc.rust-lang.org/book/", "The Rust Programming Language"),
+        ("Work", "https://linear.app/roadmap", "Roadmap for the spring"),
+        ("Reading", "https://fieldwork.press/dolomites", "The Dolomites, hut to hut in eleven days with a tent"),
+        ("Reading", "https://news.ycombinator.com/", "Hacker News"),
+    ];
+    let mut store = crate::history_store::HistoryStore::in_memory(&[]);
+    for (i, (space, url, title)) in visits.into_iter().enumerate() {
+        if let Some(sp) = s.b.spaces.iter().find(|sp| sp.name == space) {
+            store.add_visit(url, title, 1_800_000_000 + i as u64 * 600, sp.jar);
+        }
+    }
+    s.use_history(store);
 }
