@@ -6975,3 +6975,19 @@ ts	id	event	commit	hash	note	result
 2026-12-27T21:00:52Z	history-rows	run	bbdfa320	e996deb12992ceab	exit 0, 41 s	holds
 2026-12-27T21:01:33Z	history-rows	sync	bbdfa320	e996deb12992ceab	Select and folds glide; what a row stands for is unchanged	holds
 2026-12-27T21:14:37Z	agent-setup	run	7e14bae9	3b97f677857f121f	exit 0, 20.1 s	holds
+2026-12-28T08:22:14Z	dark-look	add	b7f166a2	1a1aeff60095ac5f	For the palette, hard custom colours and a 6x6x6 cube of others, the dark is worked out from the one colour a Space has: ink is 7:1 and quiet words 4.5:1 on the frame, the glass, the page and the cards; a grey has no hue; Stone, Sand, yellow and Lilac are told from Grey, olive and Private browsing's violet; and one colour blends into the next with no jump	unchecked
+2026-12-28T08:22:15Z	dark-screens	add	b7f166a2	aa919a9679045349	On every scene in the dark, each in one of twelve colours and the main ones in all, every enabled word is 4.5:1 or more over what is drawn under it, and in a green Space nothing of Lointain's own is violet	unchecked
+2026-12-28T08:22:15Z	dark-follows-the-mac	add	b7f166a2	a5c5a94291db4a08	With System the window is dark on the very next frame after the Mac turns, with one redraw and nothing after it, and its windows are told in that frame; with Light or Dark a change of the Mac changes nothing	unchecked
+2026-12-28T08:22:15Z	dark-scheme-carries-over	add	b7f166a2	67a2e3accce51dd1	A config.toml written when [pages] scheme was for websites only loads and says the same about the whole of Lointain; theme reads as system	unchecked
+2026-12-28T08:22:19Z	dark-look	run	b7f166a2	1a1aeff60095ac5f	exit 0, 10.9 s	holds
+2026-12-28T08:22:30Z	dark-screens	run	b7f166a2	aa919a9679045349	exit 0, 27 s	holds
+2026-12-28T08:22:57Z	dark-follows-the-mac	run	b7f166a2	a5c5a94291db4a08	exit 0, 2.6 s	holds
+2026-12-28T08:22:59Z	dark-scheme-carries-over	run	b7f166a2	67a2e3accce51dd1	exit 0, 8.4 s	holds
+2026-12-28T08:23:12Z	dark-look	run	b7f166a2	1a1aeff60095ac5f	exit 0, 0.2 s	holds
+2026-12-28T08:23:12Z	dark-screens	run	b7f166a2	aa919a9679045349	exit 0, 7.2 s	holds
+2026-12-28T08:23:19Z	dark-follows-the-mac	run	b7f166a2	a5c5a94291db4a08	exit 0, 0.3 s	holds
+2026-12-28T08:23:20Z	dark-scheme-carries-over	run	b7f166a2	67a2e3accce51dd1	exit 0, 0.2 s	holds
+2026-12-28T08:23:20Z	dark-look	sync	b7f166a2	1a1aeff60095ac5f	written with the code in this change	holds
+2026-12-28T08:23:20Z	dark-screens	sync	b7f166a2	aa919a9679045349	written with the code in this change	holds
+2026-12-28T08:23:20Z	dark-follows-the-mac	sync	b7f166a2	a5c5a94291db4a08	written with the code in this change	holds
+2026-12-28T08:23:20Z	dark-scheme-carries-over	sync	b7f166a2	67a2e3accce51dd1	written with the code in this change	holds
