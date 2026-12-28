@@ -281,16 +281,42 @@ fn text_field() {
     };
     for key in ["name", "note"] {
         let [x, y, w, h] = frame_of(&rt, key);
-        for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0)] {
+        for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0), (x + w / 2.0, y + h - 5.0), (x + 3.0, y + h / 2.0), (x + w / 2.0, y + h / 2.0)] {
             rt.click("name-off");
             rt.frame(1.0);
             rt.pointer_move(px, py);
             rt.pointer_down(px, py);
+            rt.frame(1.0 / 60.0);
+            assert!(at(&rt, key).focused, "{key} on down at {px},{py} of {:?}", [x, y, w, h]);
             rt.pointer_up(px, py);
-            rt.frame(1.0);
-            assert!(at(&rt, key).focused, "{key} at {px},{py} of {:?}", [x, y, w, h]);
+            rt.frame(1.0 / 60.0);
+            assert!(at(&rt, key).focused, "{key} on up at {px},{py} of {:?}", [x, y, w, h]);
+            // Clicking again into an already-focused field never blurs it on press-down.
+            rt.pointer_down(px, py);
+            rt.frame(1.0 / 60.0);
+            assert!(at(&rt, key).focused, "{key} stayed focused on second down at {px},{py} of {:?}", [x, y, w, h]);
+            rt.pointer_up(px, py);
+            rt.frame(1.0 / 60.0);
+            assert!(at(&rt, key).focused, "{key} stayed focused on second up at {px},{py} of {:?}", [x, y, w, h]);
         }
     }
+    // A leading icon routes into the field, and a trailing button keeps its own press.
+    let [fx, fy, fw, fh] = frame_of(&rt, "find");
+    rt.click("name-off");
+    rt.frame(1.0);
+    rt.pointer_move(fx + 10.0, fy + fh / 2.0);
+    rt.pointer_down(fx + 10.0, fy + fh / 2.0);
+    rt.frame(1.0 / 60.0);
+    assert!(at(&rt, "find").focused, "clicking the leading icon focuses the field on down");
+    rt.pointer_up(fx + 10.0, fy + fh / 2.0);
+    rt.frame(1.0 / 60.0);
+    let clear = rt.elements().into_iter().find(|e| e.label.as_deref() == Some("Clear search")).expect("clear button").rect;
+    let (cx, cy) = (clear[0] + clear[2] / 2.0, clear[1] + clear[3] / 2.0);
+    rt.pointer_move(cx, cy);
+    rt.pointer_down(cx, cy);
+    rt.pointer_up(cx, cy);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.find.text.is_empty(), "trailing clear button still clears the field (box {fx},{fy},{fw},{fh})");
     // A few lines: Return starts one, and what is typed stays inside the field.
     rt.click("note");
     rt.frame(1.0);
