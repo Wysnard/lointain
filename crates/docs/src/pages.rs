@@ -137,6 +137,29 @@ pub const ALL: &[Page] = &[
         ..NONE
     },
     Page {
+        slug: "wizard",
+        title: "Wizard",
+        group: "Full examples",
+        lead: "A few steps to go through in order, one page at a time.",
+        plain: "plain_wizard",
+        import: "use lointain_ui::wizard::{self, Fit, Move, Wizard};",
+        item: "Wizard",
+        prefix: "wizard_",
+        when: &[
+            "Use it for what is done once, in order, such as setting up. For what is changed again and again, use a page of cards and control rows.",
+            "Two to five steps, each about one thing. Every step can be gone back to, from its name at the top or with Back.",
+            "Let every step be left as it is: Continue always works, and `skip` leaves at once.",
+            "Back and Continue never move. When one step holds a lot, make the `Fit` tall for all of them.",
+            "Give a page one primary button. When the step has something to do first, say so with `step_first`, and let the button that goes on say that it can wait.",
+            "On the last step, sum up what was chosen, and name what happens next on the button.",
+            "Give the keys to `move_for_key`: ⌘ or ⌥ with Left and Right goes back and on, and Return is the primary button.",
+            "The picture shows what the step does. Nothing in it is needed: a small window leaves it out.",
+        ],
+        live: Some(play::wizard),
+        pieces: &["wizard::title", "wizard::lead", "intro"],
+        ..NONE
+    },
+    Page {
         slug: "button",
         title: "Button",
         group: "Actions",

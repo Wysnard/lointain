@@ -28,6 +28,7 @@ pub mod jump;
 mod live_bar;
 mod live_pill;
 mod live_side;
+mod live_wizard;
 #[cfg(not(target_arch = "wasm32"))]
 mod looks;
 mod page;
@@ -111,6 +112,8 @@ pub struct Docs {
     pick: usize,
     opened: Option<usize>,
     long: bool,
+    /// Where the example of a wizard is.
+    step: usize,
 }
 
 impl Default for Docs {
@@ -171,6 +174,7 @@ impl Default for Docs {
             pick: 0,
             opened: None,
             long: false,
+            step: 1,
         }
     }
 }
@@ -279,6 +283,11 @@ impl Docs {
         self.play.pill.show(show);
     }
 
+    fn live_wizard(&mut self, show: live_wizard::Show) {
+        self.turn_to("wizard");
+        self.play.wizard.show(show);
+    }
+
     /// Remembers the look for the next visit, once it is another. The picker changes the colour by
     /// itself, so this is asked after everything that happens.
     fn keep_look(&mut self) {
@@ -330,6 +339,9 @@ const SCENES: &[(&str, fn(&mut Docs))] = &[
     ("agent-pill-card", |s| s.live_pill(live_pill::Show::Card)),
     ("agent-pill-small", |s| s.live_pill(live_pill::Show::Small)),
     ("agent-pill-two", |s| s.live_pill(live_pill::Show::Two)),
+    ("wizard", |s| s.turn_to("wizard")),
+    ("wizard-asks", |s| s.live_wizard(live_wizard::Show::Asks)),
+    ("wizard-last", |s| s.live_wizard(live_wizard::Show::Last)),
     ("button", |s| s.turn_to("button")),
     ("icon-button", |s| s.turn_to("icon-button")),
     ("window-buttons", |s| s.turn_to("window-buttons")),

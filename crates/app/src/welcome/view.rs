@@ -1,120 +1,16 @@
 use lointain_ui::dropdown::{Choice, Dropdown};
 use lointain_ui::button::Button;
+use lointain_ui::wizard::{self, Fit, Wizard};
 
 use super::*;
 use crate::look::Edges;
-
-// Local onboarding UI stroke glyphs matching the approved prototype.
-static ARROW_LEFT: Icon = Icon::svg(
-    "welcome-arrow-left",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5.5M10.5 7L5.5 12l5 5"/></svg>"##,
-);
-static ARROW_RIGHT: Icon = Icon::svg(
-    "welcome-arrow-right",
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13.5M13.5 7l5 5-5 5"/></svg>"##,
-);
-
-// ---- Responsive geometry ------------------------------------------------------------------------
-
-#[derive(Clone, Copy)]
-struct Layout {
-    win_w: f32,
-    compact_w: bool,  // 700..=860
-    single_col: bool, // < 700
-    short_h: bool,    // <= 650
-    tiny_h: bool,     // <= 550
-    left_frac: f32,
-    right_frac: f32,
-    section_px: f32,
-    footer_h: f32,
-    content_fixed_h: Option<f32>,
-    panel_h: f32,
-    fig_w: f32,
-    fig_h: f32,
-}
-
-impl Layout {
-    /// `tall`: the first step holds the agent's card too, so the slot every step shares is taller.
-    fn compute(win_w: f32, win_h: f32, tall: bool) -> Self {
-        let single_col = win_w < 700.0;
-        let compact_w = (700.0..=860.0).contains(&win_w);
-        let medium_w = win_w > 860.0 && win_w <= 1080.0;
-        let short_h = win_h <= if tall { 720.0 } else { 650.0 };
-        let tiny_h = win_h <= 550.0;
-
-        let (left_frac, right_frac, section_px, fig_width_frac) = if single_col {
-            (1.0, 0.0, (win_w * 0.05).clamp(16.0, 32.0), 0.0)
-        } else if compact_w {
-            (0.60, 0.40, 17.0, 0.94)
-        } else if medium_w {
-            (0.54, 0.46, (win_w * 0.03).max(20.0), 0.86)
-        } else {
-            (0.49, 0.51, (win_w * 0.05).clamp(30.0, 95.0), 0.86)
-        };
-
-        let footer_h = if short_h { 62.0 } else { 82.0 };
-        let card_w = (win_w - 16.0).max(0.0);
-        let card_h = (win_h - 42.0 - 8.0).max(0.0);
-        let slot: f32 = if tall { 580.0 } else { 490.0 };
-        let content_fixed_h = if short_h { None } else { Some(slot.min((card_h - footer_h).max(260.0))) };
-
-        let right_col_w = card_w * right_frac;
-        let panel_w = (right_col_w - 12.0).max(0.0);
-        let panel_h = (card_h - 24.0).max(0.0);
-        let max_fig_w = (panel_w * fig_width_frac).max(0.0);
-        let max_fig_h = (panel_h - 24.0).max(0.0);
-        let fig_w = if max_fig_w > 0.0 && max_fig_h > 0.0 {
-            max_fig_w.min(max_fig_h * 1.25)
-        } else {
-            0.0
-        };
-        let fig_h = fig_w * 0.8;
-
-        Self {
-            win_w,
-            compact_w,
-            single_col,
-            short_h,
-            tiny_h,
-            left_frac,
-            right_frac,
-            section_px,
-            footer_h,
-            content_fixed_h,
-            panel_h,
-            fig_w,
-            fig_h,
-        }
-    }
-
-    fn h1_size(&self) -> f32 {
-        if self.short_h {
-            30.0
-        } else {
-            (self.win_w * 0.031).clamp(33.0, 48.0)
-        }
-    }
-
-    fn logo_size(&self) -> f32 {
-        if self.tiny_h {
-            40.0
-        } else if self.short_h {
-            46.0
-        } else {
-            76.0
-        }
-    }
-
-    fn subtitle_size(&self) -> f32 {
-        if self.short_h { 14.0 } else { 16.0 }
-    }
-}
 
 // ---- View ---------------------------------------------------------------------------------------
 
 pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: bool, reduced_motion: bool) -> El {
     s.welcome.reduced_motion.store(reduced_motion, Ordering::Relaxed);
-    let lay = Layout::compute(win_w, win_h, s.config.agents.ask);
+    // The first step holds the agent's card too, so the room every step shares is taller.
+    let fit = Fit::new(win_w, win_h, s.config.agents.ask);
     let raw_glass = s.glass();
     let glass = if reduced_transparency { 0.0 } else { raw_glass.clamp(0.0, 1.0) };
 
@@ -132,81 +28,33 @@ pub fn view(s: &State, l: &Look, win_w: f32, win_h: f32, reduced_transparency: b
         root = root.child(el().w_full().h_full().fill(tint.alpha(tint_alpha)).absolute(0.0, 0.0).inert());
     }
 
-    let header = top_header(s, l, lay);
-
-    // Left column: fixed-height content slot + fixed-height footer so buttons NEVER move across steps.
-    let article_body = match s.welcome.step {
-        Step::Welcome => step_welcome(s, l, lay),
-        Step::MakeItYours => step_make_it_yours(s, l, lay),
-        Step::Agent => step_agent(s, l, lay),
-        Step::Ready => step_ready(s, l, lay),
+    let body = match s.welcome.step {
+        Step::Welcome => step_welcome(s, l, fit),
+        Step::MakeItYours => step_make_it_yours(s, l, fit),
+        Step::Agent => step_agent(s, l, fit),
+        Step::Ready => step_ready(s, l, fit),
     };
-
-    let mut article = col()
-        .key("welcome-article")
-        .w_full()
-        .max_w(450.0)
-        .px(5.0)
-        .py(if lay.tiny_h {
-            10.0
-        } else if lay.short_h {
-            15.0
-        } else {
-            12.0
-        })
-        .scroll(ScrollSpec::default())
-        .child(article_body);
-
-    article = match lay.content_fixed_h {
-        Some(h) => article.h(h),
-        None => article.grow(1.0).min_h(0.0),
+    let steps = Step::offered(s.config.agents.ask).map(Step::label);
+    // While the agent's step has something to do, that is the page's black button, not going on.
+    let waiting = s.welcome.step == Step::Agent && s.welcome.agent.waiting();
+    let next = match s.welcome.step {
+        Step::Ready => "Start browsing",
+        _ if agent_first(s) => "Set up later",
+        _ => "Continue",
     };
-
-    let footer = step_footer(s, l, lay);
-
-    let mut left_col = col()
-        .key("welcome-left")
-        .w(0.0)
-        .min_w(0.0)
-        .grow(lay.left_frac * 100.0)
-        .h_full()
-        .px(lay.section_px)
-        .items_center();
-
-    if !lay.short_h {
-        left_col = left_col.child(el().grow(1.0));
-    }
-    left_col = left_col.child(article).child(footer);
-    if !lay.short_h {
-        left_col = left_col.child(el().grow(1.0));
-    }
-
-    let mut main_card = row()
-        .key("welcome-card")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .radius(12.0)
-        .fill(l.page)
-        .shade(l.shadow_page)
-        .clip_rounded(12.0)
-        .child(left_col);
-
-    if !lay.single_col {
-        main_card = main_card.child(preview_panel(s, l, lay, reduced_motion));
-    }
-
-    let body = col().w_full().grow(1.0).min_h(0.0).px(8.0).pb(8.0).child(main_card);
-
-    root.child(header).child(body)
+    let wizard = Wizard::new(l, "welcome", fit, steps, step_at(s).0)
+        .body(body)
+        .picture(if fit.single { vec![] } else { preview_layers(s, l, fit, reduced_motion) })
+        .next(next)
+        .step_first(agent_first(s) || waiting)
+        .skip("Skip setup")
+        .buttons_in(&buttons(l))
+        .window(true)
+        .on_move(go);
+    root.child(wizard)
 }
 
-// ---- Top bar (42px) -----------------------------------------------------------------------------
-
-/// "Skip setup", and the empty room across from it that keeps the steps in the middle.
-const SKIP_W: f32 = 92.0;
-/// "Back", and its room on the first step, where there is no back.
-const BACK_W: f32 = 100.0;
+// ---- Its colours --------------------------------------------------------------------------------
 
 /// The look of its buttons. In the light they are a grey Space's, whichever colour is picked here.
 fn buttons(l: &Look) -> Look {
@@ -224,60 +72,6 @@ fn picked(l: &Look) -> Color {
     if l.deep { l.surface } else { l.row_lit }
 }
 
-fn top_header(s: &State, l: &Look, lay: Layout) -> El {
-    let show_lines = lay.win_w > 550.0;
-
-    let mut stepper = row().key("welcome-stepper").gap(10.0).center_y();
-    for (idx, step) in Step::offered(s.config.agents.ask).enumerate() {
-        if idx > 0 && show_lines {
-            stepper = stepper.child(el().w(26.0).h(1.0).fill(l.line));
-        }
-        let active = step == s.welcome.step;
-        let item = row()
-            .key(format!("welcome-step-{idx}"))
-            .h(28.0)
-            .px(6.0)
-            .center_y()
-            .radius(7.0)
-            .hover_fill(l.wash(0.05))
-            .cursor(Cursor::Pointer)
-            .role("tab")
-            .focusable(true)
-            .focus_selected(active)
-            .label(step.label())
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, step, tx))
-            .child(
-                text(step.label())
-                    .font(l.font(12.0, if active { 620.0 } else { 450.0 }))
-                    .color(if active { l.ink } else { l.muted }),
-            );
-        stepper = stepper.child(item);
-    }
-
-    let skip_btn = Button::new(&buttons(l), "Skip setup").small().quiet().press(|s: &mut State, tx: &mut rune::Tx| {
-        s.finish_welcome();
-        tx.animated();
-    }).key("welcome-skip").w(SKIP_W);
-
-    // The left balance slot clears macOS traffic lights and keeps the stepper dead center.
-    let left_slot = if lay.win_w > 550.0 { el().w(SKIP_W) } else { el().w(8.0) };
-
-    row()
-        .key("welcome-header")
-        .w_full()
-        .h(42.0)
-        .px(18.0)
-        .center_y()
-        .window_drag()
-        .child(left_slot)
-        .child(spacer())
-        .child(stepper)
-        .child(spacer())
-        .child(skip_btn)
-}
-
-// ---- Fixed footer (zero button movement across the steps) --------------------------------------
-
 /// Whether setting the agent up is what the page asks for: its button is the black one, and Return's.
 /// One that is here and says nothing of its sign-in may well work.
 pub(super) fn agent_first(s: &State) -> bool {
@@ -285,54 +79,10 @@ pub(super) fn agent_first(s: &State) -> bool {
     s.welcome.step == Step::Agent && !setup.waiting() && matches!(setup.found(), Some(Found::NotInstalled | Found::SignedOut))
 }
 
-fn step_footer(s: &State, l: &Look, lay: Layout) -> El {
-    let step = s.welcome.step;
-    let back_slot = match step.prev(s.config.agents.ask) {
-        Some(prev) => Button::new(&buttons(l), "Back").large().icon(&ARROW_LEFT).press(move |s: &mut State, tx: &mut rune::Tx| go_step(s, prev, tx)).key("welcome-back").w(BACK_W),
-        None => el().key("welcome-back-placeholder").w(BACK_W).h(42.0),
-    };
-
-    let is_finish = step == Step::Ready;
-    // While the agent's step has something to do, that is the page's black button, not going on.
-    let to_do = agent_first(s) || step == Step::Agent && s.welcome.agent.waiting();
-    let next_label = match () {
-        () if is_finish => "Start browsing",
-        () if to_do && !s.welcome.agent.waiting() => "Set up later",
-        () => "Continue",
-    };
-    let next_btn = Button::new(&buttons(l), next_label).large().primary_if(!to_do).trailing_icon(&ARROW_RIGHT).press(move |s: &mut State, tx: &mut rune::Tx| {
-        if is_finish {
-            s.finish_welcome();
-            tx.animated();
-        } else if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
-            go_step(s, next, tx);
-        }
-    }).key("welcome-next").w(166.0);
-
-    col()
-        .key("welcome-footer")
-        .w_full()
-        .max_w(450.0)
-        .h(lay.footer_h)
-        .child(el().w_full().h(1.0).fill(l.line))
-        .child(
-            row()
-                .w_full()
-                .grow(1.0)
-                .px(5.0)
-                .center_y()
-                .child(back_slot)
-                .child(spacer())
-                .child(next_btn),
-        )
-}
-
 // ---- Step 1: Welcome (interactive Command / Sidebar / Split demos) ------------------------------
 
-fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
-    let logo_sz = lay.logo_size();
-    let h1_sz = lay.h1_size();
-    let sub_sz = lay.subtitle_size();
+fn step_welcome(s: &State, l: &Look, fit: Fit) -> El {
+    let logo_sz = fit.pick(76.0, 46.0, 40.0);
     let bar_hint = {
         let h = s.keymap.hint("bar.open");
         if h.is_empty() { "⌘T".to_string() } else { h }
@@ -346,25 +96,12 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
 
     // With the agent's card, a short window has no room for the pictures' extras.
     let agent = s.config.agents.ask;
-    let heading = text("Welcome to Lointain")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(l.ink)
-        .wrap();
+    let heading = wizard::title(l, fit, "Welcome to Lointain");
 
-    let subtitle = text("Explore the browser before you set it up. Choose a feature to see it in action.")
-        .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(l.muted)
-        .wrap()
-        .w_full();
+    let subtitle = wizard::lead(l, fit, "Explore the browser before you set it up. Choose a feature to see it in action.");
 
-    let choice_py = if lay.tiny_h {
-        8.0
-    } else if lay.short_h {
-        10.0
-    } else {
-        13.0
-    };
-    let choice_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 520.0);
+    let choice_py = fit.pick(13.0, 10.0, 8.0);
+    let choice_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 520.0);
 
     let mut choices = col().key("welcome-demo-choices").role("radiogroup").label("Feature demonstrations").w_full().gap(2.0);
     for demo in DemoView::ALL.into_iter().take(demos(s)) {
@@ -411,7 +148,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                 .border(1.0, l.line)
                 .child(btn.fill(Color::TRANSPARENT).hover_fill(Color::TRANSPARENT))
                 .child(
-                    el().w_full().pl(47.0).pr(14.0).pb(if lay.short_h { 8.0 } else { 12.0 }).child(
+                    el().w_full().pl(47.0).pr(14.0).pb(if fit.short { 8.0 } else { 12.0 }).child(
                         text(AGENT_STATEMENT)
                             .key("welcome-agent-statement")
                             .font(l.font(13.0, 440.0).lh(13.0 * 1.45))
@@ -420,7 +157,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
                             .w_full(),
                     ),
                 );
-            choices = choices.child(el().w_full().pt(if lay.short_h { 4.0 } else { 8.0 }).child(card));
+            choices = choices.child(el().w_full().pt(if fit.short { 4.0 } else { 8.0 }).child(card));
             continue;
         }
 
@@ -435,7 +172,7 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
         .w_full()
         // Under the agent's card it starts where the card's words do.
         .pl(if s.welcome.demo == DemoView::Agent { 47.0 } else { 14.0 })
-        .pt(if lay.tiny_h { 8.0 } else { 14.0 })
+        .pt(if fit.tiny { 8.0 } else { 14.0 })
         .child(
             text(s.welcome.demo.tip(&bar_hint))
                 .font(l.font(13.0, 420.0).lh(13.0 * 1.45))
@@ -445,17 +182,17 @@ fn step_welcome(s: &State, l: &Look, lay: Layout) -> El {
         );
 
     let mut content = col().w_full();
-    if !(agent && lay.short_h) {
-        content = content.child(el().pb(if lay.short_h { 9.0 } else if agent { 14.0 } else { 21.0 }).child(logo));
+    if !(agent && fit.short) {
+        content = content.child(el().pb(if fit.short { 9.0 } else if agent { 14.0 } else { 21.0 }).child(logo));
     }
     content = content.child(heading);
-    if !(agent && lay.tiny_h) {
+    if !(agent && fit.tiny) {
         content = content.child(
             el().w_full()
-                .pt(if lay.short_h { 8.0 } else if agent { 10.0 } else { 13.0 })
-                .pb(if lay.tiny_h {
+                .pt(if fit.short { 8.0 } else if agent { 10.0 } else { 13.0 })
+                .pb(if fit.tiny {
                     10.0
-                } else if lay.short_h {
+                } else if fit.short {
                     10.0
                 } else if agent {
                     16.0
@@ -490,28 +227,13 @@ fn format_kbd_spaced(hint: &str) -> String {
 
 // ---- Step 2: Make it yours (real search, 7 swatches incl neutral Grey, optional real import) ----
 
-fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
-    let h1_sz = lay.h1_size();
-    let sub_sz = lay.subtitle_size();
-    let row_py = if lay.tiny_h {
-        8.0
-    } else if lay.short_h {
-        10.0
-    } else {
-        18.0
-    };
-    let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
+fn step_make_it_yours(s: &State, l: &Look, fit: Fit) -> El {
+    let row_py = fit.pick(18.0, 10.0, 8.0);
+    let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
 
-    let heading = text("Make it yours")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(l.ink)
-        .wrap();
+    let heading = wizard::title(l, fit, "Make it yours");
 
-    let subtitle = text("Choose how you search and give your Personal Space a colour. You can change both in Settings.")
-        .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(l.muted)
-        .wrap()
-        .w_full();
+    let subtitle = wizard::lead(l, fit, "Choose how you search and give your Personal Space a colour. You can change both in Settings.");
 
     // 1. Real Search Engine selector
     let cur_engine = s.config.search.name.clone();
@@ -554,10 +276,10 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
     let sp_hue = s.b.space(target_space).map(|sp| sp.hue).unwrap_or(DEFAULT_SPACE_HUE);
     let sp_has_own = s.b.space(target_space).is_some_and(|sp| sp.color.is_some());
 
-    let dot_sz = if lay.compact_w { 19.0 } else { 22.0 };
+    let dot_sz = if fit.narrow { 19.0 } else { 22.0 };
     let ring_pad = 3.0;
     let ring_sz = dot_sz + ring_pad * 2.0 + 3.2;
-    let sw_gap = if lay.compact_w { 1.0 } else { 3.0 };
+    let sw_gap = if fit.narrow { 1.0 } else { 3.0 };
 
     let mut swatches = row()
         .key("welcome-swatches")
@@ -695,19 +417,7 @@ fn step_make_it_yours(s: &State, l: &Look, lay: Layout) -> El {
 
     col()
         .w_full()
-        .child(heading)
-        .child(
-            el().w_full()
-                .pt(if lay.short_h { 8.0 } else { 13.0 })
-                .pb(if lay.tiny_h {
-                    10.0
-                } else if lay.short_h {
-                    15.0
-                } else {
-                    29.0
-                })
-                .child(subtitle),
-        )
+        .child(wizard::intro(fit, heading, subtitle))
         .child(search_row)
         .child(space_row)
         .child(import_row)
@@ -762,37 +472,20 @@ fn import_note_for(
 
 // ---- Step 3: Your agent (is it here, is it signed in, and the one thing left to do) --------------
 
-fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
-    let h1_sz = lay.h1_size();
-    let sub_sz = lay.subtitle_size();
-    let row_py = if lay.tiny_h {
-        8.0
-    } else if lay.short_h {
-        10.0
-    } else {
-        18.0
-    };
-    let label_font = l.font(if lay.compact_w { 14.0 } else { 15.0 }, 560.0);
+fn step_agent(s: &State, l: &Look, fit: Fit) -> El {
+    let row_py = fit.pick(18.0, 10.0, 8.0);
+    let label_font = l.font(if fit.narrow { 14.0 } else { 15.0 }, 560.0);
     let note_font = l.font(13.0, 420.0).lh(13.0 * 1.45);
     let grey = l.muted;
     let setup = &s.welcome.agent;
     let (found, ready, waiting) = (setup.found(), setup.ready(), setup.waiting());
 
-    let heading = text(if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" })
-        .key("welcome-setup-title")
-        .role("status")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(l.ink)
-        .wrap();
-    let subtitle = text(if ready {
+    let heading = wizard::title(l, fit, if ready { "Your agent is ready" } else if found.is_none() { "Your agent" } else { "Set up your agent" }).key("welcome-setup-title").role("status");
+    let subtitle = wizard::lead(l, fit, if ready {
         "It works beside you in your Space while you browse, and is told to ask before it pays, books or sends."
     } else {
         AGENT_NEEDS
-    })
-        .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(l.muted)
-        .wrap()
-        .w_full();
+    });
 
     let line = |key: &'static str, label: &str, note: &str, end: Option<El>| {
         col().key(key).w_full().child(el().w_full().h(1.0).fill(l.line)).child(
@@ -871,19 +564,7 @@ fn step_agent(s: &State, l: &Look, lay: Layout) -> El {
     col()
         .key("welcome-setup")
         .w_full()
-        .child(heading)
-        .child(
-            el().w_full()
-                .pt(if lay.short_h { 8.0 } else { 13.0 })
-                .pb(if lay.tiny_h {
-                    10.0
-                } else if lay.short_h {
-                    15.0
-                } else {
-                    29.0
-                })
-                .child(subtitle),
-        )
+        .child(wizard::intro(fit, heading, subtitle))
         .child(program)
         .child(last)
 }
@@ -941,27 +622,12 @@ pub(super) fn agent_summary(setup: &Setup) -> &'static str {
 
 // ---- Step 4: Ready to browse (real setup summary + explicit native default browser action) ------
 
-fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
-    let h1_sz = lay.h1_size();
-    let sub_sz = lay.subtitle_size();
-    let line_py = if lay.tiny_h {
-        8.0
-    } else if lay.short_h {
-        10.0
-    } else {
-        15.0
-    };
+fn step_ready(s: &State, l: &Look, fit: Fit) -> El {
+    let line_py = fit.pick(15.0, 10.0, 8.0);
 
-    let heading = text("Ready to browse")
-        .font(l.font(h1_sz, 520.0).tracking(-0.045 * h1_sz).lh(h1_sz * 1.09))
-        .color(l.ink)
-        .wrap();
+    let heading = wizard::title(l, fit, "Ready to browse");
 
-    let subtitle = text("Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.")
-        .font(l.font(sub_sz, 420.0).tracking(-0.01 * sub_sz).lh(sub_sz * 1.55))
-        .color(l.muted)
-        .wrap()
-        .w_full();
+    let subtitle = wizard::lead(l, fit, "Here’s your setup. Make Lointain your default if you’d like links from other apps to open here.");
 
     let engine_name = s.config.search.name.clone();
     let engine_icon = match icons::site_pixels(&engine_name) {
@@ -1034,19 +700,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
     let mut content = col()
         .w_full()
-        .child(heading)
-        .child(
-            el().w_full()
-                .pt(if lay.short_h { 8.0 } else { 13.0 })
-                .pb(if lay.tiny_h {
-                    10.0
-                } else if lay.short_h {
-                    15.0
-                } else {
-                    29.0
-                })
-                .child(subtitle),
-        )
+        .child(wizard::intro(fit, heading, subtitle))
         .child(list);
 
     if !is_default {
@@ -1063,7 +717,7 @@ fn step_ready(s: &State, l: &Look, lay: Layout) -> El {
 
         let mut action_row = row()
             .w_full()
-            .pt(if lay.short_h { 6.0 } else { 15.0 })
+            .pt(if fit.short { 6.0 } else { 15.0 })
             .gap(8.0)
             .center_y()
             .child(make_btn);
@@ -1125,13 +779,14 @@ fn summary_line(l: &Look, key: &'static str, left: &str, right: String, badge: E
 
 // ---- Right photographic Alps panel & animated preview card --------------------------------------
 
-fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
+/// What lies in the wizard's panel, from the back.
+fn preview_layers(s: &State, l: &Look, fit: Fit, reduced_motion: bool) -> Vec<El> {
     let (e_scene, e_alps) = if reduced_motion { (1.0, 1.0) } else { s.welcome.current_reveal_progress() };
     let reveal_kind = if reduced_motion { None } else { s.welcome.reveal.map(|r| r.kind) };
 
     // Subtle Alps parallax over 400ms (`scale(1.022) translateY(0.55%)` -> `none`).
     let alps_scale = 1.0 + 0.022 * (1.0 - e_alps);
-    let alps_dy = lay.panel_h * 0.0055 * (1.0 - e_alps);
+    let alps_dy = fit.panel_h * 0.0055 * (1.0 - e_alps);
 
     let alps_layer = el()
         .key("welcome-alps")
@@ -1144,35 +799,15 @@ fn preview_panel(s: &State, l: &Look, lay: Layout, reduced_motion: bool) -> El {
         .pixels_fit(asset_alps(), SurfaceFit::Fill)
         .opacity(if l.deep { 0.42 } else { 1.0 });
 
-    let figure = preview_figure(s, l, lay, reveal_kind, e_scene, reduced_motion);
+    let figure = preview_figure(s, l, fit, reveal_kind, e_scene, reduced_motion);
 
-    let panel = col()
-        .key("welcome-preview-panel")
-        .w_full()
-        .h_full()
-        .radius(9.0)
-        .clip_rounded(9.0)
-        .gradient(l.sky, l.sky_low)
-        .center()
-        .child(alps_layer)
-        // The photograph takes the Space's colour in the dark, as the rest of the screen does.
-        .child(if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() })
-        .child(figure);
-
-    col()
-        .w(0.0)
-        .min_w(0.0)
-        .grow(lay.right_frac * 100.0)
-        .h_full()
-        .pt(12.0)
-        .pr(12.0)
-        .pb(12.0)
-        .child(panel)
+    // The photograph takes the Space's colour in the dark, as the rest of the screen does.
+    let tint = if l.deep { el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).inert().fill(l.wash.alpha(0.45)) } else { el() };
+    vec![alps_layer, tint, figure]
 }
 
-fn preview_figure(s: &State, l: &Look, lay: Layout, reveal_kind: Option<RevealKind>, e: f32, reduced_motion: bool) -> El {
-    let fig_w = lay.fig_w;
-    let fig_h = lay.fig_h;
+fn preview_figure(s: &State, l: &Look, fit: Fit, reveal_kind: Option<RevealKind>, e: f32, reduced_motion: bool) -> El {
+    let (fig_w, fig_h) = fit.figure;
     if fig_w <= 1.0 || fig_h <= 1.0 {
         return el();
     }

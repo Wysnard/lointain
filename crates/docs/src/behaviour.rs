@@ -914,3 +914,61 @@ fn agent_pill() {
         }
     }
 }
+
+#[test]
+fn wizard() {
+    let mut rt = open("wizard");
+    let title = |rt: &Runtime<Docs>| at(rt, "trip-title").text.unwrap_or_default();
+    let has = |rt: &Runtime<Docs>, key: &str| rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
+    let option = |rt: &mut Runtime<Docs>, key: Key| {
+        rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::default() } });
+        rt.frame(1.0);
+        rt.frame(1.0);
+    };
+    let (first, asks, last) = ("Where are you going?", "Add your calendar", "Ready to go");
+    let next = at(&rt, "trip-next").rect;
+    assert!(title(&rt) == first && !has(&rt, "trip-back"), "nowhere to go back to");
+    click(&mut rt, "trip-next");
+    assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (asks, next), "Continue stays where it is");
+    click(&mut rt, "trip-back");
+    assert_eq!(title(&rt), first);
+    click(&mut rt, "trip-step-2");
+    assert_eq!((title(&rt).as_str(), at(&rt, "trip-next").rect), (last, next), "a press on a step's name goes there");
+
+    // The keys go back and on, and stay at the ends.
+    option(&mut rt, Key::Right);
+    assert_eq!(title(&rt), last, "only Continue ends it");
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    option(&mut rt, Key::Left);
+    assert_eq!(title(&rt), first);
+
+    // Return is the primary button: the step's own first, then Continue.
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), asks);
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), "Your calendar is ready");
+    press(&mut rt, Key::Enter);
+    assert_eq!(title(&rt), last);
+    press(&mut rt, Key::Enter);
+    assert!(!has(&rt, "trip") && has(&rt, "trip-again"), "and the last one ends it");
+    click(&mut rt, "trip-again");
+    click(&mut rt, "trip-skip");
+    assert!(!has(&rt, "trip"), "Skip leaves at once");
+
+    // At any width, on every step, its foot is whole and the picture gives way first.
+    for (w, picture) in [(390.0, false), (700.0, false), (1240.0, true), (1600.0, true)] {
+        for (show, words) in crate::live_wizard::SHOWS {
+            let mut rt = app().headless_runtime((w, 6000.0), Env::new(false, 1.0));
+            rt.state.live_wizard(show);
+            (0..3).for_each(|_| _ = rt.frame(1.0));
+            let ([fx, _, fw, _], [x, y, bw, bh]) = (at(&rt, "live-frame").rect, at(&rt, "trip-window").rect);
+            assert!(x >= fx && x + bw <= fx + fw, "{words} at {w}: it stays in its frame");
+            for key in ["trip-next", "trip-skip"] {
+                let r = at(&rt, key).rect;
+                assert!(r[0] >= x && r[0] + r[2] <= x + bw && r[1] >= y && r[1] + r[3] <= y + bh, "{words} at {w}: {key} {r:?}");
+            }
+            assert_eq!(has(&rt, "trip-picture"), picture, "{words} at {w}");
+        }
+    }
+}

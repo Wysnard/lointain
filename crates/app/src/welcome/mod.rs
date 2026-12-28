@@ -25,8 +25,9 @@ use lointain_core::agent_setup::{Found, Need, Setup};
 use lointain_core::config_edit::SEARCH_PRESETS;
 use lointain_core::import::{BrowserKind, ImportBundle, ImportSummary, apply_import};
 use lointain_core::theme::DEFAULT_SPACE_HUE;
+use lointain_ui::wizard::{Move, move_for_key};
 use rune::{
-    Color, Cursor, El, Icon, ImageCache, Key, KeyEvent, Pixels, ScrollSpec, SurfaceFit, Transition, Tx, col, el, icon,
+    Color, Cursor, El, ImageCache, Key, KeyEvent, Pixels, SurfaceFit, Transition, Tx, col, el, icon,
     row, spacer, text,
 };
 
@@ -93,24 +94,6 @@ impl Step {
             Step::MakeItYours => "Make it yours",
             Step::Agent => "Your agent",
             Step::Ready => "Start browsing",
-        }
-    }
-
-    pub fn next(self, agent: bool) -> Option<Step> {
-        match self {
-            Step::Welcome => Some(Step::MakeItYours),
-            Step::MakeItYours if agent => Some(Step::Agent),
-            Step::MakeItYours | Step::Agent => Some(Step::Ready),
-            Step::Ready => None,
-        }
-    }
-
-    pub fn prev(self, agent: bool) -> Option<Step> {
-        match self {
-            Step::Welcome => None,
-            Step::MakeItYours => Some(Step::Welcome),
-            Step::Ready if agent => Some(Step::Agent),
-            Step::Agent | Step::Ready => Some(Step::MakeItYours),
         }
     }
 }
@@ -906,6 +889,27 @@ fn go_step(s: &mut State, step: Step, tx: &mut Tx) {
     commit_motion(s, tx);
 }
 
+/// Where the step on screen is among those offered, and how many they are.
+fn step_at(s: &State) -> (usize, usize) {
+    let agent = s.config.agents.ask;
+    (Step::offered(agent).position(|x| x == s.welcome.step).unwrap_or(0), Step::offered(agent).count())
+}
+
+/// What the person asked the wizard for.
+fn go(s: &mut State, what: Move, tx: &mut Tx) {
+    match what {
+        Move::To(i) => {
+            if let Some(step) = Step::offered(s.config.agents.ask).nth(i) {
+                go_step(s, step, tx);
+            }
+        }
+        Move::Finish | Move::Skip => {
+            s.finish_welcome();
+            tx.animated();
+        }
+    }
+}
+
 /// How many demonstrations are offered: the agent's only while it can be asked.
 fn demos(s: &State) -> usize {
     if s.config.agents.ask { DemoView::ALL.len() } else { DemoView::ALL.len() - 1 }
@@ -1091,19 +1095,22 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
 
-    if (ev.mods.cmd || ev.mods.alt) && !ev.mods.ctrl && !ev.mods.shift {
-        if ev.key == Key::Left {
-            if let Some(prev) = s.welcome.step.prev(s.config.agents.ask) {
-                go_step(s, prev, tx);
-            }
-            return true;
+    // Return is the black button's, and that is the agent's while something is missing.
+    if plain && ev.key == Key::Enter && view::agent_first(s) {
+        if !tx.key_repeat() {
+            set_up_agent(s, tx.clock());
+            tx.animated();
         }
-        if ev.key == Key::Right {
-            if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
-                go_step(s, next, tx);
-            }
-            return true;
+        return true;
+    }
+
+    let (at, total) = step_at(s);
+    if let Some(what) = move_for_key(ev, at, total) {
+        // At either end the key is taken, and nothing moves.
+        if what != Move::To(at) {
+            go(s, what, tx);
         }
+        return true;
     }
 
     if plain && s.welcome.step == Step::Welcome {
@@ -1136,24 +1143,6 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             _ => {}
         }
-    }
-
-    if plain && ev.key == Key::Enter {
-        // Return is the black button's, and that is the agent's while something is missing.
-        if view::agent_first(s) {
-            if !tx.key_repeat() {
-                set_up_agent(s, tx.clock());
-                tx.animated();
-            }
-            return true;
-        }
-        if let Some(next) = s.welcome.step.next(s.config.agents.ask) {
-            go_step(s, next, tx);
-        } else {
-            s.finish_welcome();
-            tx.animated();
-        }
-        return true;
     }
 
     false
@@ -1221,7 +1210,7 @@ mod tests {
                 let card = rect_of(&rt, "welcome-card").expect("welcome-card");
                 let footer = rect_of(&rt, "welcome-footer").expect("welcome-footer");
                 let next = rect_of(&rt, "welcome-next").expect("welcome-next");
-                let panel = rect_of(&rt, "welcome-preview-panel").expect("welcome-preview-panel");
+                let panel = rect_of(&rt, "welcome-picture").expect("welcome-picture");
                 let fig = rect_of(&rt, "welcome-preview-card").expect("welcome-preview-card");
 
                 assert!(

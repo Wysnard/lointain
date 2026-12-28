@@ -30,6 +30,7 @@ use crate::{Docs, pages};
 use crate::live_bar::{self, LiveBar};
 use crate::live_pill::{self, LivePill};
 use crate::live_side::{self, LiveSide};
+use crate::live_wizard::{self, LiveWizard};
 use crate::parts::{self, Width};
 
 pub const NAME: &str = "play";
@@ -74,6 +75,7 @@ pub struct Play {
     pub bar: LiveBar,
     pub side_bar: LiveSide,
     pub pill: LivePill,
+    pub wizard: LiveWizard,
     pub list: ListScroll,
 }
 
@@ -1027,6 +1029,25 @@ pub fn agent_pill(s: &Docs, l: &Look, w: Width) -> El {
     let shows = shows.key("live-shows").role("group").label("Show it");
     let live = parts::frame(l, "live", vec![parts::stage(w, live_pill::view(v, l, w, !s.still.get()), 0.0), col().w_full().px(18.0).py(14.0).gap(12.0).child(turn).child(shows)]).role("group").label("An agent’s pill to use");
     let limits = "Answer its question, or press the line to open its card and type. A press on the page beside it leaves the card open. After a press in the window, ⌥↵ opens the card and goes between it and the page; on the card the arrows choose, Return runs and Escape makes it small. ⌘1 to ⌘9 may belong to the browser you read this in. In the browser it can be dragged anywhere over the page, the agent moves on by itself, wears its own mark instead of the spark, and a new question takes no press for a second and a half, so nobody answers what they have not read.";
+    col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
+}
+
+/// The wizard to use, and a button for each thing it can be at.
+pub fn wizard(s: &Docs, l: &Look, w: Width) -> El {
+    let v = &s.play.wizard;
+    let shows = live_wizard::SHOWS.into_iter().fold(row().w_full().flex_wrap().gap(8.0).justify_center(), |r, (show, words)| {
+        let on = v.shown() == Some(show);
+        let b = Button::new(l, words).size(if matches!(w, Width::Phone | Width::Narrow) { Size::Large } else { Size::Small }).variant(if on { Variant::Secondary } else { Variant::Quiet });
+        let b = b.press(move |s: &mut Docs, tx: &mut Tx| {
+            s.play.wizard.show(show);
+            tx.instant();
+            live_wizard::focus(tx);
+        });
+        r.child(b.key(format!("show-{show:?}").to_lowercase()).checked(on))
+    });
+    let shows = shows.px(18.0).py(12.0).key("live-shows").role("group").label("Show it");
+    let live = parts::frame(l, "live", vec![live_wizard::view(v, l, w), shows]).role("group").label("A wizard to use");
+    let limits = "Go on with Continue or Return, and back with Back or ⌥←. The trip is made up, and nothing is connected. The picture needs a wide window, so on a small one there is none.";
     col().w_full().gap(12.0).child(live).child(parts::prose(l, limits, 14.0, l.muted))
 }
 

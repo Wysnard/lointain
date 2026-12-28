@@ -27,6 +27,7 @@ use lointain_ui::sidebar::{self, Sidebar};
 use lointain_ui::space_dot::SpaceDot;
 use lointain_ui::tab_row::{self, TabRow};
 use lointain_ui::window_buttons::WindowButtons;
+use lointain_ui::wizard::{self, Move, Wizard};
 use lointain_ui::{Look, bar, color, icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, spacer, text};
 
@@ -1655,5 +1656,40 @@ examples! {
             .buttons([next])
             .width(440.0)
             .view()
+    }
+
+    // ---- Wizard ---------------------------------------------------------------------------------
+
+    /// Wizard
+    fn plain_wizard(l, s) {
+        let fit = wizard::Fit::new(600.0, 360.0, false);
+        let title = wizard::title(l, fit, "Make it yours");
+        let about = wizard::lead(l, fit, "Choose how you search. You can change it later.");
+        let steps = Wizard::new(l, "plain-wizard", fit, ["Welcome", "Make it yours", "Ready"], s.step)
+            .body(wizard::intro(fit, title, about))
+            .on_move(|s: &mut State, what, _| {
+                if let Move::To(step) = what {
+                    s.step = step;
+                }
+            });
+        // It lies on the frame of its window.
+        col().w_full().h(360.0).radius(12.0).fill(l.frame).child(steps)
+    }
+
+    /// With something to do first
+    /// The step has the primary button, so going on is the plain one, and says that this can wait.
+    fn wizard_step_first(l, _) {
+        let fit = wizard::Fit::new(600.0, 360.0, false);
+        let title = wizard::title(l, fit, "Set up your agent");
+        let about = wizard::lead(l, fit, "It runs on your Mac.");
+        let set_up = Button::new(l, "Set up…").primary().press(save);
+        let row = ControlRow::new(l, "Claude Code").note("Not on this Mac yet").control(set_up);
+        let steps = Wizard::new(l, "first-wizard", fit, ["Welcome", "Your agent", "Ready"], 1)
+            .body(col().w_full().child(wizard::intro(fit, title, about)).child(row))
+            .next("Set up later")
+            .step_first(true)
+            .skip("Skip setup")
+            .on_move(|_: &mut State, _, _| {});
+        col().w_full().h(360.0).radius(12.0).fill(l.frame).child(steps)
     }
 }
