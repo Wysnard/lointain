@@ -860,6 +860,11 @@ fn follow_theme_appearance(s: &mut State, tx: &mut Tx) {
     if s.scheme == Some((dark, chrome_dark)) {
         return;
     }
+    // The glass turns at once. Colours that faded behind it would pass the words on the way, both
+    // the same grey.
+    if s.scheme.is_some_and(|(was, _)| was != dark) {
+        tx.color_motion(rune::Spring::NONE);
+    }
     let of = |dark: bool| if dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     tx.set_color_scheme(of(dark));
     for o in Overlay::ALL {

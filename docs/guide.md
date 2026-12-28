@@ -24,7 +24,7 @@ Every Space is its own Chromium profile with separate cookies, logins, site stor
 - **Reloads on move, asks if busy.** Moving a tab reloads it under the destination Space's logins, asking first if the page is in a call, playing media, downloading, or holding typed text. On a sign-in page, a quiet note offers **Open there** if another open Space holds cookies for that site.
 - **One menu for a Space.** Click its name at the top of the sidebar, or right-click the name or its dot, to rename it, give it a pastel wash or any `#hex`, reset its logins to sign out of every site in one step, open the shelf, let it go, or delete it. A double-click on the name renames it at once. With the sidebar hidden, the Space's name stays in the strip at the top and opens the same menu.
 
-- **Light and dark, from one colour.** When your Mac turns dark, all of Lointain goes with it: a blue Space becomes deep navy, from the sidebar to History, and is still the same Space. You pick one colour, and Lointain works out both. Settings → Appearance has the one choice, for Lointain and websites together: System, Light or Dark.
+- **Light and dark, from one colour.** When your Mac turns dark, all of Lointain goes with it: a blue Space becomes deep navy, from the sidebar to History, and is still the same Space. You pick one colour, and Lointain works out both. Settings → Look has the one choice, for Lointain and websites together: System, Light or Dark.
 
 ![Lointain tinted with a custom peach Space colour and the command bar offering Options and Apply](images/space-colour.png)
 

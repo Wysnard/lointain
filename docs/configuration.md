@@ -51,7 +51,7 @@ Window size and position live in `window.json` beside these files and fit your c
 
 ## Light or dark
 
-One choice covers the window, websites and extension popups: System, Light or Dark, in Settings → Appearance, in the command bar, or as `[pages] scheme` in `config.toml`. System is the default, and Lointain turns when your Mac does, with no restart. You pick one colour per Space. In the dark Lointain works out a deep version of it, so a blue Space becomes navy. Private browsing keeps its own Night look either way.
+One choice covers the window, websites and extension popups: System, Light or Dark, in Settings → Look, in the command bar, or as `[pages] scheme` in `config.toml`. System is the default, and Lointain turns when your Mac does, with no restart. You pick one colour per Space. In the dark Lointain works out a deep version of it, so a blue Space becomes navy. Private browsing keeps its own Night look either way.
 
 The key is called `[pages] scheme` because it once set websites only. It kept its name so that your file still loads as it is, there is one place that says it, and an older Lointain can read it too. What you had written carries over:
 

@@ -1810,6 +1810,7 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
     PENDING_MUTE.with(|m| rekey(&mut m.borrow_mut(), from, to));
     AUDIO_CDP_REG.with(|r| rekey(&mut r.borrow_mut(), from, to));
     rekey_tab_audio(from, to);
+    loading::rekey(from, to);
     // The hidden tab an extension sees for this page, and the page's running downloads.
     SHADOW_BY_TAB.with(|m| rekey(&mut m.borrow_mut(), from, to));
     TAB_BY_SHADOW.with(|m| m.borrow_mut().values_mut().filter(|k| **k == from).for_each(|k| *k = to));

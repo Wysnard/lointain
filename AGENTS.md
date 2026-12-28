@@ -50,7 +50,7 @@ Both are conventional commits: `type(scope): description`, the scope optional, `
 ## Design source of truth: the code, its docs and the board
 
 - **Components: `crates/ui`, documented in `crates/docs`** (https://lointain-components.pages.dev, published from `main`; `scripts/docs.sh --web` builds it here with no focus taken). Before building any UI, look for the component there and use it. A view never draws its own button, field, menu, popover, dialog, notice, card, setting row, empty state or badge; when a component lacks something, add an option to it.
-- **Colour, type, shape and icons** are the docs' Foundations pages, read from `defaults/themes/air.toml`, `air-dark.toml` (the same look in the dark) and `crates/ui/src/look.rs`. Take a colour or a font from `Look` by its role, never as a hex value.
+- **Colour, type, shape and icons** are the docs' Foundations pages, read from `defaults/themes/air.toml` and `crates/ui/src/look.rs`. They show the light look and Private Night. The same look in the dark (`air-dark.toml`, `Look::deep`) is seen in the scenes: `LOINTAIN_SCENE_DARK=1`. Take a colour or a font from `Look` by its role, never as a hex value.
 - **A change to what a person does needs a scene, and its step on the board**, in the same change: `design/AGENTS.md`.
 - Stitch is retired: its project is an old archive, not to be read or updated.
 

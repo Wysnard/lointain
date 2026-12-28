@@ -1044,6 +1044,11 @@ fn the_window_turns_with_the_mac() {
     let (mut rt, replay) = after_open_page(&[], |_| {});
     let frame = |rt: &Runtime<State>| lointain::view::look(&rt.state).frame.to_oklab()[0];
     let light = frame(&rt);
+    // What is on screen, not what was asked for: the colour the words are drawn in right now.
+    let words = |rt: &Runtime<State>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.text.as_deref() == Some("New tab")).and_then(|e| e.text_color).unwrap().to_oklab()[0]
+    };
     let redraws = || lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
     for dark in [true, false, true] {
         replay.borrow_mut().world.system_dark = dark;
@@ -1052,6 +1057,7 @@ fn the_window_turns_with_the_mac() {
         assert_eq!((rt.state.theme.dark(), rt.state.scheme), (dark, Some((dark, dark))));
         assert_eq!(redraws(), before + 1);
         assert!(if dark { frame(&rt) < 0.35 } else { frame(&rt) == light });
+        assert!(if dark { words(&rt) > 0.7 } else { words(&rt) < 0.6 }, "it cuts, with no fade through grey: {}", words(&rt));
         for _ in 0..30 {
             rt.frame(1.0 / 60.0);
         }

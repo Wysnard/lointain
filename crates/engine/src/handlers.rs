@@ -928,6 +928,7 @@ wrap_life_span_handler! {
                     h.set_audio_muted(1);
                 }
                 subscribe_audio_events(&self.key, &h);
+                crate::loading::watch(&h);
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
@@ -1147,17 +1148,20 @@ wrap_load_handler! {
                 }
                 sync_tab_zoom(key, b);
             }
+            if is_loading == 0
+                && let Some(b) = browser
+            {
+                crate::loading::painted(key, b);
+            }
             emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
         }
-        fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+        fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let key = key_of(&self.key);
             if key != POPOVER && key != POPUP && key != STRAY
                 && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
-                if let Some(b) = browser {
-                    crate::loading::arrived(key, &CefString::from(&f.url()).to_string(), b);
-                }
+                crate::loading::arrived(key, &CefString::from(&f.url()).to_string());
             }
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
@@ -1526,8 +1530,13 @@ wrap_dev_tools_message_observer! {
             }
             emit(Event::CdpResult { id: message_id as u64, tab: key_of(&self.key), ok: success != 0, result: text });
         }
-        fn on_dev_tools_event(&self, _browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
+        fn on_dev_tools_event(&self, browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
             let Some(m) = method.map(|s| s.to_string()) else { return };
+            if let Some(b) = browser
+                && crate::loading::is_first_paint(&m, params.unwrap_or_default())
+            {
+                crate::loading::painted(key_of(&self.key), b);
+            }
             if !m.starts_with("Media.") && !m.starts_with("WebAudio.") {
                 return;
             }
