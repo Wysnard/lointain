@@ -570,7 +570,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
 }
 
 /// The one box over the page: it grows and shrinks from one shape to the next.
-fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
+fn over_the_page(v: &LivePill, l: &Look, room: f32, moves: bool) -> Option<El> {
     let (phase, shape) = v.here()?;
     let w = |most: f32| (room - 2.0 * MARGIN).min(most);
     let (face, inside) = match shape {
@@ -587,7 +587,7 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
                 Phase::Failed => Outcome::NotSignedIn.line().to_string(),
             };
             let keys = if narrow { "" } else { OPEN };
-            ("line", AgentPill::new(l, agent_pill::spark(l, 17.0), line).time(time.as_deref()).keys(keys).waits(matches!(phase, Phase::Asks(_))).buttons(end_buttons(v, l, phase)).width(w).face().key("pill-line").on_press(act(LivePill::open)))
+            ("line", AgentPill::new(l, agent_pill::spark(l, 17.0), line).time(time.as_deref()).keys(keys).waits(matches!(phase, Phase::Asks(_))).shines(moves && phase == Phase::Works).buttons(end_buttons(v, l, phase)).width(w).face().key("pill-line").on_press(act(LivePill::open)))
         }
         Shape::Hidden => return None,
     };
@@ -600,7 +600,7 @@ fn over_the_page(v: &LivePill, l: &Look, room: f32) -> Option<El> {
 }
 
 /// A small window with a page in it, and the pill over the page.
-pub fn view(v: &LivePill, l: &Look, w: Width) -> El {
+pub fn view(v: &LivePill, l: &Look, w: Width, moves: bool) -> El {
     // Until it is laid out: the least there is at this width.
     let room = v.room.unwrap_or(match w {
         Width::Phone => 272.0,
@@ -620,7 +620,7 @@ pub fn view(v: &LivePill, l: &Look, w: Width) -> El {
     let sheet = el().w(0.0).grow(1.0).min_w(0.0).h_full().radius(10.0).clip_rounded(10.0).fill(l.page)
         .on_layout(|s: &mut Docs, r: [f32; 4]| pill(s).room = Some(r[2]))
         .child(page)
-        .child(col().absolute(0.0, 0.0).w_full().h_full().pb(MARGIN).justify_end().items_center().children(over_the_page(v, l, room)));
+        .child(col().absolute(0.0, 0.0).w_full().h_full().pb(MARGIN).justify_end().items_center().children(over_the_page(v, l, room, moves)));
     // Beside the card, a press gives the keys to the page, and the card stays.
     let sheet = if v.keys { sheet.on_press(act(LivePill::leave)) } else { sheet };
     col().key("pill-window").w_full().h(HEIGHT).padding(8.0).radius(12.0).clip_rounded(12.0).fill(l.frame).border(1.0, l.line).focusable(true).role("group").label("A window with your agent’s pill").on_key(on_key)

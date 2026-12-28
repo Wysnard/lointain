@@ -21,6 +21,7 @@ fn own(page: &Page) -> impl Iterator<Item = &'static Example> {
 
 pub fn view(s: &Docs, cx: &mut Cx<Docs>) -> El {
     let w = cx.layout_with("page", |r| Width::of(r[2])).unwrap_or(Width::Full);
+    s.still.set(cx.system_reduced_motion());
     let l = &s.look();
     let page = &pages::ALL[s.page];
     let gutter = if w == Width::Phone { 16.0 } else { 24.0 };
