@@ -181,6 +181,7 @@ impl State {
         if !shared {
             self.let_jar_go(gone.jar);
         }
+        self.schedule_icon_prune();
         self.dirty = true;
         Some(gone)
     }

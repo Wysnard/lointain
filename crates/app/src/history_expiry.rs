@@ -102,6 +102,7 @@ impl State {
         }
         if done.visits > 0 {
             eprintln!("lointain: {} visits older than {} days deleted from the history ([history] keep_days)", done.visits, done.days);
+            self.schedule_icon_prune();
         }
         if done.went() {
             self.history_expired();

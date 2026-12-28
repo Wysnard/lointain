@@ -597,6 +597,23 @@ pub fn load_icons(dir: &Path) -> std::collections::HashMap<String, rune::Pixels>
     load_icons_for(dir, &std::collections::HashSet::new())
 }
 
+/// Deletes any `favicons/<host>.rgba` whose lowercased host is not in `keep`. Called off the UI
+/// thread once cleared or expired history can no longer be undone, so cleared sites leave no file
+/// names behind on disk.
+pub fn prune_icons(dir: &Path, keep: &std::collections::HashSet<String>) {
+    let Ok(entries) = std::fs::read_dir(dir.join("favicons")) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.extension().is_none_or(|ext| ext != "rgba") {
+            continue;
+        }
+        let Some(host) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+        if !keep.contains(&host.to_ascii_lowercase()) {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+}
+
 #[cfg(test)]
 mod agent_place_tests {
     use super::*;
@@ -616,5 +633,29 @@ mod agent_place_tests {
             assert_eq!(read_agent_place(&dir), None, "{broken}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn prune_icons_deletes_only_unreferenced_rgba_files() {
+        let dir = std::env::temp_dir().join(format!("lointain-prune-icons-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Missing favicons folder is a harmless no-op.
+        prune_icons(&dir, &std::collections::HashSet::new());
+
+        let px = [255u8; 4];
+        save_icon(&dir, "keep.example", 1, 1, &px);
+        save_icon(&dir, "MixedCase.Example", 1, 1, &px);
+        save_icon(&dir, "gone.example", 1, 1, &px);
+        std::fs::write(dir.join("favicons/notes.txt"), "not an icon").unwrap();
+
+        let keep: std::collections::HashSet<String> = ["keep.example".into(), "mixedcase.example".into()].into_iter().collect();
+        prune_icons(&dir, &keep);
+
+        assert!(dir.join("favicons/keep.example.rgba").exists());
+        assert!(dir.join("favicons/MixedCase.Example.rgba").exists());
+        assert!(!dir.join("favicons/gone.example.rgba").exists());
+        assert!(dir.join("favicons/notes.txt").exists(), "non-.rgba files are left alone");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -683,6 +683,7 @@ impl State {
     pub(crate) fn forget_let_go_folder(&mut self, id: lointain_core::ArchiveId) -> Option<String> {
         let gone = self.b.delete_archived_folder(id).ok()?;
         self.release_held_of(id);
+        self.schedule_icon_prune();
         self.dirty = true;
         Some(gone.folder.name)
     }

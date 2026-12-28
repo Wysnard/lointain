@@ -49,6 +49,10 @@ pub struct HistorySweeps {
     swept_to: u64,
     /// The damaged databases being deleted, for a sweep that says so.
     set_aside: Option<Answer<Vec<String>>>,
+    /// Orphaned site favicons (`favicons/<host>.rgba` and `State::host_icons`) need pruning.
+    prune_icons_pending: bool,
+    /// The orphaned hosts being pruned on the history thread.
+    prune_icons: Option<Answer<Vec<String>>>,
 }
 
 /// `due[..count]` being cleared, profile by profile.
@@ -73,14 +77,15 @@ enum Step {
 impl HistorySweeps {
     /// What a session left to clear, read at start: its Undo went with it.
     pub fn read(dir: &Path) -> HistorySweeps {
-        let due = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let due: Vec<Sweep> = std::fs::read(file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let swept_to = std::fs::read_to_string(last_file(dir)).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-        HistorySweeps { due, swept_to, ..Default::default() }
+        let prune_icons_pending = !due.is_empty();
+        HistorySweeps { due, swept_to, prune_icons_pending, ..Default::default() }
     }
 
     /// Nothing waits for its Undo or for Chromium.
     pub fn is_empty(&self) -> bool {
-        self.waiting.is_none() && self.due.is_empty()
+        self.waiting.is_none() && self.due.is_empty() && !self.prune_icons_pending && self.prune_icons.is_none()
     }
 }
 
@@ -116,9 +121,18 @@ impl State {
     /// Removes `sweep` from Chromium's history too, once the Undo just offered for it is gone.
     pub(crate) fn sweep_history(&mut self, sweep: Sweep) {
         let sweeps = &mut self.history_sweeps;
-        sweeps.due.extend(sweeps.waiting.replace(sweep));
+        if let Some(prev) = sweeps.waiting.replace(sweep) {
+            sweeps.due.push(prev);
+            sweeps.prune_icons_pending = true;
+        }
         sweeps.failed = false;
         self.save_sweeps();
+    }
+
+    /// Schedules pruning of orphaned `favicons/<host>.rgba` files and `State::host_icons` entries
+    /// once no history Undo is on offer.
+    pub(crate) fn schedule_icon_prune(&mut self) {
+        self.history_sweeps.prune_icons_pending = true;
     }
 
     /// Removes what is past its time from Chromium's history too. Not again within a day: the
@@ -172,11 +186,14 @@ pub fn poll(s: &mut State) {
     if s.history_sweeps.is_empty() {
         return;
     }
-    if !s.history_undo_offered() {
-        let sweeps = &mut s.history_sweeps;
-        sweeps.due.extend(sweeps.waiting.take());
+    if !s.history_undo_offered()
+        && let Some(settled) = s.history_sweeps.waiting.take()
+    {
+        s.history_sweeps.due.push(settled);
+        s.history_sweeps.prune_icons_pending = true;
     }
     drop_set_aside(s);
+    prune_orphaned_icons(s);
     match &s.history_sweeps.run {
         None if s.engine_live && !s.history_sweeps.failed && !s.history_sweeps.due.is_empty() => {
             let gone = &s.jar_map.dropped;
@@ -214,6 +231,39 @@ fn drop_set_aside(s: &mut State) {
     s.save_sweeps();
     if !left.is_empty() {
         s.warn(format!("A damaged copy of your history could not be deleted: {}", left.join(", ")));
+    }
+}
+
+/// Removes `favicons/<host>.rgba` files and `State::host_icons` entries for hosts that are no
+/// longer in `history.db` or any non-private open, sleeping, pinned, kept, or archived tab.
+fn prune_orphaned_icons(s: &mut State) {
+    if s.history_sweeps.prune_icons_pending && s.history_sweeps.prune_icons.is_none() && !s.history_undo_offered() {
+        s.history_sweeps.prune_icons_pending = false;
+        let kept = s.kept_icon_hosts();
+        let mem: Vec<String> = s
+            .host_icons
+            .keys()
+            .filter(|h| !kept.contains(&h.to_ascii_lowercase()))
+            .cloned()
+            .collect();
+        s.history_sweeps.prune_icons = Some(s.history_store.prune_icons(&s.dir, kept, mem));
+    }
+    let Some(drop_hosts) = take(&mut s.history_sweeps.prune_icons) else { return };
+    if drop_hosts.is_empty() {
+        return;
+    }
+    let kept_now = s.kept_icon_hosts();
+    let recent_history: std::collections::HashSet<String> = s
+        .history
+        .iter()
+        .filter_map(|h| lointain_core::url::host_str(&h.url))
+        .map(str::to_ascii_lowercase)
+        .collect();
+    for host in drop_hosts {
+        let lower = host.to_ascii_lowercase();
+        if !kept_now.contains(&lower) && !recent_history.contains(&lower) {
+            s.host_icons.remove(&host);
+        }
     }
 }
 
