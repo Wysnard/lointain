@@ -488,7 +488,7 @@ pub(crate) fn focus_ring_color(l: &Look) -> Color {
 pub(crate) fn focused_pane_outline(s: &State, l: &Look) -> (f32, Color) {
     if s.b.in_private() {
         let m = crate::private::mark(l);
-        return (1.5, m.alpha(if l.dark { 0.85 } else { 0.72 }));
+        return (1.5, m.alpha(0.85));
     }
     if l.dark {
         return (1.5, l.space.alpha(0.78));
@@ -508,17 +508,10 @@ fn focused_pane_shadow(s: &State, l: &Look) -> Option<(f32, f32, Color)> {
     Some((2.0, 8.0, space_tone(l.space, 0.347, 0.062).alpha(0.085)))
 }
 
-fn unfocused_pane_edge(s: &State, l: &Look) -> (f32, Color) {
-    if s.b.in_private() && !l.dark {
-        return (1.0, crate::private::mark(l).alpha(0.25));
-    }
-    l.border_page
-}
-
 fn grip_colors(s: &State, l: &Look) -> (Color, Color) {
     if s.b.in_private() {
         let m = crate::private::mark(l);
-        return if l.dark { (m.alpha(0.45), m.alpha(0.92)) } else { (m.alpha(0.55), crate::private::mark_ink(l)) };
+        return (m.alpha(0.45), m.alpha(0.92));
     }
     if l.dark {
         return (l.space.alpha(0.42), l.space.alpha(0.90));
@@ -534,7 +527,7 @@ fn pane(s: &State, l: &Look, key: &'static str, tab: Option<TabId>, focused: boo
         return half(col().key(key), axis);
     }
     let show_focus = focused && !matches!(layout(s), Layout::Single);
-    let edge = unfocused_pane_edge(s, l);
+    let edge = l.border_page;
     let shade = if show_focus { focused_pane_shadow(s, l) } else { l.shadow_page };
     let web = tab.is_some_and(|t| !s.is_native_tab(t) && !s.is_recovery_tab(t));
     let mut c = col().key(key).radius(s.theme.radius.page).fill(if web { l.sheet } else { l.page }).shade(shade).edge(edge);
@@ -768,28 +761,7 @@ fn drop_zone(s: &State, l: &Look, dragged: TabId, side: Side, kind: DropKind, zo
 
     let (zone_fill, border_color, cue_ink, caption_ink, pill_fill, pill_border, pill_shadow) = if s.b.in_private() {
         let m = crate::private::mark(l);
-        if l.dark {
-            (
-                m.alpha(if l.deep { 0.035 } else { 0.11 }),
-                m.alpha(0.68),
-                l.ink,
-                if l.deep { l.ink.alpha(0.84) } else { l.muted },
-                l.surface.alpha(0.96),
-                (1.0, m.alpha(0.35)),
-                (6.0, 24.0, Color::BLACK.alpha(0.45)),
-            )
-        } else {
-            let ink = crate::private::mark_ink(l);
-            (
-                Color::WHITE.alpha(0.35),
-                m.alpha(0.75),
-                ink,
-                ink.alpha(0.76),
-                Color::WHITE,
-                (0.0, Color::TRANSPARENT),
-                (6.0, 24.0, m.alpha(0.18)),
-            )
-        }
+        (m.alpha(0.11), m.alpha(0.68), l.ink, l.muted, l.surface.alpha(0.96), (1.0, m.alpha(0.35)), (6.0, 24.0, Color::BLACK.alpha(0.45)))
     } else if l.dark {
         (
             l.space.alpha(if l.deep { 0.035 } else { 0.11 }),
@@ -889,16 +861,8 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
     let sp = s.b.active_split()?;
     let in_private = s.b.in_private();
 
-    let ink = if in_private {
-        if l.dark { l.ink.alpha(0.92) } else { crate::private::mark_ink(l) }
-    } else {
-        tray_ink(l)
-    };
-    let active_ink = if in_private {
-        if l.dark { l.ink } else { crate::private::mark_ink(l) }
-    } else {
-        l.ink
-    };
+    let ink = if in_private { l.ink.alpha(0.92) } else { tray_ink(l) };
+    let active_ink = l.ink;
     let btn_hover = if l.dark { l.wash(0.10) } else { Color::WHITE.alpha(0.55) };
     let ring = focus_ring_color(l);
     let btn_radius = (s.theme.radius.control - 1.0).max(4.0);
@@ -932,7 +896,7 @@ pub(crate) fn controls(s: &State, l: &Look, inline: bool, reduced_motion: bool, 
         if is_on {
             b = if in_private {
                 let m = crate::private::mark(l);
-                b.fill(m.alpha(if l.dark { 0.24 } else { 0.16 })).border(1.0, m.alpha(0.45))
+                b.fill(m.alpha(0.24)).border(1.0, m.alpha(0.45))
             } else if l.dark {
                 b.fill(l.ink.alpha(0.14)).shade(l.shadow_tab).edge(l.border_tab)
             } else {

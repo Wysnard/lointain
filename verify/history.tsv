@@ -7042,3 +7042,9 @@ ts	id	event	commit	hash	note	result
 2026-12-28T09:39:37Z	dark-follows-the-mac	sync	e7831b00	4cf46ed808fffa89	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
 2026-12-28T09:39:37Z	dark-scheme-carries-over	sync	e7831b00	e524f0b38ac23785	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
 2026-12-28T09:39:37Z	theme-tokens	sync	e7831b00	3f4d6365e752663e	read the changes since the last sync: the dark look's rule, private browsing on Air, the cut between looks; the check still covers the promise and passes	holds
+2026-12-28T10:26:41Z	dark-screens	run	eb4124e2	e751d1b81e5df155	exit 0, 45.7 s	holds
+2026-12-28T10:27:27Z	dark-look	run	eb4124e2	19a5ebf2563e173e	exit 0, 164.5 s	holds
+2026-12-28T10:30:11Z	settings-parity	run	eb4124e2	96073baa037dd2ff	exit 0, 14.1 s	holds
+2026-12-28T10:30:30Z	dark-screens	sync	eb4124e2	e751d1b81e5df155	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
+2026-12-28T10:30:30Z	dark-look	sync	eb4124e2	19a5ebf2563e173e	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds
+2026-12-28T10:30:30Z	settings-parity	sync	eb4124e2	96073baa037dd2ff	Private browsing has one look, nearly black; private.look is gone; the dark screens test reads Private in its real look, blended in sRGB as the screen does	holds

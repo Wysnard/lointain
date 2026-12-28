@@ -360,7 +360,7 @@ pub fn preview_colour(s: &State) -> Option<String> {
 
 /// Live preview of the transparency level highlighted in the command bar.
 pub fn preview_glass(s: &State) -> Option<f32> {
-    if !s.bar.open || (s.b.in_private() && crate::private::is_night(s)) {
+    if !s.bar.open || s.b.in_private() {
         return None;
     }
     if matches!(s.bar.scope, Some(lointain_core::scope::BarScope::Command(lointain_core::scope::CommandScope::Appearance))) {
@@ -403,7 +403,7 @@ pub fn folder_colour_items(s: &State, fid: Option<lointain_core::FolderId>) -> V
     let cur = f.color.clone();
     let mut rows = vec![
         FollowupItem::command(
-            if sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", SWATCHES[sp.hue.min(SWATCHES.len() - 1)]) },
+            if sp.private || sp.color.is_some() { "Space colour".to_string() } else { format!("Space colour ({})", SWATCHES[sp.hue.min(SWATCHES.len() - 1)]) },
             format!("{}’s colour, as every folder starts", sp.name),
             if cur.is_none() { "Current" } else { "Apply" },
             set(None),
@@ -500,7 +500,7 @@ pub fn is_hint(id: &str) -> bool {
 pub fn is_active(s: &State, id: &str) -> bool {
     if let Some(i) = id.strip_prefix(COLOUR).and_then(|i| i.parse::<usize>().ok()) {
         let sp = s.b.current();
-        return sp.color.is_none() && sp.hue % SWATCHES.len() == i;
+        return !sp.private && sp.color.is_none() && sp.hue % SWATCHES.len() == i;
     }
     if let Some(hex) = id.strip_prefix(OWN) {
         return s.b.current().color.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(hex));
@@ -534,6 +534,7 @@ pub fn run(s: &mut State, id: &str) -> bool {
 pub fn set_colour_for(s: &mut State, space: SpaceId, c: SpaceColor) {
     match s.b.set_color(space, c) {
         Ok(()) => s.dirty = true,
+        Err(lointain_core::Refused::PrivateColor) => s.warn("Private browsing keeps its own colour"),
         Err(_) => s.warn("That is not a colour: write it as #rgb or #rrggbb"),
     }
 }
@@ -709,7 +710,7 @@ mod tests {
         }
         s.config.transparency = "high".into();
         s.b.open_private("Private");
-        assert_eq!(s.glass(), 0.0, "private night look stays solid");
+        assert_eq!(s.glass(), 0.0, "private browsing stays solid");
         s.bar.query = TextEdit::new("colour");
         let cmds = commands(&s);
         assert!(cmds.is_empty(), "no space colour commands in private: {cmds:?}");

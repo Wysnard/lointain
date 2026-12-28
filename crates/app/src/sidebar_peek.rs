@@ -578,7 +578,7 @@ pub fn on_main_focus(s: &mut State, focused: bool, tx: &mut Tx) {
 /// Visual tokens for the floating peek sidebar card:
 /// - Air light: near-white frosted surface (`#F6F6F5`, lightly harmonized with the active Space),
 ///   subtle hairline border `#00000014`, soft ambient + contact shadows.
-/// - Private Night / dark: solid opaque `#0B0A10` obsidian-violet frame with subtle dawn wash,
+/// - Private Night / dark: solid opaque frame, nearly black in private browsing,
 ///   luminous lavender hairline border `#B8A6FF33`, zero translucency/blur.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
@@ -587,18 +587,16 @@ pub struct Palette {
     pub shadow_far: (f32, f32, Color),
     pub shadow_near: Shadow,
     pub frost: bool,
-    pub private_dawn: bool,
 }
 
 pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
-    if s.b.in_private() && crate::private::is_night(s) {
+    if s.b.in_private() {
         return Palette {
             bg: l.frame,
             border: l.bar_border_or(l.line),
             shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.55)),
             shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.32)),
             frost: false,
-            private_dawn: true,
         };
     }
     if l.dark {
@@ -608,25 +606,19 @@ pub fn palette(s: &State, l: &Look, reduced_transparency: bool) -> Palette {
             shadow_far: (14.0, 40.0, Color::BLACK.alpha(0.50)),
             shadow_near: contact_shadow(8.0, Color::BLACK.alpha(0.28)),
             frost: false,
-            private_dawn: s.b.in_private(),
         };
     }
     // Air light: near-white frost matching `#f6f6f5f7` in `auto-reveal.html`, softly tinted with
     // the active Space's frame colour while preserving >= 7:1 WCAG AAA contrast on every Space.
     let base = mix_oklab(color("#F6F6F5"), l.frame, 0.30);
-    let frost = !reduced_transparency && s.theme.effects.bar_blur && !s.b.in_private();
+    let frost = !reduced_transparency && s.theme.effects.bar_blur;
     let alpha = if frost { 0.96 } else { 1.0 };
     Palette {
         bg: base.alpha(alpha),
-        border: if s.b.in_private() {
-            crate::private::mark(l).alpha(0.35)
-        } else {
-            Color::BLACK.alpha(0.08)
-        },
+        border: Color::BLACK.alpha(0.08),
         shadow_far: (12.0, 36.0, color("#172331").alpha(0.14)),
         shadow_near: contact_shadow(7.0, color("#172331").alpha(0.055)),
         frost,
-        private_dawn: s.b.in_private(),
     }
 }
 
@@ -697,10 +689,6 @@ pub fn card_view(s: &State, cx: &mut Cx<State>, inline: bool) -> El {
                 .system_material(SystemMaterial::Popover)
                 .child(el().w_full().h_full().fill(pal.bg.alpha(0.90)).absolute(0.0, 0.0));
         }
-    } else if pal.private_dawn {
-        surface = surface
-            .fill(pal.bg)
-            .child(crate::private::frame(&l).absolute(0.0, 0.0));
     } else {
         surface = surface.fill(pal.bg);
     }

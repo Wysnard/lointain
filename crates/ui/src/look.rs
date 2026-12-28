@@ -47,10 +47,8 @@ pub struct Look {
     pub shadow_notice: Option<(f32, f32, Color)>,
     family: Option<rune::Family>,
     /// The hue of the Space's hint in what Lointain draws, in OKLab, as long as it is strong: 1 for
-    /// a clear colour, 0 for a grey, a dark look and private browsing.
+    /// a clear colour, 0 for a grey and a dark look.
     hint: [f32; 2],
-    /// Air outside private browsing, which has a hint to give and words that must read on it.
-    pub(crate) hinted: bool,
     fp: u64,
     query_tone: ModeTone,
     command_tone: ModeTone,
@@ -84,19 +82,12 @@ impl Look {
     /// Cached per `(Theme, space)` in a tiny thread-local LRU so per-frame `view()` calls pay
     /// zero hex parsing, OKLab conversions, or `Theme` string clones.
     pub fn new(t: &Theme, space: &str) -> Look {
-        Self::cached(t, space, true)
+        Self::cached(t, space)
     }
 
-    /// Private browsing on Air: a plain page and plain cards in the light, where the frame alone has a
-    /// colour, and in the dark its own violet, which no Space's rule turns away from violet.
-    pub fn plain(t: &Theme, space: &str) -> Look {
-        Self::cached(t, space, false)
-    }
-
-    fn cached(t: &Theme, space: &str, hinted: bool) -> Look {
+    fn cached(t: &Theme, space: &str) -> Look {
         struct Entry {
             space: String,
-            hinted: bool,
             look: Look,
         }
         thread_local! {
@@ -104,25 +95,25 @@ impl Look {
         }
         CACHE.with(|c| {
             let mut entries = c.borrow_mut();
-            if let Some(pos) = entries.iter().position(|e| e.space == space && e.hinted == hinted && *e.look.t == *t) {
+            if let Some(pos) = entries.iter().position(|e| e.space == space && *e.look.t == *t) {
                 if pos > 0 {
                     let hit = entries.remove(pos);
                     entries.insert(0, hit);
                 }
                 return entries[0].look.clone();
             }
-            let built = Self::build(t, space, hinted);
+            let built = Self::build(t, space);
             if entries.len() >= 8 {
                 entries.pop();
             }
-            entries.insert(0, Entry { space: space.to_string(), hinted, look: built.clone() });
+            entries.insert(0, Entry { space: space.to_string(), look: built.clone() });
             built
         })
     }
 
-    pub(crate) fn build(t: &Theme, space: &str, hinted: bool) -> Look {
+    pub(crate) fn build(t: &Theme, space: &str) -> Look {
         let picked = color(space);
-        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked, hinted));
+        let deep = (t.dark() && !t.is_private_night()).then(|| Deep::of(picked));
         let space = if deep.is_some() { seen_in_the_dark(picked) } else { picked };
         let base = color(&t.colors.frame);
         let line = color(&t.colors.line);
@@ -151,7 +142,7 @@ impl Look {
         };
         let base = deep.as_ref().map_or(base, |d| d.on(base, DEEP_FRAME));
         let frame = mix_oklab(base, wash, t.colors.tint.clamp(0.0, 1.0));
-        let hint = if dark || !hinted { [0.0; 2] } else { hint_of(space) };
+        let hint = if dark { [0.0; 2] } else { hint_of(space) };
         let page = color(&t.colors.page);
         let sheet = if deep.is_some() { color(DEEP_SHEET) } else { page };
         let own = |plain: Color, light: (f32, f32), dark: f32| match &deep {
@@ -160,11 +151,7 @@ impl Look {
         };
         let surface = own(color(&t.colors.surface), SURFACE_HINT, DEEP_SURFACE);
         let muted = color(&t.colors.muted);
-        let quiet = match (dark, hinted) {
-            (true, _) => mix_oklab(muted, color(&t.colors.ink), if deep.is_some() { 0.36 } else { 0.22 }),
-            (false, true) => color("#67696F"),
-            (false, false) => color("#72747A"),
-        };
+        let quiet = if dark { mix_oklab(muted, color(&t.colors.ink), if deep.is_some() { 0.36 } else { 0.22 }) } else { color("#67696F") };
         let mut look = Look {
             border_page: edge(&t.borders.page, line),
             border_bar: edge(&t.borders.bar, line),
@@ -186,7 +173,6 @@ impl Look {
             sheet,
             quiet,
             hint,
-            hinted: hinted && !dark,
             scrim: color(&t.colors.scrim),
             space,
             wash,
@@ -247,7 +233,7 @@ impl Look {
     }
 
     /// A near-white made for a white page, as it is on this look's page: a lit row, a line, a badge.
-    /// Itself in a grey Space, on a dark look and in private browsing.
+    /// Itself in a grey Space and on a dark look.
     pub fn on_page(&self, white: Color) -> Color {
         hinted_white(white, self.hint, PAGE_HINT)
     }
@@ -257,10 +243,10 @@ impl Look {
         hinted_white(white, self.hint, SURFACE_HINT)
     }
 
-    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look and
-    /// private browsing keep the faint one.
+    /// The quiet grey, in place of a `faint` ink too pale to read on a hinted page. A dark look
+    /// keeps the faint one.
     pub fn quiet_for(&self, faint: Color) -> Color {
-        if self.hinted { self.quiet } else { faint }
+        if self.dark { faint } else { self.quiet }
     }
 
     /// A space's colour: the one it picked, else its palette colour.
@@ -284,7 +270,7 @@ impl Look {
     /// The tile and the glyph of an icon in `colour`, in a dark look.
     pub fn tile(&self, colour: Color) -> (Color, Color) {
         if !self.deep {
-            return (colour.alpha(0.24), colour);
+            return (colour.alpha(0.18), colour);
         }
         let mut lab = colour.to_oklab();
         lab[0] = lab[0].max(0.82);
@@ -460,14 +446,13 @@ struct Deep {
 }
 
 impl Deep {
-    /// `turned` for a Space, by `DEEP_HUES`. Private browsing keeps the violet a Space turns from.
-    fn of(space: Color, turned: bool) -> Deep {
+    fn of(space: Color) -> Deep {
         let [light, a, b, ..] = space.to_oklab();
         let chroma = a.hypot(b);
         // A colour with next to none, or nearly black, has no hue to go by: it comes in from nothing.
         let some = ((chroma - 0.002) / 0.006).clamp(0.0, 1.0) * ((light - 0.06) / 0.12).clamp(0.0, 1.0);
         let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
-        let hue = if turned { deep_hue(hue) } else { hue }.to_radians();
+        let hue = deep_hue(hue).to_radians();
         let chroma = warmer(chroma) * some;
         let way = [hue.cos(), hue.sin()];
         let k = (chroma / 0.06).min(1.0);
@@ -620,9 +605,8 @@ mod tests {
             assert_eq!((l.page, l.surface), (Color::WHITE, Color::WHITE), "{grey}");
         }
         for hex in spaces(&air) {
-            let (l, plain) = (Look::new(&air, &hex), Look::plain(&air, &hex));
+            let l = Look::new(&air, &hex);
             assert_eq!(l.sheet, Color::WHITE, "{hex}: a website's sheet");
-            assert_eq!((plain.page, plain.surface, plain.frame), (Color::WHITE, Color::WHITE, l.frame), "{hex}: private browsing");
             if chroma(l.space) < 0.06 {
                 continue;
             }
@@ -728,8 +712,8 @@ mod tests {
         }
     }
 
-    /// Private browsing's frame falls from a violet dawn to near black. No Space is close to it, not
-    /// even one in its own violet, and dark Lilac is well over on the pink side.
+    /// Private browsing's frame is nearly black. No Space is close to it, not even one in its own
+    /// violet, and dark Lilac is well over on the pink side of its marks.
     #[test]
     fn private_browsing_is_told_from_every_space_in_the_dark() {
         let dark = Theme::dark_theme();
@@ -740,15 +724,8 @@ mod tests {
             let l = Look::new(&dark, hex);
             assert!(apart(l.frame, private.frame) > 0.12 && apart(l.page, private.page) > 0.05, "{hex}");
         }
-        // Private browsing in Air's look is deep too, in the violet the Spaces turn away from.
-        let violet = color("#8E74F0");
-        let air = Look::plain(&dark, &violet.hex());
-        for (on, c) in [("frame", air.frame), ("page", air.page), ("card", air.surface)] {
-            assert!((hue(c) - hue(violet)).abs() < 4.0 && chroma(c) > 0.018, "{on}: {}", hue(c));
-        }
         let lilac = Look::new(&dark, dark.space_color(4));
-        assert!(hue(lilac.frame) - hue(air.frame) > 15.0, "{} beside {}", hue(lilac.frame), hue(air.frame));
-        assert!(hue(lilac.frame) - hue(color("#B8A6FF")) > 15.0, "{} beside {}", hue(lilac.frame), hue(color("#B8A6FF")));
+        assert!(hue(lilac.frame) - hue(private.accent) > 15.0, "{} beside {}", hue(lilac.frame), hue(private.accent));
     }
 
     /// As in the light, a swipe or a drag in the colour picker draws a look per colour on the way.
@@ -808,7 +785,7 @@ mod tests {
         ];
         for (theme, hex) in cases {
             let cached = Look::new(theme, hex);
-            let fresh = Look::build(theme, hex, true);
+            let fresh = Look::build(theme, hex);
             assert_eq!((cached.dark, cached.deep), (fresh.dark, fresh.deep));
             assert_eq!(cached.frame, fresh.frame);
             assert_eq!(cached.surface, fresh.surface);

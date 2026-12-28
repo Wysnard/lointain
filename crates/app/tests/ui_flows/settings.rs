@@ -45,7 +45,6 @@ fn control(setting: &str) -> &'static str {
         "history.keep_days" => "settings-keep-history-",
         "transparency" => "settings-glass-",
         "pages.scheme" => "settings-scheme-",
-        "private.look" => "settings-private-",
         "icon_labels" => "settings-toggle-icon-labels",
         "sidebar.side" => "settings-sidebar-side-",
         "sidebar.visible" => "settings-toggle-sidebar-visible",

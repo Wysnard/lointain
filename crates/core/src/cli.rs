@@ -222,7 +222,6 @@ pub enum ThemeCmd {
     Show,
     Transparency(String),
     Scheme(String),
-    PrivateLook(String),
     SpaceColor(String),
 }
 
@@ -1018,13 +1017,12 @@ fn parse_theme(args: &[String]) -> Result<ThemeCmd, String> {
         None | Some("show") => Ok(ThemeCmd::Show),
         Some("transparency") | Some("glass") => Ok(ThemeCmd::Transparency(arg_at(args, 1, "usage: lointain theme transparency <none|low|medium|high>")?)),
         Some("scheme") | Some("pages") => Ok(ThemeCmd::Scheme(arg_at(args, 1, "usage: lointain theme scheme <system|light|dark>")?)),
-        Some("private-look") | Some("private") => Ok(ThemeCmd::PrivateLook(arg_at(args, 1, "usage: lointain theme private-look <night|theme>")?)),
         Some("space-color") | Some("color") | Some("colour") => Ok(ThemeCmd::SpaceColor(arg_at(
             args,
             1,
             "usage: lointain theme color <grey|blue|pink|green|sand|lilac|stone|#rrggbb|none>",
         )?)),
-        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, private-look, color)")),
+        Some(other) => Err(format!("unknown theme subcommand '{other}' (expected show, transparency, scheme, color)")),
     }
 }
 
@@ -1200,7 +1198,7 @@ APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]
   config [cmd]         path | show | list | get <key> | set <key> <value> | reset [key]
   keys [cmd]           path | list | get <id> | set <id> <chord...> [--replace] | unbind <id> | reset [id]
-  theme [cmd]          show | transparency <level> | scheme <mode> | private-look <night|theme> | color <name|hex|none>
+  theme [cmd]          show | transparency <level> | scheme <mode> | color <name|hex|none>
   extensions [cmd]     list | add <folder> | remove <folder> | pin <id> | unpin <id>
                        Live, through Chromium (same as Settings → Extensions):
                        info [ext] | settings [ext] | enable <ext> | disable <ext>
@@ -2207,10 +2205,6 @@ mod tests {
         assert_eq!(
             parse_args(&s(&["config", "reset", "pages.scheme"])).unwrap().cmd,
             Cmd::Config(ConfigCmd::Reset(Some("pages.scheme".into())))
-        );
-        assert_eq!(
-            parse_args(&s(&["theme", "private-look", "theme"])).unwrap().cmd,
-            Cmd::Theme(ThemeCmd::PrivateLook("theme".into()))
         );
         assert_eq!(parse_args(&s(&["keys"])).unwrap().cmd, Cmd::Keys(KeysCmd::List));
         assert_eq!(parse_args(&s(&["shortcuts", "path"])).unwrap().cmd, Cmd::Keys(KeysCmd::Path));

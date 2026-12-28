@@ -63,12 +63,12 @@ Lointain is not made or endorsed by Anthropic.
 
 ## Private browsing
 
-Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to open Private browsing. By default it uses the dark Night look (`#0B0A10`), on a light or a dark Mac, with a lavender badge so you always know where you are.
+Press **⇧⌘N** (or **⇧⌘↵** on any bar result) to open Private browsing. The lights go off: the window turns nearly black, on a light or a dark Mac and whatever your Spaces' colours are, with a lavender badge so you always know where you are.
 
 - **Isolated in-memory session.** Private tabs share one throwaway cookie jar and never write to History, suggestions, or your saved session.
 - **Quick to clear.** Close the last private tab, click **End** (with several tabs, click once more to confirm), or quit Lointain to discard every private cookie and tab.
 
-![Lointain Private browsing start screen in the dark Night look](images/private-browsing.jpg)
+![Lointain Private browsing start screen, nearly black](images/private-browsing.jpg)
 
 ## Native settings, history, and extensions
 

@@ -523,12 +523,6 @@ pub fn set_page_scheme(s: &mut State, scheme: &str) {
     persist_config(s, Some("pages"), "scheme", &TomlValue::Str(scheme.into()), &format!("Light or dark: {}", cap_title(scheme)));
 }
 
-pub fn set_private_look(s: &mut State, look: &str) {
-    s.config.private.look = look.to_string();
-    let label = if look.eq_ignore_ascii_case("theme") { "Air theme" } else { "Night" };
-    persist_config(s, Some("private"), "look", &TomlValue::Str(look.into()), &format!("Private look: {label}"));
-}
-
 pub fn set_space_colour_for(s: &mut State, space_id: SpaceId, c: SpaceColor, label: &str) {
     if s.b.set_color(space_id, c).is_ok() {
         s.dirty = true;
@@ -1494,7 +1488,6 @@ mod tests {
         set_transparency(&mut s, "high");
         select_search_preset(&mut s, "Kagi", "https://kagi.com/search?q={}");
         set_page_scheme(&mut s, "dark");
-        set_private_look(&mut s, "theme");
         toggle_restore_session(&mut s);
         toggle_sidebar_extensions(&mut s);
         toggle_swipe_spaces(&mut s);
@@ -1511,7 +1504,6 @@ mod tests {
         assert_eq!(parsed.search.name, "Kagi");
         assert_eq!(parsed.search.url, "https://kagi.com/search?q={}");
         assert_eq!(parsed.pages.scheme, "dark");
-        assert_eq!(parsed.private.look, "theme");
         assert!(!parsed.restore_session);
         assert!(!parsed.sidebar.extensions);
         assert!(!parsed.sidebar.swipe_spaces);
@@ -1660,7 +1652,6 @@ mod tests {
             ("sidebar.popup", "left".into()),
             ("sidebar.pinned_extensions", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
             ("pages.scheme", "dark".into()),
-            ("private.look", "theme".into()),
             ("downloads.folder", downloads_str.clone()),
             ("downloads.sidebar", "false".into()),
             ("downloads.preview_pdfs", "false".into()),
@@ -1720,7 +1711,6 @@ mod tests {
         assert_eq!(parsed.sidebar.popup, "left");
         assert_eq!(parsed.sidebar.pinned_extensions, vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
         assert_eq!(parsed.pages.scheme, "dark");
-        assert_eq!(parsed.private.look, "theme");
         assert_eq!(parsed.downloads.folder, downloads_str);
         assert!(!parsed.downloads.sidebar);
         assert!(!parsed.downloads.preview_pdfs);

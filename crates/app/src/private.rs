@@ -1,10 +1,10 @@
-//! How private browsing looks: the night frame, the marks in the sidebar, the start screen.
+//! How private browsing looks: the dark frame, the marks in the sidebar, the start screen.
 //! The rules (what is kept, what is forgotten) live in `State::open_private`/`end_private` and
 //! `Browser::open_private`/`end_private`; this file only draws.
 //!
-//! `[private] look` in config.toml picks "night" (the default: its own dark frame whatever the
-//! theme) or "theme" (the theme's colours with the private marks only). Cut: drop this file,
-//! its three calls in view.rs, and `Action::NewPrivate`/`EndPrivate`.
+//! It has one look, whatever the Mac's, the theme's or a Space's colours: the lights are off
+//! (`lointain_core::theme::night`). Cut: drop this file, its three calls in view.rs, and
+//! `Action::NewPrivate`/`EndPrivate`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
@@ -31,8 +31,6 @@ pub const HORIZON_BASE_RGB: [u8; 3] = [0x76, 0x66, 0xB5];
 pub const HORIZON_LUMINOSITY_OPACITY: f32 = 0.72;
 /// Bottom-edge horizon opacity in Private Night (`opacity: 0.44`).
 pub const HORIZON_DARK_OPACITY: f32 = 0.44;
-/// Softer bottom-edge horizon opacity when `[private] look = "theme"` renders on a light theme.
-pub const HORIZON_LIGHT_OPACITY: f32 = 0.22;
 /// Top linear fade mask stop (`mask-image: linear-gradient(transparent, #000 95%)`).
 pub const HORIZON_MASK_STOP: f32 = 0.95;
 
@@ -237,48 +235,12 @@ pub fn horizon_pixels() -> &'static Pixels {
 
 pub(crate) use lointain_core::theme::night;
 
-/// Whether the night look is on (else the theme's own colours).
-pub fn is_night(s: &State) -> bool {
-    !s.config.private.look.eq_ignore_ascii_case("theme")
-}
-
 /// The look of the private space.
 pub fn look(s: &State) -> Look {
-    if is_night(s) {
-        let t = night(&s.theme);
-        let space = t.space_color(0).to_string();
-        Look::new(&t, &space)
-    } else {
-        // In the dark a Space's colour fills all, so this one has private browsing's own.
-        Look::plain(&s.theme, if s.theme.dark() { "#8E74F0" } else { s.b.current().color(&s.theme) })
-    }
+    Look::new(&night(&s.theme), lointain_core::theme::PRIVATE_COLOUR)
 }
 
 pub use lointain_ui::tab_row::{private_ink as mark_ink, private_mark as mark};
-
-/// The frame behind the private space: a faint violet dawn at the top, falling to the night.
-pub fn frame(l: &Look) -> El {
-    let (dawn, night) = frame_ends(l);
-    el().w_full().h_full().gradient(dawn, night)
-}
-
-/// Its two colours, the top one and the bottom one.
-pub fn frame_ends(l: &Look) -> (Color, Color) {
-    let (dawn, night) = match (l.deep, l.dark) {
-        // Air's dark frame is violet already.
-        (true, _) => (0.05, 0.0),
-        (_, true) => (0.30, 0.04),
-        _ => (0.34, 0.04),
-    };
-    let at = |k| crate::look::mix_oklab(l.frame, mark(l), k);
-    (at(dawn), at(night))
-}
-
-/// A fill of the mark's colour at `strength`: less of it on Air's dark frame, which is lighter than
-/// Private Night's, so that the words on it stay readable.
-fn tint(l: &Look, strength: f32) -> Color {
-    mark(l).alpha(if l.deep { strength * 0.35 } else { strength })
-}
 
 /// The page card's edge in private browsing: a violet hairline you see from across the room.
 pub fn page_edge(l: &Look) -> (f32, Color) {
@@ -287,7 +249,7 @@ pub fn page_edge(l: &Look) -> (f32, Color) {
 
 /// And its glow, the same violet, soft.
 pub fn page_glow(l: &Look) -> (f32, f32, Color) {
-    (0.0, 30.0, mark(l).alpha(if l.dark { 0.30 } else { 0.22 }))
+    (0.0, 30.0, mark(l).alpha(0.30))
 }
 
 /// The sidebar's title in the private space: the mask, PRIVATE, and the way out.
@@ -305,7 +267,7 @@ pub fn title(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(s.theme.radius.control + 2.0)
-        .fill(tint(l, 0.13))
+        .fill(m.alpha(0.13))
         .border(1.0, m.alpha(0.22))
         .child(
             row()
@@ -358,8 +320,8 @@ fn end_button(s: &State, l: &Look) -> El {
         .center_y()
         .radius(12.0)
         .border(1.0, mark(l).alpha(if armed { 0.9 } else { 0.45 }))
-        .fill(tint(l, if armed { 0.22 } else { 0.0 }))
-        .hover_fill(tint(l, 0.16))
+        .fill(mark(l).alpha(if armed { 0.22 } else { 0.0 }))
+        .hover_fill(mark(l).alpha(0.16))
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             let n = s.b.current().ordered().count();
@@ -402,7 +364,6 @@ fn start_with_horizon<'a>(
     let h = horizon_height(window_w, window_h, card_h);
     if h > 0.0 {
         let inner_r = (s.theme.radius.page - 1.5).max(0.0);
-        let opacity = if l.dark { HORIZON_DARK_OPACITY } else { HORIZON_LIGHT_OPACITY };
         card = card.child(
             el().key("private-horizon")
                 .pin(Some(0.0), None, Some(0.0), Some(0.0))
@@ -415,7 +376,7 @@ fn start_with_horizon<'a>(
                         .h_full()
                         .corners([0.0, 0.0, inner_r, inner_r])
                         .pixels_fit(pixels(), SurfaceFit::Fill)
-                        .opacity(opacity),
+                        .opacity(HORIZON_DARK_OPACITY),
                 ),
         );
     }
@@ -428,9 +389,9 @@ fn start_with_horizon<'a>(
         .size(badge_size, badge_size)
         .center()
         .radius(badge_size * 0.5)
-        .fill(m.alpha(if l.dark { 0.08 } else { 0.12 }))
-        .border(1.0, m.alpha(if l.dark { 0.28 } else { 0.35 }))
-        .shadow(0.0, 38.0, m.alpha(if l.dark { 0.13 } else { 0.18 }))
+        .fill(m.alpha(0.08))
+        .border(1.0, m.alpha(0.28))
+        .shadow(0.0, 38.0, m.alpha(0.13))
         .child(icon(&icons::MASK, badge_icon).color(ink));
 
     let heading = text("Private browsing")
@@ -479,10 +440,10 @@ fn start_with_horizon<'a>(
         .mb(if compact { 8.0 } else { 17.0 })
         .center_y()
         .radius(s.theme.radius.control + 5.0)
-        .fill(if l.dark && !l.deep { Color::WHITE.alpha(0.055) } else { l.wash(0.06) })
-        .border(1.0, m.alpha(if l.dark { 0.25 } else { 0.28 }))
-        .shadow(3.0, 12.0, Color::BLACK.alpha(if l.dark { 0.08 } else { 0.05 }))
-        .hover_fill(m.alpha(if l.dark { 0.11 } else { 0.10 }))
+        .fill(Color::WHITE.alpha(0.055))
+        .border(1.0, m.alpha(0.25))
+        .shadow(3.0, 12.0, Color::BLACK.alpha(0.08))
+        .hover_fill(m.alpha(0.11))
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_bar(BarMode::NewTab, tx))
         .child(icon(&icons::SEARCH, 16.0).color(ink))
@@ -541,8 +502,8 @@ fn start_with_horizon<'a>(
             .py(if short { 7.0 } else { 12.0 })
             .radius(10.0)
             .fill(l.page)
-            .border(1.0, if l.dark { m.alpha(0.20) } else { l.line })
-            .shadow(6.0, 18.0, Color::BLACK.alpha(if l.dark { 0.25 } else { 0.14 }))
+            .border(1.0, m.alpha(0.20))
+            .shadow(6.0, 18.0, Color::BLACK.alpha(0.25))
             .transition(if reduced_motion { Transition::none() } else { Transition::opacity() })
             .child(
                 text("Sites you visit can still identify you. Your network provider or employer may also see which sites you visit.")
@@ -621,7 +582,7 @@ pub fn strip_badge(s: &State, l: &Look) -> El {
         .gap(7.0)
         .center_y()
         .radius(14.0)
-        .fill(tint(l, 0.14))
+        .fill(m.alpha(0.14))
         .border(1.0, m.alpha(0.25))
         .child(icon(&icons::MASK, 14.0).color(mark_ink(l)))
         .child(text("PRIVATE").font(l.label()).color(mark_ink(l)))
@@ -755,9 +716,8 @@ mod tests {
         rt.frame(1.0 / 60.0);
     }
 
-    fn private_start_state(sidebar: bool, look_mode: &str) -> State {
+    fn private_start_state(sidebar: bool) -> State {
         let mut s = State::demo();
-        s.config.private.look = look_mode.into();
         s.b.open_private("Private");
         s.sidebar = sidebar;
         s.sidebar_shown = if sidebar { 1.0 } else { 0.0 };
@@ -765,8 +725,8 @@ mod tests {
         s
     }
 
-    fn private_runtime(size: (f32, f32), sidebar: bool, look_mode: &str) -> Runtime<State> {
-        let s = private_start_state(sidebar, look_mode);
+    fn private_runtime(size: (f32, f32), sidebar: bool) -> Runtime<State> {
+        let s = private_start_state(sidebar);
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         let mut rt = App::new(crate::spec()).headless_runtime(size, Env::new(true, 1.0));
         rt.frame(0.0);
@@ -870,7 +830,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let loader = Arc::new(HorizonLoader::new());
         let state = IsolatedPrivateState {
-            app: private_start_state(true, "night"),
+            app: private_start_state(true),
             loader: Arc::clone(&loader),
             gate: Mutex::new(Some(rx)),
         };
@@ -943,7 +903,7 @@ mod tests {
         check_no_work(air_empty, "Air start screen");
 
         // 3. Private browsing with an open tab.
-        let mut priv_tab = private_start_state(true, "night");
+        let mut priv_tab = private_start_state(true);
         let p = priv_tab.b.active_space;
         let _ = priv_tab.b.new_tab(p, "https://example.com/");
         check_no_work(priv_tab, "Private with open tab");
@@ -967,7 +927,7 @@ mod tests {
             ((720.0, 480.0), true),
             ((720.0, 480.0), false),
         ] {
-            let mut rt = private_runtime(size, sidebar, "night");
+            let mut rt = private_runtime(size, sidebar);
             let card = rect_of(&rt, crate::view::PAGE).expect("page card laid out");
             assert!(rect_of(&rt, "private-extra").is_none(), "disclosure starts collapsed");
 
@@ -1026,7 +986,7 @@ mod tests {
 
     #[test]
     fn disclosure_is_keyboard_accessible_via_tab_enter_space_and_escape() {
-        let mut rt = private_runtime((1320.0, 860.0), true, "night");
+        let mut rt = private_runtime((1320.0, 860.0), true);
         // Verify keyboard accessibility even with macOS Full Keyboard Access turned off.
         rt.set_full_keyboard_access(false);
 
@@ -1075,7 +1035,7 @@ mod tests {
 
     #[test]
     fn disclosure_resets_on_bar_open_tab_open_space_switch_and_end_private() {
-        let mut rt = private_runtime((1320.0, 860.0), true, "night");
+        let mut rt = private_runtime((1320.0, 860.0), true);
 
         // 1. Opening command bar resets disclosure.
         click_key(&mut rt, "private-details");
@@ -1104,7 +1064,7 @@ mod tests {
         assert!(!rt.state.private_info_open, "opening a tab must reset disclosure");
 
         // 4. Ending private browsing resets disclosure.
-        let mut rt2 = private_runtime((1320.0, 860.0), true, "night");
+        let mut rt2 = private_runtime((1320.0, 860.0), true);
         click_key(&mut rt2, "private-details");
         assert!(rt2.state.private_info_open);
         rt2.update(|s, _| s.end_private());
@@ -1114,9 +1074,9 @@ mod tests {
     }
 
     #[test]
-    fn private_start_shows_no_history_or_recents_and_supports_theme_look() {
+    fn private_start_shows_no_history_or_recents() {
         // Seed normal browsing history so any accidental recents leak would be immediately visible.
-        let rt = private_runtime((1320.0, 860.0), true, "night");
+        let rt = private_runtime((1320.0, 860.0), true);
         assert!(!rt.state.history.is_empty(), "demo state has normal history");
         assert!(rect_of(&rt, "start-recents").is_none(), "private start must never render recents");
         assert!(rect_of(&rt, "start-horizon").is_none(), "private start must not mount Air start-horizon");
@@ -1129,19 +1089,38 @@ mod tests {
             "private start must never leak normal history titles: {all_text:?}"
         );
 
-        // Private `[private] look = "theme"` renders with the user's light Air colours and the
-        // softer lavender-dusk horizon while preserving all controls and End button.
-        let mut rt_theme = private_runtime((1320.0, 860.0), true, "theme");
-        assert!(!is_night(&rt_theme.state));
-        assert!(rect_of(&rt_theme, "private-horizon").is_some());
-        assert!(rect_of(&rt_theme, "private-end").is_some());
-        click_key(&mut rt_theme, "private-details");
-        assert!(rect_of(&rt_theme, "private-extra").is_some());
+    }
+
+    /// No Space, palette place, pick, or light or dark choice reaches private browsing.
+    #[test]
+    fn private_browsing_has_one_look_whatever_is_around_it() {
+        let colours = |dress: fn(&mut State)| {
+            let mut s = State::demo();
+            dress(&mut s);
+            s.open_private();
+            let l = look(&s);
+            let sp = s.b.current();
+            assert_eq!(sp.color(&s.theme), lointain_core::theme::PRIVATE_COLOUR);
+            assert_eq!(crate::view::look(&s).fingerprint(), l.fingerprint());
+            (l.fingerprint(), l.space_of(sp).hex(), s.glass().to_bits())
+        };
+        let one = colours(|_| {});
+        for dress in [
+            |s: &mut State| s.theme = lointain_core::theme::Theme::dark_theme(),
+            |s: &mut State| s.b.spaces.iter_mut().for_each(|sp| sp.color = Some("#B9A3E3".into())),
+            |s: &mut State| {
+                s.b.new_space("Fourth");
+                s.b.new_space("Fifth");
+            },
+            |s: &mut State| s.config.transparency = "high".into(),
+        ] {
+            assert_eq!(colours(dress), one);
+        }
     }
 
     #[test]
     fn private_start_respects_reduced_motion_and_idles_with_zero_redraws_and_zero_wakes() {
-        let s = private_start_state(true, "night");
+        let s = private_start_state(true);
         crate::INITIAL.with(|i| *i.borrow_mut() = Some(s));
         crate::UI_PERF.with(|g| *g.borrow_mut() = None);
         let wakes = Arc::new(AtomicUsize::new(0));

@@ -1007,16 +1007,6 @@ scene = "private-ended"
 mark = "notice"
 note = "Everything closes at once, and a notice says how many pages went."
 
-[[journey.row]]
-name = "In a light look"
-from = "Private tabs"
-
-[[journey.row.step]]
-name = "Private, in Air"
-scene = "private-theme"
-mark = "sidebar"
-note = "Settings can turn the dark off. The mask and the colour still mark it as private."
-
 [[journey]]
 number = 8
 name = "Settings"
@@ -1034,7 +1024,7 @@ note = "Settings opens here: downloads, how long history is kept, bookmarks, upd
 name = "Look"
 scene = "settings"
 mark = "settings-content"
-note = "The Space's colour, light or dark, how much of the desktop shows through, the look of private browsing and the side of the sidebar, with a live picture."
+note = "The Space's colour, light or dark, how much of the desktop shows through and the side of the sidebar, with a live picture."
 
 [[journey.row.step]]
 name = "Search engine"
@@ -1306,8 +1296,8 @@ no_path = ["demo", "work", "bar-new", "site-agent", "welcome-agent-preview", "we
 "history" = ["history-private", "history-context", "history-split", "history-no-match", "history-empty"]
 "history-drag-kept" = ["history-drag-space"]
 "history-clear" = ["history-clear-older"]
-"private-start" = ["private-start-collapsed", "private-start-theme"]
-"private-start-expanded" = ["private-start-collapsed-expanded", "private-start-theme-expanded"]
+"private-start" = ["private-start-collapsed"]
+"private-start-expanded" = ["private-start-collapsed-expanded"]
 "private" = ["private-no-sidebar"]
 "private-bar" = ["bar-private-command", "bar-private-search"]
 "private-ended" = ["downloads-private-ended"]

@@ -517,7 +517,6 @@ mod tests {
             (Some("sidebar"), "extensions", TomlValue::Bool(false)),
             (Some("sidebar"), "popup", TomlValue::Str("left".into())),
             (Some("pages"), "scheme", TomlValue::Str("system".into())),
-            (Some("private"), "look", TomlValue::Str("theme".into())),
             (Some("downloads"), "folder", TomlValue::Str("~/Desktop".into())),
             (Some("downloads"), "sidebar", TomlValue::Bool(false)),
             (Some("mods"), "enabled", TomlValue::Bool(false)),
@@ -535,7 +534,6 @@ mod tests {
         assert!(!cfg.sidebar.extensions);
         assert_eq!(cfg.sidebar.popup, "left");
         assert_eq!(cfg.pages.scheme, "system");
-        assert_eq!(cfg.private.look, "theme");
         assert_eq!(cfg.downloads.folder, "~/Desktop");
         assert!(!cfg.downloads.sidebar);
         assert!(!cfg.mods.enabled);

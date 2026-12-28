@@ -371,10 +371,14 @@ pub fn private_mark(l: &Look) -> Color {
     }
 }
 
-/// The same for text and icons: on a light theme's own colours the lavender is too pale to read, so
-/// it goes to a deep violet (the fills and edges keep the lavender).
+/// The same for text and icons. Inside private browsing it is a little paler, to read on a fill of the
+/// lavender. Seen from a Space in the light, where the lavender is too pale to read, it is a deep violet.
 pub fn private_ink(l: &Look) -> Color {
-    if l.t.name != "Private" && !l.dark { color("#4B32B8") } else { private_mark(l) }
+    match () {
+        _ if l.t.name == "Private" => color("#C9BBFF"),
+        _ if l.dark => private_mark(l),
+        _ => color("#4B32B8"),
+    }
 }
 
 /// The line that says where a held tab would land.
