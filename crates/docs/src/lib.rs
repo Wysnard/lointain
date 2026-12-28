@@ -662,6 +662,8 @@ fn export_all_html(out_dir: &str, template_path: &str) {
                         ])
                         .run();
                     if let Ok(raw) = std::fs::read_to_string(&dest) {
+                        // Rune quotes the titles' families as one name, which no browser has.
+                        let raw = raw.replace(&format!("\"{}\"", lointain_ui::horizon::SERIF), lointain_ui::horizon::SERIF);
                         let mut html = return_keys(&inject_static_icons(p.slug, &raw));
                         // Before `still_icons`, which would count the signs too.
                         if p.slug == "result-row" {

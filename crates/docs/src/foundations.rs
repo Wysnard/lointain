@@ -61,7 +61,7 @@ pub fn horizon(s: &Docs, l: &Look, w: Width) -> Vec<Section> {
     // The far landscape stays on the website and in the welcome, so here it is only its two ends.
     let blue = color(&theme_of(s).spaces[0]);
     let hill = |x: f32, y: f32, d: f32, near: f32| el().absolute(x, y).size(d, d).radius(d * 0.5).fill(mix_oklab(mix_oklab(l.sky, blue, 0.55), l.ink, near));
-    let far = el().size(150.0, 96.0).clip_rounded(8.0).gradient(l.sky, l.sky_low).a11y_hidden()
+    let far = el().size(150.0, 96.0).radius(8.0).clip_rounded(8.0).gradient(l.sky, l.sky_low).a11y_hidden()
         .child(hill(62.0, 40.0, 150.0, 0.0))
         .child(hill(-70.0, 52.0, 190.0, 0.22))
         .child(hill(30.0, 74.0, 260.0, 0.50));

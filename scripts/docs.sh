@@ -35,6 +35,7 @@ case "${1:-}" in
     fi ;;
   *) sed -n 's/^# //p' "$0" | head -6 >&2; exit 2 ;;
 esac
+cp crates/docs/assets/Gelasio-* "$out/first/"
 cargo build -q -p lointain-docs
 # Export every component HTML page in parallel inside a single process (the first is also index.html).
 target/debug/lointain-docs --html-all "$out" crates/docs/index.html

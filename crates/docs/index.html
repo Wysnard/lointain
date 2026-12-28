@@ -18,6 +18,8 @@ __THEME__
       @font-face { font-family: "Inter"; src: url("Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; unicode-range: U+21B5; }
       @font-face { font-family: "Inter"; src: url("Inter-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; unicode-range: U+21B5; }
       @font-face { font-family: "Inter"; src: url("Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; unicode-range: U+21B5; }
+      /* The titles' serif, only fetched where Georgia is not installed. */
+      @font-face { font-family: "Gelasio"; src: url("first/Gelasio-Titles.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
       :root { --rune-sans: "Inter", ui-sans-serif, system-ui, sans-serif; --rune-mono: ui-monospace, "SF Mono", Menlo, monospace; --rune-selection: color-mix(in srgb, var(--accent) 13%, transparent); --rune-focus: var(--accent); }
       html { scroll-padding-top: 80px; }
       /* Its icons take this colour, so a Mac in dark mode does not draw them white on white. */
